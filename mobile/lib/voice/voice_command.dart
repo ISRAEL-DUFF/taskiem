@@ -34,7 +34,9 @@ import 'voice_mic.dart';
 import 'voice_notes.dart';
 import 'voice_player.dart';
 import 'voice_queue.dart';
+import 'voice_riders.dart';
 import 'voice_school.dart';
+import '../chat/deliveries_tab.dart' show DeliveryPage;
 
 /// The page's title: what the command waits for, or what became of it.
 String voiceTitle(VoiceCommand c) {
@@ -45,6 +47,7 @@ String voiceTitle(VoiceCommand c) {
     'held' => 'Message to check',
     'ready_to_pay' => 'Ready to pay',
     'waiting' => 'Waiting for your tap',
+    'needs_photo' => 'Delivered needs a photo',
     'answered' when c.answer != null => 'You asked',
     _ => voiceStateWords(c),
   };
@@ -373,6 +376,18 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     }
   }
 
+  /// A rider's delivery (V6): its own page; [photo] asks for the photo
+  /// "delivered" waits for.
+  Future<void> _openDelivery(String id, {bool photo = false}) async {
+    await tkPush<void>(context, DeliveryPage(auth: widget.auth, id: id, askPhoto: photo));
+    if (mounted) await _reload();
+  }
+
+  Future<void> _wrong() async {
+    final now = await voiceSayWrong(context, widget.auth, _c);
+    if (now != null && mounted) setState(() => _c = now);
+  }
+
   Future<void> _about(VoiceLink l) => tkPush<void>(context, VoiceAboutPage(auth: widget.auth, link: l, onOpenPath: widget.onOpenPath, now: widget.now));
 
   Future<void> _deleteRecording() async {
@@ -399,6 +414,8 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     // Debtors" said in its lines is its button.
     final seeAll = a.lines.where((l) => l.startsWith('See all ')).firstOrNull;
     final school = voiceSchoolPage(widget.auth, a.see, a.seeQuery) != null;
+    // A rider's answer (V6): its delivery, by its reference.
+    final deliveryRef = a.see == 'delivery' ? (Uri.splitQueryString(a.seeQuery)['ref'] ?? '') : '';
     final lines = a.lines.where((l) => (a.figure.isEmpty || l != a.lines.first || !l.contains(a.figure)) && !(school && l == seeAll)).toList();
     return [
       if (a.figure.isNotEmpty) ...[
@@ -430,6 +447,9 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
             if (page != null) unawaited(tkPush<void>(context, page));
           },
         ),
+      ] else if (deliveryRef.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        TkCta(label: 'See the delivery', onTap: () => unawaited(_openDelivery(deliveryRef))),
       ] else if (see != null && open != null) ...[const SizedBox(height: 20), TkCta(label: voiceSeeWords(a.see), onTap: () => open(see))],
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
@@ -577,6 +597,9 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
     final made = madeId != null && madeKind != null && madeKind != 'payment';
     final open = widget.onOpenPath;
     final madePath = voiceMadePath(madeKind, madeId);
+    // A rider's step (V6): the delivery it moved, or waits for its photo.
+    final delivery = voiceIsDelivery(c) ? voiceDeliveryOf(c) : null;
+    final deliveryId = madeId ?? delivery?.ref ?? '';
     final crumb = [whenWords(c.saidAt, widget.now()), if (c.byName.isNotEmpty) c.byName, if (c.seconds > 0) voiceClock(c.seconds)].join(' · ');
 
     // Someone else's (D11): seen and played, sorted only by who said it or
@@ -587,6 +610,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         ? null
         : switch (c.state) {
             'held' => ('Send', () => unawaited(_post('send'))),
+            'needs_photo' when deliveryId.isNotEmpty => ('Take the photo', () => unawaited(_openDelivery(deliveryId, photo: true))),
             'ready_to_pay' when madeId != null && widget.onOpenPath != null => ('Pay', () => widget.onOpenPath!('/payments/$madeId')),
             _ when twice => ('It was said twice: fine', () => unawaited(_post('seen'))),
             _ => null,
@@ -600,6 +624,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         if (c.state == 'ready_to_pay') TkTextButton(label: 'Nothing to do', onTap: _busy ? null : () => unawaited(_post('nothing'))),
         if (c.state == 'nothing') TkTextButton(label: 'Keep it as a note', onTap: _busy ? null : () => unawaited(_post('keep'))),
         if (c.j['can_undo'] == true) TkTextButton(label: voiceUndoWords(madeKind), danger: true, onTap: _busy ? null : _undo),
+        if (voiceCanSayWrong(c)) TkTextButton(label: 'Wrong one?', onTap: _busy ? null : () => unawaited(_wrong())),
       ],
     ];
     final note = switch (c.state) {
@@ -607,6 +632,9 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
       'held' when made => 'It is made; only its message waits for Send. Don’t send keeps it, unsent.',
       'held' => 'Nothing is made or sent until you send it. Don’t send makes nothing.',
       'ready_to_pay' => 'Paying asks for your PIN.',
+      'needs_photo' => '${delivery?.business.isNotEmpty == true ? delivery!.business : 'The business'} asks for a photo: nothing is done until it is taken.',
+      'recorded' when madeKind == 'delivery_step' =>
+        'The customer was told at once, so there is no Undo. Wrong one? tells ${delivery?.business.isNotEmpty == true ? delivery!.business : 'the business'}, which puts it right.',
       _ when twice => 'Both were recorded. If one is wrong, change it where it was recorded.',
       _ => null,
     };
@@ -707,7 +735,9 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
                   titleLines: 3,
                   icon: c.state == 'held' ? 'b-send' : (c.state == 'undone' ? 'b-refund' : (c.state == 'nothing' ? 'b-note' : 'b-check')),
                   chevron: false,
-                  onTap: madePath != null && open != null && c.state != 'undone' ? () => open(madePath) : null,
+                  onTap: madeKind == 'delivery_step' && deliveryId.isNotEmpty
+                      ? () => unawaited(_openDelivery(deliveryId))
+                      : (madePath != null && open != null && c.state != 'undone' ? () => open(madePath) : null),
                 ),
               ],
             ),

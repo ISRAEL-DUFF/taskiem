@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../chat/deliveries_tab.dart' show DeliveryPage;
 import '../chat/groups.dart' show askSure;
 import '../kit/forms.dart' show errorWords;
 import '../kit/look.dart' show TkEyebrow;
@@ -17,6 +18,7 @@ import '../theme/theme.dart';
 import 'voice_command.dart' show VoiceCommandPage, voiceUndoBody, voiceUndoWords;
 import 'voice_mic.dart' show VoiceCounter;
 import 'voice_queue.dart';
+import 'voice_riders.dart' show voiceDeliveryOf, voiceSayWrong;
 
 /// What a line's action does (§5 step 4): Undo undoes what it recorded,
 /// asked first (POST …/undo); Pay opens the payment; Check, Answer and See
@@ -25,6 +27,20 @@ Future<void> voiceNewsAction(BuildContext context, VoiceQueue queue, VoiceNews n
   final c = n.command;
   final made = c.j['made_id'];
   if (n.action == 'Pay' && made is String && onOpenPath != null) return onOpenPath('/payments/$made');
+  // A rider's step (V6, §33): Wrong one? tells the business, asked first;
+  // a "delivered" waiting for its photo opens the delivery to take it.
+  if (n.action == 'Wrong one?') {
+    await voiceSayWrong(context, queue.auth, c);
+    return;
+  }
+  if (n.action == 'Take the photo') {
+    final ref = voiceDeliveryOf(c)?.ref ?? '';
+    final id = made is String ? made : ref;
+    if (id.isNotEmpty) {
+      await tkPush<void>(context, DeliveryPage(auth: queue.auth, id: id, askPhoto: true));
+      return;
+    }
+  }
   if (n.action == 'Undo') {
     final kind = c.j['made_kind'] as String?;
     if (!await askSure(context, title: '${voiceUndoWords(kind)}?', body: voiceUndoBody(kind), ok: 'Undo', danger: true) || !context.mounted) return;

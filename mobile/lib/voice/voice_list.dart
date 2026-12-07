@@ -44,6 +44,7 @@ String voiceStateWords(VoiceCommand c) => switch (c.state) {
   'sent' => 'Sent',
   'dont_send' => 'Not sent',
   'on_phone' => 'Waiting to send',
+  'needs_photo' => 'Waiting for the photo',
   _ => 'Being read',
 };
 

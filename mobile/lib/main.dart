@@ -62,6 +62,7 @@ import 'chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import 'chat/people_find.dart' show PersonLinkScreen;
 import 'school/school_clearance.dart' show GateScreen;
 import 'school/school_tab.dart' show SchoolTab;
+import 'chat/deliveries_tab.dart' show DeliveriesTab;
 import 'school/results_pages.dart' show ResultsPage;
 import 'school/results_sheets.dart' show SharedSheetPage;
 import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
@@ -834,6 +835,10 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
   /// (docs/spec/mobile-app-look.md, "The school"); orders open from Today.
   bool get _school => widget.auth.me?.schools == true && widget.auth.can('school.read');
 
+  /// A business that delivers for others (a rider, docs/spec/chat-riders.md)
+  /// and works its orders: Deliveries in Orders' place (voice V6, §33).
+  bool get _rider => widget.auth.me?.delivers == true && widget.auth.can('storefront.manage|order.handle');
+
   @override
   Widget build(BuildContext context) {
     // Someone with the gate role only: the gate is the app.
@@ -875,6 +880,10 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         // A teacher who does not see the school's money: their results.
         else if (widget.auth.teacherOnly)
           (label: 'Results', icon: 'b-school', build: (_) => ResultsPage(auth: _chats.auth, tab: true))
+        // A rider business (V6, docs/spec/voice.md §33): its Deliveries in
+        // Orders' place, as School took it for a school.
+        else if (_rider)
+          (label: 'Deliveries', icon: 'b-bike', build: (_) => DeliveriesTab(auth: _chats.auth, queue: _voice))
         else
           (
             label: 'Orders',
@@ -890,7 +899,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     tabChats => 'chats',
     tabWallet => 'wallet',
     tabToday => 'today',
-    _ => _school || widget.auth.teacherOnly ? 'school' : 'orders',
+    _ when _school || widget.auth.teacherOnly => 'school',
+    _ => _rider ? 'deliveries' : 'orders',
   };
 
   /// A quiet line's action (§5 step 4): Undo undoes, asked first; Pay

@@ -171,7 +171,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
             children: [
               TkListRow(
                 title: 'Names I listen for',
-                sub: 'Your products, and staff’s and riders’ first names',
+                sub: widget.auth.me?.delivers == true ? 'The businesses you deliver for, references and areas' : 'Your products, and staff’s and riders’ first names',
                 icon: 'b-person',
                 onTap: () => unawaited(tkPush<void>(context, VoiceNamesPage(auth: widget.auth))),
               ),
@@ -367,6 +367,9 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
         if (_error != null) TkSection(empty: _error!, children: const []),
         if (n == null && _error == null) const TkSection(empty: 'Loading…', children: []),
         if (n != null && n['school_words'] is List) ..._school(n, list('school_words'), products, people)
+        // A rider business (V6, §33 drawing 9): the businesses it delivers
+        // for, the references and areas it holds, the step words.
+        else if (n != null && n['rider_words'] is List) ..._riderNames(context, list('rider_words'), products, people, n)
         else if (n != null) ...[
           TkSection(title: 'Your products · ${_int(n['products_count'])}', empty: 'No products yet', children: [if (products.isNotEmpty) _names(products, _int(n['products_count']))]),
           TkSection(title: 'Staff and riders, first names only · ${_int(n['people_count'])}', empty: 'Nobody yet', children: [if (people.isNotEmpty) _names(people, _int(n['people_count']))]),
@@ -389,6 +392,31 @@ class _VoiceNamesPageState extends State<VoiceNamesPage> {
       ],
     );
   }
+}
+
+/// Names I listen for, for a rider (V6 drawing 9): the words sent (the
+/// businesses, references, areas and step words); customers' names never
+/// sent, matched to the deliveries held; references said as you say them.
+List<Widget> _riderNames(BuildContext context, List<String> words, List<String> products, List<String> people, Map<String, dynamic> n) {
+  const shown = 12;
+  return [
+    TkSection(
+      title: 'For a rider',
+      trailing: Text('sent', style: tkText(size: 13.5, weight: 600, color: TkLook.of(context).accent)),
+      empty: 'None yet',
+      children: [if (words.isNotEmpty) TkPills(words: words.take(shown).toList(), more: words.length - shown)],
+    ),
+    if (products.isNotEmpty) TkSection(title: 'Your products · ${_int(n['products_count'])}', children: [TkPills(words: products, more: _int(n['products_count']) - products.length)]),
+    if (people.isNotEmpty) TkSection(title: 'Staff, first names only · ${_int(n['people_count'])}', children: [TkPills(words: people, more: _int(n['people_count']) - people.length)]),
+    TkSection(
+      title: 'Customers’ names',
+      inset: 56,
+      children: [
+        TkListRow(title: 'Never sent', sub: 'Matched here, after the words come back, to the deliveries you hold', subLines: 2, icon: 'b-lock', square: TkLook.of(context).blue, chevron: false),
+        TkListRow(title: 'References said as you say them', sub: '“Q7R8”, “Q-seven-R-eight”, “the Yaba one”', subLines: 2, icon: 'b-hash', square: TkLook.of(context).blue, chevron: false),
+      ],
+    ),
+  ];
 }
 
 /// Names I listen for, for a school (V4 drawing 11): the school's words

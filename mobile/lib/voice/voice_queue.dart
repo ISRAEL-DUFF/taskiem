@@ -26,7 +26,8 @@ class VoiceCommand {
   DateTime get saidAt => DateTime.parse(j['said_at'] as String).toLocal();
 
   /// received, heard, recorded, held, ready_to_pay, answered, unsorted,
-  /// waiting (a tap), nothing, undone; "on_phone" while not sent yet.
+  /// waiting (a tap), nothing, undone, needs_photo (a rider's "delivered"
+  /// waiting for the photo, V6); "on_phone" while not sent yet.
   String get state => j['state'] as String? ?? 'received';
   String get words => j['words'] as String? ?? '';
 
@@ -500,6 +501,10 @@ class VoiceQueue extends ChangeNotifier {
   void _tell(VoiceCommand c, {bool counted = false}) {
     if (_disposed || _stopped) return;
     final action = switch (c.state) {
+      // A rider's step (V6, §33): no Undo, the customer is told at once;
+      // Wrong one? tells the business. "delivered" waits for its photo.
+      'needs_photo' => 'Take the photo',
+      'recorded' when c.j['wrong'] == true => 'Wrong one?',
       'recorded' when c.canUndo => 'Undo',
       'held' || 'waiting' => 'Check',
       'unsorted' => 'Answer',
@@ -510,6 +515,7 @@ class VoiceQueue extends ChangeNotifier {
     final text = switch (c.state) {
       'unsorted' => c.words.isNotEmpty ? 'A question about “${c.words}”' : 'I didn’t catch that one',
       'note' => c.words.isNotEmpty ? 'Kept as a note: ${c.words}' : c.line,
+      'needs_photo' when c.line.isEmpty => 'Delivered needs a photo',
       _ => c.line.isNotEmpty ? c.line : (c.words.isNotEmpty ? '“${c.words}”' : 'Voice note'),
     };
     if (c.toSort && !counted) toSort++;

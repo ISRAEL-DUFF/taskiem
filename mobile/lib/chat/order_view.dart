@@ -69,6 +69,18 @@ String deliveryLine(String step, String reference, String business) => switch (s
   _ => 'Delivered $reference for $business',
 };
 
+/// Sends a rider's step on a delivery (POST /v1/trade-orders/{id}/{step}):
+/// Delivered with the door's photo as a form when there is one, as the
+/// Orders sheet and the Deliveries tab both do.
+Future<void> sendDeliveryStep(Auth auth, Map<String, dynamic> order, String step, {PickedFile? photo}) async {
+  final path = '/v1/trade-orders/${Uri.encodeComponent(_str(order['id']))}/$step';
+  if (step == 'delivered' && photo != null) {
+    await auth.transport.upload(path, bytes: photo.bytes, filename: photo.name.isEmpty ? 'door.jpg' : photo.name, type: photo.type, field: 'photo');
+  } else {
+    await auth.transport.send('POST', path, body: const {});
+  }
+}
+
 /// An order from a linked business, or a delivery for one.
 class OrderView extends StatelessWidget {
   const OrderView({super.key, required this.auth, required this.order, required this.onSaved, this.canEdit = true, this.pickers = const Pickers()});
@@ -256,14 +268,8 @@ class _DeliveryViewState extends State<DeliveryView> {
     }
     if (!mounted) return;
     setState(() => (_busy = true, _error = null));
-    final path = '/v1/trade-orders/${Uri.encodeComponent(_str(_o['id']))}/$step';
     try {
-      final photo = _photo;
-      if (step == 'delivered' && photo != null) {
-        await widget.auth.transport.upload(path, bytes: photo.bytes, filename: photo.name.isEmpty ? 'door.jpg' : photo.name, type: photo.type, field: 'photo');
-      } else {
-        await widget.auth.transport.send('POST', path, body: const {});
-      }
+      await sendDeliveryStep(widget.auth, _o, step, photo: _photo);
       widget.onSaved(deliveryLine(step, _ref, _str(_o['buyer_name'])));
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));

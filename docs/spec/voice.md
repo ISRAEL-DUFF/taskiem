@@ -1912,3 +1912,79 @@ have (chat-riders.md, "The delivery").
   different figure is asked. The alternative is cash by tap only.
 - **WhatsApp riders.** Riders without the app can send their steps as
   voice notes. The alternative is the app only, for now.
+
+## 34. V6: riders by voice, as built
+
+Built on 7 December 2026 from §33. The founder said yes to all four
+suggestions: no Undo (Wrong one? instead), customer not home tells both,
+cash recorded only when it matches what is due, and WhatsApp riders.
+
+**Server** (`api/voice_riders.go`, `engine/dispatch/said.go`, migration
+00923).
+- **Who is heard.**
+  - A rider business's own microphone (the app and the web).
+  - A WhatsApp voice note from a legacy rider, or from a rider business's
+    owner, to a business's number. It is read against that rider's
+    deliveries for that business.
+- **Words read**, in English and Pidgin: picked up, on my way, at the
+  door, delivered, not home, and accept and can't for an offer.
+- **Every step goes through the tap's own path** (`riderStepTx`). The
+  customer's messages, both sides' cards and the diary lines are the
+  same as a tap's.
+- **Which one.** A reference (whole, its tail or spelled), an area or a
+  business picks the delivery. Otherwise the only one held at that step.
+  Two or more give *Which one?* (`ask` `delivery`) with a tap each and
+  Neither.
+- **A "delivered" that needs a photo** waits as `needs_photo`. The
+  existing photo upload completes it, with any cash that was said.
+- **Cash.**
+  - Said as what is due: recorded at once.
+  - Any other figure: asked (`ask` `cash`) with *all of it*, *short* and
+    *Type it*.
+  - Short cash is never recorded. The business is told.
+- **Customer not home** tells the customer and the business, and the
+  delivery stays at the door. It is also a tap: `POST
+  /v1/trade-orders/{id}/not_home`.
+- **No Undo.** `POST /v1/voice/commands/{id}/wrong` (within 24 hours in
+  the app), or WRONG on WhatsApp (within 30 minutes), tells the business.
+  Nothing is reversed.
+- **What was said** is kept on the business's delivery (`delivery_said`,
+  the words sealed). The business's order shows the words and "said by
+  voice" on its card.
+- **No Play for the business.** A rider business's recording stays in
+  that business, and a WhatsApp rider's voice note is not kept, so the
+  business never plays a rider's recording (`playable` is false).
+- **Counting.** A WhatsApp rider's voice notes count in the business's
+  voice allowance.
+- **Names** send rider words (`rider_words`): the businesses, references,
+  areas and step words. Customers' names are never sent
+  (`customers_never_sent`).
+
+**Phone and web.**
+- **The phone's bar.** A business that delivers has *Deliveries* in
+  Orders' place, beside the microphone. The web keeps its microphone in
+  the top bar.
+- **The Deliveries list**: Held, Offered and Done today, with rider
+  questions answered in place.
+- **One delivery**:
+  - its steps, the pickup, and the drop with Call while it is held;
+  - the cash to collect, and what was said, each line with *Wrong one?*;
+  - the next step as the button, *Customer not home*, and the photo
+    sheet for a "delivered" said by voice.
+- **Quiet lines** show *Wrong one?* where Undo would be, and *Take the
+  photo* for one waiting.
+- **The business's order** shows "said by voice" and the rider's lines.
+- **The Names page** shows the rider words.
+
+**Different from the drawings.**
+- *Can't deliver* shows only on an offered delivery. The server's Can't
+  answers an offer, and a held delivery is released by the business.
+- The business's order has no Play, as above.
+- On the web, the Deliveries list rows do not show the cash or "said by
+  voice", because the list does not carry them. The phone reads them.
+
+**Not built yet.**
+- A rider releasing a held delivery themselves.
+- Telegram voice notes from riders are wired but not tested.
+- The Yoruba, Hausa and Igbo rider words and replies are English drafts,
+  marked unreviewed. Pidgin is a real draft.
