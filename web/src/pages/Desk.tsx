@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
-import { REASON_WORDS, STATE_WORDS, holderWords, reasonWords, telHref, toCallFirst, whereWords, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskState } from "../lib/desk";
+import { DESK_VIEWS, REASON_WORDS, STATE_WORDS, asideWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView } from "../lib/desk";
+import { Telegram, WhatsApp } from "./Account";
 import { naira } from "../lib/invoices";
+import { toast } from "../toast";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
 // The order desk (docs/ecommerce.md): the orders given to me to confirm
@@ -17,24 +19,17 @@ interface DeskList {
   reasons: string[];
 }
 
-const FILTERS: [DeskState | "", string][] = [
-  ["new", "To call"],
-  ["confirmed", "Confirmed"],
-  ["cancelled", "Cancelled"],
-  ["", "All"],
-];
-
 function DeskScreen() {
-  const [state, setState] = useState<DeskState | "">("new");
-  const list = useLoad(() => get<DeskList>(`/v1/desk/orders${state ? `?state=${state}` : ""}`), [state], true);
+  const [view, setView] = useState<DeskView>("call");
+  const list = useLoad(() => get<DeskList>(`/v1/desk/orders${DESK_VIEWS.find((v) => v[0] === view)?.[2] ?? ""}`), [view], true);
   const [open, setOpen] = useState<string | null>(null);
   const data = list.data;
   const orders = data ? toCallFirst(data.orders) : undefined;
   return (
     <div data-testid="desk-screen">
       <nav className="tabs" aria-label="Orders on the desk">
-        {FILTERS.map(([key, label]) => (
-          <button key={key} type="button" className={state === key ? "active" : undefined} aria-pressed={state === key} onClick={() => setState(key)}>
+        {DESK_VIEWS.map(([key, label]) => (
+          <button key={key} type="button" className={view === key ? "active" : undefined} aria-pressed={view === key} onClick={() => setView(key)}>
             {label}
           </button>
         ))}
@@ -43,11 +38,13 @@ function DeskScreen() {
       {!orders && !list.error && <Skeleton rows={4} label="Loading…" />}
       {orders && orders.length === 0 && (
         <EmptyState icon="phone">
-          {state === "new"
+          {view === "call"
             ? data?.manages
               ? "No order is waiting for a call. New orders from the forms on your desk show here."
               : "No order is waiting for you. An order given to you shows here."
-            : "No orders here yet."}
+            : view === "back"
+              ? "No order is put aside. One you could not reach, or whose buyer wants it later, waits here until it is time to call again."
+              : "No orders here yet."}
         </EmptyState>
       )}
       {orders && orders.length > 0 && (
@@ -60,13 +57,16 @@ function DeskScreen() {
               title={o.summary || o.reference}
               testid={`desk-order-${o.reference}`}
               attrs={{ "data-state": o.state }}
-              side={<span className={`badge sf-status ${STATE_WORDS[o.state].tone}`}>{STATE_WORDS[o.state].label}</span>}
+              side={
+                <span className={`badge sf-status ${o.call_at ? "muted" : STATE_WORDS[o.state].tone}`}>{o.call_at ? `Back ${fmtTime(o.call_at)}` : STATE_WORDS[o.state].label}</span>
+              }
               sub={
                 <>
                   <span className="sub">
                     {naira(o.total_kobo)} · {o.reference} · {fmtTime(o.ordered_at)}
                   </span>
                   {whereWords(o) && <span className="sub">{whereWords(o)}</span>}
+                  {o.state === "new" && asideWords(o) && <span className="sub">{asideWords(o)}</span>}
                   {data?.manages && <span className="sub">{holderWords(o)}</span>}
                   {o.state === "cancelled" && o.reason && <span className="sub">{reasonWords(o.reason)}</span>}
                 </>
@@ -99,8 +99,12 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
   const one = useLoad(() => get<{ order: DeskOrder; buyer: DeskBuyer }>(`/v1/desk/orders/${encodeURIComponent(reference)}`), [reference]);
   const people = useLoad(() => (manages ? get<{ people: DeskPerson[] }>("/v1/desk/people") : Promise.resolve({ people: [] as DeskPerson[] })), [manages]);
   const act = useAction();
-  const [cancelling, setCancelling] = useState(false);
+  const [asking, setAsking] = useState<"" | "cancel" | "later">("");
+  const cancelling = asking === "cancel";
+  const setCancelling = (on: boolean) => setAsking(on ? "cancel" : "");
   const [reason, setReason] = useState("");
+  const days = laterDays(new Date());
+  const [day, setDay] = useState(days.min);
   const [to, setTo] = useState("");
   const o = one.data?.order;
   const b = one.data?.buyer;
@@ -109,6 +113,12 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
       await post(`/v1/desk/orders/${encodeURIComponent(reference)}/answer`, a === "cancelled" ? { answer: a, reason } : { answer: a });
       onChanged();
     }, a === "confirmed" ? "Confirmed. The customer is told." : "Cancelled. The customer is told.");
+  const aside = (a: "not_reached" | "not_now") =>
+    act.run(async () => {
+      const out = await post<{ lapsed: boolean }>(`/v1/desk/orders/${encodeURIComponent(reference)}/answer`, a === "not_now" ? { answer: a, day } : { answer: a });
+      toast(out.lapsed ? "Not reached once too often: the order has lapsed, and the customer is told." : a === "not_now" ? "Kept. It comes back to you that morning." : "Kept. It comes back to you to call again.");
+      onChanged();
+    }, false);
   const give = () =>
     act.run(async () => {
       await post(`/v1/desk/orders/${encodeURIComponent(reference)}/give`, { to: to === "nobody" ? null : to });
@@ -153,15 +163,42 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
               {o.reason ? `: ${reasonWords(o.reason)}` : ""}
             </p>
           )}
-          {o.state === "new" && !cancelling && (
-            <div className="row-actions">
+          {o.state === "new" && asideWords(o) && (
+            <p className="hint" role="status">
+              {asideWords(o)}
+              {o.call_at ? `. Comes back ${fmtTime(o.call_at)}.` : "."}
+            </p>
+          )}
+          {o.state === "new" && !asking && (
+            <div className="row-actions desk-answers">
               <button type="button" className="primary" disabled={act.busy} onClick={() => void answer("confirmed")}>
                 Confirmed
+              </button>
+              <button type="button" disabled={act.busy} onClick={() => void aside("not_reached")}>
+                Not reached
+              </button>
+              <button type="button" disabled={act.busy} onClick={() => setAsking("later")}>
+                Not now
               </button>
               <button type="button" disabled={act.busy} onClick={() => setCancelling(true)}>
                 Cancelled
               </button>
             </div>
+          )}
+          {o.state === "new" && asking === "later" && (
+            <>
+              <Field label="Which day does the buyer want it?" hint="It comes back to you that morning.">
+                <input type="date" value={day} min={days.min} max={days.max} onChange={(e) => setDay(e.target.value)} />
+              </Field>
+              <div className="row-actions">
+                <button type="button" onClick={() => setAsking("")}>
+                  Back
+                </button>
+                <button type="button" className="primary" disabled={act.busy || !day} onClick={() => void aside("not_now")}>
+                  Keep it for that day
+                </button>
+              </div>
+            </>
           )}
           {o.state === "new" && cancelling && (
             <>
@@ -185,7 +222,7 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
               </div>
             </>
           )}
-          {manages && o.state === "new" && !cancelling && (
+          {manages && o.state === "new" && !asking && (
             <div className="desk-give">
               <Field label="Give it to" hint={holderWords(o)}>
                 <select value={to} onChange={(e) => setTo(e.target.value)}>
@@ -194,7 +231,7 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
                     .filter((p) => p.id !== o.holder_id)
                     .map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} ({p.open} to call)
+                        {p.name} ({p.open} to call{p.away ? ", clocked out" : ""})
                       </option>
                     ))}
                   {o.holder_id && <option value="nobody">Nobody, take it back</option>}
@@ -325,6 +362,12 @@ export function DeskHome() {
           </button>
         </header>
         <DeskScreen />
+        <details className="desk-chat">
+          <summary>Get your orders in your chat</summary>
+          <p className="hint">Link your WhatsApp or Telegram and each order given to you arrives there, with the buyer's number and the answers as buttons.</p>
+          <WhatsApp />
+          <Telegram />
+        </details>
       </div>
     </main>
   );

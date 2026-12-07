@@ -14,6 +14,11 @@ export interface DeskOrder {
   given_at: string | null;
   answered_at: string | null;
   created_at: string;
+  /** How many times the buyer was called and not reached. */
+  attempts: number;
+  /** When an order put aside comes back; null when it is to call now. */
+  call_at: string | null;
+  call_why?: "not_reached" | "not_now" | "";
   summary: string;
   total_kobo: number;
   fulfilment?: string;
@@ -36,6 +41,10 @@ export interface DeskPerson {
   id: string;
   name: string;
   open: number;
+  /** Clocked in now. */
+  in?: boolean;
+  /** The desk's people clock in and this one is out: given nothing. */
+  away?: boolean;
 }
 
 /** An order form and whether its orders go to the desk. */
@@ -61,7 +70,36 @@ export const REASON_WORDS: Record<string, string> = {
   wrong_number: "Wrong number",
   already_bought: "Bought it elsewhere already",
   fake: "Not a real order",
+  // Set by the desk, not picked by a person.
+  never_reached: "Never reached",
+  unanswered: "Nobody answered",
 };
+
+/** The lists the desk shows, and what each asks the server for. */
+export type DeskView = "call" | "back" | "confirmed" | "cancelled" | "all";
+export const DESK_VIEWS: [DeskView, string, string][] = [
+  ["call", "To call", "?waiting=false"],
+  ["back", "To call back", "?waiting=true"],
+  ["confirmed", "Confirmed", "?state=confirmed"],
+  ["cancelled", "Cancelled", "?state=cancelled"],
+  ["all", "All", ""],
+];
+
+/** An order put aside: why, in a line ("Not reached twice", "Wanted later"). */
+export function asideWords(o: Pick<DeskOrder, "attempts" | "call_at" | "call_why">): string {
+  if (o.call_at && o.call_why === "not_now") return "The buyer wants it later";
+  if (o.attempts > 0) return `Not reached ${o.attempts === 1 ? "once" : o.attempts === 2 ? "twice" : `${o.attempts} times`}`;
+  return "";
+}
+
+/** The days a buyer may ask for: tomorrow to ten days on, as YYYY-MM-DD. */
+export function laterDays(today: Date): { min: string; max: string } {
+  const day = (n: number) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  return { min: day(1), max: day(10) };
+}
 
 export const reasonWords = (reason: string | undefined) => (reason ? (REASON_WORDS[reason] ?? reason) : "");
 

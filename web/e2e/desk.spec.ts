@@ -141,21 +141,35 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   // the desk's answers are stood in for here.
   const order = {
     order_id: "0192e2e0-0000-7000-8000-00000000d001", reference: "DE-TEST01", state: "new", holder_id: "0192e2e0-0000-7000-8000-00000000d002", holder_name: "Bisi",
-    given_at: new Date().toISOString(), answered_at: null as string | null, created_at: new Date().toISOString(), summary: "1 × Smart Ear Cleaner", total_kobo: 2650000,
+    given_at: new Date().toISOString(), answered_at: null as string | null, attempts: 0, call_at: null as string | null, call_why: "", created_at: new Date().toISOString(), summary: "1 × Smart Ear Cleaner", total_kobo: 2650000,
     fulfilment: "delivery", zone: "Lekki", payment: "on_delivery", source: "ig-ad1", status: "pending", ordered_at: new Date().toISOString(),
   };
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   let sent: unknown;
   await desk.route("**/v1/desk/orders?*", (r) => {
-    const state = new URL(r.request().url()).searchParams.get("state");
-    return r.fulfill(json({ orders: !state || state === order.state ? [order] : [], manages: false, reasons: ["changed_mind", "price", "mistake", "wrong_number", "already_bought", "fake"] }));
+    const q = new URL(r.request().url()).searchParams;
+    const state = q.get("state");
+    const waiting = q.get("waiting");
+    const shown = waiting !== null ? order.state === "new" && (order.call_at !== null) === (waiting === "true") : !state || state === order.state;
+    return r.fulfill(json({ orders: shown ? [order] : [], manages: false, reasons: ["changed_mind", "price", "mistake", "wrong_number", "already_bought", "fake"] }));
   });
   await desk.route("**/v1/desk/orders/DE-TEST01", (r) => r.fulfill(json({ order, buyer: { name: "Bola Ade", phone: "+2348035551234", address: "12 Admiralty Way" } })));
   await desk.route("**/v1/desk/orders/DE-TEST01/answer", (r) => {
     sent = r.request().postDataJSON();
-    order.state = "confirmed";
-    order.answered_at = new Date().toISOString();
-    return r.fulfill(json({ order }));
+    const answer = (sent as { answer: string }).answer;
+    if (answer === "not_reached") {
+      order.attempts += 1;
+      order.call_at = new Date(Date.now() + 3600_000).toISOString();
+      order.call_why = "not_reached";
+    } else if (answer === "not_now") {
+      order.call_at = new Date(Date.now() + 86400_000).toISOString();
+      order.call_why = "not_now";
+    } else {
+      order.state = "confirmed";
+      order.call_at = null;
+      order.answered_at = new Date().toISOString();
+    }
+    return r.fulfill(json({ order, lapsed: false }));
   });
   await desk.reload();
   const row = desk.getByTestId("desk-order-DE-TEST01");
@@ -175,9 +189,28 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(open.getByRole("button", { name: "Cancel the order" })).toBeDisabled();
   await check(desk, "why an order was cancelled");
   await open.getByRole("button", { name: "Back" }).click();
-  await open.getByRole("button", { name: "Confirmed" }).click();
+  // Not reached puts it aside, under To call back, with why.
+  await open.getByRole("button", { name: "Not reached" }).click();
   await expect(desk.getByText("No order is waiting for you.")).toBeVisible();
+  expect(sent).toEqual({ answer: "not_reached" });
+  await desk.getByRole("button", { name: "To call back", exact: true }).click();
+  await expect(row).toContainText("Not reached once");
+  await check(desk, "an order put aside");
+  // Not now asks the day.
+  await row.getByRole("button", { name: "Open and call" }).click();
+  await open.getByRole("button", { name: "Not now" }).click();
+  await expect(open.getByLabel("Which day does the buyer want it?")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await check(desk, "the day a buyer wants it");
+  await open.getByRole("button", { name: "Keep it for that day" }).click();
+  expect((sent as { answer: string; day: string }).answer).toBe("not_now");
+  await expect(row).toContainText("The buyer wants it later");
+  await row.getByRole("button", { name: "Open and call" }).click();
+  await open.getByRole("button", { name: "Confirmed" }).click();
+  await expect(desk.getByText("No order is put aside.")).toBeVisible();
   expect(sent).toEqual({ answer: "confirmed" });
+  // Their own chat can be linked from here.
+  await desk.getByText("Get your orders in your chat").click();
+  await check(desk, "linking a chat from the desk");
   await desk.getByRole("button", { name: "Confirmed", exact: true }).click();
   await expect(row).toHaveAttribute("data-state", "confirmed");
   await desk.getByRole("button", { name: "Sign out" }).click();
