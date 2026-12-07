@@ -30,6 +30,7 @@ import 'chat/money_page.dart' show MoneyPage;
 import 'chat/wallet_page.dart' show WalletPage;
 import 'chat/payments_page.dart' show SentPaymentsPage;
 import 'chat/payroll_page.dart' show PayrollPage, PayrollRunPage;
+import 'chat/payroll_links.dart' show payrollPageOf;
 import 'chat/pages_page.dart' show PageScreen, PagesPage;
 import 'chat/purchases_page.dart' show openPurchase;
 import 'chat/storefront_orders_page.dart' show StorefrontOrdersPage, openStorefrontOrder;
@@ -751,7 +752,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       case RouteScreen.paymentBatch:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => SentPaymentsPage(auth: auth, openBatch: id)));
       case RouteScreen.payroll:
-        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => id.isEmpty ? PayrollPage(auth: auth) : PayrollRunPage(auth: auth, run: id)));
+        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => id.isEmpty ? PayrollPage(auth: auth, live: _live) : PayrollRunPage(auth: auth, run: id)));
+      case RouteScreen.payrollPage:
+        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => payrollPageOf(auth, id, live: _live) ?? PayrollPage(auth: auth, live: _live)));
       case RouteScreen.pages:
         // A page, with the filters its link set (a Tell me message's button).
         final pg = pageRouteOf(id, pageFiltersOf);

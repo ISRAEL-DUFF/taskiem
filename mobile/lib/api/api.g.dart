@@ -6472,7 +6472,10 @@ class TaskiemMessage {
   /// stands: paid, failed with Try again); receipt is a paid payment's receipt
   /// sent into the chat; paid_you a payment to this person; pay_ready a payment
   /// prepared from the chat's words, to check and pay on its own Confirm (with
-  /// Check and pay on the card).
+  /// Check and pay on the card); payroll_add the Add someone card ("add musa to
+  /// payroll"), its text JSON with `staff` (the staff member's user id, or
+  /// `new`), `name`, and `employee` (Payrolla's id) once added from it (POST
+  /// /v1/payroll/team with `card`).
   final String kind;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
@@ -23444,9 +23447,13 @@ class GetPayrollEmployeeResponse {
 }
 
 class AddPayrollEmployeeRequest {
-  const AddPayrollEmployeeRequest({this.bank, this.costCenter, this.department, this.email, required this.firstName, required this.key, required this.lastName, required this.pay, this.phone, this.staffUser, required this.startDate});
+  const AddPayrollEmployeeRequest({this.bank, this.card, this.costCenter, this.department, this.email, required this.firstName, required this.key, required this.lastName, required this.pay, this.phone, this.staffUser, required this.startDate});
 
   final AddPayrollEmployeeRequestBank? bank;
+  /// The Taskiem chat's Add someone card (a `payroll_add` message) the form was
+  /// opened from: once saved it becomes the done card, keeping only Payrolla's
+  /// id for them.
+  final String? card;
   final String? costCenter;
   final String? department;
   final String? email;
@@ -23460,6 +23467,7 @@ class AddPayrollEmployeeRequest {
 
   factory AddPayrollEmployeeRequest.fromJson(Map<String, dynamic> j) => AddPayrollEmployeeRequest(
         bank: j['bank'] == null ? null : AddPayrollEmployeeRequestBank.fromJson(j['bank'] as Map<String, dynamic>),
+        card: j['card'] == null ? null : j['card'] as String,
         costCenter: j['cost_center'] == null ? null : j['cost_center'] as String,
         department: j['department'] == null ? null : j['department'] as String,
         email: j['email'] == null ? null : j['email'] as String,
@@ -23474,6 +23482,7 @@ class AddPayrollEmployeeRequest {
 
   Map<String, dynamic> toJson() => {
         'bank': ?bank?.toJson(),
+        'card': ?card,
         'cost_center': ?costCenter,
         'department': ?department,
         'email': ?email,

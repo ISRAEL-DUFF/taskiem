@@ -190,7 +190,11 @@ func TestEveryIDTheAPIUsesExists(t *testing.T) {
 		"wa.shop.ask_name", "wa.shop.ask_tagline", "wa.shop.ask_area", "wa.shop.ask_hours", "wa.shop.ask_photo", "wa.shop.kind.enquiry", "wa.shop.kind.callback",
 		"wa.shop.status.received", "wa.shop.status.awaiting_payment", "wa.shop.status.paid", "wa.shop.status.accepted", "wa.shop.status.price_changed",
 		"wa.shop.status.declined", "wa.shop.status.refund_due", "wa.shop.status.refunded", "wa.shop.status.expired", "wa.shop.status.cancelled",
-		"wa.shop.status.completed", "wa.shop.status.no_show"} {
+		"wa.shop.status.completed", "wa.shop.status.no_show",
+		"payroll.change.done.approved", "payroll.change.done.approved_by", "payroll.change.done.approved_by_in", "payroll.change.done.rejected",
+		"payroll.change.done.rejected_by", "payroll.change.done.rejected_by_in", "payroll.change.stale.approved", "payroll.change.stale.approved_by",
+		"payroll.change.stale.approved_by_in", "payroll.change.stale.rejected", "payroll.change.stale.rejected_by", "payroll.change.stale.rejected_by_in",
+		"payroll.change.done.replaced", "payroll.change.stale.replaced"} {
 		if !c.Has(id) {
 			t.Errorf("%s is not in en.json", id)
 		}

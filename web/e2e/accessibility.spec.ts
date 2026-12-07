@@ -265,6 +265,8 @@ for (const scheme of ["light", "dark"] as const) {
       "/confirm-email",
       // A sign-in link from chat that is not good (chat_signin.go).
       "/signin#token=nope",
+      // The Add someone Mini App opened outside Telegram (payroll_add.go).
+      "/tg/payroll-add/0192e2e0-0000-7000-8000-00000000a001?add=new&name=Kemi+Ade",
       // The phone way in (taskiem-for-everyone §5.1).
       "/login",
     ]) {

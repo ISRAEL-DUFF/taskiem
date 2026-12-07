@@ -845,6 +845,8 @@ payments.confirmed_at
 payments.confirmed_by
 payments.confirmed_with
 payments.status
+payroll_card_sent.sent_at
+payroll_run_changes.changed_at
 pin_removals.removed_at
 pin_removals.user_id
 pin_removals.why
@@ -1496,6 +1498,8 @@ whatsapp_contacts.current_tenant
 whatsapp_contacts.last_inbound_at
 whatsapp_contacts.number
 whatsapp_contacts.updated_at
+whatsapp_flows.expires_at
+whatsapp_flows.kind
 whatsapp_inbound.message_id
 whatsapp_inbound.received_at
 whatsapp_numbers.created_at

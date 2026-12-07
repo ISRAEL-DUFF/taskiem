@@ -190,7 +190,7 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 	w.tick(t)
 	card := lastSent(t, w.graph.Sent(num))
 	if !strings.Contains(card.Text, "November 2026 payroll") || !strings.Contains(card.Text, "2 people") || !strings.Contains(card.Text, "short by") ||
-		len(card.Buttons) != 2 || card.Buttons[0].ID != "pr:a:"+run {
+		len(card.Buttons) != 2 || !strings.HasPrefix(card.Buttons[0].ID, "pr:a:"+run+":") {
 		t.Fatalf("the card on WhatsApp: %+v", card)
 	}
 	var cards int
@@ -207,8 +207,8 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 
 	// Approve in the thread: a code, typed there; a wrong one asks again;
 	// anything else is answered as usual and the code keeps waiting.
-	said := w.press(t, num, "pr:a:"+run)
-	if len(said) != 1 || !strings.Contains(said[0].Text, "Payrolla sent a code to your phone ending 4567. Type it here to approve November 2026 payroll.") ||
+	said := w.press(t, num, card.Buttons[0].ID)
+	if len(said) != 1 || !strings.Contains(said[0].Text, "Payrolla sent a code to your phone ending 4567. Type it here to approve November 2026 payroll: ₦719,250 for 2 people.") ||
 		!strings.Contains(said[0].Text, "authenticator app is safer") {
 		t.Fatalf("asking for the code: %+v", said)
 	}
@@ -218,7 +218,7 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 	w.send(t, num, whatsapptest.Text("status"))
 	code := f.Code(musaPy)
 	said = w.send(t, num, whatsapptest.Text(code[:3]+" "+code[3:]))
-	if len(said) != 1 || !strings.HasSuffix(said[0].Text, "Approved. Lock and pay?") || len(said[0].Buttons) != 1 || said[0].Buttons[0].ID != "pr:l:"+run {
+	if len(said) != 1 || !strings.HasSuffix(said[0].Text, "Approved. Lock and pay?") || len(said[0].Buttons) != 1 || !strings.HasPrefix(said[0].Buttons[0].ID, "pr:l:"+run+":") {
 		t.Fatalf("approved: %+v", said)
 	}
 	// The code no longer waits: six digits are ordinary words again.
