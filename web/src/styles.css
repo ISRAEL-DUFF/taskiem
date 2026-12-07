@@ -1167,6 +1167,17 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 
 /* The gate screen (docs/schools.md "The gate"): one phone, one hand, in
    public. Large targets, high contrast in both themes, no amounts. */
+/* The order desk (pages/Desk.tsx). */
+.desk-main { min-height: 100vh; background: var(--bg); padding: 16px; }
+.desk-alone { max-width: 720px; margin: 0 auto; padding-bottom: 32px; }
+.desk-total { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.desk-buyer { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 14px 0; }
+.desk-buyer dt { color: var(--muted); }
+.desk-buyer dd { margin: 0; overflow-wrap: anywhere; }
+.desk-buyer a { font-weight: 600; }
+.desk-give { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 8px; justify-items: start; }
+.desk-forms { margin-top: 28px; }
+.desk-forms h2 { font-size: 16px; margin: 0 0 4px; }
 .gate-main { min-height: 100vh; background: var(--bg); padding: 16px; }
 .gate { max-width: 560px; margin: 0 auto; }
 .gate.standalone { padding-bottom: 32px; }

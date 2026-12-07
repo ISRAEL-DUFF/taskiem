@@ -26,6 +26,18 @@ func TestApplyDependencies(t *testing.T) {
 	if err != nil || !next.On(areas.Money) {
 		t.Fatalf("schools on: %v %v", next, err)
 	}
+	// E-commerce needs the shop, orders, stock and money; none of them can
+	// go off under it.
+	next, err = areas.Apply(state(), map[areas.Area]bool{areas.Ecommerce: true})
+	if err != nil || !next.On(areas.Storefront) || !next.On(areas.Orders) || !next.On(areas.Stock) || !next.On(areas.Money) || next.On(areas.Links) {
+		t.Fatalf("ecommerce on: %v %v", next, err)
+	}
+	if _, err = areas.Apply(next, map[areas.Area]bool{areas.Stock: false}); err == nil {
+		t.Fatal("stock went off under e-commerce")
+	}
+	if a, ok := areas.ConnectorArea("desk@1"); !ok || a != areas.Ecommerce {
+		t.Fatalf("desk@1 belongs to %q %v", a, ok)
+	}
 	// Orders cannot go off under a shop that is on.
 	_, err = areas.Apply(state(areas.Storefront, areas.Orders), map[areas.Area]bool{areas.Orders: false})
 	var blocked *areas.BlockedError
@@ -59,7 +71,8 @@ func TestCatalogueAndDefaults(t *testing.T) {
 		}
 	}
 	for _, a := range areas.All {
-		if got, want := areas.DefaultOn(a), a != areas.Schools; got != want {
+		// Schools and E-commerce are off until an owner turns them on.
+		if got, want := areas.DefaultOn(a), a != areas.Schools && a != areas.Ecommerce; got != want {
 			t.Errorf("DefaultOn(%s) = %v", a, got)
 		}
 	}

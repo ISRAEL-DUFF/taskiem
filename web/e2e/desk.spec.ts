@@ -1,0 +1,185 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+import { axe, describe } from "./a11y";
+
+// The order desk (docs/ecommerce.md, e-commerce E0): an owner turns
+// E-commerce on, puts the shop's order form on the desk and adds a sales
+// person; a buyer orders from a link with a source word; the sales person,
+// whose session is the desk and nothing else, opens the order, sees the
+// buyer and says Confirmed. Every screen passes axe in both themes and fits
+// 390 and 360 px.
+
+const H = { "X-Taskiem-Request": "1" };
+const PASSWORD = "correct horse battery";
+const PUBLIC_PORT = process.env.E2E_PUBLIC_PORT ?? "18082";
+const DB = process.env.E2E_DB_NAME ?? "taskiem_e2e";
+
+test.use({
+  bypassCSP: true,
+  viewport: { width: 390, height: 900 },
+  launchOptions: { args: ["--host-resolver-rules=MAP *.e2e.test 127.0.0.1"] },
+});
+
+function sql(text: string): string {
+  const base = process.env.TASKIEM_TEST_DATABASE_URL;
+  if (!base) throw new Error("set TASKIEM_TEST_DATABASE_URL");
+  return execFileSync("psql", [base.replace(/\/[^/?]*(\?.*)?$/, `/${DB}$1`), "-v", "ON_ERROR_STOP=1", "-tAqc", text], { encoding: "utf8" }).trim();
+}
+
+async function check(page: Page, where: string) {
+  const found: string[] = [];
+  for (const scheme of ["dark", "light"] as const)
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      const vs = await axe(page);
+      if (vs.length > 0) found.push(describe(`${where}, ${scheme}, ${width} px`, vs));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${where}, ${scheme}, ${width} px`).toBeLessThanOrEqual(width);
+      if (process.env.SCREENSHOT_DIR && width === 390)
+        await page.screenshot({ path: `${process.env.SCREENSHOT_DIR}/${where.replace(/[^a-z0-9]+/gi, "-")}-${scheme}.png`, fullPage: true });
+    }
+  expect(found, found.join("\n")).toEqual([]);
+}
+
+test("an owner turns on E-commerce, a sales person confirms an order from the desk", async ({ page, browser }) => {
+  const n = `${Date.now()}${Math.floor(Math.random() * 1e4)}`;
+  const email = `desk-${n}@desk.test`;
+  const slug = `desk-${n}`;
+  const r = await page.request.post("/v1/signup", { headers: H, data: { tenant: `Desk Shop ${n}`, email, name: "Owner", password: PASSWORD, accept_terms: true } });
+  expect(r.status(), await r.text()).toBe(201);
+  sql(`UPDATE users SET email_verified_at = now() WHERE lower(email) = lower('${email}')`);
+  const tenant = ((await (await page.request.get("/v1/me", { headers: H })).json()) as { tenant_id: string }).tenant_id;
+  sql(`INSERT INTO tenant_verifications (id, tenant_id, level, method, actor) VALUES (gen_random_uuid(), '${tenant}', 'phone', 'test', 'test'), (gen_random_uuid(), '${tenant}', 'business', 'test', 'test')`);
+  expect((await page.request.put("/v1/storefront", { headers: H, data: { slug, draft: { name: "Desk Shop" } } })).ok()).toBeTruthy();
+  const made = await page.request.post("/v1/templates/storefront-order/instantiate", { headers: H, data: { params: {}, name: "Orders" } });
+  expect(made.status(), await made.text()).toBe(201);
+  expect((await page.request.post(`/v1/workflows/${((await made.json()) as { id: string }).id}/versions/1/publish`, { headers: H })).ok()).toBeTruthy();
+  const a = await page.request.put("/v1/storefront/actions/order", {
+    headers: H,
+    data: { enabled: true, payment: "after_accept", options: { delivery: true, pay_on_delivery: true, zones: [{ name: "Lekki", fee_kobo: 150000 }] } },
+  });
+  expect(a.ok(), await a.text()).toBeTruthy();
+  const p = await page.request.post("/v1/storefront/publish", { headers: H });
+  expect(p.ok(), await p.text()).toBeTruthy();
+  // The product in the page's copy: this test server has no data tables to copy it from.
+  const stock = () =>
+    sql(
+      `INSERT INTO storefront_catalogue (storefront_id, table_name, row_id, tenant_id, position, item) SELECT id, '', 'ear', tenant_id, 0, ` +
+        `'{"id":"ear","name":"Smart Ear Cleaner","price_kobo":2500000,"available":true}'::jsonb FROM storefronts WHERE tenant_id = '${tenant}' ON CONFLICT DO NOTHING`,
+    );
+  stock();
+
+  sql(`UPDATE storefronts SET catalogue_synced_at = now() WHERE tenant_id = '${tenant}'`);
+  sql(`UPDATE storefront_snapshots SET model = jsonb_set(model, '{has_catalogue}', 'true') WHERE tenant_id = '${tenant}'`);
+
+  // Off until turned on: not in the menu, and the page says so.
+  await page.goto("/desk");
+  await expect(page.getByText("E-commerce is not turned on for your business.")).toBeVisible();
+  await page.goto("/settings/areas");
+  await expect(page.getByTestId("area-ecommerce")).toHaveAttribute("data-on", "false");
+  await page.getByLabel("E-commerce").click();
+  const ask = page.getByRole("dialog", { name: "Turn on E-commerce?" });
+  await expect(ask).toContainText("None of your order forms changes");
+  await check(page, "Turn on E-commerce");
+  await ask.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByTestId("area-ecommerce")).toHaveAttribute("data-on", "true");
+
+  // The desk: nothing to call yet; the shop's form goes on it.
+  await page.goto("/desk");
+  await expect(page.getByRole("heading", { level: 1, name: "Desk" })).toBeVisible();
+  await expect(page.getByText("No order is waiting for a call.")).toBeVisible();
+  await expect(page.getByText("Nobody works the desk yet.")).toBeVisible();
+  const form = page.getByTestId("desk-form-home");
+  await expect(form).toHaveAttribute("data-on", "false");
+  await form.getByRole("button", { name: "Use the order desk" }).click();
+  await expect(form).toHaveAttribute("data-on", "true");
+  await check(page, "the desk with a form on it");
+  for (const [path, title] of [["/desk/agents", "Agents"], ["/desk/profit", "Profit"]] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  }
+
+  // A sales person.
+  const sales = `bisi-${n}@desk.test`;
+  const added = await page.request.post("/v1/members", { headers: H, data: { email: sales, password: PASSWORD, roles: ["sales"] } });
+  expect(added.status(), await added.text()).toBe(201);
+
+  // The buyer, from a link with a source word.
+  const buyer = await (await browser.newContext()).newPage();
+  stock();
+  sql(`UPDATE storefronts SET catalogue_synced_at = now() WHERE tenant_id = '${tenant}'`);
+  await buyer.goto(`http://${slug}.e2e.test:${PUBLIC_PORT}/a/order?src=ig-ad1`);
+  await buyer.getByRole("button", { name: "One more Smart Ear Cleaner" }).click();
+  await buyer.getByLabel("Your name").fill("Bola Ade");
+  await buyer.getByLabel("Phone number").fill("0803 555 1234");
+  await buyer.getByLabel(/Delivery area/).selectOption("Lekki");
+  await buyer.getByLabel(/Delivery address/).fill("12 Admiralty Way");
+  await buyer.getByText("When it arrives", { exact: true }).click();
+  await buyer.waitForTimeout(3500); // a person takes a few seconds
+  await buyer.getByRole("button", { name: "Send order" }).click();
+  await expect(buyer.getByRole("heading", { name: /We have your order/ })).toBeVisible();
+
+  // The sales person: one screen at any address, and the order.
+  const desk = await (await browser.newContext({ viewport: { width: 390, height: 900 } })).newPage();
+  await desk.goto("/login?with=email");
+  await desk.getByLabel("Email").fill(sales);
+  await desk.getByLabel("Password").fill(PASSWORD);
+  await desk.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(desk.getByTestId("desk-screen")).toBeVisible();
+  await expect(desk.getByRole("heading", { level: 1 })).toContainText("Desk Shop");
+  await expect(desk.locator("nav#main-nav")).toHaveCount(0);
+  await desk.goto("/storefront/orders");
+  await expect(desk.getByTestId("desk-screen")).toBeVisible();
+  const refused = await desk.request.get("/v1/storefront/orders", { headers: H });
+  expect(refused.status()).toBe(403);
+  expect(((await refused.json()) as { sales_only?: boolean }).sales_only).toBe(true);
+  // The source word of the buyer's link is on the order.
+  await expect.poll(() => sql(`SELECT source FROM storefront_orders WHERE tenant_id = '${tenant}'`)).toBe("ig-ad1");
+
+  // An order given to this person. This test server has no product table,
+  // so it takes no shop order in (api/desk_test.go runs the whole chain);
+  // the desk's answers are stood in for here.
+  const order = {
+    order_id: "0192e2e0-0000-7000-8000-00000000d001", reference: "DE-TEST01", state: "new", holder_id: "0192e2e0-0000-7000-8000-00000000d002", holder_name: "Bisi",
+    given_at: new Date().toISOString(), answered_at: null as string | null, created_at: new Date().toISOString(), summary: "1 × Smart Ear Cleaner", total_kobo: 2650000,
+    fulfilment: "delivery", zone: "Lekki", payment: "on_delivery", source: "ig-ad1", status: "pending", ordered_at: new Date().toISOString(),
+  };
+  const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  let sent: unknown;
+  await desk.route("**/v1/desk/orders?*", (r) => {
+    const state = new URL(r.request().url()).searchParams.get("state");
+    return r.fulfill(json({ orders: !state || state === order.state ? [order] : [], manages: false, reasons: ["changed_mind", "price", "mistake", "wrong_number", "already_bought", "fake"] }));
+  });
+  await desk.route("**/v1/desk/orders/DE-TEST01", (r) => r.fulfill(json({ order, buyer: { name: "Bola Ade", phone: "+2348035551234", address: "12 Admiralty Way" } })));
+  await desk.route("**/v1/desk/orders/DE-TEST01/answer", (r) => {
+    sent = r.request().postDataJSON();
+    order.state = "confirmed";
+    order.answered_at = new Date().toISOString();
+    return r.fulfill(json({ order }));
+  });
+  await desk.reload();
+  const row = desk.getByTestId("desk-order-DE-TEST01");
+  await expect(row).toContainText("From ig-ad1");
+  await expect(row).toContainText("Delivery to Lekki");
+  await expect(row).toContainText("₦26,500");
+  await expect(row).not.toContainText("803");
+  await check(desk, "a sales person's desk");
+  await row.getByRole("button", { name: "Open and call" }).click();
+  const open = desk.getByTestId("desk-order-open");
+  await expect(open).toContainText("Bola Ade");
+  await expect(open.getByRole("link", { name: "+2348035551234" })).toHaveAttribute("href", "tel:+2348035551234");
+  await expect(open).toContainText("12 Admiralty Way");
+  await check(desk, "an order open on the desk");
+  // Cancelled asks why; Back keeps the order.
+  await open.getByRole("button", { name: "Cancelled" }).click();
+  await expect(open.getByRole("button", { name: "Cancel the order" })).toBeDisabled();
+  await check(desk, "why an order was cancelled");
+  await open.getByRole("button", { name: "Back" }).click();
+  await open.getByRole("button", { name: "Confirmed" }).click();
+  await expect(desk.getByText("No order is waiting for you.")).toBeVisible();
+  expect(sent).toEqual({ answer: "confirmed" });
+  await desk.getByRole("button", { name: "Confirmed", exact: true }).click();
+  await expect(row).toHaveAttribute("data-state", "confirmed");
+  await desk.getByRole("button", { name: "Sign out" }).click();
+  await expect(desk.getByTestId("desk-screen")).toHaveCount(0);
+});

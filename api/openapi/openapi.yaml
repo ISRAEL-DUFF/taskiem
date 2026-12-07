@@ -31,7 +31,7 @@ info:
     | 401 | — | Authentication required, or sign-in refused (`passkey_required`, `sso_required` say why) |
     | 402 | `plan_feature_required` | The plan lacks `feature` |
     | 402 | `billing_degraded` | Unpaid or cancelled: payment lifts it |
-    | 403 | — | A permission is missing (`requires workflow.publish`), a step-up is needed (`step_up`), a factor change needs a proof (`reauth`), or a gate session called anything but who it is and sign-out (`gate_only`) |
+    | 403 | — | A permission is missing (`requires workflow.publish`), a step-up is needed (`step_up`), a factor change needs a proof (`reauth`), a gate session called anything but who it is and sign-out (`gate_only`), or a sales person's session called anything but those and the order desk (`sales_only`) |
     | 404 | — | Not found, or not visible to the caller |
     | 409 | `downgrade_blocked` | A plan change the tenant's use does not fit, with `blockers`; other conflicts have no code |
     | 422 | — | A definition or run input is not valid, with `problems` |
@@ -142,6 +142,9 @@ tags:
 - name: Links
   description: Links with other businesses on Taskiem, made with both sides' consent (decision 0061).
   x-taskiem-guide: spec/business-links
+- name: E-commerce
+  description: "The E-commerce area: the order desk, where each order of a form is given to one sales person to confirm with the buyer (decision 0075)."
+  x-taskiem-guide: ecommerce
 - name: Schools
   description: "The Schools area: classes, sessions and terms, students, families, enrollments, importing students and promotion."
   x-taskiem-guide: schools
@@ -20372,6 +20375,295 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeliveriesOn'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders:
+    get:
+      operationId: listDeskOrders
+      tags:
+      - E-commerce
+      summary: The orders on the desk
+      description: The orders given to the caller, newest first; every order on the desk for someone with desk.manage (their own alone with mine=true). No buyer's details. 404 with area_off while the E-commerce area is off.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      parameters:
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum: [new, confirmed, cancelled]
+      - name: mine
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders, manages, reasons]
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeskOrder'
+                  manages:
+                    type: boolean
+                    description: The caller has desk.manage, so these are everyone's orders.
+                  reasons:
+                    type: array
+                    description: The reasons a cancelled answer may give.
+                    items:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}:
+    get:
+      operationId: getDeskOrder
+      tags:
+      - E-commerce
+      summary: An order on the desk, with the buyer's details
+      description: One order the caller holds (any, with desk.manage), with the buyer's name, phone and address, to call and confirm. 404 for an order held by somebody else. The first time a person opens an order's details is in the audit log (desk.details).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order and its buyer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order, buyer]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+                  buyer:
+                    type: object
+                    required: [name, phone]
+                    properties:
+                      name:
+                        type: string
+                      phone:
+                        type: string
+                      email:
+                        type: string
+                      address:
+                        type: string
+                      landmark:
+                        type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/answer:
+    post:
+      operationId: answerDeskOrder
+      tags:
+      - E-commerce
+      summary: Answer an order - confirmed or cancelled
+      description: The answer of the person who holds the order (or of anyone with desk.manage), after speaking to the buyer. confirmed is the order's acceptance; cancelled declines it and needs a reason. The order's workflow carries on from the answer. 409 once answered otherwise; the same answer sent again is fine. A person's answer, never an API key's (403). Audited (desk.answered).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              additionalProperties: false
+              properties:
+                answer:
+                  type: string
+                reason:
+                  type: string
+                  description: Why, for cancelled - changed_mind, price, mistake, wrong_number, already_bought or fake.
+      responses:
+        '200':
+          description: The order as answered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/give:
+    post:
+      operationId: giveDeskOrder
+      tags:
+      - E-commerce
+      summary: Give an order to a sales person
+      description: Gives an unanswered order to a person who works the desk, or takes it back to nobody (to null). 400 when the person does not work the desk, 409 once the order is answered. Audited (desk.given).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                to:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      responses:
+        '200':
+          description: The order as given
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/people:
+    get:
+      operationId: listDeskPeople
+      tags:
+      - E-commerce
+      summary: The sales people the desk gives orders to
+      description: The members in the Sales person role (or a custom role with desk.work and not desk.manage), each with how many unanswered orders they hold; the one with the fewest is given the next order.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The people
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, open]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        open:
+                          type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/forms:
+    get:
+      operationId: listDeskForms
+      tags:
+      - E-commerce
+      summary: The order forms and which are on the desk
+      description: The business's order forms (the home page's and each page's own), each with whether its orders go to the order desk.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The forms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forms]
+                properties:
+                  forms:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeskForm'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: useDesk
+      tags:
+      - E-commerce
+      summary: Put an order form on the desk
+      description: |
+        Makes the form's workflow from the ecommerce-order template and publishes it in place of the one the form starts now,
+        in one change: each order is then given to a sales person, whose Confirmed is its acceptance. Again, nothing changes.
+        409 under four-eyes publishing or when the workflow cannot be published; with code replaces_workflow when the form
+        starts a workflow the business made itself, until replace is sent.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage,workflow.edit,workflow.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                action_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: A page's order form; null or absent for the home page's.
+                replace:
+                  type: boolean
+                  description: Take a workflow the business made or changed itself out of use
+      responses:
+        '200':
+          description: The form, on the desk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeskForm'
         default:
           $ref: '#/components/responses/Error'
   /v1/dispatch/settings:
@@ -46019,7 +46311,7 @@ paths:
       tags:
       - Account
       summary: Turn parts of Taskiem on or off
-      description: Owners only (403 otherwise). Turning an area on turns on the areas it needs (the shop needs orders; schools need money). Turning one off is refused with 409 while an area that needs it stays on. When published workflows use an area being turned off, the answer is 409 with affected and nothing changes until the request is sent again with confirm. Off hides and refuses; nothing is deleted, and turning it back on restores everything. Audited.
+      description: Owners only (403 otherwise). Turning an area on turns on the areas it needs (the shop needs orders; schools need money; e-commerce needs the shop, orders, stock and money). Turning one off is refused with 409 while an area that needs it stays on. When published workflows use an area being turned off, the answer is 409 with affected and nothing changes until the request is sent again with confirm. Off hides and refuses; nothing is deleted, and turning it back on restores everything. Audited.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -46042,6 +46334,9 @@ paths:
                 confirm:
                   type: boolean
                   description: Turn an area off although published workflows use it.
+                desk_manager_role:
+                  type: boolean
+                  description: Turning E-commerce on, also add the Desk manager custom role (desk.manage, desk.work, order.handle) when the plan has custom roles and no role is named desk_manager.
       responses:
         '200':
           description: OK
@@ -53473,12 +53768,15 @@ components:
           description: The business delivers for other businesses (a rider), so its chat has the Availability tool
         areas:
           type: object
-          description: Which parts of Taskiem the business uses, by area name (storefront, orders, stock, money, links, schools), each true when on (docs/spec/business-areas.md). GET /v1/settings/areas has them in plain words.
+          description: Which parts of Taskiem the business uses, by area name (storefront, orders, stock, money, links, schools, ecommerce), each true when on (docs/spec/business-areas.md). GET /v1/settings/areas has them in plain words.
           additionalProperties:
             type: boolean
         gate_only:
           type: boolean
           description: "A gate session: the gate role's school.gate and nothing else. Every route but GET /v1/me and sign-out answers 403 with gate_only."
+        sales_only:
+          type: boolean
+          description: "A sales person's session: the Sales person role's desk.work and nothing else. Every route but GET /v1/me, sign-out and the order desk's (/v1/desk) answers 403 with sales_only."
         factors:
           description: What the person proves themselves with to change their factors.
         terms:
@@ -54134,6 +54432,82 @@ components:
         in_force:
           type: boolean
           description: Not withdrawn, and today is within its dates
+    DeskOrder:
+      type: object
+      description: An order on the order desk, without the buyer's details.
+      required: [order_id, reference, state, holder_id, given_at, answered_at, created_at, summary, total_kobo, payment, status, ordered_at]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        state:
+          type: string
+          enum: [new, confirmed, cancelled]
+        reason:
+          type: string
+        holder_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The person the order is given to; null when nobody holds it.
+        holder_name:
+          type: string
+        given_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        answered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        summary:
+          type: string
+        total_kobo:
+          type: integer
+        fulfilment:
+          type: string
+        zone:
+          type: string
+        payment:
+          type: string
+        source:
+          type: string
+          description: The source word of the link the buyer came by (?src=).
+        status:
+          type: string
+          description: The order's own status.
+        ordered_at:
+          type: string
+          format: date-time
+    DeskForm:
+      type: object
+      required: [action_id, front, label, on_desk, workflow_id]
+      properties:
+        action_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Null for the home page's own order form.
+        front:
+          type: string
+        label:
+          type: string
+        on_desk:
+          type: boolean
+        workflow_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
     GateHit:
       type: object
       description: 'A student the gate''s search found: id, name and class, nothing else'
@@ -56848,7 +57222,7 @@ components:
             properties:
               area:
                 type: string
-                enum: [storefront, orders, stock, money, links, schools]
+                enum: [storefront, orders, stock, money, links, schools, ecommerce]
               name:
                 type: string
               covers:
@@ -66391,6 +66765,9 @@ components:
       type: object
       required: [id, reference, kind, status, customer, basket, total_kobo, payment, created_at]
       properties:
+        source:
+          type: string
+          description: The source word of the link the buyer came by (?src= on the seller's own link), when there was one.
         id:
           type: string
           format: uuid
@@ -74248,7 +74625,7 @@ components:
           format: date-time
         place:
           type: string
-          enum: [storefront, orders, stock, money, links, schools]
+          enum: [storefront, orders, stock, money, links, schools, ecommerce]
           description: The area the published page is a tab under, after Taskiem's own tabs, while that area is on (pages §9).
       additionalProperties: false
     PageList:

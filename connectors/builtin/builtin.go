@@ -8,6 +8,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/bills"
 	"github.com/israel-duff/taskiem/connectors/breet"
 	"github.com/israel-duff/taskiem/connectors/brevo"
+	"github.com/israel-duff/taskiem/connectors/desk"
 	"github.com/israel-duff/taskiem/connectors/dojah"
 	"github.com/israel-duff/taskiem/connectors/email"
 	"github.com/israel-duff/taskiem/connectors/flutterwave"
@@ -115,6 +116,9 @@ type Options struct {
 	// Riders binds the riders platform connector (docs/dispatch.md); nil:
 	// its actions fail plainly.
 	Riders riders.Ops
+	// Desk binds the desk platform connector (docs/spec/ecommerce.md §5);
+	// nil: its action fails plainly.
+	Desk desk.Ops
 	// Bills binds the bills platform connector (business links, paying a
 	// linked supplier's bill); nil: its action fails plainly.
 	Bills bills.Ops
@@ -189,6 +193,7 @@ func Register(r *connector.Registry, o Options) error {
 		sftp.New(),
 		storefront.New(o.Storefront),
 		riders.New(o.Riders),
+		desk.New(o.Desk),
 		bills.New(o.Bills),
 		payments.New(o.Payments),
 		linkconn.New(o.Link),

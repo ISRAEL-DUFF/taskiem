@@ -62,6 +62,8 @@ var areaPaths = []struct {
 	{"/v1/link-chats", areas.Links},
 	{"/v1/business-profile", areas.Links},
 	{"/v1/explore", areas.Links},
+
+	{"/v1/desk", areas.Ecommerce},
 }
 
 // areaOfPath names the area a request path belongs to, if any.
@@ -155,6 +157,9 @@ func (s *Server) putAreas(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Areas   map[string]bool `json:"areas"`
 		Confirm bool            `json:"confirm"`
+		// DeskManagerRole adds the Desk manager role when E-commerce is
+		// turned on, where the plan has custom roles (desk.go).
+		DeskManagerRole bool `json:"desk_manager_role"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -164,7 +169,7 @@ func (s *Server) putAreas(w http.ResponseWriter, r *http.Request) {
 	for name, on := range req.Areas {
 		a, ok := areas.Valid(name)
 		if !ok {
-			s.fail(w, r, fmt.Errorf("%w: %q is not one of storefront, orders, stock, money, links, schools", errBadRequest, name))
+			s.fail(w, r, fmt.Errorf("%w: %q is not one of storefront, orders, stock, money, links, schools, ecommerce", errBadRequest, name))
 			return
 		}
 		want[a] = on
@@ -238,6 +243,11 @@ func (s *Server) putAreas(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := auditTx(r, tx, "settings.areas", p.TenantID.String(), map[string]any{"changes": changes}); err != nil {
 			return err
+		}
+		if req.DeskManagerRole && !before.On(areas.Ecommerce) && after.On(areas.Ecommerce) {
+			if err := s.deskManagerOffered(r, tx, p); err != nil {
+				return err
+			}
 		}
 		return followKindTx(r, tx, p.TenantID, after)
 	})

@@ -4,7 +4,7 @@
 
 import type { Me } from "../api";
 
-export type AreaKey = "storefront" | "orders" | "stock" | "money" | "links" | "schools";
+export type AreaKey = "storefront" | "orders" | "stock" | "money" | "links" | "schools" | "ecommerce";
 
 /** One row of GET /v1/settings/areas. */
 export interface AreaRow {
@@ -29,6 +29,7 @@ export const AREA_NAMES: Record<AreaKey, string> = {
   money: "Money and invoices",
   links: "Linked businesses",
   schools: "Schools",
+  ecommerce: "E-commerce",
 };
 
 /** Which area a page belongs to, by its address: the longest prefix wins
@@ -48,6 +49,7 @@ const PAGE_AREAS: [string, AreaKey][] = [
   ["/settings/links", "links"],
   ["/link-chat", "links"],
   ["/links", "links"],
+  ["/desk", "ecommerce"],
 ];
 
 export function areaOfPage(pathname: string): AreaKey | undefined {

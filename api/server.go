@@ -730,6 +730,7 @@ func (s *Server) Handler() http.Handler {
 			s.taskiemChatRoutes(r)  // the Taskiem conversation on the web (chat_history.go)
 			s.priceListRoutes(r)    // price lists and item links (price_lists.go)
 			s.schoolRoutes(r)       // the Schools area (schools.go)
+			s.deskRoutes(r)         // the order desk (E-commerce, desk.go)
 			r.With(s.need(PermOrders)).Get("/storefront/orders", s.listStorefrontOrders)
 			r.With(s.need(PermOrders)).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
 			r.With(s.need(PermOrders), s.need(PermSavedManage), s.need(PermPIIReveal), s.tenantWide).Post("/storefront/orders/{reference}/save-customer", s.saveOrderCustomer)

@@ -113,7 +113,7 @@ func init() {
 // is listed above with the reason it is not.
 func TestAreaRoutesAreMapped(t *testing.T) {
 	var unmapped []string
-	words := []string{"storefront", "stock", "invoice", "money", "bill", "link", "rider", "deliver", "dispatch", "price", "trade", "supplier", "customer-account"}
+	words := []string{"storefront", "stock", "invoice", "money", "bill", "link", "rider", "deliver", "dispatch", "price", "trade", "supplier", "customer-account", "desk"}
 	err := chi.Walk((&Server{AllowSignup: true, Ingest: http.NotFoundHandler(), Static: http.NotFoundHandler()}).Handler().(chi.Routes),
 		func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 			route = strings.TrimSuffix(route, "/")

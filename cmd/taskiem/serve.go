@@ -48,6 +48,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/desk"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/embed"
@@ -860,6 +861,8 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	copts.Schools = schoolOps
 	copts.Storefront = orders
 	copts.Riders = riderOps
+	// The order desk (E-commerce): who holds an order, kept in the database.
+	copts.Desk = &desk.Desk{Pool: pool}
 	bills := &links.Payments{Pool: pool}
 	copts.Bills = bills
 	copts.Payments = payOps

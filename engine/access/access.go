@@ -114,6 +114,12 @@ const (
 	// the page's roles say who may.
 	PageEdit    = "page.edit"
 	PagePublish = "page.publish"
+	// DeskWork answers the orders the desk gave to the person, and opens
+	// those buyers' details; DeskManage sees every order on the desk, gives
+	// and takes orders back, and keeps the desk's settings (E-commerce;
+	// docs/spec/ecommerce.md §12.3, decision 0075).
+	DeskWork   = "desk.work"
+	DeskManage = "desk.manage"
 )
 
 // All are every permission, in the order the role editor lists them.
@@ -121,7 +127,7 @@ var All = []string{WorkflowRead, WorkflowEdit, WorkflowPublish, RunRead, RunStar
 	RunResolve, ApprovalDecide, PIIReveal, PIIErase, SecretManage, ConnectionManage, MemberManage, AuditRead, GitManage, PolicyManage, ConnectorManage, RoleManage, SCIM, AlertManage,
 	TableRead, TableEdit, StorefrontManage, FormLinks,
 	BillingManage, InvoiceRead, InvoiceManage, KeyManage, PartnerRead, PartnerManage,
-	SchoolRead, SchoolManage, SchoolApprove, SchoolGate, SchoolResultsManage, SchoolResultsApprove, LinkManage, ChatTrade, OrderHandle, SavedManage, MoneyPay, PayrollRead, PayrollPrepare, PayrollApprove, PageEdit, PagePublish}
+	SchoolRead, SchoolManage, SchoolApprove, SchoolGate, SchoolResultsManage, SchoolResultsApprove, LinkManage, ChatTrade, OrderHandle, SavedManage, MoneyPay, PayrollRead, PayrollPrepare, PayrollApprove, PageEdit, PagePublish, DeskWork, DeskManage}
 
 // Descriptions say what each permission lets a person do, for the role
 // editor.
@@ -169,11 +175,17 @@ var Descriptions = map[string]string{
 	PayrollApprove:       "Approve and pay the payroll in Taskiem as their own Payrolla account, linked once with a code Payrolla sends them",
 	PageEdit:             "Make and change the business's pages as drafts, and pin them to the menu",
 	PagePublish:          "Publish pages: show a page to the people allowed to open it",
+	DeskWork:             "E-commerce: answer the orders the desk gave to them, and see those buyers' details (not other people's orders, costs or profit)",
+	DeskManage:           "E-commerce: see every order on the desk, give an order to someone or take it back, and change the desk's settings",
 }
 
 // Gate is the built-in role of the person at the school gate: the gate
 // screen and nothing else (docs/spec/schools.md 12.3).
 const Gate = "gate"
+
+// Sales is the built-in role of a sales person: the orders the desk gave
+// them and nothing else (docs/spec/ecommerce.md §12.3).
+const Sales = "sales"
 
 // Roles are the built-in roles and their permissions. The owner holds
 // every permission.
@@ -181,18 +193,19 @@ var Roles = map[string][]string{
 	"owner": All,
 	"admin": {WorkflowRead, WorkflowEdit, WorkflowPublish, RunRead, RunStart, RunCancel, RunResolve, SecretManage, ConnectionManage, MemberManage, AuditRead, GitManage, PolicyManage,
 		ConnectorManage, RoleManage, SCIM, AlertManage, TableRead, TableEdit, StorefrontManage, FormLinks, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage, SchoolResultsManage, LinkManage, ChatTrade,
-		OrderHandle, SavedManage, PageEdit, PagePublish},
+		OrderHandle, SavedManage, PageEdit, PagePublish, DeskWork, DeskManage},
 	// Staff who work from chat (chat tools phase 5): a cashier sells, keeps
 	// the stock and works the orders; a shift manager also takes payments,
 	// writes to linked businesses and hands the shift over.
 	"cashier":       {TableRead, TableEdit, OrderHandle, InvoiceRead},
 	"shift_manager": {RunRead, TableRead, TableEdit, OrderHandle, InvoiceRead, InvoiceManage, ChatTrade},
 	"builder":       {WorkflowRead, WorkflowEdit, RunRead, RunStart, TableRead, TableEdit},
-	"operator":      {WorkflowRead, RunRead, RunStart, RunCancel, RunResolve, TableRead, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage, SchoolResultsManage, ChatTrade},
+	"operator":      {WorkflowRead, RunRead, RunStart, RunCancel, RunResolve, TableRead, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage, SchoolResultsManage, ChatTrade, DeskWork},
 	"approver":      {WorkflowRead, RunRead, ApprovalDecide},
 	"auditor":       {WorkflowRead, RunRead, AuditRead, TableRead, InvoiceRead, SchoolRead},
 	"viewer":        {WorkflowRead, RunRead, TableRead, InvoiceRead, SchoolRead},
 	Gate:            {SchoolGate},
+	Sales:           {DeskWork},
 }
 
 // Builtin reports whether role is a built-in role.
@@ -232,6 +245,21 @@ func GateOnly(perms map[string]bool) bool {
 	}
 	for p, ok := range perms {
 		if ok && p != SchoolGate {
+			return false
+		}
+	}
+	return true
+}
+
+// SalesOnly reports whether a set of permissions is a sales person's: the
+// orders the desk gave them and nothing else. The server refuses such a
+// session every route but the desk's, signing out and reading who it is.
+func SalesOnly(perms map[string]bool) bool {
+	if !perms[DeskWork] {
+		return false
+	}
+	for p, ok := range perms {
+		if ok && p != DeskWork {
 			return false
 		}
 	}

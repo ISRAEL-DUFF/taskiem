@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -44,6 +45,9 @@ type Submission struct {
 	DeliveryKobo int64  `json:"delivery_kobo,omitempty"`
 	Payment      string `json:"payment"` // after_accept, at_order or none
 	Channel      string `json:"channel"` // direct or embed
+	// Source is the word on the link the buyer came by (?src=): kept on
+	// the order when it is a plain short word, dropped otherwise.
+	Source string `json:"source,omitempty"`
 	// StatusKey is the secret of the customer's status link, so a payment
 	// provider can send the customer back to it; it is not stored.
 	StatusKey string    `json:"status_key"`
@@ -213,4 +217,17 @@ func NewStatusKey() (key string, hash []byte) {
 func StatusHash(key string) []byte {
 	h := sha256.Sum256([]byte("storefront status\x00" + key))
 	return h[:]
+}
+
+var sourceWord = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
+
+// CleanSource is a link's source word as an order keeps it: lower case,
+// letters, digits, - and _, forty at most. Anything else is no source, so
+// a link cannot write what it likes on an order.
+func CleanSource(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if !sourceWord.MatchString(s) {
+		return ""
+	}
+	return s
 }

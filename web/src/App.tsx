@@ -146,6 +146,7 @@ import { SchoolResultsHead } from "./pages/SchoolResultsCheck";
 import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
 import { Areas } from "./pages/Areas";
+import { DeskHome, DeskPage, DeskSoon } from "./pages/Desk";
 import { FormSubmissions, Forms } from "./pages/Forms";
 import {
   FormRequestPage,
@@ -366,6 +367,8 @@ function Shell() {
     );
   // The gate role: one screen, whatever the address; the server refuses every other route.
   if (me.gate_only) return <GateHome />;
+  // A sales person: the order desk and nothing else, as the gate.
+  if (me.sales_only) return <DeskHome />;
   // New to the apps with no way to prove a new phone is theirs: one first,
   // before the business opens (taskiem-for-everyone §5.4).
   if (me.user?.sign_in_way_step) return alone(<SignInWayStep />);
@@ -562,6 +565,10 @@ function SignedIn() {
       invoiceAccess(can).see && areaOn(me.areas, "money"),
     ],
     ["/schools", "Schools", "schools", showSchools(me.schools, can)],
+    // The E-commerce area (pages/Desk.tsx): off unless the business turned it on.
+    ["/desk", "Desk", "phone", me.areas?.ecommerce === true && can("desk.work|desk.manage")],
+    ["/desk/agents", "Agents", "package", me.areas?.ecommerce === true && can("desk.manage")],
+    ["/desk/profit", "Profit", "reports", me.areas?.ecommerce === true && can("desk.manage")],
     // A teacher who does not see the rest of Schools sees their own classes' results.
     ["/schools/results", "Results", "schools", !!me.schools && !!me.teaches && !showSchools(me.schools, can)],
     [
@@ -1077,6 +1084,9 @@ function SignedIn() {
                     element={<SchoolOverviewPage />}
                   />
                   <Route path="/schools/gate" element={<SchoolGatePage />} />
+                  <Route path="/desk" element={<DeskPage />} />
+                  <Route path="/desk/agents" element={<DeskSoon title="Agents">Your delivery agents and the stock each one holds will show here. For now, your riders are under Storefront.</DeskSoon>} />
+                  <Route path="/desk/profit" element={<DeskSoon title="Profit">What each product, sales person, state and source made will show here, once orders are delivered and paid through the desk.</DeskSoon>} />
                   <Route
                     path="/settings/schools"
                     element={<SchoolSettingsPage />}

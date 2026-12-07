@@ -206,11 +206,14 @@ type Order struct {
 	// PaidInShares: paid only by its shares' own pay links (an order placed
 	// together, each paying their share; Submission.InShares).
 	PaidInShares bool `json:"paid_in_shares,omitempty"`
-	subject      string
-	storefront   uuid.UUID
-	action       uuid.UUID
-	paymentRef   string
-	customerEnv  map[string]any
+	// Source is the word on the link the buyer came by (?src=, e-commerce
+	// §11): the seller's own, never a tracker's.
+	Source      string `json:"source,omitempty"`
+	subject     string
+	storefront  uuid.UUID
+	action      uuid.UUID
+	paymentRef  string
+	customerEnv map[string]any
 }
 
 // CustomerID is the order's customer as matching knows customers
@@ -230,7 +233,7 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  WHEN EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.order_id = storefront_orders.id AND p.undoes IS NULL
 	    AND p.by NOT LIKE 'system:paystack/%' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'other'
 	  WHEN payment_ref IS NOT NULL THEN 'card'
-	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares`
+	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, COALESCE(storefront_orders.source, '')`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -238,7 +241,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 	err := r.Scan(&x.ID, &x.Reference, &x.Kind, &x.Status, &x.customerEnv, &x.subject, &basket, &x.TotalKobo, &x.Fulfilment, &x.Payment, &x.PaymentURL,
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
-		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares)
+		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -735,6 +738,11 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	} else if tag.RowsAffected() == 0 {
 		return Order{}, fmt.Errorf("storefront: no %s action for this storefront", x.kind)
 	}
+	if src := CleanSource(sub.Source); src != "" {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET source = $3 WHERE tenant_id = $1 AND id = $2`, x.tenant, id, src); err != nil {
+			return Order{}, err
+		}
+	}
 	if o.PhoneIndex != nil {
 		if err := o.PhoneIndex.WriteTx(ctx, tx, x.tenant, id, sub.Customer.Phone); err != nil {
 			return Order{}, err
@@ -1021,6 +1029,9 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	// (forms-that-sell §5.6).
 	body := map[string]any{"reference": ord.Reference, "kind": runKind, "customer": ord.Customer, "basket": ord.Basket, "lines": ord.Basket, "total_kobo": ord.TotalKobo,
 		"total": FormatNaira(ord.TotalKobo), "summary": Summary(ord.Basket), "fulfilment": ord.Fulfilment, "payment": map[string]any{"mode": ord.Payment, "status": paymentStatus}}
+	if ord.Source != "" {
+		body["source"] = ord.Source
+	}
 	if ord.Zone != "" {
 		// The delivery area and its fee (dispatch D1), in the summary too.
 		body["zone"], body["delivery_kobo"], body["delivery_fee"] = ord.Zone, ord.DeliveryKobo, FormatNaira(ord.DeliveryKobo)

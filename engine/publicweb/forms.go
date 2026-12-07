@@ -102,9 +102,11 @@ type formData struct {
 	Home     string // the storefront page; empty when embedded
 	Token    string
 	Honeypot string
-	Error    string
-	Purpose  string // why the business gets the details
-	form     string // the formguard form id
+	// Src is the link's source word (?src=), sent back with the form.
+	Src     string
+	Error   string
+	Purpose string // why the business gets the details
+	form    string // the formguard form id
 
 	Name, Phone, Email, Message, BestTime, Address, Fulfilment string
 
@@ -394,6 +396,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 			}
 		}
 
+		f.Src = storefront.CleanSource(r.URL.Query().Get("src"))
 		if item := r.URL.Query().Get(oneItemQuery); item != "" && f.One == nil {
 			for i := range f.Items {
 				if f.Items[i].ID == item && f.Items[i].Orderable {
@@ -522,6 +525,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	}
 	v := r.PostForm
 	f.keep(v)
+	f.Src = storefront.CleanSource(v.Get("src"))
 	ip := formguard.HashIP(s.ipHashKey(), s.ClientIP(r), s.now())
 	if !s.Submissions.Allow(hex.EncodeToString(ip[:])) {
 		w.Header().Set("Retry-After", "60")
@@ -577,6 +581,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 	if act.Kind == "order" && sub.Payment != "on_delivery" && sub.Payment != "none" {
 		sub.DepositKobo = storefront.ActionOptions{DepositPercent: act.DepositPercent}.OrderDeposit(sub.TotalKobo)
 	}
+	sub.Source = f.Src
 	sub.Channel = "direct"
 	if embed {
 		sub.Channel = "embed"

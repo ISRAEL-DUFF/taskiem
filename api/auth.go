@@ -338,10 +338,20 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeErr(w, http.StatusForbidden, "in a business, a field agent works on its page and the tables behind it only")
 			return
 		}
-		if p.Agent == nil && access.GateOnly(p.Permissions) && !gateAllowed(r.Method, r.URL.Path) {
-			// The gate role: one screen, every other route refused (schools.go).
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "the gate role sees the gate screen only", "gate_only": true})
-			return
+		if p.Agent == nil {
+			// The gate role and a sales person: one screen each, every
+			// other route refused (schools.go, desk.go).
+			refused := false
+			for _, c := range confined {
+				if c.only(p.Permissions) && !c.allowed(r.Method, r.URL.Path) {
+					writeJSON(w, http.StatusForbidden, map[string]any{"error": c.sentence, c.key: true})
+					refused = true
+					break
+				}
+			}
+			if refused {
+				return
+			}
 		}
 		if p.PasskeyRequired && r.URL.Path != "/v1/auth/logout" {
 			passkeyRequiredOut(w)
@@ -703,6 +713,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 			out["delivers"] = true
 		}
 		out["gate_only"] = access.GateOnly(p.Permissions)
+		// A sales person: the order desk and nothing else (desk.go).
+		out["sales_only"] = access.SalesOnly(p.Permissions)
 		return nil
 	})
 	// The switcher: the person's businesses and their own side
