@@ -714,3 +714,32 @@ func QuickWords(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]
 	}
 	return list, err
 }
+
+// ExplainedByOthers are the explanations people other than the business's
+// owners said in (from, to] and did not undo, oldest first, at most limit,
+// each with who said it by name: what the owners' morning summary lists
+// once (docs/spec/money-in-not-for-an-invoice.md §11, Q4).
+func ExplainedByOthers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, limit int) ([]Explanation, error) {
+	rows, err := tx.Query(ctx, `SELECT r.id, r.entry_id, r.reason, r.words, r.note, r.amount_kobo, r.by, r.created_at FROM money_entry_reasons r
+		WHERE r.tenant_id = $1 AND r.undoes IS NULL AND r.how = 'person' AND r.created_at > $2 AND r.created_at <= $3
+		  AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.tenant_id = r.tenant_id AND u.undoes = r.id)
+		  AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = r.tenant_id AND m.user_id::text = r.by AND m.role = 'owner')
+		ORDER BY r.created_at, r.id LIMIT $4`, tenant, from, to, limit)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Explanation, error) {
+		var x Explanation
+		err := row.Scan(&x.ID, &x.EntryID, &x.Reason, &x.Words, &x.Note, &x.AmountKobo, &x.By, &x.At)
+		x.How = "person"
+		return x, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i] = withWords(list[i])
+		list[i].ByName = actorName(ctx, tx, tenant, list[i].By)
+	}
+	return list, nil
+}
