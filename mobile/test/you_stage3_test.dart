@@ -260,7 +260,7 @@ void main() {
     await press(t, find.text('Discover').first);
     expect(api.body(api.sent('POST', '/v1/discover/search').first), <String, dynamic>{});
     expect(find.text('Mama’s Kitchen'), findsOneWidget);
-    expect(find.text('Food and drinks · Yaba\nCloses at 18:00'), findsOneWidget, reason: 'the hours line under the category and area, Open now at the end');
+    expect(find.text('Food and drinks · Yaba'), findsWidgets, reason: 'the category and area on one line, Open now at the end');
     expect(find.text('Open now'), findsOneWidget);
     expect(find.text('Closed now'), findsOneWidget);
     expect(find.bySemanticsLabel('Chat with Bola Stores'), findsNothing, reason: 'not taking chats');
@@ -359,7 +359,7 @@ void main() {
     expect(find.text('09:00–18:00'), findsOneWidget);
     expect(find.text('3 Montgomery Road, Yaba'), findsOneWidget);
     await looks(t, 'discover-profile');
-    await press(t, find.text('Open in your map'));
+    await press(t, find.text('Open in maps'));
     expect(opened, [Uri.parse('https://maps.example/mk')]);
 
     await press(t, find.text('Report Mama’s Kitchen'));
@@ -374,7 +374,7 @@ void main() {
 
     await press(t, find.text('Their shop'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
-    expect(find.text('Mama’s Kitchen has nothing in their shop yet'), findsOneWidget, reason: 'the shop opened over the chat');
+    expect(find.text('Nothing for sale'), findsOneWidget, reason: 'the shop opened over the chat');
     await drain(t);
   });
 
@@ -410,7 +410,7 @@ void main() {
     await press(t, find.text('Save'));
     expect(find.text('The phone for delivery doesn\'t look like a phone number.'), findsOneWidget);
     await typeIn(t, field('Phone for delivery'), '08031234567');
-    await press(t, find.bySemanticsLabel('Make this my default').last);
+    await press(t, find.bySemanticsLabel('Default address').last);
     await press(t, find.text('Save'));
     final added = api.body(api.sent('POST', '/v1/me/addresses').last);
     expect(added, {'label': 'Work', 'line': '5 Broad Street', 'area': '', 'landmark': '', 'phone': '08031234567', 'default': true});
@@ -564,9 +564,9 @@ void main() {
     expect((hours['days'] as List)[1], [
       {'open': '09:00', 'close': '18:00'},
     ]);
-    expect(find.text('Use your shop’s hours'), findsOneWidget);
+    expect(find.text('Shop’s hours'), findsOneWidget);
 
-    await press(t, find.bySemanticsLabel('Found by the public in the Taskiem app').last);
+    await press(t, find.bySemanticsLabel('Listed in Discover').last);
     expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'listed': false});
     expect(find.text('Customers can’t find you in Discover.'), findsOneWidget);
     await drain(t);

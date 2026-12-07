@@ -738,7 +738,7 @@ function ShopBagView({
       </header>
       <div className="shop-body">
         {bag.length === 0 ? (
-          <KitEmpty icon="box" title="Your bag is empty">
+          <KitEmpty icon="box" title="Bag empty">
             Press + on what you want in the shop.
           </KitEmpty>
         ) : (
@@ -775,7 +775,7 @@ function ShopBagView({
               <strong>{formatPrice(sum)}</strong>
             </p>
             <p className={stops ? "shop-bag-stops" : "hint"} role={stops ? "status" : undefined}>
-              {stops ?? next ?? (shop.delivery ? "How you get it, and delivery if you want it, come next." : "How you get it comes next.")}
+              {stops ?? next ?? "Delivery options come next."}
             </p>
             <button type="button" className="shop-card-button" onClick={onAsk}>
               <Icon name="chat" />

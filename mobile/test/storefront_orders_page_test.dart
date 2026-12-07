@@ -174,7 +174,7 @@ void main() {
   testWidgets('the list: each order in words; filtered by status; one opened', (t) async {
     final r = await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now));
     expect(find.text('Ngozi'), findsOneWidget);
-    expect(find.text('•••4567 · OR-5K2Q · 2 × Jollof rice, 1 × Chapman · Pays when ordering · paid · 5 min ago'), findsOneWidget);
+    expect(find.text('•••4567 · OR-5K2Q · Pays when ordering · paid · 2 × Jollof rice, 1 × Chapman · 5 min ago'), findsOneWidget);
     expect(find.text('₦6,500'), findsOneWidget, reason: 'the amount at the row’s end');
     expect(r.sent.last, 'GET /v1/storefront/orders status=open');
     expect(find.bySemanticsLabel('Open'), findsWidgets);
@@ -244,7 +244,7 @@ void main() {
     expect(find.text('Bayo · picked up 11:20'), findsOneWidget);
     expect(find.text('fee ₦1,500'), findsOneWidget);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
-    await t.tap(find.bySemanticsLabel('Show earlier offers (1)'));
+    await t.tap(find.bySemanticsLabel('Show 1 earlier'));
     await t.pump();
     expect(find.text('Said they can’t'), findsOneWidget);
     // Taken back from the head's ⋯, after yes.
@@ -505,7 +505,7 @@ void main() {
     expect(find.text('No rider has it yet.'), findsNothing);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
     await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), also: (req) async => off(req));
-    expect(find.text('Deliveries need text messages, which are not set up on this Taskiem yet.'), findsOneWidget);
+    expect(find.text('No text messages'), findsOneWidget);
   });
 
   testWidgets('turning on refused: the words stay in the card after the page reads again', (t) async {
@@ -560,7 +560,7 @@ void main() {
     await t.fling(find.byType(Scrollable).last, const Offset(0, 400), 1000);
     await settle(t);
     expect(find.text('Try again.'), findsNothing);
-    expect(find.text('This Taskiem does not take storefront orders yet.'), findsOneWidget);
+    expect(find.text('No storefront orders'), findsOneWidget);
     await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now), order: _order(status: 'received'));
     expect(t.widget<TkListRow>(find.byType(TkListRow).last).waiting, isTrue);
     await serve(t, (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now), order: _order(status: 'refund_due'));
@@ -653,7 +653,7 @@ void main() {
       (c) => StorefrontOrdersPage(auth: c.auth, now: () => _now),
       also: (req) async => req.url.path == '/v1/trade-orders' ? json({'orders': [{'id': 'T1'}]}) : null,
     );
-    expect(find.text('Orders from linked businesses'), findsOneWidget);
+    expect(find.text('Linked businesses’ orders'), findsOneWidget);
     expect(find.text('What is theirs alone'), findsOneWidget);
   });
 
@@ -731,7 +731,7 @@ void main() {
   testWidgets('a new customer’s first order: saved with one tap, then said; not offered again on reopening', (t) async {
     final r = await firstOrder(t);
     expect(find.text('Save Ngozi for next time'), findsOneWidget);
-    expect(find.text('As @ngozi, with their phone, email and address'), findsOneWidget);
+    expect(find.text('As @ngozi, with phone and address'), findsOneWidget);
     await t.tap(find.text('Save Ngozi for next time'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/storefront/orders/OR-5K2Q/save-customer {"name":"ngozi"}');
@@ -766,7 +766,7 @@ void main() {
   testWidgets('a new customer whose name is hidden: saved with the name the server makes from theirs', (t) async {
     final r = await firstOrder(t, customer: 'N•••');
     expect(find.text('Save this customer for next time'), findsOneWidget);
-    expect(find.text('Among your saved people, with their phone, email and address'), findsOneWidget);
+    expect(find.text('Saved with phone and address'), findsOneWidget);
     await t.tap(find.text('Save this customer for next time'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/storefront/orders/OR-5K2Q/save-customer {}');
@@ -782,7 +782,7 @@ void main() {
     expect(find.text('Another name'), findsOneWidget);
     expect(find.text('@ngozi is taken'), findsOneWidget);
     expect(find.text('@ngozi'), findsOneWidget, reason: 'the field, filled in to change');
-    final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Name to call it up by')), matching: find.byType(EditableText));
+    final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Short name')), matching: find.byType(EditableText));
     await t.enterText(field, '@ngozi eze');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save').last);
@@ -818,7 +818,7 @@ void main() {
     expect(find.text('Give it a name to call\u00A0it\u00A0up\u00A0by'), findsOneWidget);
     expect(find.text('Another name'), findsNothing);
     expect(find.textContaining('is taken'), findsNothing);
-    final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Name to call it up by')), matching: find.byType(EditableText));
+    final field = find.descendant(of: find.bySemanticsLabel(RegExp('^Short name')), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(field).controller.text, '');
     await t.enterText(field, 'ngozi lekki');
     await t.pump();

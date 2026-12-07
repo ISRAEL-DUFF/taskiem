@@ -418,7 +418,11 @@ class _BookingsPageState extends State<BookingsPage> {
       titleSize: 30,
       backLabel: 'Back to Services',
       onRefresh: () => Future.wait([_loadServices(), _loadBookings()]),
-      description: 'Appointments customers book on your storefront, and the services and hours they book from. Times are in Lagos time. You confirm each booking in the approval request Taskiem sends you in WhatsApp or Telegram.',
+      description: 'Bookings from your storefront, in Lagos time.',
+      learnMore: const TkLearnMore(
+        title: 'How bookings work',
+        paragraphs: ['Appointments customers book on your storefront, and the services and hours they book from. Times are in Lagos time. You confirm each booking in the approval request Taskiem sends you in WhatsApp or Telegram.'],
+      ),
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (_noStorefront) Text('You have no storefront yet. Create your storefront first, then set up bookings here.', style: tkHint(t)),
@@ -599,7 +603,7 @@ class _BookingsPageState extends State<BookingsPage> {
         Text('In Lagos time. Times are offered in steps of each service’s duration plus its buffer.', style: tkHint(t)),
         const SizedBox(height: 10),
         TkSwitchRow(
-          label: 'Same as opening hours',
+          label: 'Opening hours',
           hint: 'Take bookings whenever your page shows you open.',
           on: _sameAsHours,
           onChanged: (v) => setState(() => _sameAsHours = v),
@@ -725,7 +729,7 @@ class _BookingsPageState extends State<BookingsPage> {
               spacing: 6,
               children: [
                 Text('${past == 1 ? '1 past day off is' : '$past past days off are'} kept.', style: tkHint(t)),
-                TkTextButton(label: 'Remove past days off', onTap: () => setState(() => _off.removeWhere((d) => d.compareTo(today) < 0))),
+                TkTextButton(label: 'Clear past days', onTap: () => setState(() => _off.removeWhere((d) => d.compareTo(today) < 0))),
               ],
             ),
           ),
@@ -735,7 +739,7 @@ class _BookingsPageState extends State<BookingsPage> {
           children: [
             Expanded(
               child: TkKitField(
-                label: 'Add a day off',
+                label: 'Day off',
                 hint: 'As 2026-12-25',
                 child: TkTextBox(controller: _newOff, hint: today),
               ),
@@ -809,7 +813,7 @@ class _BookingsPageState extends State<BookingsPage> {
       title: 'Booking rules',
       children: [
         TkKitField(
-          label: 'How far ahead (days)',
+          label: 'Days ahead',
           hint: 'How many days ahead customers may book, up to 180. Empty: $aheadDefault.',
           child: TkTextBox(controller: _ahead, digits: 3, hint: '$aheadDefault'),
         ),
@@ -1129,7 +1133,7 @@ class _BookingSheetState extends State<BookingSheet> {
           Align(
             alignment: Alignment.centerLeft,
             child: TkTextButton(
-              label: 'Type a day and time instead',
+              label: 'Type it instead',
               onTap: () async {
                 final said = await typeMove(context, widget.auth, _b);
                 if (said != null && context.mounted) Navigator.of(context).pop(said);

@@ -569,7 +569,7 @@ describe("matching money to storefront orders", () => {
 describe("invoiceHero", () => {
   const inv = (status: string, total: number, paid: number) => ({ status, total_kobo: total, paid_kobo: paid, due_kobo: total - paid });
   it("leads with what is still due, and how much is paid", () => {
-    expect(invoiceHero(inv("part_paid", 2000000, 500000))).toEqual({ label: "Still due", kobo: 1500000, sub: "of ₦20,000 · ₦5,000 paid", paid: 0.25 });
+    expect(invoiceHero(inv("part_paid", 2000000, 500000))).toEqual({ label: "Outstanding", kobo: 1500000, sub: "of ₦20,000 · ₦5,000 paid", paid: 0.25 });
     expect(invoiceHero(inv("overdue", 100000, 0)).label).toBe("Overdue");
   });
   it("says what a draft, a paid and a void invoice are", () => {

@@ -705,7 +705,7 @@ const ADDS: Partial<Record<ToolKey, string>> = {
   services: "Add service",
   invoices: "New invoice",
   money: "Add cash or expense",
-  stock: "Add something to count",
+  stock: "Add stock item",
 };
 
 /** A tool's sheet: its list (search, chips, the full page), and each row's
@@ -831,8 +831,8 @@ export function ToolSheet({
             onClick={() => setGrouping(true)}
           >
             {picked.length < 2
-              ? "Choose at least two"
-              : `Make one product of ${picked.length}`}
+              ? "Choose two or more"
+              : `Group ${picked.length}`}
           </button>
         ) : key === "purchases" && onNewOrder ? (
           <button type="button" className="tk-cta" onClick={onNewOrder}>
@@ -932,7 +932,7 @@ export function ToolSheet({
                   className="tk-btn soft"
                   onClick={() => setPicking(true)}
                 >
-                  Make one product with sizes and colours
+                  Group as sizes
                 </button>
               )}
             </p>

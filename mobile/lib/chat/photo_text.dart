@@ -255,7 +255,7 @@ class PhotoAI {
     final s = await _get();
     final owner = (auth.me?.roles as List?)?.contains('owner') ?? false;
     if (s == null || !s.available || s.aiPhotoReading || !owner) return said;
-    const hint = 'Handwriting? You can turn on Read handwriting with AI in Settings.';
+    const hint = 'Handwriting? Turn on AI photo reading in Settings.';
     return said == null ? hint : '$said $hint';
   }
 

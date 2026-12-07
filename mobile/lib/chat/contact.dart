@@ -185,7 +185,7 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _Round(
+                    TkRoundAction(
                       icon: 'search',
                       label: 'Search',
                       onTap: () {
@@ -195,7 +195,7 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                     ),
                     if (manage) ...[
                       const SizedBox(width: 22),
-                      _Round(
+                      TkRoundAction(
                         icon: 'pin',
                         label: c.pinned ? 'Unpin' : 'Pin',
                         on: c.pinned,
@@ -260,7 +260,7 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                 if (kept.isNotEmpty) ...[
                   _Row(
                     icon: 'image',
-                    label: 'Media and files',
+                    label: 'Media and docs',
                     expanded: _mediaOpen,
                     trailing: [
                       _Count('${kept.length}'),
@@ -349,43 +349,6 @@ class _Head extends StatelessWidget {
 }
 
 /// `.info-round`: a round icon with its word under it.
-class _Round extends StatelessWidget {
-  const _Round({required this.icon, required this.label, this.on = false, this.onTap});
-  final String icon;
-  final String label;
-  final bool on;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return Semantics(
-      button: true,
-      toggled: icon == 'pin' ? on : null,
-      label: label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(color: on ? t.tint : t.panel2, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: TkIcon(icon, size: 22, color: on ? t.tintText : t.text),
-            ),
-            const SizedBox(height: 6),
-            Text(label, style: tkText(size: 13, lineHeight: 1.2, color: t.text)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// `.info-row`: an icon, the words, and what is on the right; 52 px.
 class _Row extends StatelessWidget {
   const _Row({required this.icon, required this.label, this.trailing = const [], this.danger = false, this.checked, this.expanded, this.onTap});

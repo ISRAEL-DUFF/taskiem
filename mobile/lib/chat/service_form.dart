@@ -111,7 +111,7 @@ class _ServiceFormState extends State<ServiceForm> {
     final table = sf['services_table'] as String?;
     if (table == null || table.isEmpty) {
       return ListView(
-        children: const [TkEmpty(icon: 'clock', title: 'Services are not set up yet', line: 'Open services to choose where your services are kept.')],
+        children: const [TkEmpty(icon: 'clock', title: 'No services yet', line: 'Open services to choose where your services are kept.')],
       );
     }
     final cols = (sf['services_columns'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -219,7 +219,7 @@ class _PriceListFormState extends State<PriceListForm> {
   Widget build(BuildContext context) {
     if (_items.isEmpty) {
       return ListView(
-        children: const [TkEmpty(icon: 'tag', title: 'Nothing on this list yet', line: 'Open price lists to add items to it.')],
+        children: const [TkEmpty(icon: 'tag', title: 'Empty list', line: 'Open price lists to add items to it.')],
       );
     }
     final bad = _prices.any((p) => !((nairaKobo(p.text) ?? 0) > 0));

@@ -77,7 +77,7 @@ test("a linked supplier's invoice arrives as a bill", async ({ browser }) => {
   await buyer.goBack();
 
   // Ada queries it; Dangote sees the query on the invoice and settles it.
-  await buyer.getByRole("button", { name: "Query this bill" }).click();
+  await buyer.getByRole("button", { name: "Dispute this bill" }).click();
   const sheet = buyer.getByRole("dialog");
   await sheet.getByLabel("What is wrong").fill("We got 4 cartons, not 5");
   await axeBoth(buyer, "the query sheet");
@@ -88,7 +88,7 @@ test("a linked supplier's invoice arrives as a bill", async ({ browser }) => {
   await seller.reload();
   await expect(seller.getByTestId("invoice-query")).toBeVisible();
   await axeBoth(seller, "a queried invoice");
-  await seller.getByLabel("What you tell them").fill("A credit note is coming.");
+  await seller.getByLabel("Your answer").fill("A credit note is coming.");
   await seller.getByRole("button", { name: "Settle the query" }).click();
   await expect(seller.getByTestId("invoice-query")).toBeHidden();
   await buyer.reload();

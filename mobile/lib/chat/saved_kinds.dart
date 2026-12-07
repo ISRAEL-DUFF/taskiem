@@ -178,7 +178,7 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     return TkFormSheet(
-      title: widget.kind == null ? 'Make a kind' : 'Change ${widget.kind!.name}',
+      title: widget.kind == null ? 'New type' : 'Change ${widget.kind!.name}',
       crumb: 'Saved',
       action: _busy ? 'Saving…' : (widget.kind == null ? 'Make it' : 'Save'),
       onAction: _busy ? null : _save,
@@ -195,7 +195,7 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
             ],
           ),
         TkFormGroup(
-          children: [TkKitField(label: 'Name of the kind', hint: 'Such as Car, Generator or Tenant', child: TkTextBox(controller: _name, max: 40))],
+          children: [TkKitField(label: 'Type name', hint: 'Such as Car, Generator or Tenant', child: TkTextBox(controller: _name, max: 40))],
         ),
         for (var i = 0; i < _fields.length; i++)
           () {
@@ -246,7 +246,8 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
         if (_goneLabels.isNotEmpty)
           TkCallout(
             leading: TkSquare('b-warn', color: look.orange),
-            title: 'Saving deletes what your saved things hold in ${_goneLabels.join(', ')}',
+            title: 'Saving deletes data',
+            sub: 'What your saved things hold in ${_goneLabels.join(', ')} goes.',
             color: look.orange,
           ),
         if (widget.kind != null && widget.kind!.count > 0)
@@ -408,7 +409,7 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name to call it up by', hint: 'Such as @car or @generator', child: TkTextBox(controller: _name, max: 33, plain: true)),
+            TkKitField(label: 'Short name', hint: 'Such as @car or @generator', child: TkTextBox(controller: _name, max: 33, plain: true)),
             TkKitField(label: 'Title', hint: 'How it is shown', child: TkTextBox(controller: _title, max: 80)),
           ],
         ),

@@ -278,14 +278,14 @@ class _YouWalletPageState extends State<YouWalletPage> {
         onAction: () => shareWords(accountWords(a)),
         children: [
           TkFormGroup(
-            title: 'Transfer to it from any bank',
+            title: 'Bank transfer details',
             children: [
               TkLines([('Bank', a.bank), ('Account number', tkSpacedNumber(a.number)), if (a.name.isNotEmpty) ('Name', a.name)]),
             ],
           ),
           TkCallout(
             leading: TkSquare('b-clock', color: look.teal),
-            title: 'It arrives in a minute or two',
+            title: 'It arrives in minutes',
             sub: 'It shows in Transactions, and you are told when it comes in.',
             color: look.teal,
           ),
@@ -324,7 +324,7 @@ class _YouWalletPageState extends State<YouWalletPage> {
       title: 'Wallet',
       back: !widget.tab,
       backLabel: widget.backLabel,
-      description: 'Your own Taskiem wallet: what it holds, its own account number to add money to, and what moved in and out of it. Send pays anyone’s bank account or Taskiem wallet; Withdraw sends your money to your own bank account. Only you see it: no business does.',
+      description: 'Your Taskiem wallet: what it holds, its account number, and what moved in and out. Only you see it.',
       onRefresh: _load,
       children: [
         if (w == null && _error == null) const TkBalanceCard(label: 'Taskiem wallet', caption: 'Available balance', amount: '₦ …', line: 'Reading your balance…'),
@@ -360,10 +360,10 @@ class _YouWalletPageState extends State<YouWalletPage> {
           title: 'What you get',
           inset: 56,
           children: [
-            TkListRow(title: 'Your own account number', sub: 'Anyone can send money to it, from any bank', icon: 'b-bank', chevron: false),
-            TkListRow(title: 'Send and withdraw', sub: 'To any bank account; free to other Taskiem wallets', icon: 'b-send', chevron: false),
-            TkListRow(title: 'Airtime, data and bills', sub: 'Electricity and TV too', icon: 'b-phone', chevron: false),
-            TkListRow(title: 'Limits to start', sub: 'Up to ₦50,000 a payment and ₦50,000 a day', icon: 'b-lock', chevron: false),
+            TkListRow(title: 'Your account number', sub: 'Any bank can pay into it', icon: 'b-bank', chevron: false),
+            TkListRow(title: 'Send and withdraw', sub: 'Free to other Taskiem wallets', icon: 'b-send', chevron: false),
+            TkListRow(title: 'Airtime and bills', sub: 'Electricity and TV too', icon: 'b-phone', chevron: false),
+            TkListRow(title: 'Limits to start', sub: '₦50,000 a payment and a day', icon: 'b-lock', chevron: false),
           ],
         ),
         TkSection(
@@ -416,8 +416,8 @@ class _YouWalletPageState extends State<YouWalletPage> {
       if (w.finish || a == null)
         TkCallout(
           leading: TkSquare('b-clock', color: look.teal),
-          title: 'Your account number is on its way',
-          sub: 'The bank has not given it yet. Finish asks again: nothing is asked of you again.',
+          title: 'Account number on its way',
+          sub: 'The bank has not given it yet. Finish asks again.',
           color: look.teal,
           subLines: 3,
           button: _busy ? 'Asking…' : 'Finish',
@@ -427,7 +427,7 @@ class _YouWalletPageState extends State<YouWalletPage> {
         TkCallout(
           leading: TkSquare('b-lock', color: look.orange),
           title: w.status == 'closed' ? 'Your wallet is closed' : 'Your wallet is on hold',
-          sub: w.status == 'closed' ? 'Nothing can be paid or bought from it.' : 'Nothing can be paid or bought from it for now. Write to Taskiem’s support to know why.',
+          sub: w.status == 'closed' ? 'Nothing can be paid or bought from it.' : 'Nothing can be paid from it now. Ask support why.',
           color: look.orange,
           subLines: 3,
         ),
@@ -464,7 +464,7 @@ class _YouWalletPageState extends State<YouWalletPage> {
           // On hold or closed the server gives no statement: not offered.
           if (!held) TkListRow(
             title: 'Statement',
-            sub: 'A PDF or CSV of your wallet, for any period',
+            sub: 'PDF or CSV, for any period',
             icon: 'b-download',
             square: look.teal,
             onTap: () => showTxExport(context, _money, const TxFilter(period: 'month'), now: _now),
@@ -925,7 +925,7 @@ class _YouPayLimitPageState extends State<YouPayLimitPage> {
     return TkPageScreen(
       title: 'Daily limit',
       backLabel: 'Back',
-      description: 'The most that can leave your wallet in a day, set by you: payments, bills and withdrawals together. Lowering it is at once; raising it, or taking it away, needs your PIN or passkey.',
+      description: 'The most that can leave your wallet in a day. Raising it needs your PIN or passkey.',
       foot: TkCta(label: _busy ? 'Saving…' : 'Save', onTap: _busy || !ok ? null : () => _save(kobo)),
       children: [
         if (l == null && _error == null) const TkLoading(label: 'Loading your limit…'),
@@ -934,19 +934,19 @@ class _YouPayLimitPageState extends State<YouPayLimitPage> {
             inset: 56,
             children: [
               TkListRow(title: 'Your daily limit', sub: limit == null ? 'None: only your wallet’s own limits' : 'Set by you', icon: 'b-lock', chevron: false, amountKobo: limit),
-              TkListRow(title: 'Left your wallet today', icon: 'b-out', chevron: false, amountKobo: l.spentTodayKobo),
+              TkListRow(title: 'Spent today', icon: 'b-out', chevron: false, amountKobo: l.spentTodayKobo),
             ],
           ),
         TkFormGroup(
           children: [
             TkKitField(
-              label: limit == null ? 'Set a daily limit' : 'A new daily limit',
+              label: limit == null ? 'Set a daily limit' : 'New daily limit',
               hint: 'Raising it needs your PIN or passkey',
               child: TkTextBox(key: const ValueKey('pay-limit'), controller: _amount, size: 18, height: 46, money: true, prefix: '₦'),
             ),
           ],
         ),
-        if (limit != null) Align(alignment: Alignment.centerLeft, child: TkTextButton(label: 'Take the limit away', danger: true, onTap: _busy ? null : () => _save(null))),
+        if (limit != null) Align(alignment: Alignment.centerLeft, child: TkTextButton(label: 'Remove the limit', danger: true, onTap: _busy ? null : () => _save(null))),
         if (_error != null) Semantics(liveRegion: true, child: TkCallout(leading: TkSquare('b-alert', color: look.red), title: _error!, color: look.red, subLines: 3)),
         Text('Your wallet’s own limits hold as well.', style: tkText(size: 13.5, color: t.muted)),
       ],

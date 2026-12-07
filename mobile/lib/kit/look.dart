@@ -390,7 +390,7 @@ class TkDayLine extends StatelessWidget {
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [for (final m in marks) Text(h(m), style: tkText(size: 11, lineHeight: 1.2, color: t.muted))],
+            children: [for (final m in marks) Text(h(m), style: tkText(size: 12, lineHeight: 1.2, color: t.muted))],
           ),
         ],
       ),
@@ -745,7 +745,7 @@ class TkMiniBars extends StatelessWidget {
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.clip,
-                    style: tkText(size: 10.5, weight: 600, color: i == picked ? t.text : t.muted),
+                    style: tkText(size: 12, weight: 600, color: i == picked ? t.text : t.muted),
                   ),
                 ),
               ],
@@ -920,8 +920,8 @@ class TkSteps extends StatelessWidget {
                   children: [
                     dot(s.done),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(s.label, style: tkText(size: 11.5, weight: 600, lineHeight: 1.25, color: t.text))),
-                    if (s.when.isNotEmpty) Text(s.when, style: tkText(size: 10.5, lineHeight: 1.25, color: t.muted)),
+                    Expanded(child: Text(s.label, style: tkText(size: 12, weight: 600, lineHeight: 1.25, color: t.text))),
+                    if (s.when.isNotEmpty) Text(s.when, style: tkText(size: 12, lineHeight: 1.25, color: t.muted)),
                   ],
                 ),
               ),
@@ -958,8 +958,8 @@ class TkSteps extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(s.label, textAlign: TextAlign.center, maxLines: 2, style: tkText(size: 11.5, weight: 600, lineHeight: 1.2, color: t.text)),
-                      if (s.when.isNotEmpty) Text(s.when, textAlign: TextAlign.center, maxLines: 2, style: tkText(size: 10.5, lineHeight: 1.2, color: t.muted)),
+                      Text(s.label, textAlign: TextAlign.center, maxLines: 2, style: tkText(size: 12, weight: 600, lineHeight: 1.2, color: t.text)),
+                      if (s.when.isNotEmpty) Text(s.when, textAlign: TextAlign.center, maxLines: 2, style: tkText(size: 12, lineHeight: 1.2, color: t.muted)),
                     ],
                   ),
                 ),
@@ -1205,7 +1205,7 @@ class TkFaceRow extends StatelessWidget {
           face,
           const SizedBox(height: 4),
           Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12, weight: 600, lineHeight: 1.25, color: t.text)),
-          Text(under, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11, lineHeight: 1.25, color: t.muted)),
+          Text(under, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12, lineHeight: 1.25, color: t.muted)),
         ],
       ),
     );
@@ -1287,7 +1287,7 @@ class TkDayMarks extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(days[i].letter, textScaler: TextScaler.noScaling, style: tkText(size: 13, weight: 600, lineHeight: 1.2, color: t.text)),
-                    Text(days[i].word, maxLines: 1, overflow: TextOverflow.clip, textScaler: TextScaler.noScaling, style: tkText(size: 10.5, weight: 600, lineHeight: 1.3, color: days[i].color == null ? t.muted : t.text)),
+                    Text(days[i].word, maxLines: 1, overflow: TextOverflow.clip, textScaler: TextScaler.noScaling, style: tkText(size: 12, weight: 600, lineHeight: 1.3, color: days[i].color == null ? t.muted : t.text)),
                   ],
                 ),
               ),

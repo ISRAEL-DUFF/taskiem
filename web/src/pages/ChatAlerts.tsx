@@ -212,7 +212,7 @@ export function AlertCards({
         <ul
           className="tk-alerts"
           role="list"
-          aria-label="Needs you"
+          aria-label="To do"
           data-testid="chat-alerts"
         >
           {shown.map((a) => (
@@ -672,7 +672,7 @@ function ApproveSheet({
             paying before you approve.
           </p>
         )}
-        <KitField label="A comment (optional, recorded)">
+        <KitField label="Comment (optional)">
           <textarea
             rows={2}
             value={comment}
@@ -681,7 +681,7 @@ function ApproveSheet({
         </KitField>
         {stepUp && !passkeyOnly && (
           <KitField
-            label="Or a code from your authenticator app"
+            label="Or authenticator code"
             hint={
               <>
                 No authenticator yet? Add one under{" "}
@@ -817,7 +817,7 @@ function RiderSheet({
       {!riders ? (
         !error && <KitLoading rows={2} label="Loading your riders…" />
       ) : riders.length === 0 ? (
-        <KitEmpty icon="store" title="No riders on duty">
+        <KitEmpty icon="store" title="Nobody on duty">
           Add riders on the Deliveries page.
         </KitEmpty>
       ) : (
@@ -963,7 +963,7 @@ function MatchSheet({
       ) : shown.length === 0 ? (
         <KitEmpty
           icon="invoices"
-          title={q ? "Nothing open like that" : "Nothing open to match"}
+          title={q ? "No match" : "Nothing to match"}
         />
       ) : (
         <ul className="tk-sheet-list tk-alert-rows">

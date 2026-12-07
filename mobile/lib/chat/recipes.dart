@@ -42,8 +42,8 @@ List<String> rolesOf(String typed) => [
 List<String> recipeWords(TemplateTool t) => [
   t.for_ == 'customers' ? 'Your customers use it' : 'Your team uses it',
   switch (t.care) {
-    'answers' => 'Answers at once: it only reads',
-    'step_up' => 'Asks yes and a passkey first',
+    'answers' => 'Only reads',
+    'step_up' => 'Asks yes and a passkey',
     _ => 'Asks yes first',
   },
   switch (t.answer) {
@@ -116,10 +116,14 @@ class _RecipesPageState extends State<RecipesPage> {
     final list = _list;
     final can = widget.auth.can('workflow.edit');
     return TkPageScreen(
-      title: 'Ready-made tools',
+      title: 'Tool library',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description: 'Tools your team uses from the chat, ready to add: choose the word it is called by. Each is saved as a draft; publish it and it is in everyone’s tools.',
+      description: 'Ready-made tools for your team’s chat.',
+      learnMore: const TkLearnMore(
+        title: 'Adding a tool',
+        paragraphs: ['Choose the word it is called by. Each is saved as a draft; publish it and it is in everyone’s tools.'],
+      ),
       onRefresh: _load,
       children: [
         if (_done case final d?)
@@ -241,7 +245,7 @@ class _InstallSheetState extends State<_InstallSheet> {
     final tool = widget.template.tool!;
     return TkFormSheet(
       title: tool.name,
-      crumb: 'Ready-made tools',
+      crumb: 'Tool library',
       action: _busy ? 'Adding…' : 'Add it as a draft',
       onAction: _busy ? null : () => unawaited(_add()),
       foot: 'It does nothing until it is published.',

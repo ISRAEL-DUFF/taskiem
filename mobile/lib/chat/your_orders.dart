@@ -58,9 +58,12 @@ String orderWord(String kind, String? bookingType) => kind == 'booking' ? bookin
 /// A row's line: "2 × Jollof rice · Today, 18:03"; an earlier order's says
 /// it was made before the number was the person's.
 String yourOrderLine(PersonOrder o, String when) {
-  if (o.earlier == true) return '$earlierWords · $when';
-  final what = o.summary.isNotEmpty ? o.summary : (o.kind == 'booking' ? 'A booking' : 'An order');
-  return '${o.kind == 'booking' ? '${bookingWord(o.bookingType)} · ' : ''}$what · $when';
+  if (o.earlier == true) return [earlierWords, if (when.isNotEmpty) when].join(' · ');
+  // Of several things, the first without its count ("Jollof rice +1"), so
+  // the day fits.
+  final short = firstAndMore(o.summary);
+  final what = o.summary.isEmpty ? (o.kind == 'booking' ? 'A booking' : 'An order') : (short == o.summary ? short : short.replaceFirst(RegExp(r'^\d+ × '), ''));
+  return [if (o.kind == 'booking') bookingWord(o.bookingType), what, if (when.isNotEmpty) when].join(' · ');
 }
 
 /// The pay link refused, in a person's words (the web's payProblem), else
@@ -272,7 +275,7 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('Found with your number', color: t.muted, icon: 'b-phone'),
+                TkEyebrow('Found by number', color: t.muted, icon: 'b-phone'),
                 const SizedBox(height: 8),
                 Semantics(liveRegion: true, child: Text(waitingWords(_waiting), style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 const SizedBox(height: 4),
@@ -319,7 +322,9 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
     final row = TkListRow(
       key: ValueKey('order ${o.businessId} ${o.reference}'),
       title: o.business,
-      sub: yourOrderLine(o, listTime(o.madeAt, now)),
+      // One to pay shows what it is, not the day, so the line fits beside
+      // what is due.
+      sub: yourOrderLine(o, o.pay ? '' : chatTime(o.madeAt, now)),
       face: BusinessFace(name: o.business, urls: o.photo?.urls, size: 40),
       amount: o.pay ? '${naira(o.dueKobo)} due' : null,
       amountKobo: o.pay ? null : o.totalKobo,
@@ -517,7 +522,7 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                   Semantics(
                     liveRegion: true,
                     child: Text(
-                      '$earlierWords. It was made with your number before the number was on your account, so only this much of it shows, and it is not paid here. Ask ${o.business} about it in the chat.',
+                      '$earlierWords. Ask ${o.business} in the chat.',
                       style: tkText(size: 13.5, lineHeight: 1.4, color: t.text),
                     ),
                   ),
@@ -595,12 +600,12 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
           ),
         if (!earlier && d != null && (d.fulfilment != null || d.address != null))
           TkSection(
-            title: booking ? 'Where' : 'How you get it',
+            title: booking ? 'Where' : 'Delivery options',
             inset: 56,
             children: [
               if (d.fulfilment != null)
                 TkListRow(
-                  title: d.fulfilment == 'delivery' ? 'Delivered to you' : 'You pick it up',
+                  title: d.fulfilment == 'delivery' ? 'Delivered to you' : 'Pick-up',
                   sub: d.fulfilment == 'delivery' ? (d.zone ?? '') : '',
                   icon: d.fulfilment == 'delivery' ? 'b-bike' : 'b-store',
                   square: d.fulfilment == 'delivery' ? look.blue : look.teal,

@@ -199,7 +199,7 @@ test("link a WhatsApp number with a code, then unlink it", async ({ page }) => {
   await wa
     .getByLabel("Your password, to link a number")
     .fill("correct horse battery");
-  await wa.getByRole("button", { name: "Send a code" }).click();
+  await wa.getByRole("button", { name: "Send code" }).click();
 
   await expect.poll(() => sent.filter((m) => m.to === number).length).toBe(1);
   const otp = sent.find((m) => m.to === number);
@@ -798,7 +798,7 @@ test.describe("customers' conversations", () => {
     // The thread opens again from the page's address.
     await page.reload();
     await pane.getByRole("button", { name: "Start an order" }).click();
-    await expect(card).toContainText("Needs you");
+    await expect(card).toContainText("To do");
     // Not in the catalogue: add it as a product (its name from the words),
     // or say it is not sold here.
     const unlisted = card.getByTestId("customer-order-unlisted");

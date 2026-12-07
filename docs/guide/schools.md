@@ -34,7 +34,7 @@ Not every family pays into the child's number. For cash, a POS payment, or a tra
 
 ## Receipts
 
-Every payment counted towards a child's fees gets a receipt, however the money came: a transfer to the child's number, cash at the desk, a payment matched in To match. Receipts are numbered per term (RCT-2026T1-0079). **Schools > Receipts** finds any by number; **Open PDF** prints it, with a QR code anyone can scan to see that it is valid. A payment that is undone or returned voids its receipt; it keeps its number and is never deleted. The *Send the family a receipt for every school fees payment* template sends the family the receipt's number, the amount and the check link the moment the money is counted.
+Every payment counted towards a child's fees gets a receipt, however the money came: a transfer to the child's number, cash at the desk, a payment matched in Unmatched. Receipts are numbered per term (RCT-2026T1-0079). **Schools > Receipts** finds any by number; **Open PDF** prints it, with a QR code anyone can scan to see that it is valid. A payment that is undone or returned voids its receipt; it keeps its number and is never deleted. The *Send the family a receipt for every school fees payment* template sends the family the receipt's number, the amount and the check link the moment the money is counted.
 
 ## The family page
 

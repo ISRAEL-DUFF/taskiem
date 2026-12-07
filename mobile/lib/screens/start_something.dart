@@ -93,7 +93,7 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
       backLabel: 'Back to You',
       children: [
         TkSection(
-          title: 'What do you want to start?',
+          title: 'Start what?',
           inset: 56,
           children: [
             choice('business', 'A business', 'Sell, take orders and bookings, send invoices, with your staff.', 'b-store', look.lime),
@@ -126,7 +126,7 @@ class _StartSomethingScreenState extends State<StartSomethingScreen> {
             children: [
               TkKitField(
                 key: const ValueKey('workflows-name'),
-                label: 'Name (you can leave it empty)',
+                label: 'Name (optional)',
                 hint: 'Left empty, it\'s called “${person == null || person.isEmpty ? 'My workflows' : '$person\'s workflows'}”. You can rename it later.',
                 child: TkTextBox(controller: _name, max: 120, size: 15, height: 46),
               ),

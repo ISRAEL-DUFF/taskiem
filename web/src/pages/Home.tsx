@@ -123,7 +123,7 @@ export function Home() {
           )}
           {workflows.data && !counts && (
             <Link className="stat" to="/workflows">
-              <span className="stat-label">Working for you</span>
+              <span className="stat-label">Automations</span>
               <span className="stat-value">
                 <Count value={live.length} />
               </span>
@@ -166,7 +166,7 @@ export function Home() {
         <div className="home-col">
           <section className="panel" aria-labelledby="needs">
             <div className="panel-head">
-              <h2 id="needs">Needs you</h2>
+              <h2 id="needs">To do</h2>
               {needs > 0 && <span className="pill-count">{needs}</span>}
               <span className="grow" />
               {(approvals.data?.approvals.length ?? 0) > 0 && <Link to="/approvals">See all</Link>}
@@ -297,7 +297,7 @@ export function Home() {
 
           <section className="panel" aria-labelledby="running">
             <div className="panel-head">
-              <h2 id="running">Running for you</h2>
+              <h2 id="running">Automations</h2>
               <span className="grow" />
               <Link to="/workflows">All</Link>
             </div>

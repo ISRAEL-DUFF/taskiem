@@ -66,7 +66,7 @@ test("saved things and the runs that read them, a tool's changes in words, an in
   await page.goto("/settings/saved");
   await page.getByRole("button", { name: `Change @${name}` }).click();
   const runs = page.getByTestId("saved-runs");
-  await expect(runs).toContainText("Runs that read it");
+  await expect(runs).toContainText("Used by");
   await expect(runs.getByRole("link")).toHaveCount(1);
   await expect(runs).toContainText("Read by step note");
   await check(page, "a saved thing's runs");

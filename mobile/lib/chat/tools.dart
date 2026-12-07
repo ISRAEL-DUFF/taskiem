@@ -302,7 +302,7 @@ ToolPill? _entryPill(Map<String, dynamic> e) {
   final s = e['status'];
   if (s == 'failed' || s == 'reversed') return (text: s == 'failed' ? 'Failed' : 'Reversed', tone: CardTone.plain);
   if (s == 'pending') return (text: 'Pending', tone: CardTone.plain);
-  if (e['to_match'] == true) return (text: 'To match', tone: CardTone.warn);
+  if (e['to_match'] == true) return (text: 'Unmatched', tone: CardTone.warn);
   if (_str(e['towards']).isNotEmpty) return (text: 'Counted', tone: CardTone.lime);
   return null;
 }
@@ -616,7 +616,7 @@ final List<Tool> tools = [
       final n = _tagged(r, 'match');
       return n > 0 ? (text: '$n to match', tone: CardTone.warn) : null;
     },
-    chips: const [(label: 'In', tag: 'in'), (label: 'Out', tag: 'out'), (label: 'To match', tag: 'match')],
+    chips: const [(label: 'In', tag: 'in'), (label: 'Out', tag: 'out'), (label: 'Unmatched', tag: 'match')],
     more: 'Open money',
     add: 'Add cash or expense',
   ),

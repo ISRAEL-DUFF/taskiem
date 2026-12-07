@@ -138,7 +138,7 @@ export function StorefrontStock() {
               className="primary"
               onClick={() => setAdding(true)}
             >
-              Add something to count
+              Add stock item
             </button>
           )
         }
@@ -225,7 +225,7 @@ export function StorefrontStock() {
           <ThingsCard />
           <section className="card" aria-labelledby="stock-items">
             <h2 id="stock-items" style={{ marginTop: 0 }}>
-              What you count
+              Stock items
             </h2>
             <div className="period-bar">
               <div className="segmented" role="group" aria-label="Show">
@@ -250,7 +250,7 @@ export function StorefrontStock() {
                 {show === "sold"
                   ? "Nothing you sell is counted yet."
                   : show === "not_sold"
-                    ? "Nothing counted that you don't sell. Fabric, thread, packaging: add them and answer No to Do you sell it?"
+                    ? "Nothing counted that you don't sell. Fabric, thread, packaging: add them and answer No to Sold?"
                     : "Nothing counted yet. Add what you sell, or what you use, and how many you have."}
               </EmptyState>
             )}
@@ -259,7 +259,7 @@ export function StorefrontStock() {
                 <p className="hint" data-testid="stock-worth">
                   {worthLine(counted.data, show)}
                 </p>
-                <Items label="What you count">
+                <Items label="Stock items">
                   {stockList(counted.data.items).map((x) =>
                     x.kind === "group" ? (
                       <Row
@@ -446,7 +446,7 @@ function ThingsCard() {
   return (
     <section className="card" aria-labelledby="stock-things" data-testid="stock-things">
       <h2 id="stock-things" style={{ marginTop: 0 }}>
-        Things we have
+        Assets
       </h2>
       <p className="hint">
         {v
@@ -457,7 +457,7 @@ function ThingsCard() {
       </p>
       <div className="toolbar">
         <Link className="button small" to="/money/things">
-          See Things we have
+          See Assets
         </Link>
       </div>
     </section>
@@ -507,13 +507,13 @@ function SalesToday({
       {day.unsold.length > 0 && (
         <section className="card" aria-labelledby="sales-unsold">
           <h2 id="sales-unsold" style={{ marginTop: 0 }}>
-            Terminal sales with no items
+            POS sales without items
           </h2>
           <p className="hint">
             Your terminal reported these, but nobody said what was sold. Say it,
             and the items come off your stock.
           </p>
-          <Items label="Terminal sales with no items">
+          <Items label="POS sales without items">
             {day.unsold.map((u) => (
               <Row
                 key={u.entry_id}
@@ -692,7 +692,7 @@ function SaleModal({
         {!entry && (
           <>
             <fieldset className="sf-choices">
-              <legend>How it was paid</legend>
+              <legend>Paid by</legend>
               {(Object.keys(PAID_HOW) as PaidHow[]).map((h) => (
                 <label key={h} className="sf-radio">
                   <input
@@ -772,7 +772,7 @@ function AddModal({
     itemProblem(sells ? f : { ...f, price: "" }, true) ??
     (sells === null ? "Say whether you sell it." : null);
   return (
-    <Modal title="Add something to count" onClose={onClose}>
+    <Modal title="Add stock item" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -799,7 +799,7 @@ function AddModal({
           />
         </Field>
         <fieldset className="sf-choices">
-          <legend>Do you sell it?</legend>
+          <legend>Sold?</legend>
           <label className="sf-radio">
             <input
               type="radio"

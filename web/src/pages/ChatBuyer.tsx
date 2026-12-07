@@ -581,7 +581,7 @@ export function OrderSheet({
               )
             }
           >
-            {startStock.busy ? "Starting…" : "Start keeping my stock"}
+            {startStock.busy ? "Starting…" : "Keep stock"}
           </button>
           <ErrorBox error={startStock.error} />
         </section>
@@ -905,7 +905,7 @@ export function OrderSheet({
             </button>
             {offering && (
               <KitField
-                label="Your price for the whole order"
+                label="Your price"
                 hint={`Their price is ${formatPrice(bag.total)}. They can accept, counter or decline; it lapses in 48 hours.`}
                 error={offerText.trim() ? offerProblem : undefined}
               >
@@ -924,7 +924,7 @@ export function OrderSheet({
               </p>
             )}
           </div>
-          <KitField label="A note for them (optional)">
+          <KitField label="Note (optional)">
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -1366,7 +1366,7 @@ export function BillView({
         {mode === "paid" && (
           <>
             <KitField
-              label="What you paid outside Taskiem (₦)"
+              label="Paid elsewhere (₦)"
               hint={`${bill.supplier_name} is told. It counts as paid when their Taskiem matches the money.`}
             >
               <input

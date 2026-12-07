@@ -163,7 +163,7 @@ export function OrderDelivery({
             <p>
               {cur.proof_url && (
                 <a href={cur.proof_url} target="_blank" rel="noreferrer">
-                  See the photo from the door
+                  Door photo
                 </a>
               )}
               {cur.proof_url && cur.location && " · "}
@@ -177,7 +177,7 @@ export function OrderDelivery({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Where the rider was
+                  Rider’s location
                 </a>
               )}
             </p>
@@ -426,7 +426,7 @@ export function StorefrontDeliveries() {
       {!off && on.data && !on.data.on && (
         <section className="card" aria-labelledby="deliveries-on">
           <h2 id="deliveries-on" style={{ marginTop: 0 }}>
-            Offer orders to your riders by themselves
+            Offering to riders
           </h2>
           <p className="hint">
             Each order for delivery you confirm then goes to your riders in
@@ -473,7 +473,7 @@ export function StorefrontDeliveries() {
       )}
       {view.data && list.length === 0 && (
         <EmptyState icon="orders">
-          {open ? "No delivery is under way." : "No deliveries that day."}
+          {open ? "No delivery is under way." : "No deliveries"}
         </EmptyState>
       )}
       {list.length > 0 && (
@@ -545,7 +545,7 @@ function SettingsFields({
       }}
     >
       <fieldset className="sf-choices">
-        <legend>When an order is ready for a rider</legend>
+        <legend>Ready for rider</legend>
         <label className="sf-radio">
           <input
             type="radio"
@@ -598,11 +598,11 @@ function SettingsFields({
           checked={f.proof}
           onChange={(e) => set({ proof: e.target.checked })}
         />
-        Ask riders for a photo at the door
+        Door photo
       </label>
       <Field
         label="Cash a rider may owe (₦)"
-        hint="Above this, it shows under Money leaks."
+        hint="Above this, it shows under Issues."
       >
         <input
           value={f.oweLimit}
@@ -610,7 +610,7 @@ function SettingsFields({
           onChange={(e) => set({ oweLimit: e.target.value })}
         />
       </Field>
-      <Field label="Tell me when a rider's rating falls below (1 to 5)">
+      <Field label="Alert rating (1–5)">
         <input
           value={f.ratingMark}
           inputMode="decimal"
@@ -691,7 +691,7 @@ export function RidersPayPage() {
       {p && (
         <section className="hero" aria-label="Riders' pay">
           <div className="hero-top">
-            <span className="hero-label">Due to riders now</span>
+            <span className="hero-label">Owed to riders</span>
           </div>
           <div className="hero-amount">{formatPrice(due)}</div>
           <p className="hero-sub">
@@ -773,13 +773,13 @@ export function RidersPayPage() {
       )}
       {p && (
         <section className="card" aria-labelledby="riders-due">
-          <h2 id="riders-due">Due to each rider</h2>
+          <h2 id="riders-due">Owed per rider</h2>
           {p.lines.length === 0 ? (
             <EmptyState icon="money">
               Nothing is due: riders' fees show here once they deliver.
             </EmptyState>
           ) : (
-            <Items label="Due to each rider">
+            <Items label="Owed per rider">
               {p.lines.map((l) => (
                 <Row
                   key={l.rider_id}
@@ -944,7 +944,7 @@ function RemitModal({
           They owe {formatPrice(owed.owed_kobo)}. The cash is added to your
           money log.
         </p>
-        <Field label="Amount handed in (₦)">
+        <Field label="Handed in (₦)">
           <input
             value={amount}
             inputMode="decimal"

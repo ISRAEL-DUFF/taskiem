@@ -804,7 +804,7 @@ class TkListRow extends StatelessWidget {
     this.face,
     this.chevron = true,
     this.leading,
-    this.subLines = 2,
+    this.subLines = 1,
     this.titleLines,
     this.amountColor,
     this.subColor,
@@ -1251,7 +1251,7 @@ class TkTiles extends StatelessWidget {
                           child: Text(
                             '${x.badge}',
                             textScaler: TextScaler.noScaling,
-                            style: tkText(size: 11, weight: 800, color: const Color(0xFFFFFFFF)),
+                            style: tkText(size: 12, weight: 800, color: const Color(0xFFFFFFFF)),
                           ),
                         ),
                       ),

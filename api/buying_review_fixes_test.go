@@ -51,7 +51,7 @@ func TestBuyingReviewFixes(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("placing 100 chairs: %d %s", code, raw)
 	}
-	for _, word := range []string{"Things we have", "track", "one row each"} {
+	for _, word := range []string{"Assets", "track", "one row each"} {
 		if strings.Contains(string(raw), word) {
 			t.Errorf("the seller is told %q: %s", word, raw)
 		}

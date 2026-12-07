@@ -257,8 +257,11 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
       title: 'Payments',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description: 'Money you sent to people from your payments account: each checked with the bank and confirmed with a passkey. '
-          'One over a person’s limit, or to an account changed since it was last paid, waits for the owner’s OK in Approvals.',
+      description: 'Money you sent from your payments account.',
+      learnMore: const TkLearnMore(
+        title: 'How payments are checked',
+        paragraphs: ['Each is checked with the bank and confirmed with a passkey. One over a person’s limit, or to an account changed since it was last paid, waits for the owner’s OK in Approvals.'],
+      ),
       onRefresh: _load,
       under: TkChips<String>(chips: [for (final f in paymentFilters) (f.$1, f.$2)], on: _filter, onPick: _pick),
       children: [
@@ -269,7 +272,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
           children: [
             TkListRow(
               title: 'Pay several people',
-              sub: 'Pick them or paste a list: one passkey for all',
+              sub: 'One passkey for all',
               subLines: 1,
               icon: 'b-people',
               square: look.teal,
@@ -299,7 +302,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
             trailing: last == null
                 ? null
                 : TkSmallButton(
-                    label: _copying ? 'Preparing…' : 'Same as last time',
+                    label: _copying ? 'Preparing…' : 'Pay again',
                     semantics: 'Same as last time: ${last.title.isEmpty ? peopleWords(last.count) : last.title}, ${naira(last.totalKobo)}',
                     onPressed: _copying ? null : () => unawaited(_same(last)),
                   ),
@@ -308,7 +311,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
         if (rest.isNotEmpty) TkSection(title: toConfirm.isEmpty ? null : 'Sent', children: [for (final p in rest) _row(p)]),
         if (_owner && _limits != null)
           TkSection(
-            title: 'What others may pay',
+            title: 'Price tiers',
             inset: 56,
             children: [
               for (final role in _limitRoles)
@@ -387,7 +390,7 @@ class _PayLimitSheetState extends State<PayLimitSheet> {
     final look = TkLook.of(context);
     final problem = _problem;
     return TkFormSheet(
-      title: '${roleWords(widget.role)}: what they may pay',
+      title: '${roleWords(widget.role)} limits',
       crumb: 'Payments',
       action: _busy ? 'Saving…' : 'Save',
       onAction: _busy || problem != null ? null : _save,
@@ -396,8 +399,8 @@ class _PayLimitSheetState extends State<PayLimitSheet> {
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'One payment, at most', child: TkTextBox(controller: _one, money: true, prefix: '₦', size: 15, height: 46)),
-            TkKitField(label: 'A day’s total, at most', hint: 'Over either, a payment waits for your OK. ₦0: nothing goes without it.', child: TkTextBox(controller: _day, money: true, prefix: '₦', size: 15, height: 46)),
+            TkKitField(label: 'Per payment', child: TkTextBox(controller: _one, money: true, prefix: '₦', size: 15, height: 46)),
+            TkKitField(label: 'Per day', hint: 'Over either, a payment waits for your OK. ₦0: nothing goes without it.', child: TkTextBox(controller: _day, money: true, prefix: '₦', size: 15, height: 46)),
           ],
         ),
         if (problem != null) TkCallout(leading: TkSquare('b-alert', color: look.orange), title: problem, color: look.orange),

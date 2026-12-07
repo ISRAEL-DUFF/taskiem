@@ -200,7 +200,7 @@ export function cardLine(
   const where = (c.delivery_areas ?? []).slice(0, 3).join(", ");
   const now =
     c.available === "free"
-      ? "Free now"
+      ? "Available"
       : c.available === "busy"
         ? "Busy"
         : c.available === "off"

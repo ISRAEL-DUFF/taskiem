@@ -160,7 +160,7 @@ export function BillPage() {
             </section>
           )}
           <section className="card" aria-labelledby="bill-lines">
-            <h2 id="bill-lines">What it is for</h2>
+            <h2 id="bill-lines">Purpose</h2>
             <table>
               <thead>
                 <tr>
@@ -310,7 +310,7 @@ function BillActions({ bill, onDone }: { bill: Bill; onDone: () => void }) {
         </button>
         {!bill.disputed && (
           <button type="button" onClick={() => setOpen("query")}>
-            Query this bill
+            Dispute this bill
           </button>
         )}
       </div>
@@ -343,7 +343,7 @@ function BillActions({ bill, onDone }: { bill: Bill; onDone: () => void }) {
         </Modal>
       )}
       {open === "query" && (
-        <Modal title="Query this bill" onClose={close}>
+        <Modal title="Dispute this bill" onClose={close}>
           <p className="hint">{bill.supplier_name} is told why. Until they settle it, the bill is not paid from Taskiem.</p>
           <Field label="What is wrong">
             <textarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />

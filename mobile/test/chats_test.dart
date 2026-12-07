@@ -66,7 +66,7 @@ void main() {
   testWidgets('Accept a request to link, said once done', (t) async {
     final asked = await list(t);
     // Calm: one row on the list; the asks on a page of their own.
-    await t.tap(find.bySemanticsLabel(RegExp('^Asks to link: ')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Link requests: ')));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel("Accept Kola's Bakery"));
     await _settle(t);
@@ -77,7 +77,7 @@ void main() {
 
   testWidgets('Block asks first; Cancel sends nothing', (t) async {
     final asked = await list(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Asks to link: ')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Link requests: ')));
     await t.pumpAndSettle();
     // Block is under ⋯.
     await t.tap(find.bySemanticsLabel("More for Kola's Bakery"));

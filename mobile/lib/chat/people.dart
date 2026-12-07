@@ -14,6 +14,7 @@ import '../app/session.dart' show uuid4;
 import '../kit/api_image.dart';
 import '../kit/icon.dart';
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet;
+import '../kit/page.dart' show TkLearnMore;
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -29,6 +30,10 @@ const peopleKeptWords =
     'Taskiem’s servers can open them: they are not end-to-end encrypted. '
     'No one at Taskiem reads them, except a moderator when you report a chat, or when the law requires it. '
     'Automated checks look for scams in messages from people you don’t know. Your chats are never used for ads or to train AI.';
+
+/// [peopleKeptWords] as its own page, opened from a chat's info and
+/// Privacy (the cleanup: no paragraph on a screen).
+const peopleKept = TkLearnMore(title: 'How chats are kept', paragraphs: [peopleKeptWords]);
 
 /// The answer of a chat that is not a person's (a deleted account).
 const deletedAccount = 'Deleted account';
@@ -208,7 +213,7 @@ class _NameFormState extends State<_NameForm> {
   // group, Save and Cancel at its foot.
   @override
   Widget build(BuildContext context) => TkFormSheet(
-    title: 'Their name in your contacts',
+    title: 'Contact name',
     crumb: 'Only you see it',
     action: 'Save',
     onAction: () => Navigator.of(context).pop(_box.text.trim()),

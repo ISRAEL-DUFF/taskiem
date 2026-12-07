@@ -1346,7 +1346,7 @@ Widget flashRing(BuildContext context, String id, BorderRadius radius, Widget ch
 List<Widget> editedMark(DateTime? at, Color meta) => at == null
     ? const []
     : [
-        Text('Edited', style: tkText(size: 11, lineHeight: 16 / 11, color: meta).copyWith(fontStyle: FontStyle.italic)),
+        Text('Edited', style: tkText(size: 12, lineHeight: 16 / 12, color: meta).copyWith(fontStyle: FontStyle.italic)),
         const SizedBox(width: 4),
       ];
 

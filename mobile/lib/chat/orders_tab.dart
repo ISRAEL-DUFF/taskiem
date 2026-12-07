@@ -25,10 +25,10 @@ import '../theme/theme.dart';
 import 'book_sheet.dart' show lagosTime;
 import 'bookings_page.dart' show orderStatus;
 import 'money_page.dart' show hourWords;
-import 'purchases_page.dart' show SuppliesPage, openPurchase, purchaseStatus, sellerLine;
+import 'purchases_page.dart' show SuppliesPage, openPurchase, purchaseStatus, sellerShort;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, orderTotal, orderWhat, relativeAge;
 import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords, tradeStatus;
-import 'words.dart' show CardTone, Tone;
+import 'words.dart' show CardTone, Tone, firstAndMore;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 Map<String, dynamic> _map(Object? v) => (v as Map?)?.cast<String, dynamic>() ?? const {};
@@ -264,7 +264,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             )
           : null,
       children: [
-        if (none) const TkEmpty(icon: 'orders', title: 'No orders for you here', line: 'Someone who looks after orders or stock sees them.'),
+        if (none) const TkEmpty(icon: 'orders', title: 'No orders here', line: 'Someone who looks after orders or stock sees them.'),
         if (!none && loaded)
           TkTopCard(
             semanticsLabel: '$waiting waiting for you, $open open',
@@ -477,11 +477,11 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       for (final p in shown.take(ordersShown))
         () {
           final st = purchaseStatus(_str(p['status']));
-          final seller = sellerLine(p);
+          final seller = sellerShort(p);
           final linked = _str(p['link_id']).isNotEmpty;
           return TkListRow(
             title: _str(p['supplier']),
-            sub: [_str(p['reference']), if (seller.isNotEmpty) seller else linesWords(_maps(p['lines']))].where((x) => x.isNotEmpty).join(' · '),
+            sub: [_str(p['reference']), if (seller.isNotEmpty) seller else firstAndMore(linesWords(_maps(p['lines'])), lines: true)].where((x) => x.isNotEmpty).join(' · '),
             amountKobo: _int(p['total_kobo']),
             status: st.label,
             statusTone: st.tone,

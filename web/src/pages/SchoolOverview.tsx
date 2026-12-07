@@ -233,7 +233,7 @@ export function SchoolOverviewPage() {
             <Tile label="Outstanding" value={naira(o.outstanding_kobo)} hint={o.overdue_kobo > 0 ? `${naira(o.overdue_kobo)} of it past due` : "None past due"} testid="overview-outstanding" />
             <Tile label="Matched by itself" value={`${o.matched.auto_percent}%`} hint={matchedLine(o.matched)} testid="overview-matched" />
             <Tile
-              label="Collected for others"
+              label="Collected on behalf"
               value={naira(o.pass_through_kobo)}
               hint={o.pass_through.length > 0 ? o.pass_through.map((b) => `${b.body} ${naira(b.kobo)}`).join(", ") + ": not the school's own" : "No pass-through items"}
               testid="overview-pass-through"

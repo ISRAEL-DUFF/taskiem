@@ -552,7 +552,7 @@ async function main() {
   // seven sizes, black and white, on a trade list Ada's Kitchen orders
   // from (36 pairs in 7 sizes; the 50-pair price); a chef jacket and an
   // Ankara kaftan; three aprons still sold as items of their own, for
-  // "Make one product with sizes and colours".
+  // "Group as sizes".
   console.log("sizes and colours…");
   const zuri = c.zuri;
   await zuri.must("PUT", "/v1/settings/chat-tools", { chat_tools: true });

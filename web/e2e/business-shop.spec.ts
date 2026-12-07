@@ -213,7 +213,7 @@ for (const [size, viewport] of [
     await expect(order.getByRole("button", { name: "Make an offer" })).toBeVisible();
     await expect(order.getByRole("button", { name: "Ask for a quote" })).toBeVisible();
     if (phone) await shots(buyer, "review");
-    await order.getByLabel("A note for them (optional)").fill("Before Friday");
+    await order.getByLabel("Note (optional)").fill("Before Friday");
     await order.getByRole("button", { name: "Place order" }).click();
     await expect(buyer.getByRole("status").filter({ hasText: `Order sent to ${name}` })).toBeVisible();
     await expect(order).toHaveCount(0, { timeout: 5000 });

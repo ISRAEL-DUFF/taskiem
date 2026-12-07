@@ -23,7 +23,7 @@ import '../kit/modal.dart';
 import '../kit/look.dart' show TkEyebrow, TkFace, TkTopCard, tkFigure;
 import '../kit/forms.dart' show TkSwitch;
 import '../kit/mobile.dart' show TkListRow, TkSection, TkTick, tkInitials, tkPush;
-import '../kit/page.dart' show TkPageScreen;
+import '../kit/page.dart' show TkLearnMore, TkLearnMoreLink, TkPageScreen;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'you_pin.dart' show PinScreen;
@@ -317,7 +317,7 @@ class _YouCardState extends _Section<YouCard> {
             Text('Add your email', style: tkText(size: 15, weight: 600, color: t.text)),
             const SizedBox(height: 4),
             Text(
-              'Your account was made in a chat, so Taskiem cannot email you yet. Add an email to get receipts and invoices, and to sign in with it.',
+              'Add one for receipts, invoices and signing in.',
               style: tkHint(t),
             ),
             const SizedBox(height: 12),
@@ -484,9 +484,7 @@ class _ChatToolsCardState extends _Section<ChatToolsCard> {
         ),
         if (error != null) ...[const SizedBox(height: 10), TkErrorBox(error!)],
         const SizedBox(height: 10),
-        const SettingsNote(
-          'On WhatsApp, Telegram, Slack and in your Taskiem chat, a message naming linked businesses goes straight to them. Write @Taskiem to ask Taskiem instead. Everyone in the business gets the same.',
-        ),
+        const SettingsNote('A message naming a linked business goes to it. Write @Taskiem to ask Taskiem.'),
       ],
     );
   }
@@ -552,18 +550,28 @@ class _AIPhotoReadingCardState extends State<AIPhotoReadingCard> {
           inset: 56,
           children: [
             TkListRow(
-              title: 'Read handwriting with AI',
+              title: 'AI photo reading',
               sub: owner ? 'Photos this phone cannot read' : 'Only an owner can change this',
               icon: 'b-bolt',
               square: TkLook.of(context).violet,
-              trailing: TkSwitch(label: 'Read handwriting with AI', on: _on, onChanged: may ? (_) => unawaited(_flip()) : null),
+              trailing: TkSwitch(label: 'AI photo reading', on: _on, onChanged: may ? (_) => unawaited(_flip()) : null),
               onTap: may ? () => unawaited(_flip()) : null,
             ),
           ],
         ),
         const SizedBox(height: 10),
-        const SettingsNote(
-          'A photo a phone cannot read, like handwriting, may be sent to Taskiem’s AI to read. The photo is not kept, and its words go back only to whoever asked. It uses this month’s AI allowance. Only owners can change it.',
+        const SettingsNote('The photo is not kept. It uses this month’s AI allowance.'),
+        const SizedBox(height: 6),
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: TkLearnMoreLink(
+            TkLearnMore(
+              title: 'Reading photos with AI',
+              paragraphs: [
+                'A photo a phone cannot read, like handwriting, may be sent to Taskiem’s AI to read. The photo is not kept, and its words go back only to whoever asked. It uses this month’s AI allowance. Only owners can change it.',
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -696,7 +704,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
         Align(
           alignment: Alignment.centerLeft,
           child: _Btn(
-            label: 'Send a code',
+            label: 'Send code',
             primary: pending == null && !_sent,
             onTap: busy || proofAsked(widget.auth) == null
                 ? null
@@ -769,7 +777,7 @@ class _WhatsAppCardState extends _Section<WhatsAppCard> {
                   ? 'Locked until ${_fmt(pin.lockedUntil!)}'
                   : pin.set
                   ? 'Approves here, and pays small amounts'
-                  : 'To approve here, and pay small amounts',
+                  : 'To approve and pay small sums',
               icon: 'b-key',
               square: look.violet,
               onTap: () async {
@@ -830,9 +838,15 @@ class _TelegramCardState extends _Section<TelegramCard> {
     return SettingsCard(
       title: 'Telegram',
       children: [
-        Text(
-          'Link your Telegram account to approve requests, check what ran and start workflows by chat${b.botUsername != null ? ' with @${b.botUsername}' : ''}. Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.',
-          style: tkHint(t),
+        Text('Approve and start workflows by chat${b.botUsername != null ? ' with @${b.botUsername}' : ''}.', style: tkHint(t)),
+        const SizedBox(height: 4),
+        const TkLearnMoreLink(
+          TkLearnMore(
+            title: 'Taskiem in Telegram',
+            paragraphs: [
+              'Link your Telegram account to approve requests, check what ran and start workflows by chat. Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.',
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         if (b.linked) ...[
@@ -959,9 +973,15 @@ class _SlackCardState extends _Section<SlackCard> {
     return SettingsCard(
       title: 'Slack',
       children: [
-        Text(
-          'Get the approvals you decide in this business in Slack, as a direct message from your business’s Slack app with Approve and Reject buttons. Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.',
-          style: tkHint(t),
+        Text('Approve or reject from a Slack message.', style: tkHint(t)),
+        const SizedBox(height: 4),
+        const TkLearnMoreLink(
+          TkLearnMore(
+            title: 'Taskiem in Slack',
+            paragraphs: [
+              'Get the approvals you decide in this business in Slack, as a direct message from your business’s Slack app with Approve and Reject buttons. Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code.',
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         if (b.linked) ...[

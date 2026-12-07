@@ -347,7 +347,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
   }
 
   Widget _list(TkTokens t, MyChatShopResponse s) {
-    if (s.items.isEmpty) return ListView(children: [TkEmpty(icon: 'b-box', title: '${d.name} has nothing in their shop yet', line: 'Ask them in the chat.')]);
+    if (s.items.isEmpty) return ListView(children: [TkEmpty(icon: 'b-box', title: 'Nothing for sale yet', line: 'Ask them in the chat.')]);
     Widget stepper(_Thing x) {
       final n = _bag[x.id] ?? 0;
       if (!x.available) return const CardPill('Sold out', CardTone.danger);
@@ -456,7 +456,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
         // How you get it: the app's switch when both are offered.
         if (s.pickup && s.delivery)
           TkChips<String>(
-            label: 'How you get it',
+            label: 'Delivery options',
             padding: EdgeInsets.zero,
             chips: const [('pickup', 'I’ll pick it up'), ('delivery', 'Deliver it to me')],
             on: _fulfilment,
@@ -464,7 +464,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
           )
         else if (s.pickup || s.delivery)
           TkFormGroup(
-            title: 'How you get it',
+            title: 'Delivery options',
             children: [
               if (s.pickup) choice(_fulfilment == 'pickup', 'I’ll pick it up', () => setState(() => _fulfilment = 'pickup'), icon: 'b-bag'),
               if (s.delivery) choice(_fulfilment == 'delivery', 'Deliver it to me', () => setState(() => _fulfilment = 'delivery'), icon: 'b-truck'),
@@ -597,7 +597,7 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
                 children: [
                   widget.due
                       ? TkEmpty(icon: 'money', title: 'Nothing to pay', line: 'When something is due on an order with $name, you pay it here.')
-                      : TkEmpty(icon: 'orders', title: 'No orders with $name yet', line: 'Order from their shop or book with the button by the box.'),
+                      : TkEmpty(icon: 'orders', title: 'No orders yet', line: 'Order from their shop or book with the button by the box.'),
                 ],
               )
             : ListView(

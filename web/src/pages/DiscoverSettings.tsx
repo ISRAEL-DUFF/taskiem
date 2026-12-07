@@ -96,7 +96,7 @@ function Standing({ s, busy, save }: { s: Settings; busy: boolean; save: Save })
           onChange={(e) => void save({ listed: e.target.checked }, e.target.checked ? "You're listed in Discover" : "Taken out of Discover")}
           data-testid="discover-listed"
         />{" "}
-        <span>Found by the public in the Taskiem app</span>
+        <span>Listed in Discover</span>
       </label>
       <p className="hint" data-testid="discover-default">
         {listedWords(s)}
@@ -143,7 +143,7 @@ function Listing({ s, busy, save }: { s: Settings; busy: boolean; save: Save }) 
   return (
     <section className="card" aria-labelledby="discover-what">
       <h2 id="discover-what">What customers search by</h2>
-      <p className="hint">Left empty, these come from Your business in Explore and your shop's page.</p>
+      <p className="hint">Left empty, these come from Explore listing and your shop's page.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -334,7 +334,7 @@ function Preview({ s }: { s: Settings }) {
       )}
       {!s.shown && <p className="hint">Customers don't see this yet.</p>}
       <p className="discover-preview-who hint">
-        <ChatAvatar name={l.name} logo={photoAt(l.photo?.urls, 160)} /> Your name and photo come from <Link to="/settings/links/profile">Your business in Explore</Link> and your shop's page.
+        <ChatAvatar name={l.name} logo={photoAt(l.photo?.urls, 160)} /> Your name and photo come from <Link to="/settings/links/profile">Explore listing</Link> and your shop's page.
       </p>
     </section>
   );

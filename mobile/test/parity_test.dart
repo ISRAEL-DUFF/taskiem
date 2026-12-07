@@ -109,7 +109,7 @@ final screens = <String, Screen>{
     drive: (t) async {
       await _tapLogo(t);
       await t.enterText(find.byType(TextField).first, '08031234567');
-      await _tap(t, 'Send me a code');
+      await _tap(t, 'Send code');
     },
   ),
   'sign-in-wrong': (
@@ -476,7 +476,7 @@ final screens = <String, Screen>{
     build: () => _conversation('chat-info', "Mama Tunde's Market"),
     drive: (t) async {
       await _contact(t);
-      await t.tap(find.bySemanticsLabel('Media and files'));
+      await t.tap(find.bySemanticsLabel('Media and docs'));
       await _loaded(t);
     },
   ),

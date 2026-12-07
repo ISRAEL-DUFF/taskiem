@@ -77,7 +77,7 @@ void main() {
     expect(moneyToday(orders, _now), (kobo: 500000, count: 1));
     expect(ordersToday(orders, _now), (count: 1, waiting: 1));
     expect(runWords('needs_reconciliation'), 'needs checking');
-    expect(scheduleWords('0 9 * * 1-5'), 'Every weekday (Monday to Friday) at 09:00');
+    expect(scheduleWords('0 9 * * 1-5'), 'Weekdays at 09:00');
     expect(scheduleWords('30 10 * * 5'), 'Every Friday at 10:30');
     expect(scheduleWords('0 * * * *'), 'Every hour, on the hour');
     expect(
@@ -278,7 +278,8 @@ void main() {
       expect(asked, contains('GET /v1/money/summary?from=$d&to=$d'), reason: 'a usual Thursday: the last four');
     }
     expect(find.textContaining('₦25,000 ahead of a usual Thursday'), findsOneWidget);
-    expect(find.text('A usual Thursday, last 4 weeks'), findsOneWidget);
+    expect(find.text('Usual Thursday'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'against a usual Thursday \(the last 4 weeks\)')), findsOneWidget);
     expect(find.textContaining('Good afternoon'), findsOneWidget);
     expect(find.text('₦45,000'), findsNWidgets(2), reason: 'money in today, and its best hour: all of it came in one');
     expect(find.text('Best hour, 9 am'), findsOneWidget);
@@ -287,14 +288,15 @@ void main() {
     expect(find.text('1 waiting for you'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Jobs done this week: 12')), findsOneWidget);
     expect(find.text('1 needs a look'), findsOneWidget);
-    expect(find.text('Pay Bayo Rice Mills ₦156,000'), findsOneWidget);
+    expect(find.text('Pay Bayo Rice Mills'), findsOneWidget);
+    expect(find.text('₦156,000 · Pay suppliers · 11:30'), findsOneWidget, reason: 'the figure first on its line, never the part cut');
     expect(find.text('3'), findsOneWidget, reason: 'needs you: an approval, a payment to match, an order');
     expect(find.text('Match ₦7,000'), findsOneWidget);
     expect(find.text('Order from Tunde'), findsOneWidget);
     expect(find.text('Chase overdue invoices failed'), findsOneWidget);
     expect(find.text('Invite a teammate'), findsOneWidget);
     expect(find.text('Link WhatsApp or Telegram'), findsNothing, reason: 'done');
-    expect(find.textContaining('Every weekday (Monday to Friday) at 09:00 · ran 2 times in 2 weeks'), findsOneWidget);
+    expect(find.textContaining('Weekdays at 09:00 · 2 runs in 2 weeks'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing, reason: 'a tab of its own');
 
     await t.tap(find.text('Chase overdue invoices failed'));

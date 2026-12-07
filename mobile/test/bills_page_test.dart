@@ -148,7 +148,7 @@ void main() {
 
   testWidgets('paying bills set up first', (t) async {
     final sent = await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), ready: false);
-    await t.tap(find.bySemanticsLabel('Set up paying bills'));
+    await t.tap(find.bySemanticsLabel('Set up bills'));
     await settle(t);
     expect(sent.last, 'PUT /v1/bills/pay/setup {}');
     expect(find.bySemanticsLabel('Pay ₦100,000'), findsOneWidget);
@@ -167,7 +167,7 @@ void main() {
     await t.pumpAndSettle();
     expect(sent.last, 'POST /v1/bills/B1/declare {"amount_kobo":2500000,"how":"cash"}');
     await t.pump(const Duration(seconds: 5));
-    await t.tap(find.bySemanticsLabel('Query this bill'));
+    await t.tap(find.bySemanticsLabel('Dispute this bill'));
     await t.pumpAndSettle();
     final send = find.bySemanticsLabel('Send the query');
     expect(t.getSemantics(send).flagsCollection.isEnabled.toString(), 'Tristate.isFalse');
@@ -200,7 +200,7 @@ void main() {
       bill: _bill(disputed: true),
     );
     expect(find.text('You queried this bill. It is not paid from Taskiem until Bayo Rice Mills settles the query.'), findsOneWidget);
-    expect(find.bySemanticsLabel('Query this bill'), findsNothing);
+    expect(find.bySemanticsLabel('Dispute this bill'), findsNothing);
   });
 
   testWidgets('a bill line not matched to its order line has no mark', (t) async {
@@ -211,18 +211,18 @@ void main() {
       ];
     await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: b);
     expect(find.text('Delivery'), findsOneWidget);
-    expect(find.text('Things we have'), findsOneWidget, reason: 'the matched line, kept track of');
+    expect(find.text('Assets'), findsOneWidget, reason: 'the matched line, kept track of');
     expect(find.text('Not labelled'), findsOneWidget, reason: 'only the matched line, which has no label');
   });
 
-  testWidgets('On Things we have shows only to someone who may see Things we have', (t) async {
+  testWidgets('In Assets shows only to someone who may see Assets', (t) async {
     final tracked = _bill()
       ..['lines'] = [
         {'description': 'Sewing machine', 'quantity': 1, 'unit_kobo': 15600000, 'purchase_id': 'po-1', 'seller_item_id': 'si-1'},
       ];
     final sent = await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: tracked);
     expect(sent, contains('GET /v1/stock/purchases/po-1'));
-    expect(find.text('On Things we have'), findsOneWidget);
+    expect(find.text('In Assets'), findsOneWidget);
     expect(find.text('From PO-0012'), findsOneWidget);
 
     // table.read taken away while the page is open (the order is loaded):
@@ -232,7 +232,7 @@ void main() {
     (t.element(find.byType(BillPage)) as StatefulElement).markNeedsBuild();
     await t.pump();
     expect(auth.can('table.read'), isFalse);
-    expect(find.text('On Things we have'), findsNothing);
+    expect(find.text('In Assets'), findsNothing);
 
     final f = Fixture('chats');
     final sent2 = <String>[];
@@ -249,7 +249,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: BillPage(auth: c, id: 'B1', follow: false)));
     await settle(t);
     expect(find.text('Sewing machine'), findsOneWidget);
-    expect(find.text('On Things we have'), findsNothing);
+    expect(find.text('In Assets'), findsNothing);
     expect(sent2.where((x) => x.startsWith('/v1/stock/purchases/')), isEmpty);
   });
 

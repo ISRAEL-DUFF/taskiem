@@ -462,7 +462,7 @@ function MediaAndFiles({
   // Closed: a strip of the latest pictures; open: every picture, voice note and file.
   const strip = kept.filter((m) => m.attachment?.kind === "photo").slice(0, 4);
   return (
-    <section className="info-media" aria-label="Media and files">
+    <section className="info-media" aria-label="Media and docs">
       <button
         type="button"
         className="info-row"
@@ -472,7 +472,7 @@ function MediaAndFiles({
       >
         <Icon name="image" />
         <span className="info-row-main">
-          <span className="info-row-label">Media and files</span>
+          <span className="info-row-label">Media and docs</span>
         </span>
         <span className="info-count">{kept.length}</span>
         <Icon name="chevron" className={open ? "turned" : undefined} />

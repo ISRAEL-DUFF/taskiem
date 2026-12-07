@@ -86,7 +86,7 @@ class _ScanScreenState extends State<_ScanScreen> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     return TkScreen(
-      title: 'Scan their QR code',
+      title: 'Scan QR code',
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(20),
@@ -105,7 +105,7 @@ class _ScanScreenState extends State<_ScanScreen> {
         // What to do, quiet under the camera; the other way a link.
         Text('Point the camera at the QR code on their phone or in what they shared.', textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),
         if (_said != null) Semantics(liveRegion: true, child: TkErrorBox(_said!)),
-        Center(child: TkLink(label: 'Type or paste their link instead', bold: true, onTap: () => Navigator.of(context).maybePop())),
+        Center(child: TkLink(label: 'Paste a link instead', bold: true, onTap: () => Navigator.of(context).maybePop())),
       ],
     );
   }

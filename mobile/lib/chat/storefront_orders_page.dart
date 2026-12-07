@@ -445,7 +445,7 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
           TkPanel(
             children: [
               TkListRow(
-                title: 'Orders from linked businesses',
+                title: 'Linked businesses’ orders',
                 sub: 'What is theirs alone',
                 icon: 'link',
                 onTap: () => openTradeOrders(context, _auth),
@@ -454,11 +454,11 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
           ),
         if (_error != null) TkErrorBox(_error!),
         if (orders == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading orders…'),
-        if (orders != null && _none) const TkEmpty(icon: 'storefront', title: 'This Taskiem does not take storefront orders yet.'),
+        if (orders != null && _none) const TkEmpty(icon: 'storefront', title: 'No storefront orders'),
         if (orders != null && !_none && orders.isEmpty)
           TkEmpty(
             icon: 'storefront',
-            title: _status == 'open' || _status == 'all' ? 'No orders yet' : 'Nothing with this status.',
+            title: _status == 'open' || _status == 'all' ? 'No orders yet' : 'None here',
             line: _status == 'open' || _status == 'all'
                 ? (share.isNotEmpty
                       ? 'Share your page: ${share.replaceFirst(RegExp(r'^https?://'), '')}'
@@ -479,7 +479,8 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                     if (o['status'] == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty) 'Expires ${timeLeft(_str(o['expires_at']), now)}',
                     if (o['status'] == 'price_changed' && o['price_change'] != null) priceChangeLine(_map(o['price_change'])),
                     if (_str(o['note']).isNotEmpty) _str(o['note']),
-                    if (o['status'] == 'refund_due') refundLine(_int(o['total_kobo']), o['paid_by'] as String?),
+                    // The list says it short; the order's page says how (P1).
+                    if (o['status'] == 'refund_due') '${naira(_int(o['total_kobo']))} to refund',
                   ];
                   return TkListRow(
                     title: [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer'),
@@ -488,8 +489,10 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                     sub: [
                       if (_str(c['name']).isNotEmpty && _str(c['phone']).isNotEmpty) _str(c['phone']),
                       _str(o['reference']),
-                      if (what.isNotEmpty) what,
+                      // How it is paid before what it is: a long list of
+                      // things may be cut, a money figure never (P1).
                       ...extra.where((x) => x.isNotEmpty),
+                      if (what.isNotEmpty) what,
                       relativeAge(_str(o['created_at']), now),
                     ].join(' · '),
                     // Each order's whole line: who, what, how it is paid, when.
@@ -680,8 +683,8 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
           inset: 56,
           children: [
             TkListRow(
-              title: 'Write to them in the app',
-              sub: 'Their chat with you in the Taskiem app',
+              title: 'Message them',
+              sub: 'In the Taskiem app',
               icon: 'b-chat',
               square: look.teal,
               onTap: _busy ? null : _writeInApp,
@@ -725,7 +728,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     if (saved != null) {
       return TkSection(
         inset: 56,
-        children: [TkListRow(title: 'Saved as @$saved', sub: 'Among your saved people, for next time', icon: 'b-check', square: look.lime, chevron: false)],
+        children: [TkListRow(title: 'Saved as @$saved', sub: 'In your saved people', icon: 'b-check', square: look.lime, chevron: false)],
       );
     }
     // Saving them keeps their phone, email and address: for whoever may see
@@ -744,7 +747,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
       children: [
         TkListRow(
           title: title,
-          sub: at.isNotEmpty ? 'As @$at, with their phone, email and address' : 'Among your saved people, with their phone, email and address',
+          sub: at.isNotEmpty ? 'As @$at, with phone and address' : 'Saved with phone and address',
           icon: 'b-person',
           square: look.violet,
           semanticsLabel: title,
@@ -1026,7 +1029,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
             TkCallout(
               leading: TkSquare('b-people', color: look.violet),
               title: 'From ${_str(_map(o['customer'])['name']).isEmpty ? 'a linked business' : _map(o['customer'])['name']}',
-              sub: 'Its items, a change and what was delivered are on the linked order',
+              sub: 'Items and changes are on the linked order',
               color: look.violet,
               button: 'Open',
               semantics: 'Open the linked order',
@@ -1401,12 +1404,12 @@ class OrderDeliveryState extends State<OrderDelivery> {
                       children: [
                         if (_str(cur['proof_url']).isNotEmpty)
                           TkLink(
-                            label: 'See the photo from the door',
+                            label: 'Door photo',
                             onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(_str(cur['proof_url']))), 'The photo could not be opened.'),
                           ),
                         if (_str(cur['location']).isNotEmpty)
                           TkLink(
-                            label: 'Where the rider was',
+                            label: 'Rider’s location',
                             onTap: () => openOrSay(
                               context,
                               () => openOutside(
@@ -1438,7 +1441,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
-            child: TkTextButton(label: '${_earlier ? 'Hide' : 'Show'} earlier offers (${earlier.length})', onTap: () => setState(() => _earlier = !_earlier)),
+            child: TkTextButton(label: '${_earlier ? 'Hide' : 'Show'} ${earlier.length} earlier', onTap: () => setState(() => _earlier = !_earlier)),
           ),
           if (_earlier)
             for (final d in earlier)
@@ -1660,21 +1663,24 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
               TkListRow(title: 'Pay riders', icon: 'b-cash', square: look.lime, onTap: () => openRidersPay(context, _auth)),
             ],
           ),
-        if (_off) const TkEmpty(icon: 'members', title: 'Deliveries need text messages, which are not set up on this Taskiem yet.'),
+        if (_off) const TkEmpty(icon: 'members', title: 'No text messages'),
         if (!_off && _error != null) TkErrorBox(_error!),
         // Turning on needs the owner who may also publish workflows.
         if (!_off && _on == false && _auth.can('storefront.manage') && _auth.can('workflow.edit') && _auth.can('workflow.publish'))
           TkSection(
-            title: 'Offer orders to your riders by themselves',
+            title: 'Offering to riders',
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Each order for delivery you confirm then goes to your riders in turn, and the rider’s Delivered completes it. Your order form stays as it is; without this, you offer each order from its page.',
-                      style: tkHint(t),
+                    Text('Confirmed orders go to riders in turn.', style: tkHint(t)),
+                    const TkLearnMoreLink(
+                      TkLearnMore(
+                        title: 'Offering orders to riders',
+                        paragraphs: ['Each order for delivery you confirm then goes to your riders in turn, and the rider’s Delivered completes it. Your order form stays as it is; without this, you offer each order from its page.'],
+                      ),
                     ),
                     if (_turnOnError != null) Padding(padding: const EdgeInsets.only(top: 10), child: TkErrorBox(_turnOnError!)),
                     const SizedBox(height: 12),
@@ -1711,7 +1717,7 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
           ),
         ],
         if (!_off && list == null && _error == null) Text('Loading deliveries…', style: tkHint(t)),
-        if (list != null && list.isEmpty) TkEmpty(icon: 'invoices', title: _open ? 'No delivery is under way.' : 'No deliveries that day.'),
+        if (list != null && list.isEmpty) TkEmpty(icon: 'invoices', title: _open ? 'No delivery is under way.' : 'No deliveries'),
         if (list != null && list.isNotEmpty)
           TkSection(
             title: _open ? 'Deliveries under way' : (_day.isEmpty ? 'Today’s deliveries' : 'Deliveries on $_day'),
@@ -1847,7 +1853,7 @@ class _DispatchSettingsState extends State<_DispatchSettings> {
       children: [
         TkKitField(
           field: false,
-          label: 'When an order is ready for a rider',
+          label: 'Ready for rider',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1859,9 +1865,9 @@ class _DispatchSettingsState extends State<_DispatchSettings> {
         box('Minutes a rider has to accept', _offer),
         box('Minutes to pick up', _pickup, hint: 'After this, you are told the rider has not picked it up.'),
         box('Minutes to get to the customer', _arrive, hint: 'After this, you are told the rider has not arrived.'),
-        TkSwitchRow(label: 'Ask riders for a photo at the door', on: _proof, onChanged: (v) => setState(() => _proof = v)),
-        box('Cash a rider may owe (₦)', _owe, hint: 'Above this, it shows under Money leaks.', money: true),
-        TkKitField(label: 'Tell me when a rider’s rating falls below (1 to 5)', child: TkTextBox(controller: _mark, money: true)),
+        TkSwitchRow(label: 'Door photo', on: _proof, onChanged: (v) => setState(() => _proof = v)),
+        box('Cash a rider may owe (₦)', _owe, hint: 'Above this, it shows under Issues.', money: true),
+        TkKitField(label: 'Alert rating (1–5)', child: TkTextBox(controller: _mark, money: true)),
       ],
     );
   }
@@ -1942,7 +1948,7 @@ class _RiderSheetState extends State<RiderSheet> with CloseSoon {
           if (_note != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: _Notice(_note!, tone: Tone.warn)),
           if (_error != null) TkErrorBox(_error!),
           if (riders == null && _error == null) const TkLoading(rows: 2, label: 'Loading your riders…'),
-          if (riders != null && riders.isEmpty) const TkEmpty(icon: 'store', title: 'No riders on duty', line: 'Add riders on the Riders page, under Deliveries.'),
+          if (riders != null && riders.isEmpty) const TkEmpty(icon: 'store', title: 'Nobody on duty', line: 'Add riders on the Riders page, under Deliveries.'),
           if (riders != null && riders.isNotEmpty) ...[
             TkRow(name: 'Next in turn', icon: 'loop', sub: 'Riders are asked one after another', onTap: _busy ? null : () => _offer()),
             for (final r in riders)

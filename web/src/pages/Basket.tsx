@@ -161,7 +161,7 @@ function BasketView({
       {b.people.length === 0 ? (
         <p className="hint">Nothing in the basket yet. Add what you want from {b.business}.</p>
       ) : (
-        <Items label="Who wants what">
+        <Items label="Items by person">
           {b.people.map((p) => (
             <Row
               key={p.person_id}
@@ -251,7 +251,7 @@ function BasketView({
         )}
         {can.payOrder && (
           <button type="button" className="primary" disabled={busy} onClick={() => pay()} data-testid="basket-pay-order">
-            Pay for the order
+            Pay order
           </button>
         )}
         {can.payFor.map((p) => (
@@ -278,14 +278,14 @@ function BasketView({
               })()
             }
           >
-            Send each their share
+            Send shares
           </button>
         )}
       </div>
       {can.holder && (
         <div className="pc-check basket-holder">
           {b.shop && (b.shop.pickup || b.shop.delivery) && (
-            <KitField label="Pick-up or delivery">
+            <KitField label="Delivery options">
               <select
                 value={b.fulfilment ?? ""}
                 disabled={busy}
@@ -312,7 +312,7 @@ function BasketView({
           )}
           {others.length > 0 && (
             <div className="row-actions">
-              <KitField label="Hand the basket to">
+              <KitField label="Send basket to">
                 <select value={handTo} onChange={(e) => setHandTo(e.target.value)} data-testid="basket-hand-to">
                   <option value="">Choose someone</option>
                   {others.map((p) => (
@@ -376,7 +376,7 @@ function MineStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
             void act.run(async () => onDone(await put<Basket>(`${base(b.id)}/mine`, { lines: lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity })) })), "Your items are in the basket")
           }
         >
-          {lines.length === 0 ? "Take my items out" : `Put my ${lines.reduce((n, l) => n + l.quantity, 0)} in the basket`}
+          {lines.length === 0 ? "Remove my items" : `Add my ${lines.reduce((n, l) => n + l.quantity, 0)}`}
         </button>
       </div>
     </div>
@@ -421,7 +421,7 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
       </fieldset>
       {b.fulfilment === "delivery" && (
         <>
-          <KitField label="Address to deliver to">
+          <KitField label="Delivery address">
             <input value={address} maxLength={300} required onChange={(e) => setAddress(e.target.value)} data-testid="basket-address" />
           </KitField>
           <KitField label="Landmark" hint="Optional">
@@ -429,7 +429,7 @@ function PlaceStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
           </KitField>
         </>
       )}
-      <KitField label="A note for the business" hint="Optional">
+      <KitField label="Note" hint="Optional">
         <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
       </KitField>
       <ErrorBox error={act.error} />
@@ -464,12 +464,12 @@ function AccountStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) 
       <KitField label="Account number">
         <input inputMode="numeric" value={number} required onChange={(e) => setNumber(e.target.value)} data-testid="basket-acct-number" />
       </KitField>
-      <KitField label="Name on the account">
+      <KitField label="Account name">
         <input value={name} required onChange={(e) => setName(e.target.value)} data-testid="basket-acct-name" />
       </KitField>
       <ErrorBox error={act.error} />
       <button type="submit" className="primary" disabled={act.busy} data-testid="basket-acct-send">
-        Send each their share
+        Send shares
       </button>
     </form>
   );

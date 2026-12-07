@@ -162,7 +162,7 @@ void main() {
     await settle(t);
     await press(t, find.text('Save something'));
     await press(t, find.text('A person'));
-    await typeIn(t, field('Name to call it up by'), 'adeyemi');
+    await typeIn(t, field('Short name'), 'adeyemi');
     await typeIn(t, field('Title'), 'Adeyemi');
     await typeIn(t, field('Phone'), '08031234567');
     await press(t, find.text('Save'));

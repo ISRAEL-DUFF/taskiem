@@ -256,7 +256,7 @@ class _BriefingCardState extends State<BriefingCard> {
                 children: [
                   TextSpan(
                     text: '$hello, ${firstName(me?.user?.name, me?.user?.email)}'.toUpperCase(),
-                    style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.brandDark),
+                    style: tkText(size: 12, weight: 700, letterSpacing: 0.88, color: t.brandDark),
                   ),
                   const TextSpan(text: '   '),
                   TextSpan(text: '${weekdays[day.weekday - 1]}${b.now.isNotEmpty ? ' · ${b.now}' : ''}', style: tkText(size: 12.5, color: mix(0.72))),
@@ -461,7 +461,7 @@ class _AlertCardsState extends State<AlertCards> {
       alignment: Alignment.centerLeft,
       child: Semantics(
         container: true,
-        label: 'Needs you',
+        label: 'To do',
         child: Container(
           // `.tk-alerts { margin: 4px 0 8px; gap: 12px; max-width: 480px }`
           constraints: const BoxConstraints(maxWidth: 480),
@@ -472,7 +472,7 @@ class _AlertCardsState extends State<AlertCards> {
               // As drawn: NEEDS YOU over the cards.
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
-                child: ExcludeSemantics(child: Text('NEEDS YOU', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: TkTheme.tokens(context).muted))),
+                child: ExcludeSemantics(child: Text('NEEDS YOU', style: tkText(size: 12, weight: 700, letterSpacing: 0.6, color: TkTheme.tokens(context).muted))),
               ),
               // chat.css `.tk-alerts > li`: each rises 300 ms after the last.
               for (final (i, a) in shown.indexed)
@@ -947,7 +947,7 @@ class _ApprovalCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // As drawn: the kicker in the warning's colour.
-          Expanded(child: Text('NEEDS YOUR OK', style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.tkWarnInk))),
+          Expanded(child: Text('NEEDS YOUR OK', style: tkText(size: 12, weight: 700, letterSpacing: 0.88, color: t.tkWarnInk))),
           Text(ago(a.at, now), style: tkText(size: 13, color: t.muted)),
         ],
       ),

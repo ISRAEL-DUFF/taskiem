@@ -3,7 +3,7 @@
 // them; the tool's sheet with its form, then its care (answers at once with
 // an echo, Yes with the same values, Yes and a passkey); its answer in the
 // conversation (a text, a card, a list and every row, a failure); refusals
-// in plain words; an owner's "Always ask before it runs".
+// in plain words; an owner's "Ask before running".
 
 import 'dart:convert';
 
@@ -356,11 +356,11 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('an owner\'s "Always ask before it runs", on a tool that only reads', (t) async {
+  testWidgets('an owner\'s "Ask before running", on a tool that only reads', (t) async {
     final server = await taskiem(t);
     await open(t, 'Leave left');
-    expect(find.text('Always ask before it runs'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Always ask before it runs'));
+    expect(find.text('Ask before running'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Ask before running'));
     await settle(t);
     expect(server.sent.single.path, '/v1/tools/leave/settings');
     expect(server.sent.single.body, {'always_ask': true});

@@ -14,11 +14,11 @@ export function SavedRuns({ id }: { id: string }) {
   if (!may || !runs.data) return null;
   return (
     <section className="saved-runs" aria-labelledby={`saved-runs-${id}`} data-testid="saved-runs">
-      <h3 id={`saved-runs-${id}`}>Runs that read it</h3>
+      <h3 id={`saved-runs-${id}`}>Used by</h3>
       {runs.data.runs.length === 0 ? (
         <p className="hint">No workflow has read it yet. A workflow reads it when a run starts, so a change is used from the next run.</p>
       ) : (
-        <Items label="Runs that read it">
+        <Items label="Used by">
           {runs.data.runs.map((u) => (
             <Item
               key={u.run_id}

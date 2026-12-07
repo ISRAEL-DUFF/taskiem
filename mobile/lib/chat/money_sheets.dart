@@ -139,7 +139,7 @@ String entryAmount(Map<String, dynamic> e) {
 ({String text, CardTone tone})? entryPill(Map<String, dynamic> e) {
   if (e['status'] == 'failed' || e['status'] == 'reversed') return (text: e['status'] == 'failed' ? 'Failed' : 'Reversed', tone: CardTone.plain);
   if (e['status'] == 'pending') return (text: 'Pending', tone: CardTone.plain);
-  if (e['to_match'] == true) return (text: 'To match', tone: CardTone.warn);
+  if (e['to_match'] == true) return (text: 'Unmatched', tone: CardTone.warn);
   if (_str(e['towards']).isNotEmpty) return (text: 'Counted', tone: CardTone.lime);
   return null;
 }
@@ -423,7 +423,7 @@ class _InvoiceViewState extends State<InvoiceView> {
               if (x['status'] == 'void' && _str(x['void_reason']).isNotEmpty) _now(t, 'Cancelled: ${x['void_reason']}'),
               if (_mode == 'pay') ...[
                 TkKitField(
-                  label: 'What they paid (₦)',
+                  label: 'Paid (₦)',
                   hint: 'It goes in the money log and counts towards this invoice.',
                   error: _amount.text.trim().isNotEmpty && kobo == null ? 'An amount in naira, like 25,000.' : null,
                   child: TkTextBox(controller: _amount, money: true, hint: '25000'),
@@ -524,7 +524,7 @@ class _InvoiceAddState extends State<InvoiceAdd> {
                 TkKitField(label: 'Customer’s name', child: TkTextBox(controller: _name, hint: 'Bisi Okafor', max: 120)),
                 TkKitField(label: 'Their phone number', hint: 'The invoice is sent here.', child: TkTextBox(controller: _phone, phone: true, hint: '0803 000 0000')),
               ],
-              TkKitField(label: 'What it is for', child: TkTextBox(controller: _what, hint: 'Catering for 50', max: 200)),
+              TkKitField(label: 'Purpose', child: TkTextBox(controller: _what, hint: 'Catering for 50', max: 200)),
               TkKitField(
                 label: 'Amount (₦)',
                 error: _amount.text.trim().isNotEmpty && kobo == null ? 'An amount in naira, like 45,000.' : null,
@@ -680,13 +680,13 @@ class _BillViewState extends State<BillView> {
                 ),
               if (_mode == 'query')
                 TkKitField(
-                  label: 'What is wrong with $_ref?',
+                  label: 'What’s wrong?',
                   hint: '$_supplier is told, and it is not paid from Taskiem until it is settled.',
                   child: TkTextBox(controller: _reason, lines: 3, hint: 'Ten bags were torn', max: 500),
                 ),
               if (_mode == 'paid') ...[
                 TkKitField(
-                  label: 'What you paid outside Taskiem (₦)',
+                  label: 'Paid elsewhere (₦)',
                   hint: '$_supplier is told. It counts as paid when their Taskiem matches the money.',
                   error: _amount.text.trim().isNotEmpty && kobo == null ? 'An amount in naira, like 25,000.' : null,
                   child: TkTextBox(controller: _amount, money: true, hint: '25,000'),
@@ -812,7 +812,7 @@ class _MoneyEntryViewState extends State<MoneyEntryView> {
                     TkGhostButton(label: 'Not now', onTap: _busy ? null : () => setState(() => (_picking = false, _error = null))),
                     TkCta(label: 'Match it', onTap: _busy || _chosen.isEmpty ? null : _match),
                   ]
-                : [TkCta(label: 'Match to an invoice', onTap: _pick)],
+                : [TkCta(label: 'Match invoice', onTap: _pick)],
           ),
       ],
     );
@@ -906,10 +906,10 @@ class _MoneyAddState extends State<MoneyAdd> {
               Text(kind.$3, style: tkHint(t)),
               TkKitField(label: 'Amount (₦)', child: TkTextBox(controller: _amount, money: true, hint: '12000')),
               TkKitField(
-                label: 'What it was for',
+                label: 'For',
                 child: TkTextBox(controller: _description, hint: _kind == 'expense' ? 'Diesel for the generator' : 'Cash sales', max: 200),
               ),
-              if (_kind == 'expense') TkKitField(label: 'Paid to (if you like)', child: TkTextBox(controller: _vendor, hint: 'Total filling station', max: 120)),
+              if (_kind == 'expense') TkKitField(label: 'Paid to', child: TkTextBox(controller: _vendor, hint: 'Total filling station', max: 120)),
               TkKitField(label: 'Date', hint: 'As 2026-11-12', child: TkTextBox(controller: _date, hint: _today((widget.now ?? DateTime.now)()))),
               if (_tried && problem != null) Semantics(liveRegion: true, child: Text(problem, style: tkText(size: 13, weight: 600, color: t.danger))),
               if (_error != null) TkErrorBox(_error!),

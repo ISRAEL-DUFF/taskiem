@@ -11,7 +11,7 @@ import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/menu.dart' show SelectionBar, SelectionHead;
-import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
+import 'package:taskiem/chat/pin_pad.dart' show PinEntry;
 import 'package:taskiem/chat/thread.dart' show ThreadView, ThreadViewState;
 import 'package:taskiem/theme/theme.dart';
 
@@ -155,11 +155,13 @@ Future<void> seeInThread(WidgetTester t, Finder f) async {
 }
 
 
-/// Types [digits] on the PIN sheet's own pad (pin_pad.dart), a tap a key,
-/// as a person does; the last digit sends it.
+/// Types [digits] on the app's own PIN pad (pin_pad.dart's [PinEntry]: the
+/// PIN sheet, Set PIN, Change PIN), a tap a key, as a person does; the
+/// last digit sends it.
 Future<void> typePin(WidgetTester t, String digits) async {
   for (final d in digits.split('')) {
-    await t.tap(find.descendant(of: find.byType(PinPadSheet), matching: find.bySemanticsLabel(d)).first);
+    await t.tap(find.descendant(of: find.byType(PinEntry), matching: find.bySemanticsLabel(d)).first);
     await t.pump();
   }
+  await t.pump();
 }

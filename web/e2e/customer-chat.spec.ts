@@ -657,7 +657,7 @@ test("a person's chat: Save as… on words and on a file, and a saved photo atta
   const file = page.getByTestId("saved-file-form");
   await expect(file.getByTestId("saved-file-pick")).toContainText("Menu.pdf · 117 KB");
   await expect(file.getByLabel("Title")).toHaveValue("Menu");
-  await file.getByLabel("Name to call it up by").fill("menu");
+  await file.getByLabel("Short name").fill("menu");
   await check(page, "saving a file from a chat", 390);
   await file.getByTestId("saved-file-save").click();
   await expect(file).toHaveCount(0);

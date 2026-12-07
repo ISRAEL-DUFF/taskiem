@@ -57,7 +57,7 @@ class LiveCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(kicker.toUpperCase(), semanticsLabel: kicker, style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted)),
+          Text(kicker.toUpperCase(), semanticsLabel: kicker, style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted)),
           const SizedBox(height: 2),
           Text(m.name, style: tkDisplay(size: 18, lineHeight: 1.2, letterSpacing: -0.4, color: t.text)),
           for (final s in subs) ...[const SizedBox(height: 2), Text(s, style: tkText(size: 13, color: t.muted))],

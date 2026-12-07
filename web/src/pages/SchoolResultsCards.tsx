@@ -72,7 +72,7 @@ export function StudentCardsCard({ x, term, classID, student }: { x: StudentTerm
                 {k.replaced_at && (
                   <>
                     <br />
-                    Anyone who checks this code is told it was replaced on {day(k.replaced_at)}, and to ask the school for the new card.
+                    Replaced on {day(k.replaced_at)}.
                   </>
                 )}
               </span>
@@ -148,7 +148,7 @@ function CardSetupForm({ x, manage, onSaved }: { x: CardSetup; manage: boolean; 
         </div>
       </div>
       <ErrorBox error={act.error} />
-      <Field label="Address and phone, under the name">
+      <Field label="Address and phone">
         <input value={address} maxLength={200} disabled={!manage} onChange={(e) => setAddress(e.target.value)} placeholder="12 Adeola Odeku Street, Lagos · 0803 000 0000" />
       </Field>
       <div className="field-pair">

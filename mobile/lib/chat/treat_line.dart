@@ -325,7 +325,7 @@ Future<bool?> askTrackMany(BuildContext context, ApiError e) => showTkSheet<bool
   context,
   (context) => TkAppLook(
     child: TkSheet(
-      title: 'Put ${_int(e.body['quantity'])} ${_str(e.body['item'])} on Things we have, one row each?',
+      title: 'Put ${_int(e.body['quantity'])} ${_str(e.body['item'])} in Assets, one row each?',
       bareFooter: true,
       footer: Row(
         children: [
@@ -613,7 +613,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
             children: [
               _answer('record', 'An expense; nothing is counted'),
               _answer('stock', _v.how == 'stock' && _v.stockItem.isNotEmpty ? 'Into ${_v.stockItem}' : 'Its count rises when it comes'),
-              _answer('track', q != null && q > 1 ? 'Each of the $q on Things we have' : 'Put on Things we have'),
+              _answer('track', q != null && q > 1 ? 'Each of the $q in Assets' : 'Put in Assets'),
             ],
           ),
         ),
@@ -634,7 +634,7 @@ class _TreatQuestionState extends State<TreatQuestion> {
           label: 'Label',
           child: TkPickBox(label: 'Label for ${widget.item}', shown: _v.label.isEmpty ? 'Not labelled' : _v.label, onTap: _pickLabel),
         ),
-        if (widget.onRemember != null) TkSwitchRow(label: 'Remember for next time', on: widget.remember, onChanged: widget.onRemember),
+        if (widget.onRemember != null) TkSwitchRow(label: 'Remember', on: widget.remember, onChanged: widget.onRemember),
         ?widget.foot,
       ],
     );
@@ -848,14 +848,14 @@ class _NewStockItemSheetState extends State<NewStockItemSheet> {
     final look = TkLook.of(context);
     final problem = _problem;
     return TkFormSheet(
-      title: 'A new stock item',
+      title: 'New stock item',
       crumb: 'Stock',
       action: _busy ? 'Making…' : 'Make it',
       onAction: _busy || problem != null ? null : _save,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(title: 'Do you sell it?', children: [_choice(true, 'Yes, I sell it', 'It goes in your products too'), _choice(false, 'No, I don’t', 'Counted only, as fabric or packaging')]),
+        TkFormGroup(title: 'Sold?', children: [_choice(true, 'Yes, I sell it', 'It goes in your products too'), _choice(false, 'No, I don’t', 'Counted only, as fabric or packaging')]),
         TkFormGroup(
           children: [
             TkKitField(
@@ -901,7 +901,7 @@ class LineMark extends StatelessWidget {
         children: [
           TkIcon(icon, size: 12, stroke: 2.2, color: ink),
           const SizedBox(width: 4),
-          Text(words, maxLines: 1, style: tkText(size: 11.5, weight: 700, color: ink)),
+          Text(words, maxLines: 1, style: tkText(size: 12, weight: 700, color: ink)),
         ],
       ),
     );
@@ -913,7 +913,7 @@ class LineMark extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           if (how == 'stock') pill('To stock', look.teal, look.tealInk, 'b-box'),
-          if (how == 'track') pill('Things we have', look.violet, look.violetInk, 'b-hash'),
+          if (how == 'track') pill('Assets', look.violet, look.violetInk, 'b-hash'),
           Text(label.isEmpty ? 'Not labelled' : label, style: tkText(size: 12.5, weight: 600, color: label.isEmpty ? t.muted : t.text)),
         ],
       ),

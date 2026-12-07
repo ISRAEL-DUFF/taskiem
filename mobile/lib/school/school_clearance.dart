@@ -94,7 +94,10 @@ class _ClearancePageState extends State<ClearancePage> {
       titleSize: 30,
       backLabel: 'Back to School',
       onRefresh: _load,
-      description: 'Cleared is worked out from the fees, never set by hand: paid in full, nothing to pay, a payment plan in good standing, or an override with its reason.',
+      description: 'Cleared is worked out from the fees, never set by hand.',
+      learnMore: const TkLearnMore(title: 'Who is cleared', paragraphs: [
+        'Cleared is worked out from the fees, never set by hand: paid in full, nothing to pay, a payment plan in good standing, or an override with its reason.',
+      ]),
       action: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -422,7 +425,7 @@ class _GateScreenState extends State<GateScreen> {
         ),
       if (_checked.isNotEmpty) ...[
         const SizedBox(height: 14),
-        Text('JUST CHECKED', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: t.muted)),
+        Text('Just checked', style: tkText(size: 13, weight: 600, color: t.muted)),
         const SizedBox(height: 8),
         TkSection(
           children: [

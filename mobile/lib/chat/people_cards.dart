@@ -96,7 +96,7 @@ class PeopleCardView extends StatelessWidget {
                   semanticsLabel: kicker,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+                  style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted),
                 ),
               ),
               if (split) ...[const SizedBox(width: 8), CardPill(paid ? 'Paid' : 'Not paid yet', paid ? CardTone.lime : CardTone.warn)],
@@ -134,7 +134,7 @@ class PeopleCardView extends StatelessWidget {
           ],
           if (wallet != null) ...[
             const SizedBox(height: 10),
-            CardButton(label: 'Pay from my wallet', semantics: 'Pay ${naira(c.amountKobo ?? 0)} from my wallet', primary: true, busy: busy, onTap: wallet),
+            CardButton(label: 'Pay from wallet', semantics: 'Pay ${naira(c.amountKobo ?? 0)} from my wallet', primary: true, busy: busy, onTap: wallet),
           ],
           if (split && onPaid != null) ...[
             SizedBox(height: wallet != null ? 8 : 10),
@@ -405,7 +405,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
             Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text('“${widget.what}”', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkHint(t))),
             if (_error != null) TkErrorBox(_error!),
             if (chats == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (chats != null && chats.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats with people yet', line: 'Start one from New chat on your Chats.')]),
+            if (chats != null && chats.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats yet', line: 'Start one from New chat on your Chats.')]),
             if (chats != null && chats.isNotEmpty)
               TkPanel(
                 children: [
@@ -427,7 +427,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
                     ),
                 ],
               ),
-            if (chats != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', onMore: _more),
+            if (chats != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', quiet: true, onMore: _more),
           ],
         ),
       ),
@@ -781,7 +781,7 @@ class _SplitFormState extends State<_SplitForm> {
         body: TkFormBody(
           children: [
             TkMoneyField(label: 'Their share', controller: _amount, hint: 'In naira'),
-            TkKitField(label: 'What it is for', child: TkTextBox(controller: _what, hint: 'The cake for Bisi', max: 120)),
+            TkKitField(label: 'Purpose', child: TkTextBox(controller: _what, hint: 'The cake for Bisi', max: 120)),
             if (saved != null && !_other) ...[
               TkKitField(label: 'Paid to', hint: 'Your saved account', field: false, child: Text(accountLine(saved), style: tkText(size: 15, weight: 600, color: t.text))),
               TkLinkButton(label: 'Use another account', onPressed: () => setState(() => _other = true)),
@@ -797,7 +797,7 @@ class _SplitFormState extends State<_SplitForm> {
                 ),
               ),
               TkKitField(label: 'Account number', child: TkTextBox(controller: _number, digits: 10)),
-              TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name)),
+              TkKitField(label: 'Account name', child: TkTextBox(controller: _name)),
             ],
             Text('They pay you by their bank app. Taskiem moves no money and does not check the account.', style: tkHint(t)),
             if (_error != null) TkErrorBox(_error!),
@@ -1004,10 +1004,10 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
               ),
             ),
             TkKitField(label: 'Account number', child: TkTextBox(controller: _number, digits: 10, size: 15, height: 46)),
-            if (!_byBank) TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name, size: 15, height: 46)),
+            if (!_byBank) TkKitField(label: 'Account name', child: TkTextBox(controller: _name, size: 15, height: 46)),
             // The bank's name for it, in the accent, once it named it.
             if (_byBank && a?.checked == true && _name.text.isNotEmpty)
-              TkKitField(label: 'Name on the account', field: false, child: Text(_name.text, style: tkText(size: 16, weight: 600, color: TkLook.of(context).accent))),
+              TkKitField(label: 'Account name', field: false, child: Text(_name.text, style: tkText(size: 16, weight: 600, color: TkLook.of(context).accent))),
           ],
         ),
         if (_error != null) TkErrorBox(_error!),

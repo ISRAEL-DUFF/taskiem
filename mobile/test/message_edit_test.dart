@@ -203,7 +203,7 @@ void main() {
     expect(find.textContaining('Rice is 45,000 a bag', findRichText: true), findsOneWidget);
     expect(find.text('Your edit was not saved: the message can only be edited for 30 minutes after it was sent'), findsOneWidget);
     expect(find.text('Edited'), findsNothing);
-    await t.tap(find.text('Send as a new message'));
+    await t.tap(find.text('Send as new'));
     await settle(t);
     expect(s.sends.single['text'], 'Rice is 44,000 a bag');
     expect(find.textContaining('Your edit was not saved'), findsNothing);
@@ -286,7 +286,7 @@ void main() {
       await t.pump();
       await t.tap(find.bySemanticsLabel('Save the edit'));
       await settle(t);
-      expect(find.text('Send as a new message'), findsOneWidget);
+      expect(find.text('Send as new'), findsOneWidget);
       await snap(t, 'edit-refused-${mode.name}');
     });
   }

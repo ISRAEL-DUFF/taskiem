@@ -155,7 +155,7 @@ void main() {
     expect(staffProblem('Bisi', '0803', 'cashier'), 'Give their mobile number, like 0803 123 4567.');
     expect(staffProblem('Bisi', '0803 123 4567', 'cashier'), isNull);
     expect(personSub(_staff['people']![1] as Map<String, dynamic>), 'Cashier · +2348031110000');
-    expect(rotaWords((_person['profile']! as Map)['rota'] as List<Map<String, dynamic>>), 'Mon to Tue, 08:00 to 16:00; Sat, 10:00 to 18:00');
+    expect(rotaWords((_person['profile']! as Map)['rota'] as List<Map<String, dynamic>>), 'Mon–Tue 08:00–16:00, Sat 10:00–18:00');
     expect(payWords(_person['profile']! as Map<String, dynamic>), '₦80,000 a month');
     expect(lengthWords(const Duration(minutes: 485)), '8 hours 5 minutes');
     expect(shiftWords({'in_at': '2026-11-12T07:25:00Z'}), 'Since 08:25');
@@ -271,7 +271,7 @@ void main() {
 
   testWidgets('a person: their hours and pay; this month’s figures; a Saturday taken off', (t) async {
     final sent = await open(t, (c) => StaffPersonPage(auth: c.auth, user: 'U2'));
-    expect(find.text('Mon to Tue, 08:00 to 16:00; Sat, 10:00 to 18:00'), findsOneWidget);
+    expect(find.text('Mon–Tue 08:00–16:00, Sat 10:00–18:00'), findsOneWidget);
     expect(find.text('₦80,000 a month · for your records'), findsOneWidget);
     expect(find.text('₦12,000'), findsOneWidget);
     expect(find.text('4 sales · 2 orders'), findsOneWidget);
@@ -364,7 +364,7 @@ void main() {
     final (:sent, :keys) = await openPerson(t);
     await t.drag(find.byType(Scrollable).first, const Offset(0, -2000));
     await settle(t);
-    expect(find.text('Where we pay them'), findsOneWidget);
+    expect(find.text('Pay account'), findsOneWidget);
     expect(find.text('No account linked'), findsOneWidget);
     expect(find.text('Paid through Payrolla, not here'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Pay Tunde')), findsNothing, reason: 'nowhere to pay them');

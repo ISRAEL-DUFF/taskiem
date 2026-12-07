@@ -170,7 +170,7 @@ export function InvoiceTabs({ waiting }: { waiting?: number }) {
         Invoices
       </NavLink>
       <NavLink to="/invoices/match">
-        To match
+        Unmatched
         {n > 0 && (
           <span className="tab-count" data-testid="to-match-count">
             {n}
@@ -229,7 +229,7 @@ export function InvoiceMatch() {
   return (
     <>
       <PageHeader
-        title="To match"
+        title="Unmatched"
         description="Money that came in without the reference Taskiem gave, and the invoices or storefront orders it may be for. Match it, or say it is not that one."
       />
       <InvoiceTabs waiting={waiting?.length ?? 0} />
@@ -792,7 +792,7 @@ function CustomerMatching({
 }
 
 /**
- * "Give this customer an account number": issued on a connection that can
+ * "Give account number": issued on a connection that can
  * (the business's issuers, with what each needs), or one the business
  * already has for them, typed in. The customer is the invoice's, so no
  * details are typed again; the account and its reference show on the
@@ -825,7 +825,7 @@ function GiveAccount({
     return (
       <p>
         <button type="button" className="small" onClick={() => setOpen(true)}>
-          Give this customer an account number
+          Give account number
         </button>
       </p>
     );
@@ -833,7 +833,7 @@ function GiveAccount({
   return (
     <form
       className="stack"
-      aria-label="Give this customer an account number"
+      aria-label="Give account number"
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
@@ -884,7 +884,7 @@ function GiveAccount({
                     Issue one with {i.rail} ({i.connection})
                   </option>
                 ))}
-                <option value="by_hand">Enter one by hand</option>
+                <option value="by_hand">Enter by hand</option>
               </select>
             </Field>
           )}
@@ -1313,7 +1313,7 @@ function InvoiceEditor({
         </>
       )}
 
-      <h2>What it is for</h2>
+      <h2>Purpose</h2>
       <fieldset className="sf-choices">
         <legend>Charge</legend>
         <label className="row">
@@ -1347,7 +1347,7 @@ function InvoiceEditor({
           </Field>
           <Field
             label="Description"
-            hint="What it is for, such as Catering for 12 October. Optional."
+            hint="Such as Catering for 12 October. Optional."
           >
             <input
               value={form.description}
@@ -1381,7 +1381,7 @@ function InvoiceEditor({
             onChange={(e) => set({ dueOn: e.target.value })}
           />
         </Field>
-        <Field label="Note for the customer" hint="Optional.">
+        <Field label="Customer note" hint="Optional.">
           <textarea
             value={form.note}
             maxLength={INVOICE_LIMITS.note}
@@ -1426,7 +1426,7 @@ function InvoiceEditor({
               checked={form.partPayments}
               onChange={(e) => set({ partPayments: e.target.checked })}
             />
-            <span>The customer may pay part of it</span>
+            <span>Part payment</span>
           </label>
         </div>
       </details>
@@ -1709,7 +1709,7 @@ export function InvoicePage() {
           )}
 
           <section className="card" aria-labelledby="inv-what">
-            <h2 id="inv-what">What it is for</h2>
+            <h2 id="inv-what">Purpose</h2>
             {(x.lines ?? []).length > 0 ? (
               <table>
                 <thead>
@@ -2008,7 +2008,7 @@ function Amend({
             </select>
           </Field>
           {f.kind === "remove" ? (
-            <Field label="Line to take out">
+            <Field label="Line to remove">
               <select
                 value={f.line}
                 onChange={(e) => setF({ ...f, line: e.target.value })}
@@ -2025,7 +2025,7 @@ function Amend({
             <>
               <Field
                 label={
-                  f.kind === "add" ? "What it is for" : "Description (optional)"
+                  f.kind === "add" ? "Purpose" : "Description (optional)"
                 }
               >
                 <input
@@ -2043,7 +2043,7 @@ function Amend({
               </Field>
               {f.kind === "add" && (
                 <Field
-                  label="Collected on behalf of (optional)"
+                  label="Collected for"
                   hint="For money passed on to someone else, such as an exam body."
                 >
                   <input
@@ -2116,7 +2116,7 @@ function Payments({
       <p className="hint">
         No payments yet. Payments are counted here as they come in from your
         payments connection, or when money received is matched to this invoice
-        on To match. Nobody marks an invoice paid without a payment.
+        in Unmatched. Nobody marks an invoice paid without a payment.
       </p>
     );
   return (
@@ -2357,7 +2357,7 @@ function CreditTerms({ saved: initial }: { saved: InvoiceSettings }) {
         <label className="row">
           <input type="checkbox" checked={applyOpen} onChange={(e) => setApplyOpen(e.target.checked)} />
           <span>
-            Also date the open debts by these terms <span className="hint">Each from the day it was recorded. Otherwise only new debts follow them.</span>
+            Include open debts <span className="hint">Each from the day it was recorded. Otherwise only new debts follow them.</span>
           </span>
         </label>
       </fieldset>
@@ -2469,7 +2469,7 @@ function SettingsEditor({ saved: initial }: { saved: InvoiceSettings }) {
             checked={form.partPayments}
             onChange={(e) => set({ partPayments: e.target.checked })}
           />
-          <span>Customers may pay part of an invoice</span>
+          <span>Part payments</span>
         </label>
         <label className="row">
           <input
@@ -2478,7 +2478,7 @@ function SettingsEditor({ saved: initial }: { saved: InvoiceSettings }) {
             onChange={(e) => set({ autoMatch: e.target.checked })}
           />
           <span>
-            Match strong suggestions automatically{" "}
+            Auto-match{" "}
             <span className="hint">
               Off by default. A payment that clearly fits one invoice is matched
               without asking; each automatic match lists its reasons on the
@@ -2566,7 +2566,7 @@ function SettleQuery({
             </Field>
           )}
           <Field
-            label={how === "discount" ? "Why" : "What you tell them"}
+            label={how === "discount" ? "Why" : "Your answer"}
             hint={
               how === "discount"
                 ? "Shown on the invoice, and to them."

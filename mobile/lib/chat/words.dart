@@ -191,9 +191,9 @@ const roleChoices = [('supplier', 'They supply us'), ('customer', 'They buy from
 
 /// links.ts roleLine.
 String roleLine(String role) => switch (role) {
-  'supplier' => 'They supply you',
-  'customer' => 'They buy from you',
-  _ => 'They supply you and buy from you',
+  'supplier' => 'Supplier',
+  'customer' => 'Customer',
+  _ => 'Supplier and customer',
 };
 
 enum Tone { ok, warn, info, muted, danger }
@@ -201,7 +201,7 @@ enum Tone { ok, warn, info, muted, danger }
 /// links.ts stateWords: a link's state in a word or two, with its tone.
 ({String label, Tone tone})? stateWords(String state) => switch (state) {
   'active' => (label: 'Linked', tone: Tone.ok),
-  'asked_us' => (label: 'Asks to link', tone: Tone.warn),
+  'asked_us' => (label: 'Link request', tone: Tone.warn),
   'requested' => (label: 'Asked', tone: Tone.info),
   'sent' => (label: 'Request sent', tone: Tone.info),
   'not_accepted' => (label: 'Not accepted', tone: Tone.muted),
@@ -555,3 +555,12 @@ String monthLabel(DateTime d) => '${_longMonths[d.month - 1]} ${d.year}';
 
 /// "Wednesday 4 November 2026", for a day button's name.
 String calendarDayLabel(DateTime d) => '${_longDays[d.weekday % 7]} ${d.day} ${_longMonths[d.month - 1]} ${d.year}';
+
+/// A list in a row's one line: its first and how many more, "2 × Jollof
+/// rice +1" for "2 × Jollof rice, 1 × Chapman". [lines] when each comma
+/// parts a line ("2 bags Rice 50kg, 5 Beans"); else only before "N ×", so
+/// "2 × Canopy, 3 days" stays whole.
+String firstAndMore(String list, {bool lines = false}) {
+  final parts = list.split(lines ? ', ' : RegExp(r', (?=\d+ × )'));
+  return parts.length < 2 ? list : '${parts.first} +${parts.length - 1}';
+}

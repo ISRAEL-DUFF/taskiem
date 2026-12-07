@@ -272,7 +272,7 @@ class _StockPageState extends State<StockPage> {
         await _reload();
       },
       // Adding a stock item changes the business's tables: table.edit.
-      action: keeps && widget.auth.can('table.edit') ? TkHeadButton(icon: 'b-plus', label: 'Add something to count', primary: true, onTap: _add) : null,
+      action: keeps && widget.auth.can('table.edit') ? TkHeadButton(icon: 'b-plus', label: 'Add stock item', primary: true, onTap: _add) : null,
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (v == null && _error == null) Text('Loading your stock…', style: tkHint(t)),
@@ -295,7 +295,7 @@ class _StockPageState extends State<StockPage> {
         if (keeps) ...[
           if (sales != null) ..._salesToday(t, sales, items),
           // The stock items did not load: say so, never "nothing is low".
-          if (_listError case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'What you count did not load', sub: e, color: look.red, subLines: 3),
+          if (_listError case final e?) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Stock items did not load', sub: e, color: look.red, subLines: 3),
           // Calm (docs/spec/mobile-app-look.md, "Simple pages"): what needs a
           // look as rows, each figure at its end, every figure kept.
           () {
@@ -304,12 +304,12 @@ class _StockPageState extends State<StockPage> {
             final c = _lastCount;
             final lost = c == null ? 0 : (_int(c['lost_kobo']) ?? 0);
             return TkSection(
-              title: 'Needs a look',
+              title: 'Needs attention',
               inset: 56,
               children: [
                 if (unsold.isNotEmpty)
                   TkListRow(
-                    title: unsold.length == 1 ? '1 terminal sale to explain' : '${unsold.length} terminal sales to explain',
+                    title: unsold.length == 1 ? '1 POS sale' : '${unsold.length} POS sales',
                     sub: '${naira(unsoldKobo)} · say what was sold',
                     icon: 'b-cash',
                     square: look.orange,
@@ -339,7 +339,8 @@ class _StockPageState extends State<StockPage> {
                 if (c != null)
                   TkListRow(
                     title: 'Last count',
-                    sub: '${whenLabel(c['counted_at'] as String? ?? '')} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'} counted${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
+                    // The day only ("10 Nov"), so the reason fits the line.
+                    sub: '${whenLabel(c['counted_at'] as String? ?? '').replaceFirst(RegExp(r'^[A-Z][a-z]{2} '), '').replaceFirst(RegExp(r', \d\d:\d\d$'), '')} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
                     icon: 'b-check',
                     square: lost > 0 ? look.red : look.lime,
                     amountKobo: lost > 0 ? lost : null,
@@ -379,11 +380,11 @@ class _StockPageState extends State<StockPage> {
           if (widget.auth.can('table.read'))
             TkSection(
               key: const ValueKey('things'),
-              title: 'Kept, not counted',
+              title: 'Not tracked',
               inset: 56,
               children: [
                 TkListRow(
-                  title: 'Things we have',
+                  title: 'Assets',
                   sub: 'Machines, tools, furniture: one row each',
                   icon: 'b-hash',
                   square: look.violet,
@@ -499,7 +500,7 @@ class _StockPageState extends State<StockPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // The head, the filter under it, then the rows (as Orders' lists).
-        const TkSection(title: 'What you count'),
+        const TkSection(title: 'Stock items'),
         TkChips<StockShow>(
           label: 'Show',
           padding: const EdgeInsets.only(bottom: 10),
@@ -645,7 +646,7 @@ class _StockPageState extends State<StockPage> {
     return [
       if (unsold.isNotEmpty)
         TkSection(
-          title: 'Terminal sales with no items',
+          title: 'Unitemised POS sales',
           inset: 56,
           children: [
             for (final u in unsold)
@@ -1104,7 +1105,7 @@ class _SaleFormState extends State<_SaleForm> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TkSmallButton(
-                    label: 'Take this item off',
+                    label: 'Remove',
                     semantics: 'Take this item off ${i + 1}',
                     onPressed: () => setState(() => _lines.removeAt(i)),
                   ),
@@ -1118,12 +1119,12 @@ class _SaleFormState extends State<_SaleForm> {
         if (widget.entry == null) ...[
           Semantics(
             container: true,
-            label: 'How it was paid',
+            label: 'Paid by',
             explicitChildNodes: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('How it was paid', style: tkText(size: 12.5, weight: 500, color: t.text)),
+                Text('Paid by', style: tkText(size: 12.5, weight: 500, color: t.text)),
                 const SizedBox(height: 6),
                 for (final h in const [('cash', 'Cash'), ('transfer', 'Transfer'), ('pos', 'Terminal')])
                   TkChoiceRow(
@@ -1304,7 +1305,7 @@ class _CountsCardState extends State<_CountsCard> {
         if (_hasLimit) ...[
           const SizedBox(height: 14),
           TkKitField(
-            label: 'A count missing more than this is a leak (₦)',
+            label: 'Issue above (₦)',
             hint: bad ? null : 'Valued at cost. Leave it empty for ₦5,000. Items with no cost price are always shown.',
             error: bad ? 'Enter an amount, like 5000.' : null,
             child: TkTextBox(controller: _limitBox, money: true, hint: '5000'),
@@ -1393,7 +1394,7 @@ class _CountFormState extends State<_CountForm> {
   Future<void> _scan() async {
     final got = await codeScanner.scanMany(
       context,
-      title: 'Scan to count',
+      title: 'Stock count',
       formats: const ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr'],
       name: (c) => _codeItem(c.text)?['name'] as String?,
       backLabel: 'Back to Count the shelf',
@@ -1493,10 +1494,10 @@ class _CountFormState extends State<_CountForm> {
       error: _error,
       save: _problem != null ? null : _save,
       children: [
-        Text('Enter what is on the shelf, or scan each item’s barcode. Leave an item empty to skip it. Count every item to close the month’s count.', style: tkHint(t)),
+        Text('Type or scan each count. Count all to close.', style: tkHint(t)),
         TkListRow(
-          title: 'Scan to count',
-          sub: 'Each scan adds one to that item',
+          title: 'Stock count',
+          sub: 'Each scan adds one',
           icon: 'b-qr',
           square: TkLook.of(context).teal,
           onTap: _busy ? null : _scan,
@@ -1504,7 +1505,7 @@ class _CountFormState extends State<_CountForm> {
         for (final e in _unknown.entries)
           TkCallout(
             leading: TkSquare('b-qr', color: TkLook.of(context).orange),
-            title: 'Not one of your items yet: ${e.key}',
+            title: 'Unknown: ${e.key}',
             sub: 'Scanned ${e.value == 1 ? 'once' : '${e.value} times'}. Say which item it is, and its count goes there.',
             subLines: 3,
             color: TkLook.of(context).orange,

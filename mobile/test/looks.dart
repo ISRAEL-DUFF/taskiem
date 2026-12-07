@@ -23,7 +23,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show OffsetLayer;
+import 'package:flutter/rendering.dart' show OffsetLayer, RenderObject, RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/main.dart';
@@ -48,6 +48,8 @@ Future<void> looks(WidgetTester t, String name) async {
   debugDisableShadows = false;
   try {
     await _settle(t);
+    _noFigureCut(t, name);
+    _noSmallText(t, name);
     await _check(t, '$name-${first.name}');
     await t.pumpWidget(_withMode(app, other));
     await _settle(t);
@@ -56,6 +58,66 @@ Future<void> looks(WidgetTester t, String name) async {
     await t.pumpWidget(_withMode(app, first));
     await _settle(t);
     debugDisableShadows = shadows;
+  }
+}
+
+/// A money figure is never cut with "…" (docs/spec/mobile-app-look.md,
+/// "Large figures"; the cleanup's P1): a line holding ₦ that did not fit.
+/// P9 (docs/spec/build-plan-mobile-cleanup.md): no words under 12 px. A
+/// face's initials (one or two capitals in a small round mark) and icons
+/// (drawn from an icon font) are marks, not words, and are left out.
+void _noSmallText(WidgetTester t, String name) {
+  final small = <String>{};
+  void span(InlineSpan s, TextStyle? up) {
+    final style = up?.merge(s.style) ?? s.style;
+    if (s is TextSpan) {
+      final words = s.text?.trim() ?? '';
+      final size = style?.fontSize ?? 14;
+      final family = style?.fontFamily ?? '';
+      // A face's initials ("AO", "R5"), an icon font's glyph, and a field
+      // kept invisible at 1 px (the code boxes' own) are not words to read.
+      final mark = RegExp(r'^[A-Z0-9]{1,2}$').hasMatch(words) || (family.isNotEmpty && !family.contains('Inter')) || size <= 1;
+      if (words.isNotEmpty && size < 12 && !mark) small.add('"$words" at $size');
+      for (final c in s.children ?? const <InlineSpan>[]) {
+        span(c, style);
+      }
+    }
+  }
+
+  void visit(RenderObject o) {
+    if (o is RenderParagraph) span(o.text, null);
+    o.visitChildren(visit);
+  }
+
+  for (final v in t.binding.renderViews) {
+    visit(v);
+  }
+  if (small.isNotEmpty) fail('$name: words under 12 px: ${small.join(' | ')}');
+}
+
+void _noFigureCut(WidgetTester t, String name) {
+  final cut = <String>[];
+  void visit(RenderObject o) {
+    if (o is RenderParagraph && o.didExceedMaxLines && o.text.toPlainText().contains('₦')) cut.add(o.text.toPlainText());
+    o.visitChildren(visit);
+  }
+
+  for (final v in t.binding.renderViews) {
+    visit(v);
+  }
+  if (cut.isNotEmpty) fail('$name: a money figure cut with "…": ${cut.join(' | ')}');
+  // A list of every line cut, when asked (the cleanup's last step).
+  const log = String.fromEnvironment('CUT_LOG');
+  if (log.isNotEmpty) {
+    final all = <String>[];
+    void each(RenderObject o) {
+      if (o is RenderParagraph && o.didExceedMaxLines) all.add(o.text.toPlainText().replaceAll('\n', ' '));
+      o.visitChildren(each);
+    }
+    for (final v in t.binding.renderViews) {
+      each(v);
+    }
+    if (all.isNotEmpty) File(log).writeAsStringSync(all.map((x) => '$name\t$x\n').join(), mode: FileMode.append);
   }
 }
 

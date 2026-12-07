@@ -38,7 +38,7 @@ import 'pay_test.dart' show payment;
 import 'people_test.dart' show peopleChat;
 import 'support.dart' show loadFonts, typePin;
 
-const _wallet = 'Pay from my wallet';
+const _wallet = 'Pay from wallet';
 
 http.Response _err(int status, String code, String words, [Map<String, dynamic> more = const {}]) => answer({'error': words, 'code': code, ...more}, status);
 

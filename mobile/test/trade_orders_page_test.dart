@@ -237,14 +237,14 @@ void main() {
     expect(sent.single, 'PUT /v1/links/L1/trade {"terms_days":14,"credit_limit_kobo":50000000}');
     await t.pump(const Duration(seconds: 5));
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Raise the invoice: Once the delivery is received'));
+    await t.tap(find.bySemanticsLabel('Invoice: Once the delivery is received'));
     await t.pumpAndSettle();
     await t.tap(find.text('When I accept an order'));
     await settle(t);
     expect(sent.single, 'PUT /v1/links/L1/trade {"invoice_at":"accepted"}');
     await t.pump(const Duration(seconds: 5));
     sent.clear();
-    await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);
+    await t.tap(find.bySemanticsLabel('Auto-accept priced orders').last);
     await settle(t);
     expect(sent.single, 'PUT /v1/links/L1/trade {"auto_accept":true}');
     await t.pump(const Duration(seconds: 5));
@@ -253,7 +253,7 @@ void main() {
   testWidgets('the list: each order, opened; an order drafted for a business that buys from us', (t) async {
     final sent = await open(t, _order('received'), list: true);
     expect(find.text('Rivers Foods'), findsOneWidget);
-    expect(find.text('PO-12 · 2 bags Rice 50kg, 5 Beans'), findsOneWidget);
+    expect(find.text('PO-12 · 2 bags Rice 50kg +1'), findsOneWidget);
     expect(find.text('₦15,000'), findsOneWidget, reason: 'the amount at the row’s end');
     await t.tap(find.bySemanticsLabel('Draft an order for them'));
     await settle(t);
@@ -311,7 +311,7 @@ void main() {
     final sent = await open(t, _order('accepted'));
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText)), '14');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);
+    await t.tap(find.bySemanticsLabel('Auto-accept priced orders').last);
     await settle(t);
     expect(sent.single, 'PUT /v1/links/L1/trade {"auto_accept":true}');
     expect(find.text('14'), findsOneWidget, reason: 'typed, not saved: kept');

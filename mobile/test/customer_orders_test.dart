@@ -48,7 +48,7 @@ void main() {
   test('the card’s words, as customerorders.ts says them', () {
     expect(orderPill(_draft()), (word: '1 question', tone: CardTone.warn));
     expect(orderPill(_draft(questions: 0, ready: true)).word, 'Ready to confirm');
-    expect(orderPill(_draft(questions: 0)).word, 'Needs you');
+    expect(orderPill(_draft(questions: 0)).word, 'To do');
     expect(orderPill(_draft(status: 'confirmed', more: {'order_status': 'expired'})), (word: 'Not paid in time', tone: CardTone.danger));
     expect(payChoices({'fulfilment': 'pickup'}, true), ['transfer', 'later']);
     expect(payChoices({'fulfilment': 'delivery'}, false), ['on_delivery', 'later']);

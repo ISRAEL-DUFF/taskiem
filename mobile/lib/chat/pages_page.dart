@@ -220,8 +220,8 @@ class _PagesPageState extends State<PagesPage> {
             inset: 56,
             children: [
               TkListRow(
-                title: 'From a starter',
-                sub: 'Tickets desk, Expenses this month, Leave and more, each with its table and tools',
+                title: 'From a template',
+                sub: 'Tickets, expenses, leave and more',
                 subLines: 2,
                 icon: 'b-plus',
                 square: look.lime,
@@ -1103,7 +1103,7 @@ class _PageScreenState extends State<PageScreen> {
         }
       }
       flush();
-      if (p.blocks.isEmpty) children.add(const TkEmpty(icon: 'b-table', title: 'Nothing on this page yet'));
+      if (p.blocks.isEmpty) children.add(const TkEmpty(icon: 'b-table', title: 'Empty page'));
       if (p.canEdit) {
         children.add(Center(child: Text('Change this page on the web.', style: tkHint(t))));
       }
@@ -1289,7 +1289,7 @@ class PageTick extends StatelessWidget {
             opacity: onTap == null ? 0.6 : 1,
             child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
               TkCheckbox(checked: on),
-              if (word != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(word!, maxLines: 1, style: tkHint(t).copyWith(fontSize: 11))),
+              if (word != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(word!, maxLines: 1, style: tkHint(t).copyWith(fontSize: 12))),
             ]),
           ),
         ),

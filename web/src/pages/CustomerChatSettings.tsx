@@ -88,7 +88,7 @@ export function YourChatLink() {
                     const yes = await sure.confirm({
                       title: "Make a new link?",
                       body: "Your old link stops working: for 30 days it says the link no longer works. Printed QR codes and shared posts with the old link must be changed.",
-                      ok: "Make a new link",
+                      ok: "New link",
                       danger: true,
                     });
                     if (!yes) return;
@@ -177,7 +177,7 @@ function TakingChats() {
                   onChange={(e) => save({ link_whatsapp: e.target.checked })}
                   data-testid="link-whatsapp"
                 />{" "}
-                <span>Offer WhatsApp on your chat link</span>
+                <span>Offer WhatsApp</span>
               </label>
               <p className="hint">
                 Your link offers Chat on WhatsApp, on your own number {phoneWords(s.own_number)}, beside Chat on Taskiem. A customer on both is one chat here.
@@ -241,7 +241,7 @@ function WhenNobodyAnswers({ editable }: { editable: boolean }) {
           )}
           <label className="switch-line">
             <input type="checkbox" checked={s.needs_you} disabled={!editable || act.busy} onChange={(e) => save({ needs_you: e.target.checked })} data-testid="needs-you" />{" "}
-            <span>Put a customer waiting 30 minutes on Needs you</span>
+            <span>Put a customer waiting 30 minutes on To do</span>
           </label>
           <label className="switch-line">
             <input type="checkbox" checked={s.tell_owner} disabled={!editable || act.busy} onChange={(e) => save({ tell_owner: e.target.checked })} data-testid="tell-owner" />{" "}

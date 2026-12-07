@@ -334,7 +334,7 @@ class _PhotoAddState extends State<PhotoAdd> {
         if (_linking) ...[
           const SizedBox(height: 10),
           TkKitField(
-            label: 'Link to a picture',
+            label: 'Picture link',
             hint: 'Taskiem keeps its own copy, so it stays on your page.',
             error: _problem,
             child: TkTextBox(controller: _link, hint: 'https://', plain: true),
@@ -738,7 +738,7 @@ class PendingPhotos extends StatelessWidget {
                               child: Text(
                                 pickName(picks[i]),
                                 textAlign: TextAlign.center,
-                                style: tkText(size: 11, weight: 600, color: t.text),
+                                style: tkText(size: 12, weight: 600, color: t.text),
                               ),
                             ),
                     ),
@@ -1118,7 +1118,7 @@ class _ProductFormState extends State<ProductForm> {
                 )
               : const SizedBox.shrink(),
         ),
-        TkSwitchRow(label: 'Show on your storefront', hint: 'And on price lists you share', on: _shown, onChanged: (v) => setState(() => _shown = v)),
+        TkSwitchRow(label: 'On storefront', hint: 'And on price lists you share', on: _shown, onChanged: (v) => setState(() => _shown = v)),
         // As drawn, the prices come first under the photo; the name (in the
         // title already) and the category to change, after them.
         TkFormGroup(title: 'Details', children: [

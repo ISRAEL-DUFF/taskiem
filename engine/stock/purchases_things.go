@@ -23,7 +23,7 @@ import (
 const SaleCategory = "Sale of things we had"
 
 // ErrNoThing: no such row on Things we have.
-var ErrNoThing = errors.New("stock: no such thing on Things we have")
+var ErrNoThing = errors.New("stock: no such thing in Assets")
 
 // Thing is a row of Things we have, with the names of its label, supplier
 // and order.

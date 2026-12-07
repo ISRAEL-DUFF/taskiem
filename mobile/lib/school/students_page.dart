@@ -309,7 +309,7 @@ class _AddStudentSheetState extends State<AddStudentSheet> {
               ),
             ),
             TkKitField(
-              label: 'Date of birth (optional)',
+              label: 'Birth date (optional)',
               field: false,
               child: TkPickBox(
                 label: 'Date of birth',
@@ -568,7 +568,7 @@ class _StudentPageState extends State<StudentPage> {
           children: [
             for (final p in asked)
               TkListRow(
-                title: 'A payment plan asked for',
+                title: 'Plan asked for',
                 sub: '${maps(p['instalments']).length} instalments · ${dayWords(str(p['created_at']))}',
                 icon: 'b-plan',
                 tone: CardTone.warn,
@@ -578,7 +578,7 @@ class _StudentPageState extends State<StudentPage> {
               ),
             if (plan != null)
               TkListRow(
-                title: 'On a payment plan',
+                title: 'On a plan',
                 sub: [
                   '${maps(plan['instalments']).length} instalments',
                   if (str(plan['next_due_on']).isNotEmpty) 'next ${naira(kobo(plan['next_amount_kobo']))} by ${dayWords(str(plan['next_due_on']))}',
@@ -632,7 +632,7 @@ class _StudentPageState extends State<StudentPage> {
         ),
       if (_claims.isNotEmpty)
         TkSection(
-          title: 'The family says it paid',
+          title: 'Payment claimed',
           children: [
             for (final cl in _claims)
               TkListRow(
@@ -676,7 +676,7 @@ class _StudentPageState extends State<StudentPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('THEIR ACCOUNT NUMBER', style: tkText(size: 11, weight: 700, letterSpacing: 0.6, color: t.muted)),
+          Text('Their account number', style: tkText(size: 13, weight: 600, color: t.muted)),
           const SizedBox(height: 2),
           if (issued) ...[
             Semantics(label: 'Account number $number', excludeSemantics: true, child: Text(grouped, style: tkDisplay(size: 22, letterSpacing: 0.5, color: t.text))),
@@ -738,8 +738,8 @@ class _StudentPageState extends State<StudentPage> {
         TkListRow(title: nameOr(o), sub: studentLine(o), onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(o['id'])))),
       if (manage)
         TkListRow(
-          title: 'Send the family page link',
-          sub: 'Their page: balances, account numbers, receipts; no login',
+          title: 'Send family link',
+          sub: 'Balances, account numbers, receipts',
           icon: 'b-family',
           square: look.blue,
           onTap: _busy

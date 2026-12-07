@@ -475,7 +475,7 @@ class _ArchivedChatsScreenState extends State<ArchivedChatsScreen> {
             TkPanel(
               children: [MyChatRows(chats: widget.data.archived, now: widget.now(), onOpen: widget.onOpen, transport: widget.data.auth.transport, live: widget.data.live)],
             ),
-          if (widget.data.moreArchived) TkLoadMore(label: 'Show more chats', onMore: () => widget.data.loadMore(archivedOnes: true)),
+          if (widget.data.moreArchived) TkLoadMore(label: 'Show more chats', quiet: true, onMore: () => widget.data.loadMore(archivedOnes: true)),
         ],
       ),
     );
@@ -1297,7 +1297,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                               children: [
                                 if (m.line == 'whatsapp') LineMark(line: m.line, color: meta),
                                 ...editedMark(m.editedAt, meta),
-                                Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
+                                Text(clock(m.createdAt), style: tkText(size: 12, lineHeight: 16 / 12, color: meta)),
                                 if (m.mine) ...[const SizedBox(width: 4), DoorTicks(sending: x.local, read: m.readAt != null, meta: meta)],
                               ],
                             ),

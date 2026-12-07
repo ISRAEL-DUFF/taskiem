@@ -147,7 +147,7 @@ class _Line extends StatelessWidget {
     final card = m.card;
     final a = m.attachment;
     final words = (m.body ?? '').trim();
-    final stamp = Text(clock(m.createdAt), style: tkText(size: 11, color: t.muted));
+    final stamp = Text(clock(m.createdAt), style: tkText(size: 12, color: t.muted));
     final Widget inside = card != null
         ? CardFrame(card: card, title: cardLine(card, mine, 'They'), mine: mine, now: now, actions: const [])
         : Column(

@@ -69,7 +69,7 @@ export function StartersModal({ onClose }: { onClose: () => void }) {
           </fieldset>
           {chosen && (
             <div className="pg-brings" aria-label={`What ${chosen.title} brings`}>
-              <p className="hint">The page has {partsWords(chosen.parts)}. It brings, made with it:</p>
+              <p className="hint">The page has {partsWords(chosen.parts)}. It includes:</p>
               <ul>
                 {chosen.makes.map((m) => (
                   <li key={m}>{m}</li>

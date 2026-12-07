@@ -531,7 +531,7 @@ export function ProductForm({
         onOpen={() => setSizesOpen(true)}
       />
       <Switch
-        label="Show on your storefront"
+        label="On storefront"
         hint="And on price lists you share"
         on={shown}
         onChange={setShown}
@@ -614,7 +614,7 @@ function CountedByRow({
   return (
     <div className="tk-form-row" data-testid="counted-by">
       <span>
-        <span className="tk-form-row-title">Counted by</span>
+        <span className="tk-form-row-title">Stock item</span>
         <span className="tk-form-row-sub">
           {rows.error ? "Could not be loaded" : countedByLine(item, rows.data)}
         </span>
@@ -683,7 +683,7 @@ function CountedByForm({
         <KitLoading label="Loading what you count…" />
       ) : (
         <fieldset className="tk-share-pick" data-testid="counted-pick">
-          <legend className="sr-only">Counted by</legend>
+          <legend className="sr-only">Stock item</legend>
           <label className="tk-share-row">
             <input
               type="radio"
@@ -796,7 +796,7 @@ export function CountAdd({
         <Stepper label="How many you have" value={count} onChange={setCount} />
       </div>
       <fieldset className="tk-share-pick">
-        <legend className="tk-form-row-title">Do you sell it?</legend>
+        <legend className="tk-form-row-title">Sold?</legend>
         <label className="tk-share-row">
           <input
             type="radio"
@@ -1012,7 +1012,7 @@ export function ServiceForm({
   const table = sf.data.services_table;
   if (!table)
     return (
-      <KitEmpty icon="clock" title="Services are not set up yet">
+      <KitEmpty icon="clock" title="No services yet">
         Open services to choose where your services are kept.
       </KitEmpty>
     );
@@ -1123,7 +1123,7 @@ export function PriceListForm({
   };
   if (list.items.length === 0)
     return (
-      <KitEmpty icon="tag" title="Nothing on this list yet">
+      <KitEmpty icon="tag" title="Empty list">
         Open price lists to add items to it.
       </KitEmpty>
     );

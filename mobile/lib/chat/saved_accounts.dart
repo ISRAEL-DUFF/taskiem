@@ -567,18 +567,18 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
           TkCallout(
             leading: TkSquare('b-bank', color: look.orange),
             title: 'Check names with the bank',
-            sub: 'Connect a payments account, and the bank’s name for each account you save is checked.',
+            sub: 'Connect a payments account to check them.',
             color: look.orange,
             subLines: 3,
           ),
           TkSection(
-            title: 'Connect a payments account',
+            title: 'Payments account',
             inset: 56,
             children: [
               if ((p.wallet?.available ?? false) && (p.wallet?.plan ?? false))
-                TkListRow(title: 'Open a Taskiem wallet', sub: 'Your email and the director’s BVN', icon: 'b-bank', square: look.lime, onTap: _openWallet),
+                TkListRow(title: 'Taskiem wallet', sub: 'Your email and the director’s BVN', icon: 'b-bank', square: look.lime, onTap: _openWallet),
               TkListRow(
-                title: 'I already have an account',
+                title: 'My own account',
                 sub: [for (final x in p.providers ?? const <SavedProviderResponseProvidersItem>[]) x.name].join(', '),
                 icon: 'b-tools',
                 square: look.teal,
@@ -648,13 +648,13 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                 }(),
               if (_manage && !full) TkListRow(title: 'Save something', icon: 'b-plus', square: look.teal, onTap: _add),
               // A business's things from a CSV (saved objects S3).
-              if (_manage && !full && !widget.mine) TkListRow(title: 'Import from a file', sub: 'A CSV of up to 200 things', icon: 'b-upload', square: look.teal, onTap: _import),
+              if (_manage && !full && !widget.mine) TkListRow(title: 'Import a file', sub: 'A CSV, up to 200 things', icon: 'b-upload', square: look.teal, onTap: _import),
             ],
           ),
         // Kinds the owner made (saved objects S1, part 5).
         if (_kinds != null && (made.isNotEmpty || _manage))
           TkSection(
-            title: widget.mine ? 'Your own kinds' : 'The business’s own kinds',
+            title: widget.mine ? 'Your own kinds' : 'Custom types',
             inset: 56,
             children: [
               for (final k in made)
@@ -666,7 +666,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                   square: look.violet,
                   onTap: _manage ? () => _kindRow(k) : null,
                 ),
-              if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'Make a kind', sub: 'A car, a generator, a tenant: with the fields you need', icon: 'b-plus', square: look.violet, onTap: _editKind),
+              if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'New type', sub: 'A car, a generator, a tenant', icon: 'b-plus', square: look.violet, onTap: _editKind),
             ],
           ),
         if (p?.connected != null) SettingsNote('Names are checked with the bank through ${p!.connected!.wallet ? 'your Taskiem wallet' : p.connected!.name}.'),
@@ -855,7 +855,7 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name to call it up by', hint: 'Such as @mum or @bayo', child: TkTextBox(controller: _name, max: 33, plain: true)),
+            TkKitField(label: 'Short name', hint: 'Such as @mum or @bayo', child: TkTextBox(controller: _name, max: 33, plain: true)),
             TkKitField(label: 'Title', hint: 'How it is shown, such as Bayo (rice)', child: TkTextBox(controller: _title, max: 80)),
           ],
         ),
@@ -879,17 +879,17 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
         if (_bankName == '')
           TkCallout(
             leading: TkSquare('b-warn', color: look.red),
-            title: 'The bank has no account with that number',
-            sub: 'Check the number and the bank.',
+            title: 'No such account',
+            sub: 'The bank has no account with that number.',
             color: look.red,
           ),
         if (x != null && _accountChanges)
-          TkCallout(leading: TkSquare('b-key', color: look.violet), title: 'Changing the account asks for your passkey', color: look.violet),
+          TkCallout(leading: TkSquare('b-key', color: look.violet), title: 'Needs your passkey', sub: 'Changing the account asks for it.', color: look.violet),
         if (widget.unconnected)
           TkCallout(
             leading: TkSquare('b-bank', color: look.orange),
-            title: 'The bank’s name is not checked yet',
-            sub: 'Not until your business connects a payments account, on Saved. It is saved as “Name not checked yet”.',
+            title: 'Name not checked',
+            sub: 'Connect a payments account, on Saved, to check it.',
             color: look.orange,
             subLines: 3,
           ),
@@ -951,7 +951,7 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
     final you = widget.auth.isYou;
     String? why(String k) => widget.why[k] is String ? widget.why[k] as String : null;
     return TkFormSheet(
-      title: you ? 'Open your wallet' : 'Open a Taskiem wallet',
+      title: you ? 'Open your wallet' : 'Open a wallet',
       crumb: you ? 'Wallet' : 'Saved',
       action: _busy ? 'Opening…' : 'Open my wallet',
       onAction: _busy ? null : _open,
@@ -960,7 +960,7 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
           TkCallout(
             leading: TkSquare('b-bank', color: look.lime),
             title: 'An account number of your own',
-            sub: 'Customers pay into it, and the bank’s name for each account you save is checked through it.',
+            sub: 'Customers pay into it, and names are checked.',
             color: look.lime,
             subLines: 3,
           ),
@@ -1082,7 +1082,7 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
         TkFormGroup(
           children: [
             TkKitField(
-              label: 'Name to call it up by',
+              label: 'Short name',
               hint: widget.kind == 'text' ? 'Such as @bank-details or @price-list' : 'Such as @mum or @warehouse',
               child: TkTextBox(controller: _name, max: 33, plain: true),
             ),
@@ -1093,10 +1093,10 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
           children: [
             if (widget.kind == 'provider_account')
               TkKitField(
-                label: 'What the provider is',
+                label: 'Provider type',
                 field: false,
                 child: TkPickBox(
-                  label: 'What the provider is',
+                  label: 'Provider type',
                   shown: [for (final (k, w) in providerTypes) if (k == _type) w].firstOrNull ?? 'Choose',
                   onTap: _pickType,
                 ),

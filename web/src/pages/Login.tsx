@@ -140,7 +140,7 @@ function ChatSignIn({ onBack }: { onBack: () => void }) {
           </Field>
           <ErrorBox error={act.error} />
           <button className="primary" type="submit" disabled={act.busy} style={{ width: "100%" }}>
-            {act.busy ? "Sending…" : "Send me a code"}
+            {act.busy ? "Sending…" : "Send code"}
           </button>
         </form>
       ) : (
@@ -173,7 +173,7 @@ function ChatSignIn({ onBack }: { onBack: () => void }) {
                 setCode("");
               }}
             >
-              Send a new code
+              Resend code
             </button>
           </p>
         </form>

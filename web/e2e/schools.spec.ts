@@ -224,7 +224,7 @@ test("a term is invoiced from its fees once per student, and a sent invoice is a
   await expect(page.getByRole("cell", { name: /WAEC fee.*Collected on behalf of WAEC/ })).toBeVisible();
   await page.getByRole("button", { name: "Amend…" }).click();
   const amend = page.getByRole("form", { name: "Amend the invoice" });
-  await amend.getByLabel("What it is for").fill("Lost textbook");
+  await amend.getByLabel("Purpose").fill("Lost textbook");
   await amend.getByLabel("Amount (₦)").fill("5000");
   await amend.getByLabel("Reason").fill("Replacement copy");
   await amend.getByRole("button", { name: "Amend the invoice" }).click();

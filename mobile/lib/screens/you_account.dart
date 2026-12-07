@@ -249,13 +249,13 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
                     NotificationsCard(notify: notify)
                   else ...[
                     TkSwitchRow(
-                      label: 'Notify me on this phone',
-                      hint: notify.isOn ? 'Businesses’ news comes to this phone as you choose below.' : 'This phone gets none until you turn this on.',
+                      label: 'Notifications',
+                      hint: notify.isOn ? 'On for this phone.' : 'Off for this phone.',
                       on: notify.isOn,
                       onChanged: notify.busy ? null : (v) => v ? notify.turnOn() : notify.turnOff(),
                     ),
                     TkListRow(
-                      title: 'What this phone tells you',
+                      title: 'Notify me about',
                       icon: 'b-bell',
                       square: TkLook.of(context).orange,
                       onTap: () => tkPush<void>(
@@ -414,7 +414,7 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
             ],
           ),
           TkSection(
-            title: 'Businesses that have your number',
+            title: 'Has your number',
             inset: 68,
             children: [
               if (p.businesses.isEmpty)
@@ -648,7 +648,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                   inset: 56,
                   children: [
                     if (_hasPhone)
-                      TkListRow(title: _busy ? 'Sending…' : 'Send a code to ${showPhone(phone)}', icon: 'b-phone', square: look.teal, onTap: _busy ? null : _sendCode),
+                      TkListRow(title: _busy ? 'Sending…' : 'Send code', sub: showPhone(phone), icon: 'b-phone', square: look.teal, onTap: _busy ? null : _sendCode),
                     TkListRow(title: 'Use my passkey', icon: 'b-key', square: look.lime, onTap: _busy ? null : _withPasskey),
                     TkListRow(title: 'Use my password', icon: 'b-lock', square: look.blue, onTap: _busy ? null : () => setState(() => _way = _Proof.password)),
                   ],
@@ -665,7 +665,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                 ),
                 if (_testCode case final code?) TestCodeCallout(code: code, onFill: _busy ? null : () => setState(() => _code.text = code)),
                 TkKitField(label: 'Code', field: false, child: CodeBoxes(key: const ValueKey('delete-code'), controller: _code)),
-                if (_sentVia != 'sms' && !testModeVia(_sentVia)) Center(child: TkLink(bold: true, label: 'Send by SMS instead', onTap: _busy ? null : () => _sendCode(sms: true))),
+                if (_sentVia != 'sms' && !testModeVia(_sentVia)) Center(child: TkLink(bold: true, label: 'Use SMS instead', onTap: _busy ? null : () => _sendCode(sms: true))),
                 TkCta(label: _busy ? 'Deleting…' : 'Delete my account', danger: true, onTap: _busy ? null : _withCode),
               ],
               if (_way == _Proof.password) ...[

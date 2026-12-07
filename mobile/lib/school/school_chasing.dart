@@ -396,15 +396,15 @@ class _PromiseSheetState extends State<PromiseSheet> {
     final t = TkTheme.tokens(context);
     final days = _days;
     return TkFormSheet(
-      title: 'A promise to pay',
+      title: 'Promise to pay',
       crumb: '${nameOr(widget.student)} · ${str(widget.student['class'])}',
       action: _busy ? 'Recording…' : 'Record the promise',
       onAction: _busy ? null : _save,
       second: 'Cancel',
       onSecond: () => Navigator.of(context).pop(),
       children: [
-        Text('${naira(widget.balance)} is owed. If it is not paid by the day, the promise is marked missed and reminders carry on.', style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
-        Text('PROMISED TO PAY BY', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: t.muted)),
+        Text('${naira(widget.balance)} is owed. Not paid by then, reminders go on.', style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
+        Text('Pay by', style: tkText(size: 13, weight: 600, color: t.muted)),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -494,7 +494,7 @@ class _PlanSheetState extends State<PlanSheet> {
     final look = TkLook.of(context);
     final p = widget.plan;
     return TkFormSheet(
-      title: 'A payment plan asked for',
+      title: 'Plan asked for',
       crumb: [nameOr(p), str(p['class'])].where((x) => x.isNotEmpty).join(' · '),
       action: _busy ? 'Saving…' : 'Approve the plan',
       onAction: _busy ? null : () => _decide('approved'),
@@ -525,7 +525,7 @@ class _PlanSheetState extends State<PlanSheet> {
         TkFormGroup(
           children: [
             TkLines([for (final i in _instalments) (naira(kobo(i['amount_kobo'])), 'by ${dayWords(str(i['due_on']))}')]),
-            TkKitField(label: 'Note to the family (needed to decline)', child: TkTextBox(controller: _note, max: 300, size: 15, height: 46)),
+            TkKitField(label: 'Note to family', hint: 'Needed to decline.', child: TkTextBox(controller: _note, max: 300, size: 15, height: 46)),
           ],
         ),
         if (_error != null) TkErrorBox(_error!),

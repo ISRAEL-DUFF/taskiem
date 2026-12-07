@@ -196,7 +196,7 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
               color: look.teal,
             ),
           ),
-          TkCta(label: _busy ? 'Checking…' : 'I’ve opened the link', onTap: _busy ? null : () => _run(_check)),
+          TkCta(label: _busy ? 'Checking…' : 'I opened it', onTap: _busy ? null : () => _run(_check)),
           Center(child: TkLink(bold: true, label: 'Use another way', onTap: _busy ? null : () => setState(() => (_way = null, _sentTo = null))))
         ],
       (_Way.email, _) => [
@@ -223,10 +223,10 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
             title: 'Choose one',
             inset: 56,
             children: [
-              TkListRow(title: 'Add an email', sub: 'We send a link to confirm it', icon: 'b-mail', square: look.teal, onTap: _busy ? null : () => setState(() => _way = _Way.email)),
+              TkListRow(title: 'Add an email', sub: 'We send a link', icon: 'b-mail', square: look.teal, onTap: _busy ? null : () => setState(() => _way = _Way.email)),
               TkListRow(title: 'Set a password', sub: '12 characters or more', icon: 'b-lock', square: look.blue, onTap: _busy ? null : () => setState(() => _way = _Way.password)),
               if (_passkey)
-                TkListRow(title: 'Add a passkey', sub: 'This phone’s fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _addPasskey),
+                TkListRow(title: 'Add a passkey', sub: 'Fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _addPasskey),
             ],
           ),
         ],

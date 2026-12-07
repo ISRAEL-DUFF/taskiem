@@ -249,7 +249,7 @@ class _ToolSheetState extends State<ToolSheet> {
           overlay: _saved ? const TkSavedTick() : null,
           footer: _picking
               ? TkCta(
-                  label: _picked.length < 2 ? 'Choose at least two' : 'Make one product of ${_picked.length}',
+                  label: _picked.length < 2 ? 'Choose two or more' : 'Group ${_picked.length}',
                   onTap: _picked.length < 2 ? null : () => setState(() => _grouping = true),
                 )
               : widget.footer ??
@@ -300,7 +300,7 @@ class _ToolSheetState extends State<ToolSheet> {
                         )
                       : Align(
                           alignment: Alignment.centerLeft,
-                          child: TkSoftButton(label: 'Make one product with sizes and colours', onTap: () => setState(() => _picking = true)),
+                          child: TkSoftButton(label: 'Group as sizes', onTap: () => setState(() => _picking = true)),
                         ),
                 ),
               Expanded(child: _list(context, list, name)),
@@ -321,7 +321,7 @@ class _ToolSheetState extends State<ToolSheet> {
         padding: pad,
         children: [
           TkEmpty(
-            title: 'Your $name could not be loaded',
+            title: 'Couldn’t load',
             line: 'Check your connection, then try again.',
             action: TkSoftButton(label: 'Try again', onTap: () => c.retry(tool)),
           ),

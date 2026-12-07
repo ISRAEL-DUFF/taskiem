@@ -55,7 +55,7 @@ export function MoneyCard({ inKobo, payments, outKobo, buckets, toMatch, label =
           )}
           {toMatch !== undefined && (
             <div>
-              <dt>To match</dt>
+              <dt>Unmatched</dt>
               <dd>
                 <Link to="/invoices/match" className={toMatch > 0 ? "lime" : undefined}>
                   {toMatch === 1 ? "1 payment" : `${toMatch} payments`}
@@ -147,7 +147,7 @@ export function MoneySources({ channels, total }: { channels: ChannelSummary[]; 
   if (from.length === 0 || total <= 0) return null;
   return (
     <section className="money-panel" aria-labelledby="sources-h">
-      <h2 id="sources-h">Where it came from</h2>
+      <h2 id="sources-h">Source</h2>
       <ul className="sources">
         {from.map((c) => {
           const share = Math.round((100 * c.in_settled_kobo) / total);

@@ -71,6 +71,25 @@ void openSuppliers(BuildContext context, Auth auth) => _push(context, SuppliersP
   _ => (label: s, tone: CardTone.plain),
 };
 
+/// The seller's side in a few words, for a row already titled with the
+/// seller's name (Orders' purchases).
+String sellerShort(Map<String, dynamic> p) {
+  if (_str(p['link_id']).isEmpty) return '';
+  final cancel = _str(p['cancel_asked_at']).isNotEmpty;
+  return switch (_str(p['seller_status'])) {
+    '' => 'Sent on Taskiem',
+    'proposed' => 'Drafted for you',
+    'received' => cancel ? '' : 'Not answered yet',
+    'changed' => 'Asks to change it',
+    'accepted' => cancel ? 'You asked to cancel' : 'Accepted',
+    'ready' => 'Ready',
+    'dispatched' => 'On its way',
+    'delivered' => 'Delivered',
+    'declined' => 'Declined',
+    _ => 'Cancelled',
+  };
+}
+
 /// tradeorders.ts sellerLine: the seller's side, in words.
 String sellerLine(Map<String, dynamic> p) {
   if (_str(p['link_id']).isEmpty) return '';
@@ -159,8 +178,8 @@ String? supplierProblem(String name, String phone, bool adding) {
 String reachedLine(Map<String, dynamic> s) => switch (s['reached']) {
   'whatsapp' => 'Gets orders on WhatsApp',
   'telegram' => 'Gets orders on Telegram',
-  'link' => 'Linked on Taskiem: orders go straight to their business',
-  _ => 'Gets orders by text message until they tap the link',
+  'link' => 'Linked on Taskiem',
+  _ => 'Gets orders by SMS',
 };
 
 /// purchases.ts supplierSub.
@@ -485,7 +504,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
           inset: 56,
           children: [
             TkListRow(
-              title: 'On Things we have',
+              title: 'In Assets',
               sub: () {
                 final n = lines.where((l) => l['treatment'] == 'track').fold(0, (n, l) => n + _int(l['received']));
                 return n == 1 ? '1 thing from this order' : '$n things from this order';
@@ -580,11 +599,11 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
     final address = _str(d['address']);
     final look = TkLook.of(context);
     return TkSection(
-      title: 'Where it is delivered',
+      title: 'Delivery',
       inset: 56,
       children: [
         TkListRow(
-          title: address.isEmpty ? 'You pick it up' : address,
+          title: address.isEmpty ? 'Pick-up' : address,
           sub: [
             d['own'] == true ? 'This order’s own place' : 'Where your orders are delivered',
             if (_str(d['phone']).isNotEmpty) 'the rider calls ${_str(d['phone'])}',
@@ -594,7 +613,7 @@ class _PurchasePageState extends State<PurchasePage> with Polling {
           chevron: false,
         ),
         TkListRow(
-          title: 'Deliver to a saved place',
+          title: 'Saved place',
           sub: _picking ? 'Loading…' : 'Until ${_str(p['supplier'])} has it',
           icon: 'b-truck',
           square: look.teal,
@@ -889,7 +908,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
         ],
       );
     }
-    if (_off) return const TkEmpty(icon: 'members', title: 'Suppliers need text messages', line: 'Text messages are not set up on this Taskiem yet.');
+    if (_off) return const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.');
     final parents = {
       for (final i in widget.items)
         if (_str(i['variant_of']).isNotEmpty) _str(i['id']): _str(i['variant_of']),
@@ -930,7 +949,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
               TkCallout(
                 leading: TkSquare('b-cart', color: look.orange),
                 title: low > 0 ? (low == 1 ? '1 item is low' : '$low items are low') : 'Low items',
-                sub: 'Each becomes an order to its supplier, enough to reach its order-up-to level',
+                sub: 'Each becomes an order to its supplier',
                 color: look.orange,
                 button: 'Order',
                 semantics: 'Order what is low',
@@ -945,7 +964,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
       if (_list == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading your orders to suppliers…'),
       if (_list != null && shown.isEmpty) TkSection(empty: widget.show == 'open' ? 'No open orders. Order what is low, and the drafts show here.' : 'None yet.', children: const []),
       if (widget.show == 'open') ...[
-        if (waiting.isNotEmpty) TkSection(title: 'Needs you', count: waiting.length, children: [for (final p in waiting) _row(t, p, parents)]),
+        if (waiting.isNotEmpty) TkSection(title: 'To do', count: waiting.length, children: [for (final p in waiting) _row(t, p, parents)]),
         if (opened.length > waiting.length) TkSection(title: 'On the way', children: [for (final p in opened.where((p) => !purchaseWaiting(p))) _row(t, p, parents)]),
       ] else if (shown.isNotEmpty)
         TkSection(children: [for (final p in shown.take(50)) _row(t, p, parents)]),
@@ -1037,7 +1056,7 @@ class _PurchasesCardState extends State<PurchasesCard> {
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: TkKitField(
-                  label: '${l['item']}: how many came',
+                  label: '${l['item']} received',
                   hint: 'Ordered ${quantity(_int(l['quantity']), l['unit'] as String?)}${_int(l['received']) > 0 ? ', ${_int(l['received'])} came before' : ''}.',
                   child: TkTextBox(controller: c[_str(l['item_id'])]!, digits: 6),
                 ),
@@ -1143,7 +1162,11 @@ class _SuppliesPageState extends State<SuppliesPage> {
     title: 'Supplies',
     titleSize: 30,
     backLabel: widget.backLabel,
-    description: 'Your orders to suppliers. Each low item becomes an order to its supplier, for enough to reach its order-up-to level. Approve and send it, and the supplier confirms on WhatsApp.',
+    description: 'Your orders to suppliers.',
+    learnMore: const TkLearnMore(
+      title: 'How supplies work',
+      paragraphs: ['Each low item becomes an order to its supplier, for enough to reach its order-up-to level. Approve and send it, and the supplier confirms on WhatsApp.'],
+    ),
     onRefresh: () async {
       setState(() => _round++);
       await _loadItems();
@@ -1358,7 +1381,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
               },
             ),
       children: [
-        if (_off) const TkEmpty(icon: 'members', title: 'Suppliers need text messages', line: 'Text messages are not set up on this Taskiem yet.') else if (_error != null) TkErrorBox(_error!),
+        if (_off) const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.') else if (_error != null) TkErrorBox(_error!),
         if (v == null && _error == null) const TkLoading(rows: 3, label: 'Loading your suppliers…'),
         if (_actError != null) TkErrorBox(_actError!),
         if (v != null) ...[
@@ -1391,10 +1414,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
             TkPageCard(
               title: 'Approving orders',
               children: [
-                Text('An order above this amount is sent by another owner or admin, not the person who drafted it. Leave it empty and whoever drafts an order sends it.', style: tkHint(t)),
+                Text('Above it, someone else sends. Empty: no limit.', style: tkHint(t)),
                 const SizedBox(height: 10),
                 TkKitField(
-                  label: 'A second person sends orders above (₦)',
+                  label: 'Two-person limit (₦)',
                   child: TkTextBox(controller: _limit, money: true, hint: '500000'),
                 ),
                 if (limitBad) _problem(t, 'Enter an amount, like 500000.'),
@@ -1441,7 +1464,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
               ),
               const SizedBox(height: 10),
               TkKitField(
-                label: 'Number the rider calls at the door',
+                label: 'Door phone',
                 child: TkTextBox(controller: _phone, phone: true, hint: '0803 123 4567'),
               ),
               const SizedBox(height: 10),

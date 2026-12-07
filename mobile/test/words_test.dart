@@ -50,10 +50,10 @@ void main() {
   });
 
   test('links: how we trade, and a state in words', () {
-    expect(roleLine('supplier'), 'They supply you');
-    expect(roleLine('customer'), 'They buy from you');
-    expect(roleLine('both'), 'They supply you and buy from you');
-    expect(stateWords('asked_us')!.label, 'Asks to link');
+    expect(roleLine('supplier'), 'Supplier');
+    expect(roleLine('customer'), 'Customer');
+    expect(roleLine('both'), 'Supplier and customer');
+    expect(stateWords('asked_us')!.label, 'Link request');
     expect(stateWords('asked_us')!.tone, Tone.warn);
     expect(stateWords('whatever'), isNull);
   });

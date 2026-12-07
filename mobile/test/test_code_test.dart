@@ -86,7 +86,7 @@ void main() {
       expect(find.byType(WelcomeScreen), findsOneWidget);
       expect(find.text('Test mode: your code is 482913'), findsOneWidget);
       expect(find.text('We didn’t text +234 803 123 0000: this is a test server.'), findsOneWidget);
-      expect(find.text('Send by SMS instead'), findsNothing, reason: 'no SMS is sent in the test mode');
+      expect(find.text('Use SMS instead'), findsNothing, reason: 'no SMS is sent in the test mode');
       await snap(t, 'code-welcome-test-${mode.name}');
       await press(t, find.bySemanticsLabel('Fill in the code').last);
       await press(t, find.text('Continue').last);
@@ -99,7 +99,7 @@ void main() {
       await _toCode(t, {'sent_via': 'taskiem_chat', 'expires_in': 600}, mode: mode);
       expect(find.text(_chatWords), findsOneWidget);
       expect(find.byType(TestCodeCallout), findsNothing, reason: 'no code in the answer');
-      expect(find.text('Send by SMS instead'), findsNothing);
+      expect(find.text('Use SMS instead'), findsNothing);
       await snap(t, 'code-welcome-chat-${mode.name}');
     });
 
@@ -117,15 +117,15 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: mode, home: ChangeNumberScreen(auth: a)));
       await settle(t);
       await typeIn(t, find.byKey(const ValueKey('new-phone')), '0803 123 9999');
-      await press(t, find.text('Send a code').last);
-      await press(t, find.text('Yes, send it a code').last);
+      await press(t, find.text('Send code').last);
+      await press(t, find.text('Yes, send code').last);
       expect(find.text('Test mode: your code for your new number is 111222'), findsOneWidget);
       expect(find.text('Test mode: your code for your old number is 333444'), findsOneWidget);
-      expect(find.text('Send by SMS instead'), findsNothing);
+      expect(find.text('Use SMS instead'), findsNothing);
       await snap(t, 'code-change-test-${mode.name}');
       await press(t, find.bySemanticsLabel('Fill in the code for your new number').last);
       await press(t, find.bySemanticsLabel('Fill in the code for your old number').last);
-      await press(t, find.text('Confirm the new number').last);
+      await press(t, find.text('Confirm number').last);
       expect(api.body(api.sent('POST', '/v1/me/phone/verify').last), {'code': '111222', 'old_code': '333444', 'phone': '+2348031239999'});
       await drain(t);
     });
@@ -140,8 +140,8 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChangeNumberScreen(auth: a)));
     await settle(t);
     await typeIn(t, find.byKey(const ValueKey('new-phone')), '0803 123 9999');
-    await press(t, find.text('Send a code').last);
-    await press(t, find.text('Yes, send it a code').last);
+    await press(t, find.text('Send code').last);
+    await press(t, find.text('Yes, send code').last);
     expect(find.text('$_chatWords The code for your old number is there too.'), findsOneWidget);
     expect(find.byType(TestCodeCallout), findsNothing);
     await snap(t, 'code-change-chat-light');
@@ -160,9 +160,10 @@ void main() {
       a.me = Me.fromJson(_personal());
       await t.pumpWidget(TaskiemApp(mode: mode, home: PinScreen(auth: a, now: () => at)));
       await settle(t);
-      await typeIn(t, find.byKey(const ValueKey('pin-new')), '4027');
-      await typeIn(t, find.byKey(const ValueKey('pin-again')), '4027');
-      await press(t, find.bySemanticsLabel('Send me a code').last);
+      await typePin(t, '4027');
+      await typePin(t, '4027');
+      await settle(t);
+      await press(t, find.bySemanticsLabel('Send code').last);
       expect(find.text('Test mode: your code is 565758'), findsOneWidget);
       expect(find.textContaining('Test mode: nothing sent to +234••••••0000'), findsOneWidget);
       await snap(t, 'code-pin-test-${mode.name}');
@@ -170,9 +171,9 @@ void main() {
       expect(t.widget<EditableText>(find.descendant(of: find.byKey(const ValueKey('pin-code')), matching: find.byType(EditableText)).first).controller.text, '565758');
 
       via = 'taskiem_chat';
-      await press(t, find.text('Send the code again').last);
+      await press(t, find.text('Resend code').last);
       expect(find.byType(TestCodeCallout), findsNothing);
-      expect(find.textContaining('Sent to your Taskiem chat. It works for 10 minutes'), findsOneWidget);
+      expect(find.textContaining('Sent to your Taskiem chat. Valid 10 minutes'), findsOneWidget);
       await snap(t, 'code-pin-chat-${mode.name}');
       await drain(t);
     });
@@ -183,10 +184,10 @@ void main() {
       api.routes['POST /v1/me/delete/start'] = (_) => answer({'sent_via': 'test', 'test_code': '717273', 'expires_in': 600}, 202);
       await t.pumpWidget(TaskiemApp(mode: mode, home: DeleteAccountScreen(auth: api.auth())));
       await settle(t);
-      await press(t, find.textContaining('Send a code to').last);
+      await press(t, find.text('Send code').last);
       expect(find.text('Test mode: your code is 717273'), findsOneWidget);
       expect(find.textContaining('Test mode: nothing sent to'), findsOneWidget);
-      expect(find.text('Send by SMS instead'), findsNothing);
+      expect(find.text('Use SMS instead'), findsNothing);
       await snap(t, 'code-delete-test-${mode.name}');
       await press(t, find.bySemanticsLabel('Fill in the code').last);
       expect(t.widget<EditableText>(find.descendant(of: find.byKey(const ValueKey('delete-code')), matching: find.byType(EditableText)).first).controller.text, '717273');

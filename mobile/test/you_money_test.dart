@@ -236,7 +236,7 @@ void main() {
     expect(find.text('A wallet of your own'), findsOneWidget);
     expect(find.text(_why['email']!), findsOneWidget);
     expect(find.text(_why['bvn']!), findsOneWidget);
-    expect(find.text('Up to ₦50,000 a payment and ₦50,000 a day'), findsOneWidget);
+    expect(find.text('₦50,000 a payment and a day'), findsOneWidget);
     await looks(t, 'you-wallet-before');
     await snap(t, 'you-wallet-before');
 
@@ -307,7 +307,7 @@ void main() {
     phone(t);
     final api = money(w: wallet(number: false, finish: true));
     await openWallet(t, api);
-    expect(find.text('Your account number is on its way'), findsOneWidget);
+    expect(find.text('Account number on its way'), findsOneWidget);
     // The server's words say Finish: so does the button.
     expect(find.text('Try again'), findsNothing);
     for (final a in ['Send', 'Withdraw', 'Bills']) {
@@ -697,7 +697,7 @@ void main() {
     await settle(t);
     expect(api.sent('PUT', '/v1/me/pay-limit').map(api.body).last, {'daily_limit_kobo': 5000000, 'pin': '1234'});
     expect(find.text('₦50,000'), findsOneWidget);
-    await press(t, find.text('Take the limit away'));
+    await press(t, find.text('Remove the limit'));
     await typePin(t, '1234');
     await settle(t);
     expect(api.sent('PUT', '/v1/me/pay-limit').map(api.body).last, {'daily_limit_kobo': null, 'pin': '1234'});

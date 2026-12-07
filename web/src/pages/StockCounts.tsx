@@ -144,7 +144,7 @@ function CountLimit() {
       }}
     >
       <Field
-        label="A count missing more than this is a leak (₦)"
+        label="Issue above (₦)"
         hint="Valued at cost. Leave it empty for ₦5,000. Items with no cost price are always shown."
       >
         <input

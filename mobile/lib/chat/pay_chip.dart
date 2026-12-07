@@ -133,6 +133,20 @@ const askToSave = 'Ask an owner to save this account: then you can pay it.';
   return null;
 }
 
+/// Pay on a person's info (P5): the newest of their messages ([words],
+/// its [id]) that holds an account number, read as the chip reads it, and
+/// the Pay sheet opened filled in. False when Taskiem found no account in
+/// it, or this person cannot pay it: the caller opens Send money empty.
+Future<bool> payFromTheirWords(BuildContext context, Auth auth, String id, String words) async {
+  final r = await _read(auth, id, words);
+  if (r == null || !context.mounted) return false;
+  final forms = await payFormsOf(auth);
+  final fill = payFromReading(forms, r);
+  if (fill == null || !context.mounted) return false;
+  await openPay<Payment>(context, (_) => PaySheet(auth: auth, action: fill.action, initial: fill.initial, from: 'message', said: r.name ?? ''));
+  return true;
+}
+
 /// "Pay this account" on a photo in a chat ([path], where the chat
 /// fetches it): read on the phone, the words read by Taskiem (`from:
 /// "photo"`), and the Pay sheet opened filled in, as the chip under a

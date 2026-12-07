@@ -342,7 +342,7 @@ export function MoneyTransaction() {
                       <>
                         {" "}
                         <button type="button" className="link" onClick={() => setReveal(true)} title="Seeing who paid is recorded in the audit log">
-                          Show who paid
+                          Payer details
                         </button>
                       </>
                     )}
@@ -391,7 +391,7 @@ export function MoneyTransaction() {
                   <dd>{m.currency}: not in your naira totals</dd>
                 </>
               )}
-              <dt>Heard</dt>
+              <dt>Recorded</dt>
               <dd>
                 {fmtTime(m.recorded_at)} · {sourceWords(m.source)}
               </dd>

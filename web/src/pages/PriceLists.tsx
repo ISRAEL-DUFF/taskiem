@@ -469,8 +469,8 @@ function ListItemsModal({
                         })
                       }
                     >
-                      + Lower price for more
-                      <span className="sr-only"> of {r.item.name}</span>
+                      + Bulk price
+                      <span className="sr-only"> for {r.item.name}</span>
                     </button>
                   )}
                 </div>
@@ -550,7 +550,7 @@ function OffersCard() {
             .then((ok) => ok && (setPct(null), view.reload()));
         }}
       >
-        <Field label="Largest discount staff can agree (%)">
+        <Field label="Staff discount (%)">
           <input
             inputMode="numeric"
             value={shown}

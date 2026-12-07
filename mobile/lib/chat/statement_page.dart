@@ -93,7 +93,7 @@ class _StatementPageState extends State<StatementPage> with Polling {
       children: [
         if (_error != null) TkErrorBox(_error!),
         if (st == null && _error == null) const TkLoading(rows: 3, label: 'Loading the statement…'),
-        if (st != null && theyOwe == null && weOwe == null) TkEmpty(icon: 'invoices', title: 'Nothing is open between you and $business.'),
+        if (st != null && theyOwe == null && weOwe == null) TkEmpty(icon: 'invoices', title: 'Nothing open'),
         // The page's one figure on top: what they owe, or what you owe when
         // nothing is open from them; the other side as rows.
         if (theyOwe != null) ..._side(theyOwe, 'They owe you', 'Your invoices to them', 'invoice', top: true),
@@ -176,8 +176,8 @@ class _StatementPageState extends State<StatementPage> with Polling {
               icon: 'b-receipt',
               square: d['overdue'] == true ? look.orange : (d['disputed'] == true ? look.red : look.blue),
               sub: [
-                _str(d['due_on']).isNotEmpty ? '${d['overdue'] == true ? 'Was due' : 'Due'} ${dateLabel(_str(d['due_on']))}' : 'No due date',
-                if (_int(d['paid_kobo']) > 0) '${naira(_int(d['paid_kobo']))} of ${naira(_int(d['total_kobo']))} paid',
+                d['overdue'] == true ? 'Overdue' : (_str(d['due_on']).isNotEmpty ? 'Due ${dateLabel(_str(d['due_on']))}' : 'No due date'),
+                if (_int(d['paid_kobo']) > 0) '${naira(_int(d['paid_kobo']))} paid',
                 if (d['disputed'] == true) 'queried',
               ].join(' · '),
               amountKobo: _int(d['due_kobo']),

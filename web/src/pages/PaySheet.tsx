@@ -303,7 +303,7 @@ export function usePayConfirm(
           }}
         >
           <KitField
-            label="Code from your authenticator app"
+            label="Authenticator code"
             hint="Good for this payment only."
           >
             <input
@@ -394,7 +394,7 @@ export function Sent({ x: first, where, onStatus }: { x: Payment; where?: string
       <p>{bill ? billOutcome(x) : outcomeWords(x)}</p>
       {bill && x.bill && <BillToken bill={x.bill} />}
       {x.status !== "paid" && x.route !== "wallet" && x.fee_quote_kobo == null && (
-        <p className="pay-foot-hint">The fee shows after paying.</p>
+        <p className="pay-foot-hint">The exact fee is on the receipt.</p>
       )}
       {x.status === "paid" && <ReceiptActions x={x} where={where} pdfOnly={bill} />}
       <Link to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}>See the payment</Link>
@@ -454,7 +454,7 @@ export function ReceiptActions({ x, where, pdfOnly }: { x: Pick<Payment, "id">; 
         )}
         {!sent && !pdfOnly && (
           <button type="button" className="tk-btn soft" onClick={() => void toChat()} disabled={busy} data-testid="pay-receipt-chat">
-            Put it in the chat
+            Send to chat
           </button>
         )}
       </span>

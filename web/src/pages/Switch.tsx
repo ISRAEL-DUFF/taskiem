@@ -349,7 +349,7 @@ export function ProofStep({
                   }, false)
                 }
               >
-                <Icon name="mail" /> Email me a link
+                <Icon name="mail" /> Email a link
               </button>
             </p>
           ))}

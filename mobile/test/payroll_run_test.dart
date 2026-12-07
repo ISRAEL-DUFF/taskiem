@@ -279,7 +279,7 @@ void main() {
     await settle(t);
 
     // A bonus, before tax.
-    await t.tap(find.text('Add a bonus or deduction'));
+    await t.tap(find.text('Bonus or deduction'));
     await settle(t);
     expect(find.text('Before tax: tax and pension apply as usual.'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');
@@ -299,16 +299,16 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('payroll-leave-reason')), 'unpaid leave');
     await t.tap(find.text('Leave out'));
     await settle(t);
-    expect(find.text('Left out this month'), findsOneWidget);
+    expect(find.text('Skipped this month'), findsOneWidget);
     expect(find.text('unpaid leave'), findsOneWidget);
     await t.tap(find.text('Put back'));
     await settle(t);
-    expect(find.text('Left out this month'), findsNothing);
+    expect(find.text('Skipped this month'), findsNothing);
 
     // Approve with the code: a wrong one, then the right one.
     await t.tap(find.text('Approve'));
     await settle(t);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
     await snap(t, 'payroll-code-sheet');
@@ -327,7 +327,7 @@ void main() {
     await t.tap(find.text('Lock and pay'));
     await settle(t);
     expect(find.text('Locking pays everyone on 28 Nov. A locked payroll can’t be unlocked.'), findsWidgets);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     await t.enterText(find.byType(EditableText).last, '482910');
     await t.pump();
@@ -350,7 +350,7 @@ void main() {
     await snap(t, 'payroll-run-prepare-dark');
     await t.tap(find.text('Approve'));
     await settle(t);
-    await t.tap(find.text('Send me a code'));
+    await t.tap(find.text('Send code'));
     await settle(t);
     expect(find.text('You prepared this payroll, so someone else must approve it. Ask Musa Bello.'), findsOneWidget);
     await snap(t, 'payroll-code-refused');
@@ -375,7 +375,7 @@ void main() {
     ));
     await settle(t);
     expect(find.text('November 2026 payroll'), findsOneWidget);
-    expect(find.textContaining('Your Payrolla wallet is short by'), findsOneWidget);
+    expect(find.textContaining('Wallet short'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
     await snap(t, 'payroll-chat-card');

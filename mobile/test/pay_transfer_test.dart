@@ -225,7 +225,7 @@ void main() {
     expect(find.text('Received ₦50,000 of ₦83,000'), findsOneWidget);
     expect(find.text('₦33,000 left'), findsOneWidget);
     expect(find.text('This number has expired. Don’t send to it.'), findsOneWidget);
-    for (final b in ['I need longer', 'Pay the next one', 'Pay the rest, ₦33,000', 'Get a new number', 'Pay on their checkout', 'Try again']) {
+    for (final b in ['I need longer', 'Pay next', 'Pay the rest, ₦33,000', 'New number', 'Pay on their checkout', 'Try again']) {
       expect(find.bySemanticsLabel(b), findsOneWidget, reason: b);
     }
     // Words never on screen.
@@ -318,7 +318,7 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     await _settle(t);
     expect(find.text('Paid ₦83,000 · ${clock(DateTime.utc(2026, 11, 21, 13, 52))}'), findsOneWidget);
-    expect(find.bySemanticsLabel('Pay the next one'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pay next'), findsOneWidget);
     expect(find.text('0123 456 789'), findsNothing, reason: 'the countdown and the number go');
     expect(chimed, 1, reason: 'the good-moment sound');
     final n = sent.length;
@@ -357,7 +357,7 @@ void main() {
     expect(find.text('This number has expired. Don’t send to it.'), findsOneWidget, reason: 'stops at zero');
     expect(find.text('0123 456 789'), findsNothing);
     answer = _bill(transfer: _open());
-    await t.tap(find.bySemanticsLabel('Get a new number'));
+    await t.tap(find.bySemanticsLabel('New number'));
     await _settle(t);
     expect(sent.last, 'POST');
     expect(find.text('Good for 59:00'), findsOneWidget);

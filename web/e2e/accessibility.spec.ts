@@ -1961,7 +1961,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.goto("/schools/results/t3/c1/a");
       await expect(page.getByTestId("student-average")).toHaveText("76.8% average");
       await expect(page.getByTestId("session-average")).toHaveText("69.6");
-      await expect(page.getByTestId("student-missed")).toContainText("Basic Science is left out of this term's average");
+      await expect(page.getByTestId("student-missed")).toContainText("Basic Science left out of the average");
       await expect(page.getByTestId("student-card")).toHaveCount(2);
       await expect(page.getByTestId("student-family")).toContainText("Held: fees not cleared");
       await page.screenshot({ path: `test-results/results-third-${scheme}-${width}.png`, fullPage: true });
@@ -2001,7 +2001,7 @@ for (const scheme of ["light", "dark"] as const)
           ),
       );
       await page.goto("/schools/results/t3/c1/records");
-      await expect(page.getByRole("heading", { level: 1, name: "Comments, attendance and ratings" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Attendance, comments, ratings" })).toBeVisible();
       if (width >= 900) await expect(page.getByTestId("record-row")).toHaveCount(6);
       else await expect(page.getByRole("heading", { level: 2, name: "Emeka Obi" })).toBeVisible();
       await page.screenshot({ path: `test-results/results-records-${scheme}-${width}.png`, fullPage: true });
@@ -2128,7 +2128,7 @@ for (const scheme of ["light", "dark"] as const)
       let vs = await axe(page);
       expect(vs, describe("a published class with corrections", vs)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      await page.getByRole("button", { name: "Ask for a correction" }).click();
+      await page.getByRole("button", { name: "Ask to correct" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await page.screenshot({ path: `test-results/results-ask-${scheme}-${width}.png`, fullPage: true });
       vs = await axe(page);

@@ -5,9 +5,9 @@ Taskiem pays people from your payments account (your Taskiem wallet, or Paystack
 **Pay one person.** Open **Pay people** in Tools (or **Pay** in the chat) and choose someone you saved, a rider, a staff member, or type an account number and its bank. Taskiem checks the name with the bank and shows it large before you confirm.
 
 - **Your balance** is at the top of the sheet. With a Taskiem wallet, **Add money** shows its own account number: send money to it from your bank.
-- **The fee** shows before you pay: *₦45,000 + ₦25 fee*, and your balance after it. You pay the fee; the person gets the full amount. Where your payments account cannot say the fee first, the sheet says *The fee shows after paying*. If your balance cannot cover the amount and the fee, Taskiem says by how much.
+- **The fee** shows before you pay: *₦45,000 + ₦25 fee*, and your balance after it. You pay the fee; the person gets the full amount. Where your payments account cannot say the fee first, the sheet gives its published range, such as *Fee: ₦10–₦50*, and the receipt shows the exact fee. If your balance cannot cover the amount and the fee, Taskiem says by how much.
 - **Taskiem wallet to Taskiem wallet.** When the account is another business's Taskiem wallet, the money goes wallet to wallet: *Taskiem wallet · arrives at once*, with no fee. If that does not work, it goes by bank as usual.
-- **What it is for** (a bill, wages, a delivery, a refund, stock bought, or your own word) goes into your money log, so your reports split by it. The fee is its own line there, as *bank charges*.
+- **Purpose** (a bill, wages, a delivery, a refund, stock bought, or your own word) goes into your money log, so your reports split by it. The fee is its own line there, as *bank charges*.
 - **Tell them in the chat** (riders and staff, on by default): once the bank has it, they see the amount, what it was for, the day and the last four digits of their account. Never your balance, the fee or who approved it. Not for wages or refunds.
 - **Send them a receipt**, for someone not on Taskiem: once paid, you get a receipt (a PDF and its link) to send them.
 - **Save as a beneficiary**, on by default for an account you typed: give them a name (*chidi*) and next time pay *@chidi* in one tap.

@@ -234,7 +234,7 @@ class _DealActionsState extends State<DealActions> {
   Future<void> _pickKeep() async {
     final days = await showTkModal<int>(
       context,
-      title: 'Keep this price for them',
+      title: 'Keep for them',
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -291,7 +291,7 @@ class _DealActionsState extends State<DealActions> {
         if (!_countering && setsPrices) ...[
           TkKitField(
             field: false,
-            label: 'Keep this price for them',
+            label: 'Keep for them',
             child: Semantics(
               container: true,
               button: true,
@@ -323,7 +323,7 @@ class _DealActionsState extends State<DealActions> {
           ),
           const SizedBox(height: 8),
           TkKitField(
-            label: 'A word with it (optional)',
+            label: 'Note (optional)',
             child: TkTextBox(controller: _note, height: 44, size: 16, hint: 'Best I can do'),
           ),
           const SizedBox(height: 8),

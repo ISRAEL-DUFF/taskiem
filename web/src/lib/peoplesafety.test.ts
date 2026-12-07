@@ -114,8 +114,8 @@ describe("lawful requests", () => {
   });
 });
 
-describe("the notice of Your standing", () => {
-  it("shows while something is unseen, not on Your standing itself", () => {
+describe("the notice of Account standing", () => {
+  it("shows while something is unseen, not on Account standing itself", () => {
     expect(standingNoticeShows({ unseen: 1 }, "/you")).toBe(true);
     expect(standingNoticeShows({ unseen: 0 }, "/you")).toBe(false);
     expect(standingNoticeShows(undefined, "/you")).toBe(false);

@@ -533,7 +533,7 @@ void main() {
     expect(said, ['Chidi'], reason: 'the chat on the screen shows nothing');
   });
 
-  test('a push of kind you about the person’s standing opens Your standing', () async {
+  test('a push of kind you about the person’s standing opens Account standing', () async {
     final (_, n, fb, _) = await signedIn(PushServer());
     await n.start();
     fb.taps.add({'link': '/you/settings/standing', 'tag': 'standing', 'kind': 'you'});
@@ -563,11 +563,11 @@ void main() {
       });
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ListView(children: [NotificationsCard(notify: n)])));
       expect(find.text('Notifications on this phone'), findsOneWidget);
-      expect(find.text('Show what the message says'), findsNothing);
+      expect(find.text('Show message text'), findsNothing);
       await t.runAsync(n.turnOn);
       await t.pump();
-      expect(find.text('Show what the message says'), findsOneWidget);
-      expect(find.text('What this phone tells you'), findsOneWidget);
+      expect(find.text('Show message text'), findsOneWidget);
+      expect(find.text('Notify me about'), findsOneWidget);
       for (final k in pushKinds) {
         expect(find.text(kindWords[k]!.$1), findsOneWidget);
       }

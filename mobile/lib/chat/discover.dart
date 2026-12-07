@@ -329,7 +329,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
                   key: ValueKey('discover ${r.business}'),
                   title: r.name,
                   // The category, area and how far; the hours' line under it.
-                  sub: [resultLine(r), if (r.line.isNotEmpty) hoursAfterMark(r.line, r.openNow)].join('\n'),
+                  sub: resultLine(r),
                   face: BusinessFace(name: r.name, urls: r.photo, size: 40),
                   // Open or closed only with hours: none, no mark.
                   status: r.line.isEmpty ? null : openNowWords(r.openNow),
@@ -538,7 +538,7 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
                 if ((p.address ?? '').isNotEmpty) TkListRow(title: p.address!, icon: 'b-pin', square: look.orange, semanticsLabel: 'Address: ${p.address}'),
                 if ((p.mapLink ?? '').isNotEmpty)
                   TkListRow(
-                    title: 'Open in your map',
+                    title: 'Open in maps',
                     icon: 'b-route',
                     square: look.blue,
                     onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(p.mapLink!)), 'The map didn’t open. Try again.'),

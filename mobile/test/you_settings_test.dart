@@ -162,7 +162,7 @@ void main() {
     await settle(t);
     expect(find.textContaining('This customer left Taskiem'), findsOneWidget);
     await snap(t, 'you-delete');
-    await press(t, find.textContaining('Send a code to'));
+    await press(t, find.text('Send code'));
     await snap(t, 'you-delete-code');
     await looks(t, 'you-delete');
     expect(api.body(api.sent('POST', '/v1/me/delete/start').single), <String, dynamic>{});
@@ -191,7 +191,7 @@ void main() {
     }, 409);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DeleteAccountScreen(auth: api.auth())));
     await settle(t);
-    await press(t, find.textContaining('Send a code to'));
+    await press(t, find.text('Send code'));
     expect(
       find.text('You own Mama’s Kitchen and Bola Stores on Taskiem. Close it, or make someone else its owner and ask them to remove you, before you delete your account.'),
       findsOneWidget,

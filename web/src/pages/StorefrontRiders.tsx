@@ -276,7 +276,7 @@ function RiderModal({
             <input value={labels} placeholder="Lekki, Ajah" onChange={(e) => setLabels(e.target.value)} />
           </Field>
         )}
-        <Field label="Fee per delivery (₦)" hint="What you pay them for each delivery. Leave it empty if you pay them another way.">
+        <Field label="Delivery fee (₦)" hint="What you pay them for each delivery. Leave it empty if you pay them another way.">
           <input value={f.fee} inputMode="decimal" placeholder="1000" onChange={(e) => set({ fee: e.target.value })} />
         </Field>
         {!adding && (

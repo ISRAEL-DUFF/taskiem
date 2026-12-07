@@ -198,7 +198,7 @@ class _SaveNameSheetState extends State<SaveNameSheet> {
         TkFormGroup(
           children: [
             TkKitField(
-              label: 'Name to call it up by',
+              label: 'Short name',
               hint: 'Letters and numbers, with "-" between words',
               child: TkTextBox(controller: _name, max: 33, plain: true),
             ),

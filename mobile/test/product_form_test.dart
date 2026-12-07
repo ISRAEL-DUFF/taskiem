@@ -189,7 +189,7 @@ void main() {
 
   testWidgets('Counted by: its stock item, the uses and count; another chosen, with how many a sale uses', (t) async {
     final r = await open(t, (chats, said) => ProductForm(auth: chats.auth, item: rice, onSaved: said.add, onCancel: () {}));
-    expect(find.text('Counted by'), findsOneWidget);
+    expect(find.text('Stock item'), findsOneWidget);
     expect(find.text('Rice · 1 bag a sale · 20 bags now'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Change what counts Rice'));
     await t.pumpAndSettle();
@@ -225,7 +225,7 @@ void main() {
   testWidgets('Counted by, for a product in sizes and colours: said why it cannot be chosen', (t) async {
     final shirt = {...rice, 'id': 'shirt', 'name': 'Ankara shirt', 'choices': [{'name': 'Size', 'values': ['M', 'L']}]};
     await open(t, (chats, said) => ProductForm(auth: chats.auth, item: shirt, onSaved: said.add, onCancel: () {}));
-    expect(find.text('Each size and colour is counted by its own stock item, so it cannot be chosen here'), findsOneWidget);
+    expect(find.text('Sizes are counted on their own'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('what counts')), findsNothing);
   });
 }

@@ -48,10 +48,10 @@ test("the words are saved and kept; the page is reached from Chat and from Linke
   await signUp(page);
   await page.goto("/chat");
   await page.getByRole("button", { name: "More about the chats" }).click();
-  await page.getByRole("link", { name: "Your business in Explore" }).click();
+  await page.getByRole("link", { name: "Explore listing" }).click();
   await expect(page).toHaveURL(/\/settings\/links\/profile$/);
   await expect(
-    page.getByRole("heading", { name: "Your business in Explore" }),
+    page.getByRole("heading", { name: "Explore listing" }),
   ).toBeVisible();
 
   // Nothing said yet: a letter where the logo goes, and the card says so.

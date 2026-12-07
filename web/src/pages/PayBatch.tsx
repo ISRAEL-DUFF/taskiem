@@ -1071,7 +1071,7 @@ export function BatchPage() {
               onClick={() => void againList(b.id)}
               data-testid="batch-again-failed"
             >
-              Pay the failed ones again
+              Retry failed
             </button>
           )}
           <button

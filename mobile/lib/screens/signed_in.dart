@@ -186,7 +186,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
                   square: b.current == true ? look.lime : look.violet,
                   trailing: b.current == true ? null : TkSmallButton(label: 'Switch', semantics: 'Switch to ${b.name}', onPressed: () => _switch(b)),
                 ),
-              TkListRow(title: 'Switch to You or a business', icon: 'loop', square: look.teal, onTap: () => _switch(null)),
+              TkListRow(title: 'Switch account', icon: 'loop', square: look.teal, onTap: () => _switch(null)),
             ],
           ),
         TkSection(
@@ -242,7 +242,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
               // The person's one PIN: approves on WhatsApp, pays small amounts.
               TkListRow(
                 title: 'PIN',
-                sub: 'Approves on WhatsApp and pays small amounts',
+                sub: 'Approves and pays small sums',
                 icon: 'b-lock',
                 square: look.violet,
                 onTap: () => _open(PinScreen(auth: widget.auth)),
@@ -250,7 +250,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
               // Paying with this phone's fingerprint (you_fingerprint.dart).
               TkListRow(
                 title: 'Fingerprint',
-                sub: 'Pays with this phone’s fingerprint or face',
+                sub: 'Pay with fingerprint or face',
                 icon: 'fingerprint',
                 square: look.lime,
                 onTap: () => _open(FingerprintScreen(auth: widget.auth, backLabel: 'Back to Settings')),
@@ -268,7 +268,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
           ),
         if ((wa?.enabled ?? false) || (tg?.enabled ?? false) || (slack?.enabled ?? false))
           TkSection(
-            title: 'Chats you work from',
+            title: 'Work chats',
             inset: 56,
             children: [
               if (wa != null && wa.enabled)
@@ -309,7 +309,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
             children: [
               TkListRow(
                 title: 'Saved things',
-                sub: 'Accounts, people, places and texts, by name',
+                sub: 'Accounts, people, places, texts',
                 icon: 'b-bank',
                 square: look.lime,
                 onTap: () => _open(SavedAccountsPage(auth: widget.auth, mine: false)),
@@ -325,7 +325,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
             children: [
               TkListRow(
                 title: 'Customer chats',
-                sub: 'Your chat link, its QR code and how you answer',
+                sub: 'Your link, QR code and replies',
                 icon: 'b-chat',
                 square: look.teal,
                 onTap: () => _open(ChatLinkPage(auth: widget.auth)),
@@ -335,7 +335,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
               if (widget.auth.can('storefront.manage'))
                 TkListRow(
                   title: 'Discover',
-                  sub: 'Found by the public in the Taskiem app',
+                  sub: 'Listed for the public',
                   icon: 'b-search',
                   square: look.blue,
                   onTap: () => _open(DiscoverSettingsPage(auth: widget.auth)),
@@ -349,7 +349,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
         TkSection(
           inset: 56,
           children: [
-            TkListRow(title: 'Sign out of this phone', icon: 'b-out', square: look.red, onTap: widget.auth.signOut),
+            TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, onTap: widget.auth.signOut),
           ],
         ),
       ],
@@ -372,24 +372,24 @@ class _SignedInScreenState extends State<SignedInScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TkListRow(
-              title: 'Notify me on this phone',
+              title: 'Notifications',
               sub: 'Messages, orders and what needs you',
               icon: 'b-bell',
               square: look.orange,
-              trailing: TkSwitch(label: 'Notify me on this phone', on: n.isOn, onChanged: n.busy ? null : (v) => v ? n.turnOn() : n.turnOff()),
+              trailing: TkSwitch(label: 'Notifications', on: n.isOn, onChanged: n.busy ? null : (v) => v ? n.turnOn() : n.turnOff()),
               onTap: n.busy ? null : () => n.isOn ? n.turnOff() : n.turnOn(),
             ),
             if (n.isOn && mine != null) ...[
               _line(context),
               TkListRow(
-                title: 'Show what the message says',
+                title: 'Show message text',
                 icon: 'b-eye',
                 square: look.orange,
-                trailing: TkSwitch(label: 'Show what the message says', on: mine.preview, onChanged: n.busy ? null : n.setPreview),
+                trailing: TkSwitch(label: 'Show message text', on: mine.preview, onChanged: n.busy ? null : n.setPreview),
                 onTap: n.busy ? null : () => n.setPreview(!mine.preview),
               ),
               _line(context),
-              TkListRow(title: 'What this phone tells you', icon: 'b-bell', square: look.orange, onTap: () => _open(more)),
+              TkListRow(title: 'Notify me about', icon: 'b-bell', square: look.orange, onTap: () => _open(more)),
             ],
           ],
         );
@@ -549,7 +549,7 @@ class NotificationsCard extends StatelessWidget {
               )
             else ...[
               TkSwitchRow(
-                label: 'Notify me on this phone',
+                label: 'Notifications',
                 hint: n.personal ? 'When a business you buy from answers you, even when Taskiem is closed.' : 'Messages, orders and what needs you, even when Taskiem is closed.',
                 on: n.isOn,
                 onChanged: n.busy ? null : (v) => v ? n.turnOn() : n.turnOff(),
@@ -565,14 +565,14 @@ class NotificationsCard extends StatelessWidget {
               if (n.isOn && mine != null) ...[
                 const SizedBox(height: 12),
                 TkSwitchRow(
-                  label: 'Show what the message says',
+                  label: 'Show message text',
                   hint: mine.preview ? null : 'Off: the notification says only that something came, not what it says.',
                   on: mine.preview,
                   onChanged: n.busy ? null : n.setPreview,
                 ),
                 if (offered.length > 1) ...[
                   const SizedBox(height: 16),
-                  Text('What this phone tells you', style: tkText(size: 14, weight: 600, color: t.text)),
+                  Text('Notify me about', style: tkText(size: 14, weight: 600, color: t.text)),
                   for (final k in offered)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
@@ -778,7 +778,7 @@ class _PasskeysCardState extends State<PasskeysCard> {
             ),
           if (_phoneCan) ...[
             const SizedBox(height: 8),
-            TkButton(label: _busy ? 'Adding…' : 'Add a passkey on this phone', enabled: !_busy, onPressed: _add),
+            TkButton(label: _busy ? 'Adding…' : 'Add a passkey', enabled: !_busy, onPressed: _add),
           ],
         ],
       ),

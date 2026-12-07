@@ -12,7 +12,7 @@ import '../app/auth.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart' show TkCallout, TkEyebrow, TkHighlight, TkHighlights, TkSplitBar, TkSquare, TkTopCard, tkFigure;
 import '../kit/mobile.dart' show TkChips, TkListRow, TkRoute, TkSection;
-import '../kit/page.dart' show TkPageScreen;
+import '../kit/page.dart' show TkLearnMore, TkPageScreen;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'words.dart' show naira;
@@ -24,7 +24,7 @@ const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
 /// A label's line: what of it was bought to sell or to keep, and how many
 /// entries.
 String spendingLine(MoneySpendingLabelsItem l) => [
-  if (l.boughtToSellKobo > 0) '${naira(l.boughtToSellKobo)} to sell or make with',
+  if (l.boughtToSellKobo > 0) '${naira(l.boughtToSellKobo)} for stock',
   if (l.boughtToKeepKobo > 0) '${naira(l.boughtToKeepKobo)} to keep',
   if (l.runningCostsKobo > 0 && (l.boughtToSellKobo > 0 || l.boughtToKeepKobo > 0)) '${naira(l.runningCostsKobo)} running',
   l.entries == 1 ? '1 entry' : '${l.entries} entries',
@@ -41,8 +41,8 @@ Widget spendingSplit(BuildContext context, MoneySpending s, {bool amounts = true
     percent: !amounts,
     parts: [
       (label: amounts ? 'Running costs ${naira(s.runningCostsKobo)}' : 'Running', share: share(s.runningCostsKobo), color: look.orange),
-      (label: amounts ? 'Bought to sell or make with ${naira(s.boughtToSellKobo)}' : 'To sell', share: share(s.boughtToSellKobo), color: look.teal),
-      (label: amounts ? 'Bought to keep ${naira(s.boughtToKeepKobo)}' : 'To keep', share: share(s.boughtToKeepKobo), color: look.violet),
+      (label: amounts ? 'Stock & materials ${naira(s.boughtToSellKobo)}' : 'To sell', share: share(s.boughtToSellKobo), color: look.teal),
+      (label: amounts ? 'Equipment ${naira(s.boughtToKeepKobo)}' : 'To keep', share: share(s.boughtToKeepKobo), color: look.violet),
     ],
   );
 }
@@ -60,21 +60,22 @@ Widget _labelRow(BuildContext context, MoneySpendingLabelsItem l) {
   );
 }
 
-/// Money's card for its period: the split, and the three labels spent on
-/// most, with See all opening the page by month. Nothing when it cannot
-/// be read (spending is a help on Money, not its subject).
-class SpendingCard extends StatefulWidget {
-  const SpendingCard({super.key, required this.auth, required this.from, required this.to, this.now});
+/// Money's row for its period (P7: the split and the labels are on the
+/// Spending page, not on Money): what was spent and the label spent on
+/// most, opening the page by month. "By label" until it is read, or when
+/// it cannot be (spending is a help on Money, not its subject).
+class SpendingRow extends StatefulWidget {
+  const SpendingRow({super.key, required this.auth, required this.from, required this.to, this.now});
   final Auth auth;
   final String from;
   final String to;
   final DateTime Function()? now;
 
   @override
-  State<SpendingCard> createState() => _SpendingCardState();
+  State<SpendingRow> createState() => _SpendingRowState();
 }
 
-class _SpendingCardState extends State<SpendingCard> {
+class _SpendingRowState extends State<SpendingRow> {
   MoneySpending? _s;
 
   @override
@@ -84,7 +85,7 @@ class _SpendingCardState extends State<SpendingCard> {
   }
 
   @override
-  void didUpdateWidget(SpendingCard old) {
+  void didUpdateWidget(SpendingRow old) {
     super.didUpdateWidget(old);
     if (old.from != widget.from || old.to != widget.to) {
       _s = null;
@@ -98,23 +99,22 @@ class _SpendingCardState extends State<SpendingCard> {
       final s = await widget.auth.api.getMoneySpending(from: from, to: to);
       if (mounted && from == widget.from && to == widget.to) setState(() => _s = s);
     } on Object {
-      // No card.
+      // The row without its figure.
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    if (s == null) return const SizedBox.shrink();
-    return TkSection(
-      title: 'Spending by label',
-      onSeeAll: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SpendingPage(auth: widget.auth, now: widget.now))),
-      seeAllLabel: 'See spending by label, month by month',
-      empty: 'Nothing spent in this period.',
-      children: [
-        if (s.totalKobo > 0) Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 12), child: spendingSplit(context, s)),
-        for (final l in s.labels.take(3)) _labelRow(context, l),
-      ],
+    final top = s == null || s.labels.isEmpty ? null : s.labels.first;
+    return TkListRow(
+      title: 'Spending',
+      sub: s == null ? 'By label' : (top == null || s.totalKobo <= 0 ? 'Nothing spent' : 'Most on ${top.labelId == null ? 'not labelled' : top.name}'),
+      icon: 'b-hash',
+      square: TkLook.of(context).orange,
+      amountKobo: s == null || s.totalKobo <= 0 ? null : s.totalKobo,
+      summary: true,
+      onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SpendingPage(auth: widget.auth, now: widget.now))),
     );
   }
 }
@@ -173,8 +173,11 @@ class _SpendingPageState extends State<SpendingPage> {
       title: 'Spending by label',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description:
-          'What the business spent in a month, under its own labels. What went to stock is Bought to sell or make with; what is on Things we have is Bought to keep, and it is left out of profit, since the business still has it.',
+      description: 'What the business spent each month, by label.',
+      learnMore: const TkLearnMore(
+        title: 'How spending is counted',
+        paragraphs: ['What went to stock is Stock & materials; what is in Assets is Equipment, and it is left out of profit, since the business still has it.'],
+      ),
       under: TkChips<String>(
         label: 'Month',
         chips: _choices,
@@ -194,7 +197,7 @@ class _SpendingPageState extends State<SpendingPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('Profit', color: p.profitKobo < 0 ? look.redInk : look.limeInk, icon: 'b-bars', trailing: 'Bought to keep left out'),
+                TkEyebrow('Profit', color: p.profitKobo < 0 ? look.redInk : look.limeInk, icon: 'b-bars', trailing: 'Equipment left out'),
                 const SizedBox(height: 6),
                 FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(naira(p.profitKobo), maxLines: 1, style: tkFigure(context, size: 30))),
                 Text(
@@ -211,11 +214,11 @@ class _SpendingPageState extends State<SpendingPage> {
               TkHighlight(label: 'To sell or make with', icon: 'b-box', color: look.tealInk, value: naira(s.boughtToSellKobo), line: 'stock bought, in profit'),
               TkHighlight(
                 wide: true,
-                label: 'Bought to keep',
+                label: 'Equipment',
                 icon: 'b-hash',
                 color: look.violetInk,
                 value: naira(s.boughtToKeepKobo),
-                line: 'on Things we have, left out of profit',
+                line: 'in Assets, left out of profit',
               ),
             ],
           ),

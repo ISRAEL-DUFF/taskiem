@@ -199,7 +199,7 @@ export function YouBrowserPush() {
           <label className="switch-line you-notify-line">
             <input type="checkbox" role="switch" checked={st.device.preview} disabled={saving} onChange={(e) => preview(e.target.checked)} data-testid="you-push-preview" />{" "}
             <span>
-              Show what the message says
+              Show message text
               <span className="hint block" data-testid="you-push-preview-words">
                 {previewWords(st.device.preview)}
               </span>
@@ -323,7 +323,7 @@ export function YouPrivacyPage() {
             </p>
             <p className="hint">
               <Link to="/you/settings/standing" data-testid="privacy-standing">
-                Your standing: what Taskiem's moderators decided about you, and how to appeal
+                Account standing: what Taskiem's moderators decided about you, and how to appeal
               </Link>
             </p>
             <p className="hint">
@@ -482,7 +482,7 @@ export function DeleteAccountPage() {
             ) : (
               <p>
                 <button type="button" disabled={act.busy} onClick={() => sendCode()} data-testid="delete-send-code">
-                  Send me a code
+                  Send code
                 </button>
               </p>
             ))}

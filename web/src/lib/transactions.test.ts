@@ -142,7 +142,7 @@ describe("a row's words", () => {
     expect(txStatus(m({ status: "failed" }))).toEqual({ label: "Failed", tone: "danger" });
     expect(txStatus(m({ status: "reversed" }))).toEqual({ label: "Reversed", tone: "muted" });
     expect(txStatus(m({ status: "pending" }))).toEqual({ label: "Pending", tone: "info" });
-    expect(txStatus(m({ to_match: true }))).toEqual({ label: "To match", tone: "warn" });
+    expect(txStatus(m({ to_match: true }))).toEqual({ label: "Unmatched", tone: "warn" });
     expect(txStatus(m({ towards: "invoice INV-1" }))).toEqual({ label: "Matched", tone: "ok" });
     expect(txStatus(m())).toEqual({ label: "Not matched", tone: "muted" });
     expect(txStatus(m({ direction: "out" }))).toEqual({ label: "Paid", tone: "ok" });

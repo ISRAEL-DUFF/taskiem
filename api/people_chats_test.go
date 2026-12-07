@@ -224,6 +224,11 @@ func TestPeopleChats(t *testing.T) {
 		t.Fatalf("the files sealed: %d %v", plain, err)
 	}
 
+	// Media and docs (P5): only the photo, in Bola's copy too.
+	if media := listOf(t, bola, "/v1/me/people/"+bolaChat+"/messages?media=1", "messages"); len(media) != 1 || media[0]["id"] != f["id"] {
+		t.Fatalf("media only: %v", media)
+	}
+
 	// Delete for everyone: gone from Bola's copy too, nothing of it kept.
 	ada.must(403, "DELETE", "/v1/me/people/"+adaChat+"/messages/"+reply["id"].(string)+"?for=everyone", nil)
 	ada.must(204, "DELETE", "/v1/me/people/"+adaChat+"/messages/"+f["id"].(string)+"?for=everyone", nil)
@@ -247,6 +252,9 @@ func TestPeopleChats(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM people_messages WHERE id = $1 AND sealed IS NOT NULL) + (SELECT count(*) FROM people_files WHERE message_id = $1)`,
 		f["id"]).Scan(&plain); err != nil || plain != 0 {
 		t.Fatalf("kept after delete for everyone: %d %v", plain, err)
+	}
+	if media := listOf(t, bola, "/v1/me/people/"+bolaChat+"/messages?media=1", "messages"); len(media) != 0 {
+		t.Fatalf("a deleted photo left in media: %v", media)
 	}
 	// Only within 24 hours.
 	old := send(t, ada, adaChat, "An old message")

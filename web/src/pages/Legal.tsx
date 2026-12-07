@@ -207,7 +207,7 @@ export function PrivacyPage() {
       </Section>
 
       <p className="legal-links">
-        <Link to="/delete-account">How to delete your account</Link> · <Link to="/transparency">Requests from the authorities</Link> ·{" "}
+        <Link to="/delete-account">How to delete your account</Link> · <Link to="/transparency">Legal requests</Link> ·{" "}
         <Link to="/login">Back to Taskiem</Link>
       </p>
     </article>

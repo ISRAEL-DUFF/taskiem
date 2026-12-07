@@ -693,7 +693,7 @@ class _PlainSmall extends StatelessWidget {
             border: Border.all(color: t.borderStrong),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Text(label, style: tkText(size: 11.9, weight: 500, lineHeight: 1.2, color: t.text)),
+          child: Text(label, style: tkText(size: 12, weight: 500, lineHeight: 1.2, color: t.text)),
         ),
       ),
     );

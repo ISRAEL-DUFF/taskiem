@@ -211,11 +211,11 @@ void main() {
     // Before paying: the fee, and the balance after with it.
     expect(find.text('₦45,000 + ₦25 fee'), findsOneWidget);
     expect(find.text('₦54,975'), findsOneWidget);
-    expect(find.text('Send them a receipt'), findsOneWidget);
-    expect(find.text('Tell them in the chat'), findsNothing);
-    expect(find.text('Save as a beneficiary'), findsOneWidget);
+    expect(find.text('Send receipt'), findsOneWidget);
+    expect(find.text('Tell them in chat'), findsNothing);
+    expect(find.text('Save beneficiary'), findsOneWidget);
     await looks(t, 'pay-fee');
-    final receipt = find.descendant(of: find.widgetWithText(TkSwitchRow, 'Send them a receipt'), matching: find.byType(TkSwitch));
+    final receipt = find.descendant(of: find.widgetWithText(TkSwitchRow, 'Send receipt'), matching: find.byType(TkSwitch));
     await t.ensureVisible(receipt);
     await t.tap(receipt);
     await settle(t);
@@ -264,7 +264,7 @@ void main() {
     await settle(t);
     expect(find.text('Share receipt'), findsOneWidget);
     await looks(t, 'pay-receipt');
-    await t.tap(find.text('Put it in the chat'));
+    await t.tap(find.text('Send to chat'));
     await settle(t);
     expect(api.sent('POST', '/v1/payments/p2/share').single, {'where': 'taskiem'});
 
@@ -366,7 +366,7 @@ void main() {
     await settle(t);
     expect(find.text('Pay back TK-ABC123'), findsWidgets);
     // What is owed, exactly: its kobo kept.
-    expect(find.text('5000.50'), findsOneWidget);
+    expect(find.text('5,000.50'), findsOneWidget);
     expect(find.text('Their account number'), findsOneWidget);
     await t.tap(find.text('Continue'));
     await settle(t);

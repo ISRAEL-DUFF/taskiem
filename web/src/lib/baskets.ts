@@ -174,7 +174,7 @@ export function shareWords(s: BasketShare, naira: (k: number) => string): string
 /** The basket card's line under its title in a chat. */
 export function basketCardLine(b: Pick<Basket, "people" | "total_kobo" | "state" | "order">, naira: (k: number) => string): string {
   const n = b.people.length;
-  const who = n === 0 ? "Nothing in it yet" : n === 1 ? "1 person" : `${n} people`;
+  const who = n === 0 ? "Basket empty" : n === 1 ? "1 person" : `${n} people`;
   return `${who} · ${naira(b.order?.total_kobo ?? b.total_kobo)}`;
 }
 

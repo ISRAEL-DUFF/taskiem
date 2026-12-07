@@ -1451,7 +1451,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
                       icon: 'b-shield',
                       colour: TkLook.of(context).red,
                       title: 'Taskiem’s moderators have stopped your account from messaging people for now.',
-                      button: 'Your standing',
+                      button: 'Account standing',
                       onPressed: () => tkPush<void>(context, YourStandingScreen(auth: d.auth, now: d.now)),
                     ),
                   ?notice,

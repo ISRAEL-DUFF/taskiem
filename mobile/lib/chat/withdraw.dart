@@ -27,6 +27,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
+import '../kit/amount.dart';
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
@@ -197,7 +198,7 @@ class _WithdrawPageState extends State<WithdrawPage> {
           TkCallout(
             leading: TkSquare('b-bank', color: look.orange),
             title: 'Add your bank account first',
-            sub: 'Withdrawals go only to your own bank account, in your name, named by the bank.',
+            sub: 'Withdrawals go only to your own bank account.',
             color: look.orange,
             subLines: 3,
             button: 'Your bank account',
@@ -238,23 +239,10 @@ class _WithdrawPageState extends State<WithdrawPage> {
             ),
           ),
         ),
-        TkFormGroup(
-          children: [
-            TkKitField(
-              label: 'Amount',
-              hint: a == null ? null : 'Available ${naira(a)}',
-              child: Row(
-                children: [
-                  Expanded(child: TkTextBox(key: const ValueKey('withdraw-amount'), controller: _amount, size: 18, height: 46, money: true, prefix: '₦')),
-                  if (a != null && a >= 100) ...[
-                    const SizedBox(width: 8),
-                    TkTextButton(label: 'All of it', semantics: 'Withdraw all of it: ${naira(a)}', onTap: () => _amount.text = (a / 100).toStringAsFixed(a % 100 == 0 ? 0 : 2)),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
+        const SizedBox(height: 8),
+        // As a bank app asks how much (P3): large, grouped as typed, quick
+        // amounts and All, what is available under it.
+        TkAmountField(key: const ValueKey('withdraw-amount'), controller: _amount, available: a, allLabel: 'All', label: 'Amount to withdraw'),
         if (until != null)
           Semantics(
             liveRegion: true,
@@ -266,14 +254,15 @@ class _WithdrawPageState extends State<WithdrawPage> {
               subLines: 3,
             ),
           ),
-        if (problem != null && problem.isNotEmpty) Text(problem, style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
+        if (problem != null && problem.isNotEmpty) Text(problem, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
         Text(
           onYou
               ? ['It goes only to your own bank account. The bank’s fee comes on top.', ?widget.you!.to.limits].join(' ')
               : two > 0
-              ? 'Over ${naira(two)} takes two owners’ OK; less, one owner’s.'
-              : 'An owner approves each withdrawal before it goes.',
-          style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
+              ? 'Over ${naira(two)}: two owners approve.'
+              : 'An owner approves it.',
+          textAlign: TextAlign.center,
+          style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted),
         ),
       ],
     );
@@ -563,7 +552,7 @@ class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
                 ),
               ),
             TkKitField(
-              label: 'Two owners approve withdrawals over',
+              label: 'Second approval over',
               hint: 'Leave it empty for one owner every time.',
               child: TkTextBox(key: const ValueKey('withdraw-two'), controller: _two, size: 15, height: 46, money: true, prefix: '₦'),
             ),
@@ -693,7 +682,7 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
             children: [
               choice('off', 'b-x', 'Off', 'I withdraw when I choose'),
               choice('weekly', 'b-calendar', 'Every week', 'On a day, at a time'),
-              choice('above', 'b-bars', 'Above an amount', 'When it holds more than it, checked hourly'),
+              choice('above', 'b-bars', 'Above an amount', 'Checked every hour'),
             ],
           ),
           if (_mode == 'weekly')
@@ -710,13 +699,13 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
           if (_mode == 'above')
             TkFormGroup(
               children: [
-                TkKitField(label: 'When it holds more than', child: TkTextBox(key: const ValueKey('sweep-above'), controller: _above, size: 15, height: 46, money: true, prefix: '₦')),
+                TkKitField(label: 'When above', child: TkTextBox(key: const ValueKey('sweep-above'), controller: _above, size: 15, height: 46, money: true, prefix: '₦')),
               ],
             ),
           if (_mode != 'off') ...[
             TkFormGroup(
               children: [
-                TkKitField(label: 'Keep in the wallet', hint: 'Optional', child: TkTextBox(key: const ValueKey('sweep-keep'), controller: _keep, size: 15, height: 46, money: true, prefix: '₦')),
+                TkKitField(label: 'Keep', hint: 'Optional', child: TkTextBox(key: const ValueKey('sweep-keep'), controller: _keep, size: 15, height: 46, money: true, prefix: '₦')),
               ],
             ),
             Text(

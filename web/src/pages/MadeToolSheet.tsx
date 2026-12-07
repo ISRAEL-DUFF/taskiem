@@ -387,7 +387,7 @@ function FillFromWords({
   return (
     <div className="tk-tool-words" data-testid="tool-words">
       <label className="tk-tool-words-label" htmlFor={`tool-words-${command}`}>
-        Fill from words
+        Fill from text
       </label>
       <div className="tk-tool-words-row">
         <input
@@ -778,7 +778,7 @@ export function MadeToolSheet({
 
 /** /tools/{command}: a tool's own page, which opens its sheet (the chat
  * apps link a tool that moves money here, for the passkey), with the
- * owner's "Always ask before it runs". */
+ * owner's "Ask before running". */
 export function ToolPage() {
   const { command = "" } = useParams();
   const { can, me } = useAuth();
@@ -863,7 +863,7 @@ export function ToolPage() {
               onChange={(e) => always(e.target.checked)}
               data-testid="tool-always-ask"
             />
-            <span>Always ask before it runs</span>
+            <span>Ask before running</span>
           </label>
           <p className="hint">
             {tool.care.level === "answers"

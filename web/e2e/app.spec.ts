@@ -105,7 +105,7 @@ test("an approval is decided from Home in a confirm sheet", async ({ page }) => 
   const run = await api("POST", `/v1/workflows/${String(wf.id)}/runs`, { input: { amount: 4500000 } });
 
   await page.goto("/home");
-  const needs = page.getByRole("region", { name: "Needs you" });
+  const needs = page.getByRole("region", { name: "To do", exact: true });
   await needs.getByRole("button", { name: "Approve Pay Kunle Supplies" }).click();
   const sheet = page.getByRole("dialog", { name: "Approve" });
   await expect(sheet).toBeVisible();
@@ -142,7 +142,7 @@ test("an approval to pay a new account says it is the first payment", async ({ p
   await expect(page.getByTestId("approval").filter({ hasText: "Pay Tola Fabrics" })).toContainText("First payment to this account");
 
   await page.goto("/home");
-  const needs = page.getByRole("region", { name: "Needs you" });
+  const needs = page.getByRole("region", { name: "To do", exact: true });
   await expect(needs).toContainText("First payment to this account");
   await needs.getByRole("button", { name: "Approve Pay Tola Fabrics" }).click();
   const sheet = page.getByRole("dialog", { name: "Approve" });
@@ -182,7 +182,7 @@ test("Home's money card and Money's week, from the money log", async ({ page }) 
   await bars.first().click();
   await expect(bars.first()).toHaveAttribute("aria-pressed", "true");
   await expect(totals.locator(".money-bars-picked")).not.toContainText("Today");
-  await expect(page.getByRole("region", { name: "Where it came from" })).toContainText("Cash");
+  await expect(page.getByRole("region", { name: "Source" })).toContainText("Cash");
 });
 
 test("Activity, Workflows and Invoices are lists of rows that open the item", async ({ page }) => {

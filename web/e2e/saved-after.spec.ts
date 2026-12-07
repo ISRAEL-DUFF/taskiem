@@ -96,19 +96,19 @@ for (const width of [390, 360]) {
     // Hidden, the server makes the name from theirs.
     const offer = card.getByTestId("save-customer");
     await expect(offer).toContainText("Save this customer for next time");
-    await expect(offer).toContainText("Among your saved people, with their phone, email and address");
+    await expect(offer).toContainText("Saved with phone and address");
     await axeBoth(page, "the first order, customer hidden", width);
 
     // Shown: by their name.
     await card.getByRole("button", { name: "Show customer's details" }).click();
     await expect(offer).toContainText("Save Bola Ade for next time");
-    await expect(offer).toContainText("As @bola-ade, with their phone, email and address");
+    await expect(offer).toContainText("As @bola-ade, with phone and address");
     await offer.getByRole("button", { name: "Save as @bola-ade" }).click();
 
     // Taken: another name, filled in to change.
     const list = card.getByRole("list", { name: "Save Bola Ade for next time" });
     await expect(list).toContainText("@bola-ade is taken: choose another.");
-    const field = list.getByLabel("Name to call it up by");
+    const field = list.getByLabel("Short name");
     await expect(field).toHaveValue("@bola-ade");
     await field.fill("@bola eze");
     await list.getByRole("button", { name: "Save", exact: true }).click();
@@ -145,7 +145,7 @@ for (const width of [390, 360]) {
     const card = page.getByTestId("deliver-to");
     await expect(card.getByRole("heading", { name: "Where linked suppliers deliver" })).toBeVisible();
     await card.getByLabel("Address").fill("12 Admiralty Way, Lekki");
-    await card.getByLabel("Number the rider calls at the door").fill("08031120099");
+    await card.getByLabel("Door phone").fill("08031120099");
     await card.getByRole("button", { name: "Save", exact: true }).click();
     const offer = card.getByTestId("save-place");
     await expect(offer).toContainText("Save this place for next time?");
@@ -175,7 +175,7 @@ for (const width of [390, 360]) {
     await offer.getByRole("button", { name: "Save as @shop-4" }).click();
     const list = card.getByRole("list", { name: "Save this place for next time?" });
     await expect(list).toContainText("@shop-4 is taken: choose another.");
-    await list.getByLabel("Name to call it up by").fill("@ikota-shop");
+    await list.getByLabel("Short name").fill("@ikota-shop");
     await axeBoth(page, "a typed place, another name", width);
     await list.getByRole("button", { name: "Save", exact: true }).click();
     await expect(card.getByTestId("save-place-done")).toContainText("Saved as @ikota-shop");
@@ -236,9 +236,9 @@ test("a customer's save refused: a name asked for, saved already, nothing to sav
   await card.getByTestId("save-customer").getByRole("button", { name: "Save for next time" }).click();
   const list = card.getByRole("list", { name: "Save this customer for next time" });
   await expect(list).toContainText("Give it a name to call it up by");
-  await expect(list.getByLabel("Name to call it up by")).toHaveValue("");
+  await expect(list.getByLabel("Short name")).toHaveValue("");
   await axeBoth(page, "a customer's name asked for", 390);
-  await list.getByLabel("Name to call it up by").fill("@bisi");
+  await list.getByLabel("Short name").fill("@bisi");
   await list.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card.getByTestId("save-customer-done")).toContainText("Saved as @bisi");
   expect(sent).toEqual([{}, { name: "bisi" }]);

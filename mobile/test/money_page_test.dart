@@ -242,8 +242,8 @@ void main() {
     handOffFile = (Uint8List bytes, String name, String type, Rect? from) async => shared.add('$name $type ${utf8.decode(bytes)}');
     addTearDown(() => handOffFile = was);
     final sent = await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now));
-    await settle(t); // the spending card reads after the period's money
-    expect(find.text('Spending by label'), findsOneWidget);
+    await settle(t); // the spending row reads after the period's money
+    expect(find.text('Most on Machines'), findsOneWidget, reason: 'Spending, a row (P7)');
     await looks(t, 'money');
     expect(sent.where((s) => s.startsWith('GET /v1/money/summary')).first, 'GET /v1/money/summary from=2026-11-12&to=2026-11-12');
     expect(find.text('₦50,000'), findsWidgets);
@@ -256,17 +256,33 @@ void main() {
     expect(find.text('₦125,340.50'), findsNothing);
     expect(find.text('Transactions'), findsNothing, reason: 'the Wallet’s See all');
     expect(find.text('1 payment not matched'), findsOneWidget);
-    expect(find.text('Fees taken'), findsOneWidget);
-    expect(find.text('₦750'), findsOneWidget);
-    expect(find.textContaining('1.50% of the money they were taken on'), findsOneWidget);
     expect(find.textContaining('4 delivered · ₦8,500 paid at the door'), findsOneWidget);
     expect(find.text('owes ₦3,000'), findsOneWidget);
     expect(sent, contains('GET /v1/money/spending from=2026-11-12&to=2026-11-12'));
+    // P7: one figure on top; the chart, the fees and the sources each a row.
+    expect(find.text('Fees paid'), findsNothing);
+    expect(find.bySemanticsLabel('Where the money came from'), findsNothing);
+    expect(find.text('Paystack (main) 80%'), findsOneWidget, reason: 'the Sources row');
+    await t.tap(find.text('In and out'));
+    await settle(t);
+    expect(find.text('Fees paid'), findsOneWidget);
+    expect(find.text('₦750'), findsOneWidget);
+    expect(find.textContaining('1.50% of payments'), findsOneWidget);
     // The last bar that has begun is shown; another pressed.
     expect(find.text('11 am to noon: in ₦20,000 · out ₦0'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^9 am to 10 am')));
     await t.pump();
     expect(find.text('9 am to 10 am: in ₦0 · out ₦0'), findsOneWidget);
+    await looks(t, 'money-in-out');
+    await t.tap(find.bySemanticsLabel('Back to Money'));
+    await settle(t);
+    await t.tap(find.text('Sources'));
+    await settle(t);
+    expect(find.bySemanticsLabel('Where the money came from'), findsOneWidget);
+    expect(find.text('By channel'), findsOneWidget);
+    await looks(t, 'money-sources');
+    await t.tap(find.bySemanticsLabel('Back to Money'));
+    await settle(t);
     await t.tap(find.bySemanticsLabel('This week'));
     await settle(t);
     expect(sent, contains('GET /v1/money/summary from=2026-11-09&to=2026-11-12'));
@@ -305,14 +321,14 @@ void main() {
     expect(find.text('Fee above the agreed rate assigned to you.'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Close: Fee above the agreed rate'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Close leak'));
+    await t.tap(find.bySemanticsLabel('Close issue'));
     await t.pump();
     expect(find.text('Choose how it was closed.'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^Recovered. The money came back')));
     await t.pump();
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Amount recovered')), matching: find.byType(EditableText)), '500');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Close leak'));
+    await t.tap(find.bySemanticsLabel('Close issue'));
     await settle(t);
     expect(sent.where((s) => !s.startsWith('GET')).last, 'POST /v1/money/leaks/K1/close {"status":"recovered","recovered_kobo":50000}');
     expect(find.text('Fee above the agreed rate closed: recovered ₦500.'), findsOneWidget);
@@ -385,14 +401,14 @@ void main() {
 
   testWidgets('cash and expenses: an expense added once', (t) async {
     final sent = await open(t, (c) => MoneyEntriesPage(auth: c.auth, now: () => _now));
-    await t.tap(find.bySemanticsLabel('Add to the money log'));
+    await t.tap(find.bySemanticsLabel('Add to log'));
     await t.pump();
     expect(find.text('Give the amount.'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Amount')), matching: find.byType(EditableText)), '12000');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Description')), matching: find.byType(EditableText)), 'Diesel');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Vendor')), matching: find.byType(EditableText)), 'Total');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Add to the money log'));
+    await t.tap(find.bySemanticsLabel('Add to log'));
     await settle(t);
     expect(
       sent.where((s) => !s.startsWith('GET')).last,
@@ -459,12 +475,12 @@ void main() {
       'wallet': {'available': true, 'plan': true},
       'providers': providers,
     });
-    expect(find.text('Open a Taskiem wallet'), findsOneWidget);
+    expect(find.text('Open a wallet'), findsOneWidget);
     expect(find.bySemanticsLabel('I already have an account: Paystack, Flutterwave, on the web'), findsOneWidget);
     await looks(t, 'wallet-no-wallet');
     await t.tap(find.text('Open a wallet'));
     await settle(t);
-    expect(find.text('Open a Taskiem wallet'), findsWidgets, reason: 'the wallet sheet opens');
+    expect(find.text('Open a wallet'), findsWidgets, reason: 'the wallet sheet opens');
 
     // Not offered on this Taskiem: connecting an account is the only way.
     await open(t, (c) => WalletPage(auth: c.auth, now: () => _now, tab: true), provider: {

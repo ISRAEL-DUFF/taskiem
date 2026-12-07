@@ -8,7 +8,7 @@
 {{end}}<dl class="inv-sums">
 <dt>Total</dt><dd>{{.Total}}</dd>
 {{with .Paid}}<dt>Paid</dt><dd>{{.}}</dd>
-{{end}}{{with .Due}}<dt>Still due</dt><dd class="inv-due">{{.}}</dd>
+{{end}}{{with .Due}}<dt>Outstanding</dt><dd class="inv-due">{{.}}</dd>
 {{end}}</dl>
 </div>
 {{with .Note}}<div class="panel"><p class="inv-note">{{.}}</p></div>{{end}}

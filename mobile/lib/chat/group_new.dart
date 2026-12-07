@@ -17,6 +17,7 @@ import '../app/auth.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
+import '../kit/page.dart' show TkLearnMoreLink;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart';
@@ -136,7 +137,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
         TkSection(
           title: _people.isEmpty ? 'People' : '${_people.length} ${_people.length == 1 ? 'person' : 'people'}',
           children: [
-            TkListRow(title: _people.isEmpty ? 'Add people' : 'Add or remove people', sub: 'From your contacts and chats', icon: 'b-plus', square: look.teal, onTap: _busy ? null : _pick),
+            TkListRow(title: _people.isEmpty ? 'Add people' : 'Edit members', sub: 'From your contacts and chats', icon: 'b-plus', square: look.teal, onTap: _busy ? null : _pick),
             for (final p in _people)
               TkListRow(
                 title: p.name,
@@ -148,11 +149,11 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('People you have as contacts are added if their settings let you; anyone else gets an invite in their Requests. A group holds $groupMost people.', style: tkHint(t)),
+          child: Text('Others get an invite. Up to $groupMost people.', style: tkHint(t)),
         ),
         if (_error != null) TkErrorBox(_error!),
         TkCta(label: _busy ? 'Making the group…' : 'Make the group', icon: 'b-people', onTap: _busy ? null : _make),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(groupKeptWords, style: tkText(size: 12.5, lineHeight: 1.4, color: t.muted))),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: TkLearnMoreLink(groupKept, label: 'How groups are kept')),
       ],
     );
   }
@@ -257,12 +258,12 @@ class _GroupJoinScreenState extends State<GroupJoinScreen> {
                 if (_waiting) ...[
                   TkCallout(
                     leading: TkSquare('b-clock', color: look.orange),
-                    title: 'Waiting for an admin to let you in',
+                    title: 'Waiting for an admin',
                     sub: 'You’ll find the group in your chats once they do.',
                     color: look.orange,
                   ),
                   const SizedBox(height: 10),
-                  TkSmallButton(label: 'Take back my request', onPressed: _busy ? null : _withdraw),
+                  TkSmallButton(label: 'Cancel request', onPressed: _busy ? null : _withdraw),
                 ] else if (g.full)
                   TkCallout(leading: TkSquare('b-people', color: look.red), title: 'This group is full', sub: 'A group holds $groupMost people.', color: look.red)
                 else
@@ -273,7 +274,7 @@ class _GroupJoinScreenState extends State<GroupJoinScreen> {
         if (_error != null) TkErrorBox(_error!),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('Members see your name and photo as your settings allow, and messages from when you join. Your number stays hidden unless you chose to show it.', style: tkHint(t)),
+          child: Text('Your number shows only if you allow it.', style: tkHint(t)),
         ),
       ],
     );

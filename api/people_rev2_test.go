@@ -137,7 +137,7 @@ func TestPeopleSuspendedReachesNoOne(t *testing.T) {
 
 	standing := func(e map[string]any) {
 		t.Helper()
-		if !strings.Contains(e["error"].(string), "Your standing") {
+		if !strings.Contains(e["error"].(string), "Account standing") {
 			t.Fatalf("not the standing words: %v", e)
 		}
 	}

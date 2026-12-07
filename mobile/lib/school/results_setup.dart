@@ -251,7 +251,11 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
       title: 'Results set-up',
       backLabel: 'Back to Results',
       onRefresh: _load,
-      description: 'How the school scores and grades, its subjects and who teaches them, and its report card. Changed any time before a term’s first upload; after it, for the terms to come.',
+      description: 'How the school scores and grades, its subjects, teachers and report card.',
+      learnMore: const TkLearnMore(title: 'Results set-up', paragraphs: [
+        'How the school scores and grades, its subjects and who teaches them, and its report card.',
+        'Changed any time before a term’s first upload; after it, for the terms to come.',
+      ]),
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (s == null && _error == null) const TkLoading(rows: 6, label: 'Loading the set-up…'),
@@ -323,20 +327,20 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
             title: 'Rules',
             children: [
               TkListRow(
-                title: 'Show positions in class',
+                title: 'Class positions',
                 icon: 'b-bars',
                 chevron: false,
-                trailing: TkSwitch(label: 'Show positions in class', on: s['show_positions'] == true, onChanged: _manage ? (v) => _put({'show_positions': v}) : null),
+                trailing: TkSwitch(label: 'Class positions', on: s['show_positions'] == true, onChanged: _manage ? (v) => _put({'show_positions': v}) : null),
               ),
               // Ties only matter while positions are shown.
               if (s['show_positions'] == true)
                 TkListRow(
-                  title: 'When two students tie',
+                  title: 'On a tie',
                   icon: 'b-sort',
                   sub: tiesWords[str(s['ties'])] ?? str(s['ties']),
                   onTap: _manage
                       ? () async {
-                          final v = await pickOneOf(context, title: 'When two students tie', value: str(s['ties']), choices: [for (final e in tiesWords.entries) (e.key, e.value, '')]);
+                          final v = await pickOneOf(context, title: 'On a tie', value: str(s['ties']), choices: [for (final e in tiesWords.entries) (e.key, e.value, '')]);
                           if (v != null) await _put({'ties': v});
                         }
                       : null,
@@ -353,8 +357,8 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
                     : null,
               ),
               TkListRow(
-                title: 'Hold results until fees are cleared',
-                sub: 'Families not cleared are told to see the bursar',
+                title: 'Hold for fees',
+                sub: 'Uncleared families see the bursar',
                 icon: 'b-lock',
                 chevron: false,
                 trailing: TkSwitch(label: 'Hold results until fees are cleared', on: s['withhold'] == true, onChanged: _manage ? (v) => _put({'withhold': v}) : null),
@@ -362,7 +366,7 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
             ],
           ),
           TkSection(
-            title: 'Head’s comments by average',
+            title: 'Head’s comments',
             trailing: _manage
                 ? TkTextButton(
                     label: 'Change',
@@ -396,7 +400,7 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
             ],
           ),
           TkSection(
-            title: 'Classes’ subjects and teachers',
+            title: 'Subjects and teachers',
             empty: 'No classes yet: add them in Classes, terms and fees.',
             children: [
               for (final c in _classes ?? const <Map<String, dynamic>>[])
@@ -415,7 +419,7 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
             ],
           ),
           TkSection(
-            title: 'What teachers rate, 1 to 5',
+            title: 'What teachers rate',
             trailing: _manage ? TkTextButton(label: 'Change', semantics: 'Change what teachers rate', onTap: _ratings) : null,
             empty: 'Nothing rated.',
             children: [if (strs(s['ratings']).isNotEmpty) TkListRow(title: strs(s['ratings']).join(', '), icon: 'b-check-ring', titleLines: 3)],
@@ -448,12 +452,12 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
                   subLines: 3,
                   sub: str(cards['next_term']).isNotEmpty
                       ? '${str(cards['next_term'])}, from Classes, terms and fees'
-                      : 'Next term has no dates yet, so a card says nothing of when it begins. Add them in Classes, terms and fees.',
+                      : 'Next term has no dates yet',
                 ),
                 TkListRow(
                   title: 'A sample card',
                   icon: 'b-eye',
-                  sub: 'In the school’s name and colour, with made-up scores',
+                  sub: 'With made-up scores',
                   trailing: TkTextButton(
                     label: 'See',
                     semantics: 'See a sample report card',
@@ -745,7 +749,7 @@ class _CardSheetState extends State<_CardSheet> {
             child: TkTextBox(controller: _title, max: 60, size: 15, height: 46, hint: 'Principal'),
           ),
           TkKitField(
-            label: 'Address and phone, under the name',
+            label: 'Address and phone',
             child: TkTextBox(controller: _address, lines: 2, max: 200, size: 15, height: 70),
           ),
         ],
@@ -859,14 +863,18 @@ class _ClassSubjectsPageState extends State<ClassSubjectsPage> {
     return TkPageScreen(
       title: widget.label,
       backLabel: 'Back to Results set-up',
-      description: 'The class’s subjects for the session and who teaches each. A subject teacher may download and upload their subject’s sheet for this class; the class teacher fills in comments, attendance and ratings.',
+      description: 'The class’s subjects this session and who teaches each.',
+      learnMore: const TkLearnMore(title: 'Subjects and teachers', paragraphs: [
+        'The class’s subjects for the session and who teaches each.',
+        'A subject teacher may download and upload their subject’s sheet for this class; the class teacher fills in comments, attendance and ratings.',
+      ]),
       foot: _manage && x != null ? TkCta(label: _busy ? 'Saving…' : 'Save', onTap: _busy || !_dirty ? null : _save) : null,
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (x == null && _error == null) const TkLoading(rows: 5, label: 'Loading the class…'),
         if (x != null) ...[
           TkFormGroup(
-            title: 'For the ${str(x['session'])} session',
+            title: '${str(x['session'])} session',
             children: [
               TkKitField(
                 label: 'Class teacher',

@@ -48,10 +48,10 @@ String foundLine(Map<String, dynamic> s) {
   final f = s['findable'];
   if (f == null) {
     return s['findable_now'] == true
-        ? 'On while your storefront is published. Businesses near you can find you and connect, and customers find you in Discover.'
-        : 'Hidden until you publish your storefront or turn this on.';
+        ? 'On while your storefront is live'
+        : 'Hidden until your storefront is live';
   }
-  return f == true ? 'Businesses near you can find you and connect, and customers find you in Discover.' : 'Hidden. Only businesses you are linked with see this.';
+  return f == true ? 'Customers find you in Discover' : 'Only linked businesses see you';
 }
 
 /// A photo's address through the API (businessProfile.ts photoSrc).
@@ -304,7 +304,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // As drawn (docs/spec/mobile-app-look.md, "Settings"): your card as
     // others see it, being found, the card's words, then the photos.
     return TkPageScreen(
-      title: 'Your business in Explore',
+      title: 'Explore listing',
       titleSize: 26,
       backLabel: widget.backLabel,
       children: [
@@ -353,17 +353,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final on = _settings?['findable_now'] == true;
     return Semantics(
       container: true,
-      label: 'Being found',
+      label: 'Visibility',
       explicitChildNodes: true,
       child: TkSection(
         inset: 56,
         children: [
           TkListRow(
-            title: 'Be found in Explore',
+            title: 'Show in Explore',
             sub: _settings == null ? 'Checking…' : foundLine(_settings!),
             icon: 'b-eye',
             square: TkLook.of(context).teal,
-            trailing: TkSwitch(label: 'Be found in Explore', on: on, onChanged: !_manage || _busy || _settings == null ? null : _findable),
+            trailing: TkSwitch(label: 'Show in Explore', on: on, onChanged: !_manage || _busy || _settings == null ? null : _findable),
           ),
         ],
       ),
@@ -980,7 +980,7 @@ class _PhotoTileState extends State<_PhotoTile> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(999)),
-                      child: Text('First', style: tkText(size: 11.5, weight: 600, color: t.text)),
+                      child: Text('First', style: tkText(size: 12, weight: 600, color: t.text)),
                     ),
                   ),
                 if (refused)

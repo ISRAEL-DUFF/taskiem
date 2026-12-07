@@ -205,7 +205,7 @@ class _EmailSignInState extends State<_EmailSignIn> with AuthActing {
         const SizedBox(height: 12),
         if (widget.passkeys) ...[
           AuthButton(
-            label: 'Sign in with a passkey',
+            label: 'Use a passkey',
             icon: 'fingerprint',
             soft: true,
             // The phone's own passkey (lib/app/passkey.dart; M4 N6).
@@ -409,7 +409,7 @@ class _ChatSignInState extends State<_ChatSignIn> with AuthActing {
             onSubmitted: (_) => _send(),
           ),
           if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
-          AuthButton(label: busy ? 'Sending…' : 'Send me a code', enabled: !busy, onTap: _send),
+          AuthButton(label: busy ? 'Sending…' : 'Send code', enabled: !busy, onTap: _send),
         ] else ...[
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -430,7 +430,7 @@ class _ChatSignInState extends State<_ChatSignIn> with AuthActing {
           const SizedBox(height: 6),
           Center(
             child: AuthLink(
-              label: 'Send a new code',
+              label: 'Resend code',
               onTap: () => setState(() {
                 _sent = null;
                 _code.clear();

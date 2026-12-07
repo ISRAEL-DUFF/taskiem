@@ -205,7 +205,7 @@ void main() {
       expect(find.text('Your PIN'), findsNothing);
       expect(find.text('Needs your passkey'), findsNothing);
       expect(find.text('Use PIN instead'), findsOneWidget);
-      expect(find.text('Pay by fingerprint from now on'), findsNothing);
+      expect(find.text('Use fingerprint next time'), findsNothing);
       await snap(t, 'pay-fingerprint-${mode.name}');
       await t.tap(find.text('Pay ₦45,000'));
       await settle(t);
@@ -381,7 +381,7 @@ void main() {
     final api = _Api();
     api.routes['GET /v1/me/fingerprint'] = (_) => _me([], proofs: ['passkey']);
     await openSheet(t, api, payment('p5'));
-    await t.tap(find.text('Pay by fingerprint from now on'));
+    await t.tap(find.text('Use fingerprint next time'));
     await settle(t);
     expect(find.text('Set your PIN first'), findsOneWidget);
     expect(find.text('Set my PIN'), findsOneWidget);
@@ -408,7 +408,7 @@ void main() {
     api.routes['POST /v1/payments/p4/fingerprint'] = (_) => {'challenge': 'words', 'expires_in': 120, 'limit_kobo': 50000000};
     api.routes['POST /v1/payments/p4/fingerprint/confirm'] = (_) => http.Response(jsonEncode({'payment': payment('p4', status: 'sending')}), 202, headers: _json);
     await openSheet(t, api, payment('p4'));
-    await t.tap(find.text('Pay by fingerprint from now on'));
+    await t.tap(find.text('Use fingerprint next time'));
     await settle(t);
     expect(find.text('Up to ₦500,000 a payment'), findsOneWidget);
     expect(find.text('Send a code to my phone instead'), findsOneWidget);
@@ -476,8 +476,8 @@ void main() {
       await settle(t);
       expect(find.text('On · up to ₦500,000 a payment'), findsOneWidget);
       expect(find.text('₦700,000'), findsOneWidget);
-      expect(find.textContaining('This phone · turned on'), findsOneWidget);
-      expect(find.textContaining('paid today'), findsOneWidget);
+      expect(find.textContaining('This phone · '), findsOneWidget);
+      expect(find.textContaining('used today'), findsOneWidget);
       if (mode == TkMode.light) await looks(t, 'fingerprint-settings');
       await snap(t, 'fingerprint-settings-${mode.name}');
       if (mode == TkMode.dark) return;

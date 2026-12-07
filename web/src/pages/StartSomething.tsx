@@ -75,7 +75,7 @@ export function StartSomething() {
         }}
       >
         <fieldset className="start-choice">
-          <legend>What do you want to start?</legend>
+          <legend>Start what?</legend>
           {choices.map((c) => (
             <label key={c.id} className={what === c.id ? "start-option on" : "start-option"} data-testid={`start-${c.id}`}>
               <input type="radio" name="what" value={c.id} checked={what === c.id} onChange={() => (setWhat(c.id), setName(""))} required />
@@ -107,7 +107,7 @@ export function StartSomething() {
           </>
         )}
         {what === "workflows" && (
-          <Field label="Name (you can leave it empty)" hint={`Left empty, it's called “${person ? `${person}'s workflows` : "My workflows"}”. You can rename it later.`}>
+          <Field label="Name (optional)" hint={`Left empty, it's called “${person ? `${person}'s workflows` : "My workflows"}”. You can rename it later.`}>
             <input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} autoFocus />
           </Field>
         )}

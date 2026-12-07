@@ -656,7 +656,7 @@ class _Tile extends StatelessWidget {
                             b.text,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: tkText(size: 10.5, weight: 700, lineHeight: 1.3, color: ink),
+                            style: tkText(size: 12, weight: 700, lineHeight: 1.3, color: ink),
                           ),
                         ),
                       )
@@ -669,7 +669,7 @@ class _Tile extends StatelessWidget {
                           line,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: tkText(size: 11.5, lineHeight: 1.3, color: t.muted),
+                          style: tkText(size: 12, lineHeight: 1.3, color: t.muted),
                         ),
                       ),
                   ],

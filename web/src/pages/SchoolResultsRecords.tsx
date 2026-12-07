@@ -223,7 +223,7 @@ export function SchoolResultsRecords() {
         <p className="crumbs">
           <Link to={back}>The class</Link>
         </p>
-        <PageHeader title="Comments, attendance and ratings" />
+        <PageHeader title="Attendance, comments, ratings" />
         <ErrorBox error={page.error} />
         {!page.error && <Skeleton rows={6} label="Loading the class…" />}
       </>
@@ -278,7 +278,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
   const sub = `${termLabel(x.term)} · ${x.class}${x.class_teacher ? ` · class teacher ${x.class_teacher}` : ""}`;
   const openField = (
     <label className="record-open">
-      <span>Days open this term</span>
+      <span>Days open</span>
       <input inputMode="numeric" value={open} onChange={(e) => setOpen(e.target.value)} aria-invalid={open.trim() !== "" && openBad ? true : undefined} data-testid="record-open" />
     </label>
   );
@@ -289,7 +289,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
         <p className="crumbs">
           <Link to={back}>{x.class}</Link>
         </p>
-        <PageHeader title="Comments, attendance and ratings" description={sub} />
+        <PageHeader title="Attendance, comments, ratings" description={sub} />
         <p className="hint">No students in {x.class} this term.</p>
       </>
     );
@@ -307,7 +307,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
         <p className="crumbs">
           <Link to={back}>{x.class}</Link>
         </p>
-        <PageHeader title="Comments, attendance and ratings" />
+        <PageHeader title="Attendance, comments, ratings" />
         <p className="hint record-done" data-testid="record-done">
           {termLabel(x.term)} · {done} of {x.students.length} done
         </p>
@@ -362,7 +362,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
         <Link to={back}>{x.class}</Link>
       </p>
       <PageHeader
-        title="Comments, attendance and ratings"
+        title="Attendance, comments, ratings"
         description={sub}
         actions={
           <>

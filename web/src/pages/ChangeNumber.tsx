@@ -114,7 +114,7 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
             </Field>
             <ErrorBox error={act.error} />
             <button className="primary" type="submit" disabled={act.busy}>
-              {act.busy ? "Sending…" : "Send a code"}
+              {act.busy ? "Sending…" : "Send code"}
             </button>
           </form>
         )}

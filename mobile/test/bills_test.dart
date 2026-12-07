@@ -382,12 +382,12 @@ void main() {
     api.routes['GET /v1/bills/billers'] = (r) => {'billers': _networks};
     api.routes['POST /v1/bills/purchases'] = (_) => _json({'payment': airtime('b6')}, 201);
     await sendMoney(t, api);
-    expect(find.text('Airtime, data and bills'), findsOneWidget);
+    expect(find.text('Airtime and bills'), findsOneWidget);
     await snap(t, 'pay-bills-entry');
     await looks(t, 'pay-bills-entry');
 
     // The four kinds, each with its own icon.
-    await press(t, find.text('Airtime, data and bills'));
+    await press(t, find.text('Airtime and bills'));
     for (final k in ['Airtime', 'Data', 'Electricity', 'TV']) {
       expect(find.text(k), findsOneWidget);
     }
@@ -423,7 +423,7 @@ void main() {
     };
     api.routes['POST /v1/bills/purchases'] = (_) => _json({'payment': light('b7')}, 201);
     await sendMoney(t, api);
-    await press(t, find.text('Airtime, data and bills'));
+    await press(t, find.text('Airtime and bills'));
     await press(t, find.text('Electricity'));
     await press(t, find.bySemanticsLabel('Which electricity company?'));
     await press(t, find.text('Ikeja Electric'));

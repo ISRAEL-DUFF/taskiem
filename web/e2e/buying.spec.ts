@@ -173,7 +173,7 @@ test("60 nylon bags kept track of: asked first, with Just record them", async ({
     const l = body.lines[0];
     if (l?.treatment === "track" && !l.track_many)
       return route.fulfill(
-        json({ error: "put 60 Nylon bags on Things we have, one row each? Say so, or just record them", code: "track_ask", line: 0, item: "Nylon bags", quantity: 60, ask_over: 50, most: 200 }, 409),
+        json({ error: "put 60 Nylon bags in Assets, one row each? Say so, or just record them", code: "track_ask", line: 0, item: "Nylon bags", quantity: 60, ask_over: 50, most: 200 }, 409),
       );
     return route.fulfill(json({ purchase: { id: "p9", lines: [] } }, 201));
   });
@@ -186,7 +186,7 @@ test("60 nylon bags kept track of: asked first, with Just record them", async ({
   await q.getByRole("button", { name: "Packaging" }).click();
   await page.getByRole("button", { name: "Draft the order" }).click();
   const ask = page.getByTestId("track-ask");
-  await expect(ask).toContainText("Put 60 Nylon bags on Things we have, one row each?");
+  await expect(ask).toContainText("Put 60 Nylon bags in Assets, one row each?");
   await expect(ask.getByRole("button", { name: "Yes, one row each" })).toBeVisible();
   await axeAt(page, "many to keep track of, asked");
   await ask.getByRole("button", { name: "Just record them" }).click();
@@ -228,7 +228,7 @@ test("an order's lines on its page: one asked, one changed for this order, one l
   await expect(marks.nth(1)).toContainText("Stock bought");
   await expect(marks.nth(1)).toContainText("To stock");
   await expect(marks.nth(2)).toContainText("Machines");
-  await expect(marks.nth(2)).toContainText("On Things we have");
+  await expect(marks.nth(2)).toContainText("In Assets");
   const card = page.getByTestId("purchase-treat");
   const qs = card.getByTestId("treat");
   await expect(qs).toHaveCount(3);
@@ -245,7 +245,7 @@ test("an order's lines on its page: one asked, one changed for this order, one l
   // The fabric: this order only, kept for next time.
   await qs.nth(1).getByRole("button", { name: /Change for this order/ }).click();
   await qs.nth(1).getByRole("radio", { name: /Just record it/ }).check();
-  await qs.nth(1).getByLabel("Remember for next time").check();
+  await qs.nth(1).getByLabel("Remember").check();
   await axeAt(page, "an order's lines asked on its page");
   await card.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => patches.length).toBe(2);
@@ -413,7 +413,7 @@ test("an order by hand asks from the name once it settles, and says drafted only
     // As remembered (kept track of), 60 is asked first.
     if (!body.lines[0]?.treatment)
       return route.fulfill(
-        json({ error: "put 60 Nylon bags on Things we have, one row each? Say so, or just record them", code: "track_ask", line: 0, item: "Nylon bags", quantity: 60, ask_over: 50, most: 200 }, 409),
+        json({ error: "put 60 Nylon bags in Assets, one row each? Say so, or just record them", code: "track_ask", line: 0, item: "Nylon bags", quantity: 60, ask_over: 50, most: 200 }, 409),
       );
     return route.fulfill(json({ purchase: { id: "p7", lines: [] } }, 201));
   });
@@ -441,7 +441,7 @@ test("an order by hand asks from the name once it settles, and says drafted only
   await axeAt(page, "an order by hand, remembered");
   await dialog.getByRole("button", { name: "Draft the order" }).click();
   const ask = dialog.getByTestId("track-ask");
-  await expect(ask).toContainText("Put 60 Nylon bags on Things we have, one row each?");
+  await expect(ask).toContainText("Put 60 Nylon bags in Assets, one row each?");
   await expect.poll(() => orders.length).toBe(1);
   // Asked, not drafted: no "Order drafted".
   await expect(toastOf(page, "Order drafted")).toHaveCount(0);
@@ -474,7 +474,7 @@ test("confirming an order that asks first says confirmed only once it is", async
     const body = r.postDataJSON() as { lines: { treatment?: string }[] };
     sent.push(body);
     if (body.lines[0]?.treatment === "track")
-      return route.fulfill(json({ error: "put 60 Nylon bags on Things we have, one row each?", code: "track_ask", line: 0, item: "Nylon bags", quantity: 60, ask_over: 50, most: 200 }, 409));
+      return route.fulfill(json({ error: "put 60 Nylon bags in Assets, one row each?", code: "track_ask", line: 0, item: "Nylon bags", quantity: 60, ask_over: 50, most: 200 }, 409));
     return route.fulfill(json({ purchase: proposedOrder }));
   });
   await recordToasts(page);
@@ -483,7 +483,7 @@ test("confirming an order that asks first says confirmed only once it is", async
   await expect(card.getByTestId("treat")).toContainText("How should we treat it?");
   await card.getByRole("button", { name: "Confirm the order" }).click();
   const ask = card.getByTestId("track-ask");
-  await expect(ask).toContainText("Put 60 Nylon bags on Things we have, one row each?");
+  await expect(ask).toContainText("Put 60 Nylon bags in Assets, one row each?");
   await expect.poll(() => sent.length).toBe(1);
   await expect(toastOf(page, "Confirmed, and the supplier is told")).toHaveCount(0);
   await ask.getByRole("button", { name: "Just record them" }).click();
@@ -507,7 +507,7 @@ test("an order's lines saved part way, asked first, are not said saved", async (
     const body = route.request().postDataJSON() as { treatment?: string };
     patches.push({ path: new URL(route.request().url()).pathname, body });
     if (body.treatment === "track")
-      return route.fulfill(json({ error: "put 60 Nylon bags on Things we have, one row each?", code: "track_ask", line: 0, item: "Nylon bags", quantity: 60, ask_over: 50, most: 200 }, 409));
+      return route.fulfill(json({ error: "put 60 Nylon bags in Assets, one row each?", code: "track_ask", line: 0, item: "Nylon bags", quantity: 60, ask_over: 50, most: 200 }, 409));
     return route.fulfill(json({ purchase }));
   });
   await recordToasts(page);
@@ -516,7 +516,7 @@ test("an order's lines saved part way, asked first, are not said saved", async (
   await expect(card.getByTestId("treat")).toContainText("How should we treat it?");
   await card.getByRole("button", { name: "Save" }).click();
   const ask = card.getByTestId("track-ask");
-  await expect(ask).toContainText("Put 60 Nylon bags on Things we have, one row each?");
+  await expect(ask).toContainText("Put 60 Nylon bags in Assets, one row each?");
   await expect.poll(() => patches.length).toBe(1);
   await expect(toastOf(page, "Saved")).toHaveCount(0);
   await ask.getByRole("button", { name: "Just record them" }).click();

@@ -110,7 +110,7 @@ void main() {
     expect(signedNaira(-120000), '−₦1,200');
     expect(signedNaira(0), '₦0');
     expect(txSub(e1, _now), 'Today 09:00 · Paystack (main) · P-1 · invoice INV-0104');
-    expect(txSub(e2, _now), 'Today 08:00 · Cash · To match', reason: 'its words are its title; the kind and the account the same');
+    expect(txSub(e2, _now), 'Today 08:00 · Cash · Unmatched', reason: 'its words are its title; the kind and the account the same');
     expect(txSub(e3, _now), 'Yesterday 16:00 · Expense · Cash · x');
     // Taskiem's own references never show; a payments account's do.
     for (final r in ['entered:87a17496', 'sale:k', 'posting:p', 'chat:n', 'tnt:x', 'purchase:y', 'thing-sale:z', 'withdraw:w']) {
@@ -124,7 +124,7 @@ void main() {
     expect(txMoneyStatus('pending'), (word: 'Pending', tone: CardTone.warn));
     expect(txMoneyStatus('failed'), (word: 'Failed', tone: CardTone.danger));
     expect(txMoneyStatus(e4.status), (word: 'Reversed', tone: CardTone.plain));
-    expect(txStatus(status: 'settled', toMatch: true, direction: 'in'), (word: 'To match', tone: CardTone.warn));
+    expect(txStatus(status: 'settled', toMatch: true, direction: 'in'), (word: 'Unmatched', tone: CardTone.warn));
     expect(txStatus(status: 'settled', toMatch: false, towards: 'invoice X', direction: 'in'), (word: 'Matched', tone: CardTone.lime));
     expect(txStatus(status: 'settled', toMatch: false, direction: 'in'), (word: 'Not matched', tone: CardTone.plain));
     expect(txStatus(status: 'pending', toMatch: false, direction: 'out'), (word: 'Pending', tone: CardTone.warn));
@@ -195,9 +195,12 @@ void main() {
     return sent;
   }
 
-  List<String> lists(List<String> sent) => [for (final s in sent) if (s.startsWith('GET /v1/money/entries ')) s.substring('GET /v1/money/entries '.length)];
+  List<String> lists(List<String> sent, {bool pages = false}) => [
+    for (final s in sent)
+      if (s.startsWith('GET /v1/money/entries ') && (pages || !s.contains('cursor='))) s.substring('GET /v1/money/entries '.length),
+  ];
 
-  testWidgets('the list: everything in one run, each row with its day, in, out and net; more on a tap', (t) async {
+  testWidgets('the list: everything in one run, each row with its day, in, out and net; more as it is scrolled', (t) async {
     final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now));
     expect(lists(sent).first, 'movements=true', reason: 'all time, as a bank’s list opens');
     expect(find.text('₦37,345'), findsOneWidget, reason: 'money in, on the panel');
@@ -213,19 +216,21 @@ void main() {
     expect(find.text('Cash from Bisi'), findsOneWidget);
     expect(find.text('+₦12,345'), findsOneWidget);
     expect(find.text('Successful'), findsWidgets);
-    expect(find.textContaining('To match'), findsOneWidget);
+    expect(find.textContaining('Unmatched'), findsOneWidget);
     expect(find.bySemanticsLabel('Search transactions'), findsOneWidget);
     expect(find.bySemanticsLabel('Filters: all transactions'), findsOneWidget);
     await looks(t, 'transactions');
     await snap(t, 'transactions');
 
-    await t.ensureVisible(find.text('Show more'));
-    await t.tap(find.text('Show more'));
+    // P8: no Show more button; the next page is read as the list's end
+    // comes near: here at once, the first page being short.
+    expect(find.text('Show more'), findsNothing);
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -3000));
     await settle(t);
-    expect(lists(sent).last, 'movements=true&cursor=c1');
+    expect(lists(sent, pages: true).where((l) => l.contains('cursor=c1')).toList(), ['movements=true&cursor=c1'], reason: 'read once, with no tap');
     expect(find.text('Paid out'), findsOneWidget);
     expect(find.text('Reversed'), findsOneWidget);
-    expect(find.text('Show more'), findsNothing);
+    expect(find.bySemanticsLabel('Show more transactions'), findsNothing);
     expect(find.text('That is everything.'), findsOneWidget);
   });
 
@@ -330,7 +335,7 @@ void main() {
     expect(find.text('₦375'), findsOneWidget);
     expect(find.text('Invoice INV-0104'), findsOneWidget);
     expect(find.text('What happened'), findsOneWidget);
-    expect(find.textContaining('Told by the payments account'), findsOneWidget);
+    expect(find.text('08:00 · Payments account'), findsOneWidget);
     await looks(t, 'transaction');
     await snap(t, 'transaction');
     await t.tap(find.text('Copy reference'));
@@ -341,12 +346,12 @@ void main() {
     await t.tap(find.text('Share receipt'));
     await t.pump();
     expect(words.single, startsWith('Money in: +₦25,000\nPayment\nSuccessful\n25 Nov 2026, 09:00\nReference: P-1\nPaystack (main)'));
-    await t.ensureVisible(find.text('Show who paid'));
-    await t.tap(find.text('Show who paid'));
+    await t.ensureVisible(find.text('Payer details'));
+    await t.tap(find.text('Payer details'));
     await settle(t);
     expect(sent.last, 'GET /v1/money/entries/E1 reveal=true');
     expect(find.text('Bola Ade · 0123456789'), findsOneWidget);
-    expect(find.text('Show who paid'), findsNothing);
+    expect(find.text('Payer details'), findsNothing);
   });
 
   testWidgets('the Wallet tab: See all is every transaction', (t) async {

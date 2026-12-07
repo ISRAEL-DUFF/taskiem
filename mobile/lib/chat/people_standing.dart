@@ -82,7 +82,7 @@ String appealFailure(Object e) {
 
 /// A send refused because the person's own account is suspended (403):
 /// the server's words point to Your standing.
-bool pointsToStanding(Object? e) => e is ApiError && e.status == 403 && e.message.contains('Your standing');
+bool pointsToStanding(Object? e) => e is ApiError && e.status == 403 && e.message.contains('Account standing');
 
 /// A moment, as the list says it.
 String _when(Object? at, DateTime now) {
@@ -145,7 +145,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
     // row with its state (its whole story a tap away), the authorities'
     // requests a row.
     return TkPageScreen(
-      title: 'Your standing',
+      title: 'Account standing',
       titleSize: 30,
       backLabel: 'Back to Settings',
       onRefresh: _load,
@@ -157,7 +157,7 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('How you message people', color: s.state == 'ok' ? look.limeInk : look.redInk),
+                TkEyebrow('Messaging', color: s.state == 'ok' ? look.limeInk : look.redInk),
                 const SizedBox(height: 6),
                 Semantics(header: true, child: Text(standingTitle(s.state), style: tkDisplay(size: 22, letterSpacing: -0.5, color: s.state == 'ok' ? t.text : look.redInk))),
                 const SizedBox(height: 6),
@@ -174,7 +174,9 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
                 TkListRow(
                   key: ValueKey('standing ${a.id}'),
                   title: actionName(a.action),
+                  // The reason is the server's sentence, read whole.
                   sub: '${_when(a.at, now)} · ${a.reason}',
+                  subLines: 2,
                   icon: 'b-shield',
                   square: a.inForce ? look.red : look.teal,
                   status: a.inForce ? 'In force' : 'Lifted',
@@ -191,8 +193,8 @@ class _YourStandingScreenState extends State<YourStandingScreen> {
             inset: 56,
             children: [
               TkListRow(
-                title: 'Requests from the authorities',
-                sub: 'How many Taskiem received, published every half-year',
+                title: 'Legal requests',
+                sub: 'Published every half-year',
                 icon: 'info',
                 square: look.blue,
                 onTap: () => openTransparency(context),
@@ -285,7 +287,7 @@ class _AppealSheetState extends State<_AppealSheet> {
       TkFormGroup(
         children: [
           TkKitField(
-            label: 'Why you think this decision is wrong',
+            label: 'Why it is wrong',
             hint: 'You can appeal each decision once.',
             child: TkTextBox(key: const ValueKey('appeal-text'), controller: _text, lines: 5, max: 2000),
           ),

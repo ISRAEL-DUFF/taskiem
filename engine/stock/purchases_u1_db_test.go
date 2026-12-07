@@ -106,7 +106,7 @@ func TestBuyingByTreatment(t *testing.T) {
 	})
 	if len(list) != 1 || list[0].Name != machine.Item || list[0].Label != "Machines" || list[0].Supplier != "Singer Ltd" || list[0].Order != first.Reference ||
 		list[0].CostKobo == nil || *list[0].CostKobo != 18000000 || list[0].Status != stock.KeptHave {
-		t.Fatalf("Things we have: %+v", list)
+		t.Fatalf("Assets: %+v", list)
 	}
 	// The material reached no catalogue: no product is counted by it.
 	var products int

@@ -81,6 +81,10 @@ behaviour, unless asked.
    - large figures ("Large figures"): draw it with billions too; a total
      short only when it does not fit, a record whole, no "…" on money;
    - rows of one or two lines, nothing cut off;
+   - few words ("Words" in `docs/spec/mobile-app-look.md`): labels of
+     1–3 words, a row's line of about 6 on one line, no paragraph (About
+     this page or Learn more, `TkLearnMore`), the renamed words
+     (`docs/spec/mobile-cleanup-renames.md`), not their old forms;
    - **dark**: every word readable (nothing dark on dark; in a chat, the
      words, names and ticks in your own green bubble), panels visible
      against the ground, code boxes and fields visible;
@@ -128,6 +132,10 @@ end of the test instead.
   label in capitals, a figure over 30, a title over 22, a weight over 700,
   Inter Tight or a new `Color(0x…)` in a screen's file. Fix the screen;
   never raise its limits to pass.
+- `flutter test test/words_limits_test.dart`: it fails when there are more words
+  over the limits than before. When you cut words, lower its numbers
+  (`_atMost`) to the new counts (`--dart-define=WORDS_CSV=$SCRATCH/words.csv`
+  prints them); never raise them.
 - `flutter analyze` clean; `flutter test` passes (about 12 minutes; the
   screen's own test file first).
 - Large text: `test/sizes_test.dart`; what can be pressed:

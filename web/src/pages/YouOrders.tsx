@@ -469,7 +469,7 @@ export function YouOrder() {
           )}
           {(o.fulfilment || o.address) && (
             <section className="card" aria-labelledby="you-order-how">
-              <h2 id="you-order-how">How you get it</h2>
+              <h2 id="you-order-how">Delivery options</h2>
               {o.fulfilment && <p>{fulfilmentWords(o.fulfilment, o.zone)}</p>}
               {o.address && (
                 <p data-testid="you-order-address">

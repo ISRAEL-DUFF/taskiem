@@ -162,7 +162,7 @@ const LEAK_STATUS: Record<LeakStatus, { label: string; tone: "ok" | "warn" | "mu
   open: { label: "Open", tone: "warn" },
   recovered: { label: "Recovered", tone: "ok" },
   written_off: { label: "Written off", tone: "muted" },
-  not_a_leak: { label: "Not a leak", tone: "muted" },
+  not_a_leak: { label: "Not an issue", tone: "muted" },
   resolved: { label: "Resolved by itself", tone: "info" },
 };
 
@@ -218,7 +218,7 @@ export const emptyClose = (): CloseForm => ({ status: "", recovered: "", note: "
 export const CLOSE_CHOICES: { value: CloseStatus; label: string; help: string }[] = [
   { value: "recovered", label: "Recovered", help: "The money came back. Say how much." },
   { value: "written_off", label: "Written off", help: "It is lost, and you have stopped chasing it." },
-  { value: "not_a_leak", label: "Not a leak", help: "Nothing was lost: Taskiem was wrong about this one." },
+  { value: "not_a_leak", label: "Not an issue", help: "Nothing was lost: Taskiem was wrong about this one." },
 ];
 
 export const NOTE_LIMIT = 500;

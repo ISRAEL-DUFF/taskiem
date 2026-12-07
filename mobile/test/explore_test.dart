@@ -55,7 +55,7 @@ void main() {
     expect(exploreLine(c(tagline: 'Cement and sand', area: 'Ikeja')), 'Cement and sand · Ikeja');
     expect(exploreLine(c(area: 'Ikeja')), 'Ikeja');
     expect(exploreLine(c()), '');
-    expect(exploreLine(c(delivers: true, vehicle: 'bike', areas: ['Lekki', 'Ajah'], available: 'free')), 'Delivers by bike · Lekki, Ajah · Free now');
+    expect(exploreLine(c(delivers: true, vehicle: 'bike', areas: ['Lekki', 'Ajah'], available: 'free')), 'Delivers by bike · Lekki, Ajah · Available');
   });
 
   test('first picks (§2.3): Featured first, then near us or across Nigeria, each once, only those that can be asked', () {
@@ -496,7 +496,7 @@ void main() {
       await t.tap(find.bySemanticsLabel('Find a business').last);
       await t.pumpAndSettle();
       await _settle(t);
-      expect(find.textContaining('No other business can be found yet'), findsOneWidget);
+      expect(find.textContaining('Businesses show here'), findsOneWidget);
       await t.tap(find.bySemanticsLabel('Let other businesses find me'));
       await _settle(t);
       expect((sent.last.$1, sent.last.$2), ('PUT', '/v1/link-settings'));

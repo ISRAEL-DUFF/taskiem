@@ -82,7 +82,7 @@ const SCREENS: {
       );
       await p.getByRole("button", { name: "Sign in with WhatsApp or Telegram" }).click();
       await p.getByLabel("Phone number").fill("08031234567");
-      await p.getByRole("button", { name: "Send me a code" }).click();
+      await p.getByRole("button", { name: "Send code" }).click();
       await expect(p.getByLabel("Code")).toBeFocused();
     },
   },

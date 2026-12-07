@@ -87,7 +87,7 @@ void main() {
     await settle(t);
     expect(find.text('MacBook · synced'), findsOneWidget);
     await t.enterText(find.byType(EditableText), '123456');
-    await t.tap(find.text('Add a passkey on this phone'));
+    await t.tap(find.text('Add a passkey'));
     await settle(t);
     expect(server.calls.firstWhere((c) => c.path == '/v1/me/passkeys/options').body, {'totp': '123456'});
     expect(find.text('Ada’s Tecno · synced'), findsOneWidget);
@@ -102,7 +102,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ListView(children: [PasskeysCard(auth: _auth(server, {'password': true}))])));
     await settle(t);
     expect(find.textContaining('This phone cannot use passkeys'), findsOneWidget);
-    expect(find.text('Add a passkey on this phone'), findsNothing);
+    expect(find.text('Add a passkey'), findsNothing);
   });
 
   testWidgets('an approval that asks for confirmation: the phone’s passkey, or the code where it has none', (t) async {
@@ -132,12 +132,12 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ApproveSheet(key: const ValueKey('again'), a: _approval(stepUp: 'passkey_or_totp'), decision: 'approved', auth: auth)));
     await settle(t);
     // As drawn: the authenticator's code behind a link, until asked for.
-    expect(find.text('Or a code from your authenticator app'), findsNothing);
+    expect(find.text('Or authenticator code'), findsNothing);
     expect(find.bySemanticsLabel('Use a code from your authenticator instead'), findsOneWidget);
     await t.tap(find.text('Approve').last);
     await settle(t);
     expect(find.textContaining('Type a code from your authenticator app'), findsOneWidget);
-    expect(find.text('Or a code from your authenticator app'), findsOneWidget, reason: 'no passkey here: the code is shown');
+    expect(find.text('Or authenticator code'), findsOneWidget, reason: 'no passkey here: the code is shown');
     expect(server.calls.where((c) => c.path == '/v1/approvals/r1/pay'), isEmpty);
   });
 

@@ -145,7 +145,7 @@ class DoorCard extends StatelessWidget {
                   semanticsLabel: kicker,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+                  style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted),
                 ),
               ),
               if ((c.status ?? '').isNotEmpty) ...[const SizedBox(width: 8), CardPill(cardStatus(c), doorTone(c.status!))],
@@ -173,7 +173,7 @@ class DoorCard extends StatelessWidget {
           // its foot.
           if (onWallet != null && c.type == 'order') ...[
             const SizedBox(height: 10),
-            CardButton(label: 'Pay from my wallet', semantics: 'Pay ${c.reference ?? ''} from my wallet', onTap: onWallet),
+            CardButton(label: 'Pay from wallet', semantics: 'Pay ${c.reference ?? ''} from my wallet', onTap: onWallet),
           ],
           if (action != null && onAction != null && (c.type == 'order' || c.type == 'delivery'))
             CardViewRow(label: action!, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
@@ -184,7 +184,7 @@ class DoorCard extends StatelessWidget {
               CardActionRows(
                 children: [
                   CardButton(label: action!, primary: true, onTap: onAction),
-                  CardButton(label: 'Pay from my wallet', semantics: 'Pay ${amount == null ? '' : '${naira(amount)} '}from my wallet', onTap: onWallet),
+                  CardButton(label: 'Pay from wallet', semantics: 'Pay ${amount == null ? '' : '${naira(amount)} '}from my wallet', onTap: onWallet),
                 ],
               )
             else
@@ -483,7 +483,7 @@ class LineMark extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (line == 'whatsapp') ...[TkIcon('b-whatsapp', size: 12, stroke: 2, color: color), const SizedBox(width: 3)],
-          Text('${lineWords(line)} ·', style: tkText(size: 11, lineHeight: 16 / 11, color: color)),
+          Text('${lineWords(line)} ·', style: tkText(size: 12, lineHeight: 16 / 12, color: color)),
         ],
       ),
     ),

@@ -23,6 +23,7 @@ import 'package:taskiem/chat/people_cards.dart';
 import 'package:taskiem/chat/people_chat.dart';
 import 'package:taskiem/chat/people_contacts.dart';
 import 'package:taskiem/chat/people_find.dart';
+import 'package:taskiem/chat/pay_sheet.dart' show PaySheet;
 import 'package:taskiem/chat/people_settings.dart';
 import 'package:taskiem/kit/kit.dart' show TkSmallButton;
 import 'package:taskiem/kit/mobile.dart' show TkHeadButton;
@@ -296,7 +297,7 @@ void main() {
       api.routes['POST /v1/me/contacts/match'] = (_) => {'matches': <Object>[]};
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ContactsMatchScreen(auth: api.auth(), contacts: FakeContacts(contacts), onChat: (_) async {})));
       await settle(t);
-      await press(t, find.text('Agree and check my contacts'));
+      await press(t, find.text('Agree and check'));
       expect(find.textContaining('Checked 3 of your 5 numbers'), findsOneWidget);
       await drain(t);
     });
@@ -319,6 +320,76 @@ void main() {
       expect(find.byType(PersonInfoScreen), findsNothing);
       expect(find.byType(PeopleChatScreen), findsNothing);
       expect(find.text('Open'), findsOneWidget);
+      await drain(t);
+    });
+
+    // P5: as WhatsApp's, round actions under the name (Pay for those who
+    // may pay), Media and docs, Mute.
+    testWidgets('as WhatsApp’s: Pay fills in the account they sent; Media and docs; Mute', (t) async {
+      phone(t);
+      final msgs = [
+        ...thread(),
+        {'id': 'm6', 'mine': false, 'kind': 'text', 'body': 'My account 0123456789 GTBank', 'read_at': null, 'created_at': '2026-11-17T10:25:00Z'},
+      ];
+      var muted = false;
+      final api = adaChat(messages: msgs);
+      api.routes['GET /v1/me/people/pc1'] = (_) => {...peopleChat(phone: '+2348031234567'), 'muted': muted};
+      api.routes['GET /v1/me/people/pc1/messages'] = (r) => r.url.queryParameters['media'] == '1'
+          ? {
+              'messages': [
+                {'id': 'm7', 'mine': false, 'kind': 'media', 'body': '', 'attachment': {'kind': 'file', 'type': 'application/pdf', 'name': 'menu.pdf', 'size': 20480}, 'read_at': null, 'created_at': '2026-11-17T10:26:00Z'},
+              ],
+              'more': false,
+            }
+          : {'messages': msgs, 'more': false};
+      api.routes['PUT /v1/me/people/pc1'] = (r) {
+        muted = api.body(r)['muted'] == true;
+        return {...peopleChat(phone: '+2348031234567'), 'muted': muted};
+      };
+      api.routes['GET /v1/chat/actions'] = (_) => {
+        'topics': [
+          {
+            'id': 'pay', 'name': 'Pay', 'icon': 'money', 'color': 'lime',
+            'actions': [
+              {'id': 'pay.account', 'title': 'Pay an account number', 'line': 'Any bank', 'icon': 'money', 'does': 'asks', 'opens': 'form', 'tool': 'pay', 'confirm': 'passkey',
+                'fields': [
+                  {'key': 'number', 'label': 'Account number', 'kind': 'account'},
+                  {'key': 'bank', 'label': 'Bank', 'kind': 'bank'},
+                  {'key': 'amount', 'label': 'Amount', 'kind': 'money'},
+                ]},
+            ],
+          },
+        ],
+      };
+      api.routes['POST /v1/payments/read'] = (_) => {'found': true, 'account_number': '0123456789', 'bank_name': 'Guaranty Trust Bank', 'bank_code': '058'};
+      api.routes['GET /v1/payments/banks'] = (_) => {'banks': [{'code': '058', 'name': 'Guaranty Trust Bank', 'likely': true}], 'from': 'iswallet/taskiem'};
+      final auth = api.auth();
+      // A business's owner, who may pay.
+      auth.me = Me.fromJson({...auth.me!.toJson(), 'personal': false, 'tenant_id': 't1', 'permissions': ['money.pay']});
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PeopleChatScreen(data: PeopleChatData(auth, 'pc1', follow: false, now: () => at))));
+      await settle(t);
+      await press(t, find.bySemanticsLabel(RegExp('^About Ada Obi')));
+      expect(find.bySemanticsLabel('Message Ada Obi'), findsOneWidget);
+      expect(find.bySemanticsLabel('Pay Ada Obi'), findsOneWidget);
+      expect(find.bySemanticsLabel('Search this chat'), findsOneWidget);
+      expect(find.text('Media and docs'), findsOneWidget);
+      expect(find.bySemanticsLabel('menu.pdf from Ada Obi, open in the chat'), findsOneWidget);
+      expect(api.calls.where((c) => c.url.queryParameters['media'] == '1'), hasLength(1));
+      await looks(t, 'person-info-pay');
+      await press(t, find.bySemanticsLabel('Mute'));
+      expect(api.body(api.sent('PUT', '/v1/me/people/pc1').single), {'muted': true});
+      expect(find.text('Muted'), findsOneWidget);
+      // Pay: the account they sent, filled in.
+      await press(t, find.bySemanticsLabel('Pay Ada Obi'));
+      expect(api.body(api.sent('POST', '/v1/payments/read').single)['text'], 'My account 0123456789 GTBank');
+      final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
+      expect(t.widget<EditableText>(boxes.first).controller.text, '0123456789');
+      await t.tap(find.bySemanticsLabel(RegExp('^Back')).last);
+      await settle(t);
+      // Message: back to the chat.
+      await press(t, find.bySemanticsLabel('Message Ada Obi'));
+      expect(find.byType(PersonInfoScreen), findsNothing);
+      expect(find.byType(PeopleChatScreen), findsOneWidget);
       await drain(t);
     });
 

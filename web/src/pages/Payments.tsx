@@ -233,7 +233,7 @@ function LimitForm({ role, limit, onClose, onSaved }: { role: string; limit?: Pa
         }}
         data-testid="pay-limit-form"
       >
-        <Field label="One payment, at most" hint="In naira. ₦0: every payment waits for your OK.">
+        <Field label="Per payment" hint="In naira. ₦0: every payment waits for your OK.">
           <input inputMode="decimal" value={one} autoComplete="off" onChange={(e) => setOne(e.target.value)} />
         </Field>
         <Field label="A day's total, at most" hint="Everything this role pays in a day, added up.">

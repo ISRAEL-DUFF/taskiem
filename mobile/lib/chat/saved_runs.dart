@@ -53,7 +53,7 @@ class _SavedRunsSectionState extends State<SavedRunsSection> {
     if (runs == null) return const SizedBox.shrink();
     final look = TkLook.of(context);
     return TkSection(
-      title: 'Runs that read it',
+      title: 'Used by',
       inset: 56,
       empty: runs.isEmpty ? 'No workflow has read it yet. A run reads it when it starts, so a change is used from the next run.' : null,
       children: [

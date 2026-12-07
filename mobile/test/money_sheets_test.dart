@@ -67,7 +67,7 @@ void main() {
     final e = {'id': 'E1', 'kind': 'payment', 'direction': 'in', 'amount_kobo': 450000, 'status': 'settled', 'left_kobo': 450000, 'to_match': true, 'when': '2026-11-12T09:00:00Z'};
     expect(entryName(e), 'Payment');
     expect(entryAmount(e), '+₦4,500');
-    expect(entryPill(e)?.text, 'To match');
+    expect(entryPill(e)?.text, 'Unmatched');
     expect(matchable(e), isTrue);
     expect(towardsWords(e), 'Not matched to an invoice or order yet.');
     expect(entryProblem(kind: 'expense', amount: '', description: 'x', date: ''), 'Give the amount.');
@@ -231,7 +231,7 @@ void main() {
     );
     expect(find.text('+₦35,000'), findsOneWidget);
     expect(find.text('TRF123'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Match to an invoice'));
+    await t.tap(find.bySemanticsLabel('Match invoice'));
     await settle(t);
     await t.tap(find.bySemanticsLabel('The invoice it pays: Choose an invoice'));
     await t.pumpAndSettle();
@@ -256,7 +256,7 @@ void main() {
           ? http.Response(jsonEncode({'error': 'The invoices could not be read.'}), 500, headers: {'content-type': 'application/json'})
           : null,
     );
-    await t.tap(find.bySemanticsLabel('Match to an invoice'));
+    await t.tap(find.bySemanticsLabel('Match invoice'));
     await settle(t);
     expect(find.text('The invoices could not be read.'), findsOneWidget);
     expect(find.text('Loading invoices…'), findsNothing);

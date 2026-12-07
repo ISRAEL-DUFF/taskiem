@@ -22,7 +22,7 @@ import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkEyebrow, TkSplitBar, TkSquare, TkTopCard, tkFigure;
 import '../kit/mobile.dart' show TkCountUp, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkRoute, TkSection, TkChips, TkTick;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/page.dart' show TkPageScreen;
+import '../kit/page.dart' show TkLearnMore, TkPageScreen;
 import '../kit/sheet.dart' show TkKitField, TkPickBox, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -57,7 +57,7 @@ CardTone thingTone(String s) => switch (s) {
 String thingDay(Thing t) => dateLabel(lagosDay((t.receivedAt ?? t.createdAt).toUtc().toIso8601String()));
 
 /// A row's line: its label, from whom, when it came.
-String thingSub(Thing t) => [(t.label ?? '').isEmpty ? 'Not labelled' : t.label!, if ((t.supplier ?? '').isNotEmpty) t.supplier!, thingDay(t)].join(' · ');
+String thingSub(Thing t) => [(t.label ?? '').isEmpty ? 'Not labelled' : t.label!, thingDay(t)].join(' · ');
 
 /// "1 thing", "3 things".
 String thingsCount(int n) => n == 1 ? '1 thing' : '$n things';
@@ -150,7 +150,7 @@ class _ThingsPageState extends State<ThingsPage> {
   Future<void> _add() async {
     final t = await showTkSheet<Thing>(context, (_) => AddThingSheet(auth: widget.auth));
     if (t == null || !mounted) return;
-    showTkToast(context, '${t.name} is on Things we have');
+    showTkToast(context, '${t.name} is in Assets');
     await _load();
   }
 
@@ -179,12 +179,15 @@ class _ThingsPageState extends State<ThingsPage> {
     final colours = [look.violet, look.teal, look.orange, look.blue];
     final edit = widget.auth.can('table.edit');
     return TkPageScreen(
-      title: 'Things we have',
+      title: 'Assets',
       titleSize: 30,
       backLabel: widget.backLabel,
-      description:
-          'What the business bought to keep, one row each: machines, tools, furniture. Each keeps its cost, when it came and from whom. Sold, broken, given away or gone, it leaves the totals and stays in the history.',
-      action: edit && order == null ? TkHeadButton(icon: 'b-plus', label: 'Add something we have', primary: true, onTap: _add) : null,
+      description: 'What the business bought to keep: machines, tools, furniture.',
+      learnMore: const TkLearnMore(
+        title: 'How assets are kept',
+        paragraphs: ['Each keeps its cost, when it came and from whom. Sold, broken, given away or gone, it leaves the totals and stays in the history.'],
+      ),
+      action: edit && order == null ? TkHeadButton(icon: 'b-plus', label: 'Add an asset', primary: true, onTap: _add) : null,
       under: order == null
           ? TkChips<String>(
               label: 'Show',
@@ -199,11 +202,11 @@ class _ThingsPageState extends State<ThingsPage> {
         if (list == null && _error == null) const TkLoading(rows: 3, label: 'Loading what you have…'),
         if (list != null && order == null)
           TkTopCard(
-            semanticsLabel: 'What we still have: ${thingsCount(_count)}, ${naira(_total)} at cost',
+            semanticsLabel: 'Current assets: ${thingsCount(_count)}, ${naira(_total)} at cost',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('What we still have', color: look.violetInk, icon: 'b-hash', trailing: thingsCount(_count)),
+                TkEyebrow('Current assets', color: look.violetInk, icon: 'b-hash', trailing: thingsCount(_count)),
                 const SizedBox(height: 6),
                 FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_total, style: tkFigure(context, size: 30))),
                 Text('at what they cost', style: tkText(size: 13, color: t.muted)),
@@ -227,11 +230,11 @@ class _ThingsPageState extends State<ThingsPage> {
             style: tkText(size: 13.5, color: t.muted),
           ),
         if (list != null && list.isNotEmpty && order == null)
-          TkSearchBox(controller: _q, hint: 'Search by name, label, supplier or serial', label: 'Search Things we have', margin: EdgeInsets.zero),
+          TkSearchBox(controller: _q, hint: 'Search by name, label, supplier or serial', label: 'Search Assets', margin: EdgeInsets.zero),
         if (list != null && list.isEmpty && order == null)
           TkEmpty(
             icon: 'tag',
-            title: _all ? 'Nothing on Things we have yet' : 'Nothing kept track of yet',
+            title: _all ? 'No assets yet' : 'No current assets',
             line: 'Order something with Keep track of it, or add what you already have.',
           ),
         if (list != null && list.isNotEmpty && q.isNotEmpty && found!.isEmpty)
@@ -247,12 +250,12 @@ class _ThingsPageState extends State<ThingsPage> {
                   if ((x.label ?? '').toLowerCase() == g.label.toLowerCase() && ((x.labelId ?? '').isEmpty == g.label.isEmpty)) _row(x),
               ],
             ),
-        if (gone.isNotEmpty) TkSection(title: 'No longer had', children: [for (final x in gone) _row(x)]),
+        if (gone.isNotEmpty) TkSection(title: 'Disposed', children: [for (final x in gone) _row(x)]),
         if (list != null && order == null)
           Align(
             alignment: Alignment.centerLeft,
             child: TkSmallButton(
-              label: _all ? 'Hide those no longer had' : 'Show those no longer had',
+              label: _all ? 'Hide past assets' : 'Show past assets',
               onPressed: () {
                 setState(() => _all = !_all);
                 _load();
@@ -472,7 +475,7 @@ class _ThingPageState extends State<ThingPage> {
       child: TkPageScreen(
         title: x.name,
         titleSize: 22,
-        backLabel: 'Back to Things we have',
+        backLabel: 'Back to Assets',
         onRefresh: _load,
         children: [
           TkTopCard(
@@ -480,7 +483,7 @@ class _ThingPageState extends State<ThingPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('What it cost', color: colour, icon: 'b-hash', trailing: thingStatus(x.status)),
+                TkEyebrow('Cost', color: colour, icon: 'b-hash', trailing: thingStatus(x.status)),
                 const SizedBox(height: 6),
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -507,7 +510,7 @@ class _ThingPageState extends State<ThingPage> {
           if (!edit)
             TkCallout(
               leading: TkSquare('b-lock', color: look.blue),
-              title: 'You can see this, not change it',
+              title: 'View only',
               sub: 'Someone who may change stock can mark it sold, broken or gone.',
               color: look.blue,
             ),
@@ -515,14 +518,14 @@ class _ThingPageState extends State<ThingPage> {
             title: 'Status',
             children: [
               _choice('have', 'Still with the business', edit),
-              _choice('sold', 'Sold, with its price as money in, or without', edit),
+              _choice('sold', 'With or without a price', edit),
               _choice('broken', 'Out of use', edit),
               _choice('given', 'Given to someone', edit),
               _choice('gone', 'Lost, stolen or thrown away', edit),
               if (_canPrice)
                 TkListRow(
-                  title: 'Add what it sold for',
-                  sub: 'Sold without a price; with one, it is money in',
+                  title: 'Record sale price',
+                  sub: 'Counts as money in',
                   icon: 'b-cash',
                   square: look.lime,
                   onTap: _busy ? null : _addPrice,
@@ -564,7 +567,7 @@ class _ThingPageState extends State<ThingPage> {
             ],
           ),
           TkSection(
-            title: 'Where it came from',
+            title: 'Source',
             inset: 56,
             children: [
               TkListRow(
@@ -587,7 +590,7 @@ class _ThingPageState extends State<ThingPage> {
               else
                 // created_by is who added it as an id (a person's or a key's), not a
                 // name, so only the day is shown.
-                TkListRow(title: 'Added by hand', sub: dateLabel(lagosDay(x.createdAt.toUtc().toIso8601String())), icon: 'b-hand', square: look.teal, chevron: false),
+                TkListRow(title: 'Manual entry', sub: dateLabel(lagosDay(x.createdAt.toUtc().toIso8601String())), icon: 'b-hand', square: look.teal, chevron: false),
             ],
           ),
         ],
@@ -729,7 +732,7 @@ class _SoldSheetState extends State<SoldSheet> {
           TkCallout(
             leading: TkSquare('b-lock', color: look.blue),
             title: 'Marked sold without a price',
-            sub: 'A price is money in, so only someone who manages money can record it. Ask them to, or record the sale in Cash and expenses.',
+            sub: 'Someone who manages money adds its price.',
             color: look.blue,
             subLines: 4,
           ),
@@ -884,8 +887,8 @@ class _AddThingSheetState extends State<AddThingSheet> {
     final look = TkLook.of(context);
     final problem = _problem;
     return TkFormSheet(
-      title: 'Add something we have',
-      crumb: 'Things we have',
+      title: 'Add an asset',
+      crumb: 'Assets',
       action: _busy ? 'Adding…' : 'Add it',
       onAction: _busy || problem != null ? null : _save,
       second: 'Cancel',
@@ -898,7 +901,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
               hint: 'A generator, a sewing machine, a laptop',
               child: TkTextBox(controller: _name, max: 200, size: 15, height: 46),
             ),
-            TkMoneyField(label: 'What it cost', controller: _cost),
+            TkMoneyField(label: 'Cost', controller: _cost),
             TkKitField(
               field: false,
               label: 'When it came',
@@ -925,7 +928,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
           ],
         ),
         TkFormGroup(
-          title: 'If you have them',
+          title: 'Optional',
           children: [
             TkKitField(label: 'Serial number', child: TkTextBox(controller: _serial, max: 100, size: 15, height: 46)),
             TkKitField(

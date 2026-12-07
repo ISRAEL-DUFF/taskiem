@@ -154,7 +154,7 @@ class MadeToolChip extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(kicker.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11, weight: 700, color: t.muted).copyWith(letterSpacing: 0.9)),
+                        Text(kicker.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12, weight: 700, color: t.muted).copyWith(letterSpacing: 0.9)),
                         Text(shown, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text)),
                       ],
                     ),
@@ -935,7 +935,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
         if (!await passkeys.available()) {
           setState(
             () => _error =
-                'This tool moves money, so it takes your passkey, and this phone cannot use one. Run it from a phone or computer that has your passkey.',
+                'It moves money and needs a passkey. Run it where yours is.',
           );
           return;
         }
@@ -999,13 +999,13 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
       children: [
         if (typed.isNotEmpty)
           TkFormGroup(
-            title: 'Fill from words',
+            title: 'Fill from text',
             children: [
               Row(
                 children: [
                   Expanded(
                     child: Semantics(
-                      label: 'Fill from words',
+                      label: 'Fill from text',
                       child: TkTextBox(controller: _words, size: 15, height: 46, max: 300, hint: 'Say it as you would in the chat'),
                     ),
                   ),
@@ -1041,14 +1041,14 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
           TkFormGroup(
             children: [
               TkListRow(
-                title: 'Always ask before it runs',
+                title: 'Ask before running',
                 icon: 'b-shield',
                 square: look.violet,
-                sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once unless this is on' : 'It already asks: its steps change things',
+                sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once' : 'It changes things, so it asks',
                 titleLines: 2,
                 chevron: false,
                 trailing: TkSwitch(
-                  label: 'Always ask before it runs',
+                  label: 'Ask before running',
                   on: _alwaysAsk || widget.tool.care.level != 'answers',
                   onChanged: _saving || widget.tool.care.level != 'answers' ? null : _setAlwaysAsk,
                 ),
@@ -1379,7 +1379,7 @@ class MadeAnswerCard extends StatelessWidget {
             semanticsLabel: words,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+            style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted),
           ),
         ),
         if (p.isNotEmpty) ...[const SizedBox(width: 8), Flexible(child: CardPill(p, tone ?? answerTone(st?.tone)))],
@@ -1555,7 +1555,7 @@ class MadeListPage extends StatelessWidget {
                   ];
                   return TkListRow(
                     title: r.title,
-                    sub: [r.sub ?? '', if (acts.isNotEmpty) acts.map((a) => a.$2.label).join(' · ')].where((s) => s.isNotEmpty).join('\n'),
+                    sub: [r.sub ?? '', if (acts.isNotEmpty) acts.map((a) => a.$2.label).join(' · ')].where((s) => s.isNotEmpty).join(' · '),
                     icon: madeIconFor(run),
                     square: acts.isEmpty ? look.blue : look.teal,
                     status: (r.state?.text ?? '').isEmpty ? null : r.state!.text,

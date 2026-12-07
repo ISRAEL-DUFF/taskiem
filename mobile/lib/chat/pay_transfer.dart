@@ -222,7 +222,7 @@ class TransferCard extends StatelessWidget {
               semanticsLabel: kicker,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
+              style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted),
             ),
           ),
           const SizedBox(width: 8),
@@ -273,7 +273,7 @@ class TransferCard extends StatelessWidget {
           if (onNext != null) ...[
             const SizedBox(height: 4),
             CardActionRows(
-              children: [CardButton(label: 'Pay the next one', primary: true, busy: busy, onTap: onNext)],
+              children: [CardButton(label: 'Pay next', primary: true, busy: busy, onTap: onNext)],
             ),
           ],
         ],
@@ -306,7 +306,7 @@ class TransferCard extends StatelessWidget {
           if (onAgain != null) ...[
             const SizedBox(height: 4),
             CardActionRows(
-              children: [CardButton(label: 'Get a new number', primary: true, busy: busy, onTap: onAgain)],
+              children: [CardButton(label: 'New number', primary: true, busy: busy, onTap: onAgain)],
             ),
           ],
         ],
@@ -326,7 +326,7 @@ class TransferCard extends StatelessWidget {
       // From the person's own wallet, beside the number: while something
       // is due on it.
       if (onWallet != null && s.wallet && state != 'paid' && state != 'asking' && state != 'none')
-        CardActionRows(children: [CardButton(label: 'Pay from my wallet', semantics: 'Pay ${naira(s.leftKobo)} from my wallet', busy: busy, onTap: onWallet)]),
+        CardActionRows(children: [CardButton(label: 'Pay from wallet', semantics: 'Pay ${naira(s.leftKobo)} from my wallet', busy: busy, onTap: onWallet)]),
     ];
     return Semantics(
       container: true,
@@ -700,7 +700,7 @@ Future<void> showTransferSheet(
   'transfer' => (title: 'Pay by transfer', sub: customer ? 'An account number for this invoice' : 'An account number for this bill', icon: 'b-bank', square: (l) => l.teal),
   'taskiem' => (title: 'Pay from Taskiem', sub: 'From your wallet, once approved', icon: 'b-send', square: (l) => l.violet),
   // A person's own wallet (personal-money.md §10.1).
-  'wallet' => (title: 'Pay from my wallet', sub: 'Your Taskiem wallet, confirmed with your PIN', icon: 'b-money-out', square: (l) => l.lime),
+  'wallet' => (title: 'Pay from wallet', sub: 'Your Taskiem wallet, confirmed with your PIN', icon: 'b-money-out', square: (l) => l.lime),
   'page' => (title: 'Pay on the pay page', sub: 'By transfer or card, on its own page', icon: 'b-card', square: (l) => l.orange),
   _ => (title: customer ? 'Pay on the invoice’s page' : 'Pay on their checkout', sub: 'By card, on their own page', icon: 'b-card', square: (l) => l.orange),
 };

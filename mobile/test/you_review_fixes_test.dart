@@ -354,7 +354,7 @@ void main() {
       expect(find.text('Hire · 2 × Canopy, 3 days · $when'), findsOneWidget);
       await press(t, find.text('Ada Foods'));
       expect(find.text('Order OLD-1'), findsOneWidget);
-      expect(find.textContaining('so only this much of it shows'), findsOneWidget);
+      expect(find.text('Made before this number was yours. Ask Ada Foods in the chat.'), findsOneWidget);
       expect(find.textContaining('Pay'), findsNothing);
       expect(api.sent('GET', '/v1/me/orders/b4/OLD-1'), isEmpty, reason: 'its row is all there is');
       await press(t, find.text('Chat about this'));
@@ -505,7 +505,7 @@ void main() {
       await press(t, find.text('open'));
       expect(find.text('14:00'), findsOneWidget, reason: 'the second opening shows');
       expect(find.text('Opens again'), findsOneWidget);
-      await press(t, find.text('Add an opening on Tuesday'));
+      await press(t, find.text('Add on Tuesday'));
       await typeIn(t, field('Closes').at(3), '20:00');
       await typeIn(t, field('Opens again').at(1), '18:00');
       await press(t, find.bySemanticsLabel('Take away Monday’s opening 1'));
@@ -536,7 +536,7 @@ void main() {
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DiscoverSettingsPage(auth: api.auth(permissions: ['storefront.manage'], personal: false))));
       await settle(t);
       expect(find.text('Listed'), findsOneWidget);
-      await typeIn(t, field('Where customers find you'), 'Surulere');
+      await typeIn(t, field('Area shown'), 'Surulere');
       await press(t, find.text('Category'));
       await press(t, find.text('From my profile'));
       expect(api.body(api.sent('PUT', '/v1/settings/discover').last), {'category': ''});

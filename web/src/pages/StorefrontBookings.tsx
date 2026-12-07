@@ -755,7 +755,7 @@ function WindowEditor({ value, onChange }: { value: AvailabilityForm; onChange: 
   return (
     <>
       <div className="row">
-        <Field label="How far ahead (days)" hint={`How many days ahead customers may book, up to 180. Empty: ${AVAILABILITY_DEFAULTS.ahead_days}.`}>
+        <Field label="Days ahead" hint={`How many days ahead customers may book, up to 180. Empty: ${AVAILABILITY_DEFAULTS.ahead_days}.`}>
           <input type="number" min={1} max={180} step={1} inputMode="numeric" value={value.ahead} placeholder={String(AVAILABILITY_DEFAULTS.ahead_days)} onChange={(e) => onChange({ ahead: e.target.value })} />
         </Field>
       </div>

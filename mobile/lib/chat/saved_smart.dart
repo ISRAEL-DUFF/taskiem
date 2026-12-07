@@ -147,7 +147,7 @@ class _GroupOfferSheetState extends State<GroupOfferSheet> {
           ),
         ),
         TkSection(
-          title: 'Each keeps its own name',
+          title: 'Names kept apart',
           inset: 56,
           children: [
             if (smart)

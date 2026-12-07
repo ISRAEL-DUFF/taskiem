@@ -175,7 +175,7 @@ test("a new person makes an account with their phone, then starts workflows and 
 
   // Start something: workflows, with no name.
   await page.getByTestId("start-something").click();
-  await expect(page.getByText("What do you want to start?")).toBeVisible();
+  await expect(page.getByText("Start what?")).toBeVisible();
   await page.getByTestId("start-workflows").click();
   await page.getByRole("button", { name: "Start workflows" }).click();
   // A new account with no way to prove a new phone (the PIN is none):
@@ -302,7 +302,7 @@ test("an owner signs in with their phone on a new device, proves it is them, swi
   await owner.getByRole("button", { name: "Add a phone" }).click();
   let before = sent.length;
   await owner.getByLabel("New phone number").fill(n.typed);
-  await owner.getByTestId("change-number").getByRole("button", { name: "Send a code" }).click();
+  await owner.getByTestId("change-number").getByRole("button", { name: "Send code" }).click();
   await owner.getByLabel("Code sent to your new number").fill(await codeFor(n.e164, before));
   await owner.getByRole("button", { name: "Confirm the new number" }).click();
   await expect(owner.getByTestId("my-phone")).toContainText("+234");
@@ -323,7 +323,7 @@ test("an owner signs in with their phone on a new device, proves it is them, swi
 
   // The second proof: a link to the confirmed email, opened on this device.
   await expect(page.getByTestId("second-proof")).toBeVisible();
-  await page.getByRole("button", { name: "Email me a link" }).click();
+  await page.getByRole("button", { name: "Email a link" }).click();
   await expect(page.getByTestId("proof-link-sent")).toContainText("We sent a link to");
   let link = "";
   await expect
@@ -350,7 +350,7 @@ test("an owner signs in with their phone on a new device, proves it is them, swi
   await page.getByRole("button", { name: "Change number" }).click();
   before = sent.length;
   await page.getByLabel("New phone number").fill(m.typed);
-  await page.getByTestId("change-number").getByRole("button", { name: "Send a code" }).click();
+  await page.getByTestId("change-number").getByRole("button", { name: "Send code" }).click();
   await page.getByLabel("Code sent to your new number").fill("111111");
   await page.getByRole("button", { name: "Confirm the new number" }).click();
   await expect(page.getByRole("alert")).toContainText("That code is not right.");
@@ -409,7 +409,7 @@ test("an invitation accepted on a new device asks for a second proof first, then
   const me = (await (await page.request.get("/v1/me")).json()) as { personal: boolean };
   expect(me.personal).toBe(true);
   const mailed = inbox.length;
-  await page.getByRole("button", { name: "Email me a link" }).click();
+  await page.getByRole("button", { name: "Email a link" }).click();
   let link = "";
   await expect
     .poll(() => {

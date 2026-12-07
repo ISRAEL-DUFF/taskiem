@@ -868,6 +868,11 @@ func (s *Server) peopleMessages(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("starred") == "1" {
 			q += ` AND starred_at IS NOT NULL`
 		}
+		// The person info's Media and docs (P5): photos, videos, voice
+		// notes and files, never one deleted, as a group's media.
+		if r.URL.Query().Get("media") == "1" {
+			q += ` AND kind = 'media' AND attachment IS NOT NULL AND deleted_at IS NULL`
+		}
 		if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
 			q += ` AND (created_at, id) < (SELECT created_at, id FROM people_messages WHERE person_id = $1 AND id = $3)`
 			args = append(args, b)

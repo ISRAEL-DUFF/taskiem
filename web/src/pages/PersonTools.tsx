@@ -742,7 +742,7 @@ export function BookSheet({
             </p>
           )}
           {list.data.services.length === 0 ? (
-            <KitEmpty icon="calendar" title="No services to book">
+            <KitEmpty icon="calendar" title="No services">
               Ask them here in the chat.
             </KitEmpty>
           ) : (

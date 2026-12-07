@@ -57,7 +57,7 @@ export function PayslipBreakdown({ slip }: { slip: Payslip }) {
       </dl>
       {b.employer.length > 0 && (
         <>
-          <p className="payroll-item note">The business also pays:</p>
+          <p className="payroll-item note">Employer also pays:</p>
           <dl>
             <Lines items={b.employer} minus={false} />
           </dl>

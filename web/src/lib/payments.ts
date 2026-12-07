@@ -63,6 +63,9 @@ export interface Payment {
   awaits_your_ok?: boolean;
   /** The fee quoted before paying; null when the fee shows after. */
   fee_quote_kobo?: number | null;
+  /** Its payments account's published fee range when it quotes none (P2). */
+  fee_low_kobo?: number;
+  fee_high_kobo?: number;
   /** "wallet": Taskiem wallet to Taskiem wallet, at once, no fee. */
   route?: "bank" | "wallet";
   /** Tell the person paid in their chat; a receipt to send them. */
@@ -105,6 +108,9 @@ export interface PayBalance {
   available_kobo: number | null;
   wallet: boolean;
   quotes_fee: boolean;
+  /** Its published fee range when it quotes none (P2). */
+  fee_low_kobo?: number;
+  fee_high_kobo?: number;
   add_money: {
     bank_name: string;
     account_number: string;
@@ -126,13 +132,22 @@ export interface PayReceipt {
 }
 
 /** The fee before paying, in words (Settled 4 and 7): "₦45,000 + ₦25
- * fee", or that the fee shows after paying, or the wallet's route. */
+ * fee"; with no quote, the account's published range ("₦10–₦50" in the Fee row,
+ * the phone cleanup's P2), else that the receipt says it; or the wallet's
+ * route. */
 export function feeWords(
-  x: Pick<Payment, "amount_kobo" | "fee_quote_kobo" | "route">,
+  x: Pick<Payment, "amount_kobo" | "fee_quote_kobo" | "route" | "fee_low_kobo" | "fee_high_kobo">,
 ): string {
   if (x.route === "wallet") return "Taskiem wallet · arrives at once, no fee";
-  if (x.fee_quote_kobo == null) return "The fee shows after paying";
-  return `${naira(x.amount_kobo)} + ${naira(x.fee_quote_kobo)} fee`;
+  if (x.fee_quote_kobo != null) return `${naira(x.amount_kobo)} + ${naira(x.fee_quote_kobo)} fee`;
+  return feeRangeWords(x.fee_low_kobo, x.fee_high_kobo);
+}
+
+/** The Fee row's words: "₦10–₦50" (one figure when both are the same), or
+ * "On the receipt" with no range. */
+export function feeRangeWords(low?: number | null, high?: number | null): string {
+  if (low == null || high == null) return "On the receipt";
+  return low === high ? naira(low) : `${naira(low)}–${naira(high)}`;
 }
 
 /** The balance once it and its fee are paid; null when not known. */

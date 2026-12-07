@@ -173,7 +173,7 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
           TkSection(title: 'Payrolla', inset: 56, children: [
             TkListRow(title: company.isEmpty ? 'Your company' : company, sub: 'Connected with a key', icon: 'b-calendar', square: look.teal, chevron: false),
             TkListRow(
-              title: 'How payroll is set up',
+              title: 'Payroll setup',
               sub: 'Pay days, tax and pension',
               subLines: 1,
               icon: 'b-tools',
@@ -203,7 +203,7 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
               chevron: false,
             ),
             TkListRow(
-              title: 'How payroll is set up',
+              title: 'Payroll setup',
               sub: 'Pay days, tax and pension',
               subLines: 1,
               icon: 'b-tools',
@@ -256,7 +256,7 @@ class _PayrollSettingsPageState extends State<PayrollSettingsPage> {
           TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Who can approve did not load', sub: errorWords(_approversError!), subLines: 4, color: look.red),
         if (list != null)
           TkSection(
-            title: 'Who can approve in Payrolla',
+            title: 'Who can approve',
             inset: 56,
             empty: 'No one in Payrolla can approve payroll yet.',
             children: [for (final a in rows) _approver(context, a, list)],
@@ -331,26 +331,26 @@ class _PayrollLinkSheetState extends State<PayrollLinkSheet> {
     final sent = _sent;
     final who = widget.approver.name;
     return TkFormSheet(
-      title: 'Link your Payrolla account',
+      title: 'Link to Payrolla',
       crumb: who,
-      action: sent == null ? (_busy ? 'Sending…' : 'Send me a code') : (_needNew ? 'Send a new code' : 'Link my account'),
+      action: sent == null ? (_busy ? 'Sending…' : 'Send code') : (_needNew ? 'Resend code' : 'Link my account'),
       onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send(again: _needNew) : _confirm()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
+      second: sent != null && !_needNew ? 'Resend code' : null,
       onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send(again: true)) : null,
       children: [
         if (sent == null)
           TkCallout(
             leading: TkSquare('b-lock', color: look.teal),
             title: 'A code from Payrolla',
-            sub: 'Payrolla sends a code to $who’s own phone, email or authenticator app. Only they can finish this.',
+            sub: 'It goes to $who’s phone, email or app. Only they can finish.',
             subLines: 4,
             color: look.teal,
           ),
         if (sent != null) ...[
-          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Type it here. Taskiem sends it to Payrolla once and keeps it nowhere.', subLines: 4, color: look.teal),
+          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Taskiem passes it on once and keeps nothing.', subLines: 4, color: look.teal),
           TkFormGroup(children: [
             TkKitField(
-              label: 'The code from Payrolla',
+              label: 'Payrolla code',
               hint: sent.safer ? 'A code from an authenticator app is safer: set one up in Payrolla.' : null,
               field: false,
               child: CodeBoxes(key: const ValueKey('payroll-link-code'), controller: _code, hint: 'The code from Payrolla', onChanged: (_) => setState(() {})),

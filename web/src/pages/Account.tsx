@@ -390,7 +390,7 @@ export function YourPin({ you = false }: { you?: boolean } = {}) {
             }
           >
             {way === "code" && sentTo === null
-              ? "Send me a code"
+              ? "Send code"
               : way === "passkey"
                 ? p.set
                   ? "Change PIN with my passkey"
@@ -404,7 +404,7 @@ export function YourPin({ you = false }: { you?: boolean } = {}) {
       {p && way === "code" && sentTo !== null && (
         <p className="hint">
           <button type="button" className="link" disabled={act.busy} onClick={() => void sendCode()}>
-            Send the code again
+            Resend code
           </button>{" "}
           ·{" "}
           <button type="button" className="link" disabled={act.busy} onClick={reset}>
@@ -750,7 +750,7 @@ function WhatsApp() {
         </Field>
         <ProofField to="link a number" value={typed} onChange={setTyped} />
         <button type="submit" disabled={act.busy}>
-          Send a code
+          Send code
         </button>
       </form>
       {(pending || sent) && (

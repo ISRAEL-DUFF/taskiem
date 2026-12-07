@@ -34,7 +34,7 @@ import 'words.dart' show naira;
 import 'you_wallet.dart' show youRefusalTitle;
 
 /// The button's words, everywhere it is.
-const payFromWalletWords = 'Pay from my wallet';
+const payFromWalletWords = 'Pay from wallet';
 
 /// What a wallet pays: one of the person's orders, an invoice sent to
 /// them, or a share card sent to them; and its words for the page.

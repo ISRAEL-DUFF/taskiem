@@ -197,7 +197,7 @@ class _SellSheetState extends State<SellSheet> with CloseSoon {
             )
           : items.isEmpty
           ? ListView(
-              children: const [TkEmpty(icon: 'box', title: 'Nothing with a price yet', line: 'Give your products a price to sell them here.')],
+              children: const [TkEmpty(icon: 'box', title: 'Nothing priced yet', line: 'Give your products a price to sell them here.')],
             )
           : !_pay
           ? _pick(t, items)
@@ -207,7 +207,7 @@ class _SellSheetState extends State<SellSheet> with CloseSoon {
                 // `.tk-hows`: three side by side, the one chosen in pine.
                 Semantics(
                   container: true,
-                  label: 'How it was paid',
+                  label: 'Paid by',
                   explicitChildNodes: true,
                   child: Row(
                     children: [
@@ -603,7 +603,7 @@ class _HandoverSheetState extends State<HandoverSheet> with CloseSoon {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('SOLD TODAY', style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.brandDark)),
+                        Text('SOLD TODAY', style: tkText(size: 12, weight: 700, letterSpacing: 0.88, color: t.brandDark)),
                         const SizedBox(height: 4),
                         Text(naira(_int(sales['total_kobo']) ?? 0), style: tkText(size: 30, weight: 700, letterSpacing: -0.64, color: t.tkOnPine)),
                         const SizedBox(height: 4),
@@ -629,7 +629,7 @@ class _HandoverSheetState extends State<HandoverSheet> with CloseSoon {
                   child: TkTextBox(controller: _cash, money: true, hint: '0'),
                 ),
                 TkKitField(
-                  label: 'A note for the next shift (optional)',
+                  label: 'Shift note (optional)',
                   child: TkTextBox(controller: _note, lines: 2, hint: 'The freezer is making a noise', max: 500),
                 ),
                 if (_error != null) TkErrorBox(_error!),

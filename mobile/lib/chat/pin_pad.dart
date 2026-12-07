@@ -72,28 +72,80 @@ void openPinSettings(BuildContext context, Auth auth) => unawaited(Navigator.of(
 Future<PinOutcome> askPin(BuildContext context, PinAsk ask) async =>
     await showTkSheet<PinOutcome>(context, (_) => PinPadSheet(ask: ask)) ?? PinOutcome.cancelled;
 
-class PinPadSheet extends StatefulWidget {
+class PinPadSheet extends StatelessWidget {
   const PinPadSheet({super.key, required this.ask});
   final PinAsk ask;
 
   @override
-  State<PinPadSheet> createState() => _PinPadSheetState();
+  Widget build(BuildContext context) {
+    void close(PinOutcome o) => Navigator.of(context).pop(o);
+    return TkSheet(
+      title: ask.title,
+      sub: ask.line,
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+        child: PinEntry(
+          submit: (pin) async {
+            final answer = await ask.submit(pin);
+            if (!context.mounted) return answer;
+            switch (answer) {
+              case PinOk():
+                close(PinOutcome.done);
+              case PinStop():
+                close(PinOutcome.cancelled);
+              case PinWrong():
+                break;
+            }
+            return answer;
+          },
+          note: ask.note,
+          onFingerprint: ask.fingerprint ? () => close(PinOutcome.fingerprint) : null,
+          foot: (busy) => Row(
+            children: [
+              if (ask.passkey) TkTextButton(label: 'Use passkey instead', onTap: busy ? null : () => close(PinOutcome.passkey)),
+              const Spacer(),
+              TkTextButton(label: 'Forgot PIN?', onTap: busy ? null : () => close(PinOutcome.forgot)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStateMixin {
+/// Four dots, a line for what is wrong (or [note]), and the app's own
+/// number pad: the PIN sheet's, and Set PIN's and Change PIN's (the
+/// cleanup's P4), so the phone's keyboard is never shown for a PIN. The
+/// fourth digit calls [submit]: [PinWrong] shakes the dots, empties them
+/// and says its words; anything else leaves it to the caller.
+class PinEntry extends StatefulWidget {
+  const PinEntry({super.key, required this.submit, this.note, this.error, this.onFingerprint, this.foot});
+  final Future<PinAnswer> Function(String pin) submit;
+  final String? note;
+
+  /// Said in red from the start: why it was emptied (a pad started again).
+  final String? error;
+
+  /// The fingerprint key, bottom left; none when null.
+  final VoidCallback? onFingerprint;
+
+  /// Under the pad (other ways, Forgot PIN?), given whether it is busy.
+  final Widget Function(bool busy)? foot;
+
+  @override
+  State<PinEntry> createState() => _PinEntryState();
+}
+
+class _PinEntryState extends State<PinEntry> with SingleTickerProviderStateMixin {
   String _typed = '';
   bool _busy = false;
-  String? _error;
+  late String? _error = widget.error;
   late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
 
   @override
   void dispose() {
     _shake.dispose();
     super.dispose();
-  }
-
-  void _close(PinOutcome o) {
-    if (mounted) Navigator.of(context).pop(o);
   }
 
   Future<void> _key(String k) async {
@@ -109,17 +161,15 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     });
     if (_typed.length < pinDigits) return;
     setState(() => _busy = true);
-    final answer = await widget.ask.submit(_typed);
+    final answer = await widget.submit(_typed);
     if (!mounted) return;
     switch (answer) {
-      case PinOk():
-        _close(PinOutcome.done);
-      case PinStop():
-        _close(PinOutcome.cancelled);
       case PinWrong(:final words):
         unawaited(HapticFeedback.heavyImpact());
         setState(() => (_busy = false, _typed = '', _error = words));
         unawaited(_shake.forward(from: 0));
+      case PinOk() || PinStop():
+        setState(() => _busy = false);
     }
   }
 
@@ -127,7 +177,6 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final a = widget.ask;
     final dots = AnimatedBuilder(
       animation: _shake,
       builder: (context, child) => Transform.translate(offset: Offset(math.sin(_shake.value * math.pi * 6) * 10 * (1 - _shake.value), 0), child: child),
@@ -162,7 +211,7 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
         'finger' => 'Use fingerprint instead',
         _ => k,
       };
-      final onTap = _busy ? null : (k == 'finger' ? () => _close(PinOutcome.fingerprint) : () => unawaited(_key(k)));
+      final onTap = _busy ? null : (k == 'finger' ? widget.onFingerprint : () => unawaited(_key(k)));
       return Expanded(
         child: Padding(
           padding: const EdgeInsets.all(5),
@@ -193,40 +242,26 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     }
 
     Widget row(List<String> ks) => Row(children: [for (final k in ks) k.isEmpty ? const Expanded(child: SizedBox(height: 66)) : key(k)]);
-    return TkSheet(
-      title: a.title,
-      sub: a.line,
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            dots,
-            // Two lines' room; a longer note (why the fingerprint did not
-            // do it) takes a third.
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Center(
-                child: _busy
-                    ? Text('Checking…', style: tkText(size: 14, color: t.muted))
-                    : Text(_error ?? a.note ?? '', textAlign: TextAlign.center, maxLines: 3, style: tkText(size: 14, lineHeight: 1.3, color: _error != null ? t.danger : t.muted)),
-              ),
-            ),
-            row(['1', '2', '3']),
-            row(['4', '5', '6']),
-            row(['7', '8', '9']),
-            row([a.fingerprint ? 'finger' : '', '0', 'del']),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                if (a.passkey) TkTextButton(label: 'Use passkey instead', onTap: _busy ? null : () => _close(PinOutcome.passkey)),
-                const Spacer(),
-                TkTextButton(label: 'Forgot PIN?', onTap: _busy ? null : () => _close(PinOutcome.forgot)),
-              ],
-            ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        dots,
+        // Two lines' room; a longer note (why the fingerprint did not do
+        // it) takes a third.
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Center(
+            child: _busy
+                ? Text('Checking…', style: tkText(size: 14, color: t.muted))
+                : Text(_error ?? widget.note ?? '', textAlign: TextAlign.center, maxLines: 3, style: tkText(size: 14, lineHeight: 1.3, color: _error != null ? t.danger : t.muted)),
+          ),
         ),
-      ),
+        row(['1', '2', '3']),
+        row(['4', '5', '6']),
+        row(['7', '8', '9']),
+        row([widget.onFingerprint != null ? 'finger' : '', '0', 'del']),
+        if (widget.foot case final foot?) ...[const SizedBox(height: 8), foot(_busy)],
+      ],
     );
   }
 }

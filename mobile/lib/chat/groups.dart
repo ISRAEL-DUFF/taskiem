@@ -21,6 +21,7 @@ import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/load_more.dart';
 import '../kit/mobile.dart';
+import '../kit/page.dart' show TkLearnMore;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -38,6 +39,9 @@ const groupKeptWords =
     'Taskiem’s servers can open them: they are not end-to-end encrypted. '
     'No one at Taskiem reads them, except a moderator when someone reports the group or a member, or when the law requires it. '
     'Automated checks look for scams in new groups. Groups are never used for ads or to train AI.';
+
+/// [groupKeptWords] as its own page, opened from Group info and New group.
+const groupKept = TkLearnMore(title: 'How groups are kept', paragraphs: [groupKeptWords]);
 
 /// The most a group holds (§17 Q7).
 const groupMost = 256;
@@ -228,7 +232,7 @@ class _PickOneState extends State<_PickOne> {
         children: [
           if (widget.searchHint != null) TkSearchBox(controller: _q, hint: widget.searchHint!, margin: const EdgeInsets.only(bottom: 12)),
           if (shown.isEmpty)
-            const TkPanel(children: [TkEmpty(icon: 'search', title: 'Nothing has that name', line: 'Try fewer letters, or another part of its name.')])
+            const TkPanel(children: [TkEmpty(icon: 'search', title: 'No results', line: 'Try fewer letters, or another part of its name.')])
           else
             TkPanel(
               children: [
@@ -379,7 +383,7 @@ class _ForwardState extends State<_Forward> {
             Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text('“${widget.what}”', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkHint(t))),
             if (_error != null) TkErrorBox(_error!),
             if (rows == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (rows != null && rows.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats with people yet', line: 'Start one from New chat on your Chats.')]),
+            if (rows != null && rows.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats yet', line: 'Start one from New chat on your Chats.')]),
             if (rows != null && rows.isNotEmpty)
               TkPanel(
                 inset: 66,
@@ -403,7 +407,7 @@ class _ForwardState extends State<_Forward> {
                     }(),
                 ],
               ),
-            if (rows != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', onMore: _more),
+            if (rows != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', quiet: true, onMore: _more),
           ],
         ),
       ),
@@ -522,7 +526,7 @@ class _PeopleState extends State<_People> {
             if (_error != null) TkErrorBox(_error!),
             if (all == null && _error == null) const TkLoading(label: 'Loading…'),
             if (all != null && all.isEmpty)
-              const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'No one to add yet', line: 'Add people to your contacts, or chat with them first.')]),
+              const TkPanel(children: [TkEmpty(icon: 'b-people', title: 'No one to add', line: 'Add people to your contacts, or chat with them first.')]),
             if (shown != null && shown.isNotEmpty)
               TkPanel(
                 inset: 66,

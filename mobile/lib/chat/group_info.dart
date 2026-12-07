@@ -25,6 +25,7 @@ import '../kit/forms.dart' show TkSwitch;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
+import '../kit/page.dart' show openLearnMore;
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart';
@@ -252,13 +253,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                     ),
                 ],
               ),
-            GroupMediaSection(data: d, onJump: _jump),
+            MediaSection(source: MediaSource.group(d), onJump: _jump),
             if (!g.left)
               TkSection(
                 title: 'Notifications',
                 children: [
                   toggle('Mute', 'No notifications for new messages', g.muted, (v) async => _say(await d.put(muted: v), v ? 'Muted' : 'Notifications on')),
-                  toggle('Mentions while muted', 'Tell me when I’m mentioned, even when muted', g.mentions, (v) async => _say(await d.put(mentions: v), 'Saved')),
+                  toggle('Mentions while muted', 'Even when the group is muted', g.mentions, (v) async => _say(await d.put(mentions: v), 'Saved')),
                 ],
               ),
             if (admin && open)
@@ -266,17 +267,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 title: 'Settings',
                 children: [
                   TkListRow(
-                    title: 'Who can send messages',
+                    title: 'Send messages',
                     sub: g.adminsOnlyPost ? 'Only admins' : 'Everyone',
                     icon: 'b-chat',
                     square: look.teal,
-                    onTap: () => _who('Who can send messages', g.adminsOnlyPost ? 'admins' : 'everyone', const [
+                    onTap: () => _who('Send messages', g.adminsOnlyPost ? 'admins' : 'everyone', const [
                       ('everyone', 'Everyone', 'Every member can write'),
                       ('admins', 'Only admins', 'The rest read'),
                     ], (v) => PutGroupRequest(adminsOnlyPost: v == 'admins')),
                   ),
                   TkListRow(
-                    title: 'Who can edit the info',
+                    title: 'Edit group info',
                     sub: g.adminsOnlyEdit ? 'Only admins' : 'Everyone',
                     icon: 'b-note',
                     square: look.blue,
@@ -285,7 +286,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       ('everyone', 'Everyone', 'Every member can change them'),
                     ], (v) => PutGroupRequest(adminsOnlyEdit: v == 'admins')),
                   ),
-                  toggle('Approve new members', 'People joining by the link wait for an admin', g.approveJoins, (v) async => _say(await d.edit(PutGroupRequest(approveJoins: v)), 'Saved')),
+                  toggle('Approve new members', 'An admin lets them in', g.approveJoins, (v) async => _say(await d.edit(PutGroupRequest(approveJoins: v)), 'Saved')),
                 ],
               ),
             if (d.members != null)
@@ -320,12 +321,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                   square: look.teal,
                   onTap: () async => _say(await d.put(archived: !g.archived), g.archived ? 'Brought back to the chats' : 'Archived'),
                 ),
-                TkListRow(title: 'Report this group', sub: 'The last 20 messages go to Taskiem’s moderators, if you agree', icon: 'b-alert', square: look.red, onTap: () => reportGroupFlow(context, d)),
+                TkListRow(title: 'Report this group', sub: 'Last 20 messages, if you agree', icon: 'b-alert', square: look.red, onTap: () => reportGroupFlow(context, d)),
                 if (!g.left) TkListRow(title: 'Leave this group', icon: 'b-out', square: look.red, onTap: () => leaveGroupFlow(context, d, onClosed: widget.onClosed)),
                 TkListRow(title: 'Delete this group', sub: g.left ? 'For good, on every phone you use' : 'Your copy up to now', icon: 'b-x', square: look.red, onTap: () => deleteGroupFlow(context, d, onClosed: widget.onClosed)),
               ],
             ),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(groupKeptWords, style: tkText(size: 13, lineHeight: 1.4, color: t.muted))),
+            TkSection(inset: 56, children: [TkListRow(title: 'Privacy', sub: 'Not end-to-end encrypted', icon: 'b-lock', square: look.teal, onTap: () => openLearnMore(context, groupKept))]),
           ],
         );
       },
@@ -438,7 +439,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
   }
 
   Future<void> _off() async {
-    final yes = await askSure(context, title: 'Turn the link off?', body: 'No one can join by it, or by its QR code. You can turn a new one on later.', ok: 'Turn off', danger: true);
+    final yes = await askSure(context, title: 'Turn off link?', body: 'No one can join by it, or by its QR code. You can turn a new one on later.', ok: 'Turn off', danger: true);
     if (yes) {
       await _run(() async {
         await d.api.groupLinkOff(id: d.id);
@@ -466,7 +467,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
             if (stopped)
               TkCallout(
                 leading: TkSquare('b-shield', color: look.red),
-                title: 'Taskiem’s moderators turned this group’s link off.',
+                title: 'Link turned off by moderators',
                 sub: 'No new link can be made for now.',
                 color: look.red,
               ),
@@ -515,7 +516,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
                     const SizedBox(height: 4),
                     Text('Turn it on to let people join with a link or a QR code, without being added.', style: tkHint(t)),
                     const SizedBox(height: 12),
-                    TkSmallButton(label: _busy ? 'Turning on…' : 'Turn on the link', primary: true, onPressed: _busy ? null : () => _run(() => d.api.newGroupLink(id: d.id), 'The link is on')),
+                    TkSmallButton(label: _busy ? 'Turning on…' : 'Turn link on', primary: true, onPressed: _busy ? null : () => _run(() => d.api.newGroupLink(id: d.id), 'The link is on')),
                   ],
                 ),
               ),
@@ -524,7 +525,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
                 children: [
                   TkListRow(
                     title: 'Approve new members',
-                    sub: 'People joining by the link wait for an admin',
+                    sub: 'An admin lets them in',
                     titleLines: 2,
                     trailing: TkSwitch(
                       label: 'Approve new members',
@@ -537,7 +538,7 @@ class _GroupLinkScreenState extends State<GroupLinkScreen> {
                   ),
                   if (l != null && l.on) ...[
                     TkListRow(title: 'Replace the link', sub: 'The old one stops working', icon: 'loop', square: look.orange, onTap: _busy ? null : _replace),
-                    TkListRow(title: 'Turn the link off', icon: 'b-x', square: look.red, onTap: _busy ? null : _off),
+                    TkListRow(title: 'Turn off link', icon: 'b-x', square: look.red, onTap: _busy ? null : _off),
                   ],
                 ],
               ),
@@ -592,7 +593,7 @@ Future<void> blockMemberFlow(BuildContext context, GroupChatData d, String perso
   final yes = await askSure(
     context,
     title: 'Block $name?',
-    body: 'You still see their messages in groups you share. They can’t message you one to one, add you to groups, or see your last seen and photo. They are not told. You can unblock them in Blocked people.',
+    body: 'They can’t message you or add you to groups. They are not told.',
     ok: 'Block',
     danger: true,
   );
@@ -711,7 +712,7 @@ class _AppealSheetState extends State<_AppealSheet> {
 
   @override
   Widget build(BuildContext context) => TkFormSheet(
-    title: 'Appeal the closing',
+    title: 'Appeal',
     crumb: 'A moderator who didn’t close it reads this',
     action: 'Send appeal',
     onAction: () {
@@ -720,7 +721,7 @@ class _AppealSheetState extends State<_AppealSheet> {
       Navigator.of(context).pop(w);
     },
     children: [
-      TkFormGroup(children: [TkKitField(label: 'Why it should open again', child: TkTextBox(controller: _text, lines: 5, max: 2000))]),
+      TkFormGroup(children: [TkKitField(label: 'Reason', child: TkTextBox(controller: _text, lines: 5, max: 2000))]),
       if (_error != null) TkErrorBox(_error!),
     ],
   );

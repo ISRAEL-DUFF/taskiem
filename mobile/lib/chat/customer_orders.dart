@@ -45,7 +45,7 @@ Map<String, dynamic>? lastConfirmed(List<Map<String, dynamic>> list) => list.rev
       return (word: 'Dropped', tone: CardTone.plain);
     case 'open':
       if (q > 0) return (word: q == 1 ? '1 question' : '$q questions', tone: CardTone.warn);
-      return d['ready'] == true ? (word: 'Ready to confirm', tone: CardTone.lime) : (word: 'Needs you', tone: CardTone.warn);
+      return d['ready'] == true ? (word: 'Ready to confirm', tone: CardTone.lime) : (word: 'To do', tone: CardTone.warn);
   }
   return switch (d['order_status']) {
     'awaiting_payment' => (word: 'Waiting for payment', tone: CardTone.warn),
@@ -334,7 +334,7 @@ class _Frame extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(kicker.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted)),
+                    child: Text(kicker.toUpperCase(), style: tkText(size: 12, weight: 700, letterSpacing: 0.66, color: t.muted)),
                   ),
                   TkPill(pill.word, tone: pill.tone),
                   ?fold,
@@ -931,12 +931,12 @@ class _LineRowState extends State<_LineRow> {
                           },
                   ),
                   TkSmallButton(
-                    label: 'Add as a product',
+                    label: 'Add product',
                     semantics: 'Add “${_str(l['said'])}” to your products',
                     onPressed: busy ? null : () => setState(() => _adding = true),
                   ),
                   TkSmallButton(
-                    label: 'We don’t sell it',
+                    label: 'Not sold',
                     semantics: 'We don’t sell “${_str(l['said'])}”: take it off and tell them',
                     onPressed: busy ? null : () => widget.change({'op': 'not_sold', 'line': i}),
                   ),
@@ -1060,7 +1060,7 @@ class StartOrderButton extends StatelessWidget {
               children: [
                 TkIcon('plus', size: 14, color: t.text),
                 const SizedBox(width: 6),
-                Text('Start an order', style: tkText(size: 11.9, weight: 500, lineHeight: 1.2, color: t.text)),
+                Text('Start an order', style: tkText(size: 12, weight: 500, lineHeight: 1.2, color: t.text)),
               ],
             ),
           ),

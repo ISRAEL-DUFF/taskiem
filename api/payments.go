@@ -152,6 +152,11 @@ type payment struct {
 	// confirmed (Settled 4); nil when it quotes none: the fee then shows
 	// once paid (FeeKobo).
 	FeeQuoteKobo *int64 `json:"fee_quote_kobo"`
+	// FeeLowKobo and FeeHighKobo are the payments account's published fee
+	// range (pay_fees.go) when it quotes none and it goes by bank: Confirm
+	// says "Fee: ₦10–₦50" (the cleanup's P2). Not kept: read each time.
+	FeeLowKobo  *int64 `json:"fee_low_kobo,omitempty"`
+	FeeHighKobo *int64 `json:"fee_high_kobo,omitempty"`
 	// Route is how it goes: "bank", or "wallet" (Taskiem wallet to
 	// Taskiem wallet, at once; Settled 7).
 	Route string `json:"route"`
@@ -208,6 +213,9 @@ func scanPayment(r pgx.Row) (payment, error) {
 		x.Bill.Customer, x.Bill.CustomerName = x.Account, x.AccountName
 	}
 	x.MayTell = payeeReachable(x)
+	if f := feeRangeOf(x.provider); f != nil && x.FeeQuoteKobo == nil && x.Route != "wallet" {
+		x.FeeLowKobo, x.FeeHighKobo = &f.Low, &f.High
+	}
 	return x, err
 }
 

@@ -174,7 +174,7 @@ export function TreatQuestion({
   /** seeded: the answer is Taskiem's suggestion, not the person's. */
   onChange: (c: Choice | undefined, seeded?: boolean) => void;
   locked?: boolean;
-  /** Offer "Remember for next time" when a remembered item changes. */
+  /** Offer "Remember" when a remembered item changes. */
   rememberable?: boolean;
   /** The order line's own suggestion (the server's), in place of the
    * one worked out here. */
@@ -363,7 +363,7 @@ export function TreatQuestion({
                 />
               </label>
               <fieldset className="sf-choices">
-                <legend>Do you sell it?</legend>
+                <legend>Sold?</legend>
                 <label className="sf-radio">
                   <input
                     type="radio"
@@ -410,7 +410,7 @@ export function TreatQuestion({
             checked={!!c.remember}
             onChange={(e) => set({ remember: e.target.checked })}
           />
-          Remember for next time
+          Remember
         </label>
       )}
       {memory && (

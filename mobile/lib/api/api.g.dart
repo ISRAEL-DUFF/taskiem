@@ -1124,8 +1124,8 @@ class TaskiemApi {
   }
 
   /// Messages of a chat with a person (`GET /v1/me/people/{id}/messages`)
-  Future<PeopleMessagesResponse> peopleMessages({required String id, String? before, String? starred}) async {
-    final j = await _t.send('GET', '/v1/me/people/${Uri.encodeComponent(id)}/messages', query: {'before': ?before, 'starred': ?starred});
+  Future<PeopleMessagesResponse> peopleMessages({required String id, String? before, String? starred, String? media}) async {
+    final j = await _t.send('GET', '/v1/me/people/${Uri.encodeComponent(id)}/messages', query: {'before': ?before, 'starred': ?starred, 'media': ?media});
     return PeopleMessagesResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -16719,7 +16719,7 @@ class ListPaymentsResponse {
 }
 
 class Payment {
-  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.feeKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, this.pays, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee});
+  const Payment({required this.account, this.accountName, this.again, required this.amountKobo, this.awaitsYourOk, this.balanceKobo, required this.bankName, this.batchId, this.bill, this.changedAccount, this.confirmedAt, this.confirmedBy, required this.createdAt, this.feeHighKobo, this.feeKobo, this.feeLowKobo, this.feeQuoteKobo, this.finishedAt, this.firstPayment, required this.id, this.kind, this.mayTell, this.needsOk, this.note, required this.payee, this.pays, required this.personal, required this.preparedBy, required this.purpose, this.purposeNote, this.reason, this.refundOrder, this.riderId, this.route, this.runId, this.savedId, this.sendReceipt, this.smart, this.staffId, required this.startedFrom, required this.status, this.tellPayee});
 
   /// The account number masked (••6789).
   final String account;
@@ -16742,9 +16742,16 @@ class Payment {
   final Object? confirmedAt;
   final Object? confirmedBy;
   final DateTime createdAt;
+  /// The payments account's published fee, highest (with `fee_low_kobo`).
+  final int? feeHighKobo;
   final Object? feeKobo;
+  /// The payments account's published fee, lowest, when it quotes none and it
+  /// goes by bank: "Fee: ₦10–₦50". Left out when there is a quote, for
+  /// the wallet route, or when the account publishes none.
+  final int? feeLowKobo;
   /// The fee the payments account quoted before it was confirmed (the business
-  /// pays it); null when it quotes none: the fee then shows once paid
+  /// pays it); null when it quotes none: Confirm then says its published range
+  /// (`fee_low_kobo`, `fee_high_kobo`), and the exact fee shows once paid
   /// (`fee_kobo`).
   final Object? feeQuoteKobo;
   final Object? finishedAt;
@@ -16808,7 +16815,9 @@ class Payment {
         confirmedAt: j['confirmed_at'],
         confirmedBy: j['confirmed_by'],
         createdAt: DateTime.parse(j['created_at'] as String),
+        feeHighKobo: j['fee_high_kobo'] == null ? null : (j['fee_high_kobo'] as num).toInt(),
         feeKobo: j['fee_kobo'],
+        feeLowKobo: j['fee_low_kobo'] == null ? null : (j['fee_low_kobo'] as num).toInt(),
         feeQuoteKobo: j['fee_quote_kobo'],
         finishedAt: j['finished_at'],
         firstPayment: j['first_payment'] == null ? null : j['first_payment'] as bool,
@@ -16851,7 +16860,9 @@ class Payment {
         'confirmed_at': ?confirmedAt,
         'confirmed_by': ?confirmedBy,
         'created_at': createdAt.toUtc().toIso8601String(),
+        'fee_high_kobo': ?feeHighKobo,
         'fee_kobo': ?feeKobo,
+        'fee_low_kobo': ?feeLowKobo,
         'fee_quote_kobo': ?feeQuoteKobo,
         'finished_at': ?finishedAt,
         'first_payment': ?firstPayment,
@@ -17573,12 +17584,17 @@ class AnswerAddToSavedResponse {
 }
 
 class GetPayBalanceResponse {
-  const GetPayBalanceResponse({this.addMoney, this.availableKobo, required this.from, required this.quotesFee, required this.wallet});
+  const GetPayBalanceResponse({this.addMoney, this.availableKobo, this.feeHighKobo, this.feeLowKobo, required this.from, required this.quotesFee, required this.wallet});
 
   /// For a Taskiem wallet, the wallet's own account number, to add money to it;
   /// left out otherwise
   final GetPayBalanceResponseAddMoney? addMoney;
   final Object? availableKobo;
+  /// Its published fee, highest (with `fee_low_kobo`)
+  final int? feeHighKobo;
+  /// Its published fee, lowest, when it quotes none (with `fee_high_kobo`):
+  /// "Fee: ₦10–₦50"; left out when it quotes one or publishes none
+  final int? feeLowKobo;
   final String from;
   final bool quotesFee;
   final bool wallet;
@@ -17586,6 +17602,8 @@ class GetPayBalanceResponse {
   factory GetPayBalanceResponse.fromJson(Map<String, dynamic> j) => GetPayBalanceResponse(
         addMoney: j['add_money'] == null ? null : GetPayBalanceResponseAddMoney.fromJson(j['add_money'] as Map<String, dynamic>),
         availableKobo: j['available_kobo'],
+        feeHighKobo: j['fee_high_kobo'] == null ? null : (j['fee_high_kobo'] as num).toInt(),
+        feeLowKobo: j['fee_low_kobo'] == null ? null : (j['fee_low_kobo'] as num).toInt(),
         from: j['from'] as String,
         quotesFee: j['quotes_fee'] as bool,
         wallet: j['wallet'] as bool,
@@ -17594,6 +17612,8 @@ class GetPayBalanceResponse {
   Map<String, dynamic> toJson() => {
         'add_money': ?addMoney?.toJson(),
         'available_kobo': ?availableKobo,
+        'fee_high_kobo': ?feeHighKobo,
+        'fee_low_kobo': ?feeLowKobo,
         'from': from,
         'quotes_fee': quotesFee,
         'wallet': wallet,

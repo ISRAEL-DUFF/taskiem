@@ -543,7 +543,7 @@ function SignedIn() {
     // (what a business buys §5.3): Money shows them only this.
     [
       "/money/things",
-      "Things we have",
+      "Assets",
       "tag",
       thingsOnly(can) && areaOn(me.areas, "money"),
     ],

@@ -263,7 +263,7 @@ void main() {
       {'account_number': '9998887776', 'bank_name': 'Opay', 'amount_kobo': 500000, 'purpose': 'wages'},
     ]);
     // The batch: two to pay; Tolu's held out in amber with why.
-    expect(find.text('Check before you pay'), findsOneWidget);
+    expect(find.text('Check and pay'), findsOneWidget);
     expect(find.text('Held out: Tolu'), findsOneWidget);
     expect(find.text('The bank has no account 9998887776 at Opay.'), findsOneWidget);
     expect(find.text('2 people to pay · ₦65,000 · 1 held out'), findsOneWidget);
@@ -352,7 +352,7 @@ void main() {
     await settle(t);
     await t.pump(const Duration(seconds: 2));
     await settle(t);
-    expect(find.text('Paid the same in the last day'), findsOneWidget);
+    expect(find.text('Same payment in the last day'), findsOneWidget);
     expect(find.text('You paid them ₦20,000 in the last day.'), findsOneWidget);
     expect(find.text('Pay 1 person'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Pay Chidi Okeke again'));
@@ -446,11 +446,11 @@ void main() {
     await t.pump(const Duration(seconds: 4));
     await settle(t);
     // Their own is left for another owner: the failed one is next.
-    expect(find.text('Pay the failed ones again'), findsOneWidget);
-    await t.tap(find.text('Pay the failed ones again'));
+    expect(find.text('Retry failed'), findsOneWidget);
+    await t.tap(find.text('Retry failed'));
     await settle(t);
     expect(api.sent('POST', '/v1/payment-batches/B3/again'), hasLength(1));
-    expect(find.text('Check before you pay'), findsOneWidget);
+    expect(find.text('Check and pay'), findsOneWidget);
     expect(find.text('Pay 1 person'), findsOneWidget);
     // Closed unpaid: the new batch is let go.
     api.routes['POST /v1/payment-batches/B4/cancel'] = (_) => {'batch': batch('B4', const [], status: 'cancelled')};
@@ -475,7 +475,7 @@ void main() {
       );
       await settle(t);
       await t.scrollUntilVisible(find.text('Pay this list from the web'), 200, scrollable: find.byType(Scrollable).last);
-      expect(find.textContaining('Paying several people at once needs your passkey. This phone can’t use one'), findsOneWidget);
+      expect(find.text('No passkey here: pay one by one, or on the web.'), findsOneWidget);
       await snap(t, 'pay-batch-web-${mode.name}');
       // Pay waits: nothing is sent.
       await t.tap(find.text('Pay 2 people'));
@@ -590,10 +590,10 @@ void main() {
     expect(find.text('Riders’ pay'), findsOneWidget);
     await looks(t, 'payments-together');
 
-    await t.tap(find.text('Same as last time'));
+    await t.tap(find.text('Pay again'));
     await settle(t);
     expect(api.sent('POST', '/v1/payment-batches').single, {'copy_of': 'B5', 'from': 'tools'});
-    expect(find.text('Check before you pay'), findsOneWidget);
+    expect(find.text('Check and pay'), findsOneWidget);
     expect(find.text('Pay 2 people'), findsOneWidget);
     await t.tap(find.text('Cancel it'));
     await settle(t);
@@ -621,7 +621,7 @@ void main() {
     );
     await settle(t);
     expect(api.sent('GET', '/v1/payment-batches/B8'), hasLength(1));
-    expect(find.text('Check before you pay'), findsOneWidget);
+    expect(find.text('Check and pay'), findsOneWidget);
     expect(find.text('Pay 2 people'), findsOneWidget);
     await t.pump(const Duration(seconds: 4));
   });

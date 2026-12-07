@@ -47,9 +47,9 @@ for (const width of [390, 360]) {
     expect(r.status(), await r.text()).toBe(201);
     await page.goto("/settings/saved");
     const card = page.getByTestId("saved");
-    await expect(card.getByRole("button", { name: "Import from a file" })).toBeVisible();
-    await card.getByRole("button", { name: "Import from a file" }).click();
-    const sheet = page.getByRole("dialog", { name: "Import from a file" });
+    await expect(card.getByRole("button", { name: "Import a file" })).toBeVisible();
+    await card.getByRole("button", { name: "Import a file" }).click();
+    const sheet = page.getByRole("dialog", { name: "Import a file" });
     await expect(sheet.getByTestId("import-example")).toHaveAttribute("download", "saved-things-example.csv");
     // The example downloads as it is.
     const [download] = await Promise.all([page.waitForEvent("download"), sheet.getByTestId("import-example").click()]);
@@ -93,7 +93,7 @@ for (const width of [390, 360]) {
 
     // The same file again: each is saved already, so each is skipped and
     // there is nothing to save.
-    await card.getByRole("button", { name: "Import from a file" }).click();
+    await card.getByRole("button", { name: "Import a file" }).click();
     await pick(page, "good.csv", GOOD);
     await sheet.getByRole("button", { name: "Check the file" }).click();
     await expect(sheet.getByTestId("import-row")).toHaveCount(3);
@@ -122,8 +122,8 @@ test("a file read again, too big, in UTF-16, and what a plan and saving say", as
     return q.fulfill({ status: a.status, contentType: "application/json", body: JSON.stringify(a.body) });
   });
   await page.goto("/settings/saved");
-  await page.getByTestId("saved").getByRole("button", { name: "Import from a file" }).click();
-  const sheet = page.getByRole("dialog", { name: "Import from a file" });
+  await page.getByTestId("saved").getByRole("button", { name: "Import a file" }).click();
+  const sheet = page.getByRole("dialog", { name: "Import a file" });
   const check = sheet.getByRole("button", { name: "Check the file" });
 
   // Too big: said, nothing sent.

@@ -359,12 +359,21 @@ export function batchMoney(
   const total = rows.reduce((t, x) => t + x.amount_kobo, 0);
   const fees = b.fees_kobo ?? 0;
   const unknown = b.fees_unknown ?? 0;
+  // For those with no quote, each account's published range added in (P2).
+  const open = rows.filter((x) => x.route !== "wallet" && x.fee_quote_kobo == null);
+  const ranged = open.length > 0 && open.every((x) => x.fee_low_kobo != null && x.fee_high_kobo != null);
+  const low = fees + open.reduce((t, x) => t + (x.fee_low_kobo ?? 0), 0);
+  const high = fees + open.reduce((t, x) => t + (x.fee_high_kobo ?? 0), 0);
   const feeWords =
-    unknown > 0 && fees === 0
-      ? "The fees show after paying"
-      : unknown > 0
-        ? `${naira(fees)}, and the rest show after paying`
-        : naira(fees);
+    unknown === 0
+      ? naira(fees)
+      : ranged
+        ? low === high
+          ? naira(low)
+          : `${naira(low)}–${naira(high)}`
+        : fees === 0
+          ? "On the receipt"
+          : `${naira(fees)} + more on the receipt`;
   const balance = b.balance_kobo;
   const after = balance == null ? null : naira(balance - total - fees);
   let short: string | null = null;

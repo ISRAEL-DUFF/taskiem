@@ -135,7 +135,7 @@ class _PageChartState extends State<PageChart> {
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.clip,
-                      style: tkText(size: 11, weight: i == _picked ? 700 : 500, color: i == _picked ? t.text : t.muted),
+                      style: tkText(size: 12, weight: i == _picked ? 700 : 500, color: i == _picked ? t.text : t.muted),
                     ),
                   ),
               ],
@@ -216,7 +216,7 @@ class _ChartPainter extends CustomPainter {
       final yy = y(tk.share);
       canvas.drawLine(Offset(_left, yy), Offset(size.width, yy), line);
       final tp = TextPainter(
-        text: TextSpan(text: tk.shown, style: tkText(size: 11, color: muted)),
+        text: TextSpan(text: tk.shown, style: tkText(size: 12, color: muted)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout(maxWidth: _left - 6);

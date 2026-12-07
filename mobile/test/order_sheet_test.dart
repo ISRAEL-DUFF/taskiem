@@ -246,10 +246,10 @@ void main() {
     await t.tap(find.bySemanticsLabel('Review order'));
     await settle(t);
     expect(find.text('Your offer'), findsOneWidget);
-    await t.enterText(find.bySemanticsLabel(RegExp('Your price for the whole order')), '40k');
+    await t.enterText(find.bySemanticsLabel(RegExp('Your price')), '40k');
     await t.pump();
     expect(find.text('An offer is under their price, ₦30,000.'), findsOneWidget);
-    await t.enterText(find.bySemanticsLabel(RegExp('Your price for the whole order')), '27k');
+    await t.enterText(find.bySemanticsLabel(RegExp('Your price')), '27k');
     await t.pump();
     expect(find.text('10% off their price'), findsOneWidget);
     expect(find.bySemanticsLabel('Send offer'), findsOneWidget);
@@ -334,7 +334,7 @@ void main() {
     await t.pump();
     await t.tap(find.bySemanticsLabel(RegExp('^Just record it: Oloyin beans')));
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Remember for next time').last);
+    await t.tap(find.bySemanticsLabel('Remember').last);
     await t.pump();
     await t.tap(find.bySemanticsLabel('Place order'));
     await settle(t);

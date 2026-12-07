@@ -81,17 +81,13 @@ String riderSub(Map<String, dynamic> r) {
 }
 
 /// A rider on one line: their areas, fee, how Taskiem reaches them and
-/// their rating ("Lekki · ₦1,000 a trip · WhatsApp · ★ 4.5").
+/// their rating ("Lekki · ₦1,000/trip · ★ 4.5"); how they are reached is on
+/// their page.
 String riderLine(Map<String, dynamic> r) {
   final zones = ((r['zones'] as List?) ?? const []).whereType<String>().toList();
   return [
     zones.isNotEmpty ? zones.join(', ') : 'All areas',
-    if (_int(r['fee_kobo']) > 0) '${naira(_int(r['fee_kobo']))} a trip',
-    switch (r['reached']) {
-      'whatsapp' => 'WhatsApp',
-      'telegram' => 'Telegram',
-      _ => 'text',
-    },
+    if (_int(r['fee_kobo']) > 0) '${naira(_int(r['fee_kobo']))}/trip',
     if (r['rating'] is num && _int(r['ratings']) > 0) '★ ${(r['rating'] as num).toStringAsFixed(1)}',
     if (r['not_answering'] == true) 'not answering today',
   ].join(' · ');
@@ -220,7 +216,7 @@ class _StepUpState<T> extends State<_StepUp<T>> {
         Text('Confirm it is you. The confirmation is good for this change only.', style: tkText(size: 15, color: t.text)),
         const SizedBox(height: 10),
         TkKitField(
-          label: 'Code from your authenticator app',
+          label: 'Authenticator code',
           child: TkTextBox(controller: _code, digits: 6),
         ),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
@@ -361,7 +357,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
       ),
       children: [
         if (_off(_error))
-          const TkEmpty(icon: 'members', title: 'Riders need text messages', line: 'Text messages are not set up on this Taskiem yet.')
+          const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.')
         else if (_error != null)
           TkErrorBox(errorWords(_error!)),
         if (_actError != null) TkErrorBox(_actError!),
@@ -372,13 +368,13 @@ class _RidersPageState extends State<RidersPage> with Polling {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TkEyebrow('Free now', color: look.limeInk, trailing: '${riders.length} ${riders.length == 1 ? 'rider' : 'riders'}'),
+                TkEyebrow('Available', color: look.limeInk, trailing: '${riders.length} ${riders.length == 1 ? 'rider' : 'riders'}'),
                 const SizedBox(height: 6),
                 Text.rich(
                   TextSpan(
                     children: [
                       TextSpan(text: '$free', style: tkFigure(context, size: 30)),
-                      TextSpan(text: ' free${busy > 0 ? ' · $busy out' : ''}', style: tkDisplay(size: 22, color: t.muted)),
+                      TextSpan(text: ' available${busy > 0 ? ' · $busy out' : ''}', style: tkDisplay(size: 22, color: t.muted)),
                     ],
                   ),
                 ),
@@ -390,7 +386,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
                         name: _str(r['name']),
                         dot: state(r) == 'leave' || state(r) == 'off' ? t.muted.withValues(alpha: 0.5) : accent(r).fill,
                         under: switch (state(r)) {
-                          'free' => 'free',
+                          'free' => 'available',
                           'busy' => _str((r['presence'] as Map?)?['until']).isNotEmpty ? 'till ${lagosTime(_str((r['presence'] as Map)['until']))}' : 'busy',
                           'leave' => 'on leave',
                           _ => 'off',
@@ -431,7 +427,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
               if (_pays && (due ?? 0) > 0)
                 TkListRow(
                   title: 'Pay all riders',
-                  sub: 'What each is due, with one passkey',
+                  sub: 'What each is due',
                   icon: 'b-people',
                   square: look.teal,
                   onTap: _payAll,
@@ -654,7 +650,7 @@ class _RiderFormState extends State<_RiderForm> {
           ),
         const SizedBox(height: 10),
         TkKitField(
-          label: 'Fee per delivery (₦)',
+          label: 'Delivery fee (₦)',
           hint: 'What you pay them for each delivery. Leave it empty if you pay them another way.',
           child: TkTextBox(controller: _fee, money: true, hint: '1000'),
         ),
@@ -790,7 +786,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
       onRefresh: _load,
       children: [
         if (_off(_error))
-          const TkEmpty(icon: 'members', title: 'Riders need text messages', line: 'Text messages are not set up on this Taskiem yet.')
+          const TkEmpty(icon: 'members', title: 'No text messages', line: 'Text messages are not set up on this Taskiem yet.')
         else if (_error != null)
           TkErrorBox(errorWords(_error!)),
         if (_actError != null) TkErrorBox(_actError!),
@@ -802,7 +798,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (p != null) ...[
-                  TkEyebrow('Due to riders now', color: look.limeInk, trailing: '${lines.length} ${lines.length == 1 ? 'rider' : 'riders'}'),
+                  TkEyebrow('Owed to riders', color: look.limeInk, trailing: '${lines.length} ${lines.length == 1 ? 'rider' : 'riders'}'),
                   const SizedBox(height: 6),
                   FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(due, style: tkFigure(context, size: 30))),
                   Text(
@@ -855,7 +851,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
         if (owed != null && owed.isEmpty && p != null) Text('No rider owes you cash. A transfer from a rider naming the order counts by itself.', style: tkHint(t)),
         if (p != null)
           TkSection(
-            title: 'Due to each rider',
+            title: 'Owed per rider',
             empty: 'Nothing is due: riders’ fees show here once they deliver.',
             children: [
               for (final l in lines)
@@ -896,7 +892,7 @@ class _RidersPayPageState extends State<RidersPayPage> {
                           final yes = await showTkConfirm(
                             context,
                             title: 'Mark ${x['rider']}’s payout of ${naira(_int(x['amount_kobo']))} as not paid?',
-                            body: 'Only once your bank shows it did not go: their deliveries are then paid in the next payout, so marking a payment that went through pays them twice.',
+                            body: 'Only if your bank shows it didn’t go. Otherwise they’re paid twice.',
                             ok: 'Mark not paid',
                             cancel: 'Keep it',
                             danger: true,
@@ -989,7 +985,7 @@ class _RemitState extends State<_Remit> {
         Text('They owe ${naira(owed)}. The cash is added to your money log.', style: tkHint(t)),
         const SizedBox(height: 10),
         TkKitField(
-          label: 'Amount handed in (₦)',
+          label: 'Handed in (₦)',
           child: TkTextBox(controller: _amount, money: true),
         ),
         if (problem != null)
@@ -1115,10 +1111,7 @@ class _BankState extends State<_Bank> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Their payouts go here. You confirm it is you with your authenticator code. Their bank confirms the name before the first payout, and you see it when you approve.',
-          style: tkHint(t),
-        ),
+        Text('Payouts go here. The bank checks the name first.', style: tkHint(t)),
         const SizedBox(height: 10),
         if (banks == null)
           const TkLoading(rows: 1, label: 'Loading the banks…')
@@ -1236,9 +1229,12 @@ class _PaySetupState extends State<_PaySetup> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Each week, Taskiem adds up each rider’s fees, takes off the cash they owe, and checks their bank account names. You approve the list, then each rider is paid once from your Taskiem wallet.',
-          style: tkHint(t),
+        Text('Weekly: fees less cash owed, from your wallet.', style: tkHint(t)),
+        const TkLearnMoreLink(
+          TkLearnMore(
+            title: 'How riders are paid',
+            paragraphs: ['Each week, Taskiem adds up each rider’s fees, takes off the cash they owe, and checks their bank account names. You approve the list, then each rider is paid once from your Taskiem wallet.'],
+          ),
         ),
         const SizedBox(height: 10),
         TkKitField(

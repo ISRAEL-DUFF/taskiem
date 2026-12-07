@@ -11,7 +11,7 @@
 // with Copy, the fee, the account, who, what it paid for, each status it
 // had, and Share receipt.
 
-import 'dart:async' show Timer, unawaited;
+import 'dart:async' show Timer;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show showDatePicker;
@@ -24,11 +24,12 @@ import '../kit/filters.dart' show TkChoiceChips, TkFilterBar;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart' show TkSmallButton, TkTextButton;
+import '../kit/load_more.dart' show TkLoadMore;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare, TkTopCard, tkFigure, tkTabular;
 import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkRoute, TkSection, TkTick;
 import '../kit/modal.dart' show showTkToast;
-import '../kit/page.dart' show TkPageScreen;
+import '../kit/page.dart' show TkLearnMore, TkPageScreen;
 import '../kit/sheet.dart' show TkCta, TkKitField, TkLines, TkPickBox, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -214,7 +215,7 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
     whereWords(m.channel),
     if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
     if ((m.towards ?? '').isNotEmpty) m.towards!,
-    if (m.toMatch && !matchShown) 'To match',
+    if (m.toMatch && !matchShown) 'Unmatched',
   ].where((s) => s.isNotEmpty);
   return parts.toSet().join(' · ');
 }
@@ -231,7 +232,7 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
 /// successful, else whether it is matched (one transaction's page).
 ({String word, CardTone tone}) txStatus({required String status, required bool toMatch, String? towards, required String direction, String? currency}) {
   if (status != 'settled') return txMoneyStatus(status);
-  if (toMatch) return (word: 'To match', tone: CardTone.warn);
+  if (toMatch) return (word: 'Unmatched', tone: CardTone.warn);
   if ((towards ?? '').isNotEmpty) return (word: 'Matched', tone: CardTone.lime);
   if (direction == 'in' && (currency ?? '').isEmpty) return (word: 'Not matched', tone: CardTone.plain);
   return (word: direction == 'in' ? 'Received' : 'Paid', tone: CardTone.lime);
@@ -299,7 +300,7 @@ String txAsideLine(MoneyTotals t) => [
 ].join('. ');
 
 const _sourceWords = {
-  'event': 'Told by the payments account',
+  'event': 'Payments account',
   'lookup': 'Checked with the payments account',
   'step': 'From a workflow',
   'upload': 'From an uploaded statement',
@@ -336,7 +337,7 @@ Widget txRow(BuildContext context, Movement m, {required DateTime now, required 
     into: into,
     green: settled,
     amount: amount,
-    status: !settled ? s.word : (m.toMatch ? 'To match' : null),
+    status: !settled ? s.word : (m.toMatch ? 'Unmatched' : null),
     statusTone: !settled ? s.tone : CardTone.warn,
     semanticsLabel: '$title, ${into ? 'money in' : 'money out'} $amount, $sub, ${s.word}${m.toMatch ? ', to match' : ''}',
     onTap: onTap,
@@ -478,18 +479,17 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
     final rows = _rows;
     final totals = _totals;
     final chips = _f.chipsAt(now);
-    // More as the list nears its end, as a bank's list loads it; Show
-    // more stays for whoever wants to press it.
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 300 && _next != null && !_more) unawaited(_older());
-        return false;
-      },
-      child: TkPageScreen(
+    // More as the list nears its end, as a bank's list loads it (P8):
+    // no button, "Loading…" while it reads.
+    return TkPageScreen(
         title: 'Transactions',
         titleSize: 30,
         backLabel: widget.backLabel,
-        description: 'Every payment in and out of the business, newest first. Search by name, reference or amount; Filters narrows it by date, money in or out, status and account; Export shares exactly what is shown.',
+        description: 'Every payment in and out, newest first.',
+        learnMore: const TkLearnMore(
+          title: 'Search, filter and export',
+          paragraphs: ['Search by name, reference or amount. Filters narrows it by date, money in or out, status and account. Export shares exactly what is shown.'],
+        ),
         action: problem == null
             ? TkHeadButton(icon: 'b-download', label: 'Export these transactions', onTap: () => showTxExport(context, widget.auth, _f, now: now))
             : null,
@@ -527,7 +527,7 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
           if (rows != null && rows.isEmpty)
             TkEmpty(
               icon: 'money',
-              title: _f.narrowed || _f.period != 'all' ? 'No transactions match' : 'No money has moved yet',
+              title: _f.narrowed || _f.period != 'all' ? 'No transactions match' : 'No transactions yet',
               line: _f.narrowed || _f.period != 'all'
                   ? [
                       ...chips.map((c) => c.$2),
@@ -542,12 +542,10 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
               inset: 60,
               children: [for (final m in rows) txRow(context, m, now: now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
             ),
-          if (_next != null && rows != null)
-            Center(child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', onPressed: _more ? null : _older)),
+          if (_next != null && rows != null) TkLoadMore(key: ValueKey(_next), label: 'Show more transactions', quiet: true, onMore: _older),
           if (rows != null && rows.isNotEmpty && _next == null)
             Center(child: Text('That is everything${_f.period == 'all' && !_f.narrowed ? '' : ' for these filters'}.', style: tkText(size: 13, color: t.muted))),
-        ],
-      ),
+      ],
     );
   }
 
@@ -925,7 +923,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
                 if ((d.note ?? '').isNotEmpty) ('Note', d.note!),
                 if (d.direction == 'in' && (d.currency ?? '').isEmpty && (d.leftKobo ?? 0) > 0) ('Not counted yet', naira(d.leftKobo!)),
                 if ((d.currency ?? '').isNotEmpty) ('Currency', '${d.currency}: not in your naira totals'),
-                ('Heard', '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}'),
+                ('Recorded', '${listTime(d.recordedAt, now)} · ${sourceWords(d.source)}'),
               ]),
             ],
           ),
@@ -934,8 +932,8 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: TkTextButton(
-              label: 'Show who paid',
-              semantics: 'Show who paid. It is recorded in the audit log',
+              label: 'Payer details',
+              semantics: 'Payer details. Opening them is recorded in the audit log',
               onTap: () {
                 setState(() => _reveal = true);
                 _load();
@@ -945,7 +943,7 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
         // A person's own money is not matched to invoices (§7).
         if (d != null && !widget.auth.isYou)
           TkSection(
-            title: 'What it paid for',
+            title: 'Paid for',
             inset: 56,
             children: [
               if (d.counts.isEmpty)

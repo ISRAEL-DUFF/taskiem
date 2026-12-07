@@ -184,7 +184,7 @@ void main() {
     final o = await open(t);
     await t.tap(find.text('Scan the code'));
     await settle(t);
-    await t.tap(find.text('Type the code instead'));
+    await t.tap(find.text('Type it instead'));
     await settle(t);
     await t.enterText(find.byType(EditableText).first, 'PKG-0001');
     FocusManager.instance.primaryFocus?.unfocus();

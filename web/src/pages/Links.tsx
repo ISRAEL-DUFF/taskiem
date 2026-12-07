@@ -591,7 +591,7 @@ export function ChatPage() {
                     to="/settings/links/profile"
                     onClick={close}
                   >
-                    Your business in Explore
+                    Explore listing
                   </Link>
                   {chatTools && (
                     <button
@@ -853,9 +853,9 @@ export function ChatPage() {
           ) : (
             <>
               {g.asked.length > 0 && (
-                <section aria-label="Asks to link">
-                  <h2>Asks to link</h2>
-                  <Items label="Asks to link">
+                <section aria-label="Link requests">
+                  <h2>Link requests</h2>
+                  <Items label="Link requests">
                     {g.asked.map((l) => (
                       <Row
                         key={l.id}
@@ -986,9 +986,9 @@ export function ChatPage() {
                 </section>
               )}
               {g.waiting.length + g.sent.length > 0 && (
-                <section aria-label="Waiting for an answer">
-                  <h2>Waiting for an answer</h2>
-                  <Items label="Waiting for an answer">
+                <section aria-label="Pending">
+                  <h2>Pending</h2>
+                  <Items label="Pending">
                     {g.waiting.map((l) => (
                       <Row
                         key={l.id}
@@ -1141,7 +1141,7 @@ function FoundRow({
         </button>
       )}
       {action === "answer" && (
-        <span className="hint">They asked you: answer under Asks to link.</span>
+        <span className="hint">They asked you: answer under Link requests.</span>
       )}
     </Row>
   );
@@ -1160,7 +1160,7 @@ export function LinksTabs() {
       <NavLink to="/settings/links" end>
         Linked businesses
       </NavLink>
-      <NavLink to="/settings/links/profile">Your business in Explore</NavLink>
+      <NavLink to="/settings/links/profile">Explore listing</NavLink>
       <AreaPageTabs areas={["links"]} />
     </nav>
   );
@@ -1199,7 +1199,7 @@ export function LinkedBusinessesPage() {
       <ErrorBox error={view.error ?? settings.error ?? act.error} />
       <section
         className="card"
-        aria-label="Being found"
+        aria-label="Visibility"
         data-testid="link-findable"
       >
         <h2>Let other businesses find us</h2>

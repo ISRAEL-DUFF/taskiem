@@ -126,7 +126,7 @@ String? scheduleWords(String cron) {
   if (hour == null) return null;
   final time = '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
   if (f[2] == '*' && f[4] == '*') return 'Every day at $time';
-  if (f[2] == '*' && f[4] == '1-5') return 'Every weekday (Monday to Friday) at $time';
+  if (f[2] == '*' && f[4] == '1-5') return 'Weekdays at $time';
   if (f[2] == '*') {
     final w = n(f[4], 0, 7);
     return w == null ? null : 'Every ${_days[w % 7]} at $time';
@@ -565,13 +565,13 @@ class _TodayTabState extends State<TodayTab> with Polling {
               today: line,
               usual: usual,
               nowHour: hour,
-              semanticsLabel: vs == null ? 'Money in through the day so far' : 'Money in through the day so far, against a usual $weekday',
+              semanticsLabel: vs == null ? 'Money in through the day so far' : 'Money in through the day so far, against a usual $weekday (the last 4 weeks)',
             ),
             const SizedBox(height: 8),
             TkChartKey(
               items: [
                 (words: 'Today', color: tkLookOnPine.lime, dashed: false),
-                if (usual != null) (words: 'A usual $weekday, last 4 weeks', color: const Color(0xBDFFFFFF), dashed: true),
+                if (usual != null) (words: 'Usual $weekday', color: const Color(0xBDFFFFFF), dashed: true),
               ],
             ),
           ],
@@ -627,12 +627,12 @@ class _TodayTabState extends State<TodayTab> with Polling {
         ),
       if (_workflows != null && counts == null)
         TkListRow(
-          title: 'Working for you',
+          title: 'Automations',
           sub: live.length == 1 ? 'workflow is live' : 'workflows are live',
           icon: 'b-flow',
           square: look.lime,
           amount: '${live.length}',
-          semanticsLabel: 'Working for you: ${live.length} live',
+          semanticsLabel: 'Automations: ${live.length} live',
           onTap: () => _web('/workflows'),
         ),
       // The wallet and its transactions, one press from Today (founder,
@@ -709,10 +709,10 @@ class _TodayTabState extends State<TodayTab> with Polling {
           },
         ),
         TkSection(
-          title: 'Needs you',
+          title: 'To do',
           inset: 56,
           count: needs,
-          empty: _approvalsError == null ? 'Nothing needs you right now.' : null,
+          empty: _approvalsError == null ? 'Nothing to do.' : null,
           children: [
             if (_approvalsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_approvalsError!)),
             for (final a in approvals.take(5))
@@ -724,8 +724,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   children: [
                     Expanded(
                       child: TkListRow(
-                        title: w.amount != null ? '$step ${w.amount}' : step,
-                        sub: '${firstPay ? 'First payment to this account' : _str(a['workflow'])} · asked ${shortWhen(_str(a['requested_at']), now)}',
+                        // The figure first on the line, so it is never the part cut (P1).
+                        title: step,
+                        sub: [?w.amount, firstPay ? 'New account' : _str(a['workflow']), shortWhen(_str(a['requested_at']), now)].join(' · '),
                         icon: 'b-receipt',
                         square: firstPay ? look.orange : look.violet,
                         onTap: () => _web('/approvals'),
@@ -750,7 +751,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
             for (final p in toMatch.take(3))
               TkListRow(
                 title: 'Match ${p['amount_kobo'] == null ? 'a payment' : naira(p['left_kobo'] is num ? _int(p['left_kobo']) : _int(p['amount_kobo']))}',
-                sub: '${channelWords(_str(p['channel']))} · ${shortWhen(_str(p['received_at']), now)} · no invoice found yet',
+                sub: '${channelWords(_str(p['channel']))} · ${shortWhen(_str(p['received_at']), now)}',
                 icon: 'b-cash',
                 square: look.orange,
                 onTap: () => _go(InvoiceMatchPage(auth: _auth)),
@@ -777,7 +778,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           inset: 56,
             onSeeAll: () => _web('/runs'),
             seeAllLabel: 'See all runs',
-            empty: _runs != null ? 'Nothing has run yet. Publish a workflow and its runs show here.' : null,
+            empty: _runs != null ? 'No runs yet.' : null,
             children: [
               if (_runsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_runsError!)),
               if (_runs == null && _runsError == null) const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: TkLoading(rows: 3, label: 'Loading the latest runs…')),
@@ -859,7 +860,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           ),
         if (_workflows != null)
           TkSection(
-            title: 'Running for you',
+            title: 'Automations',
           inset: 56,
             onSeeAll: () => _web('/workflows'),
             seeAllLabel: 'See all workflows',
@@ -871,7 +872,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   return TkListRow(
                     title: _str(w['name']),
                     sub:
-                        '${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)} · ${n == 0 ? 'no runs in 2 weeks' : (n == 1 ? 'ran once in 2 weeks' : 'ran $n times in 2 weeks')}',
+                        '${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)} · ${n == 0 ? 'no runs in 2 weeks' : (n == 1 ? '1 run in 2 weeks' : '$n runs in 2 weeks')}',
                     icon: 'b-flow',
                     square: look.teal,
                     onTap: () => _web('/workflows/${Uri.encodeComponent(_str(w['id']))}'),

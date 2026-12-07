@@ -151,7 +151,7 @@ export function InvoiceView({
         {mode === "pay" && (
           <>
             <KitField
-              label="What they paid (₦)"
+              label="Paid (₦)"
               hint="It goes in the money log and counts towards this invoice."
             >
               <input
@@ -354,7 +354,7 @@ export function InvoiceAdd({
             </p>
           </>
         )}
-        <KitField label="What it is for">
+        <KitField label="Purpose">
           <input
             value={what}
             onChange={(e) => setWhat(e.target.value)}
@@ -545,7 +545,7 @@ export function MoneyEntryView({
               className="tk-cta"
               onClick={() => setPicking(true)}
             >
-              Match to an invoice
+              Match invoice
             </button>
           )}
         </div>
@@ -617,7 +617,7 @@ export function MoneyAdd({
           />
         </KitField>
         {f.kind === "expense" && (
-          <KitField label="Paid to (if you like)">
+          <KitField label="Paid to">
             <input
               value={f.vendor}
               onChange={(e) => set("vendor")(e.target.value)}

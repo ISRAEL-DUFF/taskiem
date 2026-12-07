@@ -488,7 +488,10 @@ void main() {
     await openPeople(t, api);
     await press(t, find.bySemanticsLabel(RegExp('^About Ada Obi')));
     expect(find.text('+234 803 123 4567'), findsOneWidget);
+    expect(find.text('Not end-to-end encrypted'), findsOneWidget, reason: 'one line; the words on their own page');
+    await press(t, find.text('Privacy').last);
     expect(find.text(peopleKeptWords), findsOneWidget);
+    await press(t, find.bySemanticsLabel(RegExp('^Back')).last);
     expect(find.text('Block Ada Obi'), findsOneWidget);
     await drain(t);
 
@@ -568,7 +571,7 @@ void main() {
     expect(find.text('Ada Obi'), findsOneWidget);
     await press(t, find.text('Add to contacts'));
     // Their name in your contacts is asked first, as the web does.
-    expect(find.text('Their name in your contacts'), findsOneWidget);
+    expect(find.text('Contact name'), findsOneWidget);
     expect(api.sent('POST', '/v1/me/contacts'), isEmpty);
     await t.enterText(find.byType(EditableText).last, 'Ada from church');
     await t.pump();
@@ -640,20 +643,25 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ContactsMatchScreen(auth: api.auth(), contacts: contacts, onChat: (p) async => chats.add(p))));
     await settle(t);
     expect(find.text(contactsAskTitle), findsOneWidget);
+    // Two short lines, the rest on How it works: the limit said honestly,
+    // and what Add keeps.
+    expect(find.text('Numbers are scrambled first. Nothing is kept.'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('How it works: How contacts are matched'));
     expect(find.textContaining('not from Taskiem itself'), findsOneWidget, reason: 'the limit said honestly');
     expect(find.textContaining('the name you give them are kept'), findsOneWidget, reason: 'the explainer says what Add keeps');
+    await press(t, find.bySemanticsLabel(RegExp('^Back')).last);
     expect(contacts.asked, isFalse);
     expect(contacts.read_, isFalse);
     expect(api.calls, isEmpty, reason: 'nothing is sent before the person agrees');
 
-    await press(t, find.text('Agree and check my contacts'));
+    await press(t, find.text('Agree and check'));
     expect(contacts.asked && contacts.read_, isTrue);
     expect(api.body(api.sent('POST', '/v1/me/contacts/match').single), {'key_id': 'k1', 'hashes': [ada]});
     expect(find.text('Ada (school)'), findsOneWidget);
     expect(find.text('On Taskiem as Ada Obi'), findsOneWidget);
     await press(t, find.text('Add'));
     // The name kept is the one given: the phone's, unless changed.
-    expect(find.text('Their name in your contacts'), findsOneWidget);
+    expect(find.text('Contact name'), findsOneWidget);
     await press(t, find.text('Save'));
     expect(api.body(api.sent('POST', '/v1/me/contacts').single), {'person_id': 'p1', 'add_token': 'tok', 'from': 'contacts', 'name': 'Ada (school)'});
     await press(t, find.text('Chat'));
@@ -667,7 +675,7 @@ void main() {
     final contacts = FakeContacts([(name: 'Ada', numbers: ['08031234567'])], allow: false);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ContactsMatchScreen(auth: api.auth(), contacts: contacts, onChat: (p) async {})));
     await settle(t);
-    await press(t, find.text('Agree and check my contacts'));
+    await press(t, find.text('Agree and check'));
     expect(find.text('Contacts not allowed'), findsOneWidget);
     expect(contacts.read_, isFalse);
     expect(api.calls, isEmpty);
@@ -723,7 +731,7 @@ void main() {
     refuse = true;
     await press(t, find.bySemanticsLabel('Show my number').last);
     expect(find.text('Something went wrong. Try again.'), findsOneWidget);
-    expect(find.text(peopleKeptWords), findsOneWidget);
+    expect(find.bySemanticsLabel('How chats are kept: How chats are kept'), findsOneWidget);
     await drain(t);
   });
 
@@ -801,12 +809,12 @@ void main() {
     }));
     await settle(t);
     await typeIn(t, find.bySemanticsLabel('Their share'), '1,500');
-    await typeIn(t, find.bySemanticsLabel('What it is for'), 'Suya');
+    await typeIn(t, find.bySemanticsLabel('Purpose'), 'Suya');
     await press(t, find.bySemanticsLabel('Send').last);
     expect(find.text('Write the bank, the 10-digit account number and the name on the account.'), findsOneWidget);
     await typeIn(t, find.bySemanticsLabel('Bank'), 'GTBank');
     await typeIn(t, find.bySemanticsLabel('Account number'), '0123456789');
-    await typeIn(t, find.bySemanticsLabel('Name on the account'), 'Tolu Ade');
+    await typeIn(t, find.bySemanticsLabel('Account name'), 'Tolu Ade');
     await press(t, find.bySemanticsLabel('Send').last);
     expect(api.body(api.sent('POST', '/v1/me/people/pc1/messages').single)['card'], {
       'type': 'split', 'amount_kobo': 150000, 'what': 'Suya', 'pay_to': {'bank': 'GTBank', 'account_number': '0123456789', 'account_name': 'Tolu Ade'},
@@ -816,7 +824,7 @@ void main() {
     await settle(t);
     await typeIn(t, find.bySemanticsLabel('Bank'), 'Opay');
     await typeIn(t, find.bySemanticsLabel('Account number'), '8031230000');
-    await typeIn(t, find.bySemanticsLabel('Name on the account'), 'Tolu Ade');
+    await typeIn(t, find.bySemanticsLabel('Account name'), 'Tolu Ade');
     await press(t, find.text('Save'));
     expect(api.body(api.sent('PUT', '/v1/me/payout-account').single), {'bank': 'Opay', 'account_number': '8031230000', 'account_name': 'Tolu Ade'});
     expect(find.text('Remove it'), findsOneWidget);
@@ -879,7 +887,7 @@ void main() {
     expect(api.sent('GET', '/v1/saved'), isEmpty, reason: 'a person with no business has only their own');
     await press(t, find.text('My GTBank'));
     String box(String label) => t.widget<EditableText>(find.descendant(of: find.bySemanticsLabel(label), matching: find.byType(EditableText)).first).controller.text;
-    expect((box('Bank'), box('Account number'), box('Name on the account')), ('GTBank', '0123456789', 'TOLU ADE'));
+    expect((box('Bank'), box('Account number'), box('Account name')), ('GTBank', '0123456789', 'TOLU ADE'));
     expect(api.body(api.sent('POST', '/v1/me/saved/step-up/options').single), {'operation': 'saved.reveal', 'target': 'A1'});
     // No passkey on this phone: the bank alone, and why.
     passkeys = _NoPasskey();

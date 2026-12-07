@@ -474,7 +474,7 @@ void main() {
     await settle(t);
     expect(server.sent('POST', '/v1/pay-collection/batch').single, <String, dynamic>{});
     expect(server.sent('POST', '/v1/payment-batches'), isEmpty, reason: 'the list is made a batch on the server');
-    expect(find.text('Check before you pay'), findsOneWidget);
+    expect(find.text('Check and pay'), findsOneWidget);
     expect(find.text('Pay 2 people'), findsOneWidget);
     await t.tap(find.text('Pay 2 people'));
     await settle(t);
@@ -503,7 +503,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Open the batch waiting to be sent'));
     await settle(t);
     expect(server.sent('GET', '/v1/payment-batches/B9'), hasLength(1));
-    expect(find.text('Check before you pay'), findsOneWidget);
+    expect(find.text('Check and pay'), findsOneWidget);
     await t.tap(find.text('Cancel it'));
     await settle(t);
     expect(server.sent('POST', '/v1/payment-batches/B9/cancel'), hasLength(1));
@@ -624,7 +624,7 @@ void main() {
     await t.tap(find.text('Check'));
     await settle(t);
     expect(server.sent('POST', '/v1/pay-collection/batch'), hasLength(1));
-    expect(find.text('Check before you pay'), findsOneWidget);
+    expect(find.text('Check and pay'), findsOneWidget);
     // Back: the batch let go, so its rows are on the list again.
     await t.tap(find.text('Back'));
     await settle(t);

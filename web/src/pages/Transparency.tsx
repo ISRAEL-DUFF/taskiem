@@ -13,7 +13,7 @@ export function TransparencyPage() {
   const periods = data ? endedHalves(data.periods ?? []) : [];
   return (
     <div className="login card transparency" data-testid="transparency">
-      <h1>Requests from the authorities</h1>
+      <h1>Legal requests</h1>
       <p>
         {data?.words ??
           "Taskiem answers only proper legal process, gives the least that is asked, and tells the person where the law allows. These are the requests for people's data Taskiem received from authorities."}

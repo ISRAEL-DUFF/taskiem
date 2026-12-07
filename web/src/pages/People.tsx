@@ -580,7 +580,7 @@ export function PeoplePrivacyPage() {
         </p>
         <p className="hint">
           <Link to="/you/settings/standing" data-testid="people-privacy-standing">
-            Your standing: what Taskiem's moderators decided about you, and how to appeal
+            Account standing: what Taskiem's moderators decided about you, and how to appeal
           </Link>
         </p>
       </section>
@@ -740,7 +740,7 @@ export function YouPeopleSettings() {
     { to: "/you/settings/people", title: "Privacy with people", sub: "Who can find you, message you, and see when you were last here.", testid: "you-people-privacy" },
     { to: "/you/people/contacts", title: "Your contacts", sub: "People you added.", testid: "you-people-contacts" },
     { to: "/you/settings/blocked", title: "Blocked people", sub: "People who can't message you.", testid: "you-people-blocked" },
-        { to: "/you/people/starred", title: "Starred messages", sub: "Messages you starred in your chats with people and groups.", testid: "you-people-starred" },
+    { to: "/you/people/starred", title: "Starred messages", sub: "Messages you starred in your chats with people and groups.", testid: "you-people-starred" },
     { to: "/you/settings/standing", title: "Your standing", sub: "What Taskiem's moderators decided, and appeals.", testid: "you-people-standing" },
   ];
   return (

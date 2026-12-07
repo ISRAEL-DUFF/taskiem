@@ -415,10 +415,10 @@ export function CorrectionModal({ c, onClose, onDone }: { c: ClassResult; onClos
     r.readAsDataURL(f);
   };
   return (
-    <Modal title="Ask for a correction" onClose={onClose}>
+    <Modal title="Ask to correct" onClose={onClose}>
       <form
         noValidate
-        aria-label="Ask for a correction"
+        aria-label="Ask to correct"
         onSubmit={(e) => {
           e.preventDefault();
           setTried(true);

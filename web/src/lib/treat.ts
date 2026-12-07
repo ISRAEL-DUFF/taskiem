@@ -25,7 +25,7 @@ export const TREATMENTS: { value: Treatment; label: string; hint: string }[] = [
   {
     value: "track",
     label: "Keep track of it",
-    hint: "Each one is put on Things we have when it comes.",
+    hint: "Each one is put in Assets when it comes.",
   },
 ];
 
@@ -362,8 +362,8 @@ export function trackAskOf(e: unknown): TrackAsk | null {
 /** "Put 500 nylon bags on Things we have, one row each?" */
 export function trackAskWords(a: TrackAsk): string {
   if (a.tooMany)
-    return `${a.quantity} ${a.item} are too many to keep track of one by one. Just record them, and add one row for the lot on Things we have.`;
-  return `Put ${a.quantity} ${a.item} on Things we have, one row each?`;
+    return `${a.quantity} ${a.item} are too many to keep track of one by one. Just record them, and add one row for the lot in Assets.`;
+  return `Put ${a.quantity} ${a.item} in Assets, one row each?`;
 }
 
 /** Whether a line can no longer be changed: something on it came. */
@@ -374,7 +374,7 @@ export function lineMark(
   t: Treatment | undefined,
 ): { word: string; icon: "package" | "tag" } | null {
   if (t === "stock") return { word: "To stock", icon: "package" };
-  if (t === "track") return { word: "On Things we have", icon: "tag" };
+  if (t === "track") return { word: "In Assets", icon: "tag" };
   return null;
 }
 

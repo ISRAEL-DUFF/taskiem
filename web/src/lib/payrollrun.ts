@@ -122,7 +122,7 @@ export function nextDecision(status: string): RunAction | null {
 
 /** "Approve November 2026 payroll", "Lock and pay". */
 export const actionWords = (a: RunAction) =>
-  a === "approve" ? "Approve" : a === "lock" ? "Lock and pay" : a === "pay_now" ? "Pay now" : "Pay the failed ones again";
+  a === "approve" ? "Approve" : a === "lock" ? "Lock and pay" : a === "pay_now" ? "Pay now" : "Retry failed";
 
 /** What locking does, said before the code is asked for. */
 export function lockWarning(payDay: string): string {

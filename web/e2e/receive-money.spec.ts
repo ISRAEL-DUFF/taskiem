@@ -284,7 +284,7 @@ test("an owner saves @bayo, opens a Taskiem wallet, and the bank's name is check
   await page.getByRole("button", { name: "Choose a bank account" }).click();
   let form = page.getByTestId("saved-form");
   await expect(form.getByTestId("saved-form-connect")).toContainText("not checked until your business connects a payments account");
-  await form.getByLabel("Name to call it up by").fill("@Bayo");
+  await form.getByLabel("Short name").fill("@Bayo");
   await form.getByLabel("Title").fill("Bayo (rice)");
   await form.getByTestId("saved-bank").selectOption({ label: "Guaranty Trust Bank" });
   await form.getByLabel("Account number").fill("0123456789");
@@ -317,7 +317,7 @@ test("an owner saves @bayo, opens a Taskiem wallet, and the bank's name is check
   await page.getByRole("button", { name: "Choose a bank account" }).click();
   form = page.getByTestId("saved-form");
   await expect(form.getByTestId("saved-form-connect")).toHaveCount(0);
-  await form.getByLabel("Name to call it up by").fill("landlord");
+  await form.getByLabel("Short name").fill("landlord");
   await form.getByLabel("Title").fill("Landlord");
   // The wallet lists many banks: a search narrows them.
   await form.getByTestId("saved-bank-search").fill("acc");
@@ -344,7 +344,7 @@ test("an owner saves @bayo, opens a Taskiem wallet, and the bank's name is check
   await saved.getByRole("button", { name: "Save something" }).click();
   await page.getByRole("button", { name: "Choose a text" }).click();
   const thing = page.getByTestId("saved-thing-form");
-  await thing.getByLabel("Name to call it up by").fill("bank-details");
+  await thing.getByLabel("Short name").fill("bank-details");
   await thing.getByLabel("Title").fill("Our bank details");
   await thing.getByLabel("The text").fill("Pay to Ada Obi Stores\nGTBank 0123456789");
   await thing.getByRole("button", { name: "Save" }).click();
@@ -385,7 +385,7 @@ test("an owner makes a Car kind from its starter and saves the van as one", asyn
   await saved.getByRole("button", { name: "Save something" }).click();
   await page.getByRole("button", { name: "Choose a car" }).click();
   const form = page.getByTestId("saved-custom-form");
-  await form.getByLabel("Name to call it up by").fill("van");
+  await form.getByLabel("Short name").fill("van");
   await form.getByLabel("Title").fill("Delivery van");
   await form.getByLabel("Plate number").fill("LND 123 XY");
   await form.getByLabel("Insurance due").fill("2027-03-03");

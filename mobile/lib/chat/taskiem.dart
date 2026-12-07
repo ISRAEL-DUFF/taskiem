@@ -1483,14 +1483,14 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
             excludeSemantics: true,
             child: Text(
               'on ${_channels[m.channel] ?? m.channel} ·',
-              style: tkText(size: 11, lineHeight: 16 / 11, color: meta),
+              style: tkText(size: 12, lineHeight: 16 / 12, color: meta),
             ),
           ),
           const SizedBox(width: 4),
         ],
         Text(
           clock(m.createdAt),
-          style: tkText(size: 11, lineHeight: 16 / 11, color: meta),
+          style: tkText(size: 12, lineHeight: 16 / 12, color: meta),
         ),
         if (mine) ...[
           const SizedBox(width: 4),
@@ -1762,7 +1762,7 @@ class ChartCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(chart.title.toUpperCase(), style: tkText(size: 11, weight: 700, letterSpacing: 0.88, color: t.muted)),
+              Text(chart.title.toUpperCase(), style: tkText(size: 12, weight: 700, letterSpacing: 0.88, color: t.muted)),
               const SizedBox(height: 4),
               Text(naira(chart.totalKobo), style: tkText(size: 28, weight: 800, letterSpacing: -0.56, color: t.text)),
               if (change != null) ...[const SizedBox(height: 4), Text(change, style: tkText(size: 14, weight: 700, color: down ? t.danger : t.ok))],
@@ -1799,7 +1799,7 @@ class ChartCard extends StatelessWidget {
                                 child: Text(
                                   i % step == 0 || i == chart.bars.length - 1 ? chart.bars[i].label : '',
                                   maxLines: 1,
-                                  style: tkText(size: 11, color: t.muted),
+                                  style: tkText(size: 12, color: t.muted),
                                 ),
                               ),
                             ],

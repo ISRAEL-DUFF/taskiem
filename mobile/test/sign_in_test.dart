@@ -21,7 +21,7 @@ void main() {
         'Password',
         'Sign in',
         'Forgot password?',
-        'Sign in with a passkey',
+        'Use a passkey',
         'A code on WhatsApp or Telegram',
         'Create an account',
       ]) {

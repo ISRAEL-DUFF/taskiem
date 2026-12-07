@@ -42,9 +42,9 @@ type TrackError struct {
 
 func (e *TrackError) Error() string {
 	if errors.Is(e.Err, ErrTrackTooMany) {
-		return fmt.Sprintf("%d %s are too many to keep track of one by one (at most %d): just record them, and add one row for the lot on Things we have", e.Quantity, e.Item, MaxTracked)
+		return fmt.Sprintf("%d %s are too many to keep track of one by one (at most %d): just record them, and add one row for the lot in Assets", e.Quantity, e.Item, MaxTracked)
 	}
-	return fmt.Sprintf("put %d %s on Things we have, one row each? Say so, or just record them", e.Quantity, e.Item)
+	return fmt.Sprintf("put %d %s in Assets, one row each? Say so, or just record them", e.Quantity, e.Item)
 }
 
 func (e *TrackError) Unwrap() error { return e.Err }
@@ -631,7 +631,7 @@ func SetLineTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, position in
 	}
 	l := x.Lines[position]
 	if l.Received > 0 {
-		return x, fmt.Errorf("%w: something of %s was received on %s; change the stock by a count, or the row on Things we have", ErrLineLocked, l.Item, x.Reference)
+		return x, fmt.Errorf("%w: something of %s was received on %s; change the stock by a count, or the row in Assets", ErrLineLocked, l.Item, x.Reference)
 	}
 	if x.Status == Cancelled || x.Status == FullReceived {
 		return x, fmt.Errorf("%w: %s is %s", ErrPurchase, x.Reference, StatusWords[x.Status])

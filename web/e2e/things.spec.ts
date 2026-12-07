@@ -162,13 +162,13 @@ const overlock: Thing = { ...base, id: "t2", name: "Overlock machine", label_id:
 const fan: Thing = { ...base, id: "t3", name: "Standing fan", cost_kobo: 2_500_000, received_at: "2026-10-01T10:00:00Z" };
 const oldIron: Thing = { ...base, id: "t4", name: "Old pressing iron", label_id: "lab-m", label: "Machines", cost_kobo: 900_000, status: "broken", received_at: "2025-01-01T10:00:00Z" };
 
-test("Things we have, grouped by label, with those no longer had kept in the history", async ({ page }) => {
+test("Assets, grouped by label, with those no longer had kept in the history", async ({ page }) => {
   await signUp(page);
   labels(page);
   thingsServer(page, [generator, overlock, fan, oldIron]);
   await page.goto("/money/things");
-  await expect(page.getByRole("heading", { level: 1, name: "Things we have" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Money" }).getByRole("link", { name: "Things we have" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1, name: "Assets" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Money" }).getByRole("link", { name: "Assets" })).toHaveAttribute("aria-current", "page");
   const hero = page.getByTestId("things-hero");
   await expect(hero).toContainText("3 things");
   await expect(hero).toContainText("₦615,000");
@@ -179,10 +179,10 @@ test("Things we have, grouped by label, with those no longer had kept in the his
   await expect(groups.nth(0).getByTestId("thing-row")).toHaveCount(2);
   await expect(groups.nth(0).getByTestId("thing-row").first()).toContainText("From Singer Ltd · came 2 Nov 2026");
   await expect(page.getByText("Old pressing iron")).toHaveCount(0);
-  await axeAt(page, "Things we have");
+  await axeAt(page, "Assets");
   // The box follows the page's address, which changes a moment after the
   // click: click it, then wait for the address and the box.
-  const noLonger = page.getByLabel("Show those no longer had");
+  const noLonger = page.getByLabel("Show past assets");
   await noLonger.click();
   await expect(page).toHaveURL(/all=true/);
   await expect(noLonger).toBeChecked();
@@ -190,7 +190,7 @@ test("Things we have, grouped by label, with those no longer had kept in the his
   await expect(iron).toContainText("Broken");
   // Out of the totals still.
   await expect(hero).toContainText("₦615,000");
-  await axeAt(page, "Things we have, with those no longer had");
+  await axeAt(page, "Assets, with those no longer had");
 });
 
 test("a row marked sold with a price is money in", async ({ page }) => {
@@ -242,13 +242,13 @@ test("someone who may only look sees no Add and no changes", async ({ page }) =>
   thingsServer(page, [generator]);
   await page.goto("/money/things");
   await expect(page.getByTestId("thing-row")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Add something we have" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add an asset" })).toHaveCount(0);
   await page.goto("/money/things/t1");
   await expect(page.getByText("Someone who may buy for the business can change it.")).toBeVisible();
   await expect(page.getByTestId("thing-change")).toHaveCount(0);
 });
 
-test("Add something we have, by hand, with a new label", async ({ page }) => {
+test("Add an asset, by hand, with a new label", async ({ page }) => {
   await signUp(page);
   const made = labels(page);
   const { sent } = thingsServer(page, [generator]);
@@ -256,19 +256,19 @@ test("Add something we have, by hand, with a new label", async ({ page }) => {
     route.fulfill(json({ suppliers: [{ id: "s1", name: "Singer Ltd", phone: "", reached: "sms", owed_kobo: 0, open_orders: 0 }], settings: {} })),
   );
   await page.goto("/money/things");
-  await page.getByRole("button", { name: "Add something we have" }).click();
+  await page.getByRole("button", { name: "Add an asset" }).click();
   const form = page.getByTestId("add-thing");
   await form.getByRole("button", { name: "Add it" }).click();
   await expect(form.getByRole("alert")).toHaveText("Say what it is.");
   await form.getByLabel("What is it?").fill("Office desk");
   await form.getByLabel("Label", { exact: true }).fill("Furniture");
   await form.getByLabel(/From whom/).selectOption("s1");
-  await form.getByLabel(/What it cost/).fill("85,000");
+  await form.getByLabel(/^Cost/).fill("85,000");
   await form.getByLabel(/When it came/).fill("2026-03-15");
   await form.getByLabel(/Serial number/).fill("D-7");
   await form.getByLabel(/Warranty ends/).fill("2028-03-15");
   await form.getByLabel(/Note/).fill("Bought before Taskiem");
-  await axeAt(page, "Add something we have");
+  await axeAt(page, "Add an asset");
   await form.getByRole("button", { name: "Add it" }).click();
   await expect(form).toHaveCount(0);
   expect(made).toEqual(["Furniture"]);
@@ -339,14 +339,14 @@ test("a label merged into another shows once, its rows together", async ({ page 
   await expect(groups.first().getByTestId("thing-row")).toHaveCount(2);
 });
 
-test("without table.read, On Things we have is words, not a link", async ({ page }) => {
+test("without table.read, In Assets is words, not a link", async ({ page }) => {
   await signUp(page);
   await without(page, "table.read");
   labels(page);
   await page.route("**/v1/stock/purchases/p1", (route) => route.fulfill(json({ purchase: purchaseWithLine })));
   await page.goto("/purchases/p1");
   const mark = page.getByTestId("line-mark");
-  await expect(mark).toContainText("On Things we have");
+  await expect(mark).toContainText("In Assets");
   await expect(mark.getByRole("link")).toHaveCount(0);
 });
 
@@ -356,14 +356,14 @@ test("an order line kept track of leads to its rows", async ({ page }) => {
   thingsServer(page, [generator, overlock]);
   await page.route("**/v1/stock/purchases/p1", (route) => route.fulfill(json({ purchase: purchaseWithLine })));
   await page.goto("/purchases/p1");
-  await page.getByTestId("line-mark").getByRole("link", { name: "On Things we have" }).click();
+  await page.getByTestId("line-mark").getByRole("link", { name: "In Assets" }).click();
   await expect(page).toHaveURL(/\/money\/things\?line=c$/);
   await expect(page.getByTestId("things-of-line")).toBeVisible();
   await expect(page.getByTestId("thing-row")).toHaveCount(1);
   await expect(page.getByTestId("thing-row")).toContainText("Generator");
 });
 
-test("spending by label in the money overview: Bought to keep apart, out of profit", async ({ page }) => {
+test("spending by label in the money overview: Equipment apart, out of profit", async ({ page }) => {
   await signUp(page);
   let asked = "";
   await page.route("**/v1/money/spending?**", (route) => {
@@ -400,7 +400,7 @@ test("spending by label in the money overview: Bought to keep apart, out of prof
   await expect(rows.nth(1)).toContainText("bought to sell or make with");
   await expect(rows.nth(2)).toContainText("Not labelled");
   await expect(card.getByTestId("spending-profit")).toContainText("₦127,000 profit");
-  await expect(card.getByTestId("spending-profit")).toContainText("Bought to keep is left out");
+  await expect(card.getByTestId("spending-profit")).toContainText("Equipment is left out");
   await axeAt(page, "spending by label");
 });
 
@@ -459,7 +459,7 @@ test("a row sold with its money recorded stays sold", async ({ page }) => {
   expect(sent).toEqual([]);
 });
 
-test("without table.read, Things we have is not asked for", async ({ page }) => {
+test("without table.read, Assets is not asked for", async ({ page }) => {
   await signUp(page);
   await without(page, "table.read");
   labels(page);
@@ -475,7 +475,7 @@ test("without table.read, Things we have is not asked for", async ({ page }) => 
       page.evaluate(() => fetch("/favicon.ico?after-the-page").catch(() => undefined)),
     ]);
   };
-  const words = page.getByText("Someone who may see your stock can see Things we have.");
+  const words = page.getByText("Someone who may see your stock can see Assets.");
   await page.goto("/money/things");
   await expect(words).toBeVisible();
   await drawnAndAsked();
@@ -518,7 +518,7 @@ test("the totals of the last filter are not shown while the next loads", async (
 
 // H2 g-things-menu: someone who may see stock (table.read) but not
 // invoices opens Things we have from the menu, and Money is only that.
-test("a staff member with table.read and no invoice rights opens Things we have from the menu", async ({ page }) => {
+test("a staff member with table.read and no invoice rights opens Assets from the menu", async ({ page }) => {
   await signUp(page);
   await without(page, "invoice.read", "invoice.manage");
   labels(page);
@@ -527,22 +527,22 @@ test("a staff member with table.read and no invoice rights opens Things we have 
   await page.getByRole("button", { name: "Open menu" }).click();
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Money", exact: true })).toHaveCount(0);
-  await nav.getByRole("link", { name: "Things we have" }).click();
+  await nav.getByRole("link", { name: "Assets" }).click();
   await expect(page).toHaveURL(/\/money\/things$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Things we have" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Assets" })).toBeVisible();
   await expect(page.getByTestId("thing-row")).toHaveCount(2);
   // Money's tabs are Things we have alone.
   const tabs = page.getByRole("navigation", { name: "Money" }).getByRole("link");
   await expect(tabs).toHaveCount(1);
-  await expect(tabs.first()).toHaveText("Things we have");
-  await axeAt(page, "Things we have without invoice rights");
+  await expect(tabs.first()).toHaveText("Assets");
+  await axeAt(page, "Assets without invoice rights");
   // Money itself leads there.
   await page.goto("/money");
   await expect(page).toHaveURL(/\/money\/things$/);
 });
 
 // H2 g-thing-extra: search on Things we have.
-test("Things we have searched by name, supplier and serial", async ({ page }) => {
+test("Assets searched by name, supplier and serial", async ({ page }) => {
   await signUp(page);
   labels(page);
   thingsServer(page, [generator, overlock, fan]);
@@ -556,10 +556,10 @@ test("Things we have searched by name, supplier and serial", async ({ page }) =>
   await expect(page).toHaveURL(/q=G-1/);
   // The hero is still what the business has.
   await expect(page.getByTestId("things-hero")).toContainText("3 things");
-  await axeAt(page, "Things we have searched");
+  await axeAt(page, "Assets searched");
   await search.fill("piano");
   await expect(page.getByTestId("thing-row")).toHaveCount(0);
-  await expect(page.getByText("Nothing on Things we have matches “piano”.")).toBeVisible();
+  await expect(page.getByText("Nothing in Assets matches “piano”.")).toBeVisible();
 });
 
 // H2 g-thing-extra: a row's supplier changed, and taken off.
@@ -597,18 +597,18 @@ test("a row's supplier changed and taken off", async ({ page }) => {
 
 // H2 g-thing-suggest: Add something we have pre-selects the label
 // suggested by the name, made when the row is added.
-test("Add something we have pre-selects a label suggested by its name", async ({ page }) => {
+test("Add an asset pre-selects a label suggested by its name", async ({ page }) => {
   await signUp(page);
   const made = labels(page, { "office desk": "Furniture" });
   const { sent } = thingsServer(page, []);
   await page.route("**/v1/stock/suppliers", (route) => route.fulfill(json({ suppliers: [], settings: {} })));
   await page.goto("/money/things");
-  await page.getByRole("button", { name: "Add something we have" }).click();
+  await page.getByRole("button", { name: "Add an asset" }).click();
   const form = page.getByTestId("add-thing");
   await form.getByLabel("What is it?").fill("Office desk");
   await expect(form.getByLabel("Label", { exact: true })).toHaveValue("Furniture");
   await expect(form.getByRole("button", { name: "Furniture" })).toHaveAttribute("aria-pressed", "true");
-  await axeAt(page, "Add something we have with a suggested label");
+  await axeAt(page, "Add an asset with a suggested label");
   await form.getByRole("button", { name: "Add it" }).click();
   await expect(form).toHaveCount(0);
   expect(made).toEqual(["Furniture"]);
@@ -616,7 +616,7 @@ test("Add something we have pre-selects a label suggested by its name", async ({
 });
 
 // H2 g-thing-extra: Things we have reached from the Stock page.
-test("the Stock page leads to Things we have", async ({ page }) => {
+test("the Stock page leads to Assets", async ({ page }) => {
   await signUp(page);
   labels(page);
   thingsServer(page, [generator, overlock]);
@@ -627,8 +627,8 @@ test("the Stock page leads to Things we have", async ({ page }) => {
   await page.goto("/storefront/stock");
   const card = page.getByTestId("stock-things");
   await expect(card).toContainText("2 things you keep track of, one row each, that cost ₦590,000.");
-  await axeAt(page, "the Stock page with Things we have");
-  await card.getByRole("link", { name: "See Things we have" }).click();
+  await axeAt(page, "the Stock page with Assets");
+  await card.getByRole("link", { name: "See Assets" }).click();
   await expect(page).toHaveURL(/\/money\/things$/);
   await expect(page.getByTestId("thing-row")).toHaveCount(2);
 });

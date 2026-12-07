@@ -170,7 +170,7 @@ for (const width of [390, 360]) {
     await axeBoth(page, "the Saved places picker over a purchase's place", width);
     await places.getByRole("button", { name: "Use The farm" }).click();
     await expect(modal.getByLabel("Address")).toHaveValue("Plot 7, Epe road, Epe");
-    await expect(modal.getByLabel("Number the rider calls at the door")).toHaveValue("08035551234");
+    await expect(modal.getByLabel("Door phone")).toHaveValue("08035551234");
     await axeBoth(page, "a purchase's place, filled", width);
     await modal.getByRole("button", { name: "Save", exact: true }).click();
     await expect(modal).toHaveCount(0);

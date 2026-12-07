@@ -76,7 +76,7 @@ class _SavedAddressesPageState extends State<SavedAddressesPage> {
         if (_error != null) TkErrorBox(_error!),
         if (list == null && _error == null) const TkLoading(label: 'Loading your addresses…'),
         if (list != null && list.isEmpty)
-          const TkPanel(children: [TkEmpty(icon: 'pin', title: 'No saved addresses yet', line: 'Save one here, or when you order, and pick it next time.')]),
+          const TkPanel(children: [TkEmpty(icon: 'pin', title: 'No addresses yet', line: 'Save one here, or when you order, and pick it next time.')]),
         if (list != null)
           TkSection(
             inset: 56,
@@ -85,7 +85,7 @@ class _SavedAddressesPageState extends State<SavedAddressesPage> {
                 TkListRow(
                   key: ValueKey('address ${a.id}'),
                   title: a.label,
-                  sub: [addressLine(a), if (a.landmark.isNotEmpty) a.landmark].join(' · '),
+                  sub: addressLine(a),
                   icon: 'b-pin',
                   square: a.default_ ? look.lime : look.orange,
                   trailing: a.default_ ? Text('Default', style: tkText(size: 14, color: t.muted)) : null,
@@ -213,7 +213,7 @@ class _AddressSheetState extends State<AddressSheet> {
           ],
         ),
         if (!(a?.default_ ?? false))
-          TkFormGroup(children: [TkSwitchRow(label: 'Make this my default', on: _default, onChanged: (v) => setState(() => _default = v))]),
+          TkFormGroup(children: [TkSwitchRow(label: 'Default address', on: _default, onChanged: (v) => setState(() => _default = v))]),
         if (_error != null) TkErrorBox(_error!),
       ],
     );

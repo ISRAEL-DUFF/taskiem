@@ -47,7 +47,7 @@ export function TestCode({ code, which, onFill }: { code: string; which?: string
   );
 }
 
-/** The code's field, its new-code timer and Send by SMS instead. */
+/** The code's field, its new-code timer and Use SMS instead. */
 export function CodeField({
   code,
   setCode,
@@ -86,12 +86,12 @@ export function CodeField({
           <span>You can ask for a new code in {countdown(left)}.</span>
         ) : (
           <button type="button" className="link" disabled={busy} onClick={() => onResend("whatsapp")}>
-            Send a new code
+            Resend code
           </button>
         )}
         {sms && (
           <button type="button" className="link" disabled={busy} onClick={() => onResend("sms")}>
-            Send by SMS instead
+            Use SMS instead
           </button>
         )}
       </p>

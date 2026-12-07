@@ -240,7 +240,7 @@ for (const width of [390, 360]) {
     await fits(page, width);
     await noAxe(page, "My pay");
     await page.getByTestId("mypay-change").click();
-    const sheet = page.getByRole("dialog", { name: "Change my salary account" });
+    const sheet = page.getByRole("dialog", { name: "Change account" });
     await sheet.getByTestId("payroll-bank").selectOption("044");
     await sheet.getByTestId("payroll-account").fill("2222222222");
     await sheet.getByTestId("mypay-send").click();

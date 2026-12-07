@@ -309,7 +309,7 @@ class _BookSheetState extends State<BookSheet> with CloseSoon {
     final services = _maps(data['services']);
     if (services.isEmpty) {
       return ListView(
-        children: [TkEmpty(icon: 'calendar', title: '$_biz has no services to book', line: 'Ask them in the chat.')],
+        children: [TkEmpty(icon: 'calendar', title: 'No services', line: 'Ask them in the chat.')],
       );
     }
     final open = data['open'] == true;
@@ -400,7 +400,7 @@ class _BookSheetState extends State<BookSheet> with CloseSoon {
                 children: [
                   if (_asks)
                   TkKitField(
-                    label: 'Phone number they can reach you on',
+                    label: 'Your phone',
                     hint: 'Given to $_biz with the booking.',
                     child: TkTextBox(controller: _phone!, phone: true, hint: '0803 123 4567', size: 15, height: 46),
                   ),

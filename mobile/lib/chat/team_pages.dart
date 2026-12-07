@@ -133,7 +133,7 @@ String rotaWords(List<Map<String, dynamic>> rota) {
       runs.add((from: _str(r['day']), to: _str(r['day']), start: _str(r['start']), end: _str(r['end'])));
     }
   }
-  return runs.map((r) => '${r.from == r.to ? _short[r.from] : '${_short[r.from]} to ${_short[r.to]}'}, ${r.start} to ${r.end}').join('; ');
+  return runs.map((r) => '${r.from == r.to ? _short[r.from] : '${_short[r.from]}–${_short[r.to]}'} ${r.start}–${r.end}').join(', ');
 }
 
 const _per = {'hour': 'an hour', 'day': 'a day', 'week': 'a week', 'month': 'a month'};
@@ -483,7 +483,6 @@ class _StaffPageState extends State<StaffPage> with Polling {
                           letters: who,
                           sub: [
                             _strs(x['roles']).map(roleWords).join(', '),
-                            if (_str(x['inviter']).isNotEmpty) 'invited by ${x['inviter']}',
                             if (left != null && left >= 0) '${left == 1 ? '1 day' : '$left days'} left' else if (_str(x['sent_at']).isEmpty) 'not sent yet',
                           ].where((s) => s.isNotEmpty).join(' · '),
                           onTap: _busy ? null : () => _invite(x, who),
@@ -842,7 +841,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
     final a = p['pay_account'] is Map ? _map(p['pay_account']) : null;
     final owner = _owner;
     return TkSection(
-      title: 'Where we pay them',
+      title: 'Pay account',
       inset: 56,
       children: [
         if (a != null)
@@ -856,7 +855,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
         else
           TkListRow(
             title: 'No account linked',
-            sub: owner ? 'Link one of the business’s saved accounts' : 'An owner links one of the business’s saved accounts',
+            sub: owner ? 'Link a saved account' : 'An owner links it',
             icon: 'b-bank',
             square: look.violet,
             chevron: false,
@@ -991,7 +990,7 @@ class _StaffPersonPageState extends State<StaffPersonPage> {
         if (p != null && widget.canRemove)
           TkSection(
             inset: 56,
-            children: [TkListRow(title: 'Remove from the business', icon: 'b-x', square: look.red, semanticsLabel: 'Remove $name', onTap: () => _remove(p, name))],
+            children: [TkListRow(title: 'Remove', icon: 'b-x', square: look.red, semanticsLabel: 'Remove $name', onTap: () => _remove(p, name))],
           ),
       ],
     );
@@ -1158,13 +1157,13 @@ class _EditProfileState extends State<_EditProfile> {
         ),
         const SizedBox(height: 10),
         TkKitField(
-          label: 'The day they started',
+          label: 'Start date',
           hint: 'As 2026-11-12.',
           child: TkTextBox(controller: _started, hint: '2026-11-12'),
         ),
         const SizedBox(height: 10),
         TkKitField(
-          label: 'Pay, for your records (₦)',
+          label: 'Pay (₦)',
           hint: 'Leave it empty for none. Only people who manage staff see it.',
           child: TkTextBox(controller: _pay, money: true, hint: '80000'),
         ),
@@ -1508,7 +1507,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
                       decoration: BoxDecoration(color: pillFill.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-                      child: Text(badge.text, style: tkText(size: 11.5, weight: 700, color: pillInk)),
+                      child: Text(badge.text, style: tkText(size: 12, weight: 700, color: pillInk)),
                     ),
                   if (badge != null && !done && button != null) const SizedBox(height: 6),
                   ?button,
@@ -1599,7 +1598,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
           if (v != null && tasks.isEmpty)
             TkEmpty(
               icon: 'check',
-              title: _everyone ? 'No tasks this week.' : 'You have no tasks',
+              title: _everyone ? 'No tasks' : 'No tasks',
               line: _everyone ? null : 'When someone gives you one, it shows here and in your chat.',
               action: give ? TkSmallButton(label: 'Give a task', primary: true, onPressed: _give) : null,
             ),
@@ -1633,7 +1632,7 @@ class _TasksPageState extends State<TasksPage> with Polling {
             ),
           if (late.isNotEmpty) TkSection(title: 'Late', count: late.length, inset: 50, children: [for (final x in late) _row(t, look, x, now)]),
           if (open.isNotEmpty) TkSection(title: 'Open', inset: 50, children: [for (final x in open) _row(t, look, x, now)]),
-          if (back.isNotEmpty) TkSection(title: 'Sent back or called off', inset: 50, children: [for (final x in back) _row(t, look, x, now)]),
+          if (back.isNotEmpty) TkSection(title: 'Returned or cancelled', inset: 50, children: [for (final x in back) _row(t, look, x, now)]),
           if (done.isNotEmpty) TkSection(title: 'Done', inset: 50, children: [for (final x in done) _row(t, look, x, now)]),
         ],
       ],

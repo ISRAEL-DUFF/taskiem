@@ -82,7 +82,7 @@ void main() {
         'code': 'needs_approval',
         'request': {'amount_kobo': 5000000},
       }),
-      contains('₦50,000 is at or above'),
+      'Waits for a second person: ₦50,000 in cash.',
     );
     expect(heldMatchLine({'ok': true}), isNull);
     expect(handProblem([(name: 'INV-1', amount: '', picked: false)], 100), 'Tick the invoices or orders this payment is for.');
@@ -268,9 +268,9 @@ void main() {
         ),
       ],
     );
-    await t.tap(find.text('Split across the customer’s invoices'));
+    await t.tap(find.text('Split across invoices'));
     await t.pumpAndSettle();
-    expect(find.textContaining('The payment is more than is due on INV-0001.'), findsOneWidget);
+    expect(find.textContaining('Over what INV-0001 owes'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^INV-0002 \(')), matching: find.byType(EditableText)), '8000');
     await t.pump();
     expect(find.text('₦2,000 not counted towards these invoices.'), findsOneWidget);
@@ -293,7 +293,7 @@ void main() {
     );
     await t.tap(find.bySemanticsLabel('Match to INV-0001'));
     await settle(t);
-    expect(find.textContaining('the match waits for a second person'), findsOneWidget);
+    expect(find.textContaining('Waits for a second person'), findsOneWidget);
   });
 
   testWidgets('money nothing was suggested for, under its heading', (t) async {
@@ -334,7 +334,7 @@ void main() {
     await settle(t);
     expect(sent.last, 'DELETE /v1/money/payers/PY1 ');
     await t.pump(const Duration(seconds: 5));
-    await t.tap(find.bySemanticsLabel('Give this customer an account number').first);
+    await t.tap(find.bySemanticsLabel('Give account number').first);
     await settle(t);
     expect(find.textContaining('Paystack (paystack/main): named for your business and the customer'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Issue the account number'));

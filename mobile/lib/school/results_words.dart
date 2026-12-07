@@ -107,16 +107,19 @@ String classLine(Map<String, dynamic> c) {
   final a = mapOf(c['approval']);
   final s = str(c['state']);
   if (s == 'approved') {
-    parts.add('approved by ${str(a?['approved_by'])}${str(a?['approved_at']).isEmpty ? '' : ', ${dayShort(str(a?['approved_at']))}'}');
+    parts.add(str(a?['approved_at']).isEmpty ? 'approved' : 'approved ${dayShort(str(a?['approved_at']))}');
   } else if (s == 'published') {
-    parts.add('published by ${str(a?['published_by'])}');
+    parts.add('published');
   } else if (s == 'ready') {
-    parts.add('all ${count(kobo(c['subjects']), 'subject')} in');
+    parts.add('all in');
   } else if (kobo(c['subjects']) == 0) {
     parts.add('no subjects yet');
   } else {
     final w = strs(c['waiting']);
-    if (w.isNotEmpty) parts.add('${namesLine(w)} waiting');
+    // What waits says more than the count of students: one subject by
+    // name ("your Mathematics waiting"), several by how many.
+    if (w.length == 1) return '${w.first} waiting';
+    if (w.length > 1) return '${w.length} subjects waiting';
   }
   return parts.join(' · ');
 }
@@ -143,7 +146,7 @@ String placeWords(Map<String, dynamic> x) {
 String scoresLine(Map<String, dynamic> x, List<Map<String, dynamic>> assessments) {
   final scores = (x['scores'] as List? ?? const []);
   final last = assessments.length - 1;
-  return [for (var i = 0; i < assessments.length; i++) '${str(assessments[i]['name'])} ${i < scores.length && scores[i] != null ? num2(scores[i]) : (i == last ? 'ABS' : '–')}'].join(' · ');
+  return [for (var i = 0; i < assessments.length; i++) '${str(assessments[i]['name'])} ${i < scores.length && scores[i] != null ? num2(scores[i]) : (i == last ? 'ABS' : '–')}'].join(', ');
 }
 
 /// What a sheet changed: "Mathematics: 12 scores changed", "English: new".
@@ -204,12 +207,13 @@ String totalMove(Map<String, dynamic> c) {
 String summaryWords(Map<String, dynamic> s) {
   final parts = <String>[];
   final n = kobo(s['students']);
-  if (n > 0) parts.add('New cards for ${count(n, 'student')}');
+  if (n > 0) parts.add(n == 1 ? '1 new card' : '$n new cards');
   final p = kobo(s['positions']);
-  if (p > 0) parts.add('positions move for $p');
+  if (p > 0) parts.add(p == 1 ? '1 position moves' : '$p positions move');
   final r = kobo(s['record_students']);
-  if (r > 0) parts.add('records change for $r');
-  return parts.isEmpty ? 'Nothing changes' : parts.join('; ');
+  if (r > 0) parts.add(r == 1 ? '1 record changes' : '$r records change');
+  final words = parts.join(', ');
+  return parts.isEmpty ? 'Nothing changes' : words[0].toUpperCase() + words.substring(1);
 }
 
 /// A correction's title: "Tunde Bakare · Mathematics", "A corrected Mathematics sheet".
@@ -265,7 +269,7 @@ String noticeLine(Map<String, dynamic> n, String Function(int) naira) {
 List<({String icon, String title, String sub, int n})> familiesPlan(Map<String, dynamic>? p, int cards) => [
   (icon: 'b-receipt', title: 'Report cards', sub: 'One each, in the school’s name', n: cards),
   if (p != null) (icon: 'b-send', title: 'Families told', sub: 'On WhatsApp, Telegram or by text', n: kobo(p['get'])),
-  if (p != null && p['withhold'] == true) (icon: 'b-lock', title: 'Held for fees', sub: 'Told to see the bursar; sent once cleared', n: kobo(p['held'])),
+  if (p != null && p['withhold'] == true) (icon: 'b-lock', title: 'Held for fees', sub: 'Sent once fees are cleared', n: kobo(p['held'])),
   if (p != null && kobo(p['nobody']) > 0)
     (icon: 'b-alert', title: 'Can’t be reached', sub: strs(p['nobody_names']).isEmpty ? 'No guardian’s phone on file' : namesLine(strs(p['nobody_names'])), n: kobo(p['nobody'])),
 ];
