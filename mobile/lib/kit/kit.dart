@@ -136,9 +136,25 @@ class TkButton extends StatelessWidget {
   }
 }
 
-/// The web's `label.field`: its words above a field without an outline, a
-/// soft fill that deepens on focus with the ring (styles.css, "Fields
-/// without outlines").
+/// Every box typed in, drawn as the Chats search box (founder, 7 December
+/// 2026; docs/spec/mobile-app-look.md, "Fields"): the look's soft fill, no
+/// outline, no ring, and nothing that changes on focus but the caret. Each
+/// field keeps its own height and corners; an error is red words under it,
+/// never a red outline. A box chosen, not typed (a bank, a date), is drawn
+/// the same.
+BoxDecoration tkFieldBox(BuildContext context, {double radius = 14}) =>
+    BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(radius));
+
+/// A field's hint: its own words' size and line, in the Chats search box's
+/// muted grey at the regular weight, so it never reads as something typed.
+TextStyle tkFieldHint(BuildContext context, TextStyle style) => style.copyWith(
+  color: TkTheme.tokens(context).muted,
+  fontWeight: FontWeight.w400,
+  fontVariations: const <FontVariation>[FontVariation('wght', 400)],
+);
+
+/// The web's `label.field`: its words above a field, the box drawn as every
+/// field is (`tkFieldBox`).
 class TkField extends StatefulWidget {
   /// Tests that compare screens hide the blinking caret, as the browser's
   /// screenshots do.
@@ -183,12 +199,6 @@ class _TkFieldState extends State<TkField> {
   final _focus = FocusNode();
 
   @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
-
-  @override
   void dispose() {
     _focus.dispose();
     super.dispose();
@@ -197,8 +207,6 @@ class _TkFieldState extends State<TkField> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final focused = _focus.hasFocus;
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     // In the app's own look (the sign-in card), as drawn: the words small
     // and muted over the box, its corners rounder.
     final own = TkAppLook.on(context);
@@ -210,18 +218,11 @@ class _TkFieldState extends State<TkField> {
           padding: const EdgeInsets.only(bottom: 6),
           child: Text(widget.label, style: own ? tkText(size: 12.5, weight: 600, color: t.muted) : tkText(size: 13, weight: 500, color: t.text)),
         ),
-        // `transition: background-color 0.18s ease, box-shadow 0.18s ease`
-        AnimatedContainer(
-          duration: still ? Duration.zero : const Duration(milliseconds: 180),
-          curve: Curves.ease,
+        Container(
           constraints: BoxConstraints(minHeight: widget.minHeight),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: focused && !own ? t.fieldFocus : t.field,
-            borderRadius: BorderRadius.circular(own ? 12 : Tk.radiusSm),
-            boxShadow: focused ? t.ring : const [],
-          ),
+          decoration: tkFieldBox(context, radius: own ? 12 : Tk.radiusSm),
           child: Material(
             type: MaterialType.transparency,
             child: TextField(
@@ -236,7 +237,7 @@ class _TkFieldState extends State<TkField> {
               cursorColor: t.text,
               showCursor: !TkField.debugHideCaret,
               style: tkText(size: own ? 15 : 14, color: t.text),
-              decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkText(size: own ? 15 : 14, color: t.muted.withValues(alpha: 0.72))),
+              decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkFieldHint(context, tkText(size: own ? 15 : 14))),
               inputFormatters: widget.digits == null
                   ? const <TextInputFormatter>[]
                   : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],

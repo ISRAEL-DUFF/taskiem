@@ -42,7 +42,7 @@ func (s *Server) rankBanks(ctx context.Context, tenant uuid.UUID, banks []map[st
 	}
 	most := map[string]int{}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT bank_code, count(*) FROM payments WHERE tenant_id = $1 AND status IN ('paid', 'sending', 'unknown')
+		rows, err := tx.Query(ctx, `SELECT bank_code, count(*) FROM payments WHERE tenant_id = $1 AND kind = 'transfer' AND status IN ('paid', 'sending', 'unknown')
 			GROUP BY bank_code ORDER BY count(*) DESC LIMIT 10`, tenant)
 		if err != nil {
 			return err

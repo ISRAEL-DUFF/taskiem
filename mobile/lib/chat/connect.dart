@@ -22,11 +22,13 @@ import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkSection;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkRoute, TkSection;
 import '../theme/look.dart' show TkLook;
 import 'approve.dart' show TkTextBox;
 import 'linkify.dart' show findLinks;
-import 'pay_sheet.dart' show PaymentSheet, openPay;
+import 'live.dart' show ChatLive;
+import 'payments_page.dart' show openPayment;
+import 'payroll_links.dart' show payrollPageOf, payrollRouteOf;
 import 'words.dart' show clock;
 
 final _connectPath = RegExp(r'^/c/([A-Za-z0-9_-]{32})$');
@@ -40,9 +42,21 @@ String? connectToken(Uri u) => _web(u) ? _connectPath.firstMatch(u.path)?.group(
 /// A workflow's canvas (`/workflows/<id>`), as "Saved … as a draft at" says.
 bool isCanvas(Uri u) => _web(u) && _canvasPath.hasMatch(u.path);
 
-/// What the app opens from Taskiem's words (§3.5): a connect link, or a
-/// workflow's canvas. Other addresses stay words, as the web shows them.
-bool opensFromTaskiem(Uri u) => connectToken(u) != null || isCanvas(u);
+/// A payment Taskiem prepared (`/payments/<id>`), as "Tap to check it and
+/// pay" says: its Confirm page here, with the PIN.
+final _paymentPath = RegExp(r'^/payments/([0-9a-fA-F-]{36})/?$');
+
+/// The payment a link is to, or null.
+String? paymentId(Uri u) => _web(u) ? _paymentPath.firstMatch(u.path)?.group(1) : null;
+
+/// A payroll page Taskiem links to (Account changes, a run, My pay…), as
+/// its path, when the app has its screen (payroll_links.dart), or null.
+String? payrollLink(Uri u) => _web(u) && payrollRouteOf(u.path) != null ? u.path : null;
+
+/// What the app opens from Taskiem's words (§3.5): a connect link, a
+/// workflow's canvas, a payment it prepared ("Tap to check it and pay"),
+/// or a payroll page the app has. Other addresses stay words.
+bool opensFromTaskiem(Uri u) => connectToken(u) != null || isCanvas(u) || paymentId(u) != null || payrollLink(u) != null;
 
 /// The web addresses in [text], by the rule every chat shares
 /// (linkify.dart; chat-previews-and-editing.md §2.2): a full stop, comma or
@@ -112,9 +126,10 @@ String keyProblem(Map<String, dynamic> f, String value, [String mode = '']) {
 // --- opening a link ---
 
 /// A link in Taskiem's words pressed: a connect link (the browser tab for a
-/// service that signs in, the form here for keys) or a workflow's canvas.
+/// service that signs in, the form here for keys), a workflow's canvas, a
+/// prepared payment, or a payroll page (its screen here, following [live]).
 /// [onDone] once a service is connected here.
-Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallback? onDone}) async {
+Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallback? onDone, ChatLive? live}) async {
   void say(String words) {
     if (context.mounted) showTkToast(context, words, error: true);
   }
@@ -122,17 +137,21 @@ Future<void> openTaskiemLink(BuildContext context, Auth auth, Uri u, {VoidCallba
   // A payment Taskiem prepared from the chat's words ("send 200 to
   // @israel"): its Confirm page here, paid with the PIN on its sheet, not
   // the browser's passkey (the founder, 2 December 2026).
-  final pay = RegExp(r'^/payments/([0-9a-fA-F-]{36})/?$').firstMatch(u.path);
+  final pay = paymentId(u);
   if (pay != null) {
-    try {
-      final p = (await auth.api.getPayment(id: pay.group(1)!)).payment;
-      if (!context.mounted) return;
-      final paid = await openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
-      if (paid != null) onDone?.call();
-      return;
-    } on Object {
-      // Not this business's (or not reachable): the page in the browser.
-    }
+    // Paid here, never in the browser: one that cannot be read says why
+    // (the founder, 4 December 2026).
+    final paid = await openPayment(context, auth, pay);
+    if (paid != null) onDone?.call();
+    return;
+  }
+  // Payroll's pages ("approve musa's account change" answers with
+  // Account changes): the app's own screen, never the browser.
+  final payroll = payrollLink(u);
+  final page = payroll == null ? null : payrollPageOf(auth, payroll, backLabel: 'Back to Taskiem', live: live);
+  if (page != null) {
+    await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
+    return;
   }
   final token = connectToken(u);
   if (token == null) {

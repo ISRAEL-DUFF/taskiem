@@ -80,6 +80,12 @@ describe("what a payment is for", () => {
     expect(purposeWords({ purpose: "other", purpose_note: "generator fuel" })).toBe("Other: generator fuel");
     expect(purposeWords({ purpose: "stock", purpose_note: "" })).toBe("Stock bought");
   });
+  it("says what a payment from the wallet pays, never Other", () => {
+    const share = { purpose: "other" as const, purpose_note: "Share: the cake", pays: { title: "Your share: the cake" } };
+    expect(purposeWords(share)).toBe("Your share: the cake");
+    expect(purposeWords({ ...share, pays: { title: "Order MA-7KQ2 from Mama's Kitchen" } })).toBe("Order MA-7KQ2 from Mama's Kitchen");
+    expect(paymentSub({ ...share, bank_name: "Taskiem", account: "••5566" } as unknown as Payment)).toBe("Taskiem ••5566 · Your share: the cake");
+  });
 });
 
 describe("the body of a payment to prepare", () => {

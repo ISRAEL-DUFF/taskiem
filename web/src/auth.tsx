@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -15,6 +16,7 @@ import { setEditor } from "./lib/edits";
 import { disablePush, setPushScope } from "./lib/push";
 import { setAppBadge } from "./lib/badge";
 import { forgetViewed } from "./lib/explore";
+import { setYouMoney } from "./lib/youMoney";
 
 interface Auth {
   me: Me | null | undefined; // undefined while loading
@@ -60,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [leaving, setLeaving] = useState<"no" | "trying" | "stuck">("no");
   const signedOut = useCallback(() => {
     setLeaving("no");
+    setYouMoney(false);
     setMe(null);
   }, []);
   useEffect(() => {
@@ -77,9 +80,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setEditor(m.user?.id ?? "");
           // This browser's notification device is per business (lib/push.ts).
           setPushScope(m.tenant_id);
-          setMe(m);
+          // The person's own side (You): business money calls go to their
+          // /v1/me/ addresses (lib/youMoney.ts), as App.tsx shows YouApp.
+          setYouMoney(youSession(m));
+          // A person's money space is never a business (personal-money.md
+          // §4): not in the switcher, sign-in or You's lists, should the
+          // server ever list one.
+          setMe(businessesOnly(m));
         },
-        () => setMe(null),
+        () => (setYouMoney(false), setMe(null)),
       ),
     [],
   );
@@ -205,3 +214,33 @@ export function AgentPermissions({
   const value: Auth = { ...outer, can: (perm) => allowed.includes(perm) };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
+
+/** A session on the person's own side (You): in no business. */
+export const youSession = (m: Me) => !!(m.personal || (m.tenant_id === null && !m.gate_only));
+
+/** What the person may do with their own money on You: they are its one
+ * owner (personal-money.md §4), so paying, reading it, seeing who paid
+ * them in full and saving their own accounts are theirs. */
+export const YOU_MONEY_PERMISSIONS = ["money.pay", "run.start", "invoice.read", "pii.reveal", "saved.manage"];
+
+/** The person as the owner of their own money (mobile's `auth.you`): the
+ * business's money pages inside it work on the person's own wallet. The
+ * session, signing out and refreshing stay the person's. */
+export function YouMoneyAuth({ children }: { children: ReactNode }) {
+  const outer = useAuth();
+  const was = outer.me;
+  const me = useMemo<Me | null | undefined>(() => (was
+    ? {
+        ...was,
+        roles: ["owner"],
+        permissions: YOU_MONEY_PERMISSIONS,
+        areas: { storefront: false, orders: false, stock: false, links: false, schools: false, money: true },
+        schools: false,
+      }
+    : was), [was]);
+  const value: Auth = { ...outer, me, can: (perm) => perm.split("|").some((p) => YOU_MONEY_PERMISSIONS.includes(p)) };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** The person's businesses, without a personal money space. */
+export const businessesOnly = (m: Me): Me => (m.businesses?.some((b) => b.kind === "personal") ? { ...m, businesses: m.businesses.filter((b) => b.kind !== "personal") } : m);

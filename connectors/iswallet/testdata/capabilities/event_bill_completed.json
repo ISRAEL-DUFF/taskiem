@@ -1,0 +1,29 @@
+{
+  "trigger": "bill_payment_event",
+  "body": {
+    "id": "evt_bill_1",
+    "event_type": "bill_payment.completed",
+    "wallet_id": "6f1e",
+    "occurred_at": "2026-12-04T10:00:00Z",
+    "data": {
+      "id": "bp_2",
+      "reference": "tsk_ab12cd34ef56gh78ij90kl12mn34op56",
+      "wallet_id": "6f1e",
+      "status": "successful",
+      "amount_kobo": 1000000,
+      "fee_kobo": 10000,
+      "token": "1234-5678-9012-3456-7890",
+      "units": "45.2 kWh",
+      "completed_at": "2026-12-04T10:00:00Z"
+    }
+  },
+  "event": "bill_payment.completed",
+  "expect": {
+    "payout_id": "bp_2",
+    "amount_kobo": 1000000,
+    "fee_kobo": 10000,
+    "token": "1234-5678-9012-3456-7890",
+    "units": "45.2 kWh",
+    "settled_at": "2026-12-04T10:00:00Z"
+  }
+}

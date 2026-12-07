@@ -45,7 +45,7 @@ const maxChatAlerts = 20
 type chatAlert struct {
 	// Key names the alert for Later: its kind and what it is about.
 	Key  string    `json:"key"`
-	Kind string    `json:"kind"` // low_stock | overdue | new_order | rider | confirm | unmatched | approval | school_approval | deal | order_draft | page
+	Kind string    `json:"kind"` // low_stock | overdue | new_order | rider | confirm | unmatched | approval | school_approval | deal | order_draft | page | left
 	At   time.Time `json:"at"`
 	// Title and Line are the card's words.
 	Title      string `json:"title"`
@@ -72,6 +72,12 @@ type chatAlert struct {
 	// Proof is a Confirm card's proof of delivery (device fields §6): the
 	// pin at its masked point, the photo, and how each was got.
 	Proof *alertProof `json:"proof,omitempty"`
+	// NotForInvoice is, on a payment not matched (for those who may match
+	// money), what to send the Taskiem chat as its reply (POST
+	// /v1/taskiem-chat) to say the money was not for an invoice: the
+	// reasons come back as buttons (docs/spec/money-in-not-for-an-invoice.md
+	// §3.5).
+	NotForInvoice string `json:"not_for_invoice,omitempty"`
 }
 
 // alertProof is what a delivery's Confirm card shows of its proof: never
@@ -141,7 +147,7 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 	// Each kind on its own: one that cannot be read leaves the others.
 	for _, kind := range []func(context.Context, *Principal) ([]chatAlert, error){
 		s.lowStockAlerts, s.overdueAlerts, s.newOrderAlerts, s.riderAlerts, s.confirmAlerts, s.unmatchedAlerts, s.approvalAlerts, s.schoolApprovalAlerts, s.dealAlerts, s.orderDraftAlerts,
-		s.customerWaitingAlerts, s.pageAlerts,
+		s.customerWaitingAlerts, s.pageAlerts, s.leftAlerts,
 	} {
 		got, err := kind(ctx, p)
 		if err != nil {
@@ -599,8 +605,12 @@ func (s *Server) unmatchedAlerts(ctx context.Context, p *Principal) ([]chatAlert
 		if x.Reference != "" {
 			line = "Reference " + x.Reference + " · " + line
 		}
-		out = append(out, chatAlert{Key: "unmatched:" + x.EntryID.String(), Kind: "unmatched", At: x.When, ID: x.EntryID.String(),
-			Reference: x.Reference, Title: title, Line: line, AmountKobo: amount})
+		a := chatAlert{Key: "unmatched:" + x.EntryID.String(), Kind: "unmatched", At: x.When, ID: x.EntryID.String(),
+			Reference: x.Reference, Title: title, Line: line, AmountKobo: amount}
+		if p.Can(PermInvoiceManage) && p.UserID != uuid.Nil {
+			a.NotForInvoice = s.notForInvoiceReply(p.TenantID, x.EntryID, p.UserID)
+		}
+		out = append(out, a)
 	}
 	return out, nil
 }

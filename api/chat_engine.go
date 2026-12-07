@@ -1047,6 +1047,7 @@ func (s *Server) chatKnown(ctx context.Context, c *chat, kinds []string) []under
 				return err
 			}
 			defer rows.Close()
+			var smarts []savedRow
 			for rows.Next() {
 				x, err := scanSaved(rows)
 				if err != nil {
@@ -1056,6 +1057,10 @@ func (s *Server) chatKnown(ctx context.Context, c *chat, kinds []string) []under
 					continue
 				}
 				seen[x.Name] = true
+				if x.Kind == saved.KindSmart {
+					smarts = append(smarts, x)
+					continue
+				}
 				kind := map[string]string{saved.KindBankAccount: "payee", saved.KindPerson: "person", saved.KindPlace: "place"}[x.Kind]
 				if kind == "" {
 					kind = "saved"
@@ -1068,7 +1073,38 @@ func (s *Server) chatKnown(ctx context.Context, c *chat, kinds []string) []under
 				}
 				out = append(out, k)
 			}
-			return rows.Err()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			rows.Close()
+			// A Smarto is known as each kind its parts give (§6.6): "pay
+			// adeyemi" a payee, "deliver to adeyemi" a place; the server
+			// takes the part.
+			var ids []uuid.UUID
+			for _, x := range smarts {
+				ids = append(ids, x.ID)
+			}
+			parts, err := partsOfTx(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			for _, x := range smarts {
+				kinds := map[string]bool{}
+				for _, p := range parts[x.ID] {
+					ep := p.enginePart()
+					for need, kind := range map[string]string{saved.NeedAccount: "payee", saved.NeedPerson: "person", saved.NeedPlace: "place"} {
+						if ep.Gives(need) && !kinds[kind] {
+							kinds[kind] = true
+							k := understanding.Known{ID: x.Name, Kind: kind, Name: x.Name}
+							if t := strings.TrimSpace(x.Title); t != "" && !strings.EqualFold(t, x.Name) {
+								k.Nicknames = append(k.Nicknames, t)
+							}
+							out = append(out, k)
+						}
+					}
+				}
+			}
+			return nil
 		})
 		if err != nil {
 			s.Logger.Warn("chat understanding: reading saved things", "err", err)
@@ -1099,14 +1135,35 @@ func (s *Server) chatActionsFor(ctx context.Context, c *chat) []chatAction {
 // action it is sure of is done (true); else its reading is kept on the
 // chat for the model's answer to stand beside (false).
 func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, error) {
-	if c.p == nil || strings.TrimSpace(text) == "" {
+	er := s.engineReadChat(ctx, c, text)
+	if er == nil {
 		return false, nil
+	}
+	c.engine = er
+	if er.Action == "" || !er.Sure {
+		return false, nil
+	}
+	s.Logger.Info("chat understanding: done by the engine", "action", er.Action)
+	if a, ok := chatActionByID(er.Action); ok && itemsSelfConfirm[a.ID] && a.Make != nil {
+		// Its command shows the things and asks Yes itself.
+		s.actionUsed(ctx, c, a.ID)
+		return true, s.waUnderstood(ctx, c, a.Make(er.Values))
+	}
+	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: er.Values})
+}
+
+// engineReadChat is the engine's reading of a message among the person's
+// actions, with the business's own things; nil when its words say none of
+// them. Nothing is done from it here.
+func (s *Server) engineReadChat(ctx context.Context, c *chat, text string) *engineReading {
+	if c.p == nil || strings.TrimSpace(text) == "" {
+		return nil
 	}
 	actions := s.chatActionsFor(ctx, c)
 	plain := understanding.Read(text, understanding.Options{})
 	said := engineSaid(plain, actions)
 	if len(said) == 0 {
-		return false, nil
+		return nil
 	}
 	// The business's own names, of the kinds the actions said as meant
 	// take: nothing is read for a question, a "don't", a word said
@@ -1128,17 +1185,7 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 		// owner asking): never done from the engine's reading.
 		er.Sure, er.forwarded = false, true
 	}
-	c.engine = &er
-	if er.Action == "" || !er.Sure {
-		return false, nil
-	}
-	s.Logger.Info("chat understanding: done by the engine", "action", er.Action)
-	if a, ok := chatActionByID(er.Action); ok && itemsSelfConfirm[a.ID] && a.Make != nil {
-		// Its command shows the things and asks Yes itself.
-		s.actionUsed(ctx, c, a.ID)
-		return true, s.waUnderstood(ctx, c, a.Make(er.Values))
-	}
-	return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: er.Action, Values: er.Values})
+	return &er
 }
 
 // waEngineRest does the engine's action when the model could not help: it

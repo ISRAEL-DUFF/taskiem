@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -76,6 +77,11 @@ type chatSteps struct {
 	// Offered are the choices of the question asked, for a number.
 	Offered []string `json:"offered,omitempty"`
 	Tries   int      `json:"tries,omitempty"`
+	// Paste: the questions follow account details sent with nothing else
+	// (payments_pasted.go), so "save" keeps the account instead; SaveAs
+	// is the name offered for it.
+	Paste  bool   `json:"paste,omitempty"`
+	SaveAs string `json:"save_as,omitempty"`
 }
 
 // cards reports whether the conversation draws menus as cards: the
@@ -420,6 +426,11 @@ func (s *Server) stepsStart(ctx context.Context, c *chat, a chatAction, given ma
 func (s *Server) stepsNext(ctx context.Context, c *chat, a chatAction, st *chatSteps, before string) error {
 	var next *chatField
 	for i := range a.Fields {
+		if a.ID == "pay.account" && a.Fields[i].Key == "note" {
+			// Its note is taken when said ("22k for Taskiem survey") and
+			// written on its form; never one more question.
+			continue
+		}
 		if _, ok := st.Values[a.Fields[i].Key]; !ok {
 			next = &a.Fields[i]
 			break
@@ -534,6 +545,31 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 		}
 	}
 	v := strings.TrimSpace(text)
+	// A payment typed whole ("send 22k to 9128940507 moniepoint"), or
+	// account details sent again, while a question waits: the questions
+	// let go, and it is read as itself.
+	if fl.Kind != "text" && fl.Kind != "account" && standsAlone(v) {
+		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+			return err
+		}
+		return s.waCommand(ctx, c)
+	}
+	// "save" after account details sent alone: kept in Saved instead of
+	// paid (payments_pasted.go).
+	if m := pasteSaveWords.FindStringSubmatch(v); m != nil && st.Paste && st.Values["number"] != "" && st.Values["bank"] != "" {
+		name := m[1]
+		if name == "" {
+			name = st.SaveAs
+		}
+		number, bank := st.Values["number"], st.Values["bank"]
+		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+			return err
+		}
+		if done, err := s.waSaveWords(ctx, c, "save "+name+": "+bank+" "+number); done || err != nil {
+			return err
+		}
+		return c.say(ctx, s, notUnderstood(c))
+	}
 	if n, err := strconv.Atoi(strings.Trim(v, " #.")); err == nil && n >= 1 && n <= len(st.Offered) && fl.Kind != "number" && fl.Kind != "signed" {
 		v = st.Offered[n-1]
 	}
@@ -568,10 +604,18 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 				if _, done := st.Values["for"]; done {
 					break
 				}
-				p, _, _ := readPurpose(what)
+				p, other, note := readPurpose(what)
 				if ch := purposeChoice(x.Choices, p); ch != "" {
 					v = strings.TrimSpace(amount)
 					st.Values["for"] = ch
+					// "22k for Taskiem survey": the words kept as its note,
+					// when the action takes one, not lost to "other".
+					if p == "other" {
+						note = strings.TrimSpace(other + " " + note)
+					}
+					if _, asked := st.Values["note"]; !asked && purposeNote(note) && slices.ContainsFunc(a.Fields, func(f chatField) bool { return f.Key == "note" }) {
+						st.Values["note"] = clipRunes(note, 80)
+					}
 				}
 			}
 		}

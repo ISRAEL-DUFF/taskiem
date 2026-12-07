@@ -43,6 +43,9 @@ type chatSave struct {
 	// Offer: offered after an action (saved_offer.go), so a message that is
 	// no answer lets it go and is read as itself.
 	Offer bool `json:"offer,omitempty"`
+	// Group: its name is taken by another of the owner's things; on Save
+	// the two are grouped under it (a Smarto, saved_smart.go).
+	Group bool `json:"group,omitempty"`
 }
 
 // chatSaveRow is the row a person's waiting save is sealed for.
@@ -143,14 +146,19 @@ func (s *Server) waSaveWords(ctx context.Context, c *chat, text string) (bool, e
 		return true, c.say(ctx, s, c.t("wa.saved.own_app", "org", c.tenant.Name))
 	}
 	o := s.chatSavedOwner(c, business)
-	taken := false
+	var holder *savedRow
 	if err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
-		where, owner := ownerWhere(o)
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM saved_objects WHERE `+where+` AND name = $2)`, owner, name).Scan(&taken)
+		x, err := savedNamedTx(ctx, tx, o, name, "", "")
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		holder = &x
+		return err
 	}); err != nil {
 		return true, err
 	}
-	if taken {
+	// The name taken: grouped with what has it, when both can be.
+	if holder != nil && (!groupable(holder.Kind) || !groupable(read.Kind)) {
 		return true, c.say(ctx, s, c.t("wa.saved.taken", "name", name))
 	}
 	title := read.Title
@@ -161,7 +169,7 @@ func (s *Server) waSaveWords(ctx context.Context, c *chat, text string) (bool, e
 	if err != nil {
 		return true, err
 	}
-	sv := &chatSave{Name: name, Title: title, Kind: read.Kind, Business: business, Sealed: sealed}
+	sv := &chatSave{Name: name, Title: title, Kind: read.Kind, Business: business, Sealed: sealed, Group: holder != nil}
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Save: sv}, waPendingTTL); err != nil {
 		return true, err
 	}
@@ -216,6 +224,9 @@ func (s *Server) waSaveAsk(ctx context.Context, c *chat, sv *chatSave, details m
 	if sv.Business {
 		where = c.t("wa.saved.where_business", "org", c.tenant.Name)
 	}
+	if sv.Group {
+		return c.say(ctx, s, c.t("wa.smart.group_ask", "name", sv.Name, "card", strings.Join(lines, "\n"), "where", where), saveButtons(c, sv)...)
+	}
 	return c.say(ctx, s, c.t("wa.saved.save_ask", "name", sv.Name, "card", strings.Join(lines, "\n"), "where", where), saveButtons(c, sv)...)
 }
 
@@ -267,6 +278,27 @@ func (s *Server) waSaveReply(ctx context.Context, c *chat, cmd string) error {
 		in.Details = anyMap(details)
 	}
 	o := s.chatSavedOwner(c, sv.Business)
+	if sv.Group {
+		v, _, problem, err := s.groupUnder(ctx, savedWho{p: c.p, where: c.ch.Name()}, o, sv.Name, in)
+		if !errors.Is(err, errNothingNamed) {
+			switch {
+			case refusedWords(err) != "":
+				return c.say(ctx, s, c.t("wa.saved.not_saved", "reason", refusedWords(err)))
+			case err != nil:
+				return err
+			}
+			var parts []string
+			for _, p := range v.Parts {
+				parts = append(parts, "@"+p.Name+" ("+p.Label+")")
+			}
+			said := c.t("wa.smart.grouped", "name", sv.Name, "parts", strings.Join(parts, ", "))
+			if problem.Words != "" {
+				said += "\n" + problem.Words
+			}
+			return c.say(ctx, s, said)
+		}
+		// Nothing has the name where it goes now: saved under it.
+	}
 	_, problem, err := s.addSavedNew(ctx, savedWho{p: c.p, where: c.ch.Name()}, o, in)
 	var pe *pgconn.PgError
 	switch {

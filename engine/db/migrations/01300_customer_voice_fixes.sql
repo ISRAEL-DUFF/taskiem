@@ -42,7 +42,7 @@ GRANT DELETE ON voice_answers_heard TO taskiem_app;
 CREATE POLICY dispatch_family_voice ON tenant_channel_settings FOR SELECT TO taskiem_dispatch USING (true);
 GRANT SELECT (tenant_id, voice_notes) ON tenant_channel_settings TO taskiem_dispatch;
 
--- As 00924's, with the school's voice notes switch.
+-- As 01280's, with the school's voice notes switch.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION taskiem_public_school_family_voice(p_token_hash bytea, p_kind text, p_seconds int, p_record boolean)
 RETURNS text

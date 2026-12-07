@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/csv"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 )
 
@@ -73,11 +75,18 @@ func (s *Server) moneySummary(w http.ResponseWriter, r *http.Request) {
 	var out struct {
 		moneyreport.Summary
 		Riders []dispatch.RiderDay `json:"riders,omitempty"`
+		// Money in To match that could not be owed, now (docs/spec/
+		// money-in-not-for-an-invoice.md 5.2): never a leak.
+		NotExplained     int   `json:"not_explained"`
+		NotExplainedKobo int64 `json:"not_explained_kobo"`
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		tenant := principalFrom(r.Context()).TenantID
 		var err error
 		if out.Summary, err = moneyreport.Summarise(r.Context(), tx, tenant, from, to); err != nil {
+			return err
+		}
+		if out.NotExplained, out.NotExplainedKobo, err = matching.NotExplained(r.Context(), tx, tenant); err != nil {
 			return err
 		}
 		if s.Dispatch != nil {
@@ -97,6 +106,37 @@ func (s *Server) moneySummary(w http.ResponseWriter, r *http.Request) {
 // the Transactions page's filters (direction, channel, status, matched,
 // q), and ?format=pdf makes it a statement (money_statement.go).
 func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
+	s.moneyExportOf(w, r, nil)
+}
+
+// statementAccount is the account a statement is of, printed at its top:
+// a person's own wallet on You (a landlord asks for the number, the bank
+// and the name). A business's statement has none.
+type statementAccount struct {
+	Name, Number, Bank string
+}
+
+// lines are the account in words: "Account 8800000001, Wema Bank", and
+// the name on it.
+func (a *statementAccount) lines() []string {
+	if a == nil || a.Number == "" {
+		return nil
+	}
+	l := "Account " + a.Number
+	if a.Bank != "" {
+		l += ", " + a.Bank
+	}
+	out := []string{l}
+	if a.Name != "" {
+		out = append(out, "In the name of "+a.Name)
+	}
+	return out
+}
+
+// moneyExportOf is moneyExport, with the account the statement is of
+// printed at its top (the PDF's header; the CSV's first rows, then a
+// blank row, then the table) when acct is given.
+func (s *Server) moneyExportOf(w http.ResponseWriter, r *http.Request, acct *statementAccount) {
 	kind := chi.URLParam(r, "kind")
 	switch kind {
 	case "log", "invoices", "journal":
@@ -117,9 +157,10 @@ func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
 	}
 	var f moneyreport.Filter
 	if kind == "log" {
-		f = moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status")}
+		f = moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status"),
+			Reason: q.Get("reason"), Sales: q.Get("sales")}
 	} else {
-		for _, k := range []string{"direction", "channel", "matched", "q", "status"} {
+		for _, k := range []string{"direction", "channel", "matched", "q", "status", "reason", "sales"} {
 			if q.Has(k) {
 				s.fail(w, r, fmt.Errorf("%w: %s is for the log", errBadRequest, k))
 				return
@@ -143,10 +184,18 @@ func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			if out, err = renderMoneyStatement(business, from, to, f, totals, rows, time.Now()); err != nil {
+			if out, err = renderMoneyStatement(business, acct.lines(), from, to, f, totals, rows, time.Now()); err != nil {
 				return err
 			}
 		case kind == "log":
+			if acct != nil && acct.Number != "" {
+				cw := csv.NewWriter(&buf)
+				_ = cw.WriteAll([][]string{{"Statement of", acct.Name}, {"Account number", acct.Number}, {"Bank", acct.Bank},
+					{"Period", from.In(lagosTZ).Format("2006-01-02") + " to " + to.AddDate(0, 0, -1).In(lagosTZ).Format("2006-01-02")}, {}})
+				if err = cw.Error(); err != nil {
+					return err
+				}
+			}
 			err = moneyreport.ExportLogOf(r.Context(), tx, p.TenantID, from, to, f, &buf)
 		case kind == "journal":
 			err = moneyreport.ExportJournal(r.Context(), tx, p.TenantID, from, to, &buf)
@@ -172,7 +221,7 @@ func (s *Server) moneyExport(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.Narrowed() {
 			// What narrowed it, never the words searched (they may name someone).
-			detail["filtered"] = map[string]any{"direction": f.Direction, "channel": f.Channel, "status": f.Status, "matched": f.Matched, "search": strings.TrimSpace(f.Search) != ""}
+			detail["filtered"] = map[string]any{"direction": f.Direction, "channel": f.Channel, "status": f.Status, "matched": f.Matched, "reason": f.Reason, "search": strings.TrimSpace(f.Search) != ""}
 		}
 		return auditTx(r, tx, "money.export", kind, detail)
 	}); err != nil {

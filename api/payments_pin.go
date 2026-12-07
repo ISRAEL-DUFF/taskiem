@@ -252,6 +252,13 @@ func (s *Server) payByPin(r *http.Request, id uuid.UUID, pin string, again bool,
 		}
 		return x, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-failures))
 	}
+	if !revote {
+		// What an order, invoice or share card payment pays, read again
+		// once the PIN was right (you_pays.go).
+		if err := s.youPaysFresh(r, id); err != nil {
+			return x, err
+		}
+	}
 	// Once claimed, the payment is sent (or given back) even if the person
 	// goes away meanwhile.
 	r = r.WithContext(context.WithoutCancel(ctx))

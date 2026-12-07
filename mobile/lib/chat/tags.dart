@@ -14,7 +14,25 @@ import 'words.dart';
 
 /// mentions.ts Suggestion: a thing or a business to tag.
 class TagSuggestion {
-  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType});
+  const TagSuggestion({required this.kind, required this.id, required this.name, this.sub, this.category, this.words, this.mention, this.badge, this.explore, this.savedKind, this.body, this.savedOwner, this.savedSensitive = false, this.fileName, this.fileType, this.parts, this.partOf, this.partLabel});
+
+  /// A Smarto's parts (saved-smart-objects §6.2, §12): "›" opens them
+  /// under it, each picked by its own @name.
+  final List<SavedPart>? parts;
+
+  /// The Smarto a part was opened under: its @name.
+  final String? partOf;
+
+  /// A part opened under its Smarto: what it is called in it ("Opay").
+  final String? partLabel;
+
+  /// What a pick writes after its mark: its name; a part picked under its
+  /// Smarto, the Smarto's name and the part's label ("adeyemi opay"), as
+  /// the server reads a Smarto's part (said right after its name).
+  String get tagName {
+    final of = partOf, label = partLabel?.trim().toLowerCase() ?? '';
+    return of == null || label.isEmpty ? name : '$of $label';
+  }
 
   /// A saved thing (kind "saved", saved objects S1): its kind, and a
   /// text's words, which a pick puts in the box in place of what was typed.
@@ -190,7 +208,7 @@ List<TagSuggestion> stillNamed(String text, List<TagSuggestion> picked) {
   final lower = text.toLowerCase();
   final out = <TagSuggestion>[];
   for (final p in picked) {
-    final name = p.name.toLowerCase();
+    final name = p.tagName.toLowerCase();
     final named = lower.contains('@$name') || (p.kind != 'business' && lower.contains('#$name'));
     if (named && !out.any((o) => o.kind == p.kind && o.name == p.name)) out.add(p);
   }

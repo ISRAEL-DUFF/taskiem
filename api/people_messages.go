@@ -856,11 +856,13 @@ func (s *Server) peopleMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []peopleMessage{}
 	more := false
+	var conversation uuid.UUID
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		c, err := peopleCopyTx(ctx, tx, person, chi.URLParam(r, "id"), false)
 		if err != nil {
 			return err
 		}
+		conversation = c.Conversation
 		q := `SELECT ` + peopleMessageCols + ` FROM people_messages WHERE person_id = $1 AND chat_id = $2`
 		args := []any{person, c.ID}
 		if r.URL.Query().Get("starred") == "1" {
@@ -901,6 +903,9 @@ func (s *Server) peopleMessages(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	s.markSharesPayable(ctx, person, len(out), func(i int) (*peopleCard, bool, string) {
+		return out[i].Card, out[i].Mine, "share:" + conversation.String() + ":" + out[i].ID.String()
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
 }
 

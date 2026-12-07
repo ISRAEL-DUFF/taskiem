@@ -251,6 +251,22 @@ export function useSheetStep(open: boolean, back: () => void) {
   }, [open, steps]);
 }
 
+/** What inside a sheet holds it open (a payment being confirmed). */
+const SheetHold = createContext<((on: boolean) => () => void) | null>(null);
+
+/**
+ * While [busy] (a payment being confirmed inside it), the sheet around it
+ * does not close: its ✕, Esc, the veil and pulling it down do nothing, so
+ * what is asked is never cut off with its answer lost.
+ */
+export function useSheetHold(busy: boolean) {
+  const hold = useContext(SheetHold);
+  useEffect(() => {
+    if (!busy || !hold) return;
+    return hold(true);
+  }, [busy, hold]);
+}
+
 /**
  * The sheet a tool opens in, one frame on every screen: up from the bottom
  * on a phone (pulled down to close), a drawer on a tablet, a panel beside
@@ -323,9 +339,18 @@ export function Sheet({
   // when the grow ended played the rise again (a sheet that came up twice).
   const [grown] = useState(() => !!from && !reducedMotion());
   const closing = useRef(false);
+  // Held open by something asked inside it (useSheetHold).
+  const holds = useRef(0);
+  const [holdCtx] = useState(() => () => {
+    holds.current++;
+    return () => {
+      holds.current--;
+    };
+  });
+  const [canClose] = useState(() => () => holds.current === 0);
   // Leaves with its motion, then is gone (at once with motion turned down).
   const close = () => {
-    if (closing.current) return;
+    if (closing.current || holds.current > 0) return;
     closing.current = true;
     if (reducedMotion()) return onClose();
     setLeaving(true);
@@ -339,12 +364,12 @@ export function Sheet({
       el.focus({ preventScroll: true });
   }, [title]);
   // Esc steps back from a form to its list, then closes the sheet only.
-  const escape = () => (inner ? inner() : close());
+  const escape = () => (holds.current > 0 ? undefined : inner ? inner() : close());
   useFocusTrap(ref, !docked, escape);
   useEffect(() => {
     if (shut) close();
   }, [shut]);
-  const drag = useSheetDrag(ref, onClose, full, setFull);
+  const drag = useSheetDrag(ref, onClose, full, setFull, canClose);
   // On a computer the page makes room for the panel beside it.
   useEffect(() => {
     document.documentElement.classList.add("tk-sheet-open");
@@ -411,7 +436,7 @@ export function Sheet({
                 type="button"
                 className="tk-round tk-back"
                 aria-label="Back"
-                onClick={back}
+                onClick={() => holds.current === 0 && back()}
               >
                 <Icon name="back" />
               </button>
@@ -419,7 +444,7 @@ export function Sheet({
             {back && crumb && !steps.length && (
               // Where you are, as the boards draw it: "Products / Jollof
               // rice", the first word the way back.
-              <button type="button" className="tk-crumb-back" onClick={back}>
+              <button type="button" className="tk-crumb-back" onClick={() => holds.current === 0 && back()}>
                 {crumb}
                 <span className="sr-only">: back to the list</span>
               </button>
@@ -445,8 +470,10 @@ export function Sheet({
             </button>
           </div>
           <SheetSteps.Provider value={stepsCtx}>
-            {children}
-            {footer && <div className="tk-sheet-foot">{footer}</div>}
+            <SheetHold.Provider value={holdCtx}>
+              {children}
+              {footer && <div className="tk-sheet-foot">{footer}</div>}
+            </SheetHold.Provider>
           </SheetSteps.Provider>
         </div>
       </section>

@@ -86,6 +86,9 @@ func statementFilterWords(f moneyreport.Filter) string {
 	case "no":
 		w = append(w, "Not matched only")
 	}
+	if f.Sales == "all" {
+		w = append(w, "Sales only")
+	}
 	if q := strings.TrimSpace(f.Search); q != "" {
 		w = append(w, fmt.Sprintf("Search: %q", q))
 	}
@@ -150,8 +153,9 @@ func statementNaira(kobo int64) string {
 	return invoicing.Naira(kobo)
 }
 
-// renderMoneyStatement draws the statement on A4 pages.
-func renderMoneyStatement(business string, from, to time.Time, f moneyreport.Filter, t moneyreport.Totals, rows []moneyreport.Movement, now time.Time) ([]byte, error) {
+// renderMoneyStatement draws the statement on A4 pages, with the account
+// it is of under the name when one is given (a wallet on You).
+func renderMoneyStatement(business string, account []string, from, to time.Time, f moneyreport.Filter, t moneyreport.Totals, rows []moneyreport.Movement, now time.Time) ([]byte, error) {
 	period := from.In(lagosTZ).Format("2 Jan 2006") + " to " + to.AddDate(0, 0, -1).In(lagosTZ).Format("2 Jan 2006")
 	d, err := pdf.New("Statement " + period)
 	if err != nil {
@@ -185,6 +189,10 @@ func renderMoneyStatement(business string, from, to time.Time, f moneyreport.Fil
 	for _, l := range d.Wrap(business, 18, true, right-left-160) {
 		d.Text(left, y, 18, l, true)
 		y += 22
+	}
+	for _, l := range account {
+		d.Text(left, y, 11, l, false)
+		y += 15
 	}
 	d.Text(left, y, 11, "Statement of transactions", false)
 	d.TextRight(right, 56, 10, period, true)

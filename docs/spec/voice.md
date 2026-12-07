@@ -683,7 +683,7 @@ Each phase is drawn for the founder's review first, as school results was.
 
 Built (5 December 2026):
 
-- **The server** (`api/voice_commands.go`, migration 00914):
+- **The server** (`api/voice_commands.go`, migration 01180):
   `POST /v1/voice/commands` stores the recording first (the business's
   private storage) and answers `202` at once; the same id twice stores
   once; Voice off (D13) answers 409. Over the day's or the month's
@@ -762,7 +762,7 @@ Then (5 December 2026, the web's V1; `web/src/voice.tsx`,
   phone's. Stock's *Sold today* marks a sale *by voice* with *What was
   said*, opening its command.
 
-Then (5 December 2026, the rest of V1; migration 00915,
+Then (5 December 2026, the rest of V1; migration 01190,
 `api/voice_undo.go`, `api/voice_held.go`, `api/voice_allowance.go`):
 
 - **Undo** (§6): a command keeps what it made (`made_kind`, `made_id`: a
@@ -1058,7 +1058,7 @@ The phases (§22) take it in this order, each drawn first:
 
 **B1, as built (6 December 2026).**
 
-- **The server** (migration 00916, `api/voice_notes.go`):
+- **The server** (migration 01200, `api/voice_notes.go`):
   - Words are a note when they start with a note word (note, remember,
     keep this, make a note…), or when no action was read, they ask
     nothing and they are not a record half-said ("spent on diesel",
@@ -1103,7 +1103,7 @@ The phases (§22) take it in this order, each drawn first:
 
 **B2, as built (6 December 2026).**
 
-- **The server** (migration 00917, `api/voice_ask.go`):
+- **The server** (migration 01210, `api/voice_ask.go`):
   - What waits has a question in a sentence, built from what the reader
     understood:
     - a sale or money said with no amount: "How much were the 3
@@ -1146,7 +1146,7 @@ The phases (§22) take it in this order, each drawn first:
 
 **B3, as built (6 December 2026).**
 
-- **The server** (migration 00918, `api/voice_used.go`):
+- **The server** (migration 01220, `api/voice_used.go`):
   - A question asked of the notes ("what did Ada say about paying?",
     "what did I note about rice this month?") is answered from them,
     never read as a record: *You noted on Tuesday: "Ada said she will
@@ -1188,7 +1188,7 @@ The phases (§22) take it in this order, each drawn first:
   *Recorded: diesel, ₦12,000* with **Undo**, *Kept as a note: …*, *Kept,
   nothing to do: "…"*. Over the month's allowance it is kept unsorted and
   said so at once.
-- **Questions with buttons** (migration 00919, `api/voice_chat.go`): a
+- **Questions with buttons** (migration 01230, `api/voice_chat.go`): a
   question comes as a message with its words, the question, up to two
   likely answers and **Just keep it** as buttons, and *Reply to this
   message to answer, in words or a voice note.* A message held to send has
@@ -1305,7 +1305,7 @@ buddy's words: what it hears better, and more of what is said is done.
 
 **V2, as built (6 December 2026).**
 
-- **Several things** (migration 00920, `api/voice_v2.go`): the words are
+- **Several things** (migration 01240, `api/voice_v2.go`): the words are
   split at *and*, *then*, *also*, a comma or a full stop, never inside a
   number said in words ("two hundred and fifty thousand"), only when the
   recording is read for the first time (not an answer, a note or Change
@@ -1653,7 +1653,7 @@ questions:
 - The bursar's words work typed in the chat and by voice alike.
 
 **Reading scores aloud** (server: `engine/schools/readings*.go`,
-`api/schools_readings.go`, migration `00922_school_readings.sql`).
+`api/schools_readings.go`, migration `01260_school_readings.sql`).
 - A reading is a draft per teacher, subject and assessment
   (`/v1/schools/results/…/readings`). It is sent in parts of at most 60
   seconds. The phone and web cut a part at a pause after 8 seconds, or at
@@ -1968,7 +1968,7 @@ suggestions: no Undo (Wrong one? instead), customer not home tells both,
 cash recorded only when it matches what is due, and WhatsApp riders.
 
 **Server** (`api/voice_riders.go`, `engine/dispatch/said.go`, migration
-00923).
+01270).
 - **Who is heard.**
   - A rider business's own microphone (the app and the web).
   - A WhatsApp voice note from a legacy rider, or from a rider business's
@@ -2031,7 +2031,7 @@ cash recorded only when it matches what is due, and WhatsApp riders.
 - On the web, the Deliveries list rows do not show the cash or "said by
   voice", because the list does not carry them. The phone reads them.
 
-**Put right after review (7 December 2026; migration 00925).**
+**Put right after review (7 December 2026; migration 01290).**
 - Words are a rider's only when a delivery fits them, or when said on a
   delivery's page or the Deliveries page. Otherwise they are read as
   anything else: "received 20,000 from Chidi" is money.
@@ -2163,7 +2163,7 @@ phone and web parts are built against the same shapes.
    kept in the business's own private storage, as its own recordings are,
    for the customers' keeping time: `customer_keep_days`, 30 days unless
    the business chooses 90 or 365. Each has a row in `customer_said`
-   (migration 00924), tied to the customer message: seconds, state
+   (migration 01280), tied to the customer message: seconds, state
    (reading, answered, to_business, not_worded, nothing_heard), the
    words and the answer (both sealed under the customer's subject, as the
    message is), the recording's path and keeping time, and what staff made
@@ -2298,7 +2298,7 @@ phone and web parts are built against the same shapes.
 - **Order reading in the app.** A voice note in the app is answered at
   once and kept, but not read as an order: the app has its own shop.
 
-**Review fixes, as built** (V7 review; migration 00926).
+**Review fixes, as built** (V7 review; migration 01300).
 
 - **An app thread follows its person's number (privacy).** An app
   thread's `subject_id` was the subject of the person's phone when the
@@ -2307,7 +2307,7 @@ phone and web parts are built against the same shapes.
   once, the owed total, the customer card, the invoice card, the promise
   plan, the names prompt and the family match would then read that other
   person's records. Two fixes: a number change now moves the thread's
-  `subject_id` with its shown number (and 00926 puts right the threads
+  `subject_id` with its shown number (and 01300 puts right the threads
   whose number moved before, leaving those marked apart as a phone that
   changed hands); and every reader of an app thread's records looks them
   up by the person's current verified number

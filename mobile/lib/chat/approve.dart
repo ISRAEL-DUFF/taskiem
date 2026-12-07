@@ -234,8 +234,9 @@ class _ApproveSheetState extends State<ApproveSheet> {
   }
 }
 
-/// `.tk-field textarea` / `input`: the soft filled box, 17 px semibold, and
-/// Chromium's resize grip in a text area's corner, as the web is seen.
+/// `.tk-field textarea` / `input`: the soft filled box every field has
+/// (`tkFieldBox`: no outline, nothing on focus but the caret), 17 px
+/// semibold, and Chromium's resize grip in a text area's corner.
 ///
 /// A long box (three lines or more, or a limit of 200 or more) has the
 /// microphone for typing by voice in its corner (docs/spec/voice.md §31,
@@ -326,7 +327,6 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() => setState(() {}));
     widget.controller.addListener(_typed);
     VoiceTyping.changes.addListener(_voiceChanged);
     if (widget.long) _typer = VoiceTyper(widget.controller)..addListener(_voiceChanged);
@@ -458,7 +458,10 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
     } else if (mark != _marksFor) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _measureMarks());
     }
-    final border = listening ? look.accent : (over > 0 ? t.danger : const Color(0x00000000));
+    // Every field is drawn as the Chats search box (tkFieldBox): an outline
+    // only to say it listens, or is over its limit, never for focus.
+    final Color? border = listening ? look.accent : (over > 0 ? t.danger : null);
+    final edge = border == null ? 1.5 : 0.0;
     final field = Material(
       type: MaterialType.transparency,
       child: _Prefixed(prefix: widget.prefix, style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.muted), child: TextField(
@@ -490,12 +493,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.text),
         decoration: InputDecoration.collapsed(
           hintText: widget.hint,
-          hintStyle: tkText(
-            size: widget.size,
-            weight: 600,
-            lineHeight: 1.5,
-            color: t.muted.withValues(alpha: t.muted.a * 0.72),
-          ),
+          hintStyle: tkFieldHint(context, tkText(size: widget.size, weight: 600, lineHeight: 1.5)),
         ),
       )),
     );
@@ -511,14 +509,11 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
               },
         child: Container(
           constraints: BoxConstraints(minHeight: widget.height),
-          padding: EdgeInsets.symmetric(horizontal: listening ? 12 : 16, vertical: area || listening ? (listening ? 12 : 14) : 0),
+          // Where the words sat inside the outline it had: the same place,
+          // the outline drawn only while it listens or is over its limit.
+          padding: EdgeInsets.symmetric(horizontal: (listening ? 12 : 16) + edge, vertical: (area || listening ? (listening ? 12 : 14) : 0) + edge),
           alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: _focus.hasFocus || listening ? t.fieldFocus : t.field,
-            border: Border.all(color: border, width: 1.5),
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: _focus.hasFocus && !listening ? t.ring : const [],
-          ),
+          decoration: border == null ? tkFieldBox(context) : tkFieldBox(context).copyWith(border: Border.all(color: border, width: 1.5)),
           child: listening
               ? VoiceTypeListening(typer: v, size: widget.size)
               : Stack(

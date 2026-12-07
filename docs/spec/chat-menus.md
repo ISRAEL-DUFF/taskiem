@@ -124,7 +124,7 @@ The first catalogue, from what Taskiem does today. *Form* names the form the app
 | Action | Does | Opens | Shortcut |
 | --- | --- | --- | --- |
 | Record money spent | asks | questions | *spent 12,000 on diesel* |
-| Cash in or out | asks | questions | *cash in 20,000 till* |
+| Cash in or out | asks | questions | *cash in 20,000 till*, *cash in 50,000 loan from Ade* |
 | Money this week | show | page: Money | */money* |
 | Send an invoice | asks | questions | *invoice Ada 25,000 for 5 bags of rice* |
 | Your invoices | show | page: Invoices | */invoices* |
@@ -268,8 +268,10 @@ Instead of the help's lines, the model is given the catalogue, the person's own 
 | --- | --- | --- |
 | `action` | an action's id and the values it understood (`{"name": "Musa", "phone": "0803 123 4567"}`) | All needed values: done as now (decision 1). Some missing: the action's form opens filled in (app and web), or its questions start with those taken (§7) |
 | `topic` | a topic's id, and any values | The topic's menu, with what it understood on the rows it fits |
-| `ask` | one short question | As now: the answer is read with the message |
+| `ask` | one short question | As now: the answer is read with the message (but see below: a whole command is not an answer) |
 | `cannot` | one or two sentences | As now, then the topics menu |
+
+**After the model asks (built 6 December 2026, the founder's rule).** Taskiem's own reading looks at every message first, the one after the model's question too (`wholeCommand`, `api/chat_understand.go`). If by itself it is a whole command Taskiem would do with no model, it runs as a new message and the model's question is let go, with no model call: a payment typed whole or account details; airtime or a bill with how much; *balance* and *my account number*; a saved thing kept, grouped or reminded of; stock counted in (*add 10 bags of rice to stock*); an invoice with its amount (*invoice Ada 50k for rice*); money spent or cashed in with its amount; or what the understanding engine reads as one action with every value it needs, none in doubt (*record a sale of 2 bags of rice 30k*, *Ada owes 5k for rice*). Anything else is the answer, read by the model with the message it asked about: a word or a value alone (*stock*, *yes*, *other*, *for stock*, *22k*, *Ada*, *tomorrow*, a bank's name, a number, *the first one*), and a command missing what it needs (*add rice*, *invoice Ada*, *recharge airtime for @ada*), which the model has the context for. Yes, No and Cancel, and a button, keep their own handling. The same on WhatsApp, Telegram, Slack and the app's and web's Taskiem chat, which all read the reply there; the Taskiem chat on You asks no model, so it has no such question.
 
 Ids and values are checked: an id not in the person's own catalogue, or a value not of its field's kind, is refused, as today's answers are. The model still never confirms: an `action` that `changes` shows its Yes first, whatever the model says.
 

@@ -73,8 +73,10 @@ type CounterSale struct {
 	Lines      []SaleLine `json:"lines"`
 	AmountKobo int64      `json:"amount_kobo"`
 	PaidHow    string     `json:"paid_how"`
-	// Status is recorded (cash), waiting (its money not yet seen) or
-	// matched.
+	// Status is recorded (cash), waiting (its money not yet seen),
+	// matched, credit, or explained: recorded from money in explained as
+	// a sale with no invoice (EntryID is that money; the explanation
+	// counts it).
 	Status     string     `json:"status"`
 	EntryID    *uuid.UUID `json:"entry_id,omitempty"`
 	MatchedHow string     `json:"matched_how,omitempty"`
@@ -86,6 +88,10 @@ type CounterSale struct {
 	Short []string `json:"short,omitempty"`
 	// InvoiceID is a sale on credit's: what the customer owes for it.
 	InvoiceID *uuid.UUID `json:"invoice_id,omitempty"`
+	// UndoneAt and UndoneBy: an explained sale undone with its
+	// explanation, its stock given back.
+	UndoneAt *time.Time `json:"undone_at,omitempty"`
+	UndoneBy string     `json:"undone_by,omitempty"`
 }
 
 var (
@@ -157,12 +163,17 @@ func (in *SaleIn) check() error {
 	return nil
 }
 
-const saleCols = `id, reference, lines, amount_kobo, paid_how, status, entry_id, COALESCE(matched_how, ''), COALESCE(note, ''), actor, sold_at, invoice_id`
+// saleCols are a sale's columns; an explained sale's money is its
+// explanation's (money_entry_reasons.sale_id).
+const saleCols = `id, reference, lines, amount_kobo, paid_how, status,
+	COALESCE(entry_id, (SELECT r.entry_id FROM money_entry_reasons r WHERE r.sale_id = stock_sales.id)), COALESCE(matched_how, ''), COALESCE(note, ''),
+	actor, sold_at, invoice_id, undone_at, COALESCE(undone_by, '')`
 
 func scanSale(r pgx.Row) (CounterSale, error) {
 	var x CounterSale
 	var lines []byte
-	err := r.Scan(&x.ID, &x.Reference, &lines, &x.AmountKobo, &x.PaidHow, &x.Status, &x.EntryID, &x.MatchedHow, &x.Note, &x.Actor, &x.SoldAt, &x.InvoiceID)
+	err := r.Scan(&x.ID, &x.Reference, &lines, &x.AmountKobo, &x.PaidHow, &x.Status, &x.EntryID, &x.MatchedHow, &x.Note, &x.Actor, &x.SoldAt, &x.InvoiceID,
+		&x.UndoneAt, &x.UndoneBy)
 	if err == nil {
 		err = json.Unmarshal(lines, &x.Lines)
 	}
@@ -214,7 +225,6 @@ func (s *Stock) RecordSale(ctx context.Context, tenant uuid.UUID, in SaleIn, log
 			return err
 		}
 		fresh = true
-		lines, _ := json.Marshal(in.Lines)
 		status := "waiting"
 		var entry *uuid.UUID
 		matchedHow := ""
@@ -248,54 +258,8 @@ func (s *Stock) RecordSale(ctx context.Context, tenant uuid.UUID, in SaleIn, log
 			}
 			status, invoice = Credit, &id
 		}
-		for attempt := 0; ; attempt++ {
-			sp, err := tx.Begin(ctx)
-			if err != nil {
-				return err
-			}
-			ref := saleReference()
-			x, err = scanSale(sp.QueryRow(ctx, `INSERT INTO stock_sales (id, tenant_id, reference, lines, amount_kobo, paid_how, status, entry_id, matched_how, matched_at,
-					note, actor, key, sold_at, invoice_id)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), CASE WHEN $9 = '' THEN NULL ELSE now() END, NULLIF($10, ''), $11, $12, $13, $14)
-				RETURNING `+saleCols, uuid.Must(uuid.NewV7()), tenant, ref, lines, *in.AmountKobo, in.PaidHow, status, entry, matchedHow, in.Note, in.Actor,
-				in.Key, in.SoldAt, invoice))
-			var pe *pgconn.PgError
-			if errors.As(err, &pe) && pe.Code == "23505" && strings.Contains(pe.ConstraintName, "reference") && attempt < 5 {
-				_ = sp.Rollback(ctx)
-				continue
-			}
-			if err != nil {
-				_ = sp.Rollback(ctx)
-				return err
-			}
-			if err := sp.Commit(ctx); err != nil {
-				return err
-			}
-			break
-		}
-		// One movement per item: an item on two lines ("2 rice, 3 rice")
-		// moves by both.
-		var order []string
-		each := map[string]*SaleLine{}
-		for _, l := range x.Lines {
-			if e := each[l.ItemID]; e != nil {
-				e.Quantity += l.Quantity
-				continue
-			}
-			l := l
-			each[l.ItemID] = &l
-			order = append(order, l.ItemID)
-		}
-		for _, id := range order {
-			l := each[id]
-			d := -l.Quantity
-			// A product counted by no stock item moves nothing.
-			if _, err := RecordTx(ctx, tx, tenant, Move{ItemID: l.ItemID, Item: l.Item, Reason: Sale, Delta: &d, Reference: x.Reference, Actor: in.Actor,
-				Key: "sale:" + x.ID.String() + ":" + l.ItemID, CostKobo: l.CostKobo}); err != nil && !errors.Is(err, ErrNotCounted) {
-				return err
-			}
-		}
-		return nil
+		x, err = writeSaleTx(ctx, tx, tenant, &in, status, entry, matchedHow, invoice)
+		return err
 	}
 	err := s.inTx(ctx, tenant, record)
 	// The same key at the same moment: the other request's sale was not
@@ -324,6 +288,61 @@ func (s *Stock) RecordSale(ctx context.Context, tenant uuid.UUID, in SaleIn, log
 	return s.withShort(ctx, tenant, x)
 }
 
+// writeSaleTx writes a sale, in tx, with its status and the money it
+// names, and moves its items' stock: one movement per item.
+func writeSaleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in *SaleIn, status string, entry *uuid.UUID, matchedHow string, invoice *uuid.UUID) (CounterSale, error) {
+	var x CounterSale
+	lines, _ := json.Marshal(in.Lines)
+	for attempt := 0; ; attempt++ {
+		sp, err := tx.Begin(ctx)
+		if err != nil {
+			return x, err
+		}
+		ref := saleReference()
+		x, err = scanSale(sp.QueryRow(ctx, `INSERT INTO stock_sales (id, tenant_id, reference, lines, amount_kobo, paid_how, status, entry_id, matched_how, matched_at,
+					note, actor, key, sold_at, invoice_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), CASE WHEN $9 = '' THEN NULL ELSE now() END, NULLIF($10, ''), $11, $12, $13, $14)
+				RETURNING `+saleCols, uuid.Must(uuid.NewV7()), tenant, ref, lines, *in.AmountKobo, in.PaidHow, status, entry, matchedHow, in.Note, in.Actor,
+			in.Key, in.SoldAt, invoice))
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" && strings.Contains(pe.ConstraintName, "reference") && attempt < 5 {
+			_ = sp.Rollback(ctx)
+			continue
+		}
+		if err != nil {
+			_ = sp.Rollback(ctx)
+			return x, err
+		}
+		if err := sp.Commit(ctx); err != nil {
+			return x, err
+		}
+		break
+	}
+	// One movement per item: an item on two lines ("2 rice, 3 rice")
+	// moves by both.
+	var order []string
+	each := map[string]*SaleLine{}
+	for _, l := range x.Lines {
+		if e := each[l.ItemID]; e != nil {
+			e.Quantity += l.Quantity
+			continue
+		}
+		l := l
+		each[l.ItemID] = &l
+		order = append(order, l.ItemID)
+	}
+	for _, id := range order {
+		l := each[id]
+		d := -l.Quantity
+		// A product counted by no stock item moves nothing.
+		if _, err := RecordTx(ctx, tx, tenant, Move{ItemID: l.ItemID, Item: l.Item, Reason: Sale, Delta: &d, Reference: x.Reference, Actor: in.Actor,
+			Key: "sale:" + x.ID.String() + ":" + l.ItemID, CostKobo: l.CostKobo}); err != nil && !errors.Is(err, ErrNotCounted) {
+			return x, err
+		}
+	}
+	return x, nil
+}
+
 // withShort adds the items sold beyond the stock there was.
 func (s *Stock) withShort(ctx context.Context, tenant uuid.UUID, x CounterSale) (CounterSale, error) {
 	err := s.inTx(ctx, tenant, func(tx pgx.Tx) error {
@@ -349,9 +368,11 @@ func (s *Stock) GetSale(ctx context.Context, tenant, id uuid.UUID) (CounterSale,
 	return x, err
 }
 
-// SalesTx lists a business's sales between from and to, newest first.
+// SalesTx lists a business's sales between from and to, newest first;
+// sales undone are left out.
 func SalesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) ([]CounterSale, error) {
-	rows, err := tx.Query(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND sold_at >= $2 AND sold_at < $3 AND undone_at IS NULL ORDER BY sold_at DESC, id DESC LIMIT 500`,
+	rows, err := tx.Query(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND sold_at >= $2 AND sold_at < $3 AND undone_at IS NULL
+		ORDER BY sold_at DESC, id DESC LIMIT 500`,
 		tenant, from, to)
 	if err != nil {
 		return nil, err
@@ -371,8 +392,11 @@ func kindsFor(paidHow string) []string {
 	return []string{"payment", "account_credit", "statement"}
 }
 
-// freeSQL says an entry counts for nothing yet: no sale, invoice or order.
+// freeSQL says an entry counts for nothing yet: no sale, invoice or order,
+// and nobody said what it was (an explanation not undone).
 const freeSQL = `NOT EXISTS (SELECT 1 FROM stock_sales x WHERE x.entry_id = e.id)
+	AND NOT EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.entry_id = e.id AND y.undoes IS NULL
+	                AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id))
 	AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments p WHERE p.entry_id = e.id AND p.undoes IS NULL
 	                AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id))
 	AND NOT EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.entry_id = e.id AND p.undoes IS NULL

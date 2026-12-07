@@ -4,6 +4,7 @@
 // then confirmed with a passkey (POST /v1/payments/{id}/confirm).
 
 import { naira } from "./invoices";
+import type { PaymentBill } from "./billbuy";
 
 export type PaymentStatus =
   | "prepared"
@@ -22,6 +23,9 @@ export type PaymentPurpose =
   | "delivery"
   | "refund"
   | "stock"
+  | "airtime"
+  | "utilities"
+  | "subscriptions"
   | "other";
 
 /** A payment as the API shows it: the account masked ("••6789"). */
@@ -69,6 +73,30 @@ export interface Payment {
   /** The balance when it was prepared, where the account says it. */
   balance_kobo?: number | null;
   rider_id?: string | null;
+  /** The Smarto its account was taken from, and that part's label
+   * ("@adeyemi · GTB"); Change offers its other accounts. */
+  smart?: { id: string; name: string; label: string };
+  /** "bill": a purchase of airtime, data, electricity or TV, whose bill
+   * says what; the biller stands where the bank does. */
+  kind?: "transfer" | "bill";
+  bill?: PaymentBill;
+  /** On You, what it pays from the wallet (personal-money.md phase 5): an
+   * order, an invoice or a friend's share card, in a few words. */
+  pays?: PaymentPays;
+}
+
+/** What a payment from a person's wallet pays: an order ("Order MA-7KQ2
+ * from Mama's Kitchen"), an invoice, or a share card ("Your share: The cake");
+ * settled once its order or invoice counted it, or its card is marked. */
+export interface PaymentPays {
+  kind: "order" | "invoice" | "share";
+  title: string;
+  business_id?: string;
+  /** The order's reference, the invoice's id, the share card's message. */
+  reference: string;
+  chat_id?: string;
+  group_id?: string;
+  settled: boolean;
 }
 
 /** What people are paid from: GET /v1/payments/balance. */
@@ -187,13 +215,20 @@ const PURPOSE: Record<PaymentPurpose, string> = {
   delivery: "A delivery",
   refund: "A refund",
   stock: "Stock bought",
+  airtime: "Airtime and data",
+  utilities: "Electricity",
+  subscriptions: "TV",
   other: "Other",
 };
 
-/** What a payment is for, in words: "A delivery", "Other: generator fuel". */
+/** What a payment is for, in words: "A delivery", "Other: generator fuel";
+ * a payment from the wallet of an order, an invoice or a share card says
+ * what it pays ("Order MA-7KQ2 from Mama's Kitchen", "Your share: the
+ * cake"), never "Other". */
 export function purposeWords(
-  p: Pick<Payment, "purpose" | "purpose_note">,
+  p: Pick<Payment, "purpose" | "purpose_note"> & { pays?: Pick<PaymentPays, "title"> | null },
 ): string {
+  if (p.pays?.title) return p.pays.title;
   const w = PURPOSE[p.purpose] ?? "Other";
   return p.purpose_note ? `${w}: ${p.purpose_note}` : w;
 }
@@ -207,6 +242,8 @@ export function purposeOf(typed: string): PaymentPurpose | undefined {
     .replace(/^(a|an)\s+/, "");
   if (!t) return undefined;
   for (const [k, w] of Object.entries(PURPOSE) as [PaymentPurpose, string][]) {
+    // A purchase's own: not what a transfer is for.
+    if (k === "airtime" || k === "utilities" || k === "subscriptions") continue;
     if (t === k || t === w.toLowerCase().replace(/^(a|an)\s+/, "")) return k;
   }
   if (t === "stock") return "stock";
@@ -281,7 +318,12 @@ export function payBody(
     body.account_number = number;
     body.bank_name = (values.bank ?? "").trim();
   } else {
-    body.payee = (values.who ?? "").trim();
+    // "@adeyemi opay": the name, and the words saying which of a
+    // Smarto's accounts (the server reads them).
+    const who = (values.who ?? "").trim();
+    const m = /^(@[\p{L}\p{N}][\p{L}\p{N}_-]*)\s+\S/u.exec(who);
+    body.payee = m ? m[1] : who;
+    if (m) body.payee_words = who;
   }
   const kobo = payAmountKobo(values.amount ?? "");
   if (kobo !== undefined && !Number.isNaN(kobo)) body.amount_kobo = kobo;

@@ -223,3 +223,23 @@ String _naira(int kobo) {
   final n = (kobo ~/ 100).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
   return '₦$n';
 }
+
+/// A withdrawal on You confirmed with this phone's fingerprint
+/// (personal-money.md, phase 2): the server's words for that withdrawal
+/// ([key], its Idempotency-Key, and its amount) signed after the
+/// fingerprint; the proof POST /v1/me/wallet/withdraw takes. Throws as
+/// [payByFingerprint] does.
+Future<YouWithdrawRequestFingerprint> withdrawFingerprintProof(Auth auth, int amountKobo, String key) async {
+  final user = _userOf(auth);
+  final id = await payKeyHere(auth);
+  if (user == null || id == null) throw ApiError(403, {'code': 'no_fingerprint', 'error': 'Your fingerprint is not on for this phone.'});
+  final c = await auth.api.youWithdrawFingerprint(body: YouWithdrawFingerprintRequest(amountKobo: amountKobo, keyId: id), idempotencyKey: key);
+  final String sig;
+  try {
+    sig = await payKeys.sign(payKeyAlias(user), c.challenge, prompt: 'Withdraw ${_naira(amountKobo)}');
+  } on FingerprintGone {
+    await turnOffFingerprintHere(auth);
+    rethrow;
+  }
+  return YouWithdrawRequestFingerprint(keyId: id, challenge: c.challenge, signature: sig);
+}

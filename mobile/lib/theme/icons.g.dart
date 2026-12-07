@@ -99,6 +99,9 @@ const tkIconPaths = <String, String>{
   'heart': 'M12 20s-7.5-4.6-7.5-10.2a4.3 4.3 0 0 1 7.5-2.9a4.3 4.3 0 0 1 7.5 2.9C19.5 15.4 12 20 12 20z',
   'bag': 'M6 8h12l-1 12H7zM9 8V7a3 3 0 0 1 6 0v1',
   'share': 'M12 15V4M8 8l4-4 4 4M5 13v6h14v-6',
+  'phone': 'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2',
+  'data': 'M3 9a13 13 0 0118 0M6 12.5a8.5 8.5 0 0112 0M9 16a4 4 0 016 0M12 19.5h.01',
+  'tv': 'M3 7h18v12H3zM8 3l4 4 4-4M9 22h6',
 };
 
 /// Taskiem's mark in the chat: filled sparks, in the colour around them.

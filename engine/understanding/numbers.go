@@ -113,6 +113,32 @@ func phoneBefore(d *doc, i int) bool {
 	return false
 }
 
+// phoneSaid reports whether a word that only a phone has ("call",
+// "phone", "WhatsApp", not "number") is said beside the digits from
+// token first to token last.
+func phoneSaid(d *doc, first, last int) bool {
+	seen := 0
+	for j := first - 1; j >= 0 && d.toks[j].line == d.toks[first].line; j-- {
+		t := d.toks[j]
+		if t.typ == tPunct {
+			continue
+		}
+		if seen++; seen > 4 || t.typ != tWord {
+			break
+		}
+		if phoneWords[t.canon] {
+			return true
+		}
+	}
+	return wordAfter(d, last, phoneWords)
+}
+
+// bankBeside reports whether a bank is named on the line, or a line
+// either side of it.
+func bankBeside(banks []Entity, line int) bool {
+	return slices.ContainsFunc(banks, func(b Entity) bool { return abs(b.Line-line) <= 1 })
+}
+
 // phoneAfter: "8031234567 is my number", "8031234567 (WhatsApp)".
 func phoneAfter(d *doc, i int) bool {
 	return wordAfter(d, i, phoneWords) || wordAfter(d, i, numberWord)
@@ -228,8 +254,11 @@ func (a *Analysis) readAccounts() {
 				continue
 			}
 			// "call me on 8031234567", "his number is 8031234567": a phone
-			// written without its 0, not an account.
-			if phoneShaped(digits) && (phoneBefore(a.doc, first) || phoneAfter(a.doc, last)) {
+			// written without its 0, not an account. "Number" alone beside a
+			// bank ("Number: 9128940507 / Bank: Moniepoint") is the
+			// account's: a wallet's account is often its phone without the 0.
+			if phoneShaped(digits) && (phoneBefore(a.doc, first) || phoneAfter(a.doc, last)) &&
+				(phoneSaid(a.doc, first, last) || !bankBeside(banks, line)) {
 				if p, err := phonenum.Normalise("0" + digits); err == nil {
 					for k := first; k <= last; k++ {
 						a.used[k] = true
@@ -486,6 +515,11 @@ func (a *Analysis) readAmounts() {
 		figure := t.text
 		if commaPointRe.MatchString(figure) && i+1 < len(toks) && toks[i+1].glued && (toks[i+1].fold == "k" || toks[i+1].fold == "m") {
 			figure = strings.Replace(figure, ",", ".", 1)
+		}
+		// Inside a code, a letter stuck to what comes before it: an order's
+		// reference "AD-C7N2NE" holds no ₦2.
+		if i > 1 && t.glued && toks[i-1].glued && (toks[i-2].typ == tWord || toks[i-2].typ == tNum) {
+			continue
 		}
 		// A currency before it: "₦45,000", "N45000", "NGN 5,000", "#8000".
 		currency := false

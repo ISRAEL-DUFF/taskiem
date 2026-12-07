@@ -73,6 +73,12 @@ func TestPayrollChatPhrases(t *testing.T) {
 		{"approve", payrollApproveCh, []c{{"approve zainab's account change", []string{"zainab"}}, {"approve the account change", []string{""}}}},
 		{"reject", payrollRejectCh, []c{{"reject zainab's account change, call her first", []string{"zainab", "call her first"}}}},
 		{"mine", payrollMineWords, []c{{"change my salary account", []string{}}}},
+		{"recalculate", payrollComputeWords, []c{{"recalculate payroll", []string{}}, {"Recalculate the payroll.", []string{}}, {"recompute payroll", []string{}},
+			{"recalculate this month's payroll", []string{}}}},
+		{"cancel", payrollCancelWords, []c{{"cancel payroll", []string{"", ""}}, {"cancel november payroll", []string{"november", ""}},
+			{"cancel the november 2026 payroll", []string{"november", "2026"}}, {"cancel this month's payroll", []string{"this month's", ""}}}},
+		{"pick", payrollPickNumber, []c{{"2", []string{"2", ""}}, {"the second one", []string{"", "second"}}, {"number 1", []string{"1", ""}}}},
+		{"pick amount", payrollPickAmount, []c{{"the 50k one", []string{"50k"}}, {"₦100,000", []string{"₦100,000"}}}},
 	} {
 		for _, k := range x.cases {
 			m := x.words.FindStringSubmatch(k.text)
@@ -86,6 +92,30 @@ func TestPayrollChatPhrases(t *testing.T) {
 				}
 			}
 		}
+	}
+	for _, c := range []struct{ text, name, typ string }{
+		{"remove zainab's bonus", "zainab", "bonus"}, {"remove the bonus for zainab", "zainab", "bonus"}, {"remove musa's deduction", "musa", "deduction"},
+		{"take off musa's deduction", "musa", "deduction"}, {"take musa's deduction off", "musa", "deduction"},
+		{"remove zainab bello's bonus from this month's payroll", "zainab bello", "bonus"}, {"delete the deduction for musa ali's pay", "musa ali", "deduction"},
+		{"remove zainab's adjustment", "zainab", ""},
+	} {
+		name, typ, ok := removeWords(c.text)
+		if !ok || name != c.name || typ != c.typ {
+			t.Errorf("%q: %q %q %v, want %q %q", c.text, name, typ, ok, c.name, c.typ)
+		}
+	}
+	for _, not := range []string{"remove musa from payroll", "remove the generator", "remove zainab's phone", "take musa off payroll", "cancel", "cancel booking ab12"} {
+		if _, _, ok := removeWords(not); ok {
+			t.Errorf("%q read as removing a bonus", not)
+		}
+		if payrollCancelWords.MatchString(not) {
+			t.Errorf("%q read as cancelling a payroll", not)
+		}
+	}
+	// "remove musa's bonus from payroll" is not ending Musa's employment:
+	// the removal is read first.
+	if _, _, ok := removeWords("remove musa's bonus from payroll"); !ok {
+		t.Error("removal from payroll not read")
 	}
 	for _, not := range []string{"approve payroll", "reject payroll, wrong", "payroll", "add to customers", "leave it", "bonus"} {
 		for _, re := range []interface{ MatchString(string) bool }{payrollAddWords, payrollApproveCh, payrollRejectCh, payrollBonusWords, payrollLeaveWords} {

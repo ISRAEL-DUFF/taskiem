@@ -10,7 +10,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// 00926 (customers by voice, the review's fixes) puts right the app
+// 01300 (customers by voice, the review's fixes) puts right the app
 // threads whose number moved before it: subject_id becomes the subject of
 // the number the thread shows. A thread marked apart as a phone that
 // changed hands keeps its mark; a WhatsApp thread, and an app thread with
@@ -29,7 +29,7 @@ func TestCustomerVoiceFixesMigrationBackfill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.UpTo(ctx, 925); err != nil {
+	if _, err := p.UpTo(ctx, 1290); err != nil {
 		t.Fatal(err)
 	}
 	conn, err := pgx.Connect(ctx, dsn)
@@ -86,15 +86,15 @@ func TestCustomerVoiceFixesMigrationBackfill(t *testing.T) {
 			}
 		}
 	}
-	if _, err := p.UpTo(ctx, 926); err != nil {
+	if _, err := p.UpTo(ctx, 1300); err != nil {
 		t.Fatal(err)
 	}
 	check("up")
-	if _, err := p.DownTo(ctx, 925); err != nil {
+	if _, err := p.DownTo(ctx, 1290); err != nil {
 		t.Fatal(err)
 	}
 	check("down")
-	if _, err := p.UpTo(ctx, 926); err != nil {
+	if _, err := p.UpTo(ctx, 1300); err != nil {
 		t.Fatal(err)
 	}
 	check("up again")

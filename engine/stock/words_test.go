@@ -90,6 +90,8 @@ func TestParseAdd(t *testing.T) {
 		{"add 6 Indomie Chicken", 6, "", "Indomie Chicken", -1},
 		{"add 3 boxes of matches at ₦1,200 each", 3, "box", "matches", 120000},
 		{"add 12 crates of eggs for 3500 per crate", 12, "crate", "eggs", 350000},
+		{"add 10 bags of rice to stock", 10, "bag", "rice", -1},
+		{"add 4 cartons of Indomie into the stock at 8,500", 4, "carton", "Indomie", 850000},
 	} {
 		a, ok := stock.ParseAdd(c.in)
 		if !ok || a.Quantity != c.qty || a.Unit != c.unit || a.Name != c.name {

@@ -49,9 +49,10 @@ import 'bills_page.dart' show BillsPage, openBill;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'payments_page.dart' show SentPaymentsPage;
-import 'pay_diary.dart' show PayChatCard, PayDiaryLine;
-import 'payroll_page.dart' show PayrollPage;
+import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
+import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
+import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
 import 'recipes.dart' show openRecipes;
@@ -414,6 +415,13 @@ class TaskiemData extends ChangeNotifier {
   /// Said: shown at once with a clock, then what the server says. A
   /// button's choice is its id, with its title as the words.
   Future<void> say({String? text, String? reply}) async {
+    // On You, a business's command is answered with a Start something
+    // button (personal-money.md, phase 2): it opens Start something here.
+    final start = onStartSomething;
+    if (reply == 'you:start' && start != null) {
+      start();
+      return;
+    }
     final words = text?.trim() ?? '';
     TaskiemLine? mine;
     if (words.isNotEmpty) {
@@ -451,8 +459,17 @@ class TaskiemData extends ChangeNotifier {
     if (reply == null && !_giveBack.isClosed) _giveBack.add(mine.m.text);
   }
 
+  /// On You: Start something opens (the chat's `you:start` button).
+  VoidCallback? onStartSomething;
+
   /// A voice note or a photo: read as one sent on WhatsApp.
   Future<void> sendFile(PickedFile f, String caption) async {
+    if (chats.auth.isYou) {
+      // Not read in the Taskiem chat on You yet (personal-money.md, phase 2).
+      error = 'Photos and voice notes are not read here yet. Write it instead.';
+      _changed();
+      return;
+    }
     busy = true;
     error = null;
     _changed();
@@ -672,10 +689,10 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       '/schools/debtors' => DebtorsPage(auth: auth),
       '/schools/clearance' => ClearancePage(auth: auth),
       '/payments' => SentPaymentsPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/payroll' => PayrollPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/pages' => PagesPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
-      _ => null,
+      // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
+      _ => payrollPageOf(auth, path, backLabel: 'Back to Taskiem', live: widget.data.chats.live),
     };
     if (page == null) return false;
     unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
@@ -1187,6 +1204,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                       d.loadCards();
                       d.pull();
                     },
+                    // Not for an invoice: said as a reply button is.
+                    onReply: (reply, words) => unawaited(d.say(reply: reply, text: words)),
                     onOpen: (what, a) {
                       final tool = tools.where((x) => x.key == what).firstOrNull;
                       if (what == 'customer' && (a.id ?? '').isNotEmpty) {
@@ -1304,7 +1323,15 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           // This month's payroll (P4b-3): its card, drawn from Payrolla now.
           if (m.kind == 'payroll_run') {
             final card = payrollCardOf(m.text);
-            if (card != null) return PayrollChatCard(key: ValueKey('payroll-${x.id}'), auth: d.chats.auth, run: card.run, period: card.period);
+            if (card != null) return PayrollChatCard(key: ValueKey('payroll-${x.id}'), auth: d.chats.auth, run: card.run, period: card.period, live: d.chats.live);
+          }
+          // "Add musa to payroll": the Add someone form opens from its card,
+          // over the chat; saved, the card says who was added.
+          if (m.kind == 'payroll_add') {
+            final card = payrollAddCardOf(m.text);
+            if (card != null) {
+              return PayrollAddChatCard(key: ValueKey('payroll-add-${x.id}'), auth: d.chats.auth, id: x.id, staff: card.staff, name: card.name, employee: card.employee);
+            }
           }
           // A payslip (P4b-4): the employee's own card, drawn from Payrolla now.
           if (m.kind == 'payslip') {
@@ -1320,6 +1347,9 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
             return PayDiaryLine(auth: d.chats.auth, words: m.text, when: 'You, ${clock(m.createdAt)}', payment: m.payment, batch: m.batch);
           }
           if (m.kind == 'diary') return DiaryLine(words: m.text, when: 'You, ${clock(m.createdAt)}');
+          if (m.kind == 'pay_ready') {
+            return PayReadyCard(auth: d.chats.auth, text: m.text, payment: m.payment, status: m.paymentStatus, kind: m.paymentKind, onDone: d.pull);
+          }
           if (m.kind == 'receipt' || m.kind == 'paid_you') return PayChatCard(auth: d.chats.auth, kind: m.kind, text: m.text, payment: m.payment, status: m.paymentStatus);
           // startsRun: a run is one side's.
           final first = prev == null || prev.m.inbound != m.inbound;
@@ -1333,7 +1363,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
               choice: pressed[x.id],
               pressable: x.id == pressable && !d.busy,
               onPress: (b) => d.say(reply: b.id, text: b.title),
-              onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull),
+              onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull, live: d.chats.live),
               known: known,
               auth: d.chats.auth,
               now: d.chats.now(),

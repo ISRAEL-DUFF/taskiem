@@ -42,6 +42,9 @@ import '../chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import '../chat/group_new.dart' show GroupJoinScreen;
 import '../chat/my_chat.dart';
 import '../chat/your_orders.dart' show YourOrdersTab;
+import '../chat/you_taskiem.dart' show YouTaskiemScreen;
+import '../chat/chats.dart' show ChatRow;
+import '../chat/you_wallet.dart' show YouPayLimitPage, YouWalletPage;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
@@ -133,6 +136,18 @@ class _YouHomeState extends State<YouHome> with Polling {
   /// Told each time Orders is shown again: it reads itself again.
   final _ordersShown = ValueNotifier<int>(0);
 
+  /// Told each time the Wallet tab is shown again, or a push opens it while
+  /// it is shown: its balance and movements are read again.
+  final _walletShown = ValueNotifier<int>(0);
+
+  /// A tab opened by a push or a link; the Wallet read again when it was
+  /// already the one shown (shown again, [HomeTabs.onShow] tells it).
+  void _showTab(int i) {
+    final tabs = _tabs.currentState;
+    if (i == youTabWallet && tabs?.open == i) _walletShown.value++;
+    tabs?.show(i);
+  }
+
   /// The tabs, for a link that opens one.
   final _tabs = GlobalKey<HomeTabsState>();
 
@@ -193,7 +208,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     final you = link == null ? null : youRouteOf(link);
     if (you == null) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
-    unawaited(openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: (i) => _tabs.currentState?.show(i), now: widget.now));
+    unawaited(openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: _showTab, now: widget.now));
   }
 
   /// Enough of a chat to open it by its id (the rest is read as it opens).
@@ -242,6 +257,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     standingSeen.removeListener(_standingSeen);
     _chats.dispose();
     _ordersShown.dispose();
+    _walletShown.dispose();
     super.dispose();
   }
 
@@ -414,7 +430,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     final you = youRouteOf(page);
     if (you != null) {
       Navigator.of(context).popUntil((r) => r.isFirst);
-      await openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: (i) => _tabs.currentState?.show(i), now: widget.now);
+      await openYouPage(context, widget.auth, you, open: _openId, openPerson: _openPerson, openGroup: _openGroup, showTab: _showTab, now: widget.now);
       return;
     }
     final token = Uri.parse(page).queryParameters['token'];
@@ -487,7 +503,8 @@ class _YouHomeState extends State<YouHome> with Polling {
     if (mounted) setState(() => _busy = false);
   }
 
-  /// You's tabs (§7): Chats, Orders and Discover; Settings is in the head.
+  /// You's tabs (§7; personal-money.md §7): Chats, Wallet, Orders and
+  /// Discover; Settings is in the head.
   @override
   Widget build(BuildContext context) => HomeTabs(
     key: _tabs,
@@ -495,10 +512,14 @@ class _YouHomeState extends State<YouHome> with Polling {
     counted: _chats,
     offline: widget.auth.transport.offline,
     onShow: (i) {
-      if (i == 1) _ordersShown.value++;
+      if (i == youTabOrders) _ordersShown.value++;
+      if (i == youTabWallet) _walletShown.value++;
     },
     tabs: [
       (label: 'Chats', icon: 'b-chat', build: _chatsTab),
+      // The person's own wallet (personal-money.md §7), as a business's
+      // Wallet tab.
+      (label: 'Wallet', icon: 'b-bank', build: (_) => YouWalletPage(auth: widget.auth, now: widget.now, shown: _walletShown)),
       (label: 'Orders', icon: 'b-box', build: (_) => YourOrdersTab(auth: widget.auth, onOpenChat: _openId, now: widget.now, shown: _ordersShown)),
       (label: 'Discover', icon: 'b-search', build: (_) => DiscoverTab(auth: widget.auth, onOpenChat: _openId)),
     ],
@@ -530,7 +551,7 @@ class _YouHomeState extends State<YouHome> with Polling {
   Widget _chatsTab(BuildContext context) {
     final auth = widget.auth;
     final t = TkTheme.tokens(context);
-    final businesses = auth.me?.businesses ?? const <BusinessEntry>[];
+    final businesses = businessesOnly(auth.me?.businesses);
     return ListenableBuilder(
       listenable: auth,
       builder: (context, _) => TkScreen(
@@ -613,6 +634,22 @@ class _YouHomeState extends State<YouHome> with Polling {
                 onPressed: _prove,
               ),
             ),
+          // The Taskiem chat on You (personal-money.md §7), pinned at the
+          // top of Chats as a business's is: the person's own money, saved
+          // things and reminders.
+          TkPanel(
+            inset: 76,
+            children: [
+              ChatRow(
+                key: const ValueKey('row taskiem'),
+                accent: true,
+                pinned: true,
+                title: 'Taskiem',
+                preview: Text('Send money, airtime, your saved things', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, color: t.muted)),
+                onTap: () => tkPush<void>(context, YouTaskiemScreen(auth: auth, prefs: widget.prefs, now: widget.now)),
+              ),
+            ],
+          ),
           ListenableBuilder(
             listenable: Listenable.merge([_chats, ?_live]),
             builder: (context, _) {
@@ -826,7 +863,7 @@ class YouSettingsScreen extends StatelessWidget {
                 ),
                 TkListRow(
                   title: 'PIN',
-                  sub: 'Approves on WhatsApp',
+                  sub: 'Sends money and approves on WhatsApp',
                   icon: 'b-lock',
                   square: look.violet,
                   onTap: () => tkPush<void>(context, PinScreen(auth: auth, now: now)),
@@ -834,6 +871,7 @@ class YouSettingsScreen extends StatelessWidget {
                 // Paying with this phone's fingerprint (you_fingerprint.dart).
                 TkListRow(
                   title: 'Fingerprint',
+                  sub: 'Sends and withdraws from this phone',
                   icon: 'fingerprint',
                   square: look.lime,
                   onTap: () => tkPush<void>(context, FingerprintScreen(auth: auth, now: now)),
@@ -945,12 +983,27 @@ class YouSettingsScreen extends StatelessWidget {
                   square: look.teal,
                   onTap: () => tkPush<void>(context, SavedAccountsPage(auth: auth, mine: true)),
                 ),
+              ],
+            ),
+            // Your own money (personal-money.md §7): where withdrawals go,
+            // and a daily limit of your own; PIN and Fingerprint are above.
+            TkSection(
+              title: 'Your wallet',
+              inset: 56,
+              children: [
                 TkListRow(
-                  title: 'Your bank account for shares',
-                  sub: 'Where friends pay you back',
+                  title: 'Your bank account',
+                  sub: 'Where withdrawals go and friends pay you back',
                   icon: 'b-bank',
                   square: look.lime,
                   onTap: () => tkPush<void>(context, PayoutAccountPage(auth: auth)),
+                ),
+                TkListRow(
+                  title: 'Daily limit',
+                  sub: 'The most that can leave your wallet in a day',
+                  icon: 'b-lock',
+                  square: look.blue,
+                  onTap: () => tkPush<void>(context, YouPayLimitPage(auth: auth)),
                 ),
               ],
             ),

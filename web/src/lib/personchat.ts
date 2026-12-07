@@ -47,6 +47,8 @@ export interface AppCard {
   /** An answer given at once (voice V7): its lines, and its button's words. */
   lines?: string[];
   label?: string;
+  /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
+  pay_from_wallet?: boolean;
 }
 
 /** A photo, voice note or file of an app message, with its facts
@@ -209,6 +211,8 @@ export interface DoorOrder {
   service_name?: string;
   starts_at?: string;
   pay: boolean;
+  /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
+  pay_from_wallet?: boolean;
   /** The rider's progress, once a rider holds it. */
   delivery?: DeliveryProgress;
   created_at: string;

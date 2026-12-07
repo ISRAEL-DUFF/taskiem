@@ -154,37 +154,51 @@ func (s *Server) addSavedNew(ctx context.Context, who savedWho, o savedOwner, in
 	if err := s.savedTx(ctx, o, func(tx pgx.Tx) error { return s.savedRoomTx(ctx, tx, o, name) }); err != nil {
 		return x, savedProblem{}, err
 	}
-	// The name check, outside the transaction: a business's account the
-	// bank does not know is never saved.
-	var check *savedCheckResult
-	var problem savedProblem
-	if !o.mine() {
-		if check, problem, err = s.checkSavedAccount(ctx, o.tenant, acct); err != nil {
-			return x, problem, err
-		}
+	check, problem, err := s.checkSavedAccountOf(ctx, o, acct)
+	if err != nil {
+		return x, problem, err
 	}
 	err = s.savedTx(ctx, o, func(tx pgx.Tx) error {
-		if err := lockSavedTx(ctx, tx, o); err != nil {
-			return err
-		}
-		if err := s.savedRoomTx(ctx, tx, o, name); err != nil {
-			return err
-		}
-		sealed, err := s.sealSaved(ctx, tx, o, id, acct.AccountNumber)
-		if err != nil {
-			return err
-		}
-		state, cname, cvia, cat := checkCols(check)
-		if x, err = scanSaved(tx.QueryRow(ctx, `INSERT INTO saved_objects (id, person_id, tenant_id, name, title, kind, details, sealed, hint,
-				check_state, checked_name, checked_via, checked_at, check_problem, created_by, updated_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15) RETURNING `+savedCols,
-			id, nullable(o.person), nullable(o.tenant), name, title, saved.KindBankAccount, acct.Details(), sealed, acct.Hint(), state, cname, cvia, cat, problem.lasting(), o.by)); err != nil {
-			return err
-		}
-		detail := map[string]any{"name": name, "kind": saved.KindBankAccount, "bank": acct.BankName, "account_last4": saved.Last4(acct.AccountNumber), "check": state}
-		return savedEventBy(ctx, tx, who, o, id, "added", detail)
+		x, err = s.insertSavedAccountTx(ctx, tx, who, o, id, name, title, acct, check, problem)
+		return err
 	})
 	return x, problem, err
+}
+
+// checkSavedAccountOf is the name check a business's account is saved
+// with, outside any transaction (a business's account the bank does not
+// know is never saved); none for a person's own.
+func (s *Server) checkSavedAccountOf(ctx context.Context, o savedOwner, acct saved.BankAccount) (*savedCheckResult, savedProblem, error) {
+	if o.mine() {
+		return nil, savedProblem{}, nil
+	}
+	return s.checkSavedAccount(ctx, o.tenant, acct)
+}
+
+// insertSavedAccountTx saves a bank account checked (checkSavedAccountOf)
+// in tx, under the owner's lock: its number sealed, the record kept.
+func (s *Server) insertSavedAccountTx(ctx context.Context, tx pgx.Tx, who savedWho, o savedOwner, id uuid.UUID, name, title string, acct saved.BankAccount,
+	check *savedCheckResult, problem savedProblem) (savedRow, error) {
+	var x savedRow
+	if err := lockSavedTx(ctx, tx, o); err != nil {
+		return x, err
+	}
+	if err := s.savedRoomTx(ctx, tx, o, name); err != nil {
+		return x, err
+	}
+	sealed, err := s.sealSaved(ctx, tx, o, id, acct.AccountNumber)
+	if err != nil {
+		return x, err
+	}
+	state, cname, cvia, cat := checkCols(check)
+	if x, err = scanSaved(tx.QueryRow(ctx, `INSERT INTO saved_objects (id, person_id, tenant_id, name, title, kind, details, sealed, hint,
+			check_state, checked_name, checked_via, checked_at, check_problem, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15) RETURNING `+savedCols,
+		id, nullable(o.person), nullable(o.tenant), name, title, saved.KindBankAccount, acct.Details(), sealed, acct.Hint(), state, cname, cvia, cat, problem.lasting(), o.by)); err != nil {
+		return x, err
+	}
+	detail := map[string]any{"name": name, "kind": saved.KindBankAccount, "bank": acct.BankName, "account_last4": saved.Last4(acct.AccountNumber), "check": state}
+	return x, savedEventBy(ctx, tx, who, o, id, "added", detail)
 }
 
 // savedHint is what a list shows of c: a business's person with their

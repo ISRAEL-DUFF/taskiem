@@ -68,6 +68,11 @@ type customerCard struct {
 	// docs/spec/voice.md).
 	Lines []string `json:"lines,omitempty"`
 	Label string   `json:"label,omitempty"`
+	// PayFromWallet, on the person's side only: an order, pay link or
+	// invoice card the person's Taskiem wallet can pay (opened, not on
+	// hold or closed), shown with its Pay: POST /v1/me/payments {order} or
+	// {invoice}. Never kept: set as the messages are read.
+	PayFromWallet bool `json:"pay_from_wallet,omitempty"`
 	// Saved is a saved thing shared, as it was when sent (saved objects S1).
 	Saved *saved.Card `json:"saved,omitempty"`
 	// Sealed is, in the business's copy only, a card the customer shared

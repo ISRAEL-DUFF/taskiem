@@ -9,6 +9,9 @@ import { periodWords } from "../lib/money";
 import {
   DIRECTIONS,
   MATCHED,
+  REASON_FILTERS,
+  SALES,
+  SALES_WORDS,
   STATUSES,
   TX_PERIODS,
   byDay,
@@ -44,6 +47,9 @@ import {
   type TxPeriod,
 } from "../lib/transactions";
 import { MoneyTabs } from "./Money";
+import { ExplainSheet, WhatItWas } from "./MoneyIn";
+import { explainAccess, explainedLine } from "../lib/moneyIn";
+import { apiHref, pageLink, youMoneyOn } from "../lib/youMoney";
 
 /** The periods one press away; the rest are under "Other". */
 const QUICK = TX_PERIODS.filter((c) => c.value === "today" || c.value === "week" || c.value === "month");
@@ -57,6 +63,9 @@ function TxBadge({ m }: { m: Movement }) {
  * movement of the money log, newest first, filtered and searched, with
  * the totals for the filter and the period's CSV. */
 export function MoneyTransactions() {
+  // On You (personal-money.md §7): the person's own wallet, without the
+  // business's filters (which account, matched).
+  const you = youMoneyOn();
   const [params, setParams] = useSearchParams();
   const f = txFilter(params);
   const problem = txProblem(f);
@@ -107,8 +116,22 @@ export function MoneyTransactions() {
   const channels = page?.channels ?? [];
   return (
     <>
-      <PageHeader title="Transactions" description="Every payment in and out of the business, newest first. Open one to see its fee, its reference and what it paid for." />
-      <MoneyTabs />
+      {you && (
+        <p className="crumbs">
+          <Link to="/you/wallet" aria-label="Back to Wallet">
+            Wallet
+          </Link>
+        </p>
+      )}
+      <PageHeader
+        title="Transactions"
+        description={
+          you
+            ? "Every movement of your Taskiem wallet, newest first. Open one to see its fee, its reference and its receipt."
+            : "Every payment in and out of the business, newest first. Open one to see its fee, its reference and what it paid for."
+        }
+      />
+      {!you && <MoneyTabs />}
       <div className="period-bar">
         <div className="segmented" role="group" aria-label="Period">
           {QUICK.map((c) => (
@@ -162,6 +185,7 @@ export function MoneyTransactions() {
             ))}
           </select>
         </label>
+        {!you && (<>
         <label>
           <span className="sr-only">Where</span>
           <select aria-label="Where" value={f.channel} onChange={(e) => set({ channel: e.target.value })}>
@@ -175,7 +199,7 @@ export function MoneyTransactions() {
         </label>
         <label>
           <span className="sr-only">Matched</span>
-          <select aria-label="Matched" value={f.matched} onChange={(e) => set({ matched: e.target.value as TxFilter["matched"] })}>
+          <select aria-label="Matched" value={f.matched} onChange={(e) => set({ matched: e.target.value as TxFilter["matched"], reason: "" })}>
             {MATCHED.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
@@ -183,7 +207,35 @@ export function MoneyTransactions() {
             ))}
           </select>
         </label>
+        {f.matched === "explained" && (
+          <label>
+            <span className="sr-only">Reason</span>
+            <select aria-label="Reason" value={f.reason ?? ""} onChange={(e) => set({ reason: e.target.value })}>
+              {REASON_FILTERS.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          <span className="sr-only">Sales</span>
+          <select aria-label="Sales" value={f.sales ?? ""} onChange={(e) => set(e.target.value === "all" ? { sales: "all", direction: "in" } : { sales: undefined })}>
+            {SALES.map((x) => (
+              <option key={x.value} value={x.value}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        </>)}
       </div>
+      {!you && f.sales && (
+        <p className="hint" data-testid="tx-sales-words">
+          {SALES_WORDS}
+        </p>
+      )}
       {problem && (
         <div className="error" role="alert">
           {problem}
@@ -218,7 +270,7 @@ export function MoneyTransactions() {
                   <Item
                     key={m.movement}
                     testid="tx-row"
-                    to={`/money/transactions/${encodeURIComponent(m.id)}`}
+                    to={pageLink(`/money/transactions/${encodeURIComponent(m.id)}`)}
                     icon={m.direction === "in" ? "money" : "send"}
                     tone={s.tone === "ok" ? undefined : s.tone}
                     title={txTitle(m)}
@@ -243,13 +295,13 @@ export function MoneyTransactions() {
         <section className="card" aria-labelledby="tx-csv-h" data-testid="tx-csv">
           <h2 id="tx-csv-h">Download</h2>
           <p className="hint">
-            {narrowed(f) ? "What the filters show" : "Every transaction"} of {periodWords(period)}: a PDF statement to send or print, or a CSV file for your accountant or a spreadsheet.
+            {narrowed(f) ? "What the filters show" : "Every transaction"} of {periodWords(period)}: a PDF statement to send or print, or a CSV file {you ? "for a spreadsheet" : "for your accountant or a spreadsheet"}.
           </p>
           <p className="toolbar">
-            <a className="button primary" href={txExportPath(f, period, "pdf")} download={txExportName(period, "pdf")}>
+            <a className="button primary" href={apiHref(txExportPath(f, period, "pdf"))} download={txExportName(period, "pdf")}>
               PDF statement
             </a>{" "}
-            <a className="button" href={txExportPath(f, period, "csv")} download={txExportName(period, "csv")}>
+            <a className="button" href={apiHref(txExportPath(f, period, "csv"))} download={txExportName(period, "csv")}>
               CSV spreadsheet
             </a>
           </p>
@@ -264,7 +316,10 @@ export function MoneyTransactions() {
 export function MoneyTransaction() {
   const { id = "" } = useParams();
   const { can } = useAuth();
+  const you = youMoneyOn();
   const [reveal, setReveal] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  const [said, setSaid] = useState("");
   const one = useLoad(() => get<MovementAnswer>(txEntryPath(id, reveal)), [id, reveal]);
   const a = one.data;
   const m = a?.entry;
@@ -273,7 +328,7 @@ export function MoneyTransaction() {
   return (
     <>
       <p className="crumbs">
-        <Link to="/money/transactions" aria-label="Back to Transactions">
+        <Link to={pageLink("/money/transactions")} aria-label="Back to Transactions">
           Transactions
         </Link>
       </p>
@@ -300,12 +355,31 @@ export function MoneyTransaction() {
               </div>
             </dl>
           </section>
-          {m.to_match && can("invoice.manage") && (
-            <p>
+          <div role="status" data-testid="tx-status">
+            {said && <div className="notice">{said}</div>}
+          </div>
+          {m.to_match && explainAccess(can).act && (
+            <p className="toolbar">
               <Link className="button primary" to="/invoices/match">
                 Match it to an invoice
               </Link>
+              {m.direction === "in" && (
+                <button type="button" onClick={() => setExplaining(true)}>
+                  Not for an invoice…
+                </button>
+              )}
             </p>
+          )}
+          {explaining && (
+            <ExplainSheet
+              payment={{ entry_id: m.id, amount_kobo: m.amount_kobo ?? null, left_kobo: m.left_kobo, currency: m.currency, received_at: m.when, kind: m.kind, hasPayer: !!(a?.payer || a?.payer_account) }}
+              onClose={() => setExplaining(false)}
+              onDone={(x) => {
+                setExplaining(false);
+                setSaid(explainedLine(x).replace(" Undo it on the transaction's page.", " Undo it under What it was."));
+                one.reload();
+              }}
+            />
           )}
           <section className="card" aria-labelledby="tx-details-h" data-testid="tx-details">
             <h2 id="tx-details-h">Details</h2>
@@ -329,8 +403,12 @@ export function MoneyTransaction() {
                   </dd>
                 </>
               )}
-              <dt>Where</dt>
-              <dd>{whereWords(m.channel) || "—"}</dd>
+              {!you && (
+                <>
+                  <dt>Where</dt>
+                  <dd>{whereWords(m.channel) || "—"}</dd>
+                </>
+              )}
               {shownReference(m.reference) && (
                 <>
                   <dt>Reference</dt>
@@ -373,7 +451,18 @@ export function MoneyTransaction() {
               </dd>
             </dl>
           </section>
-          <section className="card" aria-labelledby="tx-counts-h" data-testid="tx-counts">
+          <div className={(a?.explanations ?? []).length > 0 && m.counts.length > 0 ? "tx-pair" : undefined}>
+          {!you && (
+            <WhatItWas
+              list={a?.explanations}
+              manage={explainAccess(can).act}
+              onChange={(line) => {
+                setSaid(line);
+                one.reload();
+              }}
+            />
+          )}
+          {!you && (m.counts.length > 0 || !(a?.explanations ?? []).some((x) => !x.undone_at)) && <section className="card" aria-labelledby="tx-counts-h" data-testid="tx-counts">
             <h2 id="tx-counts-h">What it paid for</h2>
             {m.counts.length === 0 ? (
               <p className="hint">{m.direction === "in" ? "Not matched to an invoice or order yet." : "Nothing: money out is not matched."}</p>
@@ -389,7 +478,8 @@ export function MoneyTransaction() {
                 })}
               </Items>
             )}
-          </section>
+          </section>}
+          </div>
           {m.history.length > 1 && (
             <section className="card" aria-labelledby="tx-history-h" data-testid="tx-history">
               <h2 id="tx-history-h">What happened</h2>

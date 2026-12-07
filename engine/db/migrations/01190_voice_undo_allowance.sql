@@ -50,19 +50,22 @@ ALTER FUNCTION taskiem_voice_to_tell() OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_voice_to_tell() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_voice_to_tell() TO taskiem_app;
 ALTER TABLE tenant_limits ADD COLUMN voice_minutes_monthly int CHECK (voice_minutes_monthly >= 0);
-ALTER TABLE stock_sales ADD COLUMN undone_at timestamptz,
-  ADD COLUMN undone_by text CHECK (length(undone_by) <= 200),
+-- undone_at and undone_by are on stock_sales already (01150, a sale
+-- recorded from explained money, undone with its explanation): a sale said
+-- by voice may be undone as well, whatever its status but matched.
+ALTER TABLE stock_sales DROP CONSTRAINT stock_sales_undone,
   ADD CONSTRAINT stock_sales_undone CHECK ((undone_at IS NULL) = (undone_by IS NULL)),
   ADD CONSTRAINT stock_sales_undone_unmatched CHECK (undone_at IS NULL OR status <> 'matched');
-GRANT UPDATE (undone_at, undone_by) ON stock_sales TO taskiem_app;
 
 -- A sale is a record: once its money is matched, nothing about it changes;
--- before, only its match may be written, or it may be undone, once.
+-- before, only its match may be written, or it may be undone, once (a sale
+-- recorded from explained money with its explanation, 01150; a sale said
+-- by voice from its command).
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION taskiem_stock_sale_kept() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD.undone_at IS NULL AND NEW.undone_at IS NOT NULL AND OLD.status <> 'matched'
-     AND (to_jsonb(NEW) - 'undone_at' - 'undone_by') = (to_jsonb(OLD) - 'undone_at' - 'undone_by') THEN
+     AND (to_jsonb(NEW) - ARRAY['undone_at', 'undone_by']) = (to_jsonb(OLD) - ARRAY['undone_at', 'undone_by']) THEN
     RETURN NEW;
   END IF;
   IF OLD.undone_at IS NOT NULL OR OLD.status <> 'waiting' OR NEW.status <> 'matched' OR NEW.undone_at IS NOT NULL THEN
@@ -113,16 +116,21 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     JOIN tenants t ON t.id = s.tenant_id AND t.status = 'active'
    WHERE s.status = 'waiting'
 $$;
+-- As 01150 left it.
 CREATE OR REPLACE FUNCTION taskiem_stock_sale_kept() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF OLD.status <> 'waiting' OR NEW.status <> 'matched' THEN
-    RAISE EXCEPTION 'a sale is never changed; correct the stock with an adjustment' USING ERRCODE = 'check_violation';
+  IF OLD.status = 'waiting' AND NEW.status = 'matched' AND NEW.undone_at IS NULL THEN
+    RETURN NEW;
   END IF;
-  RETURN NEW;
+  IF OLD.status = 'explained' AND OLD.undone_at IS NULL AND NEW.undone_at IS NOT NULL
+     AND (to_jsonb(NEW) - ARRAY['undone_at', 'undone_by']) = (to_jsonb(OLD) - ARRAY['undone_at', 'undone_by']) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'a sale is never changed; correct the stock with an adjustment' USING ERRCODE = 'check_violation';
 END
 $$;
 -- +goose StatementEnd
-REVOKE UPDATE (undone_at, undone_by) ON stock_sales FROM taskiem_app;
+-- 01150's check, NOT VALID: sales undone by voice are kept as they are.
 ALTER TABLE stock_sales DROP CONSTRAINT stock_sales_undone_unmatched, DROP CONSTRAINT stock_sales_undone,
-  DROP COLUMN undone_by, DROP COLUMN undone_at;
+  ADD CONSTRAINT stock_sales_undone CHECK ((undone_at IS NULL) = (undone_by IS NULL) AND (undone_at IS NULL OR status = 'explained')) NOT VALID;
 ALTER TABLE tenant_limits DROP COLUMN voice_minutes_monthly;

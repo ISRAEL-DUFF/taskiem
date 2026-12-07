@@ -64,6 +64,10 @@ const _helpers = {
   'stock_page.dart': {'_StockPageState'},
   // The made tool's fields, drawn inside _MadeToolSheet's TkFormSheet.
   'made_tools.dart': {'_SchemaForm'},
+  // What money in was: drawn in the explain sheet's TkFormSheet
+  // (money_in.dart), Close a leak's TkFormSheet (money_page.dart), and the
+  // split forms' primary Match buttons (invoice_match.dart, _RestPart).
+  'money_in.dart': {'ExplainFields'},
 };
 
 final _waits = RegExp(r'TkCta\(|TkFormSheet\(|TkToolForm\(|TkModalForm\(|TkBoxesWait\(');

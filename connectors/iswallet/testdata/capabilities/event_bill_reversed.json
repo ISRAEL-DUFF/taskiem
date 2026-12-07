@@ -1,0 +1,21 @@
+{
+  "trigger": "bill_payment_event",
+  "body": {
+    "id": "evt_bill_3",
+    "event_type": "bill_payment.reversed",
+    "wallet_id": "6f1e",
+    "data": {
+      "id": "bp_1",
+      "wallet_id": "6f1e",
+      "status": "reversed",
+      "amount_kobo": 1000000,
+      "failure_code": "BILLER_REVERSED"
+    }
+  },
+  "event": "bill_payment.reversed",
+  "expect": {
+    "payout_id": "bp_1",
+    "amount_kobo": 1000000,
+    "reason": "BILLER_REVERSED"
+  }
+}

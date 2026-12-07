@@ -23,6 +23,7 @@ import 'composer.dart' show Pickers;
 import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem;
 import 'saved_files.dart';
 import 'saved_runs.dart' show SavedRunsSection;
+import 'saved_smart.dart' show saveOrGroup;
 
 /// The types a field may have, as the form names them.
 const savedFieldTypes = <(String, String)>[
@@ -382,7 +383,7 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
         note: _note.text.trim(),
       );
       if (x == null) {
-        await widget.api.add(body);
+        await saveOrGroup(context, widget.api, body);
       } else {
         // Changing an account in it asks for a passkey (saved.change).
         await widget.api.withPasskey((p) => widget.api.change(x.id, p == null ? body : SavedObjectIn(name: body.name, title: body.title, values: body.values, note: body.note, passkey: p)));

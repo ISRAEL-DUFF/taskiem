@@ -9,6 +9,7 @@ import {
   type AgentSession,
 } from "./lib/agent";
 import type { Trigger } from "@sdk/wd";
+import { KEYED, NOT_ON_YOU, requestDone, requestKey, youMoneyOn, youPath } from "./lib/youMoney";
 
 export interface Problem {
   path: string;
@@ -145,7 +146,8 @@ export function putForm<T = unknown>(path: string, form: FormData): Promise<T> {
 }
 
 /** GETs a binary response (an image) with the session, as a Blob. */
-export async function getBlob(path: string): Promise<Blob> {
+export async function getBlob(asked: string): Promise<Blob> {
+  const path = onYou(asked);
   const res = await fetch(path, {
     credentials: "same-origin",
     headers: headersFor(path, {}),
@@ -171,12 +173,35 @@ export async function getBlob(path: string): Promise<Blob> {
 export const OFFLINE =
   "You're offline, or Taskiem can't be reached. Check your connection and try again.";
 
+/** The refusal of a business's own thing asked on You (lib/youMoney.ts). */
+const notOnYou = () => new ApiError(403, NOT_ON_YOU, [], { error: NOT_ON_YOU, code: "not_on_you" });
+
+/** On You, a business money call goes to its /v1/me/ address. */
+function onYou(path: string, body?: BodyInit): string {
+  if (!youMoneyOn()) return path;
+  let parsed: unknown;
+  if (typeof body === "string" && path.startsWith("/v1/me/step-up/")) {
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      // not JSON: asked as it is
+    }
+  }
+  const to = youPath(path, parsed);
+  if (to === null) throw notOnYou();
+  return to;
+}
+
 async function request<T>(
   method: string,
-  path: string,
+  asked: string,
   body: BodyInit | undefined,
   headers: Record<string, string>,
 ): Promise<T> {
+  const path = onYou(asked, body);
+  // Paying and buying on You: each request once, by its key (§5).
+  const keyed = method === "POST" && KEYED.test(path) && !headers["Idempotency-Key"];
+  if (keyed) headers = { ...headers, "Idempotency-Key": requestKey(path, typeof body === "string" ? body : "") };
   let res: Response;
   try {
     res = await fetch(path, {
@@ -189,6 +214,9 @@ async function request<T>(
     throw new ApiError(0, OFFLINE);
   }
   noteServerDate(res.headers?.get?.("Date"));
+  // Answered: the next request is a new one. Not after a 429 or a 5xx: it
+  // may have been made, so asking again keeps its key (as walletPay.ts).
+  if (keyed && res.status !== 429 && res.status < 500) requestDone(path);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: Record<string, unknown>;
@@ -330,8 +358,9 @@ export interface ProofWays {
 export interface Business {
   id: string;
   name: string;
-  /** A business, or a workflows workspace. */
-  kind?: "business" | "workflows";
+  /** A business, or a workflows workspace; "personal" (a person's own
+   * money space) is never listed, and left out here should one be. */
+  kind?: "business" | "workflows" | "personal";
   /** The session is in it. */
   current?: boolean;
   locked?: boolean;

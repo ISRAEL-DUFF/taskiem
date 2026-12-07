@@ -29,7 +29,8 @@ import 'book_sheet.dart' show whenLabel;
 import 'doc_thread.dart' show DocThread;
 import 'product_form.dart' show formKey;
 import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
-import 'save_after.dart' show placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
+import 'saved_accounts.dart' show SavedApi;
+import 'save_after.dart' show placeBody, placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
 import 'purchase_view.dart' show answersDelivery, buyerSteps;
 import 'statement_page.dart' show openStatement;
 import 'stock_page.dart' show feeInput, feeKobo;
@@ -1287,6 +1288,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
         context,
         name: o.name,
         save: (n) => savePlace(_auth, name: n ?? o.name, title: o.title, address: o.address, phone: o.phone),
+        group: (api: SavedApi(_auth, false), body: (n) => placeBody(name: n, title: o.title, address: o.address, phone: o.phone)),
       );
       if (x != null && mounted) {
         savedNow();

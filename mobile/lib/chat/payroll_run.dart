@@ -33,6 +33,7 @@ import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure, pickOneOf;
 import 'invoices_page.dart' show shortDay;
+import 'live.dart' show ChatLive, LiveEvent, LivePayrollRun;
 import 'payroll_page.dart' show payrollLineState, payrollPeriod, payrollRefusal, payrollStatus, peopleCount;
 import 'payroll_settings.dart' show PayrollSettingsPage, payrollKey;
 import 'payslip.dart' show PayslipPage;
@@ -46,6 +47,11 @@ Future<T?> _sheet<T>(BuildContext context, Widget sheet) => showTkSheet<T>(conte
 /// The decision next for one who may decide: approve a payroll waiting
 /// for approval, lock an approved one.
 String? payrollNextDecision(String status) => switch (status) { 'COMPUTED' => 'approve', 'APPROVED' => 'lock', _ => null };
+
+/// The chat's card offers Recalculate to one who may prepare a payroll
+/// Payrolla hasn't worked out yet (may.prepare is already only for a
+/// payroll open to changes).
+bool payrollMayRecalculate(String status, bool mayPrepare) => mayPrepare && status == 'DRAFT';
 
 /// "Approve", "Lock and pay", "Pay now", "Pay the failed ones again".
 String payrollActionWords(String action) => switch (action) {
@@ -910,10 +916,14 @@ class _PayrollThisMonthState extends State<PayrollThisMonth> {
 /// A payroll's card in the Taskiem chat, drawn from Payrolla when shown,
 /// with Approve (or Lock and pay), Reject and Open.
 class PayrollChatCard extends StatefulWidget {
-  const PayrollChatCard({super.key, required this.auth, required this.run, required this.period});
+  const PayrollChatCard({super.key, required this.auth, required this.run, required this.period, this.live});
   final Auth auth;
   final String run;
   final String period;
+
+  /// The chat's live stream: a payroll_run event for this payroll (decided
+  /// elsewhere: another person, a chat app, Payrolla) reads it again.
+  final ChatLive? live;
 
   @override
   State<PayrollChatCard> createState() => _PayrollChatCardState();
@@ -922,12 +932,40 @@ class PayrollChatCard extends StatefulWidget {
 class _PayrollChatCardState extends State<PayrollChatCard> {
   GetPayrollRunResponse? _got;
   bool _failed = false;
+  bool _busy = false;
   String? _said;
+
+  StreamSubscription<LiveEvent>? _heard;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _heard = widget.live?.events.listen((e) {
+      if (e is LivePayrollRun && e.run == widget.run) unawaited(_load());
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_heard?.cancel());
+    super.dispose();
+  }
+
+  /// Recalculate, as the payroll's page does (POST …/compute).
+  Future<void> _recalculate() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final out = await widget.auth.api.computePayrollRun(run: widget.run, body: ComputePayrollRunRequest(key: payrollKey()));
+      if (!mounted) return;
+      setState(() => _said = out.computeError ?? 'Worked out again.');
+      await _load();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _load() async {
@@ -956,6 +994,7 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
     final pay = got?.payment;
     final next = r != null && (got?.may?.approve ?? false) ? (payrollNextDecision(r.status) ?? ((pay?.mayRetry ?? false) ? 'retry_failed' : null)) : null;
     final st = payrollStatus(r?.status ?? '');
+    final recalc = r != null && payrollMayRecalculate(r.status, got?.may?.prepare ?? false);
     return TkSection(
       title: '${widget.period.isEmpty ? 'This month’s' : widget.period} payroll',
       inset: 56,
@@ -978,11 +1017,19 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
           if (pay == null && (got?.funding?.shortByKobo ?? 0) > 0)
             TkListRow(title: 'Your Payrolla wallet is short by ${naira(got!.funding!.shortByKobo)}', icon: 'b-alert', square: look.orange, titleLines: 2, chevron: false),
           if (_said != null) TkListRow(title: _said!, icon: 'b-check', square: look.teal, titleLines: 3, chevron: false),
-          if (next != null)
+          if (next != null || recalc)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: TkButtonRow([
-                TkSmallButton(label: payrollActionWords(next), primary: true, semantics: '${payrollActionWords(next)} ${widget.period} payroll', onPressed: () => unawaited(_decide(r, next))),
+                if (recalc)
+                  TkSmallButton(
+                      key: const ValueKey('payroll-card-recalculate'),
+                      label: _busy ? 'Recalculating…' : 'Recalculate',
+                      primary: true,
+                      semantics: 'Recalculate ${widget.period} payroll',
+                      onPressed: _busy ? null : () => unawaited(_recalculate())),
+                if (next != null)
+                  TkSmallButton(label: payrollActionWords(next), primary: true, semantics: '${payrollActionWords(next)} ${widget.period} payroll', onPressed: () => unawaited(_decide(r, next))),
                 if (next == 'approve') TkSmallButton(label: 'Reject', semantics: 'Reject ${widget.period} payroll', onPressed: () => unawaited(_decide(r, 'reject'))),
               ]),
             ),

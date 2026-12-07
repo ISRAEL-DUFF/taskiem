@@ -8,6 +8,7 @@ import type { LinkPreview } from "./linkchat";
 // Groups are kept by Taskiem, sealed at rest and readable by its servers.
 // No word here may say or suggest that they are end-to-end encrypted.
 
+import { keepWalletPay } from "./walletPay";
 import { mayDeleteForEveryone, mergePeople, type ChatListItem, type PeopleAttachment, type PeopleCard, type PersonCard, type PersonPhoto } from "./people";
 
 // --- what the API answers ---
@@ -422,7 +423,8 @@ export function groupThreadWithLive(cur: GroupMessage[] | undefined, group: stri
     const twin = cur.find((x) => x.local && !x.attachment && x.body === m.body && m.kind === "text");
     if (twin) kept = cur.filter((x) => x !== twin);
   }
-  return mergePeople(kept, [m]);
+  // A share's Pay from my wallet is not said live: the last known is kept.
+  return mergePeople(kept, [keepWalletPay(cur.find((x) => x.id === m.id), m)]);
 }
 
 /** An open group's messages after `group_receipts`: our ticks moved. */

@@ -140,7 +140,7 @@ class _SheetSteps extends InheritedWidget {
 /// screen; down again, its own height; thrown down, or pulled past a third
 /// of its height, it closes; let go early, it springs back.
 class TkSheet extends StatefulWidget {
-  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false});
+  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false, this.fit = false});
 
   final String title;
 
@@ -171,6 +171,11 @@ class TkSheet extends StatefulWidget {
   /// kit.css `.tk-sheet-foot:has(.tk-bag)`: no line above, no top padding.
   final bool bareFooter;
 
+  /// As tall as what it holds (a short list), up to where a full sheet
+  /// stands; [body] then sizes to its content (a `shrinkWrap` list). With
+  /// large text it stands full, as any sheet.
+  final bool fit;
+
   @override
   State<TkSheet> createState() => _TkSheetState();
 }
@@ -178,6 +183,9 @@ class TkSheet extends StatefulWidget {
 class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
   final _steps = <VoidCallback>[];
   bool _full = false;
+
+  /// Drawn as tall as what it holds ([TkSheet.fit], not with large text).
+  bool _fits = false;
 
   /// How far the finger has it moved (down is positive).
   double _drag = 0;
@@ -211,7 +219,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
     final v = d.primaryVelocity ?? 0;
     final dy = _drag;
     setState(() => _dragging = false);
-    if (!_full && dy < -48) {
+    if (!_full && !_fits && dy < -48) {
       _full = true;
     } else if (_full && dy > 48 && v < 700 && dy < height / 2) {
       _full = false;
@@ -317,10 +325,12 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
         sheet: this,
         child: LayoutBuilder(
           builder: (context, screen) {
+            final fit = _fits = widget.fit && !big;
             final top = _full ? pad.top : 84 + pad.top;
             final height = screen.maxHeight - top;
-            // Up only a little past where it can go (it gives, then stops).
-            final room = _full ? 0.0 : 84.0;
+            // Up only a little past where it can go (it gives, then stops);
+            // one that fits what it holds does not grow.
+            final room = _full || fit ? 0.0 : 84.0;
             final lift = _drag >= 0 ? _drag : -((-_drag).clamp(0.0, room) + ((-_drag - room).clamp(0.0, 120.0) / 6));
             final pulled = GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -347,7 +357,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
               ),
             );
             return _sheet(context, t, top: top, lift: lift, pulled: pulled, headRow: headRow, big: big, close: close, rise: rise, dim: dim,
-                title: title, body: body, footer: footer, overlay: overlay, semanticsLabel: semanticsLabel, bareFooter: bareFooter);
+                title: title, body: body, footer: footer, overlay: overlay, semanticsLabel: semanticsLabel, bareFooter: bareFooter, fit: fit, height: height);
           },
         ),
       ),
@@ -371,6 +381,8 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
     required Widget? overlay,
     required String? semanticsLabel,
     required bool bareFooter,
+    bool fit = false,
+    double height = 0,
   }) {
     final head = headRow;
     return Stack(
@@ -395,9 +407,12 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
           left: 0,
           right: 0,
           bottom: 0,
-          // `top: 84px`; pulled up, the whole screen.
-          top: top,
-          child: LayoutBuilder(
+          // `top: 84px`; pulled up, the whole screen. Fitting what it holds,
+          // as tall as that, up to there.
+          top: fit ? null : top,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: fit ? height : double.infinity),
+            child: LayoutBuilder(
             builder: (context, box) => Transform.translate(
               offset: Offset(0, (1 - rise) * box.maxHeight + lift),
               child: Semantics(
@@ -428,9 +443,11 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                     children: [
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: fit ? MainAxisSize.min : MainAxisSize.max,
                         children: [
                           // `.tk-sheet-grab` and the head: pulled, it grows, shrinks or closes.
                           pulled,
+                          if (fit) Flexible(child: body) else
                           // With large text the head scrolls away with the body, which
                           // keeps room for itself (its own list scrolls in it).
                           Expanded(
@@ -453,6 +470,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ],
@@ -899,7 +917,7 @@ class TkPickBox extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 46),
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+          decoration: tkFieldBox(context),
           child: Row(
             children: [
               Expanded(child: Text(shown, style: tkText(size: 15, color: t.text))),

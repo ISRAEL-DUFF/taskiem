@@ -11813,6 +11813,1126 @@
       "text": "waiting for you to agree the new prices",
       "reviewed": true,
       "context": "An order's state told to its customer: they are asked to agree new prices"
+    },
+    "payroll.change.title_done": {
+      "text": "Account changes:",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
+    },
+    "payroll.change.this_person": {
+      "text": "This person",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
+    },
+    "payroll.change.done.approved_by_in": {
+      "text": "{name}: approved by {by} in {where}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.approved_by": {
+      "text": "{name}: approved by {by}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
+    },
+    "payroll.change.done.approved": {
+      "text": "{name}: approved.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
+    },
+    "payroll.change.done.rejected_by_in": {
+      "text": "{name}: rejected by {by} in {where}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.rejected_by": {
+      "text": "{name}: rejected by {by}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
+    },
+    "payroll.change.done.rejected": {
+      "text": "{name}: rejected.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
+    },
+    "payroll.change.done.replaced": {
+      "text": "{name}: replaced by a newer request.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
+    "payroll.change.done.gone": {
+      "text": "An earlier account change is no longer waiting.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
+    },
+    "payroll.change.stale.approved_by_in": {
+      "text": "{name}'s new account was already approved, by {by} in {where}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.approved_by": {
+      "text": "{name}'s new account was already approved, by {by}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
+    },
+    "payroll.change.stale.approved": {
+      "text": "{name}'s new account was already approved.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
+    },
+    "payroll.change.stale.rejected_by_in": {
+      "text": "{name}'s new account was already rejected, by {by} in {where}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.rejected_by": {
+      "text": "{name}'s new account was already rejected, by {by}.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
+    },
+    "payroll.change.stale.rejected": {
+      "text": "{name}'s new account was already rejected.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "{name}'s earlier request was replaced by a newer one.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
+    },
+    "payroll.change.stale.gone": {
+      "text": "This account change is no longer waiting.",
+      "reviewed": true,
+      "context": "Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
+    },
+    "wa.page.how": {
+      "text": "Write it like *sell Ear cleaner on a page*, with packages if you like: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*. The product must be on your list.",
+      "reviewed": true,
+      "context": "sell <product> on a page without a product, or with packages that could not be read"
+    },
+    "wa.page.not_understood": {
+      "text": "I did not understand *{bit}*. Write packages after the product's name, each as how many for what price: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*.",
+      "reviewed": true,
+      "context": "sell <product> on a page: words after the product's name that are not packages; {bit} is the words not understood, as typed"
+    },
+    "wa.page.orders_off": {
+      "text": "A page that sells takes orders: turn on Orders in Settings first, then try again.",
+      "reviewed": true,
+      "context": "sell <product> on a page while the Orders part is off"
+    },
+    "wa.page.no_item": {
+      "text": "No product called *{name}* on your list. Add it first: *add product {name} 25000*",
+      "reviewed": true,
+      "context": "sell <product> on a page: no product of that name"
+    },
+    "wa.page.which": {
+      "text": "More than one product has that name: {items}. Write its full name.",
+      "reviewed": true,
+      "context": "sell <product> on a page: the name matched several products"
+    },
+    "wa.page.no_price": {
+      "text": "*{name}* has no price on your list. Give it one first: *price {name} 25000*",
+      "reviewed": true,
+      "context": "sell <product> on a page: the product has no price"
+    },
+    "wa.page.exists": {
+      "text": "*{name}* has its own page already: {link}",
+      "reviewed": true,
+      "context": "sell <product> on a page: a One product page sells it already"
+    },
+    "wa.page.bad_packages": {
+      "text": "Those packages cannot be used: {reason} Write each as how many for what price, like *1 for 25000, 2 for 45000*.",
+      "reviewed": true,
+      "context": "sell <product> on a page: the packages typed were refused (more than six, a number twice, a price too small)"
+    },
+    "wa.page.confirm": {
+      "text": "Make a page for *{name}*?\nIt shows its photos and words, your promise, and *Order now* with {packages}, delivered and paid at the door.\nIts address: {link}",
+      "reviewed": true,
+      "context": "sell <product> on a page: confirming; packages are like \"1 item · ₦25,000; 2 items · ₦45,000\""
+    },
+    "wa.page.warning": {
+      "text": "Note: {warning}",
+      "reviewed": true,
+      "context": "sell <product> on a page: a package dearer per item than the product's own price, or under a quarter of it (a warning, not a refusal)"
+    },
+    "wa.page.not_made": {
+      "text": "The page was not made: {reason}",
+      "reviewed": true,
+      "context": "sell <product> on a page refused after yes"
+    },
+    "wa.page.made_off": {
+      "text": "Made the page for *{name}*. It stays off until its orders are set up:",
+      "reviewed": true,
+      "context": "sell <product> on a page: made, but the order workflow waits for an approval; the approval's words follow"
+    },
+    "wa.page.made_unpublished": {
+      "text": "Made the page for *{name}* and turned it on.",
+      "reviewed": true,
+      "context": "sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
+    },
+    "wa.page.made": {
+      "text": "Your page for *{name}* is on: {link}\nChange its promise, its feature chips and its packages under Fronts in the web app.",
+      "reviewed": true,
+      "context": "sell <product> on a page: made and live"
+    },
+    "wa.page.pay_at_door": {
+      "text": "Buyers pay at the door, in cash or by transfer. To take payments online too, connect Paystack.",
+      "reviewed": true,
+      "context": "sell <product> on a page: made, with no online payments connected"
+    },
+    "form.followup.consent": {
+      "text": "If you leave before you send this, we may send you one message about this order, by text or email, with a link to finish it. You can stop these messages from that link.",
+      "reviewed": true,
+      "context": "Public host, under the phone and email of an order form that follows up a form left half-filled (forms-that-sell §6.2); Taskiem's words, the owner cannot change them"
+    },
+    "form.followup.sms": {
+      "text": "You started an order for {what} and did not finish. Finish it here: {link} (you can stop these messages there)",
+      "reviewed": true,
+      "context": "SMS to a buyer who typed their phone into an order form and left (forms-that-sell §6.3); starts with the business's name; {what} is the product and package, {link} the restore link; at most three SMS parts"
+    },
+    "form.followup.email_subject": {
+      "text": "Your order with {business}",
+      "reviewed": true,
+      "context": "Subject of the email to a buyer who typed their email into an order form and left (forms-that-sell §6.3)"
+    },
+    "form.followup.email": {
+      "text": "You started an order for {what} with {business} and did not finish.\n\nFinish it here: {link}\n\nWhat you chose is kept; you type your details again. To get no more messages like this, open the link and choose Stop these messages.",
+      "reviewed": true,
+      "context": "Email to a buyer who typed their email into an order form and left (forms-that-sell §6.3); {what} is the product and package, {link} the restore link"
+    },
+    "form.followup.consent_whatsapp": {
+      "text": "If you leave before you send this, we may send you one message about this order, on WhatsApp or by text or email, with a link to finish it. On WhatsApp, reply STOP to stop these messages; otherwise stop them from that link.",
+      "reviewed": true,
+      "context": "Public host, under the phone and email of an order form that follows up a form left half-filled, where the follow-up may go on WhatsApp from the business's own number (forms-that-sell §6.2, L4); Taskiem's words, the owner cannot change them; STOP stays in English"
+    },
+    "form.followup.whatsapp_optin": {
+      "text": "Send that message on WhatsApp instead (reply STOP there to stop)",
+      "reviewed": true,
+      "context": "Public host, a tick box under the consent line of an order form whose WhatsApp follow-up is a marketing template: only a buyer who ticks it is followed up on WhatsApp (forms-that-sell L4); STOP stays in English"
+    },
+    "form.followup.stopped": {
+      "text": "You will get no more messages like this from {business}.",
+      "reviewed": true,
+      "context": "WhatsApp, from the business's own number: answer to STOP, or the Stop button, from someone the business followed up after they left an order form (forms-that-sell §6.5, L4)"
+    },
+    "wa.followups.on": {
+      "text": "Follow-ups are on for *{form}*. Someone who types their phone or email and leaves without ordering gets one message after {wait} minutes, by text, email or WhatsApp, with a link to finish the order. The form now says so under their details. Say *follow-ups off* to stop.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): follow-ups on, done"
+    },
+    "wa.followups.off": {
+      "text": "Follow-ups are off for *{form}*. It no longer keeps anything of someone who leaves without ordering.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): follow-ups off, done"
+    },
+    "wa.followups.already_on": {
+      "text": "Follow-ups are on already for *{form}*.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): follow-ups on, on already"
+    },
+    "wa.followups.already_off": {
+      "text": "Follow-ups are off already for *{form}*.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): follow-ups off, off already"
+    },
+    "wa.followups.which": {
+      "text": "Which order form: {names}? Say *follow-ups {how} for* and its name.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): more than one order form, which one"
+    },
+    "wa.followups.none": {
+      "text": "Your page has no order form yet. Say *turn on orders* first.",
+      "reviewed": true,
+      "context": "Chat words (api/chat_followups.go): no order form to follow up"
+    },
+    "wa.smart.main": {
+      "text": "(main)",
+      "reviewed": true,
+      "context": "After a part of a Smarto (a group of saved things under one @name): it is the main one of its kind"
+    },
+    "wa.smart.empty": {
+      "text": "Nothing in it yet.",
+      "reviewed": true,
+      "context": "A Smarto (a group of saved things under one @name) holds nothing"
+    },
+    "wa.smart.which": {
+      "text": "@{name} holds more than one of those. Say which: {parts}.",
+      "reviewed": true,
+      "context": "A Smarto has several parts that fit (two accounts) and none was said; the parts follow, each @name (label, masked hint)"
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} has no account saved. Send the account details, or pay an account number instead.",
+      "reviewed": true,
+      "context": "A Smarto has no bank account to pay"
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} has no phone number saved.",
+      "reviewed": true,
+      "context": "A Smarto has no phone"
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} has no address saved. Where should it go?",
+      "reviewed": true,
+      "context": "A Smarto has no address to deliver to"
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} has no person saved.",
+      "reviewed": true,
+      "context": "A Smarto has no person (for an invoice)"
+    },
+    "wa.smart.group_ask": {
+      "text": "You already have @{name}. Save this too and group them under @{name}?\n\n{card}\n\nIt goes in {where}. Each keeps its own name too.",
+      "reviewed": true,
+      "context": "Saving in words under a name already used: the two are offered to be grouped under it (a Smarto); Save, Keep it to myself and Cancel follow"
+    },
+    "wa.smart.grouped": {
+      "text": "Grouped under @{name}: {parts}. Type @{name} to see them; \"send 20k to @{name}\" pays its main account.",
+      "reviewed": true,
+      "context": "Saved things were grouped under one @name (a Smarto); its parts follow, each @name (label)"
+    },
+    "wa.smart.group_how": {
+      "text": "To group, name two or more saved things and the name for the group, like \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": true,
+      "context": "The words to group saved things were incomplete"
+    },
+    "wa.smart.not_all": {
+      "text": "I could not find all of those among your saved things. Type @ to see them.",
+      "reviewed": true,
+      "context": "Grouping words named a saved thing that does not exist, or things of different owners"
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} is a group already. A group cannot hold another group.",
+      "reviewed": true,
+      "context": "A Smarto was named as a part of another"
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} is not a group of saved things.",
+      "reviewed": true,
+      "context": "Ungroup or change words named something that is not a Smarto"
+    },
+    "wa.smart.ungrouped": {
+      "text": "@{name} is ungrouped. Its parts stay: {parts}.",
+      "reviewed": true,
+      "context": "A Smarto was removed; its parts' names follow"
+    },
+    "wa.smart.changed": {
+      "text": "Done. Type @{name} to see it.",
+      "reviewed": true,
+      "context": "A Smarto's part was added, removed, made main or labelled"
+    },
+    "wa.smart.emptied": {
+      "text": "@{name} held nothing else, so it is gone. Its parts stay.",
+      "reviewed": true,
+      "context": "The last part was taken out of a Smarto, so it was removed"
+    },
+    "wa.smart.name_back": {
+      "text": "Only @{part} is left in @{name}. Give it the name @{name} back?",
+      "reviewed": true,
+      "context": "A Smarto has one part left: the part is offered the Smarto's name; Yes and No follow"
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} is @{name} again.",
+      "reviewed": true,
+      "context": "The last part took its Smarto's name back"
+    },
+    "wa.smart.kept": {
+      "text": "@{name} stays as it is.",
+      "reviewed": true,
+      "context": "The person said no to giving the Smarto's name back"
+    },
+    "wa.smart.which_account": {
+      "text": "Which account for @{name}?\n{list}\n\nReply with the number, the bank or the last digits.",
+      "reviewed": true,
+      "context": "A Smarto has several accounts and none was said; a numbered list of them follows (label: masked number)"
+    },
+    "wa.smart.which_phone": {
+      "text": "Which phone for @{name}?\n{list}\n\nReply with the number, the network or the last digits.",
+      "reviewed": true,
+      "context": "A Smarto has several phones and none was said; a numbered list follows"
+    },
+    "wa.smart.which_place": {
+      "text": "Which address for @{name}?\n{list}\n\nReply with the number or its name.",
+      "reviewed": true,
+      "context": "A Smarto has several addresses and none was said; a numbered list follows"
+    },
+    "wa.smart.which_person": {
+      "text": "Which of @{name}'s details?\n{list}\n\nReply with the number.",
+      "reviewed": true,
+      "context": "A Smarto has several people and none was said; a numbered list follows"
+    },
+    "wa.smart.which_part": {
+      "text": "Which one of @{name}?\n{list}\n\nReply with the number.",
+      "reviewed": true,
+      "context": "A Smarto has several parts that fit; a numbered list follows"
+    },
+    "wa.smart.kind_account": {
+      "text": "account",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make Opay his main account?'"
+    },
+    "wa.smart.kind_phone": {
+      "text": "phone",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make MTN his main phone?'"
+    },
+    "wa.smart.kind_place": {
+      "text": "address",
+      "reviewed": true,
+      "context": "A kind of part, in 'Make Office his main address?'"
+    },
+    "wa.smart.main_offer": {
+      "text": "You chose {label} for @{name} twice. Make it @{name}'s main {what}?",
+      "reviewed": true,
+      "context": "Offered once after the person chose the same part of a Smarto, not its main one, twice; Yes and No follow"
+    },
+    "wa.smart.main_made": {
+      "text": "{label} is @{name}'s main one now.",
+      "reviewed": true,
+      "context": "A part was made the main one of its kind"
+    },
+    "wa.smart.main_kept": {
+      "text": "Left as it is.",
+      "reviewed": true,
+      "context": "The person said no to making a part the main one"
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Only someone who manages the business's saved things can change that.",
+      "reviewed": true,
+      "context": "Making a business's Smarto part main was refused"
+    },
+    "wa.smart.all": {
+      "text": "All of them",
+      "reviewed": true,
+      "context": "After a Smarto's parts in a numbered list for a share: sharing every part"
+    },
+    "wa.airtime.airtime": {
+      "text": "{amount} airtime",
+      "reviewed": true,
+      "context": "What a recharge buys: airtime of an amount (the amount may be empty)"
+    },
+    "wa.airtime.data": {
+      "text": "{size} data",
+      "reviewed": true,
+      "context": "What a recharge buys: a data bundle of a size (may be empty)"
+    },
+    "wa.airtime.would": {
+      "text": "{what} to {who}: {network} {number}.",
+      "reviewed": true,
+      "context": "A recharge read: what, to whom, the network and the number (masked)"
+    },
+    "wa.airtime.network_guess": {
+      "text": "The number looks like {network} from its first digits; numbers move between networks, so check before buying.",
+      "reviewed": true,
+      "context": "The network said and the number's prefix differ"
+    },
+    "wa.airtime.not_yet": {
+      "text": "Airtime and data aren't available on Taskiem yet: nothing was bought.",
+      "reviewed": true,
+      "context": "A recharge was read but no provider that sells airtime is connected"
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} has no electricity account saved.",
+      "reviewed": true,
+      "context": "A Smarto has no account with an electricity company (for a light bill)"
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} has no TV account saved.",
+      "reviewed": true,
+      "context": "A Smarto has no account with a TV provider (DStv, GOtv)"
+    },
+    "wa.bill.not_yet": {
+      "text": "Electricity and TV aren't available on Taskiem yet: nothing was bought.",
+      "reviewed": true,
+      "context": "A light bill or a TV subscription was read but no payments account that sells them is connected"
+    },
+    "wa.bill.prepared": {
+      "text": "Ready to buy {what} for {who}: {biller} {number}.",
+      "reviewed": true,
+      "context": "A purchase prepared: what (₦500 MTN airtime, DStv Compact), for whom (@name or a masked number), the biller and the number masked"
+    },
+    "wa.bill.name": {
+      "text": "Name on it: {name}",
+      "reviewed": true,
+      "context": "The name the biller has on the meter or smartcard, shown large so a wrong number is seen"
+    },
+    "wa.bill.address": {
+      "text": "Address: {address}",
+      "reviewed": true,
+      "context": "A meter's address, as the electricity company has it"
+    },
+    "wa.bill.again": {
+      "text": "The same was bought for this number in the last day: check it is not bought twice.",
+      "reviewed": true,
+      "context": "The same purchase was made in the last day"
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Say it again with your choice.",
+      "reviewed": true,
+      "context": "A purchase misses a piece: the question (Which electricity company? Which DStv bouquet?) and the choices, separated by semicolons"
+    },
+    "wa.bill.how_much": {
+      "text": "How much {what}? Say it again with the amount.",
+      "reviewed": true,
+      "context": "A purchase was read with no amount (airtime, electricity)"
+    },
+    "wa.bill.result.paid": {
+      "text": "Bought {what} for {who}.",
+      "reviewed": true,
+      "context": "A purchase prepared from the chat was paid"
+    },
+    "wa.bill.result.token": {
+      "text": "Token: {token} ({units}).",
+      "reviewed": true,
+      "context": "A prepaid meter's token and the units it buys, after a light bill was paid"
+    },
+    "wa.bill.result.failed": {
+      "text": "Not bought: {what} for {who}. {reason} The money is back in your wallet.",
+      "reviewed": true,
+      "context": "A purchase prepared from the chat failed; nothing was taken"
+    },
+    "wa.bill.result.reversed": {
+      "text": "{what} for {who} was reversed by the biller: the money is back in your wallet.",
+      "reviewed": true,
+      "context": "A purchase paid was reversed afterwards"
+    },
+    "wa.bill.result.rejected": {
+      "text": "Not bought: {what} for {who} was declined.",
+      "reviewed": true,
+      "context": "A purchase waiting for the owner's OK was declined"
+    },
+    "wa.bill.prepared_to": {
+      "text": "Ready to buy {what} for {biller} {number}.",
+      "reviewed": true,
+      "context": "A purchase prepared for a number typed: what (₦500 MTN airtime), the biller and the number masked"
+    },
+    "you.chat.business": {
+      "text": "That is for a business. Start something to have one.",
+      "reviewed": true,
+      "context": "On the person's own side (You), they asked for something only a business does, such as recording a sale"
+    },
+    "you.chat.start": {
+      "text": "Start something makes you a business of your own, with its own chat: {link}",
+      "reviewed": true,
+      "context": "The person pressed Start something on You; the link opens it"
+    },
+    "you.chat.start_no_link": {
+      "text": "Start something makes you a business of your own, with its own chat: find Start something in Taskiem's menu.",
+      "reviewed": true,
+      "context": "The person pressed Start something on You, where no link can be given: where to find it"
+    },
+    "you.chat.orders": {
+      "text": "Your orders are under Orders, on You: each one says where it is.",
+      "reviewed": true,
+      "context": "On You, the person asked where their order is"
+    },
+    "you.chat.no_wallet": {
+      "text": "Open your Taskiem wallet first: Wallet, on You.",
+      "reviewed": true,
+      "context": "On You, the person asked for their balance or to pay before opening their wallet"
+    },
+    "you.chat.no_number": {
+      "text": "Your wallet's account number is not ready yet: open Wallet, on You, and press Finish.",
+      "reviewed": true,
+      "context": "On You, the person's wallet has no account number yet"
+    },
+    "you.chat.on_hold": {
+      "text": "Your Taskiem wallet is on hold: nothing can be paid or bought from it for now. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "On You, the person asked to pay, buy or see their wallet while Taskiem's operators hold it"
+    },
+    "you.chat.closed": {
+      "text": "Your Taskiem wallet is closed: nothing can be paid or bought from it.",
+      "reviewed": true,
+      "context": "On You, the person asked to pay, buy or see their wallet after it was closed"
+    },
+    "you.chat.account": {
+      "text": "Your Taskiem wallet's account number:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nAnyone can send you money into it.",
+      "reviewed": true,
+      "context": "On You, the person's own wallet account number, to share"
+    },
+    "you.pay.wallet_not_paid": {
+      "text": "Their Taskiem wallet could not be paid just now: nothing left your wallet. Try again.",
+      "reviewed": true,
+      "context": "On You, why a payment to another Taskiem wallet failed: the transfer did not go, and no money left"
+    },
+    "you.pays.share_line": {
+      "text": "Paid {amount} from my Taskiem wallet.",
+      "reviewed": true,
+      "context": "On You, the line said in a people chat or group, from the person, when a friend's share card was paid from their wallet: the amount"
+    },
+    "you.pay.unknown": {
+      "text": "We cannot yet say whether {amount} reached {to}. Taskiem is checking with the bank; it counts in today's limits until then.",
+      "reviewed": true,
+      "context": "On You, a payment from the person's wallet whose end the bank has not said yet: amount, and who it was for"
+    },
+    "you.pay.push_title": {
+      "text": "Payment",
+      "reviewed": true,
+      "context": "The title of a push on You telling how a payment from the person's wallet ended"
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": true,
+      "context": "A button on You that opens Start something (the product's own name for it, kept as it is)"
+    },
+    "you.pays.not_found": {
+      "text": "Nothing like that is yours to pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: the order, invoice or share card asked for is not the person's"
+    },
+    "you.pays.one": {
+      "text": "Pay one thing: an order, an invoice or a share card.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: more than one thing was asked to be paid at once"
+    },
+    "you.pays.closed": {
+      "text": "This order is closed.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: it was cancelled, declined, expired or completed"
+    },
+    "you.pays.paid": {
+      "text": "This is paid already: nothing is due on it.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: nothing is left to pay on it"
+    },
+    "you.pays.paid_wallet": {
+      "text": "A payment of this from a Taskiem wallet went through: it shows as paid once they count it.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: someone already paid it from a Taskiem wallet and the business has not counted it yet"
+    },
+    "you.pays.busy": {
+      "text": "A payment of this from a Taskiem wallet is on its way, or waiting for the bank to check it. Wait for it to end before you pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: another payment of the same thing from a Taskiem wallet has not ended yet"
+    },
+    "you.pays.no_account": {
+      "text": "They have no Taskiem wallet or account number to pay into from your wallet. Pay on their pay page instead.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business has neither a Taskiem wallet nor an account number for it"
+    },
+    "you.pays.own_share": {
+      "text": "This is your own share card: the others pay it.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the person sent this card themselves"
+    },
+    "you.pays.other_share": {
+      "text": "This share is for someone else in the group.",
+      "reviewed": true,
+      "context": "On You, paying a group's share card from the wallet: the card names another member"
+    },
+    "you.pays.shares_order": {
+      "text": "Each pays their own share of this order: pay from the basket in your chat or group.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the order is paid in shares from a shared basket"
+    },
+    "you.pays.new_price": {
+      "text": "This order waits for you to confirm a new price. Ask them in the chat.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the business changed the price and waits for the person"
+    },
+    "you.pays.outside": {
+      "text": "They take payment for this outside the app. Ask them how to pay.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: the business is paid for it outside the app"
+    },
+    "you.pays.after_accept": {
+      "text": "You pay once they accept your order. They will tell you in the chat.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: it is paid only once the business accepts it"
+    },
+    "you.pays.later": {
+      "text": "Nothing is asked on this order now: they will say when the rest is due.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: what it asked was paid, the rest is asked later"
+    },
+    "you.pays.other_currency": {
+      "text": "This invoice is in {currency}: your wallet pays naira only. Pay on the invoice's page.",
+      "reviewed": true,
+      "context": "On You, paying an invoice from the wallet: it is not in naira; currency is its code"
+    },
+    "you.pays.void": {
+      "text": "This invoice was cancelled: nothing is due on it.",
+      "reviewed": true,
+      "context": "On You, paying an invoice from the wallet: the business voided it"
+    },
+    "you.pays.which_share": {
+      "text": "Say which share card to pay: its chat or group, and the card.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: which card was not said"
+    },
+    "you.pays.not_a_share": {
+      "text": "Only a share card is paid this way.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: the message is not a share card"
+    },
+    "you.pays.you_blocked": {
+      "text": "You blocked them. Unblock them to pay their share.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the person blocked its sender"
+    },
+    "you.pays.not_accepted": {
+      "text": "Accept their message request before you pay them.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the chat is still a message request"
+    },
+    "you.pays.no_way": {
+      "text": "They have no Taskiem wallet or bank account to be paid into from yours. Pay them from your bank app with the account on the card.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the friend has neither a Taskiem wallet nor a bank account it can pay"
+    },
+    "you.pays.cannot_pay": {
+      "text": "They can't be paid from your wallet right now. Pay them another way.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet: the friend cannot be paid from it now (the reason is not said)"
+    },
+    "you.pays.bank_new": {
+      "text": "Their bank account was changed lately: pay them another way, or try again after {time}.",
+      "reviewed": true,
+      "context": "On You, paying a share card from the wallet by bank: the friend changed their bank account less than 24 hours ago; time is when it can be paid"
+    },
+    "you.pays.amount_changed": {
+      "text": "It is {amount} now: look again before you pay.",
+      "reviewed": true,
+      "context": "On You, paying from the wallet: what is due is not what the person saw; amount is what is due now"
+    },
+    "you.pays.gone": {
+      "text": "This is no longer yours to pay: nothing was sent.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the thing paid is no longer the person's; it was cancelled"
+    },
+    "you.pays.expired": {
+      "text": "The account number for this has expired: start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the business's one-time account number for it expired; it was cancelled"
+    },
+    "you.pays.changed_amount": {
+      "text": "It is {amount} now, not {was}: nothing was sent. Start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: what is due changed since it was prepared; amount is now, was is what was prepared; it was cancelled"
+    },
+    "you.pays.changed_where": {
+      "text": "Where it is paid changed since you looked: nothing was sent. Start again to pay it.",
+      "reviewed": true,
+      "context": "On You, confirming a payment from the wallet: the account it goes to changed since it was prepared; it was cancelled"
+    },
+    "you.pays.no_share_from": {
+      "text": "No share card from {name} is waiting for you to pay.",
+      "reviewed": true,
+      "context": "On You, the person said pay my share to someone: no unpaid share card from them; name is as they said it"
+    },
+    "you.pays.no_share": {
+      "text": "No share card is waiting for you to pay.",
+      "reviewed": true,
+      "context": "On You, the person said pay my share: no unpaid share card sent to them"
+    },
+    "you.pays.which_order": {
+      "text": "Say which order: its number, like \"pay order 7KQ2\".",
+      "reviewed": true,
+      "context": "On You, the person said pay order without saying which"
+    },
+    "you.pays.no_order": {
+      "text": "None of your orders is {reference}.",
+      "reviewed": true,
+      "context": "On You, the person said pay order with a number that is none of theirs; reference is as they said it"
+    },
+    "you.pays.many_orders": {
+      "text": "More than one of your orders ends with {reference}: say its whole number, like \"pay order {example}\".",
+      "reviewed": true,
+      "context": "On You, the person said pay order with the end of a number that several of their orders have; example is one of them"
+    },
+    "you.pays.slow_down": {
+      "text": "Too many tries. Wait a moment and try again.",
+      "reviewed": true,
+      "context": "On You, paying an order or invoice from the wallet: too many looks at orders in a short time"
+    },
+    "you.pays.door_blocked": {
+      "text": "This business is not taking messages from you.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business blocked the person"
+    },
+    "you.pays.area_off": {
+      "text": "This business has turned this off for now. Ask them in the chat.",
+      "reviewed": true,
+      "context": "On You, paying a business from the wallet: the business turned orders off"
+    },
+    "you.pays.earlier": {
+      "text": "This order was made with your number before it was on your account, so it cannot be paid here. Chat with the business about it.",
+      "reviewed": true,
+      "context": "On You, paying an order from the wallet: an order on the person's phone from before it was on their account"
+    },
+    "you.pays.not_failed": {
+      "text": "Only a payment that did not reach them is tried again.",
+      "reviewed": true,
+      "context": "On You, Try again on a payment from the wallet that did not fail"
+    },
+    "you.pays.share_back": {
+      "text": "The {amount} I paid from my Taskiem wallet was sent back by the bank: this share is not paid yet.",
+      "reviewed": true,
+      "context": "On You, the line said in a people chat or group, from the person, when the bank sent back a share they paid from their wallet: the amount"
+    },
+    "wa.pay.result.add_to": {
+      "text": "Add this account to @{name}? It would be @{new_name}.",
+      "reviewed": true,
+      "context": "After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "Added: @{name} holds this account now, as @{new_name}.",
+      "reviewed": true,
+      "context": "The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "All right. It won't be offered again for this account.",
+      "reviewed": true,
+      "context": "The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "That is not offered any more.",
+      "reviewed": true,
+      "context": "The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "payroll.stale.approved": {
+      "text": "{period} payroll is already approved.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{period} payroll is already approved, by {by}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{period} payroll is already approved, by {by} in {where}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Lock and pay?",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "{period} payroll is already locked. Payrolla pays everyone on {date}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "{period} payroll was cancelled, so there is nothing to decide.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "{period} payroll was sent back to be prepared again, so there is nothing to decide yet.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} sent {period} payroll back to be prepared again, so there is nothing to decide yet.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "{period} payroll isn't approved yet: approve it first.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.changed": {
+      "text": "{period} payroll has changed since that message. Here it is now:",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
+    "payroll.stale.now": {
+      "text": "{period} payroll is now {state}, so there is nothing to decide.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Type it here to approve {period} payroll: {amount} for {people}. It works once, for 5 minutes.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
+    },
+    "payroll.staff.add_title": {
+      "text": "Add {name} to payroll",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
+    },
+    "payroll.staff.add_cta": {
+      "text": "Add to payroll",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
+    },
+    "payroll.staff.add_flow": {
+      "text": "Add {name} to payroll in this form: their pay, then their bank account. The bank's name for the account shows before you save. Tap *{cta}*.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Add {name} to payroll in this form, with their pay and bank account. The bank's name for the account shows before you save.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "Added {name} — {bank} {last4}",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "Added {name} to payroll.",
+      "reviewed": true,
+      "context": "Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
+    "payroll.words.ask_remove_bonus": {
+      "text": "Remove {name}'s {amount} bonus ({reason}) from {period} payroll? Their take-home pay is {net} now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "Remove the {amount} deduction ({reason}) from {name}'s pay in {period} payroll? Their take-home pay is {net} now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} has more than one in {period} payroll:",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. {amount} bonus, {reason}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. {amount} deduction, {reason}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Which one? Say its number, or its amount like: the 50k one.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_more": {
+      "text": "And {count} more, not listed here: remove those on the payroll's page: {url}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} has no bonus or deduction in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} has no bonus in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} has no deduction in {period} payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "That bonus or deduction isn't in the payroll any more. Nothing changed.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "Done. It's removed: {name} now takes home {net} this month (it was {before}).",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "Recalculate {period} payroll? Payrolla works everyone's pay out again as it is now.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "Done. {period} payroll now pays {people} {amount}.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "Cancel {period} payroll ({people}, {amount})? This can't be undone: to pay anyone for {period}, you'd prepare it again.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "Cancelled. {period} payroll won't be paid.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "An approved payroll can only be cancelled in Payrolla, by a person.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "There's no {period} payroll to cancel.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "There's no payroll to cancel.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "I don't know which month \"{month}\" is. Say it like: cancel november payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "A few words for their bank statement? Send skip for none.",
+      "reviewed": true,
+      "context": "A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "That is {name}'s account ({bank} {account}). To pay, send how much and what for, like 5k for stock. To keep it in Saved, send save {save}.",
+      "reviewed": true,
+      "context": "Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "Not for an invoice",
+      "reviewed": true,
+      "context": "A third button under a payment asked about in chat: the money was not for any invoice; it offers the reasons (max 20 characters)"
+    },
+    "wa.explain.ask": {
+      "text": "What was the {amount} that came in on {when}?",
+      "reviewed": true,
+      "context": "Asked after Not for an invoice is tapped on a payment, over the list of reasons; {when} is like 3 Dec 10:15"
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Owner's money",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): the owner or a partner put their own money in"
+    },
+    "wa.explain.reason.loan": {
+      "text": "A loan",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): money borrowed, to be paid back"
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Our own account",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): moved from another of the business's own accounts"
+    },
+    "wa.explain.reason.sale": {
+      "text": "Sale, no invoice",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): a customer paid for something not invoiced"
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Not ours: send back",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): sent by mistake, to send back"
+    },
+    "wa.explain.other": {
+      "text": "Other…",
+      "reviewed": true,
+      "context": "The last choice of the reasons money in was not for an invoice: the person types what it was in the next message (max 20 characters)"
+    },
+    "wa.explain.words_ask": {
+      "text": "What was it? Say it in a few words, like *POS settlement* (up to 60 characters).",
+      "reviewed": true,
+      "context": "Asked after Other… is chosen for money in that was not for an invoice; keep *POS settlement* in English"
+    },
+    "wa.explain.words_long": {
+      "text": "That is more than 60 characters. Say it in fewer words.",
+      "reviewed": true,
+      "context": "What money in was, typed for Other, was too long"
+    },
+    "wa.explain.done": {
+      "text": "Marked as {what}. Undo on the transaction's page.",
+      "reviewed": true,
+      "context": "Money in was marked as not for an invoice; {what} is like the owner's money"
+    },
+    "wa.explain.done_link": {
+      "text": "Marked as {what}. Undo on the transaction's page: {link}",
+      "reviewed": true,
+      "context": "Money in was marked as not for an invoice; {what} is like the owner's money; {link} is the transaction's page"
+    },
+    "wa.explain.said.owner_money": {
+      "text": "the owner's money",
+      "reviewed": true,
+      "context": "What money in was, after as or was: the owner or a partner put their own money in"
+    },
+    "wa.explain.said.loan": {
+      "text": "a loan",
+      "reviewed": true,
+      "context": "What money in was, after as or was: money borrowed"
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "money from our own account",
+      "reviewed": true,
+      "context": "What money in was, after as or was: moved from another of the business's own accounts"
+    },
+    "wa.explain.said.sale": {
+      "text": "a sale with no invoice",
+      "reviewed": true,
+      "context": "What money in was, after as or was: a customer paid for something not invoiced"
+    },
+    "wa.explain.said.not_ours": {
+      "text": "not ours, to send back",
+      "reviewed": true,
+      "context": "What money in was, after as or was: sent by mistake"
+    },
+    "wa.explain.said.other": {
+      "text": "other income: {words}",
+      "reviewed": true,
+      "context": "What money in was, after as or was: other income, in the business's own words ({words}, like POS settlement)"
+    },
+    "wa.explain.confirm": {
+      "text": "Mark the {amount} that came in on {when} as {what}?",
+      "reviewed": true,
+      "context": "A reply to a money-in message said what it was; shown before it is recorded, with Yes and No; {what} is like the owner's money"
+    },
+    "wa.explain.reminder": {
+      "text": "Reply *yes* to mark it or *no* to leave it.",
+      "reviewed": true,
+      "context": "While what money in was waits for yes or no"
+    },
+    "wa.explain.left": {
+      "text": "Left as it was.",
+      "reviewed": true,
+      "context": "The person said no to marking what money in was"
+    },
+    "wa.explain.refused": {
+      "text": "I could not mark it: {reason}",
+      "reviewed": true,
+      "context": "Saying what money in was was refused; {reason} says why, in English"
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "Record {amount} cash in: {what}, as {said}?",
+      "reviewed": true,
+      "context": "cash coming in with what it was, shown before it is recorded; {said} is like a loan or the owner's money"
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "Recorded. {amount} in, marked as {said}.",
+      "reviewed": true,
+      "context": "cash in with what it was was recorded; {said} is like a loan or the owner's money"
+    },
+    "money.daily.not_explained": {
+      "text": "{n} payments, {amount}, not explained yet.",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners each morning: money that came in, fits no invoice and nobody said what it was"
+    },
+    "money.daily.not_explained_one": {
+      "text": "1 payment, {amount}, not explained yet.",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners each morning: one payment that came in, fits no invoice and nobody said what it was"
+    },
+    "money.daily.to_match": {
+      "text": "Say what it was in To match: {link}",
+      "reviewed": true,
+      "context": "The daily money summary: the link to To match, where money not explained yet is said"
+    },
+    "money.daily.explained_head": {
+      "text": "Said by your team since the last summary:",
+      "reviewed": true,
+      "context": "The daily money summary to owners: money in that someone other than an owner said was not for an invoice, listed once under this"
+    },
+    "money.daily.explained": {
+      "text": "{name} said {amount} was {what}.",
+      "reviewed": true,
+      "context": "The daily money summary to owners: one explanation by a member who is not an owner; {what} is like other income: POS settlement"
     }
   }
 }

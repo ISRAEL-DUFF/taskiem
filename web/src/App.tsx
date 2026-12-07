@@ -23,6 +23,7 @@ import { Approvals } from "./pages/Approvals";
 import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
+import { MoneyInSettings } from "./pages/MoneyInSettings";
 import { Audit } from "./pages/Audit";
 import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
@@ -34,10 +35,12 @@ import { Policies } from "./pages/Policies";
 import { Account, Passkeys } from "./pages/Account";
 import {
   ChatOnYou,
+  MoneyOnYou,
   SecondProofElsewhere,
   SecondProofPage,
   YouApp,
 } from "./pages/You";
+import { BusinessWalletPage } from "./pages/Wallet";
 import { AccountDeleted } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
@@ -68,6 +71,7 @@ import { Handoff } from "./pages/Handoff";
 import { Templates } from "./pages/Templates";
 import { Billing, BillingBanner } from "./pages/Billing";
 import { ConnectDone, ConnectPage, SlackAdded } from "./pages/Connect";
+import { PayrollAddMiniApp } from "./pages/PayrollAddMiniApp";
 import { ConfirmEmail, LinkChat } from "./pages/ChatDoors";
 import { SignInWayStep } from "./pages/SignInWay";
 import { Signup, TermsBanner, VerifyEmail } from "./pages/Signup";
@@ -83,6 +87,7 @@ import { StorefrontOrder, StorefrontOrders } from "./pages/StorefrontOrders";
 import { RidersPayPage, StorefrontDeliveries } from "./pages/Dispatch";
 import { StorefrontRiders } from "./pages/StorefrontRiders";
 import { StorefrontStock } from "./pages/StorefrontStock";
+import { StorefrontLeft } from "./pages/StorefrontLeft";
 import { StorefrontSuppliers } from "./pages/StorefrontSuppliers";
 import {
   ChatPage,
@@ -327,6 +332,14 @@ function Shell() {
     return alone(
       <Routes>
         <Route path="/c/:token" element={<ConnectPage />} />
+      </Routes>,
+    );
+  // The Add someone form as a Telegram Mini App: Telegram's signed data
+  // is the authority, no sign-in (payroll_add.go).
+  if (/^\/tg\/payroll-add\/[0-9a-f-]{36}$/.test(loc.pathname))
+    return alone(
+      <Routes>
+        <Route path="/tg/payroll-add/:tenant" element={<PayrollAddMiniApp />} />
       </Routes>,
     );
   if (me === undefined) return alone(<Skeleton rows={3} />);
@@ -941,6 +954,10 @@ function SignedIn() {
                     />
                     <Route path="/second-proof" element={<SecondProofPage />} />
                     <Route path="/you/chats/:id" element={<ChatOnYou />} />
+                    <Route path="/you/wallet/*" element={<MoneyOnYou />} />
+                    <Route path="/you/pay" element={<MoneyOnYou />} />
+                    <Route path="/you/payments/:id" element={<MoneyOnYou />} />
+                    <Route path="/you/taskiem" element={<MoneyOnYou />} />
                     <Route path="/you/people/*" element={<PeopleOnYou />} />
                     <Route path="/you/groups/*" element={<PeopleOnYou />} />
                     <Route
@@ -1000,6 +1017,10 @@ function SignedIn() {
                       element={<StorefrontDeliveries />}
                     />
                     <Route
+                      path="/storefront/left/:id"
+                      element={<StorefrontLeft />}
+                    />
+                    <Route
                       path="/storefront/stock"
                       element={<StorefrontStock />}
                     />
@@ -1056,6 +1077,7 @@ function SignedIn() {
                       element={<MoneyStatements />}
                     />
                     <Route path="/money/entries" element={<MoneyEntries />} />
+                    <Route path="/money/wallet" element={<BusinessWalletPage />} />
                     <Route
                       path="/money/transactions"
                       element={<MoneyTransactions />}
@@ -1112,6 +1134,7 @@ function SignedIn() {
                       element={<PayslipPage />}
                     />
                     <Route path="/money/labels" element={<MoneyLabels />} />
+                    <Route path="/money/settings" element={<MoneyInSettings />} />
                     <Route path="/money/things" element={<ThingsPage />} />
                     <Route path="/money/things/:id" element={<ThingPage />} />
                     <Route path="/schools" element={<Schools />} />

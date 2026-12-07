@@ -146,6 +146,7 @@ func (s *Server) waReceive(w http.ResponseWriter, r *http.Request) {
 	// for the numbers this app speaks for (customer_chat.go).
 	if sts, err := whatsapp.ParseStatuses(body); err == nil && len(sts) > 0 {
 		s.customerStatuses(ctx, hook, sts)
+		s.followupStatuses(ctx, hook, sts)
 	}
 	for _, m := range msgs {
 		if m.ID == "" {
@@ -234,6 +235,16 @@ type chat struct {
 	// picked, "mine" or "business", while the command waiting for it is
 	// read again (saved_pick.go).
 	savedChoice string
+	// smartChoice is the part of a Smarto the person picked, while the
+	// command waiting for it is read again; mainOffer the part to offer as
+	// its kind's main one once the command is done (saved_smart_chat.go).
+	smartChoice uuid.UUID
+	mainOffer   *smartMainOffer
+	// smartAll: "all of them" was answered to a share's which part.
+	smartAll bool
+	// smartPrefer is the part a request points to among those that fit
+	// (an MTN recharge: the MTN number; airtime_chat.go).
+	smartPrefer func(smartPart) bool
 	// understood is that this message is a command the model gave
 	// (chat_understand.go): read once, never put to the model again.
 	understood bool
@@ -293,6 +304,12 @@ type chatData struct {
 	Booking *chatBooking `json:"booking,omitempty"`
 	// Save is a saved thing said in words, waiting for Save (saved_words.go).
 	Save *chatSave `json:"save,omitempty"`
+	// NameBack is a Smarto left with one part, waiting for whether the
+	// part takes its name (saved_smart_chat.go).
+	NameBack *chatNameBack `json:"name_back,omitempty"`
+	// SmartPick is a command waiting for which part of a Smarto
+	// (saved_smart_chat.go).
+	SmartPick *chatSmartPick `json:"smart_pick,omitempty"`
 	// Share is a saved thing to share, waiting for Share (saved_chat_share.go).
 	Share *chatShare `json:"share,omitempty"`
 	// Shop is the storefront being set up, or a change to it being
@@ -373,6 +390,12 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 	// message its link filled in, with the code.
 	if m := reachCodeRe.FindStringSubmatch(in.Text); m != nil && in.Type == "text" {
 		return s.reachStart(ctx, wa, reach.WhatsApp, number, m[1])
+	}
+	// A follow-up's Stop, on the business's own number (forms that sell
+	// L4, forms_followup_wa.go).
+	if in.Reply == whatsapp.FollowupStopPayload {
+		_, _, err := s.followupStop(ctx, wa, number, in)
+		return err
 	}
 	// An invoice's buttons, which its customer may use (invoice_chat.go).
 	if in.Reply != "" {
@@ -535,9 +558,13 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if strings.HasPrefix(in.Reply, "tk1.") {
 		return s.waDecide(ctx, c, in.Reply)
 	}
-	// So does a payment's Yes, match or No (whatsapp_matching.go).
+	// So does a payment's Yes, match or No (whatsapp_matching.go), and
+	// its Not for an invoice and the reasons (chat_money_in.go).
 	if strings.HasPrefix(in.Reply, matchButtonPrefix) {
 		return s.matchPress(ctx, c, in.Reply)
+	}
+	if strings.HasPrefix(in.Reply, explainButtonPrefix) {
+		return s.explainPress(ctx, c, in.Reply)
 	}
 	// Taskiem's voice questions (voice_chat.go): a tapped answer, or a
 	// reply to the question in words or a voice note.
@@ -698,10 +725,20 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 			return s.waSay(ctx, wa, number, "", tr(l, "reach.stopped", "business", name))
 		}
 	}
+	// STOP on the business's own number stops its follow-ups of forms
+	// left half-filled (forms that sell L4), whatever else it stops.
+	_, followed, err := s.followupStop(ctx, wa, number, in)
+	if err != nil {
+		return err
+	}
 	// A customer's STOP or START on the business's own number
 	// (customer_chat.go), before the reach book's.
 	if done, err := s.customerStopStart(ctx, wa, number, text); done || err != nil {
 		return err
+	}
+	if followed {
+		// Followed up, and no thread of theirs: told so, never a thread.
+		return s.followupStopped(ctx, wa, number)
 	}
 	// DELETE: the recording of their latest kept voice note goes
 	// (voice_customers.go).
@@ -880,11 +917,32 @@ func normalizeCommand(s string) string {
 }
 
 func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
+	if c.p != nil && c.p.you {
+		// The Taskiem chat on You reads only what You has (you_chat.go).
+		return s.waYouCommand(ctx, c)
+	}
 	text := c.in.Text
 	if c.in.Reply != "" {
 		text = c.in.Reply
 	}
 	cmd := normalizeCommand(text)
+	// A part of a Smarto offered as its main one: its buttons.
+	if done, err := s.waSmartMainReply(ctx, c, c.in.Reply); done || err != nil {
+		return err
+	}
+	// An account paid offered to a saved person: its buttons.
+	if done, err := s.waAddToReply(ctx, c, c.in.Reply); done || err != nil {
+		return err
+	}
+	// A part chosen twice that is not the main one: offered as it, once
+	// the command is done.
+	defer func() {
+		if err == nil && c.mainOffer != nil {
+			m := c.mainOffer
+			c.mainOffer = nil
+			err = s.sayMainOffer(ctx, c, m)
+		}
+	}()
 	// Commands in the person's language and in English (engine/lang);
 	// yes, no and cancel are only ever matched from the word lists.
 	m, matched := lang.MatchIntent(text, c.lang.Match())
@@ -925,6 +983,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return err
 		}
 		return c.say(ctx, s, c.t("wa.cancelled"))
+	}
+	// A reply quoting a money-in message: what the money was
+	// (chat_money_in.go), whatever else the conversation is in the middle
+	// of.
+	if done, err := s.waMoneyInReply(ctx, c); done || err != nil {
+		return err
 	}
 	// The school's words: who owes, a student's balance, today's
 	// collections, reminders, cash for school fees and the head's results
@@ -1088,7 +1152,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		return s.waInvoiceReply(ctx, c, text, cmd)
 	}
 	if c.data.Money != nil && c.state != stateIdle {
-		return s.waMoneyReply(ctx, c, cmd)
+		return s.waMoneyReply(ctx, c, text, cmd)
 	}
 	if c.data.Invite != nil && c.state != stateIdle {
 		return s.waInviteReply(ctx, c, cmd)
@@ -1104,6 +1168,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.data.File != nil && c.state != stateIdle {
 		return s.waFileReply(ctx, c, text, cmd)
+	}
+	if c.data.SmartPick != nil && c.state != stateIdle {
+		if done, err := s.waSmartPickReply(ctx, c, cmd); done || err != nil {
+			return err
+		}
 	}
 	if c.data.SavedPick != nil && c.state != stateIdle {
 		if done, err := s.waSavedPickReply(ctx, c, cmd); done || err != nil {
@@ -1134,6 +1203,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	case stateConfirming:
 		if c.data.Save != nil {
 			return s.waSaveReply(ctx, c, cmd)
+		}
+		if c.data.NameBack != nil {
+			return s.waNameBackReply(ctx, c, cmd)
 		}
 		if c.data.Share != nil {
 			return s.waShareReply(ctx, c, cmd)
@@ -1176,6 +1248,10 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		on := s.chatAreas(ctx, c)
 		// A saved thing by its name alone (saved_chat.go): "@mum"; one
 		// saved in words (saved_words.go): "save mum: GTBank 0123456789".
+		// "group @a and @b as @name", "ungroup @name" (saved_smart_chat.go).
+		if done, err := s.waSmartWords(ctx, c, text); done || err != nil {
+			return err
+		}
 		if done, err := s.waSavedName(ctx, c, text); done || err != nil {
 			return err
 		}
@@ -1199,6 +1275,21 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// "send 45k to @bayo for a delivery": a payment prepared, to
 		// confirm with a passkey (payments_chat.go).
 		if done, err := s.waPayCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		// Account details sent with nothing else ("9128940507 / Monie point
+		// / Folami Aliat"): the name checked, and how much asked, or kept
+		// in Saved (payments_pasted.go).
+		if done, err := s.waPayPastedAccount(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "recharge N500 MTN airtime to @adeyemi" (airtime_chat.go).
+		if done, err := s.waAirtimeCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		// "pay light bill for @shop 10k", "renew DStv compact for @home"
+		// (bills_chat.go).
+		if done, err := s.waBuyBillCommand(ctx, c, text); done || err != nil {
 			return err
 		}
 		// "save this as @name" with no message replied to: said how.
@@ -1531,7 +1622,7 @@ func (s *Server) waIntent(ctx context.Context, c *chat, m lang.Match) (bool, err
 		}
 		return true, s.waStartBuild(ctx, c, arg)
 	case lang.IntentMakePage, lang.IntentMyPage, lang.IntentOrders, lang.IntentOpenShop, lang.IntentCloseShop, lang.IntentQR, lang.IntentReady, lang.IntentDelivered,
-		lang.IntentFronts, lang.IntentAddFront, lang.IntentFrontOn, lang.IntentFrontOff:
+		lang.IntentFronts, lang.IntentAddFront, lang.IntentFrontOn, lang.IntentFrontOff, lang.IntentSellOnPage:
 		// The storefront commands in any language: answered as their
 		// English command (N6).
 		if c.state != stateIdle {
@@ -2197,6 +2288,11 @@ func shopCommandOf(i lang.Intent, arg string) string {
 			return ""
 		}
 		return "add front " + strings.TrimSpace(arg)
+	case lang.IntentSellOnPage:
+		if strings.TrimSpace(arg) == "" {
+			return ""
+		}
+		return "add a page for " + strings.TrimSpace(arg)
 	case lang.IntentFrontOn, lang.IntentFrontOff:
 		if strings.TrimSpace(arg) == "" {
 			return ""

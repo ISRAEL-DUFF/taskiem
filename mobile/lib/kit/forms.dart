@@ -212,8 +212,8 @@ class TkSwitchRow extends StatelessWidget {
   );
 }
 
-/// ChatToolForms.tsx Stepper (`.tk-stepper`): − n + in an outlined pill,
-/// the number typed too; never under nought.
+/// ChatToolForms.tsx Stepper (`.tk-stepper`): − n + in a field's soft pill
+/// (`tkFieldBox`), the number typed too; never under nought.
 class TkStepper extends StatefulWidget {
   const TkStepper({super.key, required this.label, required this.value, required this.onChanged});
   final String label;
@@ -227,12 +227,6 @@ class TkStepper extends StatefulWidget {
 class _TkStepperState extends State<TkStepper> {
   late final _text = TextEditingController(text: '${widget.value}');
   final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
 
   @override
   void didUpdateWidget(TkStepper oldWidget) {
@@ -270,11 +264,7 @@ class _TkStepperState extends State<TkStepper> {
       ),
     );
     return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: t.border, width: 1.5),
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: _focus.hasFocus ? t.ring : const [],
-      ),
+      decoration: tkFieldBox(context, radius: 999),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -306,7 +296,8 @@ class _TkStepperState extends State<TkStepper> {
 }
 
 /// ChatToolForms.tsx Money (`.tk-money`): ₦ and the amount, 20 px bold, in
-/// an outlined box; the ring while typed in.
+/// a field's soft box (`tkFieldBox`): no outline, nothing on focus but the
+/// caret.
 class TkMoneyField extends StatefulWidget {
   const TkMoneyField({super.key, required this.label, required this.controller, this.hint, this.error});
   final String label;
@@ -320,12 +311,6 @@ class TkMoneyField extends StatefulWidget {
 
 class _TkMoneyFieldState extends State<TkMoneyField> {
   final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
 
   @override
   void dispose() {
@@ -345,12 +330,7 @@ class _TkMoneyFieldState extends State<TkMoneyField> {
         child: Container(
           constraints: const BoxConstraints(minHeight: 54),
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: t.panel,
-            border: Border.all(color: _focus.hasFocus ? t.accent : t.border, width: 1.5),
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: _focus.hasFocus ? t.ring : const [],
-          ),
+          decoration: tkFieldBox(context),
           child: Row(
             children: [
               ExcludeSemantics(child: Text('₦', style: style)),

@@ -779,11 +779,13 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []personMessage{}
 	more := false
+	var business uuid.UUID
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		c, err := personChatTx(ctx, tx, person, chi.URLParam(r, "id"))
 		if err != nil {
 			return err
 		}
+		business = c.Business
 		q := `SELECT id, mine, kind, body, sender_name, card, attachment, offer, read_at, created_at, line, preview, edited_at, edits, voice FROM person_messages WHERE person_id = $1 AND conversation_id = $2`
 		args := []any{person, c.ID}
 		if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
@@ -822,6 +824,8 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	// Pay from my wallet, where the card is the person's to pay now.
+	s.markCardsPayable(ctx, person, business, out)
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
 }
 

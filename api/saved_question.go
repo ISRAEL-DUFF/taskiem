@@ -69,7 +69,20 @@ func (s *Server) waSavedQuestion(ctx context.Context, c *chat, text string) (boo
 	asked := withoutName(strings.TrimPrefix(text, qw), name)
 	where := strings.HasPrefix(strings.ToLower(strings.TrimSpace(qw)), "where")
 	named := false
+	// A Smarto's field is its parts' (§6.4): the one said ("@adeyemi's
+	// Opay number"), else each that has it, all masked.
+	smartSaid := map[uuid.UUID]string{}
 	for _, f := range got {
+		if f.row.Kind == saved.KindSmart {
+			said, ok, err := s.smartAnswer(ctx, c, f, asked, text, where)
+			if err != nil {
+				return true, err
+			}
+			if ok {
+				smartSaid[f.row.ID], named = said, true
+			}
+			continue
+		}
 		if _, _, ok := savedFieldAsked(f.row, asked); ok {
 			named = true
 		}
@@ -90,6 +103,9 @@ func (s *Server) waSavedQuestion(ctx context.Context, c *chat, text string) (boo
 		}
 	}
 	return true, s.sayFound(ctx, c, name, got, func(f savedFound) string {
+		if said, ok := smartSaid[f.row.ID]; ok {
+			return said
+		}
 		label, value, ok := savedFieldAsked(f.row, asked)
 		if !ok && where {
 			label, value, ok = savedFieldAsked(f.row, "address")

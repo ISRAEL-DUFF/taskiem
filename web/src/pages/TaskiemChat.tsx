@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PayrollRunCard } from "./PayrollRun";
 import { parsePayrollCard } from "../lib/payrollrun";
 import { PayslipChatCard } from "./Payslip";
+import { PayrollAddCard } from "./PayrollTeam";
+import { parseAddCard } from "../lib/payrollteam";
 import { parsePayslipCard } from "../lib/payslip";
 import { useSavedPicks } from "./SavedPicks";
 import { Link, useSearchParams } from "react-router-dom";
@@ -66,7 +68,7 @@ import { markSeen, seenAt, unreadAfter } from "../lib/taskiemSeen";
 import { setDraft } from "../lib/drafts";
 import { toast } from "../toast";
 import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
-import { PayChatCard, PayDiaryState } from "./PayDiary";
+import { PayChatCard, PayDiaryState, PayReadyCard } from "./PayDiary";
 import { LinkedWords } from "./ChatLinks";
 
 // The Taskiem conversation on the web (business links L3, §5.5): the
@@ -148,7 +150,11 @@ function TaskiemText({
             </button>
           ),
         );
-        return p.bold ? <strong key={k}>{words}</strong> : <span key={k}>{words}</span>;
+        return p.bold ? (
+          <strong key={k}>{words}</strong>
+        ) : (
+          <span key={k}>{words}</span>
+        );
       })}
       {fold.folded && <ReadMore onClick={fold.more} />}
       {gap && <span className="stamp-gap" aria-hidden="true" />}
@@ -161,13 +167,25 @@ const startsRun = (
   m: TaskiemMessage,
 ): boolean => !prev || prev.inbound !== m.inbound;
 
-export function TaskiemPane({ onBack }: { onBack: () => void }) {
+export function TaskiemPane({
+  onBack,
+  you = false,
+  onStart,
+}: {
+  onBack: () => void;
+  /** You's Start something, for the button a business's words are answered with. */
+  onStart?: () => void;
+  /** You's own Taskiem chat (personal-money.md §5): the person's money,
+   * bills and saved things, nothing of a business. Its addresses are the
+   * /v1/me/ ones (lib/youMoney.ts). */
+  you?: boolean;
+}) {
   const [messages, setMessages] = useState<TaskiemMessage[]>();
   const [error, setError] = useState<unknown>();
   // "@" a linked business, "#" an item of a supplier's price list.
   const convs = useLoad(
     () =>
-      get<{ conversations: Conversation[] }>("/v1/link-chats").then(
+      (you ? Promise.reject(new Error("none on You")) : get<{ conversations: Conversation[] }>("/v1/link-chats")).then(
         (r) => r.conversations,
         () => [] as Conversation[],
       ),
@@ -175,7 +193,7 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
   );
   const prices = useLoad(
     () =>
-      get<{ suppliers: SupplierPrices[] }>("/v1/supplier-prices").then(
+      (you ? Promise.reject(new Error("none on You")) : get<{ suppliers: SupplierPrices[] }>("/v1/supplier-prices")).then(
         (r) => r.suppliers,
         () => [] as SupplierPrices[],
       ),
@@ -210,7 +228,10 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
         : Promise.resolve([] as ChatRef[]),
     [chatTools],
   );
-  const ownProducts = useMemo(() => productRefs(ownStock.data ?? []), [ownStock.data]);
+  const ownProducts = useMemo(
+    () => productRefs(ownStock.data ?? []),
+    [ownStock.data],
+  );
   const known = useMemo(
     () => knownRefs(refList.data ?? [], ownProducts),
     [refList.data, ownProducts],
@@ -222,25 +243,29 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
   const localN = useRef(0);
   // The briefing card is here for those who sell or bill; the tools menu
   // and "briefing" typed bring it back.
-  const briefs = !!chatTools && (can("storefront.manage") || can("invoice.manage"));
+  const briefs =
+    !!chatTools && (can("storefront.manage") || can("invoice.manage"));
   // Saved things by @name (saved objects S1): Taskiem reads any of them.
   const savedPicks = useSavedPicks("all");
   // Save as… on a message (saved objects S1, part 4): in a business, its
   // saved things for whoever may manage them; else one's own.
-  const saveAs = useSaveAs({ business: true, onSaved: () => savedPicks.reload() });
+  const saveAs = useSaveAs({
+    business: !you,
+    onSaved: () => savedPicks.reload(),
+  });
   const c = useComposer<never>({
     draftKey: "taskiem",
     rules: TASKIEM_FILES,
     tools: chatTools,
     // Your tools (made tools M1): whether or not the built-in tools are on.
-    madeTools: true,
+    madeTools: !you,
     // The tools panel's menu: as a row of the chat's own menus.
     onAction: (reply, text) => say({ reply, text }),
     // With chat tools, "@" tags things and businesses in groups, and finds
     // businesses not yet linked (their card, with Connect); Taskiem is
     // who is being talked to, so it is not offered.
     grouped: chatTools ? { taskiem: false } : undefined,
-    placeholder: chatTools ? "Ask Taskiem, or @ to tag" : undefined,
+    placeholder: chatTools ? "Ask Taskiem, or @ to tag" : you ? "Ask Taskiem: send, airtime, balance…" : undefined,
     diaryWhere: "taskiem",
     // A tool saved: the server's diary line is pulled in.
     // A tool saved a change: its diary line, and the cards it settles.
@@ -259,18 +284,44 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
               ]
             : []),
           // Tasks, given and done (phase 3, step 4).
-          { key: "tasks", title: "Tasks", icon: "check", line: "To do, and given", onPick: () => setTasksOpen(true) },
+          {
+            key: "tasks",
+            title: "Tasks",
+            icon: "check",
+            line: "To do, and given",
+            onPick: () => setTasksOpen(true),
+          },
           // Customers: your chat link and offers (taskiem-for-everyone §8.2).
           ...(can("order.handle") || can("storefront.manage")
-            ? [{ key: "customers", title: "Customers", icon: "members", line: "Your chat link", onPick: () => setCustomersOpen(true) }]
+            ? [
+                {
+                  key: "customers",
+                  title: "Customers",
+                  icon: "members",
+                  line: "Your chat link",
+                  onPick: () => setCustomersOpen(true),
+                },
+              ]
             : []),
           // Clocking in and out, as "in" and "out" are said (phase 3): for
           // staff; owners and admins say "in" when they keep hours too.
           ...(can("member.manage")
             ? []
             : [
-                { key: "clock-in", title: "Clock in", icon: "clock", line: "Start your shift", onPick: () => say({ text: "in" }) },
-                { key: "clock-out", title: "Clock out", icon: "clock", line: "End your shift", onPick: () => say({ text: "out" }) },
+                {
+                  key: "clock-in",
+                  title: "Clock in",
+                  icon: "clock",
+                  line: "Start your shift",
+                  onPick: () => say({ text: "in" }),
+                },
+                {
+                  key: "clock-out",
+                  title: "Clock out",
+                  icon: "clock",
+                  line: "End your shift",
+                  onPick: () => say({ text: "out" }),
+                },
               ]),
         ]
       : undefined,
@@ -279,24 +330,32 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
         .filter((x) => x.state === "active")
         .map((x) => ({ kind: "business" as const, id: x.link, name: x.name })),
       // "#": the business's own products first, then what suppliers sell.
-      "#": [...ownProducts, ...(prices.data ?? []).flatMap((p) =>
-        p.items
-          .filter((it) => it.available)
-          .map((it) => ({
-            kind: "item" as const,
-            id: `${p.link}:${it.item_id}`,
-            name: it.name,
-            sub: `${p.business} · ${priceWords(it)}`,
-            category: it.category,
-            words: it.description,
-          })),
-      )],
+      "#": [
+        ...ownProducts,
+        ...(prices.data ?? []).flatMap((p) =>
+          p.items
+            .filter((it) => it.available)
+            .map((it) => ({
+              kind: "item" as const,
+              id: `${p.link}:${it.item_id}`,
+              name: it.name,
+              sub: `${p.business} · ${priceWords(it)}`,
+              category: it.category,
+              words: it.description,
+            })),
+        ),
+      ],
       categories: categoriesOf(ownStock.data ?? []),
       refs: { ...refSrc, product: ownProducts },
-      saved: savedPicks.saved, savedComplete: savedPicks.complete, wantSaved: savedPicks.want, saveNamed: (name) => saveAs.named(name),
+      saved: savedPicks.saved,
+      savedComplete: savedPicks.complete,
+      wantSaved: savedPicks.want,
+      saveNamed: (name) => saveAs.named(name),
     },
     onSend: (s) => {
       if (!s.file && briefs && asksBriefing(s.text)) showBriefing();
+      // On You, Taskiem does not read photos or voice notes yet.
+      else if (s.file && you) toast("Taskiem does not read photos or voice notes here yet. Type what you want instead.", "info");
       else if (s.file) sendFile(s.file, s.text);
       else say({ text: s.text });
     },
@@ -330,7 +389,8 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
     if (after && out.messages.length >= 200 && newest)
       await pull(newest.created_at);
   }, []);
-  afterDiary.current = () => void pull(messages?.[messages.length - 1]?.created_at).catch(setError);
+  afterDiary.current = () =>
+    void pull(messages?.[messages.length - 1]?.created_at).catch(setError);
   // A link from the chat apps ("tools", a typed request) opens its tool,
   // at its form, filled in (chat_tool_requests.go); the link's words go.
   const [params, setParams] = useSearchParams();
@@ -344,7 +404,12 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
     c.openTool(tool, undefined, {
       rowId: params.get("row") ?? undefined,
       add: params.get("add") === "1",
-      prefill: { priceKobo: num("price"), count: num("count"), name: params.get("name") ?? undefined, minutes: num("minutes") },
+      prefill: {
+        priceKobo: num("price"),
+        count: num("count"),
+        name: params.get("name") ?? undefined,
+        minutes: num("minutes"),
+      },
     });
     setParams({ with: "taskiem" }, { replace: true });
     // Once, when the switch is known.
@@ -445,6 +510,8 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
 
   /** Shown at once with a clock, then what the server says. */
   const say = (body: { text?: string; reply?: string }) => {
+    // Start something, offered for a business's words on You: its page.
+    if (you && body.reply === "you:start" && onStart) return onStart();
     const mine: TaskiemMessage | undefined = body.text
       ? {
           id: `local-${++localN.current}`,
@@ -566,7 +633,7 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
               typing…
             </span>
           ) : (
-            (me?.tenant_name ?? "Your assistant")
+            (you ? "Your money and saved things" : (me?.tenant_name ?? "Your assistant"))
           )
         }
       />
@@ -580,11 +647,18 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
         startsRun={startsRun}
         unread={unread}
         empty={
-          <>
-            This is the conversation you have with Taskiem on your phone. Say{" "}
-            <strong>help</strong> to see what it can do, or{" "}
-            <strong>status</strong> to see how the business is doing.
-          </>
+          you ? (
+            <>
+              Your own conversation with Taskiem. Say <strong>balance</strong>, <strong>send 5k to @mum</strong> or{" "}
+              <strong>recharge N500 MTN</strong>, or <strong>help</strong> to see what it can do.
+            </>
+          ) : (
+            <>
+              This is the conversation you have with Taskiem on your phone. Say{" "}
+              <strong>help</strong> to see what it can do, or{" "}
+              <strong>status</strong> to see how the business is doing.
+            </>
+          )
         }
         render={(m, { first }) => {
           // A menu (chat-menus.md): a topic's actions, or the topics.
@@ -611,6 +685,17 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
               return (
                 <div className="tk-chart-row" data-msg={m.id}>
                   <PayrollRunCard id={card.run_id} period={card.period} />
+                </div>
+              );
+          }
+          // "Add musa to payroll": the Add someone form opens from its card,
+          // over the chat; saved, the card says who was added.
+          if (m.kind === "payroll_add") {
+            const card = parseAddCard(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <PayrollAddCard id={m.id} staff={card.staff} name={card.name} employee={card.employee} />
                 </div>
               );
           }
@@ -657,11 +742,27 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
                 )}
               </DiaryLine>
             );
+          // A payment prepared from the words: Check and pay on its card.
+          if (m.kind === "pay_ready")
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <PayReadyCard
+                  text={m.text}
+                  payment={m.payment}
+                  status={m.payment_status}
+                />
+              </div>
+            );
           // A receipt sent into the chat, or a payment to this person.
           if (m.kind === "receipt" || m.kind === "paid_you")
             return (
               <div className="tk-chart-row" data-msg={m.id}>
-                <PayChatCard kind={m.kind} text={m.text} payment={m.payment} status={m.payment_status} />
+                <PayChatCard
+                  kind={m.kind}
+                  text={m.text}
+                  payment={m.payment}
+                  status={m.payment_status}
+                />
               </div>
             );
           const choice = pressed.get(m.id);
@@ -683,7 +784,11 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
                       actions: (
                         <>
                           <CopyItem text={m.text} />
-                          <SaveAsItem text={m.text} onSave={saveAs.fromWords} close={close} />
+                          <SaveAsItem
+                            text={m.text}
+                            onSave={saveAs.fromWords}
+                            close={close}
+                          />
                         </>
                       ),
                     })
@@ -795,13 +900,17 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
           chatTools ? (
             <>
               {briefs && (
-                <BriefingCard openTool={c.openTool} onAsk={(text) => say({ text })} />
+                <BriefingCard
+                  openTool={c.openTool}
+                  onAsk={(text) => say({ text })}
+                />
               )}
               <AlertCards
-              alerts={alerts.list}
-              onReload={alerts.reload}
-              onDiary={() => afterDiary.current()}
-              openTool={c.openTool}
+                alerts={alerts.list}
+                onReload={alerts.reload}
+                onDiary={() => afterDiary.current()}
+                openTool={c.openTool}
+                onReply={(reply, text) => say({ reply, text })}
               />
             </>
           ) : undefined
@@ -815,7 +924,9 @@ export function TaskiemPane({ onBack }: { onBack: () => void }) {
         textLabel="Message to Taskiem"
       />
       {tasksOpen && <TasksSheet onClose={() => setTasksOpen(false)} />}
-      {customersOpen && <CustomersSheet onClose={() => setCustomersOpen(false)} />}
+      {customersOpen && (
+        <CustomersSheet onClose={() => setCustomersOpen(false)} />
+      )}
       {saveAs.node}
     </section>
   );

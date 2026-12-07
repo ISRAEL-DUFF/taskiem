@@ -29,6 +29,12 @@ import (
 	"github.com/israel-duff/taskiem/engine/stock"
 )
 
+// NoLongerOwed is the note of a leak about money in that closed itself
+// because the money no longer looks owed (docs/spec/
+// money-in-not-for-an-invoice.md, Q6): it stays in To match, Not
+// explained yet.
+const NoLongerOwed = "No longer looks owed"
+
 // UnmatchedAfter is how long money in may wait for a match before it is a
 // leak.
 const UnmatchedAfter = 24 * time.Hour
@@ -107,16 +113,23 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 	opened := 0
 	err := db.InTenantTx(ctx, d.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		found := []struct{ kind, query string }{
-			// Money in with nothing to match, after a day: payments,
-			// credits to accounts and statement lines (POS sales and cash
-			// are takings, not money owed).
-			{"unmatched", `SELECT e.id::text, e.id, NULL::uuid, COALESCE(e.amount_kobo, 0),
-				` + nairaSQL("COALESCE(e.amount_kobo, 0)") + ` || ' came in on ' || e.channel || ' on ' || to_char(COALESCE(e.occurred_at, e.recorded_at) AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ' and matches no invoice'
+			// Money in that could be owed, after a day (docs/spec/
+			// money-in-not-for-an-invoice.md 5.1): payments, credits to
+			// accounts and statement lines (POS sales and cash are
+			// takings), settled, in naira, with something left that
+			// nothing counts and nobody explained, that matching suggested
+			// an open invoice or order for, that an open invoice or order
+			// is due for, whose payer paid for a customer who owes, or that
+			// matching held (taskiem_money_could_be_owed). Other money is
+			// not explained yet, never a leak.
+			{"unmatched", `SELECT e.id::text, e.id, NULL::uuid, l.left_kobo,
+				` + nairaSQL("l.left_kobo") + ` || ' came in on ' || e.channel || ' on ' || to_char(COALESCE(e.occurred_at, e.recorded_at) AT TIME ZONE 'Africa/Lagos', 'DD Mon YYYY') || ' and matches no invoice yet. ' || l.why
 				FROM money_entries e JOIN money_match_state s ON s.entry_id = e.id
+				CROSS JOIN LATERAL (SELECT COALESCE(taskiem_money_entry_left(e.id), 0) AS left_kobo, taskiem_money_could_be_owed(e.id) AS why) l
 				WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.status = 'settled' AND e.kind IN ('payment', 'account_credit', 'statement')
-				  AND s.state IN ('unmatched', 'suggested') AND e.recorded_at < $2
-				  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments p WHERE p.entry_id = e.id AND p.undoes IS NULL
-				                  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id))
+				  AND e.currency = 'NGN' AND s.state IN ('unmatched', 'suggested') AND e.recorded_at < $2
+				  AND l.left_kobo > 0 AND l.why IS NOT NULL
+				  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = e.id)
 				  -- Money for a voided invoice is its own leak (void_paid).
 				  AND NOT EXISTS (SELECT 1 FROM customer_invoice_accounts a JOIN customer_invoices i ON i.id = a.invoice_id
 				                  WHERE a.tenant_id = e.tenant_id AND a.payment_id = e.reference AND a.connector || '/' || a.connection = e.channel AND i.status = 'void')`},
@@ -240,18 +253,32 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				}
 			}
 		}
-		// Open leaks whose cause went away close themselves.
-		rows, err := tx.Query(ctx, `SELECT id, kind, subject FROM money_leaks WHERE tenant_id = $1 AND status = 'open'`, tenant)
+		// Open leaks whose cause went away close themselves. A leak about
+		// money in says why: someone said what it was, or it no longer
+		// looks owed (the leak rule changed, or what it could be for was
+		// paid or closed), unless it was matched.
+		rows, err := tx.Query(ctx, `SELECT l.id, l.kind, l.subject, COALESCE(x.by, 'system:leaks'), COALESCE(x.note, ''),
+				l.kind = 'unmatched' AND l.entry_id IS NOT NULL AND x.by IS NULL AND COALESCE(taskiem_money_entry_left(l.entry_id), 0) > 0
+				  AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = l.entry_id)
+			FROM money_leaks l LEFT JOIN LATERAL (
+				SELECT r.by, 'Said it was ' || CASE r.reason WHEN 'owner_money' THEN 'the owner''s money' WHEN 'loan' THEN 'a loan'
+					WHEN 'own_transfer' THEN 'from our own account' WHEN 'sale' THEN 'a sale with no invoice'
+					WHEN 'not_ours' THEN 'not ours, to send back' ELSE '“' || r.words || '”' END AS note
+				FROM money_entry_reasons r WHERE l.kind = 'unmatched' AND r.entry_id = l.entry_id AND r.undoes IS NULL
+				  AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = r.id)
+				ORDER BY r.created_at DESC LIMIT 1) x ON true
+			WHERE l.tenant_id = $1 AND l.status = 'open'`, tenant)
 		if err != nil {
 			return err
 		}
 		type open struct {
-			id            uuid.UUID
-			kind, subject string
+			id                      uuid.UUID
+			kind, subject, by, note string
+			unowed                  bool
 		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (open, error) {
 			var o open
-			return o, r.Scan(&o.id, &o.kind, &o.subject)
+			return o, r.Scan(&o.id, &o.kind, &o.subject, &o.by, &o.note, &o.unowed)
 		})
 		if err != nil {
 			return err
@@ -260,8 +287,11 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 			if current[o.kind][o.subject] {
 				continue
 			}
-			if _, err := tx.Exec(ctx, `UPDATE money_leaks SET status = 'resolved', closed_at = $3, closed_by = 'system:leaks' WHERE tenant_id = $1 AND id = $2`,
-				tenant, o.id, now); err != nil {
+			if o.unowed {
+				o.note = NoLongerOwed
+			}
+			if _, err := tx.Exec(ctx, `UPDATE money_leaks SET status = 'resolved', closed_at = $3, closed_by = $4, note = COALESCE(NULLIF($5, ''), note) WHERE tenant_id = $1 AND id = $2`,
+				tenant, o.id, now, o.by, o.note); err != nil {
 				return err
 			}
 		}

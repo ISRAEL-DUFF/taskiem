@@ -869,6 +869,15 @@ button.small:focus-visible { box-shadow: var(--ring); } /* the ring, which the l
 .form-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 14px; }
 .form-card .kv { margin-bottom: 12px; }
 .embed-code { display: block; word-break: break-all; font-size: 12px; margin: 2px 0 4px; }
+.sell-embed-row { margin: 0 0 16px; }
+/* Forms that sell: a package per row (how many, the price, its words), wrapping on a phone. */
+.sell-packages { border: 0; padding: 0; margin: 12px 0; min-width: 0; }
+.sell-packages legend { font-weight: 700; padding: 0; }
+.sell-row { display: grid; grid-template-columns: minmax(0, 5rem) minmax(0, 8rem) minmax(0, 1fr) auto; gap: 8px; align-items: end; border-top: 1px solid var(--border); padding-top: 8px; margin-bottom: 8px; }
+.sell-row .field { margin: 0; }
+.sell-warn { grid-column: 1 / -1; margin: 0; }
+pre.embed-code { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+@media (max-width: 520px) { .sell-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sell-row .field:nth-child(3) { grid-column: 1 / -1; } }
 @media (max-width: 1100px) {
   .form-editor { grid-template-columns: 1fr; }
   .form-editor .form-preview { position: static; max-height: none; }
@@ -1860,6 +1869,10 @@ fieldset.path-set legend { font-size: 12.5px; font-weight: 600; padding: 0 4px; 
 .mention-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; color: var(--text); }
 .mention-list button:hover, .mention-list button:focus-visible { background: var(--panel-2); }
 .mention-list .name { font-weight: 600; overflow-wrap: anywhere; }
+.mention-list li.mention-smart { display: flex; align-items: center; gap: 4px; }
+.mention-list button.mention-parts { flex: none; width: 40px; align-self: stretch; align-items: center; justify-content: center; color: var(--muted); }
+.mention-list button.mention-parts[aria-expanded="true"] svg { transform: rotate(90deg); }
+.mention-list li.mention-part { margin-left: 16px; border-left: 2px solid var(--border); }
 .bubble .mention { font-weight: 600; color: var(--tint-text); }
 .bubble button.mention-open { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--tint-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
@@ -2635,6 +2648,31 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .pay-chat-card { max-width: 420px; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); display: grid; gap: 6px; font-size: 14px; }
 .pay-chat-card-label { font-size: 12px; color: var(--muted); text-transform: none; }
 .pay-chat-card strong { font-size: 16px; overflow-wrap: anywhere; }
+/* Buying bills (docs/spec/bills-airtime.md): the name a biller found large,
+   as a bank's is; a prepaid meter's token large, in groups, to type in. */
+.pay-chat-card strong.pay-chat-card-name { font-size: 20px; line-height: 1.25; }
+.pay-chat-card-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.pay-check-facts .bill-what { grid-column: 1 / -1; }
+.bill-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bill-kind { width: 100%; text-align: left; background: none; border: 0; box-shadow: none; cursor: pointer; font: inherit; min-height: 64px; }
+.bill-kind .go { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.bill-found { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
+.bill-code { display: grid; gap: 8px; margin: 0 0 12px; padding: 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border-strong); min-width: 0; }
+.pay-chat-card .bill-code, .pay-sent .bill-code { margin: 4px 0; width: 100%; box-sizing: border-box; }
+.bill-code-label { font-size: 13px; color: var(--muted); }
+.bill-code-digits { font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; word-spacing: 0.1em; overflow-wrap: anywhere; color: var(--text); }
+.bill-code-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
+.bill-code-foot svg { width: 18px; height: 18px; }
+/* A payment to a Smarto (pages/SmartPay.tsx): the account taken, with
+   Change; the sheet of its accounts, the one taken ticked. */
+.smart-part { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; color: var(--text); }
+.smart-part-words { font-weight: 600; overflow-wrap: anywhere; }
+.pay-check .smart-part { margin-top: 4px; }
+.which-row { width: 100%; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.which-row:disabled { cursor: default; opacity: 1; }
+.which-row .item-top .badge { flex: none; }
+.which-taken { display: inline-flex; color: color-mix(in srgb, var(--ok) 75%, var(--text)); }
+.which-taken svg { width: 20px; height: 20px; }
 .batch-short { margin: 10px 0; }
 .card .pay-check + .pay-warn, .card .pay-check ~ .toolbar { margin-top: 14px; }
 
@@ -3204,3 +3242,101 @@ label.field > span.record-count.over { color: var(--danger); }
 .cv-answer-go { align-self: stretch; display: flex; justify-content: center; align-items: center; min-height: 44px; margin-top: 4px; border-top: 1px solid var(--border); font-weight: 600; color: var(--tint-text); text-decoration: none; }
 .cv-answer-go:hover { text-decoration: underline; }
 .cv-sub.answered { display: block; }
+
+/* The Wallet page (pages/Wallet.tsx; personal-money.md §7): a person's own and a business's. */
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.card-head h2 { margin: 0 0 8px; }
+.wallet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.wallet-actions .button, .wallet-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.wallet-actions svg { width: 18px; height: 18px; }
+.hero-foot .wallet-name { grid-column: 1 / -1; }
+.statement-days { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.statement-days .field { flex: 1 1 140px; min-width: 0; }
+.refusal-acts { margin-top: 8px; }
+@media (max-width: 420px) {
+  .wallet-actions > * { flex: 1 1 calc(50% - 4px); justify-content: center; }
+}
+/* You's five tabs (Chats, Wallet, Orders, Discover, Settings) fit a 360 px phone. */
+@media (max-width: 420px) {
+  .you-tabs { display: flex; width: 100%; flex-wrap: nowrap; }
+  .you-tabs a { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
+}
+.refusal-title { display: block; }
+/* Pay from my wallet (personal-money.md phase 5): beside a pay link, a
+   transfer or a share card; what it pays above the check; in place inside
+   another sheet. */
+.wallet-pay-said { flex: 1 1 100%; min-width: 0; }
+.wallet-pay-said .error { margin: 6px 0 0; }
+.wallet-pay-what { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; overflow-wrap: anywhere; }
+.wallet-pay-inline { flex: 1 1 100%; min-width: 0; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); }
+.wallet-pay-head { font-size: 15px; margin: 0 0 8px; }
+.wallet-pay-foot { margin-top: 10px; }
+
+/* Money in that is not for an invoice (docs/spec/money-in-not-for-an-invoice.md §8):
+   the reasons as choices, the business's own words as pills, Money in by kind. */
+fieldset.reason-pick, .modal fieldset.reason-pick:not(.card) { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 8px; }
+.reason-choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin: 0 0 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); cursor: pointer; }
+.reason-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.reason-choice input { margin-top: 3px; flex: none; }
+.reason-choice > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.reason-label { font-weight: 600; }
+.reason-choice .hint { font-size: 13px; }
+.reason-words-head { font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+.reason-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.reason-chip { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--panel-2); font-size: 14px; cursor: pointer; max-width: 100%; }
+.reason-chip span { overflow-wrap: anywhere; }
+.reason-chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.reason-chip:has(input:checked) { background: var(--primary); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
+.reason-chip:has(input:focus-visible) { box-shadow: var(--ring); }
+.owed-why { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); font-size: 14px; }
+.match-explain { margin-top: 10px; }
+.split-rest { margin: 10px 0; }
+.split-rest fieldset.reason-pick { margin-top: 10px; }
+.by-kind-sum { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0 0 6px; }
+.by-kind-sum dt { font-size: 13px; color: var(--muted); }
+.by-kind-sum dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.by-kind > .hint { margin: 0 0 6px; }
+.by-kind .list-row .item-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.by-kind .list-row .item-figure { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.by-kind .list-row .sub { white-space: normal; }
+.kind-bar { display: block; height: 4px; border-radius: 999px; background: var(--code-bg); margin-top: 6px; overflow: hidden; }
+.kind-bar > span { display: block; height: 100%; background: var(--chart-in); border-radius: inherit; }
+.kind-bar > span.warn { background: var(--warn); }
+.explain-what { margin: 0 0 4px; }
+/* Record what was sold (Q9): items from stock in the sheet; the sale To match offers; a claim's explained money. */
+.record-sale { margin: -6px 0 14px; }
+.sale-lines { margin: 0 0 14px; }
+.modal fieldset.sale-line:not(.card) { min-width: 0; }
+.sale-line select { max-width: 100%; }
+.sale-line-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.offered-sale { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); }
+.offered-sale h3 { margin: 0 0 4px; font-size: 14px; }
+.offered-sale p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.offered-sale .toolbar { margin: 0; }
+/* Recognised on their own (phase 4): the suggestion at the top of a To match
+   card, Always on the sheet, stopping a rule after Undo, Money settings. */
+.recognised { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--ok); border-radius: 12px; background: var(--panel-2); }
+.recognised h3 { margin: 0 0 4px; font-size: 15px; }
+.recognised p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.recognised .toolbar { margin: 0; }
+.always-tick { margin: 0 0 14px; }
+.stop-rule { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); }
+.stop-rule h3 { margin: 0 0 4px; font-size: 15px; }
+.stop-rule .hint { margin: 0 0 8px; }
+.stop-rule .toolbar { margin: 0; }
+.money-settings .switch-line { flex-wrap: wrap; max-width: 100%; }
+.money-settings .row-actions .switch-line { min-height: 44px; }
+.money-settings .act-row .sub { overflow-wrap: anywhere; }
+.money-settings-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.money-settings-head h2 { margin: 0; }
+.money-settings-head .toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+.claim-explained { margin: 6px 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); }
+.claim-explained li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 4px 0; }
+.claim-explained li .grow { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.claim-explained a { color: inherit; }
+/* What it was beside What it paid for, when a payment is split, on wide screens. */
+@media (min-width: 1000px) {
+  .tx-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .tx-pair > .card { margin: 0 0 16px; }
+}

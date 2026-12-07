@@ -56,6 +56,20 @@
 }
 .tk-pick.first, .tk-pick:hover:not(:disabled), .tk-pick:focus-visible { background: var(--tk-soft); }
 .tk-pick:focus-visible { box-shadow: var(--ring); }
+/* A Smarto: its row with "›" to its parts, each picked by its own name. */
+.tk-pick-row { display: flex; align-items: center; gap: 4px; }
+.tk-pick-row > .tk-pick { flex: 1; min-width: 0; }
+.tk-pick-parts {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px;
+  background: none; border: 0; box-shadow: none; color: var(--muted); padding: 0;
+}
+.tk-pick-parts:hover, .tk-pick-parts:focus-visible { background: var(--tk-soft); color: var(--text); }
+.tk-pick-parts:focus-visible { box-shadow: var(--ring); }
+.tk-pick-parts svg { width: 20px; height: 20px; transition: transform var(--t-picker, 0.15s) ease; }
+.tk-pick-parts[aria-expanded="true"] svg { transform: rotate(90deg); }
+.tk-pick-part-list { margin-left: 26px; padding-left: 8px; border-left: 2px solid var(--border); }
+.tk-pick-part { min-height: 50px; }
+.tk-pick-part .pick-icon { width: 34px; height: 34px; border-radius: 10px; }
 .pick-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
 .pick-icon svg { width: 20px; height: 20px; }
 .pick-icon.soft { background: var(--tk-lime-soft); color: var(--brand); }
@@ -967,3 +981,6 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
   :root[data-theme="system"] .shop-add, :root[data-theme="system"] .shop-stepper.on, :root[data-theme="system"] .shop-bag-bar, :root[data-theme="system"] .shop-bag-count { background: var(--brand-dark); color: var(--brand-dark-text); }
   :root[data-theme="system"] .shop-stepper.on button { background: rgba(14, 26, 20, 0.14); color: var(--brand-dark-text); }
 }
+/* You's own Taskiem chat (personal-money.md §7) fills the window, as a person's chat does. */
+.you-chat .chat-pane { flex: 1; min-height: 0; height: 100%; border: 0; border-radius: 0; }
+.you-chat .chat-pane .chat-stream { max-height: none; min-height: 0; }
