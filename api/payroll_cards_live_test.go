@@ -68,7 +68,7 @@ func TestPayrollCardChangedOnTelegram(t *testing.T) {
 	}
 	var kept int
 	var shown string
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*), max(status_shown) FROM payroll_card_sent WHERE run_id = $1 AND channel = 'telegram' AND message_id = $2`,
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*), max(status_shown) FROM payroll_card_sent WHERE subject_id = $1 AND channel = 'telegram' AND message_id = $2`,
 		run, fmt.Sprint(card.MessageID)).Scan(&kept, &shown); err != nil || kept != 1 || shown != "COMPUTED" {
 		t.Fatalf("where the card went: %d %q %v", kept, shown, err)
 	}
@@ -128,7 +128,7 @@ func TestPayrollCardChangedOnTelegram(t *testing.T) {
 	}
 	// Nothing of pay is kept where the card went.
 	var row string
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT row_to_json(c)::text FROM payroll_card_sent c WHERE run_id = $1`, run).Scan(&row); err != nil {
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT row_to_json(c)::text FROM payroll_card_sent c WHERE subject_id = $1`, run).Scan(&row); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(row, "₦") || strings.Contains(row, "kobo") || strings.Contains(row, "Zainab") || !strings.Contains(row, `"status_shown":"LOCKED"`) {
@@ -209,7 +209,7 @@ func TestPayrollDecidedElsewhereOnWhatsApp(t *testing.T) {
 	sent := len(w.graph.Sent(num))
 	approveOnWeb(t, f, owner, run, "approve", ngoziPy, "a1")
 	var at1 time.Time
-	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT changed_at FROM payroll_run_changes WHERE run_id = $1`, run).Scan(&at1)
+	_ = w.env.DB.Admin.QueryRow(ctx, `SELECT changed_at FROM payroll_run_changes WHERE subject_id = $1`, run).Scan(&at1)
 	f.Flush() // Payrolla's run.approved and approval.recorded about it
 	w.tick(t)
 	if n := len(w.graph.Sent(num)); n != sent {
@@ -217,7 +217,7 @@ func TestPayrollDecidedElsewhereOnWhatsApp(t *testing.T) {
 	}
 	var status, by, via string
 	var at2 time.Time
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status, by_name, via, changed_at FROM payroll_run_changes WHERE run_id = $1`, run).Scan(&status, &by, &via, &at2); err != nil ||
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status, by_name, via, changed_at FROM payroll_run_changes WHERE subject_id = $1`, run).Scan(&status, &by, &via, &at2); err != nil ||
 		status != "APPROVED" || by != "Owner" || via != "Taskiem" || !at2.Equal(at1) {
 		t.Fatalf("the change kept once: %s %s %s %v %v (%v)", status, by, via, at1, at2, err)
 	}
@@ -263,7 +263,7 @@ func TestPayrollDecidedElsewhereOnWhatsApp(t *testing.T) {
 	w.tick(t)
 	f.ApproveInPayrolla(jan, musaPy)
 	f.Flush()
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status, by_name, via FROM payroll_run_changes WHERE run_id = $1`, jan).Scan(&status, &by, &via); err != nil ||
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status, by_name, via FROM payroll_run_changes WHERE subject_id = $1`, jan).Scan(&status, &by, &via); err != nil ||
 		status != "APPROVED" || by != "Musa Bello" || via != "Payrolla" {
 		t.Fatalf("approved in Payrolla: %s %s %s %v", status, by, via, err)
 	}
@@ -384,7 +384,7 @@ func TestPayrollCardFollowsRetriedPayments(t *testing.T) {
 	w.tick(t)
 	kept := func() int {
 		var n int
-		_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM payroll_card_sent WHERE run_id = $1`, run).Scan(&n)
+		_ = w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM payroll_card_sent WHERE subject_id = $1`, run).Scan(&n)
 		return n
 	}
 
@@ -430,11 +430,11 @@ func TestPayrollCardsPurgedBySweep(t *testing.T) {
 	put := func(c *client, run string, age time.Duration) {
 		t.Helper()
 		tenant, user := tenantID(t, c), personID(t, c)
-		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payroll_card_sent (tenant_id, user_id, channel, address_hash, message_id, run_id, status_shown, sent_at)
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payroll_card_sent (tenant_id, user_id, channel, address_hash, message_id, subject_id, status_shown, sent_at)
 			VALUES ($1, $2, 'telegram', decode(repeat('ab', 32), 'hex'), $3, $3, 'COMPUTED', now() - $4::interval)`, tenant, user, run, fmt.Sprintf("%d hours", int(age.Hours()))); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payroll_run_changes (tenant_id, run_id, status, changed_at) VALUES ($1, $2, 'COMPUTED', now() - $3::interval)`,
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payroll_run_changes (tenant_id, subject_id, status, changed_at) VALUES ($1, $2, 'COMPUTED', now() - $3::interval)`,
 			tenant, run, (age * 4).String()); err != nil {
 			t.Fatal(err)
 		}
@@ -446,9 +446,9 @@ func TestPayrollCardsPurgedBySweep(t *testing.T) {
 	put(a, "young-a", 13*24*time.Hour) // card 13 days, change 52: both stay
 	w.tick(t)
 	var cards, changes []string
-	rows, _ := w.env.DB.Admin.Query(ctx, `SELECT run_id FROM payroll_card_sent ORDER BY run_id`)
+	rows, _ := w.env.DB.Admin.Query(ctx, `SELECT subject_id FROM payroll_card_sent ORDER BY subject_id`)
 	cards, _ = pgx.CollectRows(rows, pgx.RowTo[string])
-	rows, _ = w.env.DB.Admin.Query(ctx, `SELECT run_id FROM payroll_run_changes ORDER BY run_id`)
+	rows, _ = w.env.DB.Admin.Query(ctx, `SELECT subject_id FROM payroll_run_changes ORDER BY subject_id`)
 	changes, _ = pgx.CollectRows(rows, pgx.RowTo[string])
 	if len(cards) != 1 || cards[0] != "young-a" || len(changes) != 1 || changes[0] != "young-a" {
 		t.Fatalf("left: cards %v, changes %v", cards, changes)

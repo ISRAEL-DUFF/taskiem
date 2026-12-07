@@ -111,7 +111,7 @@ func payrollRunMovedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m runMo
 	}
 	m.By, m.Via = cutRunes(strings.TrimSpace(m.By), 120), cutRunes(strings.TrimSpace(m.Via), 60)
 	var prev, prevBy, prevVia string
-	err := tx.QueryRow(ctx, `SELECT status, by_name, via FROM payroll_run_changes WHERE tenant_id = $1 AND run_id = $2 FOR UPDATE`, tenant, m.Run).Scan(&prev, &prevBy, &prevVia)
+	err := tx.QueryRow(ctx, `SELECT status, by_name, via FROM payroll_run_changes WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2 FOR UPDATE`, tenant, m.Run).Scan(&prev, &prevBy, &prevVia)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
@@ -124,21 +124,21 @@ func payrollRunMovedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m runMo
 		// about it): who decided and where are kept once known.
 		if (m.By != "" && prevBy == "") || (m.Via != "" && prevVia == "") {
 			_, err := tx.Exec(ctx, `UPDATE payroll_run_changes SET by_name = CASE WHEN by_name = '' THEN $3 ELSE by_name END,
-				via = CASE WHEN via = '' THEN $4 ELSE via END WHERE tenant_id = $1 AND run_id = $2`, tenant, m.Run, m.By, m.Via)
+				via = CASE WHEN via = '' THEN $4 ELSE via END WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2`, tenant, m.Run, m.By, m.Via)
 			return false, err
 		}
 		return false, nil
 	}
 	var at time.Time
-	if err := tx.QueryRow(ctx, `INSERT INTO payroll_run_changes (tenant_id, run_id, status, by_name, via) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (tenant_id, run_id) DO UPDATE SET
+	if err := tx.QueryRow(ctx, `INSERT INTO payroll_run_changes (tenant_id, kind, subject_id, status, by_name, via) VALUES ($1, 'run', $2, $3, $4, $5)
+		ON CONFLICT (tenant_id, kind, subject_id) DO UPDATE SET
 			by_name = CASE WHEN payroll_run_changes.status = EXCLUDED.status AND EXCLUDED.by_name = '' THEN payroll_run_changes.by_name ELSE EXCLUDED.by_name END,
 			via = CASE WHEN payroll_run_changes.status = EXCLUDED.status AND EXCLUDED.via = '' THEN payroll_run_changes.via ELSE EXCLUDED.via END,
 			status = EXCLUDED.status, changed_at = clock_timestamp()
 		RETURNING changed_at`, tenant, m.Run, m.Status, m.By, m.Via).Scan(&at); err != nil {
 		return false, err
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT user_id, channel FROM payroll_card_sent WHERE tenant_id = $1 AND run_id = $2 AND sent_at >= now() - interval '14 days'`, tenant, m.Run)
+	rows, err := tx.Query(ctx, `SELECT DISTINCT user_id, channel FROM payroll_card_sent WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2 AND sent_at >= now() - interval '14 days'`, tenant, m.Run)
 	if err != nil {
 		return false, err
 	}
@@ -193,7 +193,7 @@ func (s *Server) keepPayrollCard(ctx context.Context, tenant, user uuid.UUID, ch
 		return
 	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO payroll_card_sent (tenant_id, user_id, channel, address_hash, message_id, run_id, status_shown) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		_, err := tx.Exec(ctx, `INSERT INTO payroll_card_sent (tenant_id, user_id, channel, address_hash, message_id, kind, subject_id, status_shown) VALUES ($1, $2, $3, $4, $5, 'run', $6, $7)
 			ON CONFLICT DO NOTHING`, tenant, user, channel, s.chatAddrHash(tenant, channel, addr), id, r.ID, cutRunes(r.Status, 32))
 		return err
 	}); err != nil {
@@ -228,7 +228,7 @@ func (s *Server) editPayrollCards(ctx context.Context, it whatsapp.OutboxItem, p
 	hash := s.chatAddrHash(it.Tenant, it.Channel, addr)
 	var ids []string
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT message_id FROM payroll_card_sent WHERE tenant_id = $1 AND user_id = $2 AND channel = $3 AND run_id = $4 AND address_hash = $5
+		rows, err := tx.Query(ctx, `SELECT message_id FROM payroll_card_sent WHERE tenant_id = $1 AND user_id = $2 AND channel = $3 AND kind = 'run' AND subject_id = $4 AND address_hash = $5
 			ORDER BY sent_at`, it.Tenant, it.User, it.Channel, r.ID, hash)
 		if err != nil {
 			return err
@@ -250,10 +250,10 @@ func (s *Server) editPayrollCards(ctx context.Context, it whatsapp.OutboxItem, p
 	}
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
 		if runOver(r.Status) {
-			_, err := tx.Exec(ctx, `DELETE FROM payroll_card_sent WHERE tenant_id = $1 AND run_id = $2`, it.Tenant, r.ID)
+			_, err := tx.Exec(ctx, `DELETE FROM payroll_card_sent WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2`, it.Tenant, r.ID)
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE payroll_card_sent SET status_shown = $5 WHERE tenant_id = $1 AND user_id = $2 AND channel = $3 AND run_id = $4`,
+		_, err := tx.Exec(ctx, `UPDATE payroll_card_sent SET status_shown = $5 WHERE tenant_id = $1 AND user_id = $2 AND channel = $3 AND kind = 'run' AND subject_id = $4`,
 			it.Tenant, it.User, it.Channel, r.ID, cutRunes(r.Status, 32))
 		return err
 	})
@@ -263,7 +263,7 @@ func (s *Server) editPayrollCards(ctx context.Context, it whatsapp.OutboxItem, p
 // heard ("", "" when not known).
 func (s *Server) payrollDecidedBy(ctx context.Context, tenant uuid.UUID, run, status string) (by, via string) {
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT by_name, via FROM payroll_run_changes WHERE tenant_id = $1 AND run_id = $2 AND status = $3`, tenant, run, status).Scan(&by, &via)
+		err := tx.QueryRow(ctx, `SELECT by_name, via FROM payroll_run_changes WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2 AND status = $3`, tenant, run, status).Scan(&by, &via)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -337,7 +337,7 @@ func (s *Server) payrollStale(ctx context.Context, c *chat, r payrolla.Run, acti
 // payrollChangedSince are the runs that changed after since, for the
 // chat's live stream (ids only, never figures), oldest first.
 func payrollChangedSince(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, since time.Time, limit int) ([]payrollChanged, error) {
-	rows, err := tx.Query(ctx, `SELECT run_id, changed_at FROM payroll_run_changes WHERE tenant_id = $1 AND changed_at > $2 ORDER BY changed_at LIMIT $3`, tenant, since, limit)
+	rows, err := tx.Query(ctx, `SELECT subject_id, changed_at FROM payroll_run_changes WHERE tenant_id = $1 AND kind = 'run' AND changed_at > $2 ORDER BY changed_at LIMIT $3`, tenant, since, limit)
 	if err != nil {
 		return nil, err
 	}
