@@ -59,6 +59,8 @@ Payroll is Payrolla's; Taskiem shows it as its own (P4a in the [build plan](../s
 - **Staff in Payrolla** (`GET /v1/payroll/staff`, `PUT /v1/staff/{user}/payrolla`): each staff member linked to the Payrolla employee they are, suggested by the same sign-in email or chat number and confirmed by an owner (one employee, one staff member). Only Payrolla's id and the name it gave are kept.
 - **Their own chat:** a `notify@1` `message` naming the employee (`payrolla_employee`) reaches a linked staff member on their own chat with the business, so `payrolla-tell-staff` sends pay arrived and the payslip link there, not by SMS.
 
+- **Cards that follow the run** (7 December 2026): with a connection made in one step, Taskiem's own subscription hears `run.computed`, `run.approved`, `run.rejected`, `run.locked`, `run.payment_scheduled`, `run.cancelled`, `run.disbursement_started`, `run.completed`, `run.partially_completed` and `approval.recorded` (any `via`, with who decided; `run.adjusted` and `run.excluded` only where they move the run's status, as `run.computed` follows them), and Taskiem's own decisions as they are made. Each run's change is kept once (`payroll_run_changes`: its status, who and where, no figures), so a decision made in Taskiem and Payrolla's event about it are one; its cards on Telegram and Slack are changed in place, its open cards on the web and in the app read it again, and WhatsApp is not sent anything new ([the plan](../spec/chat-pay-people.md#cards-updated-in-place)).
+
 A refused key says what to do: `scope_required` (make a key with Read payroll and Read employees), `reconnect` (the key was revoked), `payrolla_down` (try again in a minute).
 
 ## What is not here yet
