@@ -110,6 +110,14 @@ export function bankChangeDecided(e: { type: string; change_id?: string }, ids: 
   return e.type === "payroll_bank_change" && !!e.change_id && ids.includes(e.change_id);
 }
 
+/** Whether a live stream's event closes the sheet open on [open] with
+ * "decided elsewhere": not while this page's own approve or reject of it
+ * ([deciding]) is on its way or just answered, when it is that one's own
+ * echo and the list only reads again. */
+export function bankChangeElsewhere(e: { type: string; change_id?: string }, open: string | undefined, deciding: string | undefined): boolean {
+  return e.type === "payroll_bank_change" && !!e.change_id && e.change_id === open && e.change_id !== deciding;
+}
+
 /** "••6789". */
 export const masked = (last4: string) => `••${last4}`;
 

@@ -17,6 +17,7 @@ import {
   today,
   viaWords,
   bankChangeDecided,
+  bankChangeElsewhere,
   type TeamMember,
 } from "./payrollteam";
 
@@ -113,5 +114,17 @@ describe("the chat's Add someone card", () => {
   it("fills the form in from a name said", () => {
     const f = addFromName("Kemi Ade");
     expect([f.first, f.last, f.pensionable]).toEqual(["Kemi", "Ade", true]);
+  });
+});
+
+describe("Account changes: this page's own decision is not decided elsewhere", () => {
+  it("closes the open sheet only for a change this page is not deciding", () => {
+    const ev = { type: "payroll_bank_change", change_id: "c1" };
+    expect(bankChangeElsewhere(ev, "c1", undefined)).toBe(true);
+    expect(bankChangeElsewhere(ev, "c1", "c1")).toBe(false);
+    expect(bankChangeElsewhere(ev, "c1", "c2")).toBe(true);
+    expect(bankChangeElsewhere(ev, undefined, undefined)).toBe(false);
+    expect(bankChangeElsewhere(ev, "c2", undefined)).toBe(false);
+    expect(bankChangeElsewhere({ type: "payroll_run" }, "c1", undefined)).toBe(false);
   });
 });

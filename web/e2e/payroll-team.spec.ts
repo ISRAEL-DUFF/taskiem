@@ -292,3 +292,39 @@ test("Account changes read again when one is decided elsewhere, and its open she
   expect(reads - before).toBe(1);
   expect(s.posts.filter((p) => p.path.endsWith("/code"))).toHaveLength(0);
 });
+
+test("Account changes: one's own reject, echoed by the stream while it is on its way, is not decided elsewhere", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signUp(page);
+  const s = await standIn(page);
+  let stream: ((body: string) => Promise<void>) | undefined;
+  await page.route("**/v1/chat/stream", (route) => {
+    if (stream) return route.abort();
+    stream = (body) => route.fulfill({ status: 200, headers: { "Content-Type": "text/event-stream" }, body });
+  });
+  // The reject is held until the stream has said it was decided.
+  let answer: (() => Promise<void>) | undefined;
+  await page.route("**/v1/payroll/bank-changes/c1/reject", (route) => {
+    answer = () => json(route, 200, { words: "Rejected. They're still paid into their current account." });
+  });
+  await page.goto("/payroll/account-changes");
+  const rows = page.getByTestId("payroll-change-row");
+  await expect(rows).toHaveCount(2);
+  await rows.nth(0).getByTestId("payroll-change-reject").click();
+  const rj = page.getByRole("dialog", { name: "Reject this account change?" });
+  await rj.getByTestId("payroll-reject-note").fill("Call Zainab first");
+  await rj.getByTestId("payroll-reject-yes").click();
+  await expect.poll(() => answer !== undefined).toBe(true);
+  await expect.poll(() => stream !== undefined).toBe(true);
+  // Payrolla has it rejected; the stream's echo of this page's own reject
+  // comes before the answer: the list reads again, the sheet stays.
+  s.changes = s.changes.filter((c) => c.id !== "c1");
+  if (!stream || !answer) throw new Error("the stream or the reject was not asked for");
+  await stream(`retry: 60000\n\nevent: ready\ndata: {}\n\nid: 1\nevent: payroll_bank_change\ndata: {"change_id":"c1"}\n\n`);
+  await expect(rows).toHaveCount(1);
+  await expect(rj).toBeVisible();
+  await expect(page.getByTestId("payroll-said")).toHaveCount(0);
+  await answer();
+  await expect(page.getByTestId("payroll-said")).toHaveText("Rejected. They're still paid into their current account.");
+  await expect(rj).toHaveCount(0);
+});

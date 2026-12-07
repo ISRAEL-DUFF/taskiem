@@ -4,7 +4,7 @@
 // number is typed here and goes to Payrolla once; a code goes to Payrolla
 // once and is kept nowhere.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post } from "../api";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
@@ -26,6 +26,7 @@ import {
   isAccountNumber,
   accountDigits,
   bankChangeDecided,
+  bankChangeElsewhere,
   masked,
   memberSub,
   splitName,
@@ -574,7 +575,7 @@ export function PayrollTeamPage() {
 }
 
 /** Approve a change with the code Payrolla sends the approver. */
-function ApproveSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => void; onDone: (words: string) => void }) {
+function ApproveSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClose: () => void; onDone: (words: string) => void; onDeciding: (id?: string) => void }) {
   const [sent, setSent] = useState<{ challenge: { challenge_id: string }; sent_to: string; safer: boolean }>();
   const [code, setCode] = useState("");
   const [needNew, setNeedNew] = useState(false);
@@ -625,12 +626,15 @@ function ApproveSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => vo
                 data-testid="payroll-approve-confirm"
                 onClick={() =>
                   void confirm.run(async () => {
+                    onDeciding(c.id);
                     try {
                       const r = await post<{ words: string }>(`${path}/approve`, { challenge_id: sent.challenge.challenge_id, code: typed, key: newKey() });
                       onDone(r.words);
                     } catch (e) {
                       if (e instanceof ApiError && NEW_CODE.has(String(e.body.code ?? ""))) setNeedNew(true);
                       throw e;
+                    } finally {
+                      onDeciding(undefined);
                     }
                   }, false)
                 }
@@ -649,7 +653,7 @@ function ApproveSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => vo
 }
 
 /** Reject a change with a short note. */
-function RejectSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => void; onDone: (words: string) => void }) {
+function RejectSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClose: () => void; onDone: (words: string) => void; onDeciding: (id?: string) => void }) {
   const [note, setNote] = useState("");
   const [key] = useState(newKey);
   const go = useAction();
@@ -670,8 +674,13 @@ function RejectSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => voi
           data-testid="payroll-reject-yes"
           onClick={() =>
             void go.run(async () => {
-              const r = await post<{ words: string }>(`/v1/payroll/bank-changes/${encodeURIComponent(c.id)}/reject`, { note: note.trim(), key });
-              onDone(r.words);
+              onDeciding(c.id);
+              try {
+                const r = await post<{ words: string }>(`/v1/payroll/bank-changes/${encodeURIComponent(c.id)}/reject`, { note: note.trim(), key });
+                onDone(r.words);
+              } finally {
+                onDeciding(undefined);
+              }
             }, false)
           }
         >
@@ -688,8 +697,20 @@ function RejectSheet({ c, onClose, onDone }: { c: BankChange; onClose: () => voi
 /** /payroll/account-changes: what is waiting for an approver. */
 export function PayrollChangesPage() {
   const view = useLoad(() => get<BankChangesView>("/v1/payroll/bank-changes"), []);
-  const [sheet, setSheet] = useState<{ kind: "approve" | "reject"; c: BankChange }>();
+  const [sheet, setSheetState] = useState<{ kind: "approve" | "reject"; c: BankChange }>();
   const [said, setSaid] = useState("");
+  // The change whose sheet is open, and the one this page is deciding
+  // (its approve or reject on its way, until its answer is handled), as
+  // they are now: the stream's event may come before React draws again.
+  const open = useRef<string | undefined>(undefined);
+  const deciding = useRef<string | undefined>(undefined);
+  const setSheet = (s?: { kind: "approve" | "reject"; c: BankChange }) => {
+    open.current = s?.c.id;
+    setSheetState(s);
+  };
+  const onDeciding = (id?: string) => {
+    deciding.current = id;
+  };
   const d = view.data;
   const finish = (words: string) => {
     setSheet(undefined);
@@ -698,22 +719,22 @@ export function PayrollChangesPage() {
   };
   // Decided elsewhere (another approver, a chat app, Payrolla): the live
   // stream says so, and the list reads them again; a sheet open on that
-  // one closes.
+  // one closes. This page's own decision's echo only reads the list.
   const { subscribe } = useChatLive();
   const reload = view.reload;
   const ids = (d?.changes ?? []).map((c) => c.id).join(" ");
-  const open = sheet?.c.id;
   useEffect(
     () =>
       subscribe((e) => {
         if (!bankChangeDecided(e, ids.split(" "))) return;
-        if (e.type === "payroll_bank_change" && e.change_id === open) {
-          setSheet(undefined);
+        if (bankChangeElsewhere(e, open.current, deciding.current)) {
+          open.current = undefined;
+          setSheetState(undefined);
           setSaid("This account change was decided elsewhere.");
         }
         reload();
       }),
-    [subscribe, reload, ids, open],
+    [subscribe, reload, ids],
   );
   return (
     <>
@@ -760,8 +781,8 @@ export function PayrollChangesPage() {
           ))}
         </ul>
       )}
-      {sheet?.kind === "approve" && <ApproveSheet c={sheet.c} onClose={() => setSheet(undefined)} onDone={finish} />}
-      {sheet?.kind === "reject" && <RejectSheet c={sheet.c} onClose={() => setSheet(undefined)} onDone={finish} />}
+      {sheet?.kind === "approve" && <ApproveSheet c={sheet.c} onClose={() => setSheet(undefined)} onDone={finish} onDeciding={onDeciding} />}
+      {sheet?.kind === "reject" && <RejectSheet c={sheet.c} onClose={() => setSheet(undefined)} onDone={finish} onDeciding={onDeciding} />}
     </>
   );
 }
