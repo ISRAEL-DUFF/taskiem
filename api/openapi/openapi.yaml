@@ -2361,13 +2361,91 @@ paths:
                 $ref: '#/components/schemas/MoneyExplanation'
         default:
           $ref: '#/components/responses/Error'
+  /v1/money/entries/{id}/sale:
+    post:
+      operationId: recordMoneyAsSale
+      tags:
+      - Invoices
+      summary: Record money in as the sale it was
+      description: "Where the business keeps stock (docs/spec/money-in-not-for-an-invoice.md Q9). With lines and an Idempotency-Key: what is left of the money (or amount_kobo of it, no more than is left; the lines' prices when left out) was a sale with no invoice, recorded as that sale so its stock goes down: an explanation of reason sale naming the sale (status explained, paid how the money came, sold when it came). Counted once, as the explanation: To match, leaks, the journal's Sales and Money in by kind count it as a sale with no invoice. Undo it with POST /v1/money/explanations/{id}/undo, which undoes the sale and gives its stock back. 201 with the explanation and the sale; the same key again 200 with the same. With sale_id: a sale waiting for its money (offered_sale in To match) is matched to this money, whole (a match, as Taskiem matches sales to their money); 200 with the sale. Refused with 409 and a code: explaining's (nothing_left, reversed, not_settled, customer_credit, not_money_in, too_much), stock_off (the Stock area is off or no stock is kept), key_used (the key recorded another sale), sale_not_waiting, not_free (the money is not of the sale's amount, or something counts it). Audited (money.explain with the sale; stock.sale; stock.sale_matched)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage,table.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: Required with lines
+        schema:
+          type: string
+          maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: lines (and amount_kobo, note), or sale_id
+              properties:
+                lines:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [item_id, quantity]
+                    properties:
+                      item_id:
+                        type: string
+                      quantity:
+                        type: integer
+                        minimum: 1
+                      price_kobo:
+                        type: integer
+                        minimum: 0
+                        description: The price of one; the item's when left out
+                amount_kobo:
+                  type: integer
+                  minimum: 1
+                  description: How much of the money the sale was; the lines' prices added up when left out
+                note:
+                  type: string
+                  maxLength: 120
+                sale_id:
+                  type: string
+                  format: uuid
+                  description: A sale waiting for its money to match to this money whole, in place of lines
+      responses:
+        '200':
+          description: The same sale again, or a waiting sale matched to the money
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneySaleRecorded'
+        '201':
+          description: The money explained as the sale recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneySaleRecorded'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/money/explanations/{id}/undo:
     post:
       operationId: undoMoneyExplanation
       tags:
       - Invoices
       summary: Undo what a payment was said to be
-      description: "The money is back in To match as it was: its suggestions are offered again when nothing else counts it, and it is a leak again only if the leak rule says so. Both the explanation and its undoing stay in the record. Refused with 409: undone (undone already), sent_back (money to send back that was sent back). Audited (money.explain.undo)."
+      description: "The money is back in To match as it was: its suggestions are offered again when nothing else counts it, and it is a leak again only if the leak rule says so. Both the explanation and its undoing stay in the record. A sale recorded from it (Record it as a sale) is undone with it, its stock given back by an adjustment per item. Refused with 409: undone (undone already), sent_back (money to send back that was sent back). Audited (money.explain.undo)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -3388,6 +3466,13 @@ paths:
         schema:
           type: string
           enum: [owner_money, loan, own_transfer, sale, not_ours, other]
+      - name: sales
+        in: query
+        required: false
+        description: "With movements. all: every sale, as Money in by kind counts Sales - settled naira money in, some of it not counted towards an invoice or order, that a counter sale or a rider's cash counts, that was said to be a sale with no invoice, or that is POS or cash takings with money left nothing else counts (not a customer's)."
+        schema:
+          type: string
+          enum: [all]
       - name: status
         in: query
         required: false
@@ -3885,6 +3970,12 @@ paths:
           type: string
           enum: [owner_money, loan, own_transfer, sale, not_ours, other]
         description: log only - money in said to be this when not for an invoice
+      - name: sales
+        in: query
+        schema:
+          type: string
+          enum: [all]
+        description: log only - every sale (POS, cash takings, counter sales and sales with no invoice), as Money in by kind's Sales
       - name: q
         in: query
         schema:
@@ -53333,6 +53424,11 @@ components:
           type: string
         resolution_reason:
           type: string
+        explained:
+          type: array
+          description: For an open claim, money someone said was not for an invoice that could be what the family paid (empty otherwise)
+          items:
+            $ref: '#/components/schemas/MoneyExplainedNear'
     SchoolPlanRequest:
       type: object
       description: 'A family''s request for a payment plan from its page, and the decision (docs/schools.md#the-family-page).'
@@ -58742,8 +58838,8 @@ components:
           description: credit for a sale on credit recorded in chat ("sold 3 bags of rice 45,000 credit to Ada")
         status:
           type: string
-          enum: [recorded, waiting, matched, credit]
-          description: recorded (cash), waiting for its money, matched to it, or credit (what the customer owes is on invoice_id)
+          enum: [recorded, waiting, matched, credit, explained]
+          description: recorded (cash), waiting for its money, matched to it, credit (what the customer owes is on invoice_id), or explained (recorded from money in said to be a sale with no invoice; entry_id is that money, counted by the explanation)
         invoice_id:
           type: string
           format: uuid
@@ -58765,6 +58861,12 @@ components:
           type: array
           items:
             type: string
+        undone_at:
+          type: string
+          format: date-time
+          description: An explained sale undone with its explanation, its stock given back
+        undone_by:
+          type: string
     StockDay:
       type: object
       required: [day, total_kobo, by_how, count, waiting, top, unsold, sales]
@@ -64960,6 +65062,11 @@ components:
         created_at:
           type: string
           format: date-time
+        explained:
+          type: array
+          description: Money someone said was not for an invoice that could be what the family paid
+          items:
+            $ref: '#/components/schemas/MoneyExplainedNear'
     MoneyOpenOrder:
       type: object
       required: [target_kind, target, number, due_kobo, customer, placed_at]
@@ -65080,7 +65187,7 @@ components:
           description: Future money from this payer treated the same way; an owner's, and not yet available (409 not_yet)
     MoneyExplanation:
       type: object
-      required: [id, entry_id, reason, amount_kobo, what_it_was, account, how, by, at]
+      required: [id, entry_id, reason, amount_kobo, what_it_was, account, how, by, by_name, at]
       properties:
         id:
           type: string
@@ -65108,17 +65215,24 @@ components:
           enum: [person, recognised, rule]
         by:
           type: string
+          description: Who said it, as the log keeps it (a member's id, or system:… for Taskiem)
+        by_name:
+          type: string
+          description: "Who said it, as a person reads it: the member's name, \"Taskiem\" for what Taskiem recognised or did on its own, \"A member\" when the name is not known or they left, else what acted (\"A workflow\", \"An API key\")"
         at:
           type: string
           format: date-time
         undone_by:
           type: string
+        undone_by_name:
+          type: string
+          description: Who undid it, by name (as by_name)
         undone_at:
           type: string
           format: date-time
         sent_back:
           type: object
-          required: [by, at]
+          required: [by, by_name, at]
           description: Money to send back, sent back
           properties:
             entry_id:
@@ -65129,9 +65243,38 @@ components:
               type: string
             by:
               type: string
+            by_name:
+              type: string
+              description: Who said it was sent back, by name (as by_name)
             at:
               type: string
               format: date-time
+        sale:
+          type: object
+          required: [id, reference, items]
+          description: "The sale this money was recorded as (Record it as a sale, reason sale only; POST /v1/money/entries/{id}/sale). Undoing the explanation undoes the sale and gives its stock back."
+          properties:
+            id:
+              type: string
+              format: uuid
+            reference:
+              type: string
+              description: The sale's reference, such as S-7QX4KD
+            items:
+              type: string
+              description: What was sold, in a few words, such as "2 Rice 50kg, 1 Garri"
+            undone_at:
+              type: string
+              format: date-time
+              description: When the sale was undone, with its explanation
+    MoneySaleRecorded:
+      type: object
+      required: [sale]
+      properties:
+        explanation:
+          $ref: '#/components/schemas/MoneyExplanation'
+        sale:
+          $ref: '#/components/schemas/StockSale'
     MoneyToSendBack:
       allOf:
       - $ref: '#/components/schemas/MoneyExplanation'
@@ -65221,6 +65364,43 @@ components:
         owed_why:
           type: string
           description: Why it could be owed, in words, such as "It could be for INV-0104 (the same amount is due)."
+        offered_sale:
+          type: object
+          required: [id, reference, amount_kobo, items, sold_at]
+          description: "Where the business keeps stock: a sale recorded the same day (Lagos), by transfer or on the terminal, waiting for money of this payment's whole amount, that this money could be (docs/spec/money-in-not-for-an-invoice.md 4.4); the nearest in time. Taken with POST /v1/money/entries/{id}/sale {\"sale_id\"}."
+          properties:
+            id:
+              type: string
+              format: uuid
+            reference:
+              type: string
+            amount_kobo:
+              type: integer
+            items:
+              type: string
+              description: What was sold, in a few words
+            sold_at:
+              type: string
+              format: date-time
+    MoneyExplainedNear:
+      description: "Money in someone said was not for an invoice that a family's I have paid claim could be: settled naira money in that came from 1 day before to 3 days after the day the parent says they paid (Lagos days), of the claimed amount (the whole payment or the part explained), with an explanation not undone; at most five, the nearest to the day first. Undo with POST /v1/money/explanations/{id}/undo (invoice.manage), then match the money."
+      allOf:
+      - $ref: '#/components/schemas/MoneyExplanation'
+      - type: object
+        required: [channel, reference, received_at]
+        properties:
+          channel:
+            type: string
+          reference:
+            type: string
+          received_at:
+            type: string
+            format: date-time
+          entry_amount_kobo:
+            type:
+            - integer
+            - 'null'
+            description: The whole payment's amount
     MoneyLeak:
       type: object
       required: [id, kind, amount_kobo, detail, status, opened_at]
