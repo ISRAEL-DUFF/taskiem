@@ -10186,6 +10186,58 @@
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "customer.voice.notice": {
+      "text": "A máa ń tọ́jú ohùn tí ẹ fi ránṣẹ́ fún ọjọ́ {days} kí {business} lè gbọ́ ọ padà.",
+      "reviewed": false
+    },
+    "customer.voice.quiet": {
+      "text": "A ti fi ránṣẹ́ sí {business}: àwọn fúnra wọn ni yóò dá èyí lóhùn.",
+      "reviewed": false
+    },
+    "customer.answer.order": {
+      "text": "Àṣẹ yín {reference} lọ́dọ̀ {business}: {status}.",
+      "reviewed": false
+    },
+    "customer.answer.order_to": {
+      "text": "Sí {zone}.",
+      "reviewed": false
+    },
+    "customer.answer.order_total": {
+      "text": "Àpapọ̀ {total}, ẹ ti san {paid}.",
+      "reviewed": false
+    },
+    "customer.answer.track": {
+      "text": "Ẹ tẹ̀lé e níbí: {url}",
+      "reviewed": false
+    },
+    "customer.answer.owe": {
+      "text": "Ẹ jẹ {business} ní {total}.",
+      "reviewed": false
+    },
+    "customer.answer.owe_none": {
+      "text": "Ẹ kò jẹ {business} ní nǹkankan báyìí.",
+      "reviewed": false
+    },
+    "customer.answer.invoice": {
+      "text": "Ìwé owó {number}: {due} ló kù láti san.",
+      "reviewed": false
+    },
+    "customer.answer.pay": {
+      "text": "Ẹ sanwó níbí: {url}",
+      "reviewed": false
+    },
+    "customer.answer.status.received": {
+      "text": "ó ń dúró kí wọ́n gbà á",
+      "reviewed": false
+    },
+    "customer.answer.status.arrived": {
+      "text": "ó ti dé ẹnu ọ̀nà yín",
+      "reviewed": false
+    },
+    "customer.answer.status.price_changed": {
+      "text": "ó ń dúró kí ẹ gbà owó tuntun",
+      "reviewed": false
     }
   }
 }

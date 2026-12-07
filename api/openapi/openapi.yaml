@@ -16000,6 +16000,183 @@ paths:
                 $ref: '#/components/schemas/CustomerMessage'
         default:
           $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/messages/{message}/voice:
+    get:
+      operationId: customerVoice
+      tags:
+      - Customers
+      summary: Play a customer's voice note
+      description: The recording as kept (docs/spec/voice.md §36); 410 once deleted or past its keeping time.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: forgetCustomerVoice
+      tags:
+      - Customers
+      summary: Delete a customer's voice note's recording
+      description: As the customer asks; the words stay. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/messages/{message}/make_order:
+    post:
+      operationId: makeCustomerOrder
+      tags:
+      - Customers
+      summary: Make the order read from a customer's words
+      description: 'Through Confirm (POST /v1/order-drafts/{id}/confirm), at the draft''s version; made already, the same answer. 404 with no order read from the message; 409 when it cannot be made as it stands (Change it).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The order made
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [order, told]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/OrderDraft'
+                  told:
+                    type: boolean
+                  told_error:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/messages/{message}/record_plan:
+    post:
+      operationId: recordCustomerPlan
+      tags:
+      - Customers
+      summary: Record a parent's promise to pay as a plan
+      description: 'By a person (not an API key) with school.approve and the thread''s access: the plan requested for the family and approved, as the bursar records one, and the family told. The parts as read unless others are given. 409 once recorded. Audited.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,school.approve'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                parts:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/PlanPart'
+      responses:
+        '200':
+          description: The plan as recorded, and how the family was told
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan]
+                properties:
+                  plan:
+                    $ref: '#/components/schemas/SchoolPlanRequest'
+                  sent:
+                    $ref: '#/components/schemas/SchoolFamilySent'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/customer-chats/{id}/files/{message}:
     get:
       operationId: customerFile
@@ -29186,6 +29363,81 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/messages/{message}/voice:
+    get:
+      operationId: myChatVoice
+      tags:
+      - You
+      summary: Play your own voice note
+      description: Your own copy (docs/spec/voice.md §36).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: forgetMyChatVoice
+      tags:
+      - You
+      summary: Delete your voice note's recording
+      description: The business's kept copy and your own; the words stay.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
         default:
           $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/files/{message}:
@@ -58823,6 +59075,8 @@ components:
             limit_minutes:
               type: integer
               description: The plan's voice minutes a month (voice_minutes_monthly); 0 is no limit. Over it, recordings are kept in Not sorted yet to fill in by hand.
+        customers:
+          $ref: '#/components/schemas/VoiceCustomers'
     VoiceSettingsChange:
       type: object
       description: Voice settings to change; a field left out stays as it is.
@@ -58841,6 +59095,124 @@ components:
           type: boolean
         bring_back:
           type: boolean
+        customers:
+          type: object
+          additionalProperties: false
+          description: Customers' voice notes; a field left out stays as it is.
+          properties:
+            answer_at_once:
+              type: boolean
+            keep_days:
+              type: integer
+              enum: [30, 90, 365]
+    VoiceCustomers:
+      type: object
+      additionalProperties: false
+      required: [answer_at_once, keep_days]
+      description: 'Customers'' and parents'' voice notes (docs/spec/voice.md §36): their own questions (their orders, what they owe, their children''s fees and results) answered at once from their own records (on by default); everything else comes to the business. Their recordings are kept keep_days (30 unless chosen) to play back, and counted in the month.'
+      properties:
+        answer_at_once:
+          type: boolean
+        keep_days:
+          type: integer
+          enum: [30, 90, 365]
+    CustomerVoice:
+      type: object
+      additionalProperties: false
+      required: [seconds, words, state, kept_until, playable, answered]
+      description: 'A customer''s voice note (docs/spec/voice.md §36): kept to play until kept_until (null once deleted or past it), its words ("" while read, when over the month''s voice, or nothing heard), and the answer sent at once.'
+      properties:
+        seconds:
+          type: integer
+        words:
+          type: string
+        state:
+          type: string
+          enum: [reading, answered, to_business, not_worded, nothing_heard]
+        kept_until:
+          type: [string, 'null']
+          format: date-time
+        playable:
+          type: boolean
+        answered:
+          type: string
+        quiet:
+          type: string
+          description: 'In the customer''s own app, under a voice note that comes to the business: "Sent to Bola Stores: they answer this one themselves."'
+    SuggestedMade:
+      type: object
+      additionalProperties: false
+      properties:
+        reference:
+          type: string
+        order_status:
+          type: string
+        plan_id:
+          type: [string, 'null']
+          format: uuid
+    SuggestedOrder:
+      type: object
+      additionalProperties: false
+      required: [draft_id, lines, delivery, total_kobo, ready]
+      description: An order read from a customer's words, for staff to make with a tap (Make the order) or change; never made on its own.
+      properties:
+        draft_id:
+          type: string
+          format: uuid
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, qty, price_kobo, product_id]
+            properties:
+              name:
+                type: string
+              qty:
+                type: integer
+              price_kobo:
+                type: integer
+              product_id:
+                type: string
+        delivery:
+          type: string
+          description: The delivery area, or "".
+        total_kobo:
+          type: integer
+        ready:
+          type: boolean
+          description: It can be made as it stands; false while a line waits on a question (Change it).
+        made:
+          $ref: '#/components/schemas/SuggestedMade'
+    SuggestedPlan:
+      type: object
+      additionalProperties: false
+      required: [student_id, student_name, owed_kobo, parts]
+      description: A parent's promise to pay, read from their words, for the bursar to record (Record the promise); never recorded on its own.
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        student_name:
+          type: string
+        owed_kobo:
+          type: integer
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanPart'
+        made:
+          $ref: '#/components/schemas/SuggestedMade'
+    PlanPart:
+      type: object
+      additionalProperties: false
+      required: [amount_kobo, 'on']
+      properties:
+        amount_kobo:
+          type: integer
+        'on':
+          type: string
+          format: date
     TaskiemMessage:
       type: object
       additionalProperties: false
@@ -59518,6 +59890,9 @@ components:
       required: [id, business, name, last, last_mine, last_at, unread, muted, archived, blocked, blocked_you, offers, ask_offers]
       description: One of a person's chats with a business, as their own side shows it (taskiem-for-everyone §7, §8).
       properties:
+        voice_notice:
+          type: string
+          description: 'Once the person has sent a voice note: "Voice notes you send are kept 30 days so Bola Stores can play them back." Shown once in the thread (docs/spec/voice.md §36).'
         id:
           type: string
           format: uuid
@@ -59614,6 +59989,8 @@ components:
       additionalProperties: false
       required: [id, mine, kind, body, read_at, created_at]
       properties:
+        voice:
+          $ref: '#/components/schemas/CustomerVoice'
         edited_at:
           type: string
           format: date-time
@@ -59668,7 +60045,15 @@ components:
       properties:
         type:
           type: string
-          enum: [order, pay, booking, product, invoice, delivery, saved]
+          enum: [order, pay, booking, product, invoice, delivery, saved, answer]
+        lines:
+          type: array
+          items:
+            type: string
+          description: An answer's lines under its title (a question answered at once, docs/spec/voice.md §36).
+        label:
+          type: string
+          description: "An answer's button's words for url: Track it, Pay INV-12."
         saved:
           $ref: '#/components/schemas/SavedCard'
         reference:
@@ -61592,6 +61977,10 @@ components:
       additionalProperties: false
       required: [id, name, phone, last, last_mine, last_at, unread, window_open, window_until, stopped, archived]
       properties:
+        voice_notice_at:
+          type: string
+          format: date-time
+          description: When the customer was told, once, that their voice notes are kept (docs/spec/voice.md §36).
         id:
           type: string
           format: uuid
@@ -61694,6 +62083,15 @@ components:
       additionalProperties: false
       required: [id, mine, kind, body, read_at, created_at]
       properties:
+        voice:
+          $ref: '#/components/schemas/CustomerVoice'
+        answered:
+          type: string
+          description: A question answered at once, the answer sent (docs/spec/voice.md §36).
+        suggested_order:
+          $ref: '#/components/schemas/SuggestedOrder'
+        suggested_plan:
+          $ref: '#/components/schemas/SuggestedPlan'
         edited_at:
           type: string
           format: date-time

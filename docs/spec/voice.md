@@ -2062,3 +2062,147 @@ note is put in words and not kept (`customerVoice`,
   *Suggested: yes, staff confirm, as the spec says; the same for Telegram.*
   The alternative of making the order at once would charge a customer for
   something a transcript got wrong.
+
+## 36. V7: customers and parents by voice, as built
+
+The server part of V7 (the four suggestions of §35, all agreed). The
+phone and web parts are built against the same shapes.
+
+**What is built.**
+
+1. **Keeping (D24).** A customer's voice note to a business with voice
+   on (Languages › voice notes, and Settings › Voice on), on WhatsApp to
+   the business's own number or in the customer's own Taskiem app, is
+   kept in the business's own private storage, as its own recordings are,
+   for the customers' keeping time: `customer_keep_days`, 30 days unless
+   the business chooses 90 or 365. Each has a row in `customer_said`
+   (migration 00924), tied to the customer message: seconds, state
+   (reading, answered, to_business, not_worded, nothing_heard), the
+   words and the answer (both sealed under the customer's subject, as the
+   message is), the recording's path and keeping time, and what staff made
+   of it. In the app the business's copy of the file is the one kept; the
+   person keeps their own copy, as for any file. The voice sweep deletes
+   recordings past their time, and those whose message is gone (STOP,
+   erasure): `taskiem_customer_voice_due()`, a sibling of the reading and
+   recording sweeps. Over the month's voice minutes a note is kept and not
+   put in words (`not_worded`), so staff still play it. Voice off: as
+   before, neither kept nor put in words. Staff play it at
+   `GET /v1/customer-chats/{id}/messages/{message}/voice` (the thread's
+   access; another business 404); the customer plays their own at
+   `GET /v1/me/chats/{id}/messages/{message}/voice`. `DELETE` on either
+   deletes the recording (the customer's deletes both copies); the words
+   stay. Message JSON gains `voice` {seconds, words, state, kept_until,
+   playable, answered} (and `quiet` in the customer's copy).
+2. **The notice.** The first voice note kept in a thread brings, once,
+   "Voice notes you send are kept 30 days so <business> can play them
+   back." (`customer.voice.notice`, English and Pidgin, Yoruba, Hausa and
+   Igbo drafts unreviewed): on WhatsApp as a message from the business; in
+   the app as `voice_notice` on the chat. The business's notice to its
+   customers when a chat starts in the app says the same where it keeps
+   them.
+3. **Answered at once.** A customer's words (a voice note's, or typed:
+   it is the same cheap reader, behind the same setting) asking about
+   their own order ("is my order ready", "where is my order/delivery",
+   "my order don ready?") or what they owe ("what do I owe", "how much I
+   owe una", "my invoice") are answered at once from their own records
+   with the business only (orders by their subject or, in the app, their
+   person; invoices by their subject): the latest order's reference,
+   state, where it goes, total and paid, and its page; or what they owe,
+   each invoice and its pay page. On WhatsApp as a message; in the app as
+   an `answer` card (title, lines, url, label). Pidgin is answered in
+   Pidgin. Nothing found, or anything else: it comes to the business, and
+   the app shows the quiet line "Sent to <business>: they answer this one
+   themselves." (never a WhatsApp message). `customers.answer_at_once` in
+   GET/PUT /v1/voice/settings, on by default.
+4. **An order in their words.** The existing order reading (order
+   drafts, phase 2) reads a voice note's words as it reads typed words; the
+   draft it makes is shown on the message as `suggested_order`, and Make
+   the order (`POST …/messages/{message}/make_order`) confirms that draft
+   through the same path as Confirm. Nothing is ordered without the tap.
+5. **Parents.** A guardian is known by the thread's subject (their
+   phone's), matched to `school_guardians`. "How much I still owe for
+   Ada", "has Ada result come out", "when do I pay" are answered from that
+   family's children only (`schools.ReadFamilyAsk`, the same reader as the
+   family page); a child's name not in the family is answered "I can
+   answer about Ada and Tolu. For anything else, ask the school." A
+   promise to pay ("I go pay half Friday, the rest next week") becomes
+   `suggested_plan` on the message; Record the promise
+   (`…/record_plan`, school.approve, by a person) requests the plan for
+   the family and approves it, as the bursar would, and tells the family.
+   A parent's words are never read as a shop order. An unknown phone comes
+   to staff.
+6. **The family page.** /s/{token} has *Ask a question*: a typed box that
+   works with no script, and *Ask by voice* (family-ask.js records up to a
+   minute and posts it to /s/{token}/ask?voice=1), hidden without script,
+   with voice off, or past the school's minutes. Answers come from the
+   link's own data only (each child's open fees by term with the due date
+   and the pay action, results out or not with average and place as the
+   page shows them and the card's link). 20 questions a day a link,
+   typed and spoken together. The page allows the microphone on itself
+   alone (Permissions-Policy). The recording is cleared after use; neither
+   it nor the words are logged or stored.
+7. **Counted.** Every note put in words, and every question asked by
+   voice on a family page, counts its seconds in the business's month
+   (`voice_answers_heard`, its user now nullable for those who are not
+   members).
+8. **Names prompt.** The speech service is told the business's product
+   and service names and the customer's own order references; for a
+   parent, their own children's first names. Never another customer's.
+
+**Decisions, and why.**
+
+- **How the family page reaches transcription.** The public process gets
+  the speech service in-process (the same TASKIEM_TRANSCRIBE_* settings
+  as the API, through the egress guard to its one host) and one more
+  narrow database function, `taskiem_public_school_family_voice`, which
+  checks a question (expired, voice off, over the month, 20 today) and
+  counts it. The answer is made in the public process from what the page
+  already reads. The alternative, sending the audio to the API through the
+  inbox, does not work: the inbox is one-way and drained every few
+  seconds, and the parent waits for an answer. The public role gains no
+  read of the school's records beyond its own link.
+- **The month's limit on the family page.** The limit comes from the
+  plan, which SQL cannot read, so the school's minutes are copied onto
+  each link when it is minted (`school_family_links.voice_minutes`; NULL:
+  no voice on that link). A plan change reaches links minted after it.
+- **00411 changed for voice notes only.** 00411 says customer media on
+  an own number is not kept. A customer's voice note is now kept, for the
+  customers' keeping time, where the business has voice on: staff need to
+  play what a transcript may have got wrong (an amount, a name, an
+  address), the founder agreed to keep them (D24, §35), and the customer
+  is told once. Photos and files sent on WhatsApp are still not kept.
+  The migration's header says so; 00411 itself is not edited.
+- **A separate keeping time for customers.** The business's own
+  recordings default to 90 days; customers' default to 30, as agreed, in
+  their own setting (`customers.keep_days`, 30, 90 or 365). Changing it
+  moves the time of those still kept.
+- **The notice only when kept.** It is said when a recording is actually
+  kept (storage set up), so a business that only puts notes in words is
+  not said to keep them.
+- **"Nothing owed" only to a known customer.** A customer with no order
+  or invoice with the business is not told they owe nothing; the question
+  comes to staff, so a stranger (or a parent the school has not matched)
+  is never answered from an empty record.
+- **A promise needs one child.** A promise names a child, or the family
+  has one child owing; otherwise it comes to staff with no card.
+- **Words.** The answers and lines speak of the customer without gender
+  ("in their words").
+
+**Not built yet.**
+
+- **Telegram.** Customers do not write to a business on Telegram today
+  (customer threads are on the business's own WhatsApp number and in the
+  app), so there is nothing to keep there yet; the same code applies when
+  that thread exists.
+- **The family page link in a parent's WhatsApp answer.** The answer
+  gives the figures and the account or pay page; it does not mint a fresh
+  family link for each question. Results answered on WhatsApp have no card
+  link for the same reason.
+- **"Message the school" from a family page answer.** The page has no free
+  message form; an answer about another child says "ask the school".
+- **The person's copy after the sweep.** When a recording passes its time
+  the business's copy goes and its row says so; the person's copy of
+  `voice.kept_until` keeps the date it had (the time is past, which the
+  app shows as gone).
+- **Order reading in the app.** A voice note in the app is answered at
+  once and kept, but not read as an order: the app has its own shop.

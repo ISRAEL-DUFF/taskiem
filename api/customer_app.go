@@ -47,7 +47,7 @@ const lineApp = "app"
 // its state; Pay when due), a pay link, a booking offer (a service), a
 // product, or the business's closed reply.
 type customerCard struct {
-	Type      string `json:"type"` // order | pay | booking | product | invoice | delivery | saved
+	Type      string `json:"type"` // order | pay | booking | product | invoice | delivery | saved | answer
 	Reference string `json:"reference,omitempty"`
 	// InvoiceID is an invoice card's invoice (Reference is its number).
 	InvoiceID string `json:"invoice_id,omitempty"`
@@ -63,6 +63,11 @@ type customerCard struct {
 	Minutes   int               `json:"minutes,omitempty"`
 	// URL is a pay link's page (the order's status page, where it is paid).
 	URL string `json:"url,omitempty"`
+	// An answer's lines under its title, and its button's words for URL
+	// (Track it, Pay INV-12): a question answered at once (§36 of
+	// docs/spec/voice.md).
+	Lines []string `json:"lines,omitempty"`
+	Label string   `json:"label,omitempty"`
 	// Saved is a saved thing shared, as it was when sent (saved objects S1).
 	Saved *saved.Card `json:"saved,omitempty"`
 	// Sealed is, in the business's copy only, a card the customer shared

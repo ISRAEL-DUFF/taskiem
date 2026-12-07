@@ -11738,6 +11738,71 @@
       "text": "Who should I remind? A family, a student or a class, like JSS 2A.",
       "reviewed": true,
       "context": "A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "customer.voice.notice": {
+      "text": "Voice notes you send are kept {days} days so {business} can play them back.",
+      "reviewed": true,
+      "context": "Said once in a customer's thread with a business, after their first voice note is kept: the business keeps customers' voice notes to play back"
+    },
+    "customer.voice.quiet": {
+      "text": "Sent to {business}: they answer this one themselves.",
+      "reviewed": true,
+      "context": "A quiet line under a customer's voice note in their own app: it was not answered at once, the business's people answer it"
+    },
+    "customer.answer.order": {
+      "text": "Your order {reference} with {business}: {status}.",
+      "reviewed": true,
+      "context": "Answer at once to a customer asking about their order (is it ready, where is it): its reference and state"
+    },
+    "customer.answer.order_to": {
+      "text": "To {zone}.",
+      "reviewed": true,
+      "context": "Answer about an order: the delivery area it goes to"
+    },
+    "customer.answer.order_total": {
+      "text": "Total {total}, paid {paid}.",
+      "reviewed": true,
+      "context": "Answer about an order: what it costs and what is paid"
+    },
+    "customer.answer.track": {
+      "text": "Track it: {url}",
+      "reviewed": true,
+      "context": "Answer about an order: the link to its page, where it is followed"
+    },
+    "customer.answer.owe": {
+      "text": "You owe {business} {total}.",
+      "reviewed": true,
+      "context": "Answer at once to a customer asking what they owe the business: the total"
+    },
+    "customer.answer.owe_none": {
+      "text": "You owe {business} nothing now.",
+      "reviewed": true,
+      "context": "Answer at once to a customer asking what they owe: nothing"
+    },
+    "customer.answer.invoice": {
+      "text": "Invoice {number}: {due} to pay.",
+      "reviewed": true,
+      "context": "Answer about what a customer owes: one invoice and what is left to pay on it"
+    },
+    "customer.answer.pay": {
+      "text": "Pay: {url}",
+      "reviewed": true,
+      "context": "Answer about what a customer owes: the invoice's page, where it is paid"
+    },
+    "customer.answer.status.received": {
+      "text": "waiting for them to accept it",
+      "reviewed": true,
+      "context": "An order's state told to its customer: the business has not accepted it yet"
+    },
+    "customer.answer.status.arrived": {
+      "text": "at your door",
+      "reviewed": true,
+      "context": "An order's state told to its customer: the rider is at their door"
+    },
+    "customer.answer.status.price_changed": {
+      "text": "waiting for you to agree the new prices",
+      "reviewed": true,
+      "context": "An order's state told to its customer: they are asked to agree new prices"
     }
   }
 }

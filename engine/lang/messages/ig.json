@@ -10184,6 +10184,58 @@
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "customer.voice.notice": {
+      "text": "A na-edebe ozi olu ị zitere ụbọchị {days} ka {business} nwee ike ịnụ ya ọzọ.",
+      "reviewed": false
+    },
+    "customer.voice.quiet": {
+      "text": "Ezigara ya {business}: ha ga-aza nke a n'onwe ha.",
+      "reviewed": false
+    },
+    "customer.answer.order": {
+      "text": "Iwu gị {reference} n'aka {business}: {status}.",
+      "reviewed": false
+    },
+    "customer.answer.order_to": {
+      "text": "Na {zone}.",
+      "reviewed": false
+    },
+    "customer.answer.order_total": {
+      "text": "Ngụkọta {total}, akwụọla {paid}.",
+      "reviewed": false
+    },
+    "customer.answer.track": {
+      "text": "Soro ya ebe a: {url}",
+      "reviewed": false
+    },
+    "customer.answer.owe": {
+      "text": "Ị ji {business} ụgwọ {total}.",
+      "reviewed": false
+    },
+    "customer.answer.owe_none": {
+      "text": "Ị jighị {business} ụgwọ ọ bụla ugbu a.",
+      "reviewed": false
+    },
+    "customer.answer.invoice": {
+      "text": "Akwụkwọ ụgwọ {number}: {due} fọdụrụ.",
+      "reviewed": false
+    },
+    "customer.answer.pay": {
+      "text": "Kwụọ ụgwọ ebe a: {url}",
+      "reviewed": false
+    },
+    "customer.answer.status.received": {
+      "text": "a na-eche ka ha nabata ya",
+      "reviewed": false
+    },
+    "customer.answer.status.arrived": {
+      "text": "ọ ruola n'ọnụ ụzọ gị",
+      "reviewed": false
+    },
+    "customer.answer.status.price_changed": {
+      "text": "a na-eche ka ị kweta ọnụahịa ọhụrụ",
+      "reviewed": false
     }
   }
 }

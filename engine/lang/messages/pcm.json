@@ -10395,6 +10395,58 @@
       "text": "Who I go remind? A family, a student or a class, like JSS 2A.",
       "reviewed": false,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "customer.voice.notice": {
+      "text": "Voice notes wey you send, dem go keep am {days} days so {business} fit play am back.",
+      "reviewed": false
+    },
+    "customer.voice.quiet": {
+      "text": "E don reach {business}: na dem go answer this one by demself.",
+      "reviewed": false
+    },
+    "customer.answer.order": {
+      "text": "Your order {reference} for {business}: e {status}.",
+      "reviewed": false
+    },
+    "customer.answer.order_to": {
+      "text": "E dey go {zone}.",
+      "reviewed": false
+    },
+    "customer.answer.order_total": {
+      "text": "Total na {total}, you don pay {paid}.",
+      "reviewed": false
+    },
+    "customer.answer.track": {
+      "text": "Follow am here: {url}",
+      "reviewed": false
+    },
+    "customer.answer.owe": {
+      "text": "You still owe {business} {total}.",
+      "reviewed": false
+    },
+    "customer.answer.owe_none": {
+      "text": "You no owe {business} anything now.",
+      "reviewed": false
+    },
+    "customer.answer.invoice": {
+      "text": "Invoice {number}: {due} remain.",
+      "reviewed": false
+    },
+    "customer.answer.pay": {
+      "text": "Pay here: {url}",
+      "reviewed": false
+    },
+    "customer.answer.status.received": {
+      "text": "dem never accept am yet",
+      "reviewed": false
+    },
+    "customer.answer.status.arrived": {
+      "text": "e don reach your door",
+      "reviewed": false
+    },
+    "customer.answer.status.price_changed": {
+      "text": "dem dey wait make you agree the new price",
+      "reviewed": false
     }
   }
 }

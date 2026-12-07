@@ -29,6 +29,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/lru"
+	"github.com/israel-duff/taskiem/engine/voice"
 )
 
 // Site is what a host serves.
@@ -222,6 +223,11 @@ type Server struct {
 	// Families reads a school family's page and takes what its forms
 	// send (family.go); nil: /s/<token> is a form status link only.
 	Families Families
+	// FamilyVoice checks and counts a family page's questions, and Speech
+	// puts one asked by voice in words (familyvoice.go); either nil: no
+	// Ask by voice (the typed question box stays).
+	FamilyVoice FamilyVoices
+	Speech      voice.Provider
 
 	hosts         *lru.Cache[string, hostEntry]
 	formCache     *lru.Cache[string, formEntry]

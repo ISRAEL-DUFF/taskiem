@@ -10185,6 +10185,58 @@
       "reviewed": false,
       "same": true,
       "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "customer.voice.notice": {
+      "text": "Ana ajiye saƙon murya da kuka aiko na kwanaki {days} domin {business} su iya sake saurara.",
+      "reviewed": false
+    },
+    "customer.voice.quiet": {
+      "text": "An aika wa {business}: su da kansu za su amsa wannan.",
+      "reviewed": false
+    },
+    "customer.answer.order": {
+      "text": "Odar ku {reference} a {business}: {status}.",
+      "reviewed": false
+    },
+    "customer.answer.order_to": {
+      "text": "Zuwa {zone}.",
+      "reviewed": false
+    },
+    "customer.answer.order_total": {
+      "text": "Jimilla {total}, an biya {paid}.",
+      "reviewed": false
+    },
+    "customer.answer.track": {
+      "text": "Bi sawunsa a nan: {url}",
+      "reviewed": false
+    },
+    "customer.answer.owe": {
+      "text": "Kuna bin {business} {total}.",
+      "reviewed": false
+    },
+    "customer.answer.owe_none": {
+      "text": "Ba ku bin {business} komai yanzu.",
+      "reviewed": false
+    },
+    "customer.answer.invoice": {
+      "text": "Takardar kuɗi {number}: saura {due}.",
+      "reviewed": false
+    },
+    "customer.answer.pay": {
+      "text": "Ku biya a nan: {url}",
+      "reviewed": false
+    },
+    "customer.answer.status.received": {
+      "text": "ana jiran su karɓa",
+      "reviewed": false
+    },
+    "customer.answer.status.arrived": {
+      "text": "ya iso ƙofar ku",
+      "reviewed": false
+    },
+    "customer.answer.status.price_changed": {
+      "text": "ana jiran ku amince da sabon farashi",
+      "reviewed": false
     }
   }
 }

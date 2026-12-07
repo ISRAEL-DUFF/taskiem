@@ -287,6 +287,15 @@ type voiceSettings struct {
 	// BringBack: a note about a day shows on Today that morning (§25.2);
 	// on by default.
 	BringBack bool `json:"bring_back"`
+	// Customers: customers' and parents' voice notes and questions
+	// (§36): their own questions answered at once (on by default), and
+	// how long their recordings are kept (30 days unless chosen).
+	Customers voiceCustomers `json:"customers"`
+}
+
+type voiceCustomers struct {
+	AnswerAtOnce bool `json:"answer_at_once"`
+	KeepDays     int  `json:"keep_days"`
 }
 
 // voiceSettingsOut is the settings as Settings › Voice shows them: with
@@ -312,9 +321,9 @@ type voiceMonth struct {
 }
 
 func voiceSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (voiceSettings, error) {
-	v := voiceSettings{On: true, AtOnce: true, KeepDays: 90, RemindEvening: true, BringBack: true}
-	err := tx.QueryRow(ctx, `SELECT voice_on, at_once, keep_days, big_figure_kobo, remind_evening, bring_back FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
-		Scan(&v.On, &v.AtOnce, &v.KeepDays, &v.BigFigureKobo, &v.RemindEvening, &v.BringBack)
+	v := voiceSettings{On: true, AtOnce: true, KeepDays: 90, RemindEvening: true, BringBack: true, Customers: voiceCustomers{AnswerAtOnce: true, KeepDays: 30}}
+	err := tx.QueryRow(ctx, `SELECT voice_on, at_once, keep_days, big_figure_kobo, remind_evening, bring_back, customer_answers, customer_keep_days FROM tenant_voice_settings WHERE tenant_id = $1`, tenant).
+		Scan(&v.On, &v.AtOnce, &v.KeepDays, &v.BigFigureKobo, &v.RemindEvening, &v.BringBack, &v.Customers.AnswerAtOnce, &v.Customers.KeepDays)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, nil
 	}
@@ -1540,16 +1549,43 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		if _, ok := body["big_figure_kobo"]; ok {
 			in.BigFigureKobo = big
 		}
+		if raw, ok := body["customers"]; ok {
+			// Partial, as the other keys: what is sent is changed.
+			var c struct {
+				AnswerAtOnce *bool `json:"answer_at_once"`
+				KeepDays     *int  `json:"keep_days"`
+			}
+			if err := json.Unmarshal(raw, &c); err != nil {
+				return fmt.Errorf("%w: customers is not as it should be", errBadRequest)
+			}
+			if c.AnswerAtOnce != nil {
+				in.Customers.AnswerAtOnce = *c.AnswerAtOnce
+			}
+			if c.KeepDays != nil {
+				in.Customers.KeepDays = *c.KeepDays
+			}
+		}
+		if k := in.Customers.KeepDays; k != 30 && k != 90 && k != 365 {
+			return fmt.Errorf("%w: customers' recordings are kept 30, 90 or 365 days", errBadRequest)
+		}
 		if in.KeepDays != 30 && in.KeepDays != 90 && in.KeepDays != 365 {
 			return fmt.Errorf("%w: recordings are kept 30, 90 or 365 days", errBadRequest)
 		}
 		if in.BigFigureKobo != nil && *in.BigFigureKobo <= 0 {
 			return fmt.Errorf("%w: the big figure is more than nothing", errBadRequest)
 		}
-		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, at_once, keep_days, big_figure_kobo, remind_evening, bring_back) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_voice_settings (tenant_id, voice_on, at_once, keep_days, big_figure_kobo, remind_evening, bring_back, customer_answers, customer_keep_days)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (tenant_id) DO UPDATE SET voice_on = EXCLUDED.voice_on, at_once = EXCLUDED.at_once, keep_days = EXCLUDED.keep_days,
-			  big_figure_kobo = EXCLUDED.big_figure_kobo, remind_evening = EXCLUDED.remind_evening, bring_back = EXCLUDED.bring_back, updated_at = now()`,
-			p.TenantID, in.On, in.AtOnce, in.KeepDays, in.BigFigureKobo, in.RemindEvening, in.BringBack); err != nil {
+			  big_figure_kobo = EXCLUDED.big_figure_kobo, remind_evening = EXCLUDED.remind_evening, bring_back = EXCLUDED.bring_back,
+			  customer_answers = EXCLUDED.customer_answers, customer_keep_days = EXCLUDED.customer_keep_days, updated_at = now()`,
+			p.TenantID, in.On, in.AtOnce, in.KeepDays, in.BigFigureKobo, in.RemindEvening, in.BringBack, in.Customers.AnswerAtOnce, in.Customers.KeepDays); err != nil {
+			return err
+		}
+		// Customers' recordings still kept follow their keeping time, from
+		// when they were sent (§36).
+		if _, err := tx.Exec(r.Context(), `UPDATE customer_said SET audio_until = created_at + make_interval(days => $2)
+			WHERE tenant_id = $1 AND audio_path IS NOT NULL AND message_id IS NOT NULL`, p.TenantID, in.Customers.KeepDays); err != nil {
 			return err
 		}
 		// Recordings still kept follow the new keeping time, from when they
@@ -1558,7 +1594,8 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil, "remind_evening": in.RemindEvening, "bring_back": in.BringBack})
+		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil, "remind_evening": in.RemindEvening, "bring_back": in.BringBack,
+			"customers": in.Customers})
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -2304,6 +2341,11 @@ func (s *Server) voiceSweep(ctx context.Context) error {
 	}
 	// Score readings' parts past their keeping time (schools_readings.go).
 	if err := s.readingAudioSweep(ctx); err != nil {
+		errs = append(errs, err)
+	}
+	// Customers' voice notes past their keeping time, or whose message is
+	// gone (voice_customers.go).
+	if err := s.customerVoiceSweep(ctx); err != nil {
 		errs = append(errs, err)
 	}
 	for _, d := range dues {
