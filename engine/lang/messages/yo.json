@@ -8819,6 +8819,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
     },
+    "payroll.stale.changed": {
+      "text": "Owó oṣù {period} ti yí padà láti ìgbà iṣẹ́ yẹn. Òun nìyí báyìí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
     "payroll.stale.now": {
       "text": "Owó oṣù {period} ti di {state} báyìí, nítorí náà kò sí nǹkan láti pinnu.",
       "reviewed": false,
@@ -8863,6 +8868,11 @@
       "text": "Tẹ ẹ́ síbí láti fọwọ́ sí owó oṣù {period}. Ó ṣiṣẹ́ lẹ́ẹ̀kan, fún ìṣẹ́jú 5.",
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): in the chat thread: type the code to approve"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Tẹ ẹ́ síbí láti fọwọ́ sí owó oṣù {period}: {amount} fún {people}. Ó ṣiṣẹ́ lẹ́ẹ̀kan, fún ìṣẹ́jú 5.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
     },
     "payroll.code.type_lock": {
       "text": "Tẹ ẹ́ síbí láti tì owó oṣù {period} pa kí a sì san fún gbogbo ènìyàn ní {date}. A kò lè ṣí owó oṣù tí a ti tì pa mọ́. Ó ṣiṣẹ́ lẹ́ẹ̀kan, fún ìṣẹ́jú 5.",
@@ -9657,6 +9667,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
     },
+    "payroll.words.remove_more": {
+      "text": "Àti {count} míràn tí a kò kọ síbí: yọ wọ́n kúrò ní ojú-ìwé owó oṣù: {url}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
     "payroll.words.remove_none": {
       "text": "{name} kò ní ẹ̀bùn tàbí àyọkúrò nínú owó oṣù {period}.",
       "reviewed": false,
@@ -9716,6 +9731,11 @@
       "text": "Kò sí owó oṣù láti fagilé.",
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "Mi ò mọ oṣù tí \"{month}\" jẹ́. Sọ ọ́ báyìí: cancel november payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
     },
     "wa.smart.main": {
       "text": "(èyí tó ṣe pàtàkì)",

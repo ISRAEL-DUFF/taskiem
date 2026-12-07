@@ -834,3 +834,52 @@ func TestPayrollChatRemoveOnTelegram(t *testing.T) {
 		t.Fatalf("by button: %+v", got)
 	}
 }
+
+// chatWordsWorld is a business with a November payroll and a clerk who
+// may prepare it on WhatsApp.
+func chatWordsWorld(t *testing.T) (*payrollaWorld, *client, string, string) {
+	t.Helper()
+	w := newPayrollaWorld(t)
+	payrollWorkers(w.fake)
+	owner := w.tenant(t, "Amara Foods", "ngozi@amara.test")
+	w.connect(t, owner, map[string]any{"mode": "test"})
+	owner.must(201, "PUT", "/v1/roles/clerk", map[string]any{"permissions": []string{"payroll.prepare"}})
+	clerk := w.member(t, owner, "clerk@amara.test", "clerk")
+	const num = "+2348031119511"
+	w.bind(t, clerk, num)
+	run := owner.must(201, "POST", "/v1/payroll/runs", map[string]any{"period": "2026-11", "key": "p"})["run"].(map[string]any)["run_id"].(string)
+	return w, owner, num, run
+}
+
+// "cancel decmber payroll": a word in the month's place that is no month
+// is said back, and nothing is picked; "cancel payroll" and "cancel the
+// payroll" still ask about the newest open one.
+func TestPayrollChatCancelUnknownMonth(t *testing.T) {
+	w, _, num, _ := chatWordsWorld(t)
+	if s := said(t, w, num, "cancel decmber payroll"); s != `I don't know which month "decmber" is. Say it like: cancel november payroll.` {
+		t.Fatalf("not a month: %q", s)
+	}
+	for _, words := range []string{"cancel payroll", "cancel the payroll"} {
+		if s := said(t, w, num, words); !strings.HasPrefix(s, "Cancel November 2026 payroll (3 people, ₦") {
+			t.Fatalf("%q: %q", words, s)
+		}
+		said(t, w, num, "no")
+	}
+}
+
+// A person with more than nine bonuses or deductions: nine listed, how
+// many more there are, and the payroll's page for them.
+func TestPayrollChatManyAdjustments(t *testing.T) {
+	w, owner, num, run := chatWordsWorld(t)
+	for i := range 11 {
+		w.srv.ResetLimiters()
+		owner.must(201, "POST", "/v1/payroll/runs/"+run+"/adjustments", map[string]any{"employee_id": zainabE, "type": "bonus", "amount_kobo": 100000 * (i + 1),
+			"reason": fmt.Sprintf("bonus %d", i+1), "key": fmt.Sprintf("b%d", i)})
+	}
+	w.srv.ResetLimiters()
+	list := said(t, w, num, "remove zainab's bonus")
+	if !strings.Contains(list, "\n9. ₦9,000 bonus, bonus 9\n") || strings.Contains(list, "bonus 10") ||
+		!strings.Contains(list, "And 2 more, not listed here: remove those on the payroll's page: "+w.base+"/payroll/runs/"+run) {
+		t.Fatalf("more than nine: %q", list)
+	}
+}

@@ -8818,6 +8818,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
     },
+    "payroll.stale.changed": {
+      "text": "Albashin {period} ya canza tun wancan saƙon. Ga shi yanzu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
     "payroll.stale.now": {
       "text": "Albashin {period} yanzu {state} ne, don haka babu abin da za a yanke.",
       "reviewed": false,
@@ -8862,6 +8867,11 @@
       "text": "Rubuta ta a nan don amincewa da albashin {period}. Tana aiki sau ɗaya, na minti 5.",
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): in the chat thread: type the code to approve"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Rubuta ta a nan don amincewa da albashin {period}: {amount} ga {people}. Tana aiki sau ɗaya, na minti 5.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
     },
     "payroll.code.type_lock": {
       "text": "Rubuta ta a nan don kulle albashin {period} a biya kowa a {date}. Ba a iya buɗe albashin da aka kulle. Tana aiki sau ɗaya, na minti 5.",
@@ -9656,6 +9666,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
     },
+    "payroll.words.remove_more": {
+      "text": "Da ƙarin {count} da ba a jera a nan ba: cire su a shafin albashin: {url}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
     "payroll.words.remove_none": {
       "text": "{name} ba shi da kyauta ko ragi a albashin {period}.",
       "reviewed": false,
@@ -9715,6 +9730,11 @@
       "text": "Babu albashin da za a soke.",
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "Ban gane wane wata ne \"{month}\" ba. Faɗe shi kamar haka: cancel november payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
     },
     "wa.smart.main": {
       "text": "(babba)",

@@ -10424,6 +10424,11 @@
       "reviewed": true,
       "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
     },
+    "payroll.stale.changed": {
+      "text": "{period} payroll has changed since that message. Here it is now:",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
     "payroll.stale.now": {
       "text": "{period} payroll is now {state}, so there is nothing to decide.",
       "reviewed": true,
@@ -10468,6 +10473,11 @@
       "text": "Type it here to approve {period} payroll. It works once, for 5 minutes.",
       "reviewed": true,
       "context": "This month's payroll (P4b-3, api/payroll_runs.go): in the chat thread: type the code to approve"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Type it here to approve {period} payroll: {amount} for {people}. It works once, for 5 minutes.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
     },
     "payroll.code.type_lock": {
       "text": "Type it here to lock {period} payroll and pay everyone on {date}. A locked payroll can't be unlocked. It works once, for 5 minutes.",
@@ -11259,6 +11269,11 @@
       "reviewed": true,
       "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
     },
+    "payroll.words.remove_more": {
+      "text": "And {count} more, not listed here: remove those on the payroll's page: {url}",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
     "payroll.words.remove_none": {
       "text": "{name} has no bonus or deduction in {period} payroll.",
       "reviewed": true,
@@ -11318,6 +11333,11 @@
       "text": "There's no payroll to cancel.",
       "reviewed": true,
       "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "I don't know which month \"{month}\" is. Say it like: cancel november payroll.",
+      "reviewed": true,
+      "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
     },
     "wa.smart.main": {
       "text": "(main)",

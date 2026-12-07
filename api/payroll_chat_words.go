@@ -866,6 +866,8 @@ func netOf(lines []payrolla.Line, employee string) int64 {
 // on WhatsApp and Telegram (three at most); the answer is a button, the
 // number or the amount ("the 50k one"). Only Payrolla's ids are kept.
 func (s *Server) payrollRemoveWhich(ctx context.Context, c *chat, cp chatPayroll, list []payrolla.Adjustment) error {
+	// Nine at most, said by number; the others are on the payroll's page.
+	more := len(list) - 9
 	list = list[:min(len(list), 9)]
 	cp.Need, cp.Key, cp.Choices = "which", uuid.NewString(), nil
 	var b strings.Builder
@@ -881,6 +883,9 @@ func (s *Server) payrollRemoveWhich(ctx context.Context, c *chat, cp chatPayroll
 		if codeThread(c) && len(list) <= 3 {
 			buttons = append(buttons, whatsapp.Button{ID: payrollPrefix + "j:" + a.ID, Title: cutRunes(fmt.Sprintf("%d. %s", i+1, invoicing.Naira(a.AmountKobo)), buttonTitleMax)})
 		}
+	}
+	if more > 0 {
+		b.WriteString("\n" + c.t("payroll.words.remove_more", "count", strconv.Itoa(more), "url", s.payrollRunURL(cp.Run)))
 	}
 	b.WriteString("\n" + c.t("payroll.words.remove_how"))
 	if err := s.saveSession(ctx, c, stateCollecting, chatData{Payroll: &cp}, waPendingTTL); err != nil {
@@ -1025,6 +1030,11 @@ func (s *Server) payrollStepAsk(ctx context.Context, c *chat, step, month, year 
 	period, named := "", false
 	if month != "" {
 		period, named = payrollMonth(time.Now().In(lagos()), month, year)
+		if !named {
+			// A word in the month's place that is no month ("cancel
+			// decmber payroll"): nothing is picked.
+			return c.say(ctx, s, c.t("payroll.words.cancel_month", "month", whatsapp.SafeText(cutRunes(month, 30))))
+		}
 	}
 	// That month's (this year's, then any year's when no year is said), or
 	// any; the newest open one first, then the newest of any other state.

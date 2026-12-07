@@ -9081,6 +9081,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
     },
+    "payroll.stale.changed": {
+      "text": "{period} payroll don change since that message. See am as e be now:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
     "payroll.stale.now": {
       "text": "{period} salary don dey {state} now, so nothing dey to decide.",
       "reviewed": false,
@@ -9125,6 +9130,11 @@
       "text": "Type am here to approve payroll for {period}. E go work once, for 5 minutes.",
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): in the chat thread: type the code to approve"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Type am here to approve payroll for {period}: {amount} for {people}. E go work once, for 5 minutes.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
     },
     "payroll.code.type_lock": {
       "text": "Type am here to lock payroll for {period} and pay everybody on {date}. Payroll wey don lock no fit open again. E go work once, for 5 minutes.",
@@ -9926,6 +9936,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
     },
+    "payroll.words.remove_more": {
+      "text": "And {count} more wey no show here: remove those ones for the payroll page: {url}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
     "payroll.words.remove_none": {
       "text": "{name} no get bonus or anything wey dem cut for {period} payroll.",
       "reviewed": false,
@@ -9985,6 +10000,11 @@
       "text": "No payroll dey to cancel.",
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "I no sabi which month \"{month}\" be. Talk am like: cancel november payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
     },
     "wa.smart.main": {
       "text": "(main one)",
