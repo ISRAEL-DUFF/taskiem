@@ -1178,6 +1178,9 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .desk-give { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 8px; justify-items: start; }
 .desk-forms { margin-top: 28px; }
 .desk-answers { flex-wrap: wrap; }
+.desk-delivery { margin: 12px 0; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.desk-block { margin: 16px 0 0; }
+.desk-block-form { display: grid; gap: 8px; justify-items: start; margin-top: 12px; }
 .desk-chat { margin-top: 28px; }
 .desk-chat summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .desk-forms h2 { font-size: 16px; margin: 0 0 4px; }

@@ -19,6 +19,16 @@ export interface DeskOrder {
   /** When an order put aside comes back; null when it is to call now. */
   call_at: string | null;
   call_why?: "not_reached" | "not_now" | "";
+  /** A confirmed order whose delivery could not be made: failed (try again or close), retry (goes out at retry_at), closed. */
+  delivery?: "failed" | "retry" | "closed" | "";
+  delivery_reason?: string;
+  delivery_tries: number;
+  retry_at?: string;
+  /** The mark an order is held with. */
+  hold?: "blocked" | "again" | "not_taken" | "";
+  hold_ref?: string;
+  hold_count?: number;
+  released?: boolean;
   summary: string;
   total_kobo: number;
   fulfilment?: string;
@@ -73,17 +83,67 @@ export const REASON_WORDS: Record<string, string> = {
   // Set by the desk, not picked by a person.
   never_reached: "Never reached",
   unanswered: "Nobody answered",
+  duplicate: "The same order twice",
 };
 
+/** One entry of the blocked list: never a number. */
+export interface DeskBlocked {
+  id: string;
+  reference?: string;
+  note?: string;
+  by: string;
+  at: string;
+}
+
+/** Why a rider could not deliver, as the server names the reasons. */
+export const FAIL_WORDS: Record<string, string> = {
+  unreachable: "The buyer could not be reached",
+  not_home: "Nobody was at the address",
+  no_money: "The buyer had no money",
+  refused: "The buyer refused the goods",
+  another_day: "The buyer wants it another day",
+  wrong_address: "The address was wrong",
+};
+
+/** How many failed deliveries a sales person may send out again. */
+export const MAX_TRIES = 2;
+
+/** A delivery that could not be made, in a line. */
+export function deliveryWords(o: Pick<DeskOrder, "delivery" | "delivery_reason" | "delivery_tries">): string {
+  if (!o.delivery) return "";
+  const why = FAIL_WORDS[o.delivery_reason ?? ""] ?? "Could not deliver";
+  if (o.delivery === "closed") return `Closed: ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
+  const times = o.delivery_tries > 1 ? ` (${o.delivery_tries} times)` : "";
+  return o.delivery === "retry" ? `${why}${times}. Going out again.` : `${why}${times}`;
+}
+
+/** An order's mark, in a line; "" when it has none. */
+export function holdWords(o: Pick<DeskOrder, "hold" | "hold_ref" | "hold_count" | "released">): string {
+  switch (o.hold) {
+    case "again":
+      return `The same order again: see ${o.hold_ref}. Confirming one closes the other.`;
+    case "not_taken":
+      return `${o.hold_count} orders from this number were not taken before`;
+    case "blocked":
+      return o.released ? "This number is on your blocked list. A manager let this order through." : "Held: this number is on your blocked list";
+  }
+  return "";
+}
+
 /** The lists the desk shows, and what each asks the server for. */
-export type DeskView = "call" | "back" | "confirmed" | "cancelled" | "all";
+export type DeskView = "call" | "back" | "confirmed" | "cancelled" | "failed" | "held" | "all";
 export const DESK_VIEWS: [DeskView, string, string][] = [
   ["call", "To call", "?waiting=false"],
   ["back", "To call back", "?waiting=true"],
   ["confirmed", "Confirmed", "?state=confirmed"],
   ["cancelled", "Cancelled", "?state=cancelled"],
+  ["failed", "Could not deliver", "?only=failed"],
+  ["held", "Held", "?only=held"],
   ["all", "All", ""],
 ];
+
+/** The lists a person sees: Held is a manager's. */
+export const deskViews = (manages: boolean) => DESK_VIEWS.filter((v) => manages || v[0] !== "held");
 
 /** An order put aside: why, in a line ("Not reached twice", "Wanted later"). */
 export function asideWords(o: Pick<DeskOrder, "attempts" | "call_at" | "call_why">): string {

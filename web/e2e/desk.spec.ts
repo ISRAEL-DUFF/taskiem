@@ -99,6 +99,17 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   }
 
+  // The blocked list: a number added (kept as a hash, shown without it), and taken off.
+  await page.goto("/desk");
+  await page.getByLabel("Block a number").fill("0803 555 0000");
+  await page.getByRole("button", { name: "Block", exact: true }).click();
+  const blocked = page.getByTestId("desk-blocked");
+  await expect(blocked).toContainText("Blocked by its number");
+  await expect(blocked).not.toContainText("555");
+  await check(page, "the blocked list");
+  await blocked.getByRole("button", { name: "Take off the list" }).click();
+  await expect(blocked).toHaveCount(0);
+
   // A sales person.
   const sales = `bisi-${n}@desk.test`;
   const added = await page.request.post("/v1/members", { headers: H, data: { email: sales, password: PASSWORD, roles: ["sales"] } });
@@ -141,15 +152,19 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   // the desk's answers are stood in for here.
   const order = {
     order_id: "0192e2e0-0000-7000-8000-00000000d001", reference: "DE-TEST01", state: "new", holder_id: "0192e2e0-0000-7000-8000-00000000d002", holder_name: "Bisi",
-    given_at: new Date().toISOString(), answered_at: null as string | null, attempts: 0, call_at: null as string | null, call_why: "", created_at: new Date().toISOString(), summary: "1 × Smart Ear Cleaner", total_kobo: 2650000,
+    given_at: new Date().toISOString(), answered_at: null as string | null, attempts: 0, call_at: null as string | null, call_why: "", delivery_tries: 0, created_at: new Date().toISOString(), summary: "1 × Smart Ear Cleaner", total_kobo: 2650000,
     fulfilment: "delivery", zone: "Lekki", payment: "on_delivery", source: "ig-ad1", status: "pending", ordered_at: new Date().toISOString(),
   };
+  // And one this person confirmed, which the rider could not deliver.
+  const failed = { ...order, order_id: "0192e2e0-0000-7000-8000-00000000d003", reference: "DE-TEST02", state: "confirmed", delivery: "failed", delivery_reason: "refused", delivery_tries: 1 };
+  let decided: unknown;
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   let sent: unknown;
   await desk.route("**/v1/desk/orders?*", (r) => {
     const q = new URL(r.request().url()).searchParams;
     const state = q.get("state");
     const waiting = q.get("waiting");
+    if (q.get("only") === "failed") return r.fulfill(json({ orders: failed.delivery === "failed" ? [failed] : [], manages: false, reasons: [] }));
     const shown = waiting !== null ? order.state === "new" && (order.call_at !== null) === (waiting === "true") : !state || state === order.state;
     return r.fulfill(json({ orders: shown ? [order] : [], manages: false, reasons: ["changed_mind", "price", "mistake", "wrong_number", "already_bought", "fake"] }));
   });
@@ -170,6 +185,12 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
       order.answered_at = new Date().toISOString();
     }
     return r.fulfill(json({ order, lapsed: false }));
+  });
+  await desk.route("**/v1/desk/orders/DE-TEST02", (r) => r.fulfill(json({ order: failed, buyer: { name: "Chidi Okeke", phone: "+2348035559999", address: "4 Akoka Road" } })));
+  await desk.route("**/v1/desk/orders/DE-TEST02/delivery", (r) => {
+    decided = r.request().postDataJSON();
+    failed.delivery = "";
+    return r.fulfill(json({ order: failed }));
   });
   await desk.reload();
   const row = desk.getByTestId("desk-order-DE-TEST01");
@@ -208,6 +229,18 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await open.getByRole("button", { name: "Confirmed" }).click();
   await expect(desk.getByText("No order is put aside.")).toBeVisible();
   expect(sent).toEqual({ answer: "confirmed" });
+  // A delivery that could not be made comes back: try again, or close.
+  await desk.getByRole("button", { name: "Could not deliver", exact: true }).click();
+  const back = desk.getByTestId("desk-order-DE-TEST02");
+  await expect(back).toContainText("The buyer refused the goods");
+  await check(desk, "a delivery that could not be made");
+  await back.getByRole("button", { name: "Open and decide" }).click();
+  await expect(open).toContainText("Could not deliver.");
+  await expect(open.getByRole("button", { name: "Close it" })).toBeVisible();
+  await check(desk, "deciding a failed delivery");
+  await open.getByRole("button", { name: "Try again", exact: true }).click();
+  expect(decided).toEqual({ action: "try_again" });
+  await expect(desk.getByText("No delivery is waiting on you.")).toBeVisible();
   // Their own chat can be linked from here.
   await desk.getByText("Get your orders in your chat").click();
   await check(desk, "linking a chat from the desk");

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
-import { DESK_VIEWS, REASON_WORDS, STATE_WORDS, asideWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView } from "../lib/desk";
+import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView } from "../lib/desk";
+import { del } from "../api";
 import { Telegram, WhatsApp } from "./Account";
 import { naira } from "../lib/invoices";
 import { toast } from "../toast";
@@ -28,7 +29,7 @@ function DeskScreen() {
   return (
     <div data-testid="desk-screen">
       <nav className="tabs" aria-label="Orders on the desk">
-        {DESK_VIEWS.map(([key, label]) => (
+        {deskViews(!!data?.manages).map(([key, label]) => (
           <button key={key} type="button" className={view === key ? "active" : undefined} aria-pressed={view === key} onClick={() => setView(key)}>
             {label}
           </button>
@@ -44,7 +45,11 @@ function DeskScreen() {
               : "No order is waiting for you. An order given to you shows here."
             : view === "back"
               ? "No order is put aside. One you could not reach, or whose buyer wants it later, waits here until it is time to call again."
-              : "No orders here yet."}
+              : view === "failed"
+                ? "No delivery is waiting on you. An order a rider could not deliver comes back here, to try again or close."
+                : view === "held"
+                  ? "No order is held. An order from a number on your blocked list waits here until you let it through."
+                  : "No orders here yet."}
         </EmptyState>
       )}
       {orders && orders.length > 0 && (
@@ -67,13 +72,19 @@ function DeskScreen() {
                   </span>
                   {whereWords(o) && <span className="sub">{whereWords(o)}</span>}
                   {o.state === "new" && asideWords(o) && <span className="sub">{asideWords(o)}</span>}
+                  {deliveryWords(o) && <span className="sub">{deliveryWords(o)}</span>}
+                  {holdWords(o) && <span className="sub">{holdWords(o)}</span>}
                   {data?.manages && <span className="sub">{holderWords(o)}</span>}
                   {o.state === "cancelled" && o.reason && <span className="sub">{reasonWords(o.reason)}</span>}
                 </>
               }
             >
-              <button type="button" className={o.state === "new" ? "primary small" : "small"} onClick={() => setOpen(o.reference)}>
-                {o.state === "new" ? "Open and call" : "Open"}
+              <button
+                type="button"
+                className={o.state === "new" || o.delivery === "failed" ? "primary small" : "small"}
+                onClick={() => setOpen(o.reference)}
+              >
+                {o.delivery === "failed" ? "Open and decide" : o.state === "new" && !(o.hold === "blocked" && !o.released) ? "Open and call" : "Open"}
               </button>
             </Row>
           ))}
@@ -99,7 +110,7 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
   const one = useLoad(() => get<{ order: DeskOrder; buyer: DeskBuyer }>(`/v1/desk/orders/${encodeURIComponent(reference)}`), [reference]);
   const people = useLoad(() => (manages ? get<{ people: DeskPerson[] }>("/v1/desk/people") : Promise.resolve({ people: [] as DeskPerson[] })), [manages]);
   const act = useAction();
-  const [asking, setAsking] = useState<"" | "cancel" | "later">("");
+  const [asking, setAsking] = useState<"" | "cancel" | "later" | "retry">("");
   const cancelling = asking === "cancel";
   const setCancelling = (on: boolean) => setAsking(on ? "cancel" : "");
   const [reason, setReason] = useState("");
@@ -119,6 +130,16 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
       toast(out.lapsed ? "Not reached once too often: the order has lapsed, and the customer is told." : a === "not_now" ? "Kept. It comes back to you that morning." : "Kept. It comes back to you to call again.");
       onChanged();
     }, false);
+  const delivery = (action: "try_again" | "close", onDay?: string) =>
+    act.run(async () => {
+      await post(`/v1/desk/orders/${encodeURIComponent(reference)}/delivery`, onDay ? { action, day: onDay } : { action });
+      onChanged();
+    }, action === "close" ? "Closed. The order is cancelled." : onDay ? "Kept. It goes out again that morning." : "Offered to a rider again.");
+  const manage = (what: "release" | "block") =>
+    act.run(async () => {
+      await post(`/v1/desk/orders/${encodeURIComponent(reference)}/${what}`, {});
+      onChanged();
+    }, what === "release" ? "Let through. It is given to a sales person shortly." : "This number is on your blocked list now.");
   const give = () =>
     act.run(async () => {
       await post(`/v1/desk/orders/${encodeURIComponent(reference)}/give`, { to: to === "nobody" ? null : to });
@@ -157,6 +178,58 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
               </>
             )}
           </dl>
+          {holdWords(o) && (
+            <p className="warning" role="note">
+              {holdWords(o)}
+            </p>
+          )}
+          {manages && o.state === "new" && o.hold === "blocked" && !o.released && (
+            <div className="row-actions">
+              <button type="button" className="primary" disabled={act.busy} onClick={() => void manage("release")}>
+                Let it through
+              </button>
+            </div>
+          )}
+          {(o.delivery === "failed" || o.delivery === "retry") && (
+            <div className="desk-delivery">
+              <p role="status">
+                <strong>Could not deliver.</strong> {deliveryWords(o)}
+                {o.retry_at ? ` ${fmtTime(o.retry_at)}.` : ""}
+              </p>
+              {o.delivery_tries >= MAX_TRIES && !manages && <p className="hint">It has failed {o.delivery_tries} times. A manager decides whether it goes out again; with no word for a day it is closed.</p>}
+              {asking === "retry" ? (
+                <>
+                  <Field label="Which day should it go out?">
+                    <input type="date" value={day} min={days.min} max={days.max} onChange={(e) => setDay(e.target.value)} />
+                  </Field>
+                  <div className="row-actions">
+                    <button type="button" onClick={() => setAsking("")}>
+                      Back
+                    </button>
+                    <button type="button" className="primary" disabled={act.busy || !day} onClick={() => void delivery("try_again", day)}>
+                      Send it out that day
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="row-actions desk-answers">
+                  {(o.delivery_tries < MAX_TRIES || manages) && (
+                    <>
+                      <button type="button" className="primary" disabled={act.busy} onClick={() => void delivery("try_again")}>
+                        Try again
+                      </button>
+                      <button type="button" disabled={act.busy} onClick={() => setAsking("retry")}>
+                        Try on a day
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className="danger" disabled={act.busy} onClick={() => void delivery("close")}>
+                    Close it
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {o.state !== "new" && (
             <p role="status">
               {STATE_WORDS[o.state].label} {fmtTime(o.answered_at)}
@@ -169,7 +242,7 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
               {o.call_at ? `. Comes back ${fmtTime(o.call_at)}.` : "."}
             </p>
           )}
-          {o.state === "new" && !asking && (
+          {o.state === "new" && !asking && !(o.hold === "blocked" && !o.released) && (
             <div className="row-actions desk-answers">
               <button type="button" className="primary" disabled={act.busy} onClick={() => void answer("confirmed")}>
                 Confirmed
@@ -241,6 +314,13 @@ function DeskOrderModal({ reference, manages, reasons, onClose, onChanged }: { r
                 Give
               </button>
             </div>
+          )}
+          {manages && o.hold !== "blocked" && (
+            <p className="desk-block">
+              <button type="button" className="small" disabled={act.busy} onClick={() => void manage("block")}>
+                Block this number
+              </button>
+            </p>
           )}
           <ErrorBox error={act.error} />
         </div>
@@ -325,6 +405,51 @@ function DeskForms() {
   );
 }
 
+/** The business's blocked list: entries without numbers, and a number added. */
+function DeskBlockedList() {
+  const list = useLoad(() => get<{ blocked: DeskBlocked[] }>("/v1/desk/blocked"), []);
+  const act = useAction();
+  const [phone, setPhone] = useState("");
+  const rows = list.data?.blocked;
+  return (
+    <section aria-labelledby="desk-blocked-h" className="desk-forms">
+      <h2 id="desk-blocked-h">Blocked numbers</h2>
+      <p className="hint">An order from a blocked number is still taken, and held for you. The buyer is told nothing. The list keeps no number, only where each was blocked from.</p>
+      <ErrorBox error={list.error} />
+      {rows && rows.length > 0 && (
+        <Items label="Blocked numbers">
+          {rows.map((b) => (
+            <Row key={b.id} icon="lock" title={b.reference ? `Blocked from order ${b.reference}` : "Blocked by its number"} testid="desk-blocked" sub={<span className="sub">{[b.note, fmtTime(b.at)].filter(Boolean).join(" · ")}</span>}>
+              <button type="button" className="small" disabled={act.busy} onClick={() => void act.run(async () => (await del(`/v1/desk/blocked/${b.id}`), list.reload()), "Taken off the list")}>
+                Take off the list
+              </button>
+            </Row>
+          ))}
+        </Items>
+      )}
+      <form
+        className="desk-block-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(async () => {
+            await post("/v1/desk/blocked", { phone });
+            setPhone("");
+            list.reload();
+          }, "Blocked");
+        }}
+      >
+        <Field label="Block a number">
+          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0803 123 4567" autoComplete="off" />
+        </Field>
+        <button type="submit" disabled={act.busy || !phone.trim()}>
+          Block
+        </button>
+      </form>
+      <ErrorBox error={act.error} />
+    </section>
+  );
+}
+
 /** E-commerce > Desk. */
 export function DeskPage() {
   const { can } = useAuth();
@@ -333,6 +458,7 @@ export function DeskPage() {
       <PageHeader title="Desk" description="Orders to confirm with the buyer before anything is sent. Call, then say Confirmed or Cancelled." />
       <DeskScreen />
       {can("storefront.manage") && can("desk.manage") && <DeskForms />}
+      {can("desk.manage") && <DeskBlockedList />}
     </>
   );
 }
