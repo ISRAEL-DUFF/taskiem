@@ -759,6 +759,9 @@ export interface WaitingPayment {
   held_reason?: string;
   /** Its currency when it is not naira ("USD"): the amounts are then in that currency. */
   currency?: string;
+  /** It may be for an invoice or order (money in not for an invoice §5.1), and why. */
+  could_be_owed?: boolean;
+  owed_why?: string;
   channel: string;
   reference: string;
   received_at: string;
@@ -792,6 +795,8 @@ export interface UnmatchedMoney {
   left_kobo?: number | null;
   held_reason?: string;
   currency?: string;
+  could_be_owed?: boolean;
+  owed_why?: string;
   channel: string;
   reference: string;
   received_at: string;

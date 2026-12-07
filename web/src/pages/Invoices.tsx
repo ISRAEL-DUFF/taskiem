@@ -135,6 +135,18 @@ import { isMasked, telLink } from "../lib/orders";
 import type { Claim } from "../lib/schoolFamily";
 import { ClaimsToMatch } from "./SchoolFamily";
 import { heldMatchLine, receiptPDF, type Receipt } from "../lib/schoolPayments";
+import {
+  byOwed,
+  explainedLine,
+  newRest,
+  owedLine,
+  restProblem,
+  restRequest,
+  refusedPlainly,
+  type RestForm,
+  type ToSendBack,
+} from "../lib/moneyIn";
+import { ExplainSheet, ReasonPicker, ToSendBackList, useReasons } from "./MoneyIn";
 
 /** Runs a request and words the server's refusal as a sentence. */
 async function plainly<T>(p: Promise<T>): Promise<T> {
@@ -202,6 +214,7 @@ export function InvoiceMatch() {
         payments: UnmatchedMoney[] | null;
         orders?: MoneyOpenOrder[] | null;
         claims?: Claim[] | null;
+        to_send_back?: ToSendBack[] | null;
       }>(UNMATCHED_PATH),
     [],
   );
@@ -220,6 +233,8 @@ export function InvoiceMatch() {
     ? groupSuggestions(list.data.suggestions)
     : undefined;
   const unmatched = unmatchedPayments(left.data?.payments);
+  const { owed, notExplained } = byOwed(unmatched);
+  const sendBack = left.data?.to_send_back ?? [];
   const done = (line: string) => {
     setSaid(line);
     list.reload();
@@ -243,6 +258,7 @@ export function InvoiceMatch() {
       {waiting &&
         waiting.length === 0 &&
         unmatched.length === 0 &&
+        sendBack.length === 0 &&
         (left.data?.claims ?? []).length === 0 && (
           <EmptyState icon="invoices">
             Nothing to match. Payments into the accounts Taskiem gave are
@@ -260,15 +276,14 @@ export function InvoiceMatch() {
         />
       ))}
       <ErrorBox error={left.error} />
-      {unmatched.length > 0 && (
+      {owed.length > 0 && (
         <>
-          <h2>No invoice suggested</h2>
+          <h2 data-testid="could-be-owed">Could be owed</h2>
           <p className="hint">
-            Money that came in with nothing to suggest, or whose suggestions
-            were all turned down. Match it by hand if you know the invoice or
-            order.
+            Money that may be for an invoice or order: each says why. Match it,
+            or say what it was if it was not for an invoice.
           </p>
-          {unmatched.map((p) => (
+          {owed.map((p) => (
             <WaitingCard
               key={p.entry_id}
               payment={p}
@@ -280,6 +295,27 @@ export function InvoiceMatch() {
           ))}
         </>
       )}
+      {notExplained.length > 0 && (
+        <>
+          <h2 data-testid="not-explained">Not explained yet</h2>
+          <p className="hint">
+            Money that fits no invoice or order Taskiem knows of. It is not a
+            leak. Say what it was, or match it by hand if you know the invoice
+            or order.
+          </p>
+          {notExplained.map((p) => (
+            <WaitingCard
+              key={p.entry_id}
+              payment={p}
+              manage={manage}
+              open={openInvoices(invoices.data?.invoices)}
+              orders={left.data?.orders}
+              onDone={done}
+            />
+          ))}
+        </>
+      )}
+      <ToSendBackList list={sendBack} manage={manage} onDone={done} />
       <ClaimsToMatch
         claims={left.data?.claims}
         manage={can("school.manage")}
@@ -310,6 +346,7 @@ function WaitingCard({
   const act = useAction();
   const [other, setOther] = useState("");
   const [otherTried, setOtherTried] = useState(false);
+  const [explaining, setExplaining] = useState(false);
   const title = `match-${p.entry_id}`;
   const choices: MatchChoice[] = matchChoices(open, orders, p.candidates);
   const words = pickerWords((orders ?? []).length > 0);
@@ -349,6 +386,11 @@ function WaitingCard({
         <div className="notice" data-testid="held-reason">
           Held for you: {p.held_reason}. Nothing was counted towards an invoice.
         </div>
+      )}
+      {p.could_be_owed && (
+        <p className="owed-why" data-testid="owed-why">
+          {owedLine(p.owed_why)}
+        </p>
       )}
       {leftWords(p) && (
         <p className="hint" data-testid="left-to-match">
@@ -485,6 +527,27 @@ function WaitingCard({
           )}
         </details>
       )}
+      {manage && (
+        <div className="toolbar match-explain">
+          <button
+            type="button"
+            onClick={() => setExplaining(true)}
+            aria-label={`Not for an invoice: ${amountWords(p.left_kobo ?? p.amount_kobo, p.currency)}, ${fmtTime(p.received_at)}`}
+          >
+            Not for an invoice…
+          </button>
+        </div>
+      )}
+      {explaining && (
+        <ExplainSheet
+          payment={p}
+          onClose={() => setExplaining(false)}
+          onDone={(x) => {
+            setExplaining(false);
+            onDone(explainedLine(x));
+          }}
+        />
+      )}
       <ErrorBox error={act.error} />
     </section>
   );
@@ -503,9 +566,10 @@ function HandSplit({
   const act = useAction();
   const [rows, setRows] = useState<HandRow[]>(() => handRows(choices));
   const [tried, setTried] = useState(false);
+  const [restForm, setRestForm] = useState<RestForm>(newRest);
   const leftKobo = p.left_kobo ?? p.amount_kobo ?? 0;
-  const problem = handProblem(rows, leftKobo);
   const rest = handRest(rows, leftKobo);
+  const problem = handProblem(rows, leftKobo) || restProblem(restForm, rest);
   const id = `hand-${p.entry_id}`;
   const set = (i: number, patch: Partial<HandRow>) =>
     setRows(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -526,8 +590,13 @@ function HandSplit({
           setTried(true);
           if (problem) return;
           void act.run(async () => {
-            const r = await plainly(
-              post<MoneySplit>(entryMatchPath(p.entry_id), handRequest(rows)),
+            const r = await refusedPlainly(
+              plainly(
+                post<MoneySplit>(entryMatchPath(p.entry_id), {
+                  ...handRequest(rows),
+                  ...restRequest(restForm),
+                }),
+              ),
             );
             onDone(heldMatchLine(r) ?? splitLine(r));
           }, false);
@@ -561,8 +630,17 @@ function HandSplit({
           </div>
         ))}
         <p className="hint" id={`${id}-rest`} data-testid="hand-rest">
-          {handRestWords(rest)}
+          {restForm.on && rest > 0
+            ? `${naira(rest)} not for an invoice.`
+            : handRestWords(rest)}
         </p>
+        {!p.currency && (
+          <RestRow
+            rest={rest}
+            value={restForm}
+            onChange={setRestForm}
+          />
+        )}
         {tried && problem && (
           <div className="error" role="alert">
             {problem}
@@ -576,6 +654,42 @@ function HandSplit({
       </form>
       <ErrorBox error={act.error} />
     </details>
+  );
+}
+
+/** A split's last row: the rest is not for an invoice, with a reason. */
+function RestRow({
+  rest,
+  value,
+  onChange,
+}: {
+  rest: number;
+  value: RestForm;
+  onChange: (r: RestForm) => void;
+}) {
+  const reasons = useReasons();
+  return (
+    <div className="split-rest" data-testid="split-rest-row">
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={value.on}
+          onChange={(e) => onChange({ ...value, on: e.target.checked })}
+        />
+        <span>
+          The rest is not for an invoice
+          {rest > 0 ? ` (${naira(rest)})` : ""}
+        </span>
+      </label>
+      {value.on && (
+        <ReasonPicker
+          reasons={reasons.data}
+          form={value.form}
+          legend="What was the rest?"
+          onChange={(form) => onChange({ ...value, form })}
+        />
+      )}
+    </div>
   );
 }
 

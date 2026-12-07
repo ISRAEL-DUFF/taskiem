@@ -1,0 +1,396 @@
+// Money in that is not for an invoice (docs/spec/money-in-not-for-an-invoice.md,
+// phase 2 on the web): the reasons, the sheet that says what money was,
+// undoing it, money to send back, and Money in by kind. Pure helpers,
+// tested on their own (moneyIn.test.ts).
+
+import { ApiError } from "../api";
+import { koboInput, naira, toKobo } from "./invoices";
+import { whoWords } from "./money";
+
+// --- the reasons ---
+
+export type ReasonKey = "owner_money" | "loan" | "own_transfer" | "sale" | "not_ours" | "other";
+
+/** A reason as GET /v1/money/reasons sends it. */
+export interface MoneyReason {
+  reason: ReasonKey;
+  label: string;
+  meaning: string;
+  account: string;
+}
+
+/** A business's own words for Other, offered again as quick choices. */
+export interface QuickWords {
+  words: string;
+  uses: number;
+  last_used_at: string;
+}
+
+export interface MoneyReasons {
+  reasons: MoneyReason[] | null;
+  words: QuickWords[] | null;
+}
+
+export const REASONS_PATH = "/v1/money/reasons";
+
+/** Other, as the server words it. */
+export const OTHER_REASON: MoneyReason = { reason: "other", label: "Other", meaning: "Anything else, in your own words; counted as other income", account: "Other income" };
+
+/** The reasons as the server words them, for pages that show a reason
+ * before (or without) asking for the list. */
+export const REASONS: MoneyReason[] = [
+  { reason: "owner_money", label: "Owner's money", meaning: "The owner or a partner put their own money in", account: "Owner's money put in" },
+  { reason: "loan", label: "A loan", meaning: "Money borrowed, to be paid back", account: "Loans received" },
+  { reason: "own_transfer", label: "From our own account", meaning: "Moved from another of our accounts", account: "Transfers between own accounts" },
+  { reason: "sale", label: "A sale with no invoice", meaning: "A customer paid for something we did not invoice", account: "Sales" },
+  { reason: "not_ours", label: "Not ours: to send back", meaning: "Sent to us by mistake", account: "Money to send back" },
+  OTHER_REASON,
+];
+
+/** A reason's name: "A loan". */
+export const reasonLabel = (r: string) => REASONS.find((x) => x.reason === r)?.label ?? r;
+
+/** The five fixed reasons (Other is offered after the business's own words). */
+export function fixedReasons(list: MoneyReason[] | null | undefined): MoneyReason[] {
+  const from = list && list.length ? list : REASONS;
+  return from.filter((r) => r.reason !== "other");
+}
+
+/** Other as the list words it. */
+export function otherReason(list: MoneyReason[] | null | undefined): MoneyReason {
+  return (list ?? []).find((r) => r.reason === "other") ?? OTHER_REASON;
+}
+
+/** How many of the business's own words are offered at once. */
+export const QUICK_LIMIT = 8;
+
+const fold = (s: string) => s.trim().toLowerCase().split(/\s+/).join(" ");
+
+/** The business's own words as quick choices: the most used first, then
+ * the most recent, each once (however it was typed), at most QUICK_LIMIT. */
+export function quickChoices(words: QuickWords[] | null | undefined, limit = QUICK_LIMIT): string[] {
+  const sorted = [...(words ?? [])].filter((w) => w.words.trim() && w.uses > 0).sort((a, b) => b.uses - a.uses || Date.parse(b.last_used_at) - Date.parse(a.last_used_at));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const w of sorted) {
+    const k = fold(w.words);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(w.words.trim());
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+// --- the sheet ---
+
+export const MAX_WORDS = 60;
+export const MAX_NOTE = 120;
+
+/** What the sheet holds. `typing` is Other… with new words; a quick
+ * choice is Other with its words, not typed. */
+export interface ExplainForm {
+  reason: ReasonKey | "";
+  words: string;
+  typing: boolean;
+  note: string;
+  amount: string;
+}
+
+/** A new sheet: nothing chosen, the amount all that is left. */
+export const newExplainForm = (leftKobo: number): ExplainForm => ({ reason: "", words: "", typing: false, note: "", amount: leftKobo > 0 ? koboInput(leftKobo) : "" });
+
+/** The form after picking a fixed reason. */
+export const pickReason = (f: ExplainForm, r: ReasonKey): ExplainForm => (r === "other" ? pickOther(f) : { ...f, reason: r, words: "", typing: false });
+
+/** The form after picking one of the business's own words. */
+export const pickWords = (f: ExplainForm, words: string): ExplainForm => ({ ...f, reason: "other", words, typing: false });
+
+/** The form after Other…: new words to type. */
+export const pickOther = (f: ExplainForm): ExplainForm => ({ ...f, reason: "other", words: f.typing ? f.words : "", typing: true });
+
+/** Characters as the server counts them (one for each letter, an emoji too). */
+export const length = (s: string) => [...s.trim().split(/\s+/).join(" ")].length;
+
+/** Why the sheet cannot be saved, or "". withAmount: the amount is asked
+ * (not for money in another currency or a leak, where all that is left is meant). */
+export function explainProblem(f: ExplainForm, leftKobo: number, withAmount = true): string {
+  if (!f.reason) return "Choose what the money was.";
+  if (f.reason === "other" && !f.words.trim()) return "Say in a few words what it was, like Money back from a supplier.";
+  if (f.reason === "other" && length(f.words) > MAX_WORDS) return `What it was is at most ${MAX_WORDS} characters; this is ${length(f.words)}.`;
+  if (length(f.note) > MAX_NOTE) return `The note is at most ${MAX_NOTE} characters; this is ${length(f.note)}.`;
+  if (!withAmount) return "";
+  const k = toKobo(f.amount);
+  if (k === undefined) return "Say how much of it, like 20,000.";
+  if (Number.isNaN(k) || k <= 0) return "Type the amount as naira, like 20,000.";
+  if (k > leftKobo) return `That is more than the ${naira(leftKobo)} left of this payment.`;
+  return "";
+}
+
+export interface ExplainBody {
+  reason: ReasonKey;
+  words?: string;
+  note?: string;
+  amount_kobo?: number;
+}
+
+/** The POST /v1/money/entries/{id}/explain body. All that is left is sent
+ * as no amount, so money matched meanwhile is not asked for again. */
+export function explainRequest(f: ExplainForm, leftKobo: number, withAmount = true): ExplainBody {
+  const body: ExplainBody = { reason: f.reason as ReasonKey };
+  if (f.reason === "other") body.words = f.words.trim();
+  if (f.note.trim()) body.note = f.note.trim();
+  if (withAmount) {
+    const k = toKobo(f.amount);
+    if (k !== undefined && !Number.isNaN(k) && k > 0 && k < leftKobo) body.amount_kobo = k;
+  }
+  return body;
+}
+
+export const explainPath = (entry: string) => `/v1/money/entries/${encodeURIComponent(entry)}/explain`;
+export const undoExplanationPath = (id: string) => `/v1/money/explanations/${encodeURIComponent(id)}/undo`;
+export const sentBackPath = (id: string) => `/v1/money/explanations/${encodeURIComponent(id)}/sent-back`;
+
+// --- what was said ---
+
+/** An explanation as the server answers it. */
+export interface MoneyExplanation {
+  id: string;
+  entry_id: string;
+  reason: ReasonKey;
+  words?: string;
+  note?: string;
+  amount_kobo: number;
+  what_it_was: string;
+  account: string;
+  how: "person" | "recognised" | "rule";
+  by: string;
+  at: string;
+  undone_by?: string;
+  undone_at?: string;
+  sent_back?: { entry_id?: string; note?: string; by: string; at: string };
+}
+
+/** Money said not to be ours, waiting to be sent back (GET /v1/money/unmatched, to_send_back). */
+export interface ToSendBack extends MoneyExplanation {
+  channel: string;
+  reference: string;
+  received_at: string;
+  offered_payout?: string;
+}
+
+/** What To match says once money is explained. */
+export function explainedLine(x: Pick<MoneyExplanation, "amount_kobo" | "what_it_was" | "reason">): string {
+  const where = x.reason === "not_ours" ? "It is listed under To send back until you send it back." : "It has left To match.";
+  return `${naira(x.amount_kobo)} marked as ${x.what_it_was}. ${where} Undo it on the transaction's page.`;
+}
+
+/** Who said it: "Said by you", "Recognised by Taskiem". */
+export function saidBy(x: Pick<MoneyExplanation, "how" | "by">, names: Map<string, string>, me?: string): string {
+  if (x.how === "recognised") return "Recognised by Taskiem";
+  if (x.how === "rule") return "Taskiem, as you said to treat this payer";
+  const who = whoWords(x.by, names, me);
+  return who ? `Said by ${who}` : "Said by a member";
+}
+
+/** How it stands: undone, sent back, or still counting. */
+export function explanationState(x: Pick<MoneyExplanation, "undone_at" | "sent_back" | "reason">): "undone" | "sent_back" | "to_send_back" | "counts" {
+  if (x.undone_at) return "undone";
+  if (x.sent_back) return "sent_back";
+  return x.reason === "not_ours" ? "to_send_back" : "counts";
+}
+
+/** Whether it can still be undone (not undone, not sent back). */
+export const canUndo = (x: Pick<MoneyExplanation, "undone_at" | "sent_back" | "at">) => !x.undone_at && !x.sent_back;
+
+/** The newest first, undone ones after those that count. */
+export function explanationsShown<T extends Pick<MoneyExplanation, "at" | "undone_at">>(list: T[] | null | undefined): T[] {
+  return [...(list ?? [])].sort((a, b) => Number(!!a.undone_at) - Number(!!b.undone_at) || Date.parse(b.at) - Date.parse(a.at));
+}
+
+// --- refusals ---
+
+export type Doing = "explain" | "undo" | "send_back";
+
+const REFUSALS: Record<string, string> = {
+  nothing_left: "Nothing is left of this payment to explain: all of it already counts towards an invoice, an order or what was said before.",
+  reversed: "This money went back or failed, so there is nothing to explain.",
+  not_settled: "This money has not arrived yet. Say what it was once it has.",
+  customer_credit: "This money is a customer's credit, kept for their next invoice, so it cannot be marked as not for an invoice.",
+  not_money_in: "Only money that came in can be marked as not for an invoice.",
+  too_much: "That is more than is left of this payment. Make the amount smaller and try again.",
+  undone: "This was already undone.",
+  not_to_send_back: "Only money marked as not ours can be sent back.",
+  not_a_payout: "That is not money the business sent out. Choose another, or say you sent it from your bank.",
+  not_yet: "Treating a payer's money the same way every time is coming soon. Say what this one payment was for now.",
+};
+
+/** A refusal's code as a sentence a person can act on. */
+export function refusalWords(code: string, doing: Doing = "explain"): string {
+  if (code === "sent_back") return doing === "send_back" ? "This was already marked as sent back." : "This money was already sent back, so it cannot be undone.";
+  return REFUSALS[code] ?? "";
+}
+
+/** The error with its refusal in plain words, when the server gave a code we know. */
+export function plainRefusal(e: unknown, doing: Doing = "explain"): unknown {
+  if (e instanceof ApiError) {
+    const code = typeof e.body?.code === "string" ? e.body.code : "";
+    const w = code ? refusalWords(code, doing) : "";
+    if (w) e.message = w;
+  }
+  return e;
+}
+
+/** Runs a request, its refusal in plain words. */
+export async function refusedPlainly<T>(p: Promise<T>, doing: Doing = "explain"): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    throw plainRefusal(e, doing);
+  }
+}
+
+// --- sent back ---
+
+export interface SentBackForm {
+  how: "payout" | "bank" | "";
+  note: string;
+}
+
+/** A new Sent back sheet: the payment out Taskiem found, when it found one. */
+export const newSentBack = (offered?: string): SentBackForm => ({ how: offered ? "payout" : "bank", note: offered ? "" : "Sent from my bank" });
+
+export function sentBackProblem(f: SentBackForm): string {
+  if (!f.how) return "Say how it was sent back.";
+  if (f.how === "bank" && !f.note.trim()) return "Say how it was sent, like Sent from my bank.";
+  if (length(f.note) > MAX_NOTE) return `The note is at most ${MAX_NOTE} characters; this is ${length(f.note)}.`;
+  return "";
+}
+
+/** The POST /v1/money/explanations/{id}/sent-back body. */
+export function sentBackRequest(f: SentBackForm, offered?: string): { payout: string } | { note: string } {
+  return f.how === "payout" && offered ? { payout: offered } : { note: f.note.trim() };
+}
+
+/** How it was sent back, in words. */
+export function sentBackWords(s: NonNullable<MoneyExplanation["sent_back"]>): string {
+  return s.entry_id ? "Sent back by money the business sent out" : s.note ? `Sent back: ${s.note}` : "Sent back";
+}
+
+// --- To match's two headings ---
+
+/** Could be owed, or not explained yet (GET /v1/money/unmatched). */
+export function byOwed<T extends { could_be_owed?: boolean }>(list: T[]): { owed: T[]; notExplained: T[] } {
+  return { owed: list.filter((p) => p.could_be_owed), notExplained: list.filter((p) => !p.could_be_owed) };
+}
+
+/** Why it could be owed, as the card says it. */
+export function owedLine(why: string | undefined): string {
+  const w = (why ?? "").trim();
+  if (!w) return "It may be for an invoice or order.";
+  return /[.!?]$/.test(w) ? w : `${w}.`;
+}
+
+// --- a split's rest ---
+
+export interface RestForm {
+  on: boolean;
+  form: ExplainForm;
+}
+
+export const newRest = (): RestForm => ({ on: false, form: newExplainForm(0) });
+
+/** Why the rest cannot be said, or "". */
+export function restProblem(r: RestForm, restKobo: number): string {
+  if (!r.on) return "";
+  if (restKobo <= 0) return "Nothing is left after these parts, so there is no rest to explain.";
+  return explainProblem(r.form, restKobo, false);
+}
+
+/** The match body's rest, when ticked. */
+export function restRequest(r: RestForm): { rest: ExplainBody } | Record<string, never> {
+  return r.on ? { rest: explainRequest(r.form, 0, false) } : {};
+}
+
+// --- Money in by kind ---
+
+export interface InByKind {
+  invoices_and_orders_kobo: number;
+  sales_kobo: number;
+  owner_money_kobo: number;
+  loans_kobo: number;
+  own_transfers_kobo: number;
+  other_kobo: number;
+  other_by_words: { words: string; kobo: number }[] | null;
+  to_send_back_kobo: number;
+  customer_credit_kobo: number;
+  not_explained_kobo: number;
+}
+
+/** One line of the card: its name, the money, a line under it, and the
+ * Transactions filter it opens (or To match). */
+export interface KindRow {
+  key: string;
+  label: string;
+  kobo: number;
+  sub: string;
+  filter?: Record<string, string>;
+  toMatch?: boolean;
+}
+
+/** How many of the business's own words Other names. */
+export const OTHER_NAMED = 3;
+
+/** Other, by the business's own words: its most used by name. */
+export function otherWords(list: InByKind["other_by_words"]): string {
+  const l = [...(list ?? [])].sort((a, b) => b.kobo - a.kobo);
+  if (l.length === 0) return "In your own words; counted as other income";
+  const named = l.slice(0, OTHER_NAMED).map((w) => `${w.words} ${naira(w.kobo)}`);
+  return l.length > OTHER_NAMED ? `${named.join(", ")} and ${l.length - OTHER_NAMED} more` : named.join(", ");
+}
+
+/** The card's lines, in the spec's order (§8.3), those with money only; Not explained yet always. */
+export function kindRows(k: InByKind): KindRow[] {
+  const explained = (reason: ReasonKey) => ({ direction: "in", matched: "explained", reason });
+  const rows: KindRow[] = [
+    { key: "invoices", label: "Invoices and orders", kobo: k.invoices_and_orders_kobo, sub: "Counted towards an invoice or an order", filter: { direction: "in", matched: "yes" } },
+    { key: "sales", label: "Sales", kobo: k.sales_kobo, sub: "Card and cash takings, counter sales and sales with no invoice", filter: explained("sale") },
+    { key: "owner_money", label: "Owner's money", kobo: k.owner_money_kobo, sub: "The owner or a partner put their own money in", filter: explained("owner_money") },
+    { key: "loans", label: "Loans", kobo: k.loans_kobo, sub: "Money borrowed, to be paid back", filter: explained("loan") },
+    { key: "own_transfers", label: "From our own accounts", kobo: k.own_transfers_kobo, sub: "Moved from another of our accounts", filter: explained("own_transfer") },
+    { key: "other", label: "Other", kobo: k.other_kobo, sub: otherWords(k.other_by_words), filter: explained("other") },
+    { key: "to_send_back", label: "To send back", kobo: k.to_send_back_kobo, sub: "Sent to us by mistake", filter: explained("not_ours") },
+    { key: "customer_credit", label: "Customers' credit", kobo: k.customer_credit_kobo, sub: "Paid in beyond their invoices, kept for their next one" },
+  ];
+  return [
+    ...rows.filter((r) => r.kobo > 0),
+    { key: "not_explained", label: "Not explained yet", kobo: k.not_explained_kobo, sub: k.not_explained_kobo > 0 ? "Say what it was on To match" : "Nothing waiting to be explained", toMatch: true },
+  ];
+}
+
+/** A Transactions link (with its period) narrowed to a kind's filter. */
+export function kindLink(transactions: string, filter: Record<string, string>): string {
+  const [path, query = ""] = transactions.split("?");
+  const q = new URLSearchParams(query);
+  for (const [k, v] of Object.entries(filter)) q.set(k, v);
+  return `${path}?${q}`;
+}
+
+/** A share of money in, for the bar under each line: 0 to 100. */
+export function share(kobo: number, total: number): number {
+  if (total <= 0 || kobo <= 0) return 0;
+  return Math.max(1, Math.min(100, Math.round((kobo / total) * 100)));
+}
+
+/** The words for Income under Money in. */
+export function incomeLine(inKobo: number, incomeKobo: number): string {
+  const apart = inKobo - incomeKobo;
+  return apart > 0 ? `${naira(apart)} of money in is the owner's money, loans, our own transfers or money to send back.` : "All of money in is income.";
+}
+
+export { whoWords };
+
+/** Who may do what (§6.12, Q5): invoice.read sees what money was; invoice.manage says it, undoes it and sends it back. */
+export function explainAccess(can: (perm: string) => boolean): { see: boolean; act: boolean } {
+  return { see: can("invoice.read") || can("invoice.manage"), act: can("invoice.manage") };
+}

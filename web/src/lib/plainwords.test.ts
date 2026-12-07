@@ -106,6 +106,9 @@ const OWNER_FILES = [
   "pages/MoneySpending.tsx",
   "pages/Transactions.tsx",
   "lib/transactions.ts",
+  // Money in that is not for an invoice (phase 2): the sheet, What it was, Money in by kind.
+  "pages/MoneyIn.tsx",
+  "lib/moneyIn.ts",
   "lib/things.ts",
   "lib/treat.ts",
   "pages/Areas.tsx",
