@@ -4,7 +4,7 @@
 // number is typed here and goes to Payrolla once; a code goes to Payrolla
 // once and is kept nowhere.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post } from "../api";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
@@ -14,7 +14,9 @@ import { MyPayslips } from "./Payslip";
 import {
   NEW_CODE,
   addBody,
+  addFromName,
   addProblem,
+  addedWords,
   bankLine,
   changeBody,
   changeFormOf,
@@ -26,6 +28,7 @@ import {
   memberSub,
   splitName,
   viaWords,
+  type AddCalls,
   type AddForm,
   type BankChange,
   type BankChangesView,
@@ -49,8 +52,20 @@ function Crumbs() {
 
 /** The bank picker and the account number, shared by every form that
  * takes a salary account. */
-function AccountFields({ bankCode, account, onBank, onAccount }: { bankCode: string; account: string; onBank: (c: string) => void; onAccount: (a: string) => void }) {
-  const banks = useLoad(() => get<{ banks: PayrollBank[] }>("/v1/payroll/banks"), []);
+function AccountFields({
+  bankCode,
+  account,
+  onBank,
+  onAccount,
+  calls = signedIn,
+}: {
+  bankCode: string;
+  account: string;
+  onBank: (c: string) => void;
+  onAccount: (a: string) => void;
+  calls?: AddCalls;
+}) {
+  const banks = useLoad(() => calls.banks(), [calls]);
   return (
     <>
       <Field label="Bank">
@@ -71,7 +86,7 @@ function AccountFields({ bankCode, account, onBank, onAccount }: { bankCode: str
 }
 
 /** The bank's name for an account, shown large before it is saved. */
-function NameCheck({ bankCode, account }: { bankCode: string; account: string }) {
+function NameCheck({ bankCode, account, calls = signedIn }: { bankCode: string; account: string; calls?: AddCalls }) {
   const [shown, setShown] = useState<{ checked: boolean; account_name?: string; words?: string }>();
   const check = useAction();
   useEffect(() => setShown(undefined), [bankCode, account]);
@@ -100,7 +115,7 @@ function NameCheck({ bankCode, account }: { bankCode: string; account: string })
           data-testid="payroll-check-account"
           onClick={() =>
             void check.run(async () => {
-              setShown(await post("/v1/payroll/name-check", { bank_code: bankCode, account_number: accountDigits(account) }));
+              setShown(await calls.check({ bank_code: bankCode, account_number: accountDigits(account) }));
             }, false)
           }
         >
@@ -111,13 +126,54 @@ function NameCheck({ bankCode, account }: { bankCode: string; account: string })
   );
 }
 
-/** Add someone (payroll.prepare), from a staff member when one is given. */
-function AddSheet({ from, onClose, onAdded }: { from?: TeamStaff; onClose: () => void; onAdded: () => void }) {
+/** The Add someone form's calls as the signed-in person. */
+const signedIn: AddCalls = {
+  banks: () => get<{ banks: PayrollBank[] }>("/v1/payroll/banks"),
+  check: (body) => post("/v1/payroll/name-check", body),
+  add: (body) => post<{ employee: TeamMember }>("/v1/payroll/team", body),
+};
+
+/** A sheet over the page, or (bare: the Telegram Mini App, a page of its
+ * own) the page itself. */
+function Frame({ bare, title, onClose, children }: { bare?: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  if (!bare)
+    return (
+      <Modal title={title} onClose={onClose}>
+        {children}
+      </Modal>
+    );
+  return (
+    <div className="login card">
+      <h1>{title}</h1>
+      {children}
+    </div>
+  );
+}
+
+/** Add someone (payroll.prepare), from a staff member when one is given,
+ * or from a name said in the chat (name). From the chat's card (card),
+ * saving it makes the card the done card. */
+export function AddSheet({
+  from,
+  name,
+  card,
+  calls = signedIn,
+  bare,
+  onClose,
+  onAdded,
+}: {
+  from?: TeamStaff;
+  name?: string;
+  card?: string;
+  calls?: AddCalls;
+  bare?: boolean;
+  onClose: () => void;
+  onAdded: (m?: TeamMember) => void;
+}) {
   const [f, setF] = useState<AddForm>(() => {
-    const base = emptyAdd();
-    if (!from) return base;
+    if (!from) return name ? addFromName(name) : emptyAdd();
     const n = splitName(from.name);
-    return { ...base, first: n.first, last: n.last, email: from.email ?? "", phone: from.phone ?? "", staffUser: from.user_id };
+    return { ...emptyAdd(), first: n.first, last: n.last, email: from.email ?? "", phone: from.phone ?? "", staffUser: from.user_id };
   });
   const [key] = useState(newKey);
   const [parts, setParts] = useState(false);
@@ -125,9 +181,10 @@ function AddSheet({ from, onClose, onAdded }: { from?: TeamStaff; onClose: () =>
   const save = useAction();
   const set = (k: keyof AddForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const problem = addProblem(f);
+  const who = from?.name || name;
   if (done)
     return (
-      <Modal title="Added to payroll" onClose={onAdded}>
+      <Frame bare={bare} title="Added to payroll" onClose={() => onAdded(done)}>
         <p role="status" data-testid="payroll-added">
           {done.name} is in Payrolla. They're paid into:
         </p>
@@ -135,15 +192,21 @@ function AddSheet({ from, onClose, onAdded }: { from?: TeamStaff; onClose: () =>
           {done.bank?.account_name}
         </p>
         <p className="hint">{bankLine(done.bank)}</p>
-        <div className="toolbar">
-          <button type="button" className="primary" onClick={onAdded}>
-            Done
-          </button>
-        </div>
-      </Modal>
+        {bare ? (
+          <p className="hint" data-testid="payroll-added-back">
+            Taskiem says so in your chat. You can close this now.
+          </p>
+        ) : (
+          <div className="toolbar">
+            <button type="button" className="primary" onClick={() => onAdded(done)} data-testid="payroll-added-done">
+              Done
+            </button>
+          </div>
+        )}
+      </Frame>
     );
   return (
-    <Modal title={from ? `Add ${from.name} to payroll` : "Add someone to payroll"} onClose={onClose}>
+    <Frame bare={bare} title={who ? `Add ${who} to payroll` : "Add someone to payroll"} onClose={onClose}>
       <Field label="First name">
         <input value={f.first} maxLength={80} onChange={set("first")} data-testid="payroll-first" />
       </Field>
@@ -185,8 +248,8 @@ function AddSheet({ from, onClose, onAdded }: { from?: TeamStaff; onClose: () =>
       <label className="batch-pick">
         <input type="checkbox" checked={f.pensionable} onChange={(e) => setF({ ...f, pensionable: e.target.checked })} /> Pension is taken from this pay
       </label>
-      <AccountFields bankCode={f.bankCode} account={f.account} onBank={(c) => setF({ ...f, bankCode: c })} onAccount={(a) => setF({ ...f, account: a })} />
-      <NameCheck bankCode={f.bankCode} account={f.account} />
+      <AccountFields calls={calls} bankCode={f.bankCode} account={f.account} onBank={(c) => setF({ ...f, bankCode: c })} onAccount={(a) => setF({ ...f, account: a })} />
+      <NameCheck calls={calls} bankCode={f.bankCode} account={f.account} />
       {problem && <p className="hint">{problem}</p>}
       <ErrorBox error={save.error} />
       <div className="toolbar">
@@ -197,18 +260,88 @@ function AddSheet({ from, onClose, onAdded }: { from?: TeamStaff; onClose: () =>
           data-testid="payroll-add-save"
           onClick={() =>
             void save.run(async () => {
-              const r = await post<{ employee: TeamMember }>("/v1/payroll/team", addBody(f, key));
+              const r = await calls.add({ ...addBody(f, key), ...(card ? { card } : {}) });
               setDone(r.employee);
             }, false)
           }
         >
           {save.busy ? "Adding…" : "Add to payroll"}
         </button>
-        <button type="button" onClick={onClose}>
-          Cancel
+        {!bare && (
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </Frame>
+  );
+}
+
+/** The chat's Add someone card ("add musa to payroll", payroll.prepare):
+ * Add to payroll opens the form over the chat, filled in from the staff
+ * member; saved, it is the done card, drawn from Payrolla now ("Added
+ * Musa Bello — Access Bank ••2222"). The card keeps no pay or account. */
+export function PayrollAddCard({ id, staff, name, employee }: { id: string; staff: string; name: string; employee?: string }) {
+  const [added, setAdded] = useState(employee);
+  const [member, setMember] = useState<TeamMember>();
+  const [sheet, setSheet] = useState<{ from?: TeamStaff }>();
+  const open = useAction();
+  const view = useLoad(
+    async () => (added && !member ? (await get<{ employee: TeamMember }>(`/v1/payroll/team/${encodeURIComponent(added)}`)).employee : undefined),
+    [added, member],
+  );
+  const shown = member ?? view.data;
+  if (added)
+    return (
+      <section className="card payroll-card" aria-label={`${name} added to payroll`} data-testid="payroll-add-card">
+        <h3>Added to payroll</h3>
+        {!shown && !view.error && <Skeleton rows={1} label="Loading…" />}
+        {!!view.error && <p className="hint">You can't see the team here.</p>}
+        {shown && (
+          <p className="sub" data-testid="payroll-add-card-done">
+            {addedWords(shown)}
+          </p>
+        )}
+      </section>
+    );
+  return (
+    <section className="card payroll-card" aria-label={`Add ${name} to payroll`} data-testid="payroll-add-card">
+      <h3>Add {name} to payroll</h3>
+      <p className="sub">Their pay and bank account go in a form, checked with the bank before you save.</p>
+      <ErrorBox error={open.error} />
+      <div className="toolbar">
+        <button
+          type="button"
+          className="small primary"
+          disabled={open.busy}
+          data-testid="payroll-add-card-open"
+          onClick={() =>
+            void open.run(async () => {
+              // Filled in from the staff member, as Team has them now.
+              if (staff === "new") return setSheet({});
+              const team = await get<TeamView>("/v1/payroll/team");
+              setSheet({ from: team.staff.find((s) => s.user_id === staff) });
+            }, false)
+          }
+        >
+          Add to payroll
         </button>
       </div>
-    </Modal>
+      {sheet && (
+        <AddSheet
+          from={sheet.from}
+          name={name}
+          card={id}
+          onClose={() => setSheet(undefined)}
+          onAdded={(m) => {
+            setSheet(undefined);
+            if (!m) return;
+            setMember(m);
+            setAdded(m.id);
+          }}
+        />
+      )}
+    </section>
   );
 }
 

@@ -273,3 +273,41 @@ export function fromWords(d: string): string {
 
 /** The refusals after which only a new code helps. */
 export const NEW_CODE = new Set(["code_expired", "code_locked", "code_used"]);
+
+/** The chat's Add someone card (a payroll_add message, "add musa to
+ * payroll"): the staff member's user id or "new", the name said, and
+ * Payrolla's id for them once added. Nothing of pay or an account. */
+export interface AddCardMsg {
+  staff: string;
+  name: string;
+  employee?: string;
+}
+
+export function parseAddCard(text: string): AddCardMsg | null {
+  try {
+    const v = JSON.parse(text) as Partial<AddCardMsg>;
+    if (typeof v.staff === "string" && v.staff && typeof v.name === "string")
+      return { staff: v.staff, name: v.name, employee: typeof v.employee === "string" && v.employee ? v.employee : undefined };
+  } catch {
+    /* not a card */
+  }
+  return null;
+}
+
+/** "Added Musa Bello — Access Bank ••2222". */
+export const addedWords = (m: Pick<TeamMember, "name" | "bank">) => (m.bank ? `Added ${m.name} — ${bankLine(m.bank)}` : `Added ${m.name} to payroll`);
+
+/** The Add someone form filled in from a name said ("Kemi Ade"), for
+ * someone not on the staff. */
+export function addFromName(name: string): AddForm {
+  const n = splitName(name);
+  return { ...emptyAdd(), first: n.first, last: n.last };
+}
+
+/** The calls the Add someone form makes: as the signed-in person, or from
+ * the Telegram Mini App (its own routes, with Telegram's signed data). */
+export interface AddCalls {
+  banks: () => Promise<{ banks: PayrollBank[] }>;
+  check: (body: { bank_code: string; account_number: string }) => Promise<{ checked: boolean; account_name?: string; words?: string }>;
+  add: (body: Record<string, unknown>) => Promise<{ employee: TeamMember }>;
+}

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   addBody,
+  addFromName,
+  addedWords,
+  parseAddCard,
   addProblem,
   bankLine,
   changeBody,
@@ -82,5 +85,22 @@ describe("staff and pay (P4b-2)", () => {
     expect(isAccountNumber("0123-456-789")).toBe(true);
     expect(isAccountNumber("01234")).toBe(false);
     expect(today(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("the chat's Add someone card", () => {
+  it("reads the card, and only a card", () => {
+    expect(parseAddCard(JSON.stringify({ staff: "u1", name: "Musa Ali" }))).toEqual({ staff: "u1", name: "Musa Ali", employee: undefined });
+    expect(parseAddCard(JSON.stringify({ staff: "new", name: "Kemi Ade", employee: "e9" }))).toEqual({ staff: "new", name: "Kemi Ade", employee: "e9" });
+    expect(parseAddCard("add musa to payroll")).toBeNull();
+    expect(parseAddCard(JSON.stringify({ name: "x" }))).toBeNull();
+  });
+  it("says who was added, by the last four digits", () => {
+    expect(addedWords({ name: "Musa Bello", bank: { bank: "Access Bank", bank_code: "044", account_name: "MUSA BELLO", last4: "2222" } })).toBe("Added Musa Bello — Access Bank ••2222");
+    expect(addedWords({ name: "Musa Bello", bank: null })).toBe("Added Musa Bello to payroll");
+  });
+  it("fills the form in from a name said", () => {
+    const f = addFromName("Kemi Ade");
+    expect([f.first, f.last, f.pensionable]).toEqual(["Kemi", "Ade", true]);
   });
 });
