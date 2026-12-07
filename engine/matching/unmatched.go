@@ -38,6 +38,9 @@ type Payment struct {
 	// docs/spec/money-in-not-for-an-invoice.md 4.4): taken with
 	// POST /v1/money/entries/{id}/sale {"sale_id"}.
 	OfferedSale *SaleOffer `json:"offered_sale,omitempty"`
+	// Recognised is what Taskiem recognises it as, offered as a suggestion
+	// (docs/spec/money-in-not-for-an-invoice.md 4.4, Q6): Matcher.Suggest.
+	Recognised *Recognised `json:"recognised,omitempty"`
 }
 
 // SaleOffer is a counter sale waiting for its money, offered beside money

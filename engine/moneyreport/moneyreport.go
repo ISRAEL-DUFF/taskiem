@@ -702,7 +702,9 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 	rows, err := tx.Query(ctx, `SELECT m.movement, COALESCE(m.occurred_at, m.recorded_at), m.direction, m.kind, m.amount, COALESCE(m.fee_kobo, 0),
 			m.channel, m.reference, COALESCE(m.description, m.note, ''), COALESCE(m.category, ''),
 			`+matchedInvoices+`, `+matchedOrders+`, `+invoicedKobo+`, `+orderedKobo+`, m.net, `+customersMoney+`, `+explainedJSON+`,
-			EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.sent_back_entry = m.movement)
+			EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.sent_back_entry = m.movement),
+			EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.paired_entry = m.movement AND y.undoes IS NULL
+			          AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id))
 		FROM (`+latest+`) m WHERE m.status = 'settled' AND m.amount > 0 AND m.currency = 'NGN'
 		ORDER BY COALESCE(m.occurred_at, m.recorded_at), m.movement`, tenant, from, to)
 	if err != nil {
@@ -729,10 +731,10 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 		var at time.Time
 		var dir, kind, channel, ref, desc, category, invoice, order string
 		var amount, fee, invoiced, ordered int64
-		var net, customers, sentBack bool
+		var net, customers, sentBack, paired bool
 		var rawExplained []byte
 		if err := rows.Scan(&id, &at, &dir, &kind, &amount, &fee, &channel, &ref, &desc, &category, &invoice, &order, &invoiced, &ordered, &net, &customers,
-			&rawExplained, &sentBack); err != nil {
+			&rawExplained, &sentBack, &paired); err != nil {
 			return err
 		}
 		var explained []explainedPart
@@ -848,6 +850,12 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 		if sentBack {
 			// It sent back money that was not ours: owed, now paid.
 			other = AccountToSendBack
+		}
+		if paired {
+			// It sent money to one of our own accounts, where it came in
+			// as money from our own account: the two cancel (docs/spec/
+			// money-in-not-for-an-invoice.md 3.3, 4.2).
+			other = ReasonAccounts["own_transfer"]
 		}
 		line(at, id, other, amount, 0, desc, ref)
 		line(at, id, bank, 0, amount, desc, ref)

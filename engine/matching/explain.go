@@ -124,6 +124,10 @@ type Explain struct {
 	Note  string `json:"note,omitempty"`
 	// AmountKobo is how much of it; 0 is all that is left.
 	AmountKobo int64 `json:"amount_kobo,omitempty"`
+	// Payout, for money from our own account, is the payout that sent it
+	// there (a payout of the money log): the journal pairs the two so they
+	// cancel (docs/spec 3.3, 4.2).
+	Payout *uuid.UUID `json:"payout,omitempty"`
 }
 
 // Explanation is what was said of money in, and whether it was undone or
@@ -152,7 +156,20 @@ type Explanation struct {
 	SentBack     *SentBack  `json:"sent_back,omitempty"`
 	// Sale is the sale recorded from it (Record it as a sale, reason sale
 	// only): undone with it.
-	Sale      *ExplainedSale `json:"sale,omitempty"`
+	Sale *ExplainedSale `json:"sale,omitempty"`
+	// Why is what Taskiem recognised it by, for how recognised or rule
+	// ("From your own wallet on You").
+	Why string `json:"why,omitempty"`
+	// RuleID is the payer's rule that marked it (how rule), and RuleOpen
+	// whether that rule still marks money: after Undo, an owner is asked
+	// whether to stop it.
+	RuleID   *uuid.UUID `json:"rule_id,omitempty"`
+	RuleOpen bool       `json:"rule_open,omitempty"`
+	// PairedPayout is the payout money from our own account was paired
+	// with: the journal debits it to Transfers between own accounts.
+	PairedPayout *uuid.UUID `json:"paired_payout,omitempty"`
+	// Rule is the rule an owner made with Always (the explain answer only).
+	Rule      *InRule `json:"rule,omitempty"`
 	undoRowID *uuid.UUID
 }
 
@@ -216,6 +233,8 @@ func (x *Explain) check() error {
 		return fmt.Errorf("%w: the note is at most %d characters", invoicing.ErrInvalid, MaxNote)
 	case x.AmountKobo < 0:
 		return fmt.Errorf("%w: the amount is more than nothing", invoicing.ErrInvalid)
+	case x.Payout != nil && x.Reason != ReasonOwnTransfer:
+		return fmt.Errorf("%w: a payout is named only for money from our own account", invoicing.ErrInvalid)
 	}
 	return nil
 }
@@ -313,7 +332,13 @@ func ExplainSaleTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Ex
 	if x.AmountKobo == 0 {
 		x.AmountKobo = left
 	}
-	out := Explanation{ID: uuid.New(), EntryID: entry, Reason: x.Reason, Words: x.Words, Note: x.Note, AmountKobo: x.AmountKobo, How: "person", By: by, At: now}
+	if x.Payout != nil {
+		if err := pairable(ctx, tx, tenant, *x.Payout); err != nil {
+			return Explanation{}, err
+		}
+	}
+	out := Explanation{ID: uuid.New(), EntryID: entry, Reason: x.Reason, Words: x.Words, Note: x.Note, AmountKobo: x.AmountKobo, How: "person", By: by, At: now,
+		PairedPayout: x.Payout}
 	var saleID *uuid.UUID
 	if sale != nil {
 		id, err := sale(x.AmountKobo)
@@ -322,8 +347,8 @@ func ExplainSaleTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, x Ex
 		}
 		saleID = &id
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, by, created_at, sale_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'person', $8, $9, $10)`, out.ID, tenant, entry, x.Reason, x.Words, x.AmountKobo, x.Note, by, now, saleID); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, by, created_at, sale_id, paired_entry)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'person', $8, $9, $10, $11)`, out.ID, tenant, entry, x.Reason, x.Words, x.AmountKobo, x.Note, by, now, saleID, x.Payout); err != nil {
 		return Explanation{}, err
 	}
 	if x.Reason == ReasonOther {
@@ -388,9 +413,11 @@ func withWords(x Explanation) Explanation {
 }
 
 const explanationCols = `x.id, x.entry_id, x.reason, x.words, x.note, x.amount_kobo, x.how, x.by, x.created_at, u.id, u.by, u.created_at,
-	x.sent_back_entry, COALESCE(x.sent_back_note, ''), COALESCE(x.sent_back_by, ''), x.sent_back_at, x.sale_id, COALESCE(s.reference, ''), s.lines, s.undone_at`
+	x.sent_back_entry, COALESCE(x.sent_back_note, ''), COALESCE(x.sent_back_by, ''), x.sent_back_at, x.sale_id, COALESCE(s.reference, ''), s.lines, s.undone_at,
+	x.why, x.rule_id, COALESCE(rl.stopped_at IS NULL, false), x.paired_entry`
 
-const explanationFrom = ` FROM money_entry_reasons x LEFT JOIN money_entry_reasons u ON u.undoes = x.id LEFT JOIN stock_sales s ON s.id = x.sale_id`
+const explanationFrom = ` FROM money_entry_reasons x LEFT JOIN money_entry_reasons u ON u.undoes = x.id LEFT JOIN stock_sales s ON s.id = x.sale_id
+	LEFT JOIN money_in_rules rl ON rl.id = x.rule_id`
 
 // explanationDest is where a row of explanationCols is read into.
 type explanationDest struct {
@@ -431,7 +458,7 @@ func saleItems(raw []byte) string {
 func (d *explanationDest) to() []any {
 	x := &d.x
 	return []any{&x.ID, &x.EntryID, &x.Reason, &x.Words, &x.Note, &x.AmountKobo, &x.How, &x.By, &x.At, &x.undoRowID, &d.undoBy, &x.UndoneAt,
-		&d.sbEntry, &d.sbNote, &d.sbBy, &d.sbAt, &d.saleID, &d.saleRef, &d.lines, &d.saleOff}
+		&d.sbEntry, &d.sbNote, &d.sbBy, &d.sbAt, &d.saleID, &d.saleRef, &d.lines, &d.saleOff, &x.Why, &x.RuleID, &x.RuleOpen, &x.PairedPayout}
 }
 
 func (d *explanationDest) done() Explanation {
@@ -550,8 +577,8 @@ func undoExplanation(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Explana
 			return err
 		}
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, rule_id, by, undoes, created_at)
-		SELECT $3, tenant_id, entry_id, reason, words, amount_kobo, note, how, rule_id, $4, id, $5 FROM money_entry_reasons WHERE tenant_id = $1 AND id = $2`,
+	_, err := tx.Exec(ctx, `INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, rule_id, by, undoes, created_at, why)
+		SELECT $3, tenant_id, entry_id, reason, words, amount_kobo, note, how, rule_id, $4, id, $5, why FROM money_entry_reasons WHERE tenant_id = $1 AND id = $2`,
 		tenant, x.ID, uuid.New(), by, now)
 	return err
 }

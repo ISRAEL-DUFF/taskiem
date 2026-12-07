@@ -113,4 +113,22 @@ func TestPayoutRemembersTheAccount(t *testing.T) {
 	if paid("0111111111") {
 		t.Error("an account never paid is remembered")
 	}
+	// Where each payout went, by the account's pseudonym, for pairing a
+	// transfer to one of the business's own accounts with its statement
+	// line (docs/spec/money-in-not-for-an-invoice.md 4.2).
+	for _, a := range []string{"0123456789", "0987654321"} {
+		var n int
+		if err := db.InTenantTx(ctx, e.DB.App, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+			key, err := moneylog.AccountKey(ctx, tx, e.Vault, e.Tenant, a)
+			if err != nil {
+				return err
+			}
+			return tx.QueryRow(ctx, `SELECT count(*) FROM money_payout_to WHERE tenant_id = $1 AND account_key = $2 AND reference <> ''`, e.Tenant, key).Scan(&n)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Errorf("payouts to %s remembered: %d", a, n)
+		}
+	}
 }

@@ -1864,6 +1864,8 @@ money_in_told.key
 wallet_transfers_in.tenant_id
 wallet_transfers_in.next_at
 wallet_transfers_in.done_at
+wallet_transfers_in.transfer_id
+wallet_transfers_in.to_wallet
 you_payment_ends.tenant_id
 you_payment_ends.told_at
 you_pays.tenant_id

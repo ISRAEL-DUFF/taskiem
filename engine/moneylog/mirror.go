@@ -199,9 +199,10 @@ func (m *Mirror) Matches(ctx context.Context, tenant uuid.UUID) error {
 				WHERE p.tenant_id = $1 AND p.mirrored_at IS NULL
 				UNION ALL
 				-- What money in was said to be when not for an invoice
-				-- (reason:<reason>), with Other's words and the note.
+				-- (reason:<reason>), with Other's words, the note and, for
+				-- what Taskiem recognised on its own, why.
 				SELECT x.id, x.entry_id, 'reason:' || x.reason, x.amount_kobo, x.how, x.by,
-					to_jsonb(array_remove(ARRAY[NULLIF(x.words, ''), NULLIF(x.note, '')], NULL)), x.undoes, x.created_at, 'money_entry_reasons'
+					to_jsonb(array_remove(ARRAY[NULLIF(x.words, ''), NULLIF(x.note, ''), NULLIF(x.why, '')], NULL)), x.undoes, x.created_at, 'money_entry_reasons'
 				FROM money_entry_reasons x WHERE x.tenant_id = $1 AND x.mirrored_at IS NULL
 				UNION ALL
 				-- Money to send back, sent back: a row of its own, after the

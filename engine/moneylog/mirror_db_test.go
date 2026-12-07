@@ -170,7 +170,7 @@ func TestMirrorCopiesEachEntryOnce(t *testing.T) {
 	// reason:<reason>, its undoing as its own row, and money to send back,
 	// sent back, as a row of its own (docs/spec/
 	// money-in-not-for-an-invoice.md 6.13).
-	explained, undone := uuid.New(), uuid.New()
+	explained, undone, recognised := uuid.New(), uuid.New(), uuid.New()
 	for _, q := range []string{
 		`INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, words, amount_kobo, note, how, by)
 			SELECT '` + explained.String() + `', $1, id, 'other', 'POS settlement', 100000, 'Monday', 'person', 'user:ada' FROM money_entries WHERE tenant_id = $1 AND reference = 'P-1'`,
@@ -178,6 +178,10 @@ func TestMirrorCopiesEachEntryOnce(t *testing.T) {
 			SELECT '` + undone.String() + `', $1, entry_id, reason, words, amount_kobo, how, 'user:bisi', id FROM money_entry_reasons WHERE id = '` + explained.String() + `'`,
 		`INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, amount_kobo, how, by)
 			SELECT gen_random_uuid(), $1, id, 'not_ours', 150000, 'person', 'user:ada' FROM money_entries WHERE tenant_id = $1 AND reference = 'P-1'`,
+		// What Taskiem recognised on its own carries why (phase 4).
+		`INSERT INTO money_entry_reasons (id, tenant_id, entry_id, reason, amount_kobo, how, by, why)
+			SELECT '` + recognised.String() + `', $1, id, 'owner_money', 50000, 'recognised', 'system:recognised', 'From the owner''s own wallet on You'
+			FROM money_entries WHERE tenant_id = $1 AND reference = 'P-1'`,
 	} {
 		if _, err := e.DB.Admin.Exec(ctx, q, e.Tenant); err != nil {
 			t.Fatal(err)
@@ -216,13 +220,16 @@ func TestMirrorCopiesEachEntryOnce(t *testing.T) {
 	if r := targets[undone.String()]; r == nil || r["undoes"] != explained.String() || r["by"] != "user:bisi" {
 		t.Errorf("undoing row: %v", r)
 	}
+	if r := targets[recognised.String()]; r == nil || r["target"] != "reason:owner_money" || r["how"] != "recognised" || r["reasons"] != "From the owner's own wallet on You" {
+		t.Errorf("recognised row: %v", r)
+	}
 	var back int
 	for _, r := range targets {
 		if r["target"] == "sent_back:by hand" && r["reasons"] == "sent from my bank" {
 			back++
 		}
 	}
-	if len(list) != 7 || back != 1 {
+	if len(list) != 8 || back != 1 {
 		t.Errorf("money_matches rows: %d, sent back %d: %v", len(list), back, list)
 	}
 	var waitingReasons int
