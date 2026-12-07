@@ -23,7 +23,7 @@ import (
 // money-in-not-for-an-invoice.md, phase 1). A person who may match money
 // says what money in was when it was not for an invoice, an order or a
 // sale: one of five reasons, or Other in the business's own words. An
-// explanation counts like a match (money_entry_reasons, 01050): what is
+// explanation counts like a match (money_entry_reasons, 01120): what is
 // left of the payment is less it, so it leaves To match and is never a
 // leak; it is undone by a row naming it, never changed; money that goes
 // back to the payer undoes it with the payment's matches.

@@ -21,7 +21,7 @@
 -- Money already counted cannot be given to a sale as well: a sale naming
 -- money (a terminal's sale given its items, a cash sale's takings, a
 -- waiting sale matched to its money) goes through the part check under
--- the payment's lock, as matches and explanations do (00213, 01050).
+-- the payment's lock, as matches and explanations do (00213, 01120).
 -- +goose Up
 ALTER TABLE stock_sales DROP CONSTRAINT stock_sales_status, DROP CONSTRAINT stock_sales_entry,
   -- explained: recorded from money in explained as a sale with no

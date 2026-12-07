@@ -30,7 +30,7 @@ func init() {
 // recorded as the sale it was so the stock goes down. The sale is written
 // here, status explained, naming no money of its own: the explanation
 // (engine/matching, money_entry_reasons.sale_id) counts the money, once.
-// Undoing the explanation undoes the sale and gives its stock back (01060
+// Undoing the explanation undoes the sale and gives its stock back (01130
 // keeps the two together at commit).
 
 // Explained is the status of a sale recorded from explained money.
