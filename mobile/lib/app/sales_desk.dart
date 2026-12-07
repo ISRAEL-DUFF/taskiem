@@ -37,6 +37,38 @@ String deskAside(Map<String, dynamic> o) {
   return '';
 }
 
+/// Why a rider could not deliver (web/src/lib/desk.ts FAIL_WORDS).
+const deskFailWords = <String, String>{
+  'unreachable': 'The buyer could not be reached',
+  'not_home': 'Nobody was at the address',
+  'no_money': 'The buyer had no money',
+  'refused': 'The buyer refused the goods',
+  'another_day': 'The buyer wants it another day',
+  'wrong_address': 'The address was wrong',
+};
+
+/// A delivery that could not be made, in a line; '' when none failed.
+String deskDelivery(Map<String, dynamic> o) {
+  final state = str(o['delivery']);
+  if (state.isEmpty) return '';
+  final why = deskFailWords[str(o['delivery_reason'])] ?? 'Could not deliver';
+  if (state == 'closed') return 'Closed: ${why[0].toLowerCase()}${why.substring(1)}';
+  final n = kobo(o['delivery_tries']);
+  final times = n > 1 ? ' ($n times)' : '';
+  return state == 'retry' ? '$why$times. Going out again.' : '$why$times';
+}
+
+/// An order's mark, in a line; '' when it has none.
+String deskHold(Map<String, dynamic> o) => switch (str(o['hold'])) {
+  'again' => 'The same order again: see ${str(o['hold_ref'])}. Confirming one closes the other.',
+  'not_taken' => '${kobo(o['hold_count'])} orders from this number were not taken before',
+  'blocked' => 'This number is on the blocked list. A manager let this order through.',
+  _ => '',
+};
+
+/// How many failed deliveries a sales person may send out again.
+const deskMaxTries = 2;
+
 /// Why an order was cancelled, as the server names the reasons.
 const deskReasons = <(String, String, String)>[
   ('changed_mind', 'Changed their mind', ''),
@@ -76,7 +108,12 @@ class SalesDeskScreen extends StatefulWidget {
 class _SalesDeskScreenState extends State<SalesDeskScreen> {
   List<Map<String, dynamic>>? _orders;
   String? _error;
-  bool _back = false;
+  String _view = 'call';
+  static const _queries = <String, Map<String, String>>{
+    'call': {'waiting': 'false'},
+    'back': {'waiting': 'true'},
+    'failed': {'only': 'failed'},
+  };
 
   @override
   void initState() {
@@ -86,16 +123,16 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
 
   Future<void> _load() async {
     try {
-      final r = mapOf(await widget.auth.transport.send('GET', '/v1/desk/orders', query: {'waiting': _back ? 'true' : 'false'}));
+      final r = mapOf(await widget.auth.transport.send('GET', '/v1/desk/orders', query: _queries[_view]));
       if (mounted) setState(() => (_orders = maps(r?['orders']), _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
   }
 
-  void _show(bool back) {
-    if (back == _back) return;
-    setState(() => (_back = back, _orders = null));
+  void _show(String view) {
+    if (view == _view) return;
+    setState(() => (_view = view, _orders = null));
     _load();
   }
 
@@ -144,7 +181,7 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                TkChips<bool>(chips: const [(false, 'To call'), (true, 'To call back')], on: _back, onPick: _show),
+                TkChips<String>(chips: const [('call', 'To call'), ('back', 'Call back'), ('failed', 'Not delivered')], on: _view, onPick: _show),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -152,9 +189,11 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
                       if (_error != null) TkEmpty(icon: 'b-alert', title: 'Your orders could not be read', line: _error),
                       if (orders == null && _error == null) const TkLoading(),
                       if (orders != null && orders.isEmpty)
-                        _back
-                            ? const TkEmpty(icon: 'b-clock', title: 'No order is put aside', line: 'One you could not reach, or whose buyer wants it later, waits here.')
-                            : const TkEmpty(icon: 'b-receipt', title: 'No order is waiting for you', line: 'An order given to you shows here.'),
+                        switch (_view) {
+                          'back' => const TkEmpty(icon: 'b-clock', title: 'No order is put aside', line: 'One you could not reach, or whose buyer wants it later, waits here.'),
+                          'failed' => const TkEmpty(icon: 'b-bike', title: 'No delivery is waiting on you', line: 'An order a rider could not deliver comes back here.'),
+                          _ => const TkEmpty(icon: 'b-receipt', title: 'No order is waiting for you', line: 'An order given to you shows here.'),
+                        },
                       if (orders != null && orders.isNotEmpty)
                         TkSection(
                           children: [
@@ -162,7 +201,7 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
                               TkListRow(
                                 icon: 'b-receipt',
                                 title: str(o['summary']).isEmpty ? str(o['reference']) : str(o['summary']),
-                                sub: [naira(kobo(o['total_kobo'])), deskWhere(o), deskAside(o)].where((x) => x.isNotEmpty).join(' · '),
+                                sub: [naira(kobo(o['total_kobo'])), deskWhere(o), deskAside(o), deskDelivery(o)].where((x) => x.isNotEmpty).join(' · '),
                                 chevron: false,
                                 onTap: () => _open(o),
                                 semanticsLabel: 'Open ${str(o['summary']).isEmpty ? str(o['reference']) : str(o['summary'])}',
@@ -239,6 +278,26 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
     }
   }
 
+  Future<void> _delivery(String action, {String? day}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.auth.transport.send('POST', '$_path/delivery', body: {'action': action, 'day': ?day});
+      if (!mounted) return;
+      showTkToast(context, action == 'close' ? 'Closed. The order is cancelled.' : day != null ? 'Kept. It goes out again that morning.' : 'Offered to a rider again.');
+      Navigator.of(context).maybePop();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _retryOn() async {
+    final day = await pickOneOf(context, title: 'Which day should it go out?', choices: deskDays((widget.now ?? DateTime.now)()));
+    if (day != null) await _delivery('try_again', day: day);
+  }
+
   Future<void> _later() async {
     final day = await pickOneOf(context, title: 'Which day does the buyer want it?', choices: deskDays((widget.now ?? DateTime.now)()));
     if (day != null) await _answer('not_now', day: day);
@@ -253,12 +312,18 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
   Widget build(BuildContext context) {
     final o = _order, b = _buyer;
     final isNew = o != null && o['state'] == 'new';
+    final failed = o != null && (o['delivery'] == 'failed' || o['delivery'] == 'retry');
+    final mayRetry = failed && kobo(o['delivery_tries']) < deskMaxTries;
     final phone = str(b?['phone']);
     final address = [str(b?['address']), if (str(b?['landmark']).isNotEmpty) '(${str(b?['landmark'])})'].where((x) => x.isNotEmpty).join(' ');
     return TkPageScreen(
       title: widget.reference,
       backLabel: 'Back to the desk',
-      foot: isNew ? TkCta(label: 'Confirmed', onTap: _busy ? null : () => _answer('confirmed')) : null,
+      foot: isNew
+          ? TkCta(label: 'Confirmed', onTap: _busy ? null : () => _answer('confirmed'))
+          : mayRetry
+          ? TkCta(label: 'Try again', onTap: _busy ? null : () => _delivery('try_again'))
+          : null,
       children: [
         if (_error != null) TkEmpty(icon: 'b-alert', title: 'This order could not be read', line: _error),
         if (o == null && _error == null) const TkLoading(),
@@ -269,6 +334,8 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
               TkListRow(icon: 'b-receipt', title: str(o['summary']).isEmpty ? widget.reference : str(o['summary']), sub: deskWhere(o), titleLines: 4, chevron: false),
               TkListRow(icon: 'b-cash', title: 'Total', amountKobo: kobo(o['total_kobo']), chevron: false),
               if (deskAside(o).isNotEmpty) TkListRow(icon: 'b-clock', title: deskAside(o), chevron: false),
+              if (deskDelivery(o).isNotEmpty) TkListRow(icon: 'b-bike', title: 'Could not deliver', sub: deskDelivery(o), subLines: 3, chevron: false),
+              if (deskHold(o).isNotEmpty) TkListRow(icon: 'b-alert', title: deskHold(o), titleLines: 4, chevron: false),
             ],
           ),
           TkSection(
@@ -289,6 +356,18 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
                   TkTextButton(label: 'Not reached', onTap: _busy ? null : () => _answer('not_reached')),
                   TkTextButton(label: 'Not now', onTap: _busy ? null : _later),
                   TkTextButton(label: 'Cancelled', danger: true, onTap: _busy ? null : _cancel),
+                ],
+              ),
+            ),
+          if (failed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Wrap(
+                spacing: 20,
+                runSpacing: 4,
+                children: [
+                  if (mayRetry) TkTextButton(label: 'Try on a day', onTap: _busy ? null : _retryOn),
+                  TkTextButton(label: 'Close it', danger: true, onTap: _busy ? null : () => _delivery('close')),
                 ],
               ),
             ),

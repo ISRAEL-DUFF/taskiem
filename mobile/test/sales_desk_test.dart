@@ -56,7 +56,9 @@ void main() {
         if (req.url.path == '/v1/desk/orders/DE-1') {
           return _ok({'order': order, 'buyer': {'name': 'Bola Ade', 'phone': '+2348035551234', 'address': '12 Admiralty Way'}});
         }
-        return _ok({'orders': req.url.queryParameters['waiting'] == 'true' ? <Object>[] : orders, 'manages': false, 'reasons': <String>[]});
+        final failed = order['delivery'] == 'failed';
+        final shown = req.url.queryParameters['only'] == 'failed' ? failed : req.url.queryParameters['waiting'] == 'false' && !failed;
+        return _ok({'orders': shown ? orders : <Object>[], 'manages': false, 'reasons': <String>[]});
       }),
       now: () => f.at,
     );
@@ -78,12 +80,57 @@ void main() {
     expect(find.text('DE-2'), findsOneWidget, reason: 'an order with no summary shows its reference');
     expect(find.text('₦45,000 · Pickup · Not reached twice'), findsOneWidget);
     expect(find.textContaining('Bola'), findsNothing);
-    await t.tap(find.text('To call back'));
+    await t.tap(find.text('Call back'));
     await settle(t);
     expect(asked.last, 'GET /v1/desk/orders?waiting=true');
     expect(find.text('No order is put aside'), findsOneWidget);
     await t.tap(find.text('Sign out'));
     expect(out, 1);
+  });
+
+  test('a delivery that could not be made, and an order\'s mark', () {
+    expect(deskDelivery({'delivery': ''}), '');
+    expect(deskDelivery({'delivery': 'failed', 'delivery_reason': 'refused', 'delivery_tries': 1}), 'The buyer refused the goods');
+    expect(deskDelivery({'delivery': 'failed', 'delivery_reason': 'unreachable', 'delivery_tries': 2}), 'The buyer could not be reached (2 times)');
+    expect(deskDelivery({'delivery': 'closed', 'delivery_reason': 'no_money', 'delivery_tries': 2}), 'Closed: the buyer had no money');
+    expect(deskHold({}), '');
+    expect(deskHold({'hold': 'not_taken', 'hold_count': 2}), '2 orders from this number were not taken before');
+    expect(deskHold({'hold': 'again', 'hold_ref': 'DE-9'}), contains('see DE-9'));
+  });
+
+  testWidgets('a delivery that failed: try again, on a day, or close', (t) async {
+    final sent = <Object?>[];
+    order['state'] = 'confirmed';
+    order['delivery'] = 'failed';
+    order['delivery_reason'] = 'refused';
+    order['delivery_tries'] = 1;
+    addTearDown(() => (order['state'] = 'new', order.remove('delivery'), order.remove('delivery_reason'), order.remove('delivery_tries')));
+    final asked = await open(t, [order], sent: sent);
+    await t.tap(find.text('Not delivered'));
+    await settle(t);
+    expect(asked.last, 'GET /v1/desk/orders?only=failed');
+    expect(find.textContaining('The buyer refused the goods'), findsOneWidget);
+    Future<void> openOrder() async {
+      await t.tap(find.text('1 × Smart Ear Cleaner'));
+      await settle(t);
+    }
+
+    await openOrder();
+    expect(find.text('Confirmed'), findsOneWidget, reason: 'its state, not the button');
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(sent.last, {'action': 'try_again'});
+    await openOrder();
+    await t.tap(find.text('Try on a day'));
+    await settle(t);
+    await t.tap(find.text('Tomorrow'));
+    await settle(t);
+    expect(sent.last, {'action': 'try_again', 'day': '2026-12-29'});
+    await openOrder();
+    await t.tap(find.text('Close it'));
+    await settle(t);
+    expect(sent.last, {'action': 'close'});
+    await t.pump(const Duration(seconds: 8));
   });
 
   testWidgets('nothing to call', (t) async {
@@ -116,7 +163,7 @@ void main() {
     await t.tap(find.text('Not reached'));
     await settle(t);
     expect(sent.last, {'answer': 'not_reached'});
-    expect(find.text('To call back'), findsOneWidget, reason: 'back at the desk');
+    expect(find.text('Call back'), findsOneWidget, reason: 'back at the desk');
 
     await openOrder();
     await t.tap(find.text('Not now'));
