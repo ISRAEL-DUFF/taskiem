@@ -27,7 +27,8 @@ class TkSearchBox extends StatefulWidget {
   /// What a screen reader calls the box, when not its hint.
   final String? label;
 
-  /// The box's colour (a page's card colour on the ground); else soft.
+  /// Kept for old callers and draws nothing: every field is the soft fill
+  /// (`tkFieldBox`), as the Chats search box.
   final Color? fill;
   final String hint;
   final EdgeInsets margin;
@@ -38,12 +39,6 @@ class TkSearchBox extends StatefulWidget {
 
 class _TkSearchBoxState extends State<TkSearchBox> {
   final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
 
   @override
   void dispose() {
@@ -60,14 +55,10 @@ class _TkSearchBoxState extends State<TkSearchBox> {
         child: Semantics(
           label: widget.label ?? widget.hint,
           child: Container(
-            // Calm: WhatsApp's grey pill, 44 px.
+            // Calm: WhatsApp's grey pill, 44 px, as every field (tkFieldBox).
             constraints: const BoxConstraints(minHeight: 44),
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: TkLook.of(context).soft,
-              borderRadius: BorderRadius.circular(999),
-              boxShadow: _focus.hasFocus ? t.ring : const [],
-            ),
+            decoration: tkFieldBox(context, radius: 999),
             child: Row(
               children: [
                 TkIcon('search', size: 19, color: t.muted),
@@ -88,7 +79,7 @@ class _TkSearchBoxState extends State<TkSearchBox> {
                       decoration: InputDecoration(
                         isCollapsed: true,
                         border: InputBorder.none,
-                        hint: ExcludeSemantics(child: Text(widget.hint, style: tkText(size: 15, color: t.muted))),
+                        hint: ExcludeSemantics(child: Text(widget.hint, style: tkFieldHint(context, tkText(size: 15)))),
                       ),
                     ),
                   ),

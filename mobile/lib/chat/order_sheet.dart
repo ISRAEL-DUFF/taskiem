@@ -1119,7 +1119,7 @@ class _Select extends StatelessWidget {
           child: Container(
             height: 54,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+            decoration: tkFieldBox(context),
             child: Row(
               children: [
                 Expanded(child: Text(now, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 17, weight: 600, color: t.text))),

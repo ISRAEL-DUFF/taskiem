@@ -58,6 +58,13 @@ squares or cards. Red is only for danger (a leak, a failure, Delete).
 - `TkCallout`: a quiet `soft` note (red stays red).
 - `TkChips`, `TkChipRow`: pills apart, the chosen one `chipOn`.
 - `TkSearchBox`: a 44 px `soft` pill.
+- Fields (7 December 2026, the founder): every field is drawn as the Chats
+  search box: a `soft` fill, no outline, and nothing on focus but the caret
+  (no ring, no deeper fill, no border); the hint muted. Each keeps its own
+  height, corners and size; an error is red words under it, never a red
+  outline. A box chosen, not typed (a bank, a date), has the same fill. One
+  helper draws them all (`tkFieldBox`, `tkFieldHint` in `kit/kit.dart`);
+  `test/calm_test.dart` fails on a ring or focus colour on a field.
 - `TkTiles`: no card; the icon on a 52 px `soft` square, its word under it.
 - The bottom bar: the open tab's icon on a `chipOn` pill.
 

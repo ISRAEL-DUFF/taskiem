@@ -929,11 +929,7 @@ class _SearchBox extends StatelessWidget {
       child: Container(
         height: 46,
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: t.panel,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: const [BoxShadow(color: Color(0x140E1A14), offset: Offset(0, 1), blurRadius: 2)],
-        ),
+        decoration: tkFieldBox(context),
         child: Row(
           children: [
             TkIcon('search', size: 18, color: t.muted),
@@ -949,7 +945,7 @@ class _SearchBox extends StatelessWidget {
                   style: tkText(size: 16, color: t.text),
                   decoration: InputDecoration.collapsed(
                     hintText: 'A name, what they sell, or an area',
-                    hintStyle: tkText(size: 16, color: t.muted.withValues(alpha: t.muted.a * 0.72)),
+                    hintStyle: tkFieldHint(context, tkText(size: 16)),
                   ),
                 ),
               ),

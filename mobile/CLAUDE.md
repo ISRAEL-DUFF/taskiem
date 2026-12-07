@@ -59,6 +59,7 @@ render and compare.
 | One row | `TkListRow(title:, sub:, icon: 'b-…', square: look.x, onTap:)` (calm: drawn as a grey line icon; `square:` only says it is a place to go); `trailing:` for a switch or button, `chevron: false, trailing: TkTick(on)` for a choice with a tick (never `TkRadio`); `danger: true` for Sign out or Delete |
 | The card at the top | `TkTopCard` (flat in the calm look); `TkPineCard` for the page's one green card (Today's money in); `MyPhotoCard` for the person (WhatsApp's profile row) |
 | Fields | `TkFormGroup(title:, children: [TkKitField(label:, child:)])` |
+| A field's box (any box typed in or chosen: `TkTextBox`, `TkField`, `TkMoneyField`, `TkStepper`, `TkSearchBox`, `TkPickBox`, `CodeBoxes`, a search of its own) | `tkFieldBox(context, radius:)` and `tkFieldHint(context, style)` (`kit/kit.dart`): drawn as the Chats search box, the `soft` fill, no outline, nothing on focus but the caret, the hint muted; never `t.ring`, `t.fieldFocus` or a border (`test/calm_test.dart`) |
 | A code | `CodeBoxes` (from `screens/sign_in.dart`), inside a `TkFormGroup` |
 | A code the test server answered (staging's test mode, `sent_via: test`) | `TestCodeCallout(code:, onFill:)` above the code boxes; `sentWords`/`sentToWords` for where a code went (`screens/test_code.dart`, `app/phone.dart`) |
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
