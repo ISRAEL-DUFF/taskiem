@@ -40,6 +40,31 @@ On the **Desk** page, an owner chooses **Use the order desk** beside an order fo
 
 If the form starts a workflow you made yourself, you are asked before it is replaced.
 
+## When a delivery cannot be made
+
+Beside **Delivered**, a rider has **Could not deliver**, and says why: the buyer could not be reached, nobody was at the address, the buyer had no money, refused the goods, wants another day, or the address was wrong.
+
+The order comes back to the sales person who confirmed it, in their chat and under **Could not deliver** on the desk. They choose:
+
+- **Try again**: it is offered to the rider again, now or on the morning of a day they pick.
+- **Close it**: the order is cancelled.
+
+After two failed deliveries only a desk manager can send it out again. With no word for a day, the desk closes it.
+
+## Orders held before a person's time is spent
+
+An order is never refused for these; it is marked, and shown below the others.
+
+| Mark | When | What happens |
+| --- | --- | --- |
+| **The same order again** | The same phone ordered the same thing from you in the last day, and that order is still unanswered | Both go to the same sales person. Confirming one closes the other. |
+| **Blocked** | The phone is on your blocked list | The order is taken and given to nobody. A manager sees it under **Held** and lets it through, or leaves it to lapse. The buyer is told nothing. |
+| **Not taken before** | Two or more of the phone's orders ended as never reached, fake, or refused at the door | The order is given as usual, and its card says how many were not taken. |
+
+### The blocked list
+
+A desk manager blocks a number from any order (**Block this number**), or by typing it under **Blocked numbers** on the Desk page. The list is your own and is never shared with another business. It keeps no number: each entry is a keyed hash, shown as the order it was blocked from and when. Take an entry off the list at any time.
+
 ## What a sales person sees
 
 Only the orders given to them, in two lists: **To call**, and **To call back** for those put aside. The list shows what was ordered, the total, where it goes and where the buyer came from, never a phone number. The buyer's details show when an order is opened or its card is sent to their chat, and the first time each person is shown an order's details is in your audit log.
@@ -68,4 +93,4 @@ Add `?src=` and a short word to an order form's link, a different word for each 
 
 ## Not yet
 
-Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, agents who hold stock, remittance, and profit by product, person, state and source are the plan's next phases.
+Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, returning a closed order's goods to stock, agents who hold stock, remittance, and profit by product, person, state and source are the plan's next phases.

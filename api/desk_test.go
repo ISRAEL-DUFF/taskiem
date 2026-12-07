@@ -566,8 +566,32 @@ func TestDeskOutcomes(t *testing.T) {
 	if tap, err := w.srv.Dispatch.Press(ctx, w.biz, id, dispatch.Failed); err != nil || tap.Moved {
 		t.Fatalf("asked why: %+v %v", tap, err)
 	}
-	if tap, err := w.srv.Dispatch.Press(ctx, w.biz, id, dispatch.FailedFor+"refused"); err != nil || !tap.Moved || tap.Delivery.Status != "failed" || tap.Delivery.FailedReason != "refused" {
-		t.Fatalf("could not deliver: %+v %v", tap, err)
+	// The reasons reach Musa's chat as buttons, three and three; he taps one.
+	w.tick(t)
+	var refused string
+	var asked int
+	for _, m := range w.graph.Sent(musa) {
+		if strings.Contains(m.Text, "why could you not deliver it?") || strings.Contains(m.Text, "Or one of these") {
+			asked++
+			if len(m.Buttons) != 3 {
+				t.Fatalf("reasons: %+v", m)
+			}
+		}
+		for _, b := range m.Buttons {
+			if b.Title == "Refused the goods" {
+				refused = b.ID
+			}
+		}
+	}
+	if asked != 2 || refused == "" {
+		t.Fatalf("asked %d times, the button %q", asked, refused)
+	}
+	if got := w.press(t, musa, refused); len(got) == 0 || !strings.Contains(got[len(got)-1].Text, "is marked not delivered") {
+		t.Fatalf("after the reason: %+v", got)
+	}
+	var how, why string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status, failed_reason FROM deliveries WHERE id = $1`, id).Scan(&how, &why); err != nil || how != "failed" || why != "refused" {
+		t.Fatalf("could not deliver: %s %s %v", how, why, err)
 	}
 	w.env.Drain(t)
 	if s := status(ref); s != "accepted" {

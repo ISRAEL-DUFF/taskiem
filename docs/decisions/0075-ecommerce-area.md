@@ -41,6 +41,13 @@ The founder asked on 6 December 2026 for an e-commerce area as Schools is an are
 - Rotation that gives nothing to someone clocked out.
 - The desk in the phone app.
 
+## What E2 builds
+
+- A rider's Could not deliver, with a reason; the order back with its sales person, to try again or close.
+- Orders held with a mark: the same order again, a blocked number, orders not taken before.
+- The blocked list, kept as keyed hashes.
+- A failed delivery does not change what an order's statuses are: the failure is kept on the delivery and on the desk (the plan's §23).
+
 ## Consequences
 
 - An order form on the desk depends on a sales person being there to answer: an unopened order passes on, an unanswered one lapses after three days, and a manager sees every waiting order and may answer or give it to someone else.
