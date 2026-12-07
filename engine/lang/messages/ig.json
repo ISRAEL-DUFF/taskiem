@@ -226,6 +226,10 @@
       "text": "Ebugala {reference}. Kedu ka mbuga ahụ dị? Kpee ya ikpe ebe a: {link}",
       "reviewed": false
     },
+    "customer.delivery_not_home": {
+      "text": "Onye na-ebuga gị ihe, {rider}, nọ n'ọnụ ụzọ gị na {reference} ma ọ nweghị ike ịhụ gị: kpọọ ya na {phone}.",
+      "reviewed": false
+    },
     "customer.delivery_on_way": {
       "text": "Ihe i nyere iwu {reference} na-abịa na {rider} ({phone}).",
       "reviewed": false
@@ -2075,6 +2079,138 @@
     },
     "rider.unpaid": {
       "text": "A kwụbeghị ụgwọ {reference}: {total}. Gwa onye ahịa ka ọ kwụọ, ma ọ bụ nara ego ma pịa Anatara m ego.",
+      "reviewed": false
+    },
+    "rider.voice.accept": {
+      "text": "{reference} bụ nke gị · a gwala {business}",
+      "reviewed": false
+    },
+    "rider.voice.already": {
+      "text": "E meelarị {reference}: e zighị ihe ọhụrụ",
+      "reviewed": false
+    },
+    "rider.voice.arrived": {
+      "text": "{reference} nọ n'ọnụ ụzọ · a gwala {told}",
+      "reviewed": false
+    },
+    "rider.voice.cant": {
+      "text": "Ị hapụla {reference} · a gwala {business}",
+      "reviewed": false
+    },
+    "rider.voice.cash": {
+      "text": "E ziri {reference}, e dere ego {amount} · a gwala {told}",
+      "reviewed": false
+    },
+    "rider.voice.cash_all": {
+      "text": "{due}, ha niile",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask": {
+      "text": "Ego {amount} maka {reference}? {due} ka a ji",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask_none": {
+      "text": "Ego ole ka i natara maka {reference}? {due} ka a ji",
+      "reviewed": false
+    },
+    "rider.voice.cash_short": {
+      "text": "{amount}, o zughị",
+      "reviewed": false
+    },
+    "rider.voice.cash_type": {
+      "text": "Dee ya",
+      "reviewed": false
+    },
+    "rider.voice.coming": {
+      "text": "{reference}: a gwala {business} na ị na-abịa iburu ya",
+      "reviewed": false
+    },
+    "rider.voice.delivered": {
+      "text": "E ziri {reference} · a gwala {told}",
+      "reviewed": false
+    },
+    "rider.voice.neither": {
+      "text": "Ọ dịghị nke ọ bụla",
+      "reviewed": false
+    },
+    "rider.voice.none_door": {
+      "text": "Ị nweghị ihe ị na-ebuga n'ọnụ ụzọ",
+      "reviewed": false
+    },
+    "rider.voice.none_offer": {
+      "text": "Ị nweghị onyinye ị ga-aza",
+      "reviewed": false
+    },
+    "rider.voice.none_on_way": {
+      "text": "Ị nweghị ihe ị na-ebuga n'ụzọ",
+      "reviewed": false
+    },
+    "rider.voice.none_pickup": {
+      "text": "Ị nweghị ihe ị ga-ebu",
+      "reviewed": false
+    },
+    "rider.voice.not_home": {
+      "text": "{reference}: onye ahịa anọghị n'ụlọ · a gwala {told} na {business}",
+      "reviewed": false
+    },
+    "rider.voice.not_understood": {
+      "text": "Aghọtaghị m nzọụkwụ ọ bụla. Kwuo e buru m ya, a na m abịa, anọ m n'ọnụ ụzọ, e ziri m ya, ma ọ bụ onye ahịa anọghị n'ụlọ.",
+      "reviewed": false
+    },
+    "rider.voice.on_way_already": {
+      "text": "Ọ nọlarị n'ụzọ · a gwara {told} na {time}",
+      "reviewed": false
+    },
+    "rider.voice.over": {
+      "text": "Enweghị ike ịgụ ozi olu ahụ: olu ọnwa a agwụla. Biko dee nzọụkwụ gị.",
+      "reviewed": false
+    },
+    "rider.voice.photo": {
+      "text": "{reference} chọrọ foto: see ya, a ga-ezi ya",
+      "reviewed": false
+    },
+    "rider.voice.picked_up": {
+      "text": "E buru {reference} · a gwala {told}",
+      "reviewed": false
+    },
+    "rider.voice.short": {
+      "text": "{reference}: ị natara {amount}, {due} ka a ji · a gwala {business}, e deghị ihe ọ bụla",
+      "reviewed": false
+    },
+    "rider.voice.which_arrived": {
+      "text": "Kedu nke i ji nọ n'ọnụ ụzọ?",
+      "reviewed": false
+    },
+    "rider.voice.which_coming": {
+      "text": "Kedu nke ị na-aga iburu?",
+      "reviewed": false
+    },
+    "rider.voice.which_delivered": {
+      "text": "Kedu nke i ziri?",
+      "reviewed": false
+    },
+    "rider.voice.which_not_home": {
+      "text": "Kedu onye ahịa anọghị n'ụlọ?",
+      "reviewed": false
+    },
+    "rider.voice.which_offer": {
+      "text": "Kedu onyinye ọ bụ?",
+      "reviewed": false
+    },
+    "rider.voice.which_picked_up": {
+      "text": "Kedu nke i buru?",
+      "reviewed": false
+    },
+    "rider.voice.wrong_hint": {
+      "text": "Ọ bụ nke ọzọ? Zaa WRONG, a ga-agwa {business}.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_none": {
+      "text": "Ọ dịghị ihe i kwuru n'olu n'ime nkeji 30 gara aga fọdụrụ ịdozi.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_told": {
+      "text": "A gwala {business}",
       "reviewed": false
     },
     "rider.withdrawn": {

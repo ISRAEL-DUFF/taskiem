@@ -11678,6 +11678,11 @@ paths:
                 properties:
                   order:
                     $ref: '#/components/schemas/TradeOrder'
+                  said:
+                    type: array
+                    description: "A delivery order's steps said by voice by the rider business (docs/spec/voice.md §33), oldest first, each with its command to play."
+                    items:
+                      $ref: '#/components/schemas/RiderSaidLine'
         default:
           $ref: '#/components/responses/Error'
   /v1/trade-orders/{id}/lines/{line}/item:
@@ -11800,7 +11805,7 @@ paths:
       tags:
       - Links
       summary: Take a step on an order from a linked business
-      description: 'accept, decline, change (with lines), ready, dispatched, delivered (with what was delivered), cancel (our own, or yes to the buyer''s request), keep (no to the buyer''s request to cancel), or agree (the buyer''s count of a short delivery). The buyer''s purchase order follows in the same transaction, and the buyer is told. An invoice to the buyer is raised at acceptance or once the delivery is received, as set for the link (PUT /v1/links/{id}/trade), and becomes its bill. 409 when the order''s status does not allow the step. On a delivery for a linked business (the order carries delivery; the rider is a business on Taskiem), the steps are accept, decline or cant, picked_up, arrived and delivered, which may be sent as a multipart form with a photo field when the business asks for proof: each runs on the business''s delivery as the rider''s WhatsApp button would, the customer told, and both sides'' cards follow.'
+      description: 'accept, decline, change (with lines), ready, dispatched, delivered (with what was delivered), cancel (our own, or yes to the buyer''s request), keep (no to the buyer''s request to cancel), or agree (the buyer''s count of a short delivery). The buyer''s purchase order follows in the same transaction, and the buyer is told. An invoice to the buyer is raised at acceptance or once the delivery is received, as set for the link (PUT /v1/links/{id}/trade), and becomes its bill. 409 when the order''s status does not allow the step. On a delivery for a linked business (the order carries delivery; the rider is a business on Taskiem), the steps are accept, decline or cant, picked_up, arrived, not_home (customer not home: the customer and the business told, the delivery stays at the door) and delivered, which may be sent as a multipart form with a photo field when the business asks for proof (a delivered said by voice that waits for it, state needs_photo, is taken as said: docs/spec/voice.md §33): each runs on the business''s delivery as the rider''s WhatsApp button would, the customer told, and both sides'' cards follow.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -11819,7 +11824,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [accept, decline, cant, change, ready, dispatched, picked_up, arrived, delivered, cancel, keep, agree]
+          enum: [accept, decline, cant, change, ready, dispatched, picked_up, arrived, not_home, delivered, cancel, keep, agree]
       requestBody:
         required: false
         content:
@@ -14363,6 +14368,15 @@ paths:
                   students_never_sent:
                     type: boolean
                     description: "True for a school: its students' and guardians' names are never sent, only matched here."
+                  rider_words:
+                    type: array
+                    maxItems: 60
+                    description: "A rider business's words sent with each recording (§33): the businesses it delivers for, the references and areas it holds, and the step words."
+                    items:
+                      type: string
+                  customers_never_sent:
+                    type: boolean
+                    description: "True for a rider business: its deliveries' customers' names are never sent, only matched to the deliveries held once the words come back."
         default:
           $ref: '#/components/responses/Error'
   /v1/voice/commands/{id}:
@@ -14424,6 +14438,34 @@ paths:
       - Voice
       summary: Undo what a command recorded
       description: 'The record a command made put back by its own undo: a sale marked undone (its stock back, its takings reversed, a credit sale''s debt voided), money entered reversed, a debt voided, a payment received taken off the debts it paid and reversed, a stock change put back by an adjustment. The command becomes `undone` and keeps its recording. 409 when nothing it made can be undone, or the record was paid, matched, sent or changed since (`can_undo` says beforehand). Audited as `voice.undo`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/wrong:
+    post:
+      operationId: wrongVoiceStep
+      tags:
+      - Voice
+      summary: Say a rider's step said by voice was the wrong one
+      description: 'A rider''s step said by voice (made_kind delivery_step) goes through at once and has no Undo: the customer was told. Wrong one? tells the business instead ("Bayo says TK-L4M5''s "delivered" was wrong"), as an alert to its owners and on the line its order shows; nothing is undone, the business puts it right. Answers the command with wrong false and its line who was told ("Mama Put was told"). 409 when the command is no rider''s step recorded within the last day, or was said to be wrong already. Needs order.handle.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -17693,6 +17735,11 @@ paths:
                   customer_saved:
                     type: string
                     description: The business's saved person the customer is (the same phone, else email), by name; empty when none.
+                  said:
+                    type: array
+                    description: "Its riders' steps said by voice (docs/spec/voice.md §33), oldest first: the order shows \"said by voice\" and the lines. Absent when none."
+                    items:
+                      $ref: '#/components/schemas/DeliverySaidLine'
         default:
           $ref: '#/components/responses/Error'
   /v1/storefront/orders/{reference}/save-customer:
@@ -56926,6 +56973,73 @@ components:
           type: string
           enum: [pending, bank, cash]
           description: How the rider's fee stands once confirmed
+        said:
+          type: array
+          description: The rider's steps said by voice (docs/spec/voice.md §33), oldest first.
+          items:
+            $ref: '#/components/schemas/DeliverySaidLine'
+    DeliverySaidLine:
+      type: object
+      additionalProperties: false
+      description: 'A rider''s step said by voice, as the business''s order shows it ("delivered 11:44 · said by voice"). The words are the rider''s, sealed at rest. The recording of a rider business''s own microphone is kept in that business and is not played here (playable false); a voice note on WhatsApp or Telegram is not kept at all.'
+      required: [id, words, at, step, by, channel, playable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        words:
+          type: string
+        at:
+          type: string
+          format: date-time
+        step:
+          type: string
+          enum: [accept, cant, picked_up, on_my_way, arrived, not_home, delivered, cash, short]
+          description: 'What it did: a step (cash: delivered with the cash recorded), on_my_way (on the way to pick up), not_home (the customer could not be reached), short (less cash than is due, nothing recorded).'
+        by:
+          type: string
+          description: The rider, as the business knows them.
+        channel:
+          type: string
+          enum: [app, web, whatsapp, telegram]
+        wrong_at:
+          type: string
+          format: date-time
+          description: The rider said it was the wrong one (the business was told; nothing was undone).
+        playable:
+          type: boolean
+    RiderSaidLine:
+      type: object
+      additionalProperties: false
+      description: A step said by voice on the rider business's own delivery order, from its commands.
+      required: [words, at, step, command_id, by, playable, wrong]
+      properties:
+        words:
+          type: string
+        at:
+          type: string
+          format: date-time
+        step:
+          type: string
+        command_id:
+          type: string
+          format: uuid
+          description: The voice command, to play (GET /v1/voice/commands/{id}/recording).
+        by:
+          type: string
+        told:
+          type: string
+        line:
+          type: string
+        playable:
+          type: boolean
+        wrong:
+          type: boolean
+          description: Wrong one? may be sent for it (POST /v1/voice/commands/{command_id}/wrong).
+        wrong_at:
+          type: string
+          format: date-time
+          description: Wrong one? was sent; the business was told.
     DeliveriesOn:
       type: object
       required: ["on", workflow_id]
@@ -58465,8 +58579,8 @@ components:
           format: date-time
         state:
           type: string
-          enum: [received, heard, recorded, held, ready_to_pay, answered, unsorted, waiting, nothing, undone, sent, dont_send, note, sending]
-          description: 'note: kept as a note (docs/spec/voice.md §25.2); nothing: kept, nothing to do; sending: a held one being sent (held again if the sending fails).'
+          enum: [received, heard, recorded, held, ready_to_pay, answered, unsorted, waiting, nothing, undone, sent, dont_send, note, sending, needs_photo]
+          description: 'note: kept as a note (docs/spec/voice.md §25.2); nothing: kept, nothing to do; sending: a held one being sent (held again if the sending fails); needs_photo: a rider''s delivered said by voice, waiting for the photo the business asks for (delivery_ref).'
         words:
           type: string
           description: What was heard (or put right by hand); empty until heard.
@@ -58510,7 +58624,7 @@ components:
           type: boolean
         made_kind:
           type: string
-          description: 'What it made: sale, money (cash or money spent), debt, debt_payment, stock, payment (ready to pay), invoice (held), school_payment (school fees at the desk: the posting, or the request waiting for a second person).'
+          description: 'What it made: sale, money (cash or money spent), debt, debt_payment, stock, payment (ready to pay), invoice (held), school_payment (school fees at the desk: the posting, or the request waiting for a second person), delivery_step (a rider''s step said by voice, on their delivery order, made_id; also on a rider''s question: which one, with no made_id, and cash, with it).'
         made_id:
           type: string
           format: uuid
@@ -58537,8 +58651,8 @@ components:
                 type: string
         ask:
           type: string
-          enum: [amount, customer, confirm, again, words]
-          description: What Taskiem asks about one that waits (docs/spec/voice.md §25.3).
+          enum: [amount, customer, confirm, again, words, delivery, cash]
+          description: 'What Taskiem asks about one that waits (docs/spec/voice.md §25.3). A rider''s (§33): delivery (which one: a tap each, value its reference, and Neither, value neither), cash (cash said that is not what is due: all of it, short, and Type it, value type: the client opens typing and sends the amount as words). A rider''s delivered where the business asks for a photo is state needs_photo instead, with delivery_ref.'
         question:
           type: string
           description: The question, in a sentence ("How much were the 3 Indomie?").
@@ -58623,11 +58737,45 @@ components:
             see:
               type: string
               description: The page the answer is from; a school's words open its own pages (§29).
-              enum: [money, stock, orders, owing, bookings, riders, bills, invoices, school_debtors, school_student, school_payments, school_results]
+              enum: [money, stock, orders, owing, bookings, riders, bills, invoices, school_debtors, school_student, school_payments, school_results, delivery]
             see_query:
               type: string
               maxLength: 200
-              description: 'What to open the page on, as a query string: class=<class id> or level=<class name> (school_debtors), id=<student id> (school_student), tab=to_check or class=<class id>&term=<term id> (school_results). Absent for the page as it opens.'
+              description: 'What to open the page on, as a query string: class=<class id> or level=<class name> (school_debtors), id=<student id> (school_student), tab=to_check or class=<class id>&term=<term id> (school_results), ref=<reference> (delivery: a rider''s delivery, by the business''s reference). Absent for the page as it opens.'
+        delivery:
+          type: object
+          description: 'A rider''s step said by voice (docs/spec/voice.md §9.3, §33; made_kind delivery_step, made_id the rider''s delivery order): the delivery it moved, or the one it waits on (ask photo), or, asking about cash, the delivery asked about. Kept sealed with what the command came to.'
+          required: [ref, business, step]
+          properties:
+            ref:
+              type: string
+              description: The business's reference (TK-…).
+            business:
+              type: string
+              description: The business the delivery is for.
+            area:
+              type: string
+            step:
+              type: string
+              enum: [accept, cant, picked_up, on_my_way, arrived, not_home, delivered, short]
+              description: 'What was said: a step, on_my_way (on the way to pick up: the business is told, no step), not_home (the customer and the business told, the delivery stays at the door) or short (less cash than is due: the business told, nothing recorded).'
+            told:
+              type: string
+              description: Who was told (the customer's first name; the business for accept, cant, coming and short).
+            cash_kobo:
+              type: integer
+              format: int64
+              description: Cash said with delivered, recorded with it once the photo is sent.
+            wrong_at:
+              type: string
+              format: date-time
+              description: When Wrong one? told the business.
+        delivery_ref:
+          type: string
+          description: 'State needs_photo: the reference of the delivery whose photo the step waits for (POST /v1/trade-orders/{id}/delivered with the photo, id made_id, takes it as said).'
+        wrong:
+          type: boolean
+          description: 'A rider''s step said by voice, recorded: Wrong one? may be sent (POST …/wrong), for a day. A rider''s step has no Undo (can_undo false): the customer was told at once.'
     VoiceSettings:
       type: object
       required: ['on', keep_days]
@@ -62246,6 +62394,14 @@ components:
         arrived_at:
           type: string
           format: date-time
+        cash_kobo:
+          type: integer
+          format: int64
+          description: The cash to collect at the door while the rider holds it (GET /v1/trade-orders/{id} only).
+        not_home_at:
+          type: string
+          format: date-time
+          description: When the customer was last said not to be home (GET /v1/trade-orders/{id} only).
         customer:
           description: Who it goes to, while the rider holds it (accepted to arrived)
           type: object

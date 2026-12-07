@@ -187,6 +187,7 @@ func (s *Server) voiceRoutes(r chi.Router) {
 	r.Post("/voice/commands/{id}/dont-send", s.voiceDontSend)
 	r.Post("/voice/commands/{id}/seen", s.voiceSeen)
 	r.Post("/voice/commands/{id}/undo", s.voiceUndo)
+	r.Post("/voice/commands/{id}/wrong", s.voiceWrong) // a rider's step (voice_riders.go)
 	r.Post("/voice/commands/{id}/filled", s.voiceFilled)
 	r.Post("/voice/commands/{id}/keep", s.voiceKeepNote)
 	r.Post("/voice/commands/{id}/answer", s.voiceAnswer)
@@ -250,8 +251,15 @@ type VoiceCommand struct {
 	Answer *VoiceAnswer `json:"answer,omitempty"`
 	// Reminder: a school reminder (school.remind), to whom and as it will
 	// go; kept sealed with what the command came to.
-	Reminder  *VoiceReminder `json:"reminder,omitempty"`
-	answerRaw map[string]any `json:"-"`
+	Reminder *VoiceReminder `json:"reminder,omitempty"`
+	// Delivery: a rider's step said by voice (V6): the delivery it moved,
+	// or asks about (ask delivery or cash), or waits on for its photo
+	// (state needs_photo, DeliveryRef its reference). Wrong: Wrong one?
+	// may be sent (POST …/wrong); a rider's step has no Undo.
+	Delivery    *VoiceDelivery `json:"delivery,omitempty"`
+	DeliveryRef string         `json:"delivery_ref,omitempty"`
+	Wrong       bool           `json:"wrong"`
+	answerRaw   map[string]any `json:"-"`
 	// saidRaw, allRaw: what it came to and the recording's words, sealed;
 	// opened by openVoice.
 	saidRaw map[string]any `json:"-"`
@@ -264,7 +272,7 @@ type voiceBy struct {
 }
 
 // voiceToSort are the states that wait for someone (the To sort tab).
-var voiceToSort = []string{"held", "ready_to_pay", "unsorted", "waiting"}
+var voiceToSort = []string{"held", "ready_to_pay", "unsorted", "waiting", "needs_photo"}
 
 // voiceSettings are a business's voice settings (Settings › Voice).
 type voiceSettings struct {
@@ -622,6 +630,11 @@ func (s *Server) openVoice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, v *
 		}
 		v.Line, v.Reason, v.Question, v.Choices = said.Line, said.Reason, said.Question, said.Choices
 		v.Reminder = said.Reminder
+		v.Delivery = said.Delivery
+		v.Wrong = voiceWrongOpen(*v)
+		if v.State == "needs_photo" && v.Delivery != nil {
+			v.DeliveryRef = v.Delivery.Ref
+		}
 	}
 	if raw := v.allRaw; raw != nil {
 		v.allRaw = nil
@@ -662,6 +675,8 @@ type voiceSaid struct {
 	Choices  []VoiceChoice `json:"choices,omitempty"`
 	// Reminder: a school reminder held for Send (chat_school_words.go).
 	Reminder *VoiceReminder `json:"reminder,omitempty"`
+	// Delivery: a rider's delivery it moved or waits on (voice_riders.go).
+	Delivery *VoiceDelivery `json:"delivery,omitempty"`
 }
 
 // openSaid opens what a command came to; erased, its line says so.
@@ -699,7 +714,7 @@ func (s *Server) voiceSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 func (s *Server) voiceSetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, said voiceSaid) error {
 	said.Line, said.Reason, said.Question = voiceLine(said.Line), voiceLine(said.Reason), voiceLine(said.Question)
 	var env any
-	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil {
+	if said.Line != "" || said.Reason != "" || said.Question != "" || len(said.Choices) > 0 || said.Reminder != nil || said.Delivery != nil {
 		e, err := s.Store.PII.SealTx(ctx, tx, tenant, "other", said)
 		if err != nil {
 			return err
@@ -1365,7 +1380,7 @@ func (s *Server) voiceMark(w http.ResponseWriter, r *http.Request, to string, un
 // voiceNothing is POST …/nothing: nothing to do; kept in All. What a held
 // or ready to pay one made is let go (voided, cancelled), or nothing is.
 func (s *Server) voiceNothing(w http.ResponseWriter, r *http.Request) {
-	s.voiceMark(w, r, "nothing", true, "unsorted", "waiting", "held", "ready_to_pay", "answered")
+	s.voiceMark(w, r, "nothing", true, "unsorted", "waiting", "held", "ready_to_pay", "answered", "needs_photo")
 }
 
 // voiceFilled is POST …/filled: Fill it in done, the record made by hand
@@ -1470,7 +1485,8 @@ func (s *Server) voiceSettingsGet(w http.ResponseWriter, r *http.Request) {
 		m := &voiceMonth{LimitMinutes: limit}
 		if err := tx.QueryRow(r.Context(), `SELECT
 				(SELECT coalesce(sum(seconds), 0) FROM voice_commands WHERE tenant_id = $1 AND NOT over AND received_at >= `+voiceMonthStart+`)
-				  + (SELECT coalesce(sum(seconds), 0) FROM voice_answers_heard WHERE tenant_id = $1 AND heard_at >= `+voiceMonthStart+`),
+				  + (SELECT coalesce(sum(seconds), 0) FROM voice_answers_heard WHERE tenant_id = $1 AND heard_at >= `+voiceMonthStart+`)
+				  + (SELECT coalesce(sum(seconds), 0) FROM delivery_said WHERE tenant_id = $1 AND seconds > 0 AND said_at >= `+voiceMonthStart+`),
 				(SELECT count(*) FROM voice_commands WHERE tenant_id = $1 AND part_of IS NULL AND received_at >= `+voiceMonthStart+`),
 				(SELECT count(DISTINCT user_id) FROM voice_commands WHERE tenant_id = $1 AND received_at >= `+voiceMonthStart+`)`, p.TenantID).
 			Scan(&m.Seconds, &m.Commands, &m.People); err != nil {
@@ -1697,6 +1713,8 @@ type voiceEnd struct {
 	answer *VoiceAnswer
 	// reminder: a school reminder held for Send, as it will go.
 	reminder *VoiceReminder
+	// delivery: a rider's delivery it moved or waits on (voice_riders.go).
+	delivery *VoiceDelivery
 }
 
 // voiceFinish keeps what a command came to, while this reading still
@@ -1762,7 +1780,7 @@ func (s *Server) voiceFinish(ctx context.Context, j voiceJob, e voiceEnd) {
 			return nil
 		}
 		kept = true
-		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder}); err != nil {
+		if err := s.voiceSetSaidTx(ctx, tx, j.tenant, j.id, voiceSaid{Line: e.line, Reason: e.reason, Question: e.q.text, Choices: e.q.choices, Reminder: e.reminder, Delivery: e.delivery}); err != nil {
 			return err
 		}
 		if err := s.voiceNoteTx(ctx, tx, j.tenant, j.id, e); err != nil {
@@ -1862,6 +1880,12 @@ var voicePaymentLink = regexp.MustCompile(`/payments/([0-9a-f]{8}-[0-9a-f]{4}-[0
 // ones, and keeps what it came to.
 func (s *Server) voiceReadWords(ctx context.Context, j voiceJob) {
 	s.chatHooks()
+	// A rider's step (voice_riders.go): read against the deliveries they
+	// hold, before the words are split ("delivered, collected 18,500").
+	if end, ok := s.voiceRider(ctx, j); ok {
+		s.voiceFinish(ctx, j, end)
+		return
+	}
 	// Several things said at once (§27): each read as one of its own, in
 	// the order said. Only as first heard: put right by hand or answered,
 	// a thing is read as it is.

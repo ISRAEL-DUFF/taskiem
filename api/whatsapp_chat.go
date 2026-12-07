@@ -674,6 +674,10 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 	if done, err := s.riderMedia(ctx, &chat{ch: wa, wa: wa, addr: number, in: in}, reach.WhatsApp); done || err != nil {
 		return err
 	}
+	// A rider's voice note: their step words (voice_riders.go).
+	if done, err := s.riderVoiceNote(ctx, wa, wa, reach.WhatsApp, number, in); done || err != nil {
+		return err
+	}
 	// "Stop" typed to an invitation declines it, as its button does
 	// (chat_invites.go); the reach book's STOP would otherwise answer
 	// first and leave it waiting. The latest business's updates stop too,
@@ -708,6 +712,9 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 		return err
 	}
 	if done, err := s.riderJobsWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
+		return err
+	}
+	if done, err := s.riderWrongWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
 		return err
 	}
 	if done, err := s.riderDeliveryWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {

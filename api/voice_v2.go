@@ -334,6 +334,17 @@ func (s *Server) voicePrompt(ctx context.Context, tenant, user uuid.UUID) string
 	if s.voiceSchoolOn(ctx, tenant, user) {
 		b.WriteString(strings.TrimSuffix(s.schoolSpeechHints(ctx, tenant), "."))
 	}
+	// A rider's own words: the businesses it delivers for, the references
+	// and areas it holds, the step words; never a customer's name
+	// (voice_riders.go).
+	if s.Dispatch.Ready() {
+		if hints := s.riderSpeechHints(ctx, tenant); len(hints) > 0 {
+			if b.Len() > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(strings.TrimSuffix(riderPrompt(hints), "."))
+		}
+	}
 	for _, n := range append(products, people...) {
 		if b.Len()+len(n)+2 > voicePromptMax {
 			break
@@ -364,10 +375,21 @@ func (s *Server) voiceNames(w http.ResponseWriter, r *http.Request) {
 		// names are never sent (chat_school_words.go).
 		SchoolWords       *[]string `json:"school_words,omitempty"`
 		StudentsNeverSent bool      `json:"students_never_sent,omitempty"`
+		// A rider's words: the businesses it delivers for, the references
+		// and areas it holds, the step words; its customers' names are
+		// never sent (voice_riders.go).
+		RiderWords         *[]string `json:"rider_words,omitempty"`
+		CustomersNeverSent bool      `json:"customers_never_sent,omitempty"`
 	}{Products: products[:min(len(products), 60)], ProductsCount: len(products), People: people[:min(len(people), 60)], PeopleCount: len(people)}
 	if sw := s.voiceSchoolWords(r.Context(), p.TenantID, p.UserID); sw != nil {
 		sw = sw[:min(len(sw), 60)]
 		out.SchoolWords, out.StudentsNeverSent = &sw, true
+	}
+	if s.Dispatch.Ready() {
+		if rw := s.riderSpeechHints(r.Context(), p.TenantID); len(rw) > 0 {
+			rw = rw[:min(len(rw), 60)]
+			out.RiderWords, out.CustomersNeverSent = &rw, true
+		}
 	}
 	if out.Products == nil {
 		out.Products = []string{}

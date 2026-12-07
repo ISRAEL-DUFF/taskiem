@@ -245,6 +245,10 @@
       "text": "{reference} don deliver. How the delivery be? Rate am here: {link}",
       "reviewed": false
     },
+    "customer.delivery_not_home": {
+      "text": "Your rider {rider} don reach your door with {reference} but e no fit reach you: call am for {phone}.",
+      "reviewed": false
+    },
     "customer.delivery_on_way": {
       "text": "Your order {reference} dey come with {rider} ({phone}).",
       "reviewed": false
@@ -2162,6 +2166,138 @@
     },
     "rider.unpaid": {
       "text": "{reference} never pay: {total}. Tell the customer make dem pay, or collect cash and tap Cash received.",
+      "reviewed": false
+    },
+    "rider.voice.accept": {
+      "text": "{reference} na your own now · we don tell {business}",
+      "reviewed": false
+    },
+    "rider.voice.already": {
+      "text": "{reference} don already happen: we no send anything new",
+      "reviewed": false
+    },
+    "rider.voice.arrived": {
+      "text": "{reference} don reach door · we don tell {told}",
+      "reviewed": false
+    },
+    "rider.voice.cant": {
+      "text": "You don pass {reference} · we don tell {business}",
+      "reviewed": false
+    },
+    "rider.voice.cash": {
+      "text": "{reference} don deliver, we don write {amount} cash · we don tell {told}",
+      "reviewed": false
+    },
+    "rider.voice.cash_all": {
+      "text": "{due}, all of am",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask": {
+      "text": "{amount} cash for {reference}? Na {due} dem suppose pay",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask_none": {
+      "text": "How much cash you collect for {reference}? Na {due} dem suppose pay",
+      "reviewed": false
+    },
+    "rider.voice.cash_short": {
+      "text": "{amount}, e no reach",
+      "reviewed": false
+    },
+    "rider.voice.cash_type": {
+      "text": "Type am",
+      "reviewed": false
+    },
+    "rider.voice.coming": {
+      "text": "{reference}: we don tell {business} say you dey come carry am",
+      "reviewed": false
+    },
+    "rider.voice.delivered": {
+      "text": "{reference} don deliver · we don tell {told}",
+      "reviewed": false
+    },
+    "rider.voice.neither": {
+      "text": "None of dem",
+      "reviewed": false
+    },
+    "rider.voice.none_door": {
+      "text": "You no get delivery for door",
+      "reviewed": false
+    },
+    "rider.voice.none_offer": {
+      "text": "You no get offer to answer",
+      "reviewed": false
+    },
+    "rider.voice.none_on_way": {
+      "text": "You no get delivery for road",
+      "reviewed": false
+    },
+    "rider.voice.none_pickup": {
+      "text": "You no get delivery to carry",
+      "reviewed": false
+    },
+    "rider.voice.not_home": {
+      "text": "{reference}: customer no dey house · we don tell {told} and {business}",
+      "reviewed": false
+    },
+    "rider.voice.not_understood": {
+      "text": "I no catch any step for wetin you talk. Talk 'I don pick am', 'I dey come', 'I don reach', 'I don deliver am' or 'customer no dey'.",
+      "reviewed": false
+    },
+    "rider.voice.on_way_already": {
+      "text": "E don dey road already · we tell {told} for {time}",
+      "reviewed": false
+    },
+    "rider.voice.over": {
+      "text": "We no fit read that voice note: this month voice don finish. Abeg type your step.",
+      "reviewed": false
+    },
+    "rider.voice.photo": {
+      "text": "{reference} need photo: snap am and e go show say e don deliver",
+      "reviewed": false
+    },
+    "rider.voice.picked_up": {
+      "text": "{reference} don pick · we don tell {told}",
+      "reviewed": false
+    },
+    "rider.voice.short": {
+      "text": "{reference}: you collect {amount}, na {due} dem suppose pay · we don tell {business}, we no write anything",
+      "reviewed": false
+    },
+    "rider.voice.which_arrived": {
+      "text": "Which one you carry reach door?",
+      "reviewed": false
+    },
+    "rider.voice.which_coming": {
+      "text": "Which one you dey go carry?",
+      "reviewed": false
+    },
+    "rider.voice.which_delivered": {
+      "text": "Which one you deliver?",
+      "reviewed": false
+    },
+    "rider.voice.which_not_home": {
+      "text": "Which customer no dey house?",
+      "reviewed": false
+    },
+    "rider.voice.which_offer": {
+      "text": "Which offer be dat?",
+      "reviewed": false
+    },
+    "rider.voice.which_picked_up": {
+      "text": "Which one you pick?",
+      "reviewed": false
+    },
+    "rider.voice.wrong_hint": {
+      "text": "Na wrong one? Reply WRONG and we go tell {business}.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_none": {
+      "text": "Nothing wey you talk by voice for the last 30 minutes remain to correct.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_told": {
+      "text": "We don tell {business}",
       "reviewed": false
     },
     "rider.withdrawn": {

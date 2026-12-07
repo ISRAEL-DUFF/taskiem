@@ -226,6 +226,10 @@
       "text": "An kai {reference}. Yaya kawowar ta kasance? Ba ta maki a nan: {link}",
       "reviewed": false
     },
+    "customer.delivery_not_home": {
+      "text": "Mai kai kayanka {rider} yana ƙofarka da {reference} amma bai same ka ba: kira shi a {phone}.",
+      "reviewed": false
+    },
     "customer.delivery_on_way": {
       "text": "Odar ka {reference} tana zuwa tare da {rider} ({phone}).",
       "reviewed": false
@@ -2076,6 +2080,138 @@
     },
     "rider.unpaid": {
       "text": "Ba a biya {reference} ba tukuna: {total}. Ka gaya abokin ciniki ya biya, ko ka karɓi kuɗi ka taɓa An biya kuɗi.",
+      "reviewed": false
+    },
+    "rider.voice.accept": {
+      "text": "{reference} naka ne · an gaya wa {business}",
+      "reviewed": false
+    },
+    "rider.voice.already": {
+      "text": "An riga an yi {reference}: ba a aika wani sabon abu ba",
+      "reviewed": false
+    },
+    "rider.voice.arrived": {
+      "text": "{reference} yana ƙofa · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.cant": {
+      "text": "An wuce {reference} · an gaya wa {business}",
+      "reviewed": false
+    },
+    "rider.voice.cash": {
+      "text": "An kai {reference}, an rubuta tsabar kuɗi {amount} · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.cash_all": {
+      "text": "{due}, duka",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask": {
+      "text": "Tsabar kuɗi {amount} don {reference}? Ana bin {due}",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask_none": {
+      "text": "Nawa ka karɓa don {reference}? Ana bin {due}",
+      "reviewed": false
+    },
+    "rider.voice.cash_short": {
+      "text": "{amount}, bai cika ba",
+      "reviewed": false
+    },
+    "rider.voice.cash_type": {
+      "text": "Rubuta shi",
+      "reviewed": false
+    },
+    "rider.voice.coming": {
+      "text": "{reference}: an gaya wa {business} kana kan hanya ka ɗauka",
+      "reviewed": false
+    },
+    "rider.voice.delivered": {
+      "text": "An kai {reference} · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.neither": {
+      "text": "Babu ɗaya",
+      "reviewed": false
+    },
+    "rider.voice.none_door": {
+      "text": "Ba ka da kaya a ƙofa",
+      "reviewed": false
+    },
+    "rider.voice.none_offer": {
+      "text": "Ba ka da tayin da za ka amsa",
+      "reviewed": false
+    },
+    "rider.voice.none_on_way": {
+      "text": "Ba ka da kaya a kan hanya",
+      "reviewed": false
+    },
+    "rider.voice.none_pickup": {
+      "text": "Ba ka da kayan da za ka ɗauka",
+      "reviewed": false
+    },
+    "rider.voice.not_home": {
+      "text": "{reference}: mai saye baya gida · an gaya wa {told} da {business}",
+      "reviewed": false
+    },
+    "rider.voice.not_understood": {
+      "text": "Ban gane mataki ba. Faɗi an ɗauka, ina kan hanya, ina ƙofa, an kai, ko mai saye baya gida.",
+      "reviewed": false
+    },
+    "rider.voice.on_way_already": {
+      "text": "Yana kan hanya tun tuni · an gaya wa {told} da {time}",
+      "reviewed": false
+    },
+    "rider.voice.over": {
+      "text": "Ba a iya karanta saƙon murya ba: muryar wannan wata ta ƙare. Da fatan ka rubuta matakinka.",
+      "reviewed": false
+    },
+    "rider.voice.photo": {
+      "text": "{reference} yana bukatar hoto: ɗauka sai a kai",
+      "reviewed": false
+    },
+    "rider.voice.picked_up": {
+      "text": "An ɗauki {reference} · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.short": {
+      "text": "{reference}: an karɓi {amount}, ana bin {due} · an gaya wa {business}, ba a rubuta komai ba",
+      "reviewed": false
+    },
+    "rider.voice.which_arrived": {
+      "text": "Da wanne kake a ƙofa?",
+      "reviewed": false
+    },
+    "rider.voice.which_coming": {
+      "text": "Wanne za ka je ka ɗauka?",
+      "reviewed": false
+    },
+    "rider.voice.which_delivered": {
+      "text": "Wanne ka kai?",
+      "reviewed": false
+    },
+    "rider.voice.which_not_home": {
+      "text": "Wane mai saye ne baya gida?",
+      "reviewed": false
+    },
+    "rider.voice.which_offer": {
+      "text": "Wane tayi ne?",
+      "reviewed": false
+    },
+    "rider.voice.which_picked_up": {
+      "text": "Wanne ka ɗauka?",
+      "reviewed": false
+    },
+    "rider.voice.wrong_hint": {
+      "text": "Ba daidai ba? Amsa da WRONG sai a gaya wa {business}.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_none": {
+      "text": "Babu abin da ka faɗa da murya cikin minti 30 da ya rage a gyara.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_told": {
+      "text": "An gaya wa {business}",
       "reviewed": false
     },
     "rider.withdrawn": {

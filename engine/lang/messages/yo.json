@@ -226,6 +226,10 @@
       "text": "A ti fi {reference} jíṣẹ́. Báwo ni ìfijíṣẹ́ náà ṣe rí? Fún un ní máàkì níbí: {link}",
       "reviewed": false
     },
+    "customer.delivery_not_home": {
+      "text": "Ẹni tó ń kó ẹrù rẹ, {rider}, wà ní ẹnu ọ̀nà rẹ pẹ̀lú {reference} kò sì rí ọ: pè é lórí {phone}.",
+      "reviewed": false
+    },
     "customer.delivery_on_way": {
       "text": "Ọjà rẹ {reference} ti ń bọ̀ pẹ̀lú {rider} ({phone}).",
       "reviewed": false
@@ -2076,6 +2080,138 @@
     },
     "rider.unpaid": {
       "text": "A kò tíì san {reference}: {total}. Sọ fún oníbàárà kí ó sanwó, tàbí gba owó kí o tẹ Mo gba owó.",
+      "reviewed": false
+    },
+    "rider.voice.accept": {
+      "text": "{reference} jẹ́ tìrẹ · a ti sọ fún {business}",
+      "reviewed": false
+    },
+    "rider.voice.already": {
+      "text": "A ti ṣe {reference} tẹ́lẹ̀: a kò fi ohunkóhun tuntun ránṣẹ́",
+      "reviewed": false
+    },
+    "rider.voice.arrived": {
+      "text": "{reference} ti dé ẹnu ọ̀nà · a ti sọ fún {told}",
+      "reviewed": false
+    },
+    "rider.voice.cant": {
+      "text": "O ti kọ {reference} · a ti sọ fún {business}",
+      "reviewed": false
+    },
+    "rider.voice.cash": {
+      "text": "A ti fi {reference} jíṣẹ́, a ti kọ owó {amount} sílẹ̀ · a ti sọ fún {told}",
+      "reviewed": false
+    },
+    "rider.voice.cash_all": {
+      "text": "{due}, gbogbo rẹ̀",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask": {
+      "text": "Owó {amount} fún {reference}? {due} ni wọ́n jẹ",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask_none": {
+      "text": "Èló ni o gbà fún {reference}? {due} ni wọ́n jẹ",
+      "reviewed": false
+    },
+    "rider.voice.cash_short": {
+      "text": "{amount}, kò pé",
+      "reviewed": false
+    },
+    "rider.voice.cash_type": {
+      "text": "Tẹ ẹ́",
+      "reviewed": false
+    },
+    "rider.voice.coming": {
+      "text": "{reference}: a ti sọ fún {business} pé o ń bọ̀ wá gbé e",
+      "reviewed": false
+    },
+    "rider.voice.delivered": {
+      "text": "A ti fi {reference} jíṣẹ́ · a ti sọ fún {told}",
+      "reviewed": false
+    },
+    "rider.voice.neither": {
+      "text": "Kò sí ọ̀kan",
+      "reviewed": false
+    },
+    "rider.voice.none_door": {
+      "text": "O kò ní ẹrù kankan ní ẹnu ọ̀nà",
+      "reviewed": false
+    },
+    "rider.voice.none_offer": {
+      "text": "O kò ní ìfilọ́ kankan láti dáhùn",
+      "reviewed": false
+    },
+    "rider.voice.none_on_way": {
+      "text": "O kò ní ẹrù kankan lójú ọ̀nà",
+      "reviewed": false
+    },
+    "rider.voice.none_pickup": {
+      "text": "O kò ní ẹrù kankan láti gbé",
+      "reviewed": false
+    },
+    "rider.voice.not_home": {
+      "text": "{reference}: oníbàárà kò sí nílé · a ti sọ fún {told} àti {business}",
+      "reviewed": false
+    },
+    "rider.voice.not_understood": {
+      "text": "Mi ò gbọ́ ìgbésẹ̀ kankan. Sọ pé mo ti gbé e, mo ń bọ̀, mo ti dé ẹnu ọ̀nà, mo ti fi jíṣẹ́, tàbí oníbàárà kò sí nílé.",
+      "reviewed": false
+    },
+    "rider.voice.on_way_already": {
+      "text": "Ó ti wà lójú ọ̀nà · a sọ fún {told} ní {time}",
+      "reviewed": false
+    },
+    "rider.voice.over": {
+      "text": "A kò lè ka ohùn yẹn: ohùn oṣù yìí ti tán. Jọ̀wọ́ tẹ ìgbésẹ̀ rẹ.",
+      "reviewed": false
+    },
+    "rider.voice.photo": {
+      "text": "{reference} nílò fọ́tò: yà á, yóò sì di jíjíṣẹ́",
+      "reviewed": false
+    },
+    "rider.voice.picked_up": {
+      "text": "A ti gbé {reference} · a ti sọ fún {told}",
+      "reviewed": false
+    },
+    "rider.voice.short": {
+      "text": "{reference}: o gba {amount}, {due} ni wọ́n jẹ · a ti sọ fún {business}, a kò kọ nǹkan sílẹ̀",
+      "reviewed": false
+    },
+    "rider.voice.which_arrived": {
+      "text": "Èwo ni o mú dé ẹnu ọ̀nà?",
+      "reviewed": false
+    },
+    "rider.voice.which_coming": {
+      "text": "Èwo ni o ń lọ gbé?",
+      "reviewed": false
+    },
+    "rider.voice.which_delivered": {
+      "text": "Èwo ni o fi jíṣẹ́?",
+      "reviewed": false
+    },
+    "rider.voice.which_not_home": {
+      "text": "Oníbàárà wo ni kò sí nílé?",
+      "reviewed": false
+    },
+    "rider.voice.which_offer": {
+      "text": "Ìfilọ́ wo ni?",
+      "reviewed": false
+    },
+    "rider.voice.which_picked_up": {
+      "text": "Èwo ni o gbé?",
+      "reviewed": false
+    },
+    "rider.voice.wrong_hint": {
+      "text": "Kò tọ̀nà? Fèsì WRONG a ó sì sọ fún {business}.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_none": {
+      "text": "Kò sí nǹkan tí o sọ pẹ̀lú ohùn láàárín ìṣẹ́jú 30 tó kù láti tún ṣe.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_told": {
+      "text": "A ti sọ fún {business}",
       "reviewed": false
     },
     "rider.withdrawn": {

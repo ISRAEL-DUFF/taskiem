@@ -346,6 +346,10 @@ func (s *Server) voiceAnswered(ctx context.Context, j voiceJob, ask, value, word
 	if ask == "again" || j.words == "" {
 		return answer, false, nil
 	}
+	// A rider's question: which delivery, or the cash (voice_riders.go).
+	if ask == "delivery" || ask == "cash" {
+		return s.voiceRiderAnswered(ctx, j, ask, value, answer), false, nil
+	}
 	// The words as kept, with the numbers said in words as figures, as
 	// when first read ("spent twelve k" is ₦12,000 once the rest is said).
 	j.words = understanding.SpokenNumbers(j.words)
@@ -495,6 +499,11 @@ func (s *Server) voiceAnswer(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	// Neither of the deliveries asked about: nothing to do.
+	if ask == "delivery" && strings.EqualFold(strings.TrimSpace(in.Value), "neither") {
+		s.voiceMark(w, r, "nothing", false, "unsorted", "waiting")
 		return
 	}
 	if heard != nil {

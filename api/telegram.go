@@ -302,6 +302,13 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 				return err
 			}
 		}
+		// A rider's voice note: their step words (voice_riders.go).
+		if u.Voice != nil {
+			vin := whatsapp.Inbound{Type: "audio", Media: &whatsapp.Media{ID: u.Voice.FileID, MimeType: u.Voice.MimeType, Voice: u.Voice.Voice}}
+			if done, err := s.riderVoiceNote(ctx, tg, nil, reach.Telegram, addr, vin); done || err != nil {
+				return err
+			}
+		}
 		if done, err := s.reachStopStart(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
 			return err
 		}
@@ -309,6 +316,9 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 			return err
 		}
 		if done, err := s.riderJobsWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
+		if done, err := s.riderWrongWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
 			return err
 		}
 		if done, err := s.riderDeliveryWord(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {

@@ -175,6 +175,8 @@ func (s *Server) waVoicePress(ctx context.Context, c *chat, reply string) error 
 		h = s.voiceNothing
 	case "u":
 		h = s.voiceUndo
+	case "w":
+		h = s.voiceWrong // a rider's step (voice_riders.go)
 	default:
 		return c.say(ctx, s, voiceGoneWords)
 	}
@@ -528,6 +530,8 @@ func (s *Server) voicePartsWords(parts []VoiceCommand, most int) (string, *whats
 			l.text = "“" + voiceClip(v.Words, 120) + "”: asked below"
 		case "nothing":
 			l.text = "Kept, nothing to do: “" + voiceClip(v.Words, 120) + "”"
+		case "needs_photo":
+			l.text = voiceOr(v.Question, v.Reason)
 		}
 		if strings.TrimSpace(l.text) == "" {
 			l.text = voiceStateWord(v.State)
@@ -632,6 +636,10 @@ func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bo
 		if v.CanUndo {
 			return voiceOr(v.Line, "Recorded"), []whatsapp.Button{b("u", "Undo")}, false
 		}
+		if v.Wrong {
+			// A rider's step: no Undo, the business is told instead.
+			return voiceOr(v.Line, "Recorded"), []whatsapp.Button{b("w", "Wrong one?")}, false
+		}
 		return voiceOr(v.Line, "Recorded"), nil, false
 	case "note", "answered", "undone", "sent":
 		return voiceOr(v.Line, voiceStateWord(v.State)), nil, false
@@ -647,6 +655,9 @@ func (s *Server) voiceChatWordsOf(v VoiceCommand) (string, []whatsapp.Button, bo
 			text += "\nPay it in Taskiem: " + s.PublicURL + "/payments/" + v.MadeID.String()
 		}
 		return text, []whatsapp.Button{b("x", "Nothing to do")}, false
+	case "needs_photo":
+		// A rider's delivered waits for its photo: taken in Taskiem.
+		return voiceOr(v.Question, v.Reason), nil, false
 	case "unsorted", "waiting":
 		text := voiceOr(v.Question, voiceOr(v.Reason, "I didn't catch that one."))
 		if said != "" {

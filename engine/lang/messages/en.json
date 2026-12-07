@@ -269,6 +269,11 @@
       "reviewed": true,
       "context": "To the customer when delivered, with the link to rate it"
     },
+    "customer.delivery_not_home": {
+      "text": "Your rider {rider} is at your door with {reference} and could not reach you: call them on {phone}.",
+      "reviewed": true,
+      "context": "To the customer: the rider said by voice they are at the door and cannot reach them"
+    },
     "customer.delivery_on_way": {
       "text": "Your order {reference} is on its way with {rider} ({phone}).",
       "reviewed": true,
@@ -2243,6 +2248,171 @@
       "text": "{reference} is not paid yet: {total}. Ask the customer to pay, or take cash and tap Cash received.",
       "reviewed": true,
       "context": "At the door: not paid yet, no account number now"
+    },
+    "rider.voice.accept": {
+      "text": "{reference} is yours · {business} told",
+      "reviewed": true,
+      "context": "A rider took an offer by voice"
+    },
+    "rider.voice.already": {
+      "text": "{reference} was done already: nothing new was sent",
+      "reviewed": true,
+      "context": "A rider's step said by voice was done before: nothing sent again"
+    },
+    "rider.voice.arrived": {
+      "text": "{reference} at the door · {told} told",
+      "reviewed": true,
+      "context": "A rider's step said by voice, done: at the door, the customer told"
+    },
+    "rider.voice.cant": {
+      "text": "{reference} passed on · {business} told",
+      "reviewed": true,
+      "context": "A rider passed on an offer by voice"
+    },
+    "rider.voice.cash": {
+      "text": "{reference} delivered, {amount} cash recorded · {told} told",
+      "reviewed": true,
+      "context": "A rider said delivered with the cash due: the cash recorded"
+    },
+    "rider.voice.cash_all": {
+      "text": "{due}, all of it",
+      "reviewed": true,
+      "context": "A tap: all the cash due was collected"
+    },
+    "rider.voice.cash_ask": {
+      "text": "{amount} cash for {reference}? {due} is due",
+      "reviewed": true,
+      "context": "A rider said cash different from what is due: asked"
+    },
+    "rider.voice.cash_ask_none": {
+      "text": "How much cash did you collect for {reference}? {due} is due",
+      "reviewed": true,
+      "context": "A rider said delivered on an order paid at the door, with no cash said: asked"
+    },
+    "rider.voice.cash_short": {
+      "text": "{amount}, short",
+      "reviewed": true,
+      "context": "A tap: the cash collected was short"
+    },
+    "rider.voice.cash_type": {
+      "text": "Type it",
+      "reviewed": true,
+      "context": "A tap: type the cash collected"
+    },
+    "rider.voice.coming": {
+      "text": "{reference}: {business} told you're on the way to pick it up",
+      "reviewed": true,
+      "context": "A rider said they are on their way, before pickup: the business told"
+    },
+    "rider.voice.delivered": {
+      "text": "{reference} delivered · {told} told",
+      "reviewed": true,
+      "context": "A rider's step said by voice, done: delivered, the customer told"
+    },
+    "rider.voice.neither": {
+      "text": "Neither",
+      "reviewed": true,
+      "context": "A tap: none of the deliveries asked about"
+    },
+    "rider.voice.none_door": {
+      "text": "You have no delivery at the door",
+      "reviewed": true,
+      "context": "A rider's word with no delivery at the door"
+    },
+    "rider.voice.none_offer": {
+      "text": "You have no offer to answer",
+      "reviewed": true,
+      "context": "A rider's word with no offer to answer"
+    },
+    "rider.voice.none_on_way": {
+      "text": "You have no delivery on its way",
+      "reviewed": true,
+      "context": "A rider's word with no delivery on its way"
+    },
+    "rider.voice.none_pickup": {
+      "text": "You have no delivery to pick up",
+      "reviewed": true,
+      "context": "A rider's word with no delivery to pick up"
+    },
+    "rider.voice.not_home": {
+      "text": "{reference}: customer not home · {told} and {business} told",
+      "reviewed": true,
+      "context": "A rider said the customer is not home: the customer and the business told"
+    },
+    "rider.voice.not_understood": {
+      "text": "I didn't catch a step in that. Say picked up, on my way, at the door, delivered or customer not home.",
+      "reviewed": true,
+      "context": "A rider's voice note with no step in it"
+    },
+    "rider.voice.on_way_already": {
+      "text": "Already on its way · {told} was told at {time}",
+      "reviewed": true,
+      "context": "A rider said on my way after pickup: nothing new sent"
+    },
+    "rider.voice.over": {
+      "text": "That voice note could not be read: this month's voice is used up. Please type your step.",
+      "reviewed": true,
+      "context": "A rider's voice note over the business's voice for the month"
+    },
+    "rider.voice.photo": {
+      "text": "{reference} needs a photo: take it and it is delivered",
+      "reviewed": true,
+      "context": "A rider said delivered where the business asks for a photo: the step waits for it"
+    },
+    "rider.voice.picked_up": {
+      "text": "{reference} picked up · {told} told",
+      "reviewed": true,
+      "context": "A rider's step said by voice, done: picked up, the customer told"
+    },
+    "rider.voice.short": {
+      "text": "{reference}: {amount} collected, {due} is due · {business} told, nothing recorded",
+      "reviewed": true,
+      "context": "A rider said less cash than is due: the business told, nothing recorded"
+    },
+    "rider.voice.which_arrived": {
+      "text": "Which one are you at the door with?",
+      "reviewed": true,
+      "context": "Asked when two or more deliveries fit a rider's word"
+    },
+    "rider.voice.which_coming": {
+      "text": "Which one are you going to pick up?",
+      "reviewed": true,
+      "context": "Asked when two or more deliveries fit a rider's word"
+    },
+    "rider.voice.which_delivered": {
+      "text": "Which one did you deliver?",
+      "reviewed": true,
+      "context": "Asked when two or more deliveries fit a rider's word"
+    },
+    "rider.voice.which_not_home": {
+      "text": "Which customer is not home?",
+      "reviewed": true,
+      "context": "Asked when two or more deliveries fit a rider's word"
+    },
+    "rider.voice.which_offer": {
+      "text": "Which offer is it?",
+      "reviewed": true,
+      "context": "Asked when two or more offers fit a rider's word"
+    },
+    "rider.voice.which_picked_up": {
+      "text": "Which one did you pick up?",
+      "reviewed": true,
+      "context": "Asked when two or more deliveries fit a rider's word"
+    },
+    "rider.voice.wrong_hint": {
+      "text": "Wrong one? Reply WRONG and {business} is told.",
+      "reviewed": true,
+      "context": "After a rider's step said by voice on WhatsApp; keep WRONG in English"
+    },
+    "rider.voice.wrong_none": {
+      "text": "Nothing you said by voice in the last 30 minutes is left to put right.",
+      "reviewed": true,
+      "context": "A rider sent WRONG with nothing said by voice to put right"
+    },
+    "rider.voice.wrong_told": {
+      "text": "{business} was told",
+      "reviewed": true,
+      "context": "A rider said a step said by voice was the wrong one: the business told"
     },
     "rider.withdrawn": {
       "text": "The offer of {reference} has passed.",
