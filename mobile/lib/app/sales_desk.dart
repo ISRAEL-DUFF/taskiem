@@ -59,8 +59,7 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
           query: {'state': 'new'},
         ),
       );
-      if (mounted)
-        setState(() => (_orders = maps(r?['orders']), _error = null));
+      if (mounted) setState(() => (_orders = maps(r?['orders']), _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
