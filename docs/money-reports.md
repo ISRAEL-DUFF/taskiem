@@ -13,6 +13,8 @@ Every morning from 08:00 Lagos, everyone who [gets it](#who-gets-them) and has l
 > Money page: https://app.taskiem.com/money
 
 - **In** is money in that settled, by channel, the largest first (at most five named); **pending** is money in still on its way. **Out** is money out that settled. Invoices paid are those paid in full that day, with what was paid on them; leaks are those [opened](leaks.md) that day.
+- **Not explained yet.** Money in that fits no invoice and nobody said anything of (To match's **Not explained yet**, as it is that morning) is never asked about one by one; the summary counts it, "2 payments, ₦85,000, not explained yet.", with To match's link ([money in that is not for an invoice](spec/money-in-not-for-an-invoice.md#as-built-phase-3)).
+- **Said by your team.** To owners only, what members who are not owners said money was since the business's last summary, each once: "Bisi said ₦40,000 was other income: POS settlement." (§11, Q4 of that spec).
 - **Riders.** A business with [riders](dispatch.md#money) gets a line for each rider who delivered, took cash, handed cash in or was rated that day: "Musa: 4 delivered, ₦8,500 paid at the door, ₦3,000 cash, owes ₦3,000, rated 4.5 of 5".
 - **Sales.** A business [keeping stock](stock.md#sales) gets a line for the sales it recorded that day: "Sales you recorded: ₦310,000 from 3 sales (Cash ₦30,000 · Transfer ₦280,000)." Its evening total of the day's sales is sent after closing, through the same outbox (kind `sales_evening`).
 - **Stock lost.** What counts and adjustments took off that day, at cost, and the item lost most.

@@ -10407,6 +10407,132 @@
       "text": "Mi ò mọ oṣù tí \"{month}\" jẹ́. Sọ ọ́ báyìí: cancel november payroll.",
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "Ọ̀rọ̀ díẹ̀ fún statement báǹkì wọn? Fi skip ránṣẹ́ bí kò bá sí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "Àkáǹtì {name} nìyí ({bank} {account}). Láti sanwó, fi iye àti ohun tí ó jẹ́ fún ránṣẹ́, bíi 5k for stock. Láti tọ́jú rẹ̀ sí Saved, fi save {save} ránṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "Kì í ṣe ti ìwé owó",
+      "reviewed": false
+    },
+    "wa.explain.ask": {
+      "text": "Kí ni {amount} tí ó wọlé ní {when}?",
+      "reviewed": false
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Owó ọ̀gá",
+      "reviewed": false
+    },
+    "wa.explain.reason.loan": {
+      "text": "Owó yá",
+      "reviewed": false
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Láti àkáǹtì wa",
+      "reviewed": false
+    },
+    "wa.explain.reason.sale": {
+      "text": "Títà láìsí ìwé",
+      "reviewed": false
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Kì í ṣe tiwa",
+      "reviewed": false
+    },
+    "wa.explain.other": {
+      "text": "Òmíràn…",
+      "reviewed": false
+    },
+    "wa.explain.words_ask": {
+      "text": "Kí ni ó jẹ́? Sọ ọ́ ní ọ̀rọ̀ díẹ̀, bí *POS settlement* (kò ju lẹ́tà 60 lọ).",
+      "reviewed": false
+    },
+    "wa.explain.words_long": {
+      "text": "Ó ju lẹ́tà 60 lọ. Sọ ọ́ ní ọ̀rọ̀ díẹ̀.",
+      "reviewed": false
+    },
+    "wa.explain.done": {
+      "text": "Mo ti sàmì sí i gẹ́gẹ́ bí {what}. O lè yí i padà lójú ìwé ìdúnàádúrà náà.",
+      "reviewed": false
+    },
+    "wa.explain.done_link": {
+      "text": "Mo ti sàmì sí i gẹ́gẹ́ bí {what}. O lè yí i padà lójú ìwé ìdúnàádúrà náà: {link}",
+      "reviewed": false
+    },
+    "wa.explain.said.owner_money": {
+      "text": "owó ọ̀gá",
+      "reviewed": false
+    },
+    "wa.explain.said.loan": {
+      "text": "owó yá",
+      "reviewed": false
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "owó láti àkáǹtì wa",
+      "reviewed": false
+    },
+    "wa.explain.said.sale": {
+      "text": "títà láìsí ìwé owó",
+      "reviewed": false
+    },
+    "wa.explain.said.not_ours": {
+      "text": "kì í ṣe tiwa, a ó dá a padà",
+      "reviewed": false
+    },
+    "wa.explain.said.other": {
+      "text": "owó mìíràn tí ó wọlé: {words}",
+      "reviewed": false
+    },
+    "wa.explain.confirm": {
+      "text": "Ṣé kí n sàmì sí {amount} tí ó wọlé ní {when} gẹ́gẹ́ bí {what}?",
+      "reviewed": false
+    },
+    "wa.explain.reminder": {
+      "text": "Fèsì *bẹ́ẹ̀ni* láti sàmì sí i tàbí *rárá* láti fi sílẹ̀.",
+      "reviewed": false
+    },
+    "wa.explain.left": {
+      "text": "Mo fi sílẹ̀ bí ó ṣe wà.",
+      "reviewed": false
+    },
+    "wa.explain.refused": {
+      "text": "Mi ò lè sàmì sí i: {reason}",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "Ṣé kí n kọ {amount} owó tí ó wọlé: {what}, gẹ́gẹ́ bí {said}?",
+      "reviewed": false
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "Mo ti kọ ọ́. {amount} wọlé, gẹ́gẹ́ bí {said}.",
+      "reviewed": false
+    },
+    "money.daily.not_explained": {
+      "text": "Ìsanwó {n}, {amount}, tí a kò tíì ṣàlàyé.",
+      "reviewed": false
+    },
+    "money.daily.not_explained_one": {
+      "text": "Ìsanwó 1, {amount}, tí a kò tíì ṣàlàyé.",
+      "reviewed": false
+    },
+    "money.daily.to_match": {
+      "text": "Sọ ohun tí ó jẹ́ ní To match: {link}",
+      "reviewed": false
+    },
+    "money.daily.explained_head": {
+      "text": "Ohun tí àwọn òṣìṣẹ́ rẹ sọ láti àkópọ̀ tó kọjá:",
+      "reviewed": false
+    },
+    "money.daily.explained": {
+      "text": "{name} sọ pé {amount} jẹ́ {what}.",
+      "reviewed": false
     }
   }
 }

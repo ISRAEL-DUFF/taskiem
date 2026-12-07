@@ -47,6 +47,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
 	s.matchingRoutes(r)
+	s.moneyExplainRoutes(r)
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
 	s.moneyLabelRoutes(r)

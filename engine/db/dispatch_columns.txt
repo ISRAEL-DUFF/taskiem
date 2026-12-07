@@ -708,6 +708,14 @@ money_entries.vendor
 money_entry_customers.customer_id
 money_entry_customers.entry_id
 money_entry_customers.tenant_id
+money_entry_reasons.amount_kobo
+money_entry_reasons.entry_id
+money_entry_reasons.id
+money_entry_reasons.mirrored_at
+money_entry_reasons.sent_back_at
+money_entry_reasons.sent_back_mirrored_at
+money_entry_reasons.tenant_id
+money_entry_reasons.undoes
 money_log_erasures.tenant_id
 money_lookbacks.account
 money_lookbacks.channel
@@ -716,6 +724,7 @@ money_lookbacks.tenant_id
 money_match_state.considered_at
 money_match_state.entry_id
 money_match_state.held_reason
+money_match_state.payer_customers
 money_match_state.state
 money_match_state.tenant_id
 money_reversals.amount_kobo
@@ -1859,6 +1868,8 @@ money_in_told.key
 wallet_transfers_in.tenant_id
 wallet_transfers_in.next_at
 wallet_transfers_in.done_at
+wallet_transfers_in.transfer_id
+wallet_transfers_in.to_wallet
 you_payment_ends.tenant_id
 you_payment_ends.told_at
 you_pays.tenant_id

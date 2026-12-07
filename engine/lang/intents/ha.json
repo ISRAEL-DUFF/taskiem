@@ -376,5 +376,14 @@
   "you_pay": {
     "pay_share": ["biya kasona ga", "biya kasona", "tura kasona ga", "tura kasona"],
     "pay_order": ["biya oda", "biya odar", "biya kudin oda"]
-  }
+  },
+  "money_in": {
+    "owner_money": ["kuɗina", "kuɗin kaina", "kuɗin mai shago", "na saka"],
+    "loan": ["bashi", "rance", "na karɓi bashi", "aro"],
+    "own_transfer": ["daga asusunmu", "daga asusuna", "daga wani asusuna"],
+    "sale": ["sayarwa", "kayan da aka sayar", "mun sayar"],
+    "not_ours": ["kuskure", "an turo bisa kuskure", "ba namu ba", "a mayar"],
+    "not_for_invoice": ["ba na takardar kuɗi ba", "babu takardar kuɗi"]
+  },
+  "money_in_lead": ["wannan", "shi ne", "wannan ne"]
 }

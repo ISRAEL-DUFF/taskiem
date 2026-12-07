@@ -5,12 +5,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/matching"
+	"github.com/israel-duff/taskiem/engine/stock"
 )
 
 // listUnmatched serves GET /v1/money/unmatched: money received that
 // matching left for a person, to match by hand, and the storefront orders
 // it can be matched to (customers masked unless revealed, as suggestions).
+// Each payment says whether it could be owed, and why; money explained as
+// not ours and not yet sent back is listed apart (to_send_back).
 func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 	if !s.invoicesOn(w, r) {
 		return
@@ -23,9 +27,40 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 	var list []matching.Payment
 	var orders []matching.OpenOrder
 	var claims []matching.Claim
+	var back []matching.ToSendBack
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if list, err = matching.Unmatched(r.Context(), tx, tenant, 100); err != nil {
+			return err
+		}
+		// Where the business keeps stock, a sale recorded that day waiting
+		// for money of this amount is offered beside it (docs/spec/
+		// money-in-not-for-an-invoice.md 4.4).
+		if s.Stock.Ready() {
+			on, err := areas.Enabled(r.Context(), tx, tenant, areas.Stock)
+			if err != nil {
+				return err
+			}
+			for i := range list {
+				if !on {
+					break
+				}
+				if list[i].Currency != "" {
+					continue
+				}
+				if list[i].OfferedSale, err = stock.OfferedSaleTx(r.Context(), tx, tenant, list[i].EntryID); err != nil {
+					return err
+				}
+			}
+		}
+		// What Taskiem recognises each payment as, offered (docs/spec/
+		// money-in-not-for-an-invoice.md 4.4, Q6).
+		if err := s.matcher().Suggest(r.Context(), tx, tenant, list); err != nil {
+			return err
+		}
+		// Money that was not ours, to send back (docs/spec/
+		// money-in-not-for-an-invoice.md 3.2).
+		if back, err = matching.ToSendBackList(r.Context(), tx, tenant, 100); err != nil {
 			return err
 		}
 		if orders, err = s.matcher().OpenOrders(r.Context(), tx, tenant, 100); err != nil {
@@ -48,5 +83,5 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 			claims[i].Name = schoolName(claims[i].Name)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"payments": list, "orders": orders, "claims": claims, "revealed": reveal})
+	writeJSON(w, http.StatusOK, map[string]any{"payments": list, "orders": orders, "claims": claims, "to_send_back": back, "revealed": reveal})
 }

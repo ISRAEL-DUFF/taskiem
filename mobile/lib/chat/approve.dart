@@ -230,8 +230,9 @@ class _ApproveSheetState extends State<ApproveSheet> {
   }
 }
 
-/// `.tk-field textarea` / `input`: the soft filled box, 17 px semibold, and
-/// Chromium's resize grip in a text area's corner, as the web is seen.
+/// `.tk-field textarea` / `input`: the soft filled box every field has
+/// (`tkFieldBox`: no outline, nothing on focus but the caret), 17 px
+/// semibold, and Chromium's resize grip in a text area's corner.
 class TkTextBox extends StatefulWidget {
   const TkTextBox({
     super.key,
@@ -298,12 +299,6 @@ class _TkTextBoxState extends State<TkTextBox> {
   final _focus = FocusNode();
 
   @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
-
-  @override
   void dispose() {
     _focus.dispose();
     super.dispose();
@@ -316,14 +311,10 @@ class _TkTextBoxState extends State<TkTextBox> {
     return TapField(
       child: Container(
         constraints: BoxConstraints(minHeight: widget.height),
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: area ? 14 : 0),
+        // Where the words sat inside the outline it had: the same place.
+        padding: EdgeInsets.symmetric(horizontal: 17.5, vertical: area ? 15.5 : 1.5),
         alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(
-          color: _focus.hasFocus ? t.fieldFocus : t.field,
-          border: Border.all(color: const Color(0x00000000), width: 1.5),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: _focus.hasFocus ? t.ring : const [],
-        ),
+        decoration: tkFieldBox(context),
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -357,12 +348,7 @@ class _TkTextBoxState extends State<TkTextBox> {
                 style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.text),
                 decoration: InputDecoration.collapsed(
                   hintText: widget.hint,
-                  hintStyle: tkText(
-                    size: widget.size,
-                    weight: 600,
-                    lineHeight: 1.5,
-                    color: t.muted.withValues(alpha: t.muted.a * 0.72),
-                  ),
+                  hintStyle: tkFieldHint(context, tkText(size: widget.size, weight: 600, lineHeight: 1.5)),
                 ),
               )),
             ),

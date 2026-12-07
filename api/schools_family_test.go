@@ -12,6 +12,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/sender"
 )
@@ -97,10 +98,40 @@ func TestSchoolFamilyClaimsPlansAndLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Money that could be the claim, explained as other income by the
+	// bursar: shown beside the claim, with who said it, by name, and
+	// undone from there (docs/spec/money-in-not-for-an-invoice.md 6.9).
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE users SET name = 'Ada Bursar' WHERE email = 'proprietor@greenfield.test'`); err != nil {
+		t.Fatal(err)
+	}
+	came, claimed := time.Date(2026, 10, 21, 10, 0, 0, 0, time.FixedZone("WAT", 3600)), int64(4_000_000)
+	money, _, err := (&moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}).Record(context.Background(), tenant, moneylog.Entry{Direction: "in", Kind: "payment",
+		Status: "settled", Channel: "paystack/main", Reference: "PSK-FEES-1", AmountKobo: &claimed, OccurredAt: &came, Source: "event", Event: "payment.received"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := owner.must(200, "POST", "/v1/money/entries/"+money.String()+"/explain", map[string]any{"reason": "other", "words": "Donation"})
+	if said["by_name"] != "Ada Bursar" {
+		t.Fatalf("by name: %v", said)
+	}
+
 	// Claims: listed masked, revealed with pii.reveal; in To match; dismissed once.
 	list := viewer.must(200, "GET", "/v1/schools/claims", nil)["claims"].([]any)
 	if len(list) != 1 || list[0].(map[string]any)["name"] != "E•••" || list[0].(map[string]any)["reference"] != "GTB/1" || list[0].(map[string]any)["status"] != "open" {
 		t.Fatalf("claims %v", list)
+	}
+	if ex := list[0].(map[string]any)["explained"].([]any); len(ex) != 1 || ex[0].(map[string]any)["id"] != said["id"] || ex[0].(map[string]any)["by_name"] != "Ada Bursar" ||
+		ex[0].(map[string]any)["what_it_was"] != "Donation" || ex[0].(map[string]any)["reference"] != "PSK-FEES-1" {
+		t.Fatalf("explained beside the claim: %v", list[0])
+	}
+	if um := viewer.must(200, "GET", "/v1/money/unmatched", nil)["claims"].([]any); len(um[0].(map[string]any)["explained"].([]any)) != 1 {
+		t.Fatalf("explained beside the claim in To match: %v", um)
+	}
+	viewer.must(403, "POST", "/v1/money/explanations/"+said["id"].(string)+"/undo", nil)
+	owner.must(200, "POST", "/v1/money/explanations/"+said["id"].(string)+"/undo", nil)
+	list = viewer.must(200, "GET", "/v1/schools/claims", nil)["claims"].([]any)
+	if ex := list[0].(map[string]any)["explained"].([]any); len(ex) != 0 {
+		t.Fatalf("undone, still beside the claim: %v", ex)
 	}
 	if got := owner.must(200, "GET", "/v1/schools/claims?reveal=true&student="+ebube, nil)["claims"].([]any); got[0].(map[string]any)["name"] != "Ebube Eze" {
 		t.Fatalf("revealed %v", got)

@@ -23,6 +23,7 @@ import { Approvals } from "./pages/Approvals";
 import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
+import { MoneyInSettings } from "./pages/MoneyInSettings";
 import { Audit } from "./pages/Audit";
 import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
@@ -1026,6 +1027,7 @@ function SignedIn() {
                   <Route path="/payroll/me/payslips/:id" element={<MyPayslipPage />} />
                   <Route path="/payroll/payslips/:id" element={<PayslipPage />} />
                   <Route path="/money/labels" element={<MoneyLabels />} />
+                  <Route path="/money/settings" element={<MoneyInSettings />} />
                   <Route path="/money/things" element={<ThingsPage />} />
                   <Route path="/money/things/:id" element={<ThingPage />} />
                   <Route path="/schools" element={<Schools />} />

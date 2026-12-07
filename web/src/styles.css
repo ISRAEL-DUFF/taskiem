@@ -3058,3 +3058,72 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .wallet-pay-inline { flex: 1 1 100%; min-width: 0; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); }
 .wallet-pay-head { font-size: 15px; margin: 0 0 8px; }
 .wallet-pay-foot { margin-top: 10px; }
+
+/* Money in that is not for an invoice (docs/spec/money-in-not-for-an-invoice.md §8):
+   the reasons as choices, the business's own words as pills, Money in by kind. */
+fieldset.reason-pick, .modal fieldset.reason-pick:not(.card) { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 8px; }
+.reason-choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin: 0 0 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); cursor: pointer; }
+.reason-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.reason-choice input { margin-top: 3px; flex: none; }
+.reason-choice > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.reason-label { font-weight: 600; }
+.reason-choice .hint { font-size: 13px; }
+.reason-words-head { font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+.reason-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.reason-chip { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--panel-2); font-size: 14px; cursor: pointer; max-width: 100%; }
+.reason-chip span { overflow-wrap: anywhere; }
+.reason-chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.reason-chip:has(input:checked) { background: var(--primary); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
+.reason-chip:has(input:focus-visible) { box-shadow: var(--ring); }
+.owed-why { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); font-size: 14px; }
+.match-explain { margin-top: 10px; }
+.split-rest { margin: 10px 0; }
+.split-rest fieldset.reason-pick { margin-top: 10px; }
+.by-kind-sum { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0 0 6px; }
+.by-kind-sum dt { font-size: 13px; color: var(--muted); }
+.by-kind-sum dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.by-kind > .hint { margin: 0 0 6px; }
+.by-kind .list-row .item-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.by-kind .list-row .item-figure { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.by-kind .list-row .sub { white-space: normal; }
+.kind-bar { display: block; height: 4px; border-radius: 999px; background: var(--code-bg); margin-top: 6px; overflow: hidden; }
+.kind-bar > span { display: block; height: 100%; background: var(--chart-in); border-radius: inherit; }
+.kind-bar > span.warn { background: var(--warn); }
+.explain-what { margin: 0 0 4px; }
+/* Record what was sold (Q9): items from stock in the sheet; the sale To match offers; a claim's explained money. */
+.record-sale { margin: -6px 0 14px; }
+.sale-lines { margin: 0 0 14px; }
+.modal fieldset.sale-line:not(.card) { min-width: 0; }
+.sale-line select { max-width: 100%; }
+.sale-line-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.offered-sale { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); }
+.offered-sale h3 { margin: 0 0 4px; font-size: 14px; }
+.offered-sale p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.offered-sale .toolbar { margin: 0; }
+/* Recognised on their own (phase 4): the suggestion at the top of a To match
+   card, Always on the sheet, stopping a rule after Undo, Money settings. */
+.recognised { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--ok); border-radius: 12px; background: var(--panel-2); }
+.recognised h3 { margin: 0 0 4px; font-size: 15px; }
+.recognised p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.recognised .toolbar { margin: 0; }
+.always-tick { margin: 0 0 14px; }
+.stop-rule { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); }
+.stop-rule h3 { margin: 0 0 4px; font-size: 15px; }
+.stop-rule .hint { margin: 0 0 8px; }
+.stop-rule .toolbar { margin: 0; }
+.money-settings .switch-line { flex-wrap: wrap; max-width: 100%; }
+.money-settings .row-actions .switch-line { min-height: 44px; }
+.money-settings .act-row .sub { overflow-wrap: anywhere; }
+.money-settings-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.money-settings-head h2 { margin: 0; }
+.money-settings-head .toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+.claim-explained { margin: 6px 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); }
+.claim-explained li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 4px 0; }
+.claim-explained li .grow { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.claim-explained a { color: inherit; }
+/* What it was beside What it paid for, when a payment is split, on wide screens. */
+@media (min-width: 1000px) {
+  .tx-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .tx-pair > .card { margin: 0 0 16px; }
+}

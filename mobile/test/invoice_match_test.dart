@@ -296,7 +296,7 @@ void main() {
     expect(find.textContaining('the match waits for a second person'), findsOneWidget);
   });
 
-  testWidgets('money nothing was suggested for, under its heading', (t) async {
+  testWidgets('money nothing was suggested for, under Not explained yet', (t) async {
     await open(
       t,
       (c) => InvoiceMatchPage(auth: c.auth),
@@ -313,7 +313,7 @@ void main() {
         },
       ],
     );
-    expect(find.text('No invoice suggested'), findsOneWidget);
+    expect(find.text('Not explained yet'), findsOneWidget, reason: 'nothing says it could be owed');
     expect(find.text('Held for you: entered by hand. Nothing was counted towards an invoice.'), findsOneWidget);
     await looks(t, 'invoice-match-unsuggested');
   });

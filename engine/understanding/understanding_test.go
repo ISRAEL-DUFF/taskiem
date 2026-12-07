@@ -470,3 +470,29 @@ func TestCutAndLongRuns(t *testing.T) {
 		t.Errorf("ten single digits read as an account: %+v", r)
 	}
 }
+
+// A ten-digit number that could be a phone without its 0 is a wallet's
+// account when a bank is named beside it (the founder, 6 December 2026):
+// read as the account, and shown to a model as a number, never as a
+// phone; with a word only a phone has, or no bank, it stays a phone.
+func TestPhoneShapedBesideABank(t *testing.T) {
+	for _, c := range []struct {
+		text, account, mask string
+	}{
+		{"9128940507\nMonie point\nFolami aliat motunrayo", "9128940507", "[NUMBER_1 (10 digits)]\nMonie point\nFolami aliat motunrayo"},
+		{"Send 22k to 9128940507\nMonie point", "9128940507", "Send 22k to [NUMBER_1 (10 digits)]\nMonie point"},
+		{"Number: 9128940507\nBank: Moniepoint", "9128940507", "Number: [NUMBER_1 (10 digits)]\nBank: Moniepoint"},
+		{"Folami's number 9128940507 Monie point", "9128940507", "Folami's number [NUMBER_1 (10 digits)] Monie point"},
+		{"call me on 9128940507", "", "call me on [PHONE_1]"},
+		{"his number is 9128940507", "", "his number is [PHONE_1]"},
+		{"call 9128940507, she banks with Moniepoint", "", "call [PHONE_1], she banks with Moniepoint"},
+	} {
+		an := Read(c.text, Options{})
+		if got := an.Fill(PayAccount).Get("account_number"); got != c.account {
+			t.Errorf("%q: account %q, want %q", c.text, got, c.account)
+		}
+		if got := an.Mask().Text; got != c.mask {
+			t.Errorf("%q: shown as %q, want %q", c.text, got, c.mask)
+		}
+	}
+}

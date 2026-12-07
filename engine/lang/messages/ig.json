@@ -10405,6 +10405,132 @@
       "text": "Amaghị m ọnwa \"{month}\" bụ. Kwuo ya dị ka: cancel november payroll.",
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "Okwu ole na ole maka akwụkwọ bank ha? Zipu skip ma ọ bụrụ na ọ dịghị.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "Nke a bụ akaụntụ {name} ({bank} {account}). Ka ịkwụ ụgwọ, zitere ole na maka gịnị, dịka 5k for stock. Ka idebe ya na Saved, zitere save {save}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "Ọ bụghị maka akwụkwọ",
+      "reviewed": false
+    },
+    "wa.explain.ask": {
+      "text": "Gịnị bụ {amount} batara na {when}?",
+      "reviewed": false
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Ego onye nwe",
+      "reviewed": false
+    },
+    "wa.explain.reason.loan": {
+      "text": "Ego mbinye",
+      "reviewed": false
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Site n'akaụntụ anyị",
+      "reviewed": false
+    },
+    "wa.explain.reason.sale": {
+      "text": "Ire, enweghị akwụkwọ",
+      "reviewed": false
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Ọ bụghị nke anyị",
+      "reviewed": false
+    },
+    "wa.explain.other": {
+      "text": "Ihe ọzọ…",
+      "reviewed": false
+    },
+    "wa.explain.words_ask": {
+      "text": "Gịnị ka ọ bụ? Kọwaa ya n'okwu ole na ole, dịka *POS settlement* (ruo mkpụrụedemede 60).",
+      "reviewed": false
+    },
+    "wa.explain.words_long": {
+      "text": "Ọ karịrị mkpụrụedemede 60. Kọwaa ya nkenke.",
+      "reviewed": false
+    },
+    "wa.explain.done": {
+      "text": "Edere ya dịka {what}. Ị nwere ike ịgbanwe ya na peeji azụmahịa ahụ.",
+      "reviewed": false
+    },
+    "wa.explain.done_link": {
+      "text": "Edere ya dịka {what}. Ị nwere ike ịgbanwe ya na peeji azụmahịa ahụ: {link}",
+      "reviewed": false
+    },
+    "wa.explain.said.owner_money": {
+      "text": "ego onye nwe",
+      "reviewed": false
+    },
+    "wa.explain.said.loan": {
+      "text": "ego mbinye",
+      "reviewed": false
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "ego site n'akaụntụ anyị",
+      "reviewed": false
+    },
+    "wa.explain.said.sale": {
+      "text": "ire na-enweghị akwụkwọ ego",
+      "reviewed": false
+    },
+    "wa.explain.said.not_ours": {
+      "text": "ọ bụghị nke anyị, a ga-ezighachi ya",
+      "reviewed": false
+    },
+    "wa.explain.said.other": {
+      "text": "ego ọzọ batara: {words}",
+      "reviewed": false
+    },
+    "wa.explain.confirm": {
+      "text": "Ka m dee {amount} batara na {when} dịka {what}?",
+      "reviewed": false
+    },
+    "wa.explain.reminder": {
+      "text": "Zaa *ee* ka m dee ya ma ọ bụ *mba* ka m hapụ ya.",
+      "reviewed": false
+    },
+    "wa.explain.left": {
+      "text": "Ahapụrụ m ya otu o dị.",
+      "reviewed": false
+    },
+    "wa.explain.refused": {
+      "text": "Enweghị m ike idee ya: {reason}",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "Ka m dee {amount} ego batara: {what}, dịka {said}?",
+      "reviewed": false
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "Edere ya. {amount} batara, dịka {said}.",
+      "reviewed": false
+    },
+    "money.daily.not_explained": {
+      "text": "Ịkwụ ụgwọ {n}, {amount}, a kọwabeghị.",
+      "reviewed": false
+    },
+    "money.daily.not_explained_one": {
+      "text": "Ịkwụ ụgwọ 1, {amount}, a kọwabeghị.",
+      "reviewed": false
+    },
+    "money.daily.to_match": {
+      "text": "Kọwaa ihe ọ bụ na To match: {link}",
+      "reviewed": false
+    },
+    "money.daily.explained_head": {
+      "text": "Ihe ndị otu gị kwuru kemgbe nchịkọta ikpeazụ:",
+      "reviewed": false
+    },
+    "money.daily.explained": {
+      "text": "{name} kwuru na {amount} bụ {what}.",
+      "reviewed": false
     }
   }
 }

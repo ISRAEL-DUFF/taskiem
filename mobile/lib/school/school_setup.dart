@@ -357,7 +357,7 @@ class _AddSheetState extends State<_AddSheet> {
           child: Container(
             constraints: const BoxConstraints(minHeight: 46),
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+            decoration: tkFieldBox(context),
             child: Row(
               children: [
                 Expanded(child: Text(d == null ? 'Choose' : dayWords(dayKey(d)), style: tkText(size: 15, color: d == null ? t.muted : t.text))),

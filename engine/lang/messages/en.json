@@ -12113,6 +12113,161 @@
       "text": "I don't know which month \"{month}\" is. Say it like: cancel november payroll.",
       "reviewed": true,
       "context": "Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "A few words for their bank statement? Send skip for none.",
+      "reviewed": true,
+      "context": "A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "That is {name}'s account ({bank} {account}). To pay, send how much and what for, like 5k for stock. To keep it in Saved, send save {save}.",
+      "reviewed": true,
+      "context": "Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "Not for an invoice",
+      "reviewed": true,
+      "context": "A third button under a payment asked about in chat: the money was not for any invoice; it offers the reasons (max 20 characters)"
+    },
+    "wa.explain.ask": {
+      "text": "What was the {amount} that came in on {when}?",
+      "reviewed": true,
+      "context": "Asked after Not for an invoice is tapped on a payment, over the list of reasons; {when} is like 3 Dec 10:15"
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Owner's money",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): the owner or a partner put their own money in"
+    },
+    "wa.explain.reason.loan": {
+      "text": "A loan",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): money borrowed, to be paid back"
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Our own account",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): moved from another of the business's own accounts"
+    },
+    "wa.explain.reason.sale": {
+      "text": "Sale, no invoice",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): a customer paid for something not invoiced"
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Not ours: send back",
+      "reviewed": true,
+      "context": "A reason money in was not for an invoice, a list row or button (max 20 characters): sent by mistake, to send back"
+    },
+    "wa.explain.other": {
+      "text": "Other…",
+      "reviewed": true,
+      "context": "The last choice of the reasons money in was not for an invoice: the person types what it was in the next message (max 20 characters)"
+    },
+    "wa.explain.words_ask": {
+      "text": "What was it? Say it in a few words, like *POS settlement* (up to 60 characters).",
+      "reviewed": true,
+      "context": "Asked after Other… is chosen for money in that was not for an invoice; keep *POS settlement* in English"
+    },
+    "wa.explain.words_long": {
+      "text": "That is more than 60 characters. Say it in fewer words.",
+      "reviewed": true,
+      "context": "What money in was, typed for Other, was too long"
+    },
+    "wa.explain.done": {
+      "text": "Marked as {what}. Undo on the transaction's page.",
+      "reviewed": true,
+      "context": "Money in was marked as not for an invoice; {what} is like the owner's money"
+    },
+    "wa.explain.done_link": {
+      "text": "Marked as {what}. Undo on the transaction's page: {link}",
+      "reviewed": true,
+      "context": "Money in was marked as not for an invoice; {what} is like the owner's money; {link} is the transaction's page"
+    },
+    "wa.explain.said.owner_money": {
+      "text": "the owner's money",
+      "reviewed": true,
+      "context": "What money in was, after as or was: the owner or a partner put their own money in"
+    },
+    "wa.explain.said.loan": {
+      "text": "a loan",
+      "reviewed": true,
+      "context": "What money in was, after as or was: money borrowed"
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "money from our own account",
+      "reviewed": true,
+      "context": "What money in was, after as or was: moved from another of the business's own accounts"
+    },
+    "wa.explain.said.sale": {
+      "text": "a sale with no invoice",
+      "reviewed": true,
+      "context": "What money in was, after as or was: a customer paid for something not invoiced"
+    },
+    "wa.explain.said.not_ours": {
+      "text": "not ours, to send back",
+      "reviewed": true,
+      "context": "What money in was, after as or was: sent by mistake"
+    },
+    "wa.explain.said.other": {
+      "text": "other income: {words}",
+      "reviewed": true,
+      "context": "What money in was, after as or was: other income, in the business's own words ({words}, like POS settlement)"
+    },
+    "wa.explain.confirm": {
+      "text": "Mark the {amount} that came in on {when} as {what}?",
+      "reviewed": true,
+      "context": "A reply to a money-in message said what it was; shown before it is recorded, with Yes and No; {what} is like the owner's money"
+    },
+    "wa.explain.reminder": {
+      "text": "Reply *yes* to mark it or *no* to leave it.",
+      "reviewed": true,
+      "context": "While what money in was waits for yes or no"
+    },
+    "wa.explain.left": {
+      "text": "Left as it was.",
+      "reviewed": true,
+      "context": "The person said no to marking what money in was"
+    },
+    "wa.explain.refused": {
+      "text": "I could not mark it: {reason}",
+      "reviewed": true,
+      "context": "Saying what money in was was refused; {reason} says why, in English"
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "Record {amount} cash in: {what}, as {said}?",
+      "reviewed": true,
+      "context": "cash coming in with what it was, shown before it is recorded; {said} is like a loan or the owner's money"
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "Recorded. {amount} in, marked as {said}.",
+      "reviewed": true,
+      "context": "cash in with what it was was recorded; {said} is like a loan or the owner's money"
+    },
+    "money.daily.not_explained": {
+      "text": "{n} payments, {amount}, not explained yet.",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners each morning: money that came in, fits no invoice and nobody said what it was"
+    },
+    "money.daily.not_explained_one": {
+      "text": "1 payment, {amount}, not explained yet.",
+      "reviewed": true,
+      "context": "The daily money summary sent to a business's owners each morning: one payment that came in, fits no invoice and nobody said what it was"
+    },
+    "money.daily.to_match": {
+      "text": "Say what it was in To match: {link}",
+      "reviewed": true,
+      "context": "The daily money summary: the link to To match, where money not explained yet is said"
+    },
+    "money.daily.explained_head": {
+      "text": "Said by your team since the last summary:",
+      "reviewed": true,
+      "context": "The daily money summary to owners: money in that someone other than an owner said was not for an invoice, listed once under this"
+    },
+    "money.daily.explained": {
+      "text": "{name} said {amount} was {what}.",
+      "reviewed": true,
+      "context": "The daily money summary to owners: one explanation by a member who is not an owner; {what} is like other income: POS settlement"
     }
   }
 }

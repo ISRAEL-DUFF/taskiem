@@ -10685,6 +10685,132 @@
       "text": "I no sabi which month \"{month}\" be. Talk am like: cancel november payroll.",
       "reviewed": false,
       "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "Small words for their bank statement? Send skip for none.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "Na {name} account be dis ({bank} {account}). To pay, send how much and wetin e be for, like 5k for stock. To keep am for Saved, send save {save}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "No be for invoice",
+      "reviewed": false
+    },
+    "wa.explain.ask": {
+      "text": "Wetin be the {amount} wey enter on {when}?",
+      "reviewed": false
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Oga money",
+      "reviewed": false
+    },
+    "wa.explain.reason.loan": {
+      "text": "Na loan",
+      "reviewed": false
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "From our account",
+      "reviewed": false
+    },
+    "wa.explain.reason.sale": {
+      "text": "Sale, no paper",
+      "reviewed": false
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "No be our own",
+      "reviewed": false
+    },
+    "wa.explain.other": {
+      "text": "Another thing…",
+      "reviewed": false
+    },
+    "wa.explain.words_ask": {
+      "text": "Wetin e be? Talk am short, like *POS settlement* (no pass 60 letters).",
+      "reviewed": false
+    },
+    "wa.explain.words_long": {
+      "text": "E don pass 60 letters. Talk am short.",
+      "reviewed": false
+    },
+    "wa.explain.done": {
+      "text": "I don mark am as {what}. You fit undo am for the transaction page.",
+      "reviewed": false
+    },
+    "wa.explain.done_link": {
+      "text": "I don mark am as {what}. You fit undo am for the transaction page: {link}",
+      "reviewed": false
+    },
+    "wa.explain.said.owner_money": {
+      "text": "oga money",
+      "reviewed": false
+    },
+    "wa.explain.said.loan": {
+      "text": "loan",
+      "reviewed": false
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "money wey commot from our own account",
+      "reviewed": false
+    },
+    "wa.explain.said.sale": {
+      "text": "sale wey no get invoice",
+      "reviewed": false
+    },
+    "wa.explain.said.not_ours": {
+      "text": "no be our own, make we send am back",
+      "reviewed": false
+    },
+    "wa.explain.said.other": {
+      "text": "other money wey enter: {words}",
+      "reviewed": false
+    },
+    "wa.explain.confirm": {
+      "text": "Make I mark the {amount} wey enter on {when} as {what}?",
+      "reviewed": false
+    },
+    "wa.explain.reminder": {
+      "text": "Reply *yes* make I mark am or *no* make I leave am.",
+      "reviewed": false
+    },
+    "wa.explain.left": {
+      "text": "I leave am as e be.",
+      "reviewed": false
+    },
+    "wa.explain.refused": {
+      "text": "I no fit mark am: {reason}",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "Make I record {amount} cash wey enter: {what}, as {said}?",
+      "reviewed": false
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "I don record am. {amount} enter, as {said}.",
+      "reviewed": false
+    },
+    "money.daily.not_explained": {
+      "text": "{n} payments, {amount}, nobody don explain am yet.",
+      "reviewed": false
+    },
+    "money.daily.not_explained_one": {
+      "text": "1 payment, {amount}, nobody don explain am yet.",
+      "reviewed": false
+    },
+    "money.daily.to_match": {
+      "text": "Talk wetin e be for To match: {link}",
+      "reviewed": false
+    },
+    "money.daily.explained_head": {
+      "text": "Wetin your team talk since the last summary:",
+      "reviewed": false
+    },
+    "money.daily.explained": {
+      "text": "{name} talk say {amount} na {what}.",
+      "reviewed": false
     }
   }
 }

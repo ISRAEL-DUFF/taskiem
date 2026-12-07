@@ -543,9 +543,13 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if strings.HasPrefix(in.Reply, "tk1.") {
 		return s.waDecide(ctx, c, in.Reply)
 	}
-	// So does a payment's Yes, match or No (whatsapp_matching.go).
+	// So does a payment's Yes, match or No (whatsapp_matching.go), and
+	// its Not for an invoice and the reasons (chat_money_in.go).
 	if strings.HasPrefix(in.Reply, matchButtonPrefix) {
 		return s.matchPress(ctx, c, in.Reply)
+	}
+	if strings.HasPrefix(in.Reply, explainButtonPrefix) {
+		return s.explainPress(ctx, c, in.Reply)
 	}
 	if err := s.loadSession(ctx, c); err != nil {
 		return err
@@ -941,6 +945,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		}
 		return c.say(ctx, s, c.t("wa.cancelled"))
 	}
+	// A reply quoting a money-in message: what the money was
+	// (chat_money_in.go), whatever else the conversation is in the middle
+	// of.
+	if done, err := s.waMoneyInReply(ctx, c); done || err != nil {
+		return err
+	}
 	// An offer's Link button (chat_links.go), whatever else the
 	// conversation is in the middle of. Accept, Decline and Block on a
 	// link request are signed tokens, taken by waDecide before this.
@@ -1097,7 +1107,7 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		return s.waInvoiceReply(ctx, c, text, cmd)
 	}
 	if c.data.Money != nil && c.state != stateIdle {
-		return s.waMoneyReply(ctx, c, cmd)
+		return s.waMoneyReply(ctx, c, text, cmd)
 	}
 	if c.data.Invite != nil && c.state != stateIdle {
 		return s.waInviteReply(ctx, c, cmd)
@@ -1220,6 +1230,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// "send 45k to @bayo for a delivery": a payment prepared, to
 		// confirm with a passkey (payments_chat.go).
 		if done, err := s.waPayCommand(ctx, c, text); done || err != nil {
+			return err
+		}
+		// Account details sent with nothing else ("9128940507 / Monie point
+		// / Folami Aliat"): the name checked, and how much asked, or kept
+		// in Saved (payments_pasted.go).
+		if done, err := s.waPayPastedAccount(ctx, c, text); done || err != nil {
 			return err
 		}
 		// "recharge N500 MTN airtime to @adeyemi" (airtime_chat.go).

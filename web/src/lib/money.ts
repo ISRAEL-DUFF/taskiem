@@ -8,6 +8,7 @@
 
 import { dateLabel, koboInput, naira, plainMessage, toKobo } from "./invoices";
 import type { MoneyBucket } from "./moneyChart";
+import type { InByKind } from "./moneyIn";
 
 export type LeakKind =
   | "unmatched"
@@ -601,6 +602,13 @@ export interface MoneySummary {
   buckets?: MoneyBucket[];
   /** Each rider's period (dispatch D4), for a business with riders. */
   riders?: RiderDay[];
+  /** Money in by what it was (money in not for an invoice §8.3), adding up to in_settled_kobo. */
+  in_by_kind?: InByKind;
+  /** Money in less the owner's money, loans, own transfers and money to send back. */
+  income_kobo?: number;
+  /** Payments in To match now that could not be owed, and what is left of them. */
+  not_explained?: number;
+  not_explained_kobo?: number;
 }
 
 /** A rider's deliveries, money at the door and what they owe, in a period. */

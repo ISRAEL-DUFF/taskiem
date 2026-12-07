@@ -86,6 +86,9 @@ func statementFilterWords(f moneyreport.Filter) string {
 	case "no":
 		w = append(w, "Not matched only")
 	}
+	if f.Sales == "all" {
+		w = append(w, "Sales only")
+	}
 	if q := strings.TrimSpace(f.Search); q != "" {
 		w = append(w, fmt.Sprintf("Search: %q", q))
 	}

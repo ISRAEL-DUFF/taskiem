@@ -268,7 +268,7 @@ void main() {
     await looks(t, 'you-pay-wallet-confirm');
     await payWithPin(t, 'Pay ₦4,500');
     expect(api.body(api.sent('POST', '/v1/me/payments/p1/confirm').last), containsPair('pin', '1234'));
-    expect(find.text('Transfer sent'), findsOneWidget);
+    expect(find.text('Transfer successful'), findsOneWidget);
     await press(t, find.text('Done').last);
     // Read again: paid, and nothing more to pay.
     expect(api.sent('GET', '/v1/me/orders/b1/MK-1042'), hasLength(2));
@@ -482,7 +482,7 @@ void main() {
     // The payment's own page: what it pays, then the PIN.
     expect(find.text('Order MK-1042 from Mama’s Kitchen'), findsOneWidget);
     await payWithPin(t, 'Pay ₦4,500');
-    expect(find.text('Transfer sent'), findsOneWidget);
+    expect(find.text('Transfer successful'), findsOneWidget);
     await press(t, find.text('Done').last);
     // Read again: paid, so no longer offered; the row did not open.
     expect(api.sent('GET', '/v1/me/orders'), hasLength(2));

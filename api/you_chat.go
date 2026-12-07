@@ -296,7 +296,7 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.p.youHeld == "" {
 		// Paying and buying, from the wallet.
-		handlers = append(handlers, s.waPayCommand, s.waAirtimeCommand, s.waBuyBillCommand)
+		handlers = append(handlers, s.waPayCommand, s.waPayPastedAccount, s.waAirtimeCommand, s.waBuyBillCommand)
 	}
 	for _, h := range handlers {
 		if done, err := h(ctx, c, text); done || err != nil {

@@ -1364,7 +1364,12 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 	if err != nil {
 		return uuid.Nil, err
 	}
+	// What it is for, in the payer's own words when they gave some ("for
+	// Taskiem survey"), not "other".
 	narration := "Taskiem: " + paymentPurposeWords(x.Purpose)
+	if x.PurposeNote != "" {
+		narration = "Taskiem: " + x.PurposeNote
+	}
 	if x.Note != "" {
 		narration += ", " + x.Note
 	}
