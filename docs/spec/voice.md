@@ -1841,3 +1841,61 @@ suggestions:
   student's box, a count, and a Save that waits.
 - **Other web pages.** Their Save does not wait when a box is over its
   limit; the server refuses the save instead.
+
+## 33. V6: riders by voice (drawings for review)
+
+Drawn on 7 December 2026 for the founder's review: nine phone screens,
+light and dark ([`voice/`](voice/): `v6-1`, `v6-2`; drawn by
+`voice/mock.py`, parts 14 and 15). This is §9.3 drawn. A rider's own update
+goes through at once, as their tap does (D12): "picked up", "I'm on my
+way", "I'm at the door", "delivered", "customer not home". The customer is
+told as when the rider taps it. The steps are the ones riders already
+have (chat-riders.md, "The delivery").
+
+![A rider's Deliveries, one delivery, a photo needed, which one](voice/v6-1-light.png)
+
+1. **A rider's Deliveries** has the microphone in the bar (Deliveries in
+   Orders' place). One voice note gives a quiet line: *TK-A1B2C3 delivered
+   · Ngozi told*.
+2. **One delivery.** The steps (Accepted, Picked up, At the door,
+   Delivered), the pickup, the drop with the customer while it is held,
+   cash to collect, and what was said, each with when and who was told.
+3. **"delivered" when the business asks for a photo.** The step waits for
+   the photo: *Take the photo* opens the camera, and it is done once the
+   photo is taken. Voice never skips proof.
+4. **"delivered" with two at the door** asks *Which one?*, with a tap for
+   each. Saying the reference ("delivered Q7R8"), the area ("the Yaba
+   one") or the business skips the question. With one held at that step,
+   it is that one.
+
+![Customer not home, cash, WhatsApp, the business's order, names](voice/v6-2-light.png)
+
+5. **"customer not home"** is a new word. It tells the customer ("Your
+   rider is at your door and could not reach you") and the business. The
+   delivery stays at the door.
+6. **Cash.** "delivered, collected eighteen thousand five hundred" records
+   the cash at once when it is what is due. A different figure is asked:
+   *₦15,000 cash?* with *all of it*, *short* and *Type it*.
+7. **On WhatsApp, without the app.** A rider who works only from WhatsApp
+   sends a voice note to the business's number. It is read as their step
+   words (Pidgin too: "I don pick am", "I don deliver am"). The reply says
+   what was done and who was told.
+8. **The business's order** says *delivered 11:44 · said by voice*, with
+   Play and the lines the rider said. The rider's voice is kept for the
+   keeping time, as every voice command is.
+9. **Names for a rider.** The speech service is sent the businesses the
+   rider delivers for, the references they hold, the areas and the step
+   words. **Customers' names are never sent**: they are matched to the
+   deliveries held, after the words come back.
+
+**Questions for the founder.**
+- **Undo.** A rider's step tells the customer at once, so there is no
+  Undo. "Wrong one?" (in the app, or WRONG on WhatsApp) tells the business,
+  which puts it right. The alternative is to hold the customer's message
+  for 30 seconds with an Undo.
+- **Customer not home.** It tells the customer and the business. The
+  alternative is to tell the business only.
+- **Cash.** Cash that matches what is due is recorded at once, and a
+  different figure is asked. The alternative is cash by tap only.
+- **WhatsApp riders.** Riders without the app can send their steps as
+  voice notes. The alternative is the app only, for now.

@@ -1,7 +1,7 @@
 # The voice drawings, as HTML in the app's calm look: V1 (docs/spec/voice.md
 # §23, parts 1 to 3), the listening buddy (§26, parts 4 to 6) and V2 (§27,
 # parts 7 and 8) V4, schools (§29, parts 9 to 11) and V5, typing by voice (§31, parts 12
-# and 13).
+# and 13) and V6, riders (§33, parts 14 and 15).
 # python3 mock.py OUT.html light|dark 1..8, then: node shot.cjs DIR (Playwright; .cjs as the repository is ESM).
 import sys, random, os
 OUT, MODE, PART = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -711,6 +711,100 @@ def l_settings():
         + row('gauge','Counted','In this month’s voice minutes · 41 of 300 used',last=True)
         + note('Voice off for the business turns this off too.'), bar=None)
 
+# V6: riders by voice (§33)
+I['bike']='<circle cx="6" cy="16" r="3.2"/><circle cx="18" cy="16" r="3.2"/><path d="M6 16l4-7h5l3 7M10 9l-1.5-3H6M15 9l1.5-3H19"/>'
+I['pin']='<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'
+I['phone']='<path d="M5 4h4l1.5 4-2.2 1.5a11 11 0 0 0 6.2 6.2L16 13.5l4 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>'
+I['camera']='<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
+def steps(done, labels=('Accepted','Picked up','At the door','Delivered')):
+    out=''
+    for i,l in enumerate(labels):
+        on=i<done; cur=i==done
+        dot=(f'<span style="width:14px;height:14px;border-radius:50%;background:{T["green"] if on else T["bg"]};border:2px solid {T["green"] if on or cur else T["muted"]};box-sizing:border-box"></span>')
+        out+=f'<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:5px">{dot}<span style="font:{600 if cur else 500} 12.5px Inter;color:{T["text"] if on or cur else T["muted"]}">{l}</span></div>'
+    return f'<div style="position:relative;display:flex;padding:14px 8px 4px"><div style="position:absolute;left:12%;right:12%;top:21px;height:2px;background:{T["line"]}"></div>{out}</div>'
+def r_list():
+    over = lines(100, [('TK-A1B2C3 delivered · Ngozi told','')], cap='')
+    LAST[0]=('bike','Deliveries')
+    body = (head('Deliveries', hb('more'), back=False, sub='Swift Dispatch · Free · 2 held')
+        + chips(['Held · 2','Offered','Done today · 5'],0)
+        + label('Held')
+        + row('bike','TK-Q7R8 · Mama Put','to Yaba · at the door 11:40 · cash ₦18,500','At the door',T['amber'])
+        + row('bike','TK-L4M5 · Ada Stores','to Lekki · picked up 11:52','Picked up',last=True)
+        + label('Done today')
+        + row('tick','TK-A1B2C3 · Ada Stores','to Ajah · delivered 11:44 · said by voice','₦1,500')
+        + row('tick','TK-Z9X8 · Ada Stores','to Lekki · delivered 10:20','₦1,500',last=True)
+        + note('Say what happened: “delivered”, “I’m at the door”, “picked up TK-L4M5”, “customer not home”.'))
+    out = phone(body, bar='Deliveries', over=over); LAST[0]=('box','Orders'); return out
+def r_one():
+    return phone(head('TK-Q7R8', hb('more'), sub='Mama Put · fee ₦1,000')
+        + steps(2)
+        + label('Pick up')
+        + row('pin','Mama Put, 12 Herbert Macaulay Way','picked up 11:20')
+        + label('Drop')
+        + row('user','Ngozi','08031234567 · 4 Akoka Road, Yaba · by the blue gate','Call',T['green'])
+        + row('cash','Cash at the door','₦18,500 to collect',last=True)
+        + label('Said')
+        + row('mic','“I’m at the door”','11:40 · Ngozi told you are there','',last=True)
+        + cta('Delivered')
+        + links('Customer not home','Can’t deliver'), bar=None)
+def r_photo():
+    sheet = (f'<div style="position:absolute;left:0;right:0;bottom:0;background:{T["sheet"]};border-radius:18px 18px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.15);padding:18px 0 26px">'
+             f'<div style="padding:0 16px;font:600 18px Inter">Delivered needs a photo</div>'
+             f'<div style="padding:6px 16px 0;font:14.5px Inter;color:{T["muted"]}">Mama Put asks for one on every delivery. You said “delivered”: take the photo and it is done.</div>'
+             + cta('Take the photo') + links('Not yet') + '</div>')
+    return phone(head('TK-Q7R8', hb('more'), sub='Mama Put · fee ₦1,000') + steps(2)
+        + label('Drop') + row('user','Ngozi','4 Akoka Road, Yaba','Call',T['green'],last=True), bar=None, over=f'<div style="position:absolute;inset:0;background:{T["scrim"]}"></div>'+sheet)
+def r_which():
+    over = lines(30, [('“delivered”: two are at the door','Which?')])
+    return phone(head('Deliveries', hb('more'), back=False, sub='Swift Dispatch · Free · 2 held')
+        + f'<div style="padding:4px 0 0">' + thing('q','Which one did you deliver?','“delivered” · both are at the door','Asked',T['amber'],'',True,['TK-Q7R8 · Yaba','TK-L4M5 · Lekki','Neither']) + '</div>'
+        + label('Held')
+        + row('bike','TK-Q7R8 · Mama Put','to Yaba · at the door 11:40','At the door',T['amber'])
+        + row('bike','TK-L4M5 · Ada Stores','to Lekki · at the door 11:58','At the door',T['amber'],last=True)
+        + note('Nothing is done until you tap. Say the reference to skip this: “delivered Q7R8”.'), bar=None)
+def r_nothome():
+    over = lines(30, [('TK-L4M5: Ngozi told you’re at the door · Ada Stores told','')])
+    return phone(head('TK-L4M5', hb('more'), sub='Ada Stores · fee ₦1,500') + steps(2)
+        + callout('warn','Customer not home, 12:04','You said it. Ngozi was sent: “Your rider is at your door and could not reach you.” Ada Stores was told.',T['amber'])
+        + label('Drop') + row('user','Ngozi','4 Akoka Road, Lekki','Call',T['green'],last=True)
+        + cta('Delivered') + links('Can’t deliver'), bar=None, over=over)
+def r_cash():
+    return phone(head('TK-Q7R8', hb('more'), sub='Mama Put · fee ₦1,000') + steps(2)
+        + thing('cash','₦15,000 cash?','you said “delivered, collected fifteen thousand cash” · ₦18,500 is due','Asked',T['amber'],'',True,['₦18,500, all of it','₦15,000, short','Type it'])
+        + label('Drop') + row('user','Ngozi','4 Akoka Road, Yaba','Call',T['green'])
+        + row('cash','Cash at the door','₦18,500 to collect',last=True)
+        + note('Cash said as what is due is recorded at once. A different figure is asked: the business sees what you hold.'), bar=None)
+def r_whatsapp():
+    bub = lambda t, me=False: f'<div style="display:flex;justify-content:{"flex-end" if me else "flex-start"};padding:3px 12px"><div style="max-width:78%;padding:8px 11px;border-radius:12px;background:{T["chipOn"] if me else T["soft"]};font:15px/1.4 Inter">{t}</div></div>'
+    vn = f'<div style="display:flex;align-items:center;gap:8px;width:230px">{ic("play",T["text"],18,0)}{wave(22,4,0,20)}<span style="font:12.5px Inter;color:{T["muted"]}">0:04</span></div>'
+    return phone(head('Ada Stores', hb('more'), sub='on WhatsApp · Bayo, a rider without the app')
+        + bub('Delivery TK-L4M5 to Lekki · ₦1,500 · Accept or Can’t')
+        + bub('Accept', True)
+        + bub(vn + f'<div style="font:13.5px Inter;color:{T["muted"]};margin-top:4px">“I don pick am, I dey go Lekki now”</div>', True)
+        + bub('Picked up TK-L4M5 · Ngozi told it is on its way.')
+        + bub(vn.replace('0:04','0:03') + f'<div style="font:13.5px Inter;color:{T["muted"]};margin-top:4px">“I don deliver am”</div>', True)
+        + bub('Delivered TK-L4M5 · Ngozi told. Wrong one? Reply WRONG and Ada Stores is told.'), bar=None)
+def r_business():
+    return phone(head('Order OR-5K2Q', hb('more'), sub='Delivered · ₦6,500 · paid')
+        + steps(4, ('Ordered','Accepted','With rider','Delivered'))
+        + row('bike','Bayo · delivered 11:44','said by voice · fee ₦1,500','Confirm',T['green'])
+        + player('0:03',0,7,'4px 16px 0')
+        + label('The rider said')
+        + row('mic','“picked up”','11:20 · by voice')
+        + row('mic','“I’m at the door”','11:40 · by voice')
+        + row('mic','“delivered”','11:44 · by voice · Ngozi told',last=True)
+        + note('A rider’s word goes through at once, as their tap does. Their voice is kept to play here for the keeping time.'), bar=None)
+def r_names():
+    chip=lambda t: f'<span style="padding:6px 12px;border-radius:999px;font:14px Inter;background:{T["soft"]}">{t}</span>'
+    wrap=lambda ts: f'<div style="display:flex;flex-wrap:wrap;gap:7px;padding:4px 16px 0">'+''.join(chip(t) for t in ts)+'</div>'
+    return phone(head('Names I listen for', hb('more'))
+        + label('For a rider','sent')
+        + wrap(['Ada Stores','Mama Put','TK-Q7R8','TK-L4M5','Yaba','Lekki','picked up','at the door','delivered'])
+        + label('Customers’ names')
+        + row('lock','Never sent','Matched here, after the words come back, to the deliveries you hold')
+        + row('hash','References said as you say them','“Q7R8”, “Q-seven-R-eight”, “the Yaba one”',last=True), bar=None)
+
 def cap(t, x): return f'<div style="display:flex;flex-direction:column;gap:10px"><div style="font:600 15px Inter;color:{T["text"]}">{t}</div>{x}</div>'
 parts = {
  '1': [('1 · Today: the microphone in the bar', today()), ('2 · Listening (2 still being read)', listening()), ('3 · Results arrive as quiet lines', results()), ('4 · First time', firsttime())],
@@ -725,6 +819,8 @@ parts = {
  '11': [('9 · The head: “approve JSS 1 results”', h_which()), ('10 · Opens the class to check', h_approve()), ('11 · Names: students never sent', h_names())],
  '12': [('1 · A report card comment: the microphone in the box', c_box()), ('2 · Listening in the box', c_listen()), ('3 · The words go in at the cursor', c_in()), ('4 · Over the limit', c_long())],
  '13': [('5 · Head’s comments down the class', c_head()), ('6 · Every long box', l_product()), ('7 · Chats keep the voice note', l_chat()), ('8 · No network', l_off()), ('9 · Settings › Voice', l_settings())],
+ '14': [('1 · A rider’s Deliveries: the microphone', r_list()), ('2 · One delivery, what was said', r_one()), ('3 · “delivered” when a photo is needed', r_photo()), ('4 · “delivered”: which one?', r_which())],
+ '15': [('5 · “customer not home”', r_nothome()), ('6 · Cash said that is not what is due', r_cash()), ('7 · On WhatsApp, without the app', r_whatsapp()), ('8 · The business’s order', r_business()), ('9 · Names for a rider', r_names())],
  '8': [('4 · A question: the answer in the line', v2_answer_line()), ('5 · The answer, its own page', v2_answer()), ('6 · Asked what you can’t see', v2_not_yours()), ('7 · Names I listen for', v2_names()), ('8 · Settings › Voice', v2_settings())],
 }
 css = f'<style>@font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin.ttf); }} @font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin-ext.ttf); unicode-range: U+0100-024F, U+20A6; }} body {{ margin:0; padding:24px; display:flex; gap:28px; background:{"#050606" if D else "#eceff1"}; align-items:flex-start; width:max-content }}</style>'
