@@ -1,6 +1,6 @@
 # E-commerce: an area for businesses that sell by order form and deliver across states
 
-Status: **plan; not built, and nothing here is decided.** Written 7 December 2026 at the founder's ask ("just as we have the school area today, I want to have an e-commerce area too, challenging existing systems such as Sniper"), and read against the code the same day (§3). §14 lists what the founder has to decide, each with a recommendation. Builds on [forms that sell](forms-that-sell.md) (built, L0 to L4), [storefronts](../storefronts.md) and [fronts](fronts.md) ([0059](../decisions/0059-fronts.md)), [dispatch](../dispatch.md) ([0055](../decisions/0055-dispatch-with-own-riders.md), [0065](../decisions/0065-riders-are-organisations.md)), [stock](../stock.md) ([0057](../decisions/0057-stock-by-chat.md), [0070](../decisions/0070-stock-apart-from-products.md)), [the money log](../money-log.md) and [matching](../matching.md), [staff and their tasks](chat-five-more-flows.md), [business areas](business-areas.md) and [Schools](../schools.md), whose shape as an area this one follows.
+Status: **decided 7 December 2026: the founder took every recommendation of §14** ([decision 0075](../decisions/0075-ecommerce-area.md)); **E0 being built**. Written 7 December 2026 at the founder's ask ("just as we have the school area today, I want to have an e-commerce area too, challenging existing systems such as Sniper"), and read against the code the same day (§3). §14 lists what the founder has to decide, each with a recommendation. Builds on [forms that sell](forms-that-sell.md) (built, L0 to L4), [storefronts](../storefronts.md) and [fronts](fronts.md) ([0059](../decisions/0059-fronts.md)), [dispatch](../dispatch.md) ([0055](../decisions/0055-dispatch-with-own-riders.md), [0065](../decisions/0065-riders-are-organisations.md)), [stock](../stock.md) ([0057](../decisions/0057-stock-by-chat.md), [0070](../decisions/0070-stock-apart-from-products.md)), [the money log](../money-log.md) and [matching](../matching.md), [staff and their tasks](chat-five-more-flows.md), [business areas](business-areas.md) and [Schools](../schools.md), whose shape as an area this one follows.
 
 **What Taskiem is for** ([0068, amendment](../decisions/0068-taskiem-for-everyone.md#amendment-2026-11-19-what-taskiem-is-for)): this plan is weighed by the work it takes off a seller. A pay-on-delivery business today runs on a form tool, a spreadsheet of orders, WhatsApp groups with its sales people and its delivery agents, and a notebook of who holds which stock and whose cash. After this plan an order travels from the form to the bank in one place, and each person in the chain does their part from their own chat.
 
@@ -289,6 +289,8 @@ For the owner and managers: `desk` (who holds what, what is waiting), `give AK-7
 | The desk used as a call list for people who never ordered | Only an order makes a desk entry; a form left half-filled is followed up by its own one message, never given to a sales person (§14, 8) |
 
 ## 14. For the founder to decide
+
+On 7 December 2026 the founder took each recommendation below as the decision ([0075](../decisions/0075-ecommerce-area.md)); any can still be changed, and the build follows.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
