@@ -1,6 +1,6 @@
 # Money in that is not for an invoice
 
-Status: **settled with the founder** (6 December 2026); **phase 1, the server, is built** ([as built](#as-built-phase-1)); phase 2, the web and the app, and **phase 3, the chat** ([as built](#as-built-phase-3)) too. The answers to its questions are in §11.
+Status: **settled with the founder** (6 December 2026); **phase 1, the server, is built** ([as built](#as-built-phase-1)); phase 2, the web and the app, and **phase 3, the chat** ([as built](#as-built-phase-3)) too; **phase 4, recognised on their own: the server** ([as built](#as-built-phase-4-server)). The answers to its questions are in §11.
 
 The founder: "Why does all money received into the business wallet or bank account have to be matched to an order or invoice?" It does not have to. Today Taskiem treats every payment in as money that should pay something, and calls it a leak when it pays nothing. This plan lets a business say what money was when it was not for an invoice, has Taskiem recognise the obvious cases on its own, and calls money a leak only when it may really be owed.
 
@@ -497,3 +497,79 @@ The first line, to everyone who gets the summary, is To match's **Not explained 
 
 **Left.** The Taskiem chat's payment card in the app and on the web does not show **Not for an invoice** yet: the server gives each card its reply (`not_for_invoice`), and a press sent as the Taskiem chat's reply works as above; the card needs a second action in `mobile/lib/chat/alerts.dart` and `web/src/pages/ChatAlerts.tsx`. Typed words and cash in work there already.
 
+
+## As built: phase 4 (server)
+
+Recognised on their own (§4, §9 phase 4; §11 Q3, Q5, Q6), 7 December 2026: the server only (`engine/matching/recognise.go`, `api/money_recognise.go`). Migration `01150_money_in_recognised.sql`. The web and the app build on these next.
+
+### When Taskiem marks money on its own
+
+Matching looks at each new money in once (as before): exact matches first; then suggestions; then, for money it left for a person (state `unmatched`, not held, no open suggestion, not a customer's credit, something left) of kind `payment`, `account_credit` or `statement` in naira, with the switch on, **recognition**. It marks the money only when it is certain **and** `taskiem_money_could_be_owed` says nothing (§5.1): the whole of what is left, as an explanation with `how` `recognised` (by `system:recognised`) or `rule` (by `system:rule`, naming the rule), a `why` in words, audited as `money.explain` (actor `system:…`, `how` in the detail) and copied to the kept `money_matches` table as any explanation (its `why` among the row's `reasons`). Money that went to a suggestion, matched exactly, was held or could be owed is never marked: To match offers it instead. A failure to recognise is logged and leaves the money in To match; it never stops matching.
+
+| Case (§) | Marked as | Why (the words people read) | Example |
+| --- | --- | --- | --- |
+| 4.1 | Owner's money | From the owner's own wallet on You | Ada, an owner, sends ₦50,000 from her wallet on You into Ada Foods' wallet: marked at once. Bisi, staff, does the same: not marked, not suggested |
+| 4.2 | From our own account | From the account you withdraw to | ₦400,000 comes in from 111-222-3334, the account Ada Foods withdraws to |
+| 4.2 | From our own account | From an account you saved as yours | ₦300,000 from 0123456789, a saved bank account an owner marked This is our account |
+| 4.2 | From our own account, paired | The same amount as the ₦20,000 sent to our own account on 5 Dec | Ada Foods pays ₦20,000 from Taskiem to its GTBank account (saved, ours); the GTBank statement uploaded later has a ₦20,000 money-in line two days on: the line is marked and the payout named, so the journal cancels the two |
+| 4.3 | the rule's reason, words and note | You said to always treat money from this payer as a loan | An owner said Mama Bisi's ₦100,000 was "A loan: From Mama Bisi" and ticked Always; her next ₦40,000 from the same account is marked so |
+
+Only new money: what was in To match before is never marked (Q6), even after an account is marked as ours or a rule made; undone, a payment is never marked again (matching looks at money once).
+
+**Own accounts.** Accounts are compared by the business's own pseudonym of the account's **digits** (`moneylog.AccountKey`, the pseudonym **Accounts paid** keeps): no number is stored again. The bank's code is not compared: rails rarely give the paying account's bank, and the same ten digits at another bank paying the business are taken as the same account (decision). Own accounts are the withdrawal account (`receive_money.payout_account_number`) and the saved bank accounts of the business marked `ours` (opened when looked at, so a changed number counts at once; removed ones not).
+
+**Paired own transfers.** Where a payout went is now kept, by the same pseudonym (`money_payout_to`, written with a prod `pay_bank` step's completion, by its payout id). A money-in **statement** line (any channel: an uploaded statement names its account only by the channel the person typed, so it is not tied to the saved account) is paired with a settled naira payout of **the same amount**, **within three days** either way (`OwnTransferDays`), to one of our own accounts, not gone back and not paired with other money yet: exactly one → marked, `paired_entry` naming the payout; two or more → left for a person and suggested ("The same amount as 2 payouts to our own accounts"). In the journal, a payout paired with money from our own account (not undone) is debited to **Transfers between own accounts** instead of **Payouts**, and the line credits the same account, so the two cancel. Payouts made before this phase (no `money_payout_to`) and payouts by `pay_many` are not paired (decision: a batch's results name no payout per item).
+
+**The owner's wallet.** `taskiem_money_wallet_payer(entry)` (a definer, reviewed in `definers.tsv`): for a wallet-to-wallet line (`account_credit`, `transfer:<id>`) of the business in scope, `owner` when the payer's wallet is the money space on You of an **owner** of this business, `owners_business` when it is another business (not a money space) one of whose owners is also an owner here, else NULL. Nothing else of the payer is read or answered.
+
+**Payers' rules (§4.3).** `always: true` on `POST /v1/money/entries/{id}/explain` (owners only) explains the payment as asked, then makes a rule in the same transaction: by the payer's **account** pseudonym when the rail gave an account (six digits or more), else by the pseudonym of the payer's **name** (its words, lower case, in order, as payer memory: "OBI ADA C" and "Ada Obi C." are one payer). A rule before for the same payer is stopped (one open rule per payer). The rail named no one: 409 `no_payer`, and nothing is explained. The payer is kept sealed on the rule for the settings page (name; the account's last four only). A rule by account always marks; a rule by name alone marks unless the payer's name is that of a customer with an invoice (sent, part paid, overdue) or order open (every word of the customer's name in the payer's), when it is suggested instead.
+
+### Suggested, never marked (§4.4, Q6)
+
+`GET /v1/money/unmatched` gives each payment, where Taskiem has one, `recognised`: `{reason, words?, note?, what_it_was, why, rule_id?, paired_payout?}`. It is any of the cases above that fits money already in To match, or money that could be owed; and only ever suggested:
+
+- **Another business of the same owner** (wallet to wallet): From our own account, "From another business of the same owner".
+- **Two or more payouts that fit** a statement line: From our own account (no `paired_payout`).
+- **A rule by name** where the name is an open customer's: the rule's reason.
+- **Other, with words typed before**: the payer's (by account or name pseudonym) last money a person explained was Other: those words, "What you said this payer's money was last time". Only money matching looked at from this phase on has its payer's pseudonyms kept (`money_payer_keys`); money from before is worked out from its payer when To match is read.
+- **A sale with no invoice**: `offered_sale`, as before (not repeated as `recognised`).
+
+With the switch off nothing is suggested either. Yes is `POST /v1/money/entries/{id}/explain` with the suggestion's `reason`, `words`, `note` and, for a paired one, `payout` (= `paired_payout`).
+
+### Routes
+
+| Route | Who | Shape |
+| --- | --- | --- |
+| `GET /v1/money/settings` | `invoice.read` | `{recognise}` (on by default) |
+| `PUT /v1/money/settings` | `invoice.manage` and an **owner** | `{recognise: bool}` → `{recognise}`; 400 without it |
+| `GET /v1/money/own-accounts` | `invoice.read` | `{withdrawal: {bank_name, account} \| null, accounts: [{id, name, title, bank_name, account, ours, marked_by?, marked_by_name?, marked_at?}]}`: the business's saved bank accounts, ours first, numbers masked (`••6789`) |
+| `PUT /v1/money/own-accounts/{id}` | `invoice.manage` and an **owner** | `{ours: bool}` on a saved bank account of the business (its `/v1/saved` id) → the account; 404 for anything else |
+| `GET /v1/money/in-rules` | `invoice.read` | `?stopped=true` for stopped ones too, `?reveal=true` (`pii.reveal`, audited) for payers unmasked → `{rules: [{id, reason, words?, note?, what_it_was, by (account \| name), payer (masked "M•••"), payer_account? ("••4445"), times, created_by, created_by_name, created_at, stopped_at?, stopped_by?, stopped_by_name?}], revealed}`, newest first; `times` counts the payments it marked, not undone |
+| `DELETE /v1/money/in-rules/{id}` | `invoice.manage` and an **owner** | → the rule, stopped; 409 `stopped` when it was |
+| `GET /v1/money/words` | `invoice.read` | `{words: [{words, uses, last_used_at, hidden}]}`, hidden ones too, most used first |
+| `PUT /v1/money/words` | `invoice.manage` | `{words, hidden: bool}` → the words; found as quick choices tell them apart (case and spaces aside); 404 for words never typed; hidden ones leave `GET /v1/money/reasons`' `words` |
+| `POST /v1/money/entries/{id}/explain` | `invoice.manage`; `always` an **owner** (403) | `always: true` now makes a rule (answer's `rule`, as on in-rules); 409 `no_payer`. `payout` (own_transfer only): the payout that sent it, paired; 409 `not_a_payout`, `paired` (another explanation not undone names it) |
+| `GET /v1/money/unmatched` | `invoice.read` | each payment may carry `recognised` (above) |
+
+**The explanation** (`MoneyExplanation`, everywhere it appears) gains, all optional: `why` (recognised and rule), `rule_id` and `rule_open` (the rule still marks money: after **Undo** of a rule's mark, an owner is offered to stop it), `paired_payout`, and on the explain answer `rule`. Undo is as for any explanation (`invoice.manage`).
+
+Audit: `money.recognise` (`recognise`), `money.own_account` (`marked` or `unmarked`), `money.in_rule` (`made` with the reason, `by` and the entry; `stopped`), `money.words` (`hidden`), and `money.explain` for each mark (actor `system:recognised` or `system:rule`, with `how`, the rule and the payout). Never a number, name, word or note.
+
+### Decisions where the spec was silent
+
+- `PUT /v1/saved/{id}` was sketched to take `ours`; it is its own route under money (`/v1/money/own-accounts/{id}`) because saved things are changed with `saved.manage` while "ours" is an owner's (Q5) and lives on the settings page; marking does not touch the saved thing's `updated_at`, so it never conflicts with an edit of it.
+- `POST /v1/money/in-rules` was sketched; a rule is made only from a payment with Always, as a rule needs a payer the rail named.
+- Hiding words is `invoice.manage`, as choosing them is; Q5's owners-only list does not name it.
+- Recognition is of `payment`, `account_credit` and `statement` money only: POS sales and cash are takings (§6.11).
+- The words-before suggestion follows the payer's latest explanation by a person: offered only when that was Other.
+- "Owner" means a member with the role `owner` (partners included); a member with another role paying from their wallet is never recognised (§6.10).
+
+### For the screens
+
+- **To match** (web and app): when a payment has `recognised`, show it at the top of its card ("Looks like your own money", the `why` under it) with **Yes** (explain with its `reason`, `words`, `note`, and `payout: paired_payout` when there is one) and **No** (nothing is sent; it simply stays). In the **Not for an invoice…** sheet, owners get **Always treat money from this payer as this** (`always: true`); a 409 `no_payer` reads "Taskiem was not told who paid this, so it cannot know their money next time." (the answer's `error`); new refusal codes to word: `no_payer`, `paired`, `stopped`.
+- **What it was** (the transaction's page): `how` `recognised` or `rule` → "Recognised by Taskiem" with `why` under it (`by_name` is "Taskiem"); after **Undo** of one with `rule_open`, owners see "Stop treating money from this payer this way?" → `DELETE /v1/money/in-rules/{rule_id}`.
+- **Money > Settings > Money that is not for an invoice** (owners change, everyone with `invoice.read` sees): **Recognise my own money** (`GET`/`PUT /v1/money/settings`); **Our accounts**: the withdrawal account (always ours, "The account you withdraw to") and each saved bank account with a **This is our account** switch (`PUT /v1/money/own-accounts/{id}`), with a link to Saved to add more; **Payers we always treat the same way**: each rule ("M••• (••4445): A loan: From Mama Bisi", "Marked 3 payments", who made it and when) with **Stop**, and stopped ones under a toggle (`?stopped=true`); **Your own words**: each word with its uses and a **Hide**/**Show** switch (`GET`/`PUT /v1/money/words`).
+
+### Tests
+
+`engine/matching/recognise_db_test.go`: the owner's wallet marked, said why, audited, not a staff member's nor a stranger's, not when an invoice of the same amount is due (could be owed), undone and never marked again but suggested; another business of the same owner suggested only; the switch off marking and suggesting nothing; a saved account marked ours and the withdrawal account, an account not marked, marked later only suggested for money already in To match and marked for new money; a statement line paired with one payout (not with a payout to someone else's account), the payout paired once, the journal's two lines on Transfers between own accounts, two payouts suggested, a person naming the payout (and refused `paired`, `not_a_payout`), five days apart not paired; rules by account (marked with reason and note, counted, audited, undone with the rule still open, a second rule stopping the first, stopped and refused `stopped`, nothing more marked), by name (marked; a customer's name with an invoice open suggested instead), `no_payer`; words before suggested, hidden and shown again. `engine/moneylog/mirror_db_test.go`: a recognised row in `money_matches` with its why. `engine/runtime/moneylog_test.go`: `pay_bank` payouts remembered in `money_payout_to`. `api/money_recognise_test.go`: permissions (owners for the switch, ours, stopping; `invoice.manage` for words and undo; `invoice.read` to read; `pii.reveal` to reveal), the switch off then on, money already in To match offered (Q6), money from an account marked ours recognised and undone, unmarked, Always making a rule that marks the next payment, listed with its count, revealed, stopped (and 409, 404), words before offered and hidden, the audit lines; every answer checked against the OpenAPI document. `api/money_explain_test.go`: Always is now 409 `no_payer` for money with no payer. `engine/db` definers and dispatch columns lists updated.
