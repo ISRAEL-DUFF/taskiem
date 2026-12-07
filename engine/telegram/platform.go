@@ -94,18 +94,37 @@ func (p *Platform) send(ctx context.Context, addr string, m whatsapp.Message) (s
 	if !ok {
 		return "", errors.New("telegram: not a Telegram address")
 	}
+	rows, err := p.rows(ctx, chat, m)
+	if err != nil {
+		return "", err
+	}
+	var id int64
+	if m.Image != "" {
+		id, err = p.Client.SendPhoto(ctx, chat, m.Image, m.Text, rows)
+	} else {
+		id, err = p.Client.SendMessage(ctx, chat, m.Text, rows)
+	}
+	if err != nil {
+		return "", err
+	}
+	return formatID(id), nil
+}
+
+// rows are m's buttons as an inline keyboard (each stored as a callback
+// usable only from this chat), with its link last.
+func (p *Platform) rows(ctx context.Context, chat int64, m whatsapp.Message) ([][]InlineButton, error) {
 	var rows [][]InlineButton
 	for _, b := range m.Buttons {
 		if b.ID == "" || len(b.ID) > 1024 {
-			return "", errors.New("telegram: a button's payload must be 1-1024 bytes")
+			return nil, errors.New("telegram: a button's payload must be 1-1024 bytes")
 		}
 		id, err := newCallbackID()
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if _, err := p.Pool.Exec(ctx, `SELECT taskiem_tg_callback_put($1, $2, $3, make_interval(secs => $4))`,
 			id, chat, b.ID, CallbackTTL.Seconds()); err != nil {
-			return "", fmt.Errorf("telegram: storing a button: %w", err)
+			return nil, fmt.Errorf("telegram: storing a button: %w", err)
 		}
 		title := b.Title
 		if title == "" {
@@ -122,22 +141,13 @@ func (p *Platform) send(ctx context.Context, addr string, m whatsapp.Message) (s
 	if l := m.Link; l != nil {
 		rows = append(rows, []InlineButton{{Text: l.Title, URL: l.URL, WebApp: l.WebApp}})
 	}
-	var id int64
-	var err error
-	if m.Image != "" {
-		id, err = p.Client.SendPhoto(ctx, chat, m.Image, m.Text, rows)
-	} else {
-		id, err = p.Client.SendMessage(ctx, chat, m.Text, rows)
-	}
-	if err != nil {
-		return "", err
-	}
-	return formatID(id), nil
+	return rows, nil
 }
 
 // Edit changes a message sent to a tg: address (its id, as Send answered
 // it) to m.Text in place: its words, or a photo's caption when it has none
-// (docs/spec/chat-previews-and-editing.md §3.3). Its buttons are not kept.
+// (docs/spec/chat-previews-and-editing.md §3.3). Its buttons are replaced
+// by m's (and its link): none takes them away.
 func (p *Platform) Edit(ctx context.Context, addr, id string, m whatsapp.Message) error {
 	chat, ok := ParseAddress(addr)
 	if !ok {
@@ -147,10 +157,14 @@ func (p *Platform) Edit(ctx context.Context, addr, id string, m whatsapp.Message
 	if err != nil || msg <= 0 {
 		return errors.New("telegram: not a Telegram message id")
 	}
-	if err := p.Client.EditMessageText(ctx, chat, msg, m.Text); err != nil {
+	rows, err := p.rows(ctx, chat, m)
+	if err != nil {
+		return err
+	}
+	if err := p.Client.EditMessageText(ctx, chat, msg, m.Text, rows); err != nil {
 		var ae *APIError
 		if errors.As(err, &ae) && strings.Contains(ae.Description, "no text in the message") {
-			return p.Client.EditMessageCaption(ctx, chat, msg, m.Text)
+			return p.Client.EditMessageCaption(ctx, chat, msg, m.Text, rows)
 		}
 		return err
 	}
