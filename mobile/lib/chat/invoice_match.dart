@@ -21,8 +21,10 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'invoices_page.dart' show fmtTime, openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
-import 'money_in.dart' show ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, moneyReasons, showExplainSheet, showSentBackSheet, undoExplanation;
+import 'money_in.dart' show ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, moneyReasons, offeredSaleLine, showExplainSheet, showSentBackSheet, takeOfferedSale, undoExplanation;
+import '../app/you_money.dart' show RequestKey;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
+import '../school/claims.dart' show ClaimCard;
 import 'words.dart' show CardTone, naira;
 import '../kit/mobile.dart';
 import '../theme/look.dart';
@@ -86,6 +88,7 @@ typedef Waiting = ({
   List<Map<String, dynamic>> candidates,
   bool couldBeOwed,
   String owedWhy,
+  Map<String, dynamic>? offeredSale,
 });
 
 Waiting _waiting(Map<String, dynamic> s, List<Map<String, dynamic>> candidates) => (
@@ -100,6 +103,7 @@ Waiting _waiting(Map<String, dynamic> s, List<Map<String, dynamic>> candidates) 
   candidates: candidates,
   couldBeOwed: s['could_be_owed'] == true,
   owedWhy: _str(s['owed_why']),
+  offeredSale: (s['offered_sale'] as Map?)?.cast<String, dynamic>(),
 );
 
 /// invoices.ts groupSuggestions: one card per payment, newest first.
@@ -425,7 +429,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
   List<Waiting> _unmatched = const [];
   List<Map<String, dynamic>> _toSendBack = const [];
   List<Map<String, dynamic>> _orders = const [];
-  int _claims = 0;
+  List<Map<String, dynamic>> _claims = const [];
   List<Map<String, dynamic>> _invoices = const [];
   String? _error;
   String? _leftError;
@@ -459,7 +463,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
               _unmatched = unmatchedPayments(_maps(r['payments']));
               _toSendBack = _maps(r['to_send_back']);
               _orders = _maps(r['orders']);
-              _claims = _maps(r['claims']).length;
+              _claims = _maps(r['claims']);
               _leftError = null;
             });
           }
@@ -503,7 +507,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
         if (_said.isNotEmpty) _notice(t, _said),
         if (_error != null) TkErrorBox(_error!),
         if (waiting == null && _error == null) const TkLoading(rows: 3, label: 'Loading payments to match…'),
-        if (waiting != null && waiting.isEmpty && _unmatched.isEmpty && _toSendBack.isEmpty && _claims == 0)
+        if (waiting != null && waiting.isEmpty && _unmatched.isEmpty && _toSendBack.isEmpty && _claims.isEmpty)
           const TkEmpty(
             icon: 'invoices',
             title: 'Nothing to match',
@@ -529,8 +533,14 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
           TkSection(title: 'To send back', count: _toSendBack.length, children: const []),
           for (final x in _toSendBack) _SendBackCard(key: ValueKey('send back ${x['id']}'), auth: widget.auth, x: x, manage: _manage, onDone: _done),
         ],
-        if (_claims > 0)
-          Text('${_claims == 1 ? 'A family’s claim waits' : '$_claims families’ claims wait'} to be matched under Schools, on the web.', style: tkHint(t)),
+        // A school's families' I have paid claims (§6.9): what parents say
+        // they paid, the money someone explained that could be it, with
+        // Undo (the money back above, to match to the fees) and Dismiss.
+        if (_claims.isNotEmpty) ...[
+          TkSection(title: 'Families say they paid', count: _claims.length, children: const []),
+          Text('Find the money above and match it to the student’s fees, or dismiss a claim the school cannot find.', style: tkHint(t)),
+          for (final c in _claims) ClaimCard(key: ValueKey('claim card ${c['id']}'), auth: widget.auth, claim: c, onDone: _done),
+        ],
         if (!_manage && waiting != null && waiting.isNotEmpty) Text('You can see these. Someone who manages invoices can match them.', style: tkHint(t)),
       ],
     );
@@ -561,6 +571,7 @@ class _WaitingCard extends StatefulWidget {
 class _WaitingCardState extends State<_WaitingCard> {
   bool _busy = false;
   String? _error;
+  final _saleKey = RequestKey(prefix: 'sale');
 
   Waiting get _p => widget.payment;
 
@@ -571,9 +582,12 @@ class _WaitingCardState extends State<_WaitingCard> {
       if (mounted) setState(() => _busy = false);
       widget.onDone(line);
     } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+      if (mounted) setState(() => (_error = explainRefusal(e), _busy = false));
     }
   }
+
+  /// The sale waiting for this money, taken (§4.4).
+  void _takeSale(Map<String, dynamic> sale) => _run(() => takeOfferedSale(widget.auth, _p.entry, sale, _saleKey));
 
   void _decide(Map<String, dynamic> c, String action) => _run(() async {
     final r = await widget.auth.transport.send('POST', suggestionPath(_str(c['id']), action), body: const {});
@@ -623,6 +637,7 @@ class _WaitingCardState extends State<_WaitingCard> {
     // in words and why under it, Match and Not this one in green words;
     // splitting it and matching it elsewhere as rows that open their sheets.
     final reasonsOf = [for (final c in _p.candidates) ((c['reasons'] as List?) ?? const []).whereType<String>().toList()];
+    final sale = _p.offeredSale;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -646,12 +661,37 @@ class _WaitingCardState extends State<_WaitingCard> {
         if (_p.held.isNotEmpty) ...[const SizedBox(height: 8), _notice(t, 'Held for you: ${_p.held}. Nothing was counted towards an invoice.')],
         if (left.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(left, style: tkHint(t))),
         if (_p.couldBeOwed && _p.owedWhy.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6, left: 4), child: Text(_p.owedWhy, style: tkHint(t))),
-        if (_p.candidates.isNotEmpty) ...[
+        if (_p.candidates.isNotEmpty || sale != null) ...[
           const SizedBox(height: 12),
           TkSection(
             title: 'May be for',
             inset: 56,
             children: [
+              // A sale recorded today and waiting for its money (§4.4):
+              // suggested, never taken on its own.
+              if (sale != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TkListRow(
+                      key: ValueKey('offered sale ${sale['id']}'),
+                      title: 'Sale ${_str(sale['reference'])}',
+                      icon: 'b-bag',
+                      sub: offeredSaleLine(sale),
+                      amountKobo: _int(sale['amount_kobo']),
+                      chevron: false,
+                      semanticsLabel: 'Could be sale ${_str(sale['reference'])}: ${offeredSaleLine(sale)}, ${naira(_int(sale['amount_kobo']))}',
+                    ),
+                    if (widget.manage)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 50),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TkTextButton(label: 'This is it', semantics: 'This is it: this money paid sale ${_str(sale['reference'])}', onTap: _busy ? null : () => _takeSale(sale)),
+                        ),
+                      ),
+                  ],
+                ),
               for (final (i, c) in _p.candidates.indexed)
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

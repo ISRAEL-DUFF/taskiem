@@ -575,7 +575,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                 return;
               }
               final x = txPeriodFrom(_choice, p);
-              openTransactions(context, widget.auth, period: x.period, custom: x.custom, direction: 'in', matched: to.matched, reason: to.reason, q: to.q, now: widget.now);
+              openTransactions(context, widget.auth, period: x.period, custom: x.custom, direction: 'in', matched: to.matched, reason: to.reason, sales: to.sales, q: to.q, now: widget.now);
             },
           ),
         // Recent, as a bank app's home: the period's last few, All

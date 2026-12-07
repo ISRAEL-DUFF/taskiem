@@ -5,13 +5,16 @@
 // choices (most used first) and Other… typed; money to send back, sent
 // back; what it was on the transaction's page, with Undo; and Money in by
 // kind on Money. The server says what was refused with a code: each in
-// plain words here.
+// plain words here. Phase 2's leftovers: a sale with no invoice recorded
+// as the sale it was (the items from stock, the stock down), a sale waiting
+// for its money offered in To match, and who said it by name.
 
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show MoneyExplanation;
+import '../api/api.g.dart' show MoneyExplanation, MoneyExplanationSale;
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -21,6 +24,7 @@ import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'groups.dart' show askSure, pickOneOf;
 import 'invoices_page.dart' show fmtTime;
 import 'words.dart' show naira;
 
@@ -31,6 +35,7 @@ List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereTyp
 const reasonsPath = '/v1/money/reasons';
 String explainPath(String entry) => '/v1/money/entries/${Uri.encodeComponent(entry)}/explain';
 String explanationPath(String id, String action) => '/v1/money/explanations/${Uri.encodeComponent(id)}/$action';
+String salePath(String entry) => '/v1/money/entries/${Uri.encodeComponent(entry)}/sale';
 
 /// The longest Other's words and a note may be.
 const wordsMax = 60;
@@ -109,6 +114,10 @@ String explainRefusal(Object e) {
     'not_to_send_back' => 'Only money marked Not ours: to send back can be sent back.',
     'not_a_payout' => 'That is not a payout or refund of this business.',
     'not_yet' => 'Treating a payer’s money the same way every time is coming soon.',
+    'stock_off' => 'Stock is off for this business, or no stock is kept yet. Say it was a sale without the items.',
+    'key_used' => 'That was sent before for other money. Try again: it goes as a new sale.',
+    'sale_not_waiting' => 'That sale was paid or matched meanwhile: it is not waiting for its money any more.',
+    'not_free' => 'This money cannot pay that sale: it is not the sale’s amount, it is a customer’s, or something counts it already.',
     _ => e.message,
   };
 }
@@ -134,6 +143,9 @@ class ExplainDraft extends ChangeNotifier {
 
   /// '' (none yet), a reason, or 'unknown' (a leak's I don't know yet).
   String reason = '';
+
+  /// A sale recorded with its items: what they come to (the amount's hint).
+  int? saleTotal;
 
   /// Other's words picked from the business's own.
   String words = '';
@@ -196,8 +208,11 @@ class ExplainDraft extends ChangeNotifier {
 /// The reasons with their meanings, the business's own words (most used
 /// first) and Other… to type, a note, and the amount: what money in was.
 class ExplainFields extends StatelessWidget {
-  const ExplainFields({super.key, required this.draft, this.reasons = moneyReasons, this.words = const [], this.withAmount = true, this.withNote = true, this.unknown = false});
+  const ExplainFields({super.key, required this.draft, this.reasons = moneyReasons, this.words = const [], this.withAmount = true, this.withNote = true, this.unknown = false, this.afterReasons});
   final ExplainDraft draft;
+
+  /// Under the reasons: more about the one chosen (a sale's items).
+  final Widget? afterReasons;
   final List<MoneyReason> reasons;
   final List<({String words, int uses})> words;
   final bool withAmount;
@@ -243,6 +258,7 @@ class ExplainFields extends StatelessWidget {
                   choice(key: r.reason, title: r.label, sub: r.meaning, icon: reasonIcon(r.reason), on: d.reason == r.reason, onTap: () => d.pick(r.reason)),
             ],
           ),
+          if (afterReasons != null) ...[const SizedBox(height: 12), afterReasons!],
           const SizedBox(height: 12),
           TkSection(
             title: 'In your own words',
@@ -283,11 +299,11 @@ class ExplainFields extends StatelessWidget {
             const SizedBox(height: 12),
             TkFormGroup(
               children: [
-                if (withNote) TkKitField(label: 'Note', hint: 'Optional', child: TkTextBox(controller: d.note, hint: 'Loan from Mama Bisi', max: noteMax)),
+                if (withNote) TkKitField(label: 'Note', hint: 'Optional', child: TkTextBox(controller: d.note, hint: d.reason == 'sale' ? 'Paid at the counter' : 'Loan from Mama Bisi', max: noteMax)),
                 if (withAmount)
                   TkKitField(
                     label: 'Amount',
-                    hint: d.left == null ? null : 'What is left: ${naira(d.left!)}',
+                    hint: d.left == null ? null : (d.saleTotal != null ? 'The items come to ${naira(d.saleTotal!)} · ${naira(d.left!)} left' : 'What is left: ${naira(d.left!)}'),
                     child: TkTextBox(controller: d.amount, money: true, prefix: '₦'),
                   ),
               ],
@@ -336,10 +352,28 @@ class _ExplainSheetState extends State<ExplainSheet> {
   bool _busy = false;
   String? _error;
 
+  // Record it as a sale (Q9): the items sold, from stock, each its
+  // quantity and price. One key per sale: Try again, after no answer, a
+  // 429 or the server failing, sends the same one, so it is recorded once.
+  bool _record = false;
+  List<Map<String, dynamic>>? _items;
+  String? _itemsError;
+  final _lines = <SaleLine>[];
+  final _key = RequestKey(prefix: 'sale');
+  bool _again = false;
+  String _auto = '';
+
+  /// Where a sale can be recorded with its items: the Stock area on, and
+  /// the person may change stock as well as match money.
+  bool get _canRecord => widget.auth.me?.areas?['stock'] != false && widget.auth.can('table.edit') && widget.auth.can('invoice.manage');
+
+  bool get _recording => _record && _draft.reason == 'sale' && _canRecord;
+
   @override
   void initState() {
     super.initState();
     _draft.addListener(() => setState(() {}));
+    _auto = _draft.amount.text;
     _load();
   }
 
@@ -348,16 +382,77 @@ class _ExplainSheetState extends State<ExplainSheet> {
     if (r != null && mounted) setState(() => (_reasons = r.reasons, _words = r.words));
   }
 
+  Future<void> _loadItems() async {
+    if (_items != null) return;
+    try {
+      final r = (await widget.auth.transport.send('GET', '/v1/stock') as Map).cast<String, dynamic>();
+      if (mounted) setState(() => (_items = saleItems(_maps(r['items'])), _itemsError = null));
+    } on Object catch (e) {
+      if (mounted) setState(() => _itemsError = errorWords(e));
+    }
+  }
+
   @override
   void dispose() {
+    for (final l in _lines) {
+      l.dispose();
+    }
     _draft.dispose();
     super.dispose();
   }
 
+  /// The amount follows what the items come to, until it is typed.
+  void _follow() {
+    final total = saleTotal(_lines);
+    _draft.saleTotal = _recording ? total : null;
+    if (_recording && total != null && total > 0 && _draft.amount.text == _auto) {
+      _auto = nairaText(total);
+      _draft.amount.text = _auto;
+    }
+    setState(() {});
+  }
+
+  void _setRecord(bool on) {
+    setState(() => (_record = on, _error = null));
+    if (on) _loadItems();
+    _follow();
+  }
+
+  Future<void> _addItem() async {
+    final items = _items ?? const [];
+    final id = await pickOneOf(
+      context,
+      title: 'What was sold',
+      searchHint: items.length > 8 ? 'Search your stock' : null,
+      choices: [
+        for (final it in items)
+          if (!_lines.any((l) => l.item['id'] == it['id'])) (_str(it['id']), saleItemName(it), saleItemLine(it)),
+      ],
+    );
+    if (id == null || !mounted) return;
+    final it = items.firstWhere((x) => x['id'] == id);
+    final line = SaleLine(it)..addListener(_follow);
+    setState(() => _lines.add(line));
+    _follow();
+  }
+
+  void _remove(SaleLine l) {
+    setState(() => _lines.remove(l));
+    l.dispose();
+    _follow();
+  }
+
+  String? _why() {
+    final p = _draft.problem();
+    if (p != null || !_recording) return p;
+    return saleProblem(_lines);
+  }
+
   Future<void> _save() async {
     setState(() => _tried = true);
-    if (_draft.problem() != null) return;
+    if (_why() != null) return;
     setState(() => (_busy = true, _error = null));
+    if (_recording) return _sell();
     try {
       final r = await widget.auth.transport.send('POST', explainPath(widget.entry), body: _draft.body());
       if (mounted) Navigator.of(context).pop(explainedLine(r));
@@ -366,21 +461,241 @@ class _ExplainSheetState extends State<ExplainSheet> {
     }
   }
 
+  Future<void> _sell() async {
+    final body = saleBody(_lines, amount: nairaKobo(_draft.amount.text)!, note: _draft.note.text);
+    try {
+      final r = await widget.auth.transport.send('POST', salePath(widget.entry), body: body, headers: {'Idempotency-Key': _key.of(body)});
+      _key.done();
+      if (mounted) Navigator.of(context).pop(soldLine(r));
+    } on ApiError catch (e) {
+      // Refused: the next try is a new request. No answer, too many or the
+      // server failing: the same key, so it is recorded once.
+      final again = e.status == 429 || e.status >= 500;
+      if (!again) _key.done();
+      if (mounted) setState(() => (_error = explainRefusal(e), _again = again, _busy = false));
+    } on Object catch (e) {
+      if (mounted) setState(() => (_error = explainRefusal(e), _again = true, _busy = false));
+    }
+  }
+
+  Widget _saleChoice() {
+    final look = TkLook.of(context);
+    Widget way(bool v, String title, String sub, String icon) => Semantics(
+      selected: _record == v,
+      child: TkListRow(
+        key: ValueKey('sale ${v ? 'record' : 'say'}'),
+        title: title,
+        sub: sub,
+        icon: icon,
+        square: look.teal,
+        chevron: false,
+        semanticsLabel: '$title. $sub',
+        trailing: TkTick(_record == v),
+        onTap: () => _setRecord(v),
+      ),
+    );
+    final items = _items;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkSection(
+          title: 'The sale',
+          inset: 56,
+          children: [
+            way(false, 'Just say it was a sale', 'Counted as sales; the stock is not changed', 'b-bag'),
+            way(true, 'Record what was sold', 'Pick the items from your stock; it goes down', 'b-box'),
+          ],
+        ),
+        if (_record) ...[
+          for (final l in _lines) ...[
+            const SizedBox(height: 12),
+            TkFormGroup(
+              title: saleItemName(l.item),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: TkKitField(label: 'How many', child: TkTextBox(controller: l.quantity, digits: 4))),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 2, child: TkKitField(label: 'Price each', child: TkTextBox(controller: l.price, money: true, prefix: '₦'))),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TkTextButton(label: 'Remove', semantics: 'Remove ${saleItemName(l.item)}', danger: true, onTap: () => _remove(l)),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (_itemsError != null)
+            _refused(context, _itemsError!)
+          else
+            TkSection(
+              inset: 56,
+              children: [
+                TkListRow(
+                  key: const ValueKey('sale add'),
+                  title: _lines.isEmpty ? 'Add what was sold' : 'Add another item',
+                  sub: items == null ? 'Loading your stock…' : (items.isEmpty ? 'Nothing in your stock to sell yet' : ''),
+                  subLines: 1,
+                  icon: 'b-plus',
+                  square: look.teal,
+                  chevron: false,
+                  onTap: items == null || items.isEmpty ? null : _addItem,
+                ),
+              ],
+            ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final problem = _draft.problem();
+    final problem = _why();
+    final total = _recording ? saleTotal(_lines) : null;
     return TkFormSheet(
       title: 'Not for an invoice',
       crumb: [if (widget.left != null) '${naira(widget.left!)} left', if (widget.what.isNotEmpty) widget.what].join(' · '),
-      action: _busy ? 'Saving…' : 'Save',
+      foot: _recording && total != null && total > 0 ? '${saleCount(_lines)} · ${naira(total)}' : null,
+      action: _busy ? 'Saving…' : (_again ? 'Try again' : (_recording ? 'Record the sale' : 'Save')),
       onAction: _busy ? null : _save,
       children: [
-        ExplainFields(draft: _draft, reasons: _reasons, words: _words),
+        ExplainFields(
+          draft: _draft,
+          reasons: _reasons,
+          words: _words,
+          afterReasons: _draft.reason == 'sale' && _canRecord ? _saleChoice() : null,
+        ),
         if (_tried && problem != null) _problem(context, problem),
         if (_error != null) _refused(context, _error!),
       ],
     );
   }
+}
+
+// --- Record it as a sale (Q9) ---
+
+/// What can be sold from stock: products on sale (not a material, not a
+/// product sold in sizes, whose sizes are each their own item).
+List<Map<String, dynamic>> saleItems(List<Map<String, dynamic>> items) => [
+  for (final x in items)
+    if (x['material'] != true && x['available'] != false && ((x['choices'] as List?)?.length ?? 0) == 0) x,
+];
+
+/// An item's name, with its size or colour: "Ankara shirt (L)".
+String saleItemName(Map<String, dynamic> it) {
+  final v = (it['variant'] as Map?)?.values.whereType<String>().where((w) => w.isNotEmpty).join(', ') ?? '';
+  return v.isEmpty ? _str(it['name']) : '${_str(it['name'])} ($v)';
+}
+
+/// Its price and how many are left: "₦45,000 a bag · 20 left".
+String saleItemLine(Map<String, dynamic> it) {
+  final price = (it['price_kobo'] as num?)?.toInt();
+  final unit = _str(it['unit']);
+  final stock = (it['stock'] as num?)?.toInt();
+  return [
+    price == null ? 'No price yet' : '${naira(price)}${unit.isEmpty ? '' : ' a $unit'}',
+    if (stock != null) stock <= 0 ? 'none left' : '$stock left',
+  ].join(' · ');
+}
+
+/// One item of a sale: how many, at what price (the item's, to start).
+class SaleLine extends ChangeNotifier {
+  SaleLine(this.item)
+    : quantity = TextEditingController(text: '1'),
+      price = TextEditingController(text: item['price_kobo'] == null ? '' : nairaText((item['price_kobo'] as num).toInt())) {
+    quantity.addListener(notifyListeners);
+    price.addListener(notifyListeners);
+  }
+  final Map<String, dynamic> item;
+  final TextEditingController quantity;
+  final TextEditingController price;
+
+  int? get count => int.tryParse(quantity.text.trim());
+  int? get priceKobo => nairaKobo(price.text);
+
+  @override
+  void dispose() {
+    quantity.dispose();
+    price.dispose();
+    super.dispose();
+  }
+}
+
+/// What the lines come to; null while one is not a number.
+int? saleTotal(List<SaleLine> lines) {
+  var sum = 0;
+  for (final l in lines) {
+    final n = l.count;
+    final p = l.priceKobo;
+    if (n == null || p == null) return null;
+    sum += n * p;
+  }
+  return sum;
+}
+
+/// "3 things", "1 thing".
+String saleCount(List<SaleLine> lines) {
+  final n = lines.fold<int>(0, (a, l) => a + (l.count ?? 0));
+  return n == 1 ? '1 thing' : '$n things';
+}
+
+/// Why the sale cannot be recorded yet, or null.
+String? saleProblem(List<SaleLine> lines) {
+  if (lines.isEmpty) return 'Add what was sold.';
+  for (final l in lines) {
+    final name = saleItemName(l.item);
+    if ((l.count ?? 0) <= 0) return 'Say how many $name were sold.';
+    if (l.priceKobo == null || l.priceKobo! < 0) return 'Give $name its price as naira, like 4,500.';
+  }
+  return null;
+}
+
+/// What is sent: each line with its price, the amount always (the price
+/// and the money can differ), the note when there is one.
+Map<String, Object> saleBody(List<SaleLine> lines, {required int amount, String note = ''}) => {
+  'lines': [
+    for (final l in lines) {'item_id': _str(l.item['id']), 'quantity': l.count!, 'price_kobo': l.priceKobo!},
+  ],
+  'amount_kobo': amount,
+  if (note.trim().isNotEmpty) 'note': note.trim(),
+};
+
+/// Once recorded: "₦12,000 recorded as sale S-7QX4KD: 2 bags Rice. Undo
+/// it on the transaction’s page."
+String soldLine(Object? v) {
+  final r = (v as Map?)?.cast<String, dynamic>() ?? const {};
+  final x = (r['explanation'] as Map?)?.cast<String, dynamic>() ?? const {};
+  final sale = (x['sale'] as Map?)?.cast<String, dynamic>() ?? (r['sale'] as Map?)?.cast<String, dynamic>() ?? const {};
+  final ref = _str(sale['reference']);
+  final items = _str(sale['items']);
+  return '${naira(_int(x['amount_kobo']))} recorded as ${ref.isEmpty ? 'a sale' : 'sale $ref'}${items.isEmpty ? '' : ': $items'}. Undo it on the transaction’s page.';
+}
+
+/// The sale waiting for its money that To match offers (§4.4), taken: the
+/// money matched to it whole. One key per sale offered, as recording one.
+Future<String> takeOfferedSale(Auth auth, String entry, Map<String, dynamic> sale, RequestKey key) async {
+  final body = {'sale_id': _str(sale['id'])};
+  try {
+    await auth.transport.send('POST', salePath(entry), body: body, headers: {'Idempotency-Key': key.of(body)});
+    key.done();
+  } on ApiError catch (e) {
+    if (e.status != 429 && e.status < 500) key.done();
+    rethrow;
+  }
+  return '${naira(_int(sale['amount_kobo']))} matched to sale ${_str(sale['reference'])}.';
+}
+
+/// The offered sale in words: "2 bags Rice · recorded at 10:15".
+String offeredSaleLine(Map<String, dynamic> sale) {
+  final at = DateTime.tryParse(_str(sale['sold_at']));
+  final l = at?.toUtc().add(const Duration(hours: 1));
+  return [
+    if (_str(sale['items']).isNotEmpty) _str(sale['items']),
+    if (l != null) 'recorded at ${'${l.hour}'.padLeft(2, '0')}:${'${l.minute}'.padLeft(2, '0')}',
+  ].join(' · ');
 }
 
 /// Money to send back, sent back: by the payout Taskiem found, or from the
@@ -463,10 +778,21 @@ class _SentBackSheetState extends State<SentBackSheet> {
 }
 
 /// Undoes an explanation; says what happened in a toast. True when undone.
-Future<bool> undoExplanation(BuildContext context, Auth auth, String id) async {
+/// A sale recorded from it is asked about first: the sale is undone too and
+/// its stock comes back.
+Future<bool> undoExplanation(BuildContext context, Auth auth, String id, {MoneyExplanationSale? sale}) async {
+  if (sale != null) {
+    final yes = await askSure(
+      context,
+      title: 'Undo sale ${sale.reference}?',
+      body: 'The money goes back to To match, and what was sold (${sale.items}) comes back into your stock.',
+      ok: 'Undo the sale',
+    );
+    if (!yes || !context.mounted) return false;
+  }
   try {
     await auth.transport.send('POST', explanationPath(id, 'undo'), body: const {});
-    if (context.mounted) showTkToast(context, 'Undone: the money is back in To match.');
+    if (context.mounted) showTkToast(context, sale != null ? 'Undone: the money is back in To match and the stock is back.' : 'Undone: the money is back in To match.');
     return true;
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, explainRefusal(e), error: true);
@@ -475,31 +801,40 @@ Future<bool> undoExplanation(BuildContext context, Auth auth, String id) async {
 }
 
 /// Who did it, in words: you, Taskiem, or a member (the money log keeps
-/// a person's id, not their name).
-String whoDid(String actor, String? me) {
+/// a person's id); [name] the server's name for them (by_name), when it
+/// gave one.
+String whoDid(String actor, String? me, {String? name}) {
   if (actor.isEmpty) return '';
   if (me != null && actor == me) return 'you';
+  if ((name ?? '').trim().isNotEmpty) return name!.trim();
   if (actor.startsWith('system:')) return 'Taskiem';
   if (actor.startsWith('key:')) return 'an API key';
   return 'a member';
 }
 
-/// Who said it: Recognised by Taskiem, a rule, or the person.
+/// Who said it: Recognised by Taskiem, a rule, or the person by name.
 String whoSaid(MoneyExplanation x, {String? me}) {
   if (x.how == 'recognised') return 'Recognised by Taskiem';
   if (x.how == 'rule') return 'By a rule you made';
-  return 'Said by ${whoDid(x.by, me)}';
+  return 'Said by ${whoDid(x.by, me, name: x.byName)}';
 }
 
 String _day(DateTime at) => fmtTime(at.toUtc().toIso8601String());
 
-/// The line under what it was: who said it and when; undone or sent back.
-String explanationLine(MoneyExplanation x, {String? me}) => [
-  if ((x.note ?? '').isNotEmpty) x.note!,
-  '${whoSaid(x, me: me)}, ${_day(x.at)}',
-  if (x.undoneAt != null) 'undone by ${whoDid(x.undoneBy ?? '', me).isEmpty ? 'a member' : whoDid(x.undoneBy!, me)}, ${_day(x.undoneAt!)}',
-  if (x.sentBack != null) 'sent back ${_day(x.sentBack!.at)}${(x.sentBack!.note ?? '').isNotEmpty ? ': ${x.sentBack!.note}' : ''}',
-].join(' · ');
+/// The line under what it was: the sale it was recorded as, the note, who
+/// said it and when; undone or sent back, by whom.
+String explanationLine(MoneyExplanation x, {String? me}) {
+  final undoneBy = whoDid(x.undoneBy ?? '', me, name: x.undoneByName);
+  final sent = x.sentBack;
+  final sentBy = sent == null ? '' : whoDid(sent.by, me, name: sent.byName);
+  return [
+    if (x.sale != null) 'Sale ${x.sale!.reference}${x.sale!.items.isEmpty ? '' : ': ${x.sale!.items}'}',
+    if ((x.note ?? '').isNotEmpty) x.note!,
+    '${whoSaid(x, me: me)}, ${_day(x.at)}',
+    if (x.undoneAt != null) 'undone by ${undoneBy.isEmpty ? 'a member' : undoneBy}, ${_day(x.undoneAt!)}${x.sale != null ? ', the stock back' : ''}',
+    if (sent != null) 'sent back${sentBy.isEmpty ? '' : ' by $sentBy'} ${_day(sent.at)}${(sent.note ?? '').isNotEmpty ? ': ${sent.note}' : ''}',
+  ].join(' · ');
+}
 
 /// The transaction's What it was: each explanation, who said it and when,
 /// with Undo (for those who may match money); an undone one says so.
@@ -529,7 +864,7 @@ class WhatItWasSection extends StatelessWidget {
                 // under it with who said it and when.
                 title: x.reason == 'other' && (x.words ?? '').isNotEmpty ? x.words! : reasonLabel(x.reason),
                 sub: explanationLine(x, me: me),
-                subLines: 3,
+                subLines: x.sale != null ? 4 : 3,
                 icon: reasonIcon(x.reason),
                 square: look.teal,
                 chevron: false,
@@ -541,7 +876,13 @@ class WhatItWasSection extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 50),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: TkTextButton(label: 'Undo', semantics: 'Undo: ${x.whatItWas.replaceAll("'", '’')}', onTap: () => onUndo(x)),
+                    child: TkTextButton(
+                      label: x.sale != null ? 'Undo the sale' : 'Undo',
+                      semantics: x.sale != null
+                          ? 'Undo sale ${x.sale!.reference}: the stock comes back'
+                          : 'Undo: ${x.whatItWas.replaceAll("'", '’')}',
+                      onTap: () => onUndo(x),
+                    ),
                   ),
                 ),
             ],
@@ -553,7 +894,7 @@ class WhatItWasSection extends StatelessWidget {
 
 /// What a row of Money in by kind opens: Transactions narrowed to it, or To
 /// match.
-typedef KindOpen = ({String matched, String reason, String q, bool toMatch});
+typedef KindOpen = ({String matched, String reason, String q, String sales, bool toMatch});
 
 /// Money in by kind (§8.3): Income first, then each kind with money in the
 /// period, Other with its most used words by name, Not explained yet
@@ -583,10 +924,11 @@ class MoneyInByKind extends StatelessWidget {
       chevron: to != null,
       onTap: to == null ? null : () => onOpen(to),
     );
-    KindOpen reason(String r) => (matched: '', reason: r, q: '', toMatch: false);
+    KindOpen reason(String r) => (matched: '', reason: r, q: '', sales: '', toMatch: false);
     final kinds = <(String, String, String, int, KindOpen?)>[
-      ('Invoices and orders', 'Paid what customers owe', 'b-receipt', _int(k['invoices_and_orders_kobo']), (matched: 'yes', reason: '', q: '', toMatch: false)),
-      ('Sales', 'Takings, sales with no invoice', 'b-bag', _int(k['sales_kobo']), reason('sale')),
+      ('Invoices and orders', 'Paid what customers owe', 'b-receipt', _int(k['invoices_and_orders_kobo']), (matched: 'yes', reason: '', q: '', sales: '', toMatch: false)),
+      // Every sale (sales=all): takings, counter sales, sales with no invoice.
+      ('Sales', 'Takings, sales with no invoice', 'b-bag', _int(k['sales_kobo']), (matched: '', reason: '', q: '', sales: 'all', toMatch: false)),
       ('Owner’s money', 'Put in by the owner', 'b-person', _int(k['owner_money_kobo']), reason('owner_money')),
       ('Loans', 'To be paid back', 'b-hand', _int(k['loans_kobo']), reason('loan')),
       ('From our own accounts', 'Moved between our accounts', 'b-swap', _int(k['own_transfers_kobo']), reason('own_transfer')),
@@ -598,7 +940,7 @@ class MoneyInByKind extends StatelessWidget {
         notExplained == 0 ? 'Say what it was in To match' : (notExplained == 1 ? '1 payment in To match' : '$notExplained payments in To match'),
         'b-query',
         _int(k['not_explained_kobo']),
-        (matched: '', reason: '', q: '', toMatch: true),
+        (matched: '', reason: '', q: '', sales: '', toMatch: true),
       ),
     ];
     return TkSection(
