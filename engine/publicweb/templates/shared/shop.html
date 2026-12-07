@@ -64,7 +64,7 @@ the form's own fields. */}}
 {{with .MoreHref}}<p class="bag-more"><a class="btn btn-primary btn-brand" href="{{.}}">See what we have</a></p>{{end}}
 </div>{{else}}<form method="get" action="{{.Action}}" class="bag" data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}>
 {{template "bagmark" .}}
-<input type="hidden" name="step" value="details">
+<input type="hidden" name="step" value="details">{{template "src" .}}
 <ul class="bag-items" aria-label="{{$w.Your}}">{{range .Bag}}<li class="bag-line">
   {{if .Small}}<img class="bag-thumb" src="{{.Small}}" alt="" width="96" height="96" loading="lazy">{{end}}
   <div class="bag-text">

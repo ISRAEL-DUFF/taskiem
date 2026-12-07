@@ -33,7 +33,11 @@ ALTER TABLE desk_orders
   ADD COLUMN hold_ref text NOT NULL DEFAULT '',
   ADD COLUMN hold_count integer NOT NULL DEFAULT 0,
   ADD COLUMN released_at timestamptz,
-  ADD COLUMN released_by text NOT NULL DEFAULT '';
+  ADD COLUMN released_by text NOT NULL DEFAULT '',
+  -- When the order's workflow was told its answer: an answer kept while
+  -- the telling failed is told again by the sweep.
+  ADD COLUMN signalled_at timestamptz;
+UPDATE desk_orders SET signalled_at = answered_at WHERE state <> 'new';
 CREATE INDEX desk_orders_retry ON desk_orders (tenant_id, retry_at) WHERE delivery = 'retry';
 
 ALTER TABLE desk_events DROP CONSTRAINT desk_events_kind_check;
@@ -62,15 +66,16 @@ GRANT SELECT, INSERT, DELETE ON desk_blocked TO taskiem_app;
 -- A business's earlier orders from one phone, for the desk's holds.
 CREATE INDEX customer_phone_index_tenant_phone ON customer_phone_index (tenant_id, phone_hash);
 
--- The sweep visits a business with a delivery to try again or close, too.
+-- The sweep visits a business with a delivery to try again or close, or an
+-- answer its workflow has not been told, too.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION taskiem_desk_waiting_tenants() RETURNS SETOF uuid
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT DISTINCT d.tenant_id FROM desk_orders d JOIN tenants t ON t.id = d.tenant_id AND t.status = 'active'
-   WHERE d.state = 'new' OR d.delivery IN ('retry', 'failed')
+   WHERE d.state = 'new' OR d.delivery IN ('retry', 'failed') OR d.signalled_at IS NULL
 $$;
 -- +goose StatementEnd
-GRANT SELECT (delivery) ON desk_orders TO taskiem_dispatch;
+GRANT SELECT (delivery, signalled_at) ON desk_orders TO taskiem_dispatch;
 
 -- +goose Down
 -- +goose StatementBegin
@@ -79,7 +84,7 @@ CREATE OR REPLACE FUNCTION taskiem_desk_waiting_tenants() RETURNS SETOF uuid
   SELECT DISTINCT d.tenant_id FROM desk_orders d JOIN tenants t ON t.id = d.tenant_id AND t.status = 'active' WHERE d.state = 'new'
 $$;
 -- +goose StatementEnd
-REVOKE SELECT (delivery) ON desk_orders FROM taskiem_dispatch;
+REVOKE SELECT (delivery, signalled_at) ON desk_orders FROM taskiem_dispatch;
 DROP INDEX customer_phone_index_tenant_phone;
 DROP TABLE desk_blocked;
 DELETE FROM desk_events WHERE kind IN ('held', 'released', 'delivery_failed', 'try_again', 'closed', 'duplicate');
@@ -87,7 +92,7 @@ ALTER TABLE desk_events DROP CONSTRAINT desk_events_kind_check;
 ALTER TABLE desk_events ADD CONSTRAINT desk_events_kind_check
   CHECK (kind IN ('given', 'answered', 'opened', 'not_reached', 'not_now', 'due', 'passed', 'lapsed'));
 DROP INDEX desk_orders_retry;
-ALTER TABLE desk_orders DROP COLUMN released_by, DROP COLUMN released_at, DROP COLUMN hold_count, DROP COLUMN hold_ref, DROP COLUMN hold,
+ALTER TABLE desk_orders DROP COLUMN signalled_at, DROP COLUMN released_by, DROP COLUMN released_at, DROP COLUMN hold_count, DROP COLUMN hold_ref, DROP COLUMN hold,
   DROP COLUMN retry_at, DROP COLUMN delivery_tries, DROP COLUMN delivery_reason, DROP COLUMN delivery;
 ALTER TABLE deliveries DROP COLUMN failed_reason, DROP COLUMN failed_at;
 UPDATE deliveries SET status = 'released' WHERE status = 'failed';

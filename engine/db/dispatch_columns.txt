@@ -1870,3 +1870,4 @@ customer_conversations.subject_id
 desk_orders.state
 desk_orders.tenant_id
 desk_orders.delivery
+desk_orders.signalled_at

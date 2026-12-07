@@ -414,7 +414,7 @@ function DeskBlockedList() {
   return (
     <section aria-labelledby="desk-blocked-h" className="desk-forms">
       <h2 id="desk-blocked-h">Blocked numbers</h2>
-      <p className="hint">An order from a blocked number is still taken, and held for you. The buyer is told nothing. The list keeps no number, only where each was blocked from.</p>
+      <p className="hint">An order from a blocked number is still taken, and held for you; the form tells the buyer nothing. One you do not let through in three days lapses like any unanswered order. The list keeps no number, only where each was blocked from.</p>
       <ErrorBox error={list.error} />
       {rows && rows.length > 0 && (
         <Items label="Blocked numbers">

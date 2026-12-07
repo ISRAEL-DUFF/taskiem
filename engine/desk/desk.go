@@ -379,10 +379,14 @@ const peopleSQL = `SELECT u.id, COALESCE(NULLIF(u.name, ''), u.email),
 		(SELECT count(*) FROM desk_orders o WHERE o.tenant_id = $1 AND o.holder = u.id AND o.state = 'new')::int,
 		(SELECT max(o.given_at) FROM desk_orders o WHERE o.tenant_id = $1 AND o.holder = u.id),
 		EXISTS (SELECT 1 FROM staff_clock c WHERE c.tenant_id = $1 AND c.user_id = u.id AND c.out_at IS NULL),
-		-- The desk's people clock in when one of them has in the last
-		-- fortnight: then someone clocked out is given nothing (§5.1).
-		EXISTS (SELECT 1 FROM staff_clock c JOIN desk_orders o ON o.tenant_id = c.tenant_id AND o.holder = c.user_id
-			WHERE c.tenant_id = $1 AND c.in_at > now() - interval '14 days')
+		-- The desk's people clock in when one of those it gives orders to
+		-- has in the last fortnight: then someone clocked out is given
+		-- nothing (§5.1). Others who clock in (an owner on the shop
+		-- floor) do not make the sales people look away.
+		EXISTS (SELECT 1 FROM staff_clock c WHERE c.tenant_id = $1 AND c.in_at > now() - interval '14 days'
+			AND EXISTS (SELECT 1 FROM memberships m LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.name = m.role
+				WHERE m.tenant_id = $1 AND m.user_id = c.user_id
+				  AND ((r.name IS NULL AND m.role = $2) OR (r.name IS NOT NULL AND $3 = ANY (r.permissions) AND NOT $4 = ANY (r.permissions)))))
 	FROM users u
 	WHERE u.status = 'active' AND EXISTS (SELECT 1 FROM memberships m LEFT JOIN roles r ON r.tenant_id = m.tenant_id AND r.name = m.role
 		WHERE m.tenant_id = $1 AND m.user_id = u.id
@@ -892,7 +896,7 @@ func holdTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) (hold, erro
 	var n int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM desk_orders d JOIN customer_phone_index i ON i.order_id = d.order_id AND i.tenant_id = d.tenant_id
 		WHERE d.tenant_id = $1 AND i.phone_hash = $2 AND d.order_id <> $3
-		  AND ((d.state = 'cancelled' AND d.reason IN ('never_reached', 'fake')) OR d.delivery_reason = 'refused')`, tenant, h, order).Scan(&n); err != nil {
+		  AND ((d.state = 'cancelled' AND d.reason IN ('never_reached', 'fake')) OR (d.delivery = 'closed' AND d.delivery_reason = 'refused'))`, tenant, h, order).Scan(&n); err != nil {
 		return hold{}, err
 	}
 	if n >= notTakenFrom {
@@ -938,12 +942,15 @@ func ReleaseTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, by s
 	return getTx(ctx, tx, tenant, e.Reference)
 }
 
-// ClosePairTx cancels the other of two same orders once one is confirmed
-// (ecommerce §6.2): the caller tells each one's workflow.
+// ClosePairTx cancels the other orders of the same order sent again once
+// one is confirmed (ecommerce §6.2): the first, and every other marked
+// the same as it. One a manager let through is an order of its own and is
+// left. The caller tells each one's workflow.
 func ClosePairTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, e Entry, user uuid.UUID) ([]Entry, error) {
 	rows, err := tx.Query(ctx, `UPDATE desk_orders SET state = 'cancelled', reason = $4, answered_by = $5, answered_at = now(), call_at = NULL
 		WHERE tenant_id = $1 AND state = 'new' AND order_id <> $2
-		  AND ((hold = 'again' AND hold_ref = $3) OR ($6 <> '' AND reference = $6))
+		  AND ((hold = 'again' AND released_at IS NULL AND hold_ref = $3)
+		    OR ($6 <> '' AND (reference = $6 OR (hold = 'again' AND released_at IS NULL AND hold_ref = $6))))
 		RETURNING order_id, reference`, tenant, e.OrderID, e.Reference, ReasonDuplicate, user, pairOf(e))
 	if err != nil {
 		return nil, err
@@ -951,8 +958,10 @@ func ClosePairTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, e Entry, user
 	return eachTx(ctx, tx, tenant, rows, "duplicate", map[string]any{"of": e.Reference})
 }
 
+// pairOf is the first order of the pair e was marked the same as; none
+// once a manager has let e through as an order of its own.
 func pairOf(e Entry) string {
-	if e.Hold == HoldAgain {
+	if e.Hold == HoldAgain && !e.Released {
 		return e.HoldRef
 	}
 	return ""
@@ -1129,4 +1138,27 @@ func CloseStaleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before time.
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// SignalledTx marks that an answered order's workflow was told.
+func SignalledTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE desk_orders SET signalled_at = now() WHERE tenant_id = $1 AND order_id = $2 AND signalled_at IS NULL`, tenant, order)
+	return err
+}
+
+// UnsignalledTx are the answered orders whose workflow has not been told
+// (the telling failed after the answer was kept): the sweep tells them.
+func UnsignalledTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Entry, error) {
+	rows, err := tx.Query(ctx, entrySQL+` WHERE d.tenant_id = $1 AND d.state <> 'new' AND d.signalled_at IS NULL ORDER BY d.answered_at LIMIT 50`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Entry, error) { return scan(r) })
+}
+
+// RetryFailedTx puts an order whose delivery could not be offered again
+// back to be tried again or closed.
+func RetryFailedTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE desk_orders SET delivery = 'failed', retry_at = NULL WHERE tenant_id = $1 AND order_id = $2 AND delivery = ''`, tenant, order)
+	return err
 }

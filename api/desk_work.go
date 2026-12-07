@@ -132,9 +132,12 @@ func (s *Server) deskAnswer(ctx context.Context, p *Principal, reference, answer
 
 // deskSignal tells an order's workflow its answer, once.
 func (s *Server) deskSignal(ctx context.Context, tenant uuid.UUID, e desk.Entry, by string) error {
-	_, _, err := s.Store.DeliverSignalOnce(ctx, tenant, "prod", desk.AnsweredSignal, e.Reference, "desk:"+e.OrderID.String(),
-		map[string]any{"reference": e.Reference, "status": e.State, "reason": e.Reason, "by": by})
-	return err
+	if _, _, err := s.Store.DeliverSignalOnce(ctx, tenant, "prod", desk.AnsweredSignal, e.Reference, "desk:"+e.OrderID.String(),
+		map[string]any{"reference": e.Reference, "status": e.State, "reason": e.Reason, "by": by}); err != nil {
+		return err
+	}
+	// Told: the sweep tells again any answer that is not marked so.
+	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error { return desk.SignalledTx(ctx, tx, tenant, e.OrderID) })
 }
 
 // deskTriedToCall sends the buyer one message after the first call that
@@ -317,6 +320,11 @@ func (s *Server) deskTell(ctx context.Context, tenant uuid.UUID, e desk.Entry) {
 			}
 		}
 		if len(to) == 0 {
+			// Their Taskiem chat, unless their session is the desk alone:
+			// it cannot open that chat, and sees the order on the desk.
+			if s.deskOnly(ctx, tenant, user) {
+				return nil
+			}
 			to = append(to, told{"web", webAddr(user)})
 		}
 		// The card carries the buyer's name and number: recorded as their
@@ -343,6 +351,13 @@ func (s *Server) deskTell(ctx context.Context, tenant uuid.UUID, e desk.Entry) {
 			s.Logger.Warn("desk: a chat message", "tenant", tenant, "err", err)
 		}
 	}
+}
+
+// deskOnly reports whether a member's session is the desk and nothing
+// else (the Sales person role alone): they cannot open their Taskiem chat.
+func (s *Server) deskOnly(ctx context.Context, tenant, user uuid.UUID) bool {
+	p, err := s.principalOf(ctx, tenant, user)
+	return err == nil && p != nil && access.SalesOnly(p.Permissions)
 }
 
 // deskManagersTx are the members who manage the desk.
@@ -384,13 +399,17 @@ func (s *Server) DeskTick(ctx context.Context) error {
 
 func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 	now := s.deskNow()
-	var lapsed, untold, again, closed []desk.Entry
+	var lapsed, untold, again, closed, unsignalled []desk.Entry
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Off: nothing moves; it is all there when the area is on again.
 		if on, err := areas.Enabled(ctx, tx, tenant, areas.Ecommerce); err != nil || !on {
 			return err
 		}
 		var err error
+		// Answers kept whose workflow was not told (the telling failed).
+		if unsignalled, err = desk.UnsignalledTx(ctx, tx, tenant); err != nil {
+			return err
+		}
 		if lapsed, err = desk.LapseIdleTx(ctx, tx, tenant, now.Add(-desk.LapseAfter)); err != nil {
 			return err
 		}
@@ -431,7 +450,7 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	for _, e := range lapsed {
+	for _, e := range append(unsignalled, lapsed...) {
 		if err := s.deskSignal(ctx, tenant, e, ""); err != nil {
 			s.Logger.Warn("desk: telling a lapsed order's workflow", "tenant", tenant, "reference", e.Reference, "err", err)
 		}
@@ -441,7 +460,16 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 	}
 	for _, e := range again {
 		if err := s.deskOfferAgain(ctx, tenant, e, "system:desk"); err != nil {
+			// Not out after all: back with its sales person, who is told.
 			s.Logger.Warn("desk: sending a delivery out again", "tenant", tenant, "reference", e.Reference, "err", err)
+			if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error { return desk.RetryFailedTx(ctx, tx, tenant, e.OrderID) }); err != nil {
+				s.Logger.Warn("desk: putting a delivery back", "tenant", tenant, "reference", e.Reference, "err", err)
+				continue
+			}
+			if e.Holder != nil {
+				s.deskSend(ctx, tenant, *e.Holder, e.Reference+" could not go out today", "No rider could be offered "+e.Summary+". Try again, or close it.",
+					[]whatsapp.Button{{ID: deskBtn + "again:" + e.Reference, Title: "Try again"}, {ID: deskBtn + "close:" + e.Reference, Title: "Close it"}})
+			}
 		}
 	}
 	for _, e := range closed {
@@ -464,10 +492,28 @@ func (s *Server) DeskCouldNot(ctx context.Context, tenant uuid.UUID, ord storefr
 		s.Logger.Warn("desk: a delivery that failed", "tenant", tenant, "reference", ord.Reference, "err", err)
 		return
 	}
-	if !on || e.Holder == nil {
+	if !on {
 		return
 	}
 	ref := e.Reference
+	// The second failure, or an order nobody holds, is the managers' to
+	// decide: they are told too.
+	if e.DeliveryTries >= desk.MaxTries || e.Holder == nil {
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			managers, err := deskManagersTx(ctx, tx, tenant)
+			if err != nil {
+				return err
+			}
+			return notices.AddTx(ctx, tx, tenant, managers, notices.Notice{Kind: notices.Setup, Title: "Order " + ref + " could not be delivered",
+				Body: fmt.Sprintf("It has failed %d time%s: %s. It closes in a day unless you send it out again.", e.DeliveryTries, map[bool]string{true: "", false: "s"}[e.DeliveryTries == 1], deskFailWords[reason]),
+				Link: "/desk", Group: fmt.Sprintf("desk-failed:%s:%d", ref, e.DeliveryTries)})
+		}); err != nil {
+			s.Logger.Warn("desk: telling the managers of a failed delivery", "tenant", tenant, "reference", ref, "err", err)
+		}
+	}
+	if e.Holder == nil {
+		return
+	}
 	body := fmt.Sprintf("%s could not be delivered: %s.", e.Summary, deskFailWords[reason])
 	buttons := []whatsapp.Button{{ID: deskBtn + "again:" + ref, Title: "Try again"}, {ID: deskBtn + "again1:" + ref, Title: "Try tomorrow"}, {ID: deskBtn + "close:" + ref, Title: "Close it"}}
 	if e.DeliveryTries >= desk.MaxTries {
@@ -495,7 +541,7 @@ func (s *Server) deskSend(ctx context.Context, tenant, user uuid.UUID, title, bo
 				to = append(to, told{channel, a})
 			}
 		}
-		if len(to) == 0 {
+		if len(to) == 0 && !s.deskOnly(ctx, tenant, user) {
 			to = append(to, told{"web", webAddr(user)})
 		}
 		return nil

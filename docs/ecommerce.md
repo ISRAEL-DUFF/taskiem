@@ -24,7 +24,7 @@ Add a sales person as you add any member, with the role **Sales person**.
 On the **Desk** page, an owner chooses **Use the order desk** beside an order form (the home page's, or any page's own). The form's workflow is then made from the template *Orders confirmed by your sales people, delivered by your agents* (`ecommerce-order`) and published in place of the one it had:
 
 1. Each new order is **given to one sales person**: the one holding the fewest unanswered orders. Where your sales people clock in, someone clocked out is given nothing.
-2. That person is told in their own chat (WhatsApp, Telegram, or the Taskiem chat), with what was ordered and the buyer's name and number, and calls.
+2. That person is told in their own chat (WhatsApp, Telegram, or the Taskiem chat), with what was ordered and the buyer's name and number, and calls. A sales person who has linked no chat sees the order on their desk instead; their session cannot open the Taskiem chat.
 3. They give one of four answers, from the chat, the web or the app:
 
 | Answer | What happens |
@@ -49,7 +49,7 @@ The order comes back to the sales person who confirmed it, in their chat and und
 - **Try again**: it is offered to the rider again, now or on the morning of a day they pick.
 - **Close it**: the order is cancelled.
 
-After two failed deliveries only a desk manager can send it out again. With no word for a day, the desk closes it.
+After two failed deliveries only a desk manager can send it out again, and the managers are told. With no word for a day, the desk closes it. If a delivery kept for a day cannot be offered to a rider when the day comes, it comes back to its sales person to try again or close.
 
 ## Orders held before a person's time is spent
 
@@ -58,8 +58,8 @@ An order is never refused for these; it is marked, and shown below the others.
 | Mark | When | What happens |
 | --- | --- | --- |
 | **The same order again** | The same phone ordered the same thing from you in the last day, and that order is still unanswered | Both go to the same sales person. Confirming one closes the other. |
-| **Blocked** | The phone is on your blocked list | The order is taken and given to nobody. A manager sees it under **Held** and lets it through, or leaves it to lapse. The buyer is told nothing. |
-| **Not taken before** | Two or more of the phone's orders ended as never reached, fake, or refused at the door | The order is given as usual, and its card says how many were not taken. |
+| **Blocked** | The phone is on your blocked list | The order is taken and given to nobody; the form tells the buyer nothing. A manager sees it under **Held** and lets it through. If nobody does in three days it lapses like any unanswered order, and the buyer is then told it was declined. |
+| **Not taken before** | Two or more of the phone's orders ended as never reached, fake, or closed after being refused at the door | The order is given as usual, and its card says how many were not taken. |
 
 ### The blocked list
 

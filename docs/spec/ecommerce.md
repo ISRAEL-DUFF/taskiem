@@ -418,3 +418,19 @@ Outcomes and held orders. Where this differs from §6 it is said.
 - **Held orders.** Decided when the order reaches the desk (`holdTx`), from the phone index's keyed hash of the buyer's phone (`customer_phone_index`), never the number: blocked first, then the same order again (same phone, an order still unanswered, in the last 24 hours, with one of the same things in it), then not taken before (two or more ended `never_reached`, `fake`, or with a delivery `refused`). Blocked is given to nobody until a manager releases it, then by rotation at the next sweep; the other two are given at once, the same order again to whoever has the first. All three sort below unmarked orders. Confirming one of a pair cancels the other as `duplicate`. A commitment fee for held orders (§9.3) is E6.
 - **The blocked list** (`desk_blocked`): the keyed hash, the order it was blocked from, a note, who and when. A manager blocks from an order or by a number (hashed, not kept), and unblocks. A sales person's fake answer does not block by itself: a manager blocks from that order.
 - **Orders with no phone in the index** (trade orders, or a server without the index's key) are never held.
+
+## 24. Review of E0 to E2 (7 December 2026)
+
+A review of the three phases together found these, all fixed in the same pull request:
+
+- **Clocking in** (§22) took the whole desk to clock in when anyone who had ever held an order did, so an owner who clocks in for the shop and once gave themself an order made every sales person look clocked out. It is now decided from the people the desk gives orders to alone.
+- **A delivery kept for a day** that could not be offered when the day came was left out of every list. It now goes back to be tried again or closed, and its sales person is told.
+- **The same order again**: an order a manager let through is an order of its own and is no longer closed with its pair; a third sent again is closed with the first.
+- **The source word** was lost through a hosted form's redirect to the form that sells, and from the bag step to the details. Both carry it now.
+- **An answer whose workflow was not told** (the telling failed after the answer was kept, at a lapse or the fourth Not reached) left the run waiting for days. `desk_orders.signalled_at` marks the telling, and the sweep tells what is not marked.
+- **Not taken before** counted an order refused at the door once and delivered on the second try. It counts a refusal only when the order was closed for it.
+- **The second failed delivery** told the sales person a manager could send it out, and told no manager. Those with `desk.manage` get a notice then, and when the order has no holder.
+- **A sales person with no chat linked** was sent their card to a Taskiem chat their session cannot open, with the audit of the buyer's details. Nothing is sent or audited then; they see the order on the desk.
+- **A blocked number's order** lapses after three days like any other, and the buyer is then told it was declined. The guide said the buyer is told nothing; it now says the form tells them nothing.
+
+Left as it is: the app's desk screen draws its own head, as the gate's screen does, since neither has a page to go back to.

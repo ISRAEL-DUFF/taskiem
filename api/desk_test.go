@@ -618,6 +618,10 @@ func TestDeskOutcomes(t *testing.T) {
 	if e := entry(bisi, ref); e["delivery"] != "failed" || e["delivery_tries"] != float64(2) {
 		t.Fatalf("twice: %v", e)
 	}
+	var managersTold int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE tenant_id = $1 AND group_key = $2`, w.biz, "desk-failed:"+ref+":2").Scan(&managersTold); err != nil || managersTold == 0 {
+		t.Fatalf("the managers were not told of the second failure: %d %v", managersTold, err)
+	}
 	// Twice is the sales person's limit; a manager may still send it out,
 	// and after a day with no word it closes.
 	bisi.must(400, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "try_again"})
@@ -728,6 +732,53 @@ func TestDeskOutcomes(t *testing.T) {
 		t.Fatalf("blocked by its number: %v", e)
 	}
 
+	// The same order again, let through by a manager, is an order of its
+	// own: confirming the first does not close it. A third sent again is
+	// closed with the first.
+	w.phone = "+2348031114444"
+	p1 := w.submit(t, "none")
+	w.env.Drain(t)
+	p2 := w.submit(t, "none")
+	w.env.Drain(t)
+	p3 := w.submit(t, "none")
+	w.env.Drain(t)
+	if e := entry(bisi, p3); e["hold"] != "again" || e["hold_ref"] != p1 {
+		t.Fatalf("the third: %v", e)
+	}
+	ada.must(200, "POST", "/v1/desk/orders/"+p2+"/release", nil)
+	bisi.must(200, "POST", "/v1/desk/orders/"+p1+"/answer", map[string]any{"answer": "confirmed"})
+	w.env.Drain(t)
+	if e := entry(bisi, p2); e["state"] != "new" {
+		t.Fatalf("a released order was closed with its pair: %v", e)
+	}
+	if e := entry(bisi, p3); e["state"] != "cancelled" || e["reason"] != "duplicate" {
+		t.Fatalf("the third was left open: %v", e)
+	}
+	bisi.must(200, "POST", "/v1/desk/orders/"+p2+"/answer", map[string]any{"answer": "cancelled", "reason": "changed_mind"})
+	w.env.Drain(t)
+
+	// An answer whose workflow was not told is told by the sweep.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET signalled_at = NULL WHERE tenant_id = $1 AND reference = $2`, w.biz, p2); err != nil {
+		t.Fatal(err)
+	}
+	tick()
+	var untold int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM desk_orders WHERE tenant_id = $1 AND state <> 'new' AND signalled_at IS NULL`, w.biz).Scan(&untold); err != nil || untold != 0 {
+		t.Fatalf("%d answers not told: %v", untold, err)
+	}
+
+	// An owner who clocks in for the shop does not make the sales people
+	// look clocked out.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO staff_clock (id, tenant_id, user_id, in_at, in_how)
+		SELECT gen_random_uuid(), $1, m.user_id, now(), 'web' FROM memberships m WHERE m.tenant_id = $1 AND m.role = 'owner' LIMIT 1`, w.biz); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range ada.must(200, "GET", "/v1/desk/people", nil)["people"].([]any) {
+		if p.(map[string]any)["away"] != false {
+			t.Fatalf("away because the owner clocks in: %v", p)
+		}
+	}
+
 	// Two orders not taken before mark the third.
 	w.phone = "+2348031113333"
 	for range 2 {
@@ -742,7 +793,7 @@ func TestDeskOutcomes(t *testing.T) {
 		t.Fatalf("not taken before: %v", e)
 	}
 	var held int
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM desk_events WHERE tenant_id = $1 AND kind = 'held'`, w.biz).Scan(&held); err != nil || held != 4 {
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM desk_events WHERE tenant_id = $1 AND kind = 'held'`, w.biz).Scan(&held); err != nil || held != 6 {
 		t.Fatalf("%d held events: %v", held, err)
 	}
 }
