@@ -1788,3 +1788,56 @@ recording is not kept.
 - **Over the limit.** The words go in whole and you shorten them, as with
   a paste. The alternative is to put in what fits and offer the rest to
   copy.
+
+## 32. V5: typing by voice, as built
+
+Built on 7 December 2026 from §31. The founder said yes to all three
+suggestions:
+- **Which boxes:** three lines or more, or a limit of 200 characters or
+  more. Short boxes keep only the keyboard.
+- **Chats:** chats keep the voice note.
+- **Over the limit:** the words go in whole, with a red count.
+
+**Server** (`api/voice_type.go`, `engine/voice/marks.go`).
+- `POST /v1/voice/type` takes the raw recording (m4a, webm, ogg or mp3),
+  up to 5 minutes and 8 MiB. It answers `{"text", "seconds"}`.
+- Nothing is kept: no audio, no voice command, nothing read as an action.
+- The speech service gets the same names prompt as voice commands, and
+  the school's words for a school.
+- Spoken marks become marks: full stop or period, comma, question mark,
+  exclamation mark, colon, new line, new paragraph. Spacing is fixed and a
+  capital follows the end of a sentence.
+- The seconds count in the person's day and the business's month (D14),
+  as answers do, through a `voice_answers_heard` row. When over either,
+  nothing is heard and the answer is a 429 with words to show.
+- Errors carry `code` and `message`: `voice_off`, `unavailable`,
+  `over_day`, `over_month`, `nothing_heard`, `too_long`,
+  `length_unknown`, `too_large`, `not_audio`, `no_answer`.
+
+**Phone and web.**
+- The rule lives in the shared box: `TkTextBox`, and the web's
+  `VoiceTextarea`, used on 35 pages. A box only shows the microphone when
+  voice is on and available for the business and the person's own
+  setting is on (kept on the device).
+- Words boxes only. Digits, money, secrets and phone numbers never get
+  the microphone. Neither do chat composers, the code scanner's box,
+  credentials and technical boxes, or lists of identifiers.
+- Listening happens in the box, up to 5:00, with Done (and Cancel on the
+  web).
+- The words go in at the cursor, briefly marked, with *Typed by voice ·
+  Take it out* under the box. That line sits under the box, not at the
+  foot of the screen, where the keyboard would hide it.
+- Over the limit: the box and its count turn red, and a line says "N
+  over: shorten it to save". Save waits on the class teacher's comment,
+  the class records and Head's comments.
+- Every error is shown in words, using the server's message where it
+  sends one.
+- Settings › Voice has a "Typing by voice" section as drawn.
+
+**Not built yet.**
+- **Head's comments, one student at a time.** Drawing 5's loop, with
+  *Next: Chidinma* and *Use the template* under each box, is not built.
+  The existing Head's comments pages have the microphone in every
+  student's box, a count, and a Save that waits.
+- **Other web pages.** Their Save does not wait when a box is over its
+  limit; the server refuses the save instead.

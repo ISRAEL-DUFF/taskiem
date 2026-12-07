@@ -30,6 +30,7 @@ import 'voice/voice_mic.dart' show VoiceMicButton;
 import 'voice/voice_news.dart';
 import 'voice/voice_queue.dart';
 import 'voice/voice_sign_out.dart' show signOutAsking;
+import 'voice/voice_type.dart' show VoiceTyping;
 import 'chat/invoices_page.dart' show openInvoice;
 import 'chat/money_page.dart' show MoneyPage;
 import 'chat/wallet_page.dart' show WalletPage;
@@ -500,6 +501,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // Voice: the microphone's settings read, and what waits on the phone
     // sent (docs/spec/voice.md §13).
     _voice.start();
+    // Typing by voice in long boxes (docs/spec/voice.md §31): while voice
+    // is on for the business, and the person has not turned it off.
+    VoiceTyping.attach(this, transport: widget.auth.transport, voiceOn: _voice.mic, prefs: widget.prefs);
     // What a tool's screen leads to: the shell's own screens.
     Openers.linkedBusinesses = _links;
     Openers.findBusiness = (context) => showExplore(context, chats: _chats, onOpen: (c) => _openConv(context, c));
@@ -816,6 +820,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     _live.stop();
     // Nothing more sent for this session (the next has its own queue).
     _voice.stop();
+    VoiceTyping.detach(this);
     final chats = _chats, live = _live, voice = _voice;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       chats.dispose();

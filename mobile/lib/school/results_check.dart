@@ -127,7 +127,9 @@ class _RecordSheetState extends State<RecordSheet> {
     final r = mapOf(x['result']) ?? const {};
     final traits = strs(x['traits']);
     final next = mapOf(x['next']);
-    final bad = _problem.isNotEmpty || (_openTyped && _openDays == null);
+    // Over the comment's 500 (words typed by voice go in whole): Save
+    // waits until it is shortened, as for typed words.
+    final bad = _problem.isNotEmpty || (_openTyped && _openDays == null) || _comment.text.runes.length > 500;
     return TkFormSheet(
       title: str(r['name']),
       crumb: '${str(x['class'])} · comments, attendance, ratings',
@@ -153,7 +155,7 @@ class _RecordSheetState extends State<RecordSheet> {
             ),
             TkKitField(
               label: 'Class teacher’s comment',
-              count: '${_comment.text.length} / 500',
+              count: '${_comment.text.runes.length} / 500',
               child: TkTextBox(controller: _comment, lines: 3, max: 500, size: 15, height: 92),
             ),
           ],
@@ -478,11 +480,13 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     final students = q.isEmpty ? all : all.where((s) => str(s['name']).toLowerCase().contains(q) || str(s['admission_number']).toLowerCase().contains(q)).toList();
     final may = x?['may_head'] == true && str(x?['state']) != 'approved' && str(x?['state']) != 'published';
     final n = _changed.length;
+    // A comment over its 500 (typed by voice, in whole): Save waits.
+    final over = _drafts.values.any((c) => c.text.runes.length > 500);
     return TkPageScreen(
       title: 'Head’s comments',
       backLabel: 'Back to the class',
       description: 'The head’s comment on each report card, with the class teacher’s under it. A blank one takes the set-up’s comment for the student’s average when you approve (shown in grey); typing over it makes it yours.',
-      foot: may ? TkCta(label: _busy ? 'Saving…' : (n == 0 ? 'Save' : 'Save ${count(n, 'change')}'), onTap: _busy || n == 0 ? null : _save) : null,
+      foot: may ? TkCta(label: _busy ? 'Saving…' : (n == 0 ? 'Save' : 'Save ${count(n, 'change')}'), onTap: _busy || n == 0 || over ? null : _save) : null,
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (x == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
@@ -495,6 +499,7 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
               for (final s in students)
                 TkKitField(
                   label: '${str(s['name'])} · ${avg(s['average'])}${kobo(s['position']) > 0 ? ' · ${ordinal(kobo(s['position']))}' : ''}',
+                  count: '${_drafts[str(s['student_id'])]!.text.runes.length} / 500',
                   // The class teacher's comment beside it, as the web; then where a blank comes from.
                   hint: [
                     str(s['comment']).isEmpty ? 'No class teacher’s comment yet' : 'Class teacher: “${str(s['comment'])}”',

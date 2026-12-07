@@ -572,7 +572,9 @@ class TkKitField extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(child: Text(label, style: tkText(size: 13, weight: 600, color: t.muted))),
-                    Text(count!, style: tkText(size: 12.5, color: t.muted)),
+                    // "538 / 500": over the limit (words typed by voice go in
+                    // whole), the count turns red and Save waits.
+                    Text(count!, style: tkText(size: 12.5, color: countOver(count!) ? t.danger : t.muted)),
                   ],
                 ),
               const SizedBox(height: 6),
@@ -585,6 +587,14 @@ class TkKitField extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Whether a field's count ("538 / 500") is over its limit.
+bool countOver(String count) {
+  final m = RegExp(r'^\s*([\d,]+)\s*/\s*([\d,]+)\s*$').firstMatch(count);
+  if (m == null) return false;
+  final a = int.tryParse(m[1]!.replaceAll(',', '')), b = int.tryParse(m[2]!.replaceAll(',', ''));
+  return a != null && b != null && a > b;
 }
 
 class _MergeIf extends StatelessWidget {

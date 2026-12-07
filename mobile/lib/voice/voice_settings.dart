@@ -26,6 +26,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import 'voice_queue.dart' show voiceSettingsSaved;
+import 'voice_type.dart' show VoiceTyping;
 
 const voiceSettingsApi = '/v1/voice/settings';
 
@@ -161,6 +162,9 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
               ),
             ],
           ),
+          // Typing by voice in long boxes (docs/spec/voice.md §31,
+          // drawing 9): each person's own, kept on this phone.
+          ..._typing(context, on: on && s['available'] == true, minutes: shown ? (minutes, limit) : null),
           TkSection(
             title: 'Hearing',
             inset: 56,
@@ -228,6 +232,40 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
 }
 
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+
+/// Settings › Voice › Typing by voice (drawing 9): on or off for this
+/// person, in the app's language, what is kept, how it is counted.
+/// [minutes]: the month's use and its limit, when the server gives them.
+List<Widget> _typing(BuildContext context, {required bool on, (int, int)? minutes}) {
+  final t = TkTheme.tokens(context);
+  final used = minutes == null ? '' : (minutes.$2 > 0 ? ' · ${minutes.$1} of ${minutes.$2} used' : ' · ${minutes.$1} used');
+  return [
+    ValueListenableBuilder<bool>(
+      valueListenable: VoiceTyping.mine,
+      builder: (context, mine, _) => TkSection(
+        title: 'Typing by voice',
+        inset: 56,
+        children: [
+          TkListRow(
+            title: 'In long boxes',
+            sub: on ? 'Comments, notes, descriptions, reasons' : 'Off while voice is off for the business',
+            subLines: 2,
+            icon: 'b-mic',
+            chevron: false,
+            trailing: TkSwitch(label: 'Typing by voice in long boxes', on: on && mine, onChanged: on ? (v) => unawaited(VoiceTyping.setMine(v)) : null),
+          ),
+          const TkListRow(title: 'Language', sub: 'As the app: English · Pidgin, Yorùbá, Hausa, Igbo in beta', subLines: 2, icon: 'b-globe', chevron: false),
+          const TkListRow(title: 'Kept', sub: 'Only the words you keep in the box. The recording is not kept.', subLines: 2, icon: 'b-lock', chevron: false),
+          TkListRow(title: 'Counted', sub: 'In this month’s voice minutes$used', subLines: 2, icon: 'b-gauge', chevron: false),
+        ],
+      ),
+    ),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Text('Voice off for the business turns this off too.', textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted)),
+    ),
+  ];
+}
 
 class _AmountSheet extends StatefulWidget {
   const _AmountSheet({required this.kobo});

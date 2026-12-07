@@ -280,13 +280,15 @@ class Transport {
 
   /// Sends a file as the body itself, its type the Content-Type (api.ts
   /// uploadFile: a logo, a profile's photo), and answers the JSON.
-  Future<Object?> sendFile(String path, {required List<int> bytes, required String type, String method = 'POST'}) async {
-    final req = http.Request(method, _uri(path))
+  /// [limit]: how long the answer may take, where the server has more to
+  /// do than keep the file (typing by voice hears up to five minutes).
+  Future<Object?> sendFile(String path, {required List<int> bytes, required String type, String method = 'POST', Map<String, String>? query, Duration? limit}) async {
+    final req = http.Request(method, _uri(path, query))
       ..headers['Accept'] = 'application/json'
       ..headers['Content-Type'] = type
       ..bodyBytes = bytes;
     final t = _sign(req);
-    final res = await _reach(() async => http.Response.fromStream(await _client.send(req)), timeout * 2);
+    final res = await _reach(() async => http.Response.fromStream(await _client.send(req)), limit ?? timeout * 2);
     return _answer(res.statusCode, utf8.decode(res.bodyBytes), t);
   }
 

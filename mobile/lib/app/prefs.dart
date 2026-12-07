@@ -31,6 +31,11 @@ class Prefs extends ChangeNotifier {
   /// read on this phone: shown once, before the first recording.
   bool voiceIntroSeen = false;
 
+  /// Typing by voice in long boxes (docs/spec/voice.md §11, §31): this
+  /// person's own, on this phone; on until turned off. Voice off for the
+  /// business turns it off too, whatever this says.
+  bool voiceTyping = true;
+
   /// The app lock (docs/spec/mobile-app.md §5.2), as WhatsApp's: off
   /// until turned on, then how long the app may be away before it locks
   /// (zero: at once). Null: off.
@@ -76,6 +81,7 @@ class Prefs extends ChangeNotifier {
       taskiemSeen = DateTime.tryParse(await keys.read('taskiem-seen') ?? '');
       sound = await keys.read('chat-sound') != 'off';
       voiceIntroSeen = await keys.read('voice-intro') == 'seen';
+      voiceTyping = await keys.read('voice-typing') != 'off';
       // 'app-lock' was on unless turned off; the lock is now off unless
       // turned on, and that old key is not read.
       final secs = int.tryParse(await keys.read('app-lock-after') ?? '');
@@ -196,6 +202,16 @@ class Prefs extends ChangeNotifier {
     voiceIntroSeen = true;
     try {
       await keys.write('voice-intro', 'seen');
+    } on Object {
+      // Kept only while the app runs.
+    }
+  }
+
+  Future<void> setVoiceTyping(bool on) async {
+    voiceTyping = on;
+    notifyListeners();
+    try {
+      await keys.write('voice-typing', on ? 'on' : 'off');
     } on Object {
       // Kept only while the app runs.
     }

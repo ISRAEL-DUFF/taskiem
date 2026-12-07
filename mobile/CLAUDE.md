@@ -59,6 +59,7 @@ render and compare.
 | One row | `TkListRow(title:, sub:, icon: 'b-…', square: look.x, onTap:)` (calm: drawn as a grey line icon; `square:` only says it is a place to go); `trailing:` for a switch or button, `chevron: false, trailing: TkTick(on)` for a choice with a tick (never `TkRadio`); `danger: true` for Sign out or Delete |
 | The card at the top | `TkTopCard` (flat in the calm look); `TkPineCard` for the page's one green card (Today's money in); `MyPhotoCard` for the person (WhatsApp's profile row) |
 | Fields | `TkFormGroup(title:, children: [TkKitField(label:, child:)])` |
+| A long box (a comment, a note, a description, a reason) | `TkTextBox(lines: 3…)` or `max: 200…`: it gets the microphone for typing by voice by itself (`voice/voice_type.dart`, docs/spec/voice.md §31); `voice: false` for a reply composer or anything not words. A screen whose Save waits on a box's limit checks the length itself: words typed by voice go in whole, past the limit |
 | A code | `CodeBoxes` (from `screens/sign_in.dart`), inside a `TkFormGroup` |
 | A code the test server answered (staging's test mode, `sent_via: test`) | `TestCodeCallout(code:, onFill:)` above the code boxes; `sentWords`/`sentToWords` for where a code went (`screens/test_code.dart`, `app/phone.dart`) |
 | A field chosen, not typed (a bank, a class, a date) | `TkKitField(field: false, child: TkPickBox(label:, shown:, onTap:))`, opening `pickOneOf` or a date |
