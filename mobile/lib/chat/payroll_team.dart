@@ -12,7 +12,6 @@ import 'dart:async';
 import 'dart:convert' show jsonDecode;
 
 import 'package:flutter/material.dart' show showDatePicker;
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
