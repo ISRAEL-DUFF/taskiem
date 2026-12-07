@@ -42,6 +42,9 @@ type dispatchWorld struct {
 	n      int
 	// source is the source word of the orders submit sends, when set.
 	source string
+	// phone is the buyer's number of the orders submit sends, when set
+	// (a new one each time otherwise).
+	phone string
 }
 
 func newDispatchWorld(t *testing.T, owner string) (*dispatchWorld, *client) {
@@ -107,7 +110,11 @@ func (w *dispatchWorld) submit(t *testing.T, payment string) string {
 	w.n++
 	ref := storefront.NewReference("ada-stores")
 	key, hash := storefront.NewStatusKey()
-	sub := storefront.Submission{Kind: "order", Customer: storefront.Customer{Name: "Bola Ade", Phone: fmt.Sprintf("+2348039%06d", time.Now().UnixNano()%1000000), Address: "12 Admiralty Way"},
+	phone := w.phone
+	if phone == "" {
+		phone = fmt.Sprintf("+2348039%06d", time.Now().UnixNano()%1000000)
+	}
+	sub := storefront.Submission{Kind: "order", Customer: storefront.Customer{Name: "Bola Ade", Phone: phone, Address: "12 Admiralty Way"},
 		Basket: []storefront.Line{{ID: "1", Name: "Jollof rice", Quantity: 2, PriceKobo: 250000, LineKobo: 500000}}, TotalKobo: 650000, Zone: "Lekki", DeliveryKobo: 150000,
 		Fulfilment: "delivery", Payment: payment, Channel: "direct", Source: w.source, Submitted: time.Now(), StatusKey: key}
 	ct, err := storefront.SealSubmission(w.key, w.sf.ID, ref, sub)

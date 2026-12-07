@@ -20399,6 +20399,12 @@ paths:
         in: query
         schema:
           type: boolean
+      - name: only
+        in: query
+        description: held - the orders held as blocked and not released (for a manager); failed - those whose delivery could not be made, to try again or close.
+        schema:
+          type: string
+          enum: [held, failed]
       - name: waiting
         in: query
         description: Of the unanswered orders - true for those put aside to call back, false for those to call now.
@@ -20570,6 +20576,239 @@ paths:
                 properties:
                   order:
                     $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/delivery:
+    post:
+      operationId: deskOrderDelivery
+      tags:
+      - E-commerce
+      summary: Try a failed delivery again, or close the order
+      description: For an order whose delivery a rider could not make. try_again offers it to a rider again, now, or on the morning of day (tomorrow to ten days on); close cancels the order. By the sales person who holds the order, or anyone with desk.manage; after two failed deliveries only a manager may send it out again (400 otherwise), and with no word for a day it is closed. 409 when it cannot be offered to a rider now. Audited (desk.try_again, desk.close).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: false
+              properties:
+                action:
+                  type: string
+                  description: try_again or close.
+                day:
+                  type: string
+                  description: For try_again, the day it goes out (YYYY-MM-DD); absent for now.
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/release:
+    post:
+      operationId: releaseDeskOrder
+      tags:
+      - E-commerce
+      summary: Let a held order through
+      description: A held order (its buyer's number is on the blocked list, it is the same order again, or the number's orders were not taken before) is let through by a manager. One held as blocked is given to nobody until then, and to a sales person at the next sweep after. 409 once answered. Audited (desk.released).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/{reference}/block:
+    post:
+      operationId: blockDeskOrder
+      tags:
+      - E-commerce
+      summary: Put an order's phone on the blocked list
+      description: Adds the phone of an order on the desk to the business's own blocked list. The list keeps the phone's keyed hash and the order it was blocked from, never the number. The buyer is told nothing; their later orders are taken and held. 400 when the order has no phone to block. Audited (desk.blocked).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: string
+                  maxLength: 200
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/DeskOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/blocked:
+    get:
+      operationId: listDeskBlocked
+      tags:
+      - E-commerce
+      summary: The blocked list
+      description: The business's own blocked list, newest first. No entry carries a number.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocked]
+                properties:
+                  blocked:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, by, at]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        reference:
+                          type: string
+                          description: The order it was blocked from, when it was.
+                        note:
+                          type: string
+                        by:
+                          type: string
+                        at:
+                          type: string
+                          format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: blockDeskPhone
+      tags:
+      - E-commerce
+      summary: Put a number on the blocked list
+      description: Adds a phone number to the blocked list. The number is hashed and not kept. 400 when it is not a phone number. Audited (desk.blocked).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              additionalProperties: false
+              properties:
+                phone:
+                  type: string
+                note:
+                  type: string
+                  maxLength: 200
+      responses:
+        '200':
+          description: Blocked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocked]
+                properties:
+                  blocked:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/blocked/{id}:
+    delete:
+      operationId: unblockDeskPhone
+      tags:
+      - E-commerce
+      summary: Take an entry off the blocked list
+      description: 404 when it is not on the list. Audited (desk.unblocked).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Taken off
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/people:
@@ -54453,7 +54692,7 @@ components:
     DeskOrder:
       type: object
       description: An order on the order desk, without the buyer's details.
-      required: [order_id, reference, state, holder_id, given_at, answered_at, created_at, attempts, call_at, summary, total_kobo, payment, status, ordered_at]
+      required: [order_id, reference, state, holder_id, given_at, answered_at, created_at, attempts, call_at, delivery_tries, summary, total_kobo, payment, status, ordered_at]
       properties:
         order_id:
           type: string
@@ -54498,6 +54737,28 @@ components:
         call_why:
           type: string
           description: Why it was last put aside - not_reached or not_now.
+        delivery:
+          type: string
+          description: For a confirmed order whose delivery could not be made - failed (to try again or close), retry (goes out again at retry_at) or closed.
+        delivery_reason:
+          type: string
+          description: The rider's reason - unreachable, not_home, no_money, refused, another_day or wrong_address.
+        delivery_tries:
+          type: integer
+          description: How many deliveries of it could not be made.
+        retry_at:
+          type: string
+          format: date-time
+        hold:
+          type: string
+          description: The mark it is held with - blocked (the phone is on the blocked list; given to nobody until released), again (the same phone ordered the same thing in the last day; hold_ref is the other order, and confirming one closes the other) or not_taken (hold_count of the phone's orders were not taken before).
+        hold_ref:
+          type: string
+        hold_count:
+          type: integer
+        released:
+          type: boolean
+          description: A manager let the held order through.
         summary:
           type: string
         total_kobo:
@@ -59240,7 +59501,10 @@ components:
           type: string
         status:
           type: string
-          enum: [offered, declined, passed, withdrawn, accepted, picked_up, arrived, delivered, released]
+          enum: [offered, declined, passed, withdrawn, accepted, picked_up, arrived, delivered, released, failed]
+        failed_reason:
+          type: string
+          description: Why the rider could not deliver it, for status failed - unreachable, not_home, no_money, refused, another_day or wrong_address.
         offered_by:
           type: string
         offered_at:

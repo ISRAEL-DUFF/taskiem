@@ -1914,6 +1914,34 @@
       "text": "Mo ti fi lé e",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Mi ò lè fi jíṣẹ́",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Kò ṣe é kàn sí",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Kò sí nílé",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Kò sí owó",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ó kọ ọjà náà",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Ó fẹ́ ọjọ́ mìíràn",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Àdírẹ́sì kò tọ́",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Nọ́mbà tuntun",
       "reviewed": false
@@ -1948,6 +1976,18 @@
     },
     "rider.done": {
       "text": "O ṣé: a ti fi {reference} jíṣẹ́.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: kí ló dé tí o kò fi lè fi jíṣẹ́?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Tàbí ọ̀kan nínú ìwọ̀nyí, fún {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "A ti sàmì sí {reference} pé a kò fi jíṣẹ́. Dá a padà sí {business}; wọn yóò sọ fún ọ bí yóò bá tún jáde.",
       "reviewed": false
     },
     "rider.done_proof": {

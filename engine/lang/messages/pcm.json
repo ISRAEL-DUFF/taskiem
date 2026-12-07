@@ -1995,6 +1995,34 @@
       "text": "I don deliver",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "I no fit deliver",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Dem no dey pick",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Dem no dey house",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Money no dey",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Dem no gree collect",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Dem want another day",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Address no correct",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "New number",
       "reviewed": false,
@@ -2031,6 +2059,18 @@
     },
     "rider.done": {
       "text": "Thank you: {reference} don deliver.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: wetin make you no fit deliver am?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Or one of dis ones, for {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "We don mark {reference} as not delivered. Carry am go back to {business}; dem go tell you if e go go out again.",
       "reviewed": false
     },
     "rider.done_proof": {

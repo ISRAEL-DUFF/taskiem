@@ -80,6 +80,9 @@ const (
 	StageCant      = "cant"      // it goes to another rider
 	StageReleased  = "released"  // the owner took it back
 	StageWithdrawn = "withdrawn" // the offer was taken back
+	StageWhy       = "why"       // why it could not be delivered: three reasons
+	StageWhyMore   = "why_more"  // and the other three
+	StageFailed    = "failed"    // marked not delivered: take it back
 )
 
 // Dispatch is the businesses' deliveries.
@@ -97,6 +100,10 @@ type Dispatch struct {
 	// dispatch-orders workflow waits for, and the owner's open approval
 	// in the plain order workflow.
 	Delivered func(ctx context.Context, tenant uuid.UUID, ord storefront.Order) error
+	// CouldNot is told, after its transaction, that an order's delivery
+	// could not be made and why (the order desk: desk_work.go); nil where
+	// nothing listens.
+	CouldNot func(ctx context.Context, tenant uuid.UUID, ord storefront.Order, x Delivery, reason string)
 	// StatusLink is an order's status page, where the customer rates the
 	// delivery; "" leaves it out.
 	StatusLink func(ctx context.Context, tenant uuid.UUID, reference string) string
@@ -253,6 +260,8 @@ type Delivery struct {
 	// pending (being paid), bank or cash (paid).
 	ConfirmedAt *time.Time `json:"confirmed_at,omitempty"`
 	FeePaid     string     `json:"fee_paid,omitempty"`
+	// FailedReason is why it could not be delivered, for status failed.
+	FailedReason string `json:"failed_reason,omitempty"`
 	// FinishedAt is when what follows Delivered was carried through: the
 	// order completed (and paid, for cash), its workflow and its customer
 	// told. Nil on a delivered delivery: a second tap or the sweep does it.
@@ -270,14 +279,14 @@ const deliveryCols = `d.id, d.order_id, o.reference, d.rider_id, d.status, d.off
 	d.picked_up_at, d.arrived_at, d.delivered_at, d.released_at, d.fee_kobo, COALESCE(d.paid_how, ''), COALESCE(d.proof, ''), COALESCE(d.location, ''),
 	d.rating, COALESCE(o.zone, ''), d.link_order_id, d.confirmed_at,
 	COALESCE((SELECT CASE WHEN p.status = 'paid' THEN p.how WHEN p.status = 'pending' THEN 'pending' END FROM rider_payouts p WHERE p.id = d.payout_id), ''),
-	d.finished_at`
+	d.finished_at, d.failed_reason`
 
 func scanDelivery(r pgx.Row) (Delivery, error) {
 	var x Delivery
 	var rating *int16
 	err := r.Scan(&x.ID, &x.OrderID, &x.Reference, &x.RiderID, &x.Status, &x.OfferedBy, &x.OfferedAt, &x.ExpiresAt, &x.AnsweredAt, &x.AcceptedAt,
 		&x.PickedUpAt, &x.ArrivedAt, &x.DeliveredAt, &x.ReleasedAt, &x.FeeKobo, &x.PaidHow, &x.proofPath, &x.Location, &rating, &x.Zone, &x.LinkOrderID,
-		&x.ConfirmedAt, &x.FeePaid, &x.FinishedAt)
+		&x.ConfirmedAt, &x.FeePaid, &x.FinishedAt, &x.FailedReason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoDelivery
 	}
@@ -707,7 +716,14 @@ const (
 	Delivered = "delivered"
 	Cash      = "cash"
 	NewNumber = "new_number"
+	// Failed is Could not deliver: the rider is asked why. FailedFor is
+	// their reason, one of FailReasons, after "failed:".
+	Failed    = "failed"
+	FailedFor = "failed:"
 )
+
+// FailReasons are why a delivery could not be made (ecommerce §6.1).
+var FailReasons = []string{"unreachable", "not_home", "no_money", "refused", "another_day", "wrong_address"}
 
 // Tap is what came of a rider's tap: the delivery as it is now; Already
 // when it was done before (a second tap), Moved when it moved now.
@@ -937,8 +953,56 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 			return t, nil, err
 		}
 		after = append(after, func() error { return d.finish(ctx, tenant, x.ID, paid) })
+	case Failed:
+		// Could not deliver: asked why, nothing moved yet.
+		if inner || (x.Status != "arrived" && x.Status != "picked_up") {
+			return t, nil, fmt.Errorf("%w: %s is not out for delivery with you", ErrMove, ord.Reference)
+		}
+		for _, stage := range []string{StageWhy, StageWhyMore} {
+			if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, stage, fmt.Sprint(d.now().Unix())); err != nil {
+				return t, nil, err
+			}
+		}
 	default:
-		return t, nil, fmt.Errorf("%w: %q", ErrMove, action)
+		reason, ok := strings.CutPrefix(action, FailedFor)
+		if !ok || !slices.Contains(FailReasons, reason) {
+			return t, nil, fmt.Errorf("%w: %q", ErrMove, action)
+		}
+		if already("failed") {
+			return t, nil, nil
+		}
+		if inner || (x.Status != "arrived" && x.Status != "picked_up") {
+			return t, nil, fmt.Errorf("%w: %s is not out for delivery with you", ErrMove, ord.Reference)
+		}
+		// The order goes back to where a released one does: it can be
+		// offered again, or closed (the desk's Try again and Close it).
+		back := "accepted"
+		if ord.PaidAt != nil {
+			back = "paid"
+		}
+		if _, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'failed', failed_at = now(), failed_reason = $2, answered_at = COALESCE(answered_at, now()) WHERE id = $1`, x.ID, reason); err != nil {
+			return t, nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, updated_at = now() WHERE id = $1 AND status IN ('dispatched', 'on_the_way', 'arrived')`, ord.ID, back); err != nil {
+			return t, nil, err
+		}
+		t.Moved = true
+		if err := audit(ctx, tx, tenant, "dispatch.failed", ord.Reference, map[string]any{"rider": x.RiderID, "reason": reason}); err != nil {
+			return t, nil, err
+		}
+		if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, StageFailed, ""); err != nil {
+			return t, nil, err
+		}
+		if err := d.mirrorStep(ctx, tx, tenant, x, "released", true); err != nil {
+			return t, nil, err
+		}
+		if d.CouldNot != nil {
+			after = append(after, func() error {
+				x.Status, x.FailedReason = "failed", reason
+				d.CouldNot(ctx, tenant, ord, x, reason)
+				return nil
+			})
+		}
 	}
 	if moved != "" {
 		if err := d.mirrorPress(ctx, tx, tenant, x, moved, opt); err != nil {

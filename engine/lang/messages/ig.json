@@ -1913,6 +1913,34 @@
       "text": "Ebugala m ya",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Enweghị m ike ibuga",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Enwetaghị ya",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Ọ nọghị ebe ahụ",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Ego adịghị",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ọ jụrụ ngwaahịa",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Ọ chọrọ ụbọchị ọzọ",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Adreesị ezighi ezi",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Nọmba ọhụrụ",
       "reviewed": false
@@ -1947,6 +1975,18 @@
     },
     "rider.done": {
       "text": "Daalụ: ebugala {reference}.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: gịnị mere i nweghị ike ibuga ya?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Ma ọ bụ otu n'ime ndị a, maka {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "E dere na ebugaghị {reference}. Weghachi ya na {business}; ha ga-agwa gị ma ọ ga-apụ ọzọ.",
       "reviewed": false
     },
     "rider.done_proof": {

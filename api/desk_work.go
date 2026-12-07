@@ -17,7 +17,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
+	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/notices"
+	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -105,6 +107,21 @@ func (s *Server) deskAnswer(ctx context.Context, p *Principal, reference, answer
 	if e.State != desk.StateNew {
 		if err := s.deskSignal(ctx, p.TenantID, e, who); err != nil {
 			return deskSaid{}, err
+		}
+	}
+	// Confirmed: the same order sent twice is one order; the other closes.
+	if e.State == desk.StateConfirmed {
+		var pairs []desk.Entry
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) (err error) {
+			pairs, err = desk.ClosePairTx(ctx, tx, p.TenantID, e, p.UserID)
+			return err
+		}); err != nil {
+			return deskSaid{}, err
+		}
+		for _, other := range pairs {
+			if err := s.deskSignal(ctx, p.TenantID, other, who); err != nil {
+				return deskSaid{}, err
+			}
 		}
 	}
 	if tellBuyer && s.Orders != nil {
@@ -212,8 +229,28 @@ func deskCard(e desk.Entry, buyer storefront.Customer, now time.Time) (title, bo
 	if e.Attempts > 0 {
 		lines = append(lines, fmt.Sprintf("Not reached %d time%s so far.", e.Attempts, map[bool]string{true: "", false: "s"}[e.Attempts == 1]))
 	}
+	if w := deskHoldWords(e); w != "" {
+		lines = append(lines, w)
+	}
 	return title, strings.Join(lines, "\n")
 }
+
+// deskHoldWords is an order's mark, as its card says it.
+func deskHoldWords(e desk.Entry) string {
+	switch e.Hold {
+	case desk.HoldAgain:
+		return "The same order again: see " + e.HoldRef + ". Confirming one closes the other."
+	case desk.HoldNotTaken:
+		return fmt.Sprintf("%d orders from this number were not taken before.", e.HoldCount)
+	case desk.HoldBlocked:
+		return "This number is on your blocked list; a manager let this order through."
+	}
+	return ""
+}
+
+// deskFailWords are a rider's reasons, in words.
+var deskFailWords = map[string]string{"unreachable": "the buyer could not be reached", "not_home": "nobody was at the address", "no_money": "the buyer had no money",
+	"refused": "the buyer refused the goods", "another_day": "the buyer wants it another day", "wrong_address": "the address was wrong"}
 
 // agoWords says how long ago, roughly.
 func agoWords(d time.Duration) string {
@@ -347,7 +384,7 @@ func (s *Server) DeskTick(ctx context.Context) error {
 
 func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 	now := s.deskNow()
-	var lapsed, untold []desk.Entry
+	var lapsed, untold, again, closed []desk.Entry
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Off: nothing moves; it is all there when the area is on again.
 		if on, err := areas.Enabled(ctx, tx, tenant, areas.Ecommerce); err != nil || !on {
@@ -355,6 +392,12 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 		}
 		var err error
 		if lapsed, err = desk.LapseIdleTx(ctx, tx, tenant, now.Add(-desk.LapseAfter)); err != nil {
+			return err
+		}
+		if again, err = desk.RetryDueTx(ctx, tx, tenant, now); err != nil {
+			return err
+		}
+		if closed, err = desk.CloseStaleTx(ctx, tx, tenant, now.Add(-desk.CloseAfter)); err != nil {
 			return err
 		}
 		if _, err = desk.DueTx(ctx, tx, tenant, now); err != nil {
@@ -396,7 +439,186 @@ func (s *Server) deskTickTenant(ctx context.Context, tenant uuid.UUID) error {
 	for _, e := range untold {
 		s.deskTell(ctx, tenant, e)
 	}
+	for _, e := range again {
+		if err := s.deskOfferAgain(ctx, tenant, e, "system:desk"); err != nil {
+			s.Logger.Warn("desk: sending a delivery out again", "tenant", tenant, "reference", e.Reference, "err", err)
+		}
+	}
+	for _, e := range closed {
+		s.deskCancelClosed(ctx, tenant, e, "system:desk")
+	}
 	return nil
+}
+
+// --- Deliveries that could not be made (ecommerce §6.1) ---
+
+// DeskCouldNot is told by dispatch that an order's delivery could not be
+// made: the order's sales person is told, to try again or close it.
+func (s *Server) DeskCouldNot(ctx context.Context, tenant uuid.UUID, ord storefront.Order, x dispatch.Delivery, reason string) {
+	var e desk.Entry
+	var on bool
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
+		e, on, err = desk.CouldNotTx(ctx, tx, tenant, ord.ID, reason)
+		return err
+	}); err != nil {
+		s.Logger.Warn("desk: a delivery that failed", "tenant", tenant, "reference", ord.Reference, "err", err)
+		return
+	}
+	if !on || e.Holder == nil {
+		return
+	}
+	ref := e.Reference
+	body := fmt.Sprintf("%s could not be delivered: %s.", e.Summary, deskFailWords[reason])
+	buttons := []whatsapp.Button{{ID: deskBtn + "again:" + ref, Title: "Try again"}, {ID: deskBtn + "again1:" + ref, Title: "Try tomorrow"}, {ID: deskBtn + "close:" + ref, Title: "Close it"}}
+	if e.DeliveryTries >= desk.MaxTries {
+		body += fmt.Sprintf(" That is %d times. It closes in a day unless a manager sends it out again.", e.DeliveryTries)
+		buttons = buttons[2:]
+	}
+	s.deskSend(ctx, tenant, *e.Holder, "Could not deliver "+ref, body, buttons)
+}
+
+// deskSend tells a member something of the desk: a notice in the app and
+// a message on each chat they use (their Taskiem chat when none).
+func (s *Server) deskSend(ctx context.Context, tenant, user uuid.UUID, title, body string, buttons []whatsapp.Button) {
+	type told struct{ channel, addr string }
+	var to []told
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if err := notices.AddTx(ctx, tx, tenant, []uuid.UUID{user}, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: "/desk", Group: "desk:" + title}); err != nil {
+			return err
+		}
+		for _, channel := range []string{"whatsapp", "telegram", "slack"} {
+			addrs, err := chatAddrsTx(ctx, tx, channel, []uuid.UUID{user})
+			if err != nil {
+				return err
+			}
+			if a, ok := addrs[user]; ok {
+				to = append(to, told{channel, a})
+			}
+		}
+		if len(to) == 0 {
+			to = append(to, told{"web", webAddr(user)})
+		}
+		return nil
+	})
+	if err != nil {
+		s.Logger.Warn("desk: telling a member", "tenant", tenant, "err", err)
+		return
+	}
+	for _, t := range to {
+		ch, err := s.chatChannelFor(ctx, t.channel, tenant)
+		if err != nil {
+			continue
+		}
+		if _, err := ch.Send(ctx, t.addr, linkPhoneMessage(tenant, ch.Prefix(""), title, body, buttons)); err != nil {
+			s.Logger.Warn("desk: a chat message", "tenant", tenant, "err", err)
+		}
+	}
+}
+
+// deskOfferAgain offers an order for delivery again, to the rider whose
+// delivery failed last where there is one (rotation leaves out everyone
+// who had it before).
+func (s *Server) deskOfferAgain(ctx context.Context, tenant uuid.UUID, e desk.Entry, by string) error {
+	if s.Dispatch == nil {
+		return fmt.Errorf("%w: deliveries are not set up here", errConflict)
+	}
+	var rider *uuid.UUID
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT rider_id FROM deliveries WHERE tenant_id = $1 AND order_id = $2 AND status = 'failed' ORDER BY failed_at DESC LIMIT 1`, tenant, e.OrderID).Scan(&id)
+		if err == nil {
+			rider = &id
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	_, err := s.Dispatch.Offer(ctx, tenant, e.Reference, dispatch.OfferIn{Rider: rider, By: by})
+	return err
+}
+
+// deskCancelClosed cancels an order closed after its delivery failed, and
+// ends its run's wait for the delivery.
+func (s *Server) deskCancelClosed(ctx context.Context, tenant uuid.UUID, e desk.Entry, by string) {
+	if s.Orders == nil {
+		return
+	}
+	note := "Could not deliver: " + deskFailWords[e.DeliveryReason]
+	if _, err := s.Orders.Decide(ctx, tenant, e.Reference, "cancel", note, by); err != nil && !errors.Is(err, storefront.ErrDecision) {
+		s.Logger.Warn("desk: cancelling a closed order", "tenant", tenant, "reference", e.Reference, "err", err)
+		return
+	}
+	var ord storefront.Order
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
+		ord, err = s.Orders.GetOrder(ctx, tx, tenant, e.Reference)
+		return err
+	}); err != nil || ord.RunID == nil {
+		return
+	}
+	for _, step := range []string{"done", "done_paid"} {
+		if err := s.Store.DecideApproval(ctx, runtime.RunRef{ID: *ord.RunID, TenantID: tenant}, step, "rejected", "desk:closed", "desk"); err != nil && !errors.Is(err, runtime.ErrNotFound) {
+			s.Logger.Warn("desk: ending a closed order's run", "tenant", tenant, "reference", e.Reference, "err", err)
+		}
+	}
+}
+
+// deskDelivery is Try again (now, or on a day) or Close it, for an order
+// whose delivery could not be made: by its sales person or a manager.
+func (s *Server) deskDelivery(ctx context.Context, p *Principal, reference, action string, day *time.Time, via, ip string) (desk.Entry, error) {
+	if p.UserID == uuid.Nil {
+		return desk.Entry{}, fmt.Errorf("%w: a person decides this, not a key", errForbidden)
+	}
+	manages := p.Can(PermDeskManage)
+	var at *time.Time
+	if day != nil {
+		m := desk.Morning(*day, lagosTZ)
+		if !m.After(s.deskNow()) || m.After(s.deskNow().AddDate(0, 0, 10)) {
+			return desk.Entry{}, fmt.Errorf("%w: the day is from tomorrow, and within 10 days", errBadRequest)
+		}
+		at = &m
+	}
+	var e desk.Entry
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		var err error
+		switch action {
+		case "try_again":
+			e, err = desk.TryAgainTx(ctx, tx, p.TenantID, reference, p.UserID, manages, at)
+		case "close":
+			e, err = desk.CloseTx(ctx, tx, p.TenantID, reference, &p.UserID, manages)
+		default:
+			err = fmt.Errorf("%w: try_again or close", errBadRequest)
+		}
+		if err != nil {
+			return err
+		}
+		detail := map[string]any{"via": via, "at": at}
+		if ip != "" {
+			detail["ip"] = ip
+		}
+		return auditAsTx(ctx, tx, p, "desk."+action, "storefront_order:"+e.Reference, detail)
+	})
+	if err != nil {
+		return desk.Entry{}, deskErr(err)
+	}
+	switch {
+	case action == "close":
+		s.deskCancelClosed(ctx, p.TenantID, e, p.Actor())
+	case at == nil:
+		if err := s.deskOfferAgain(ctx, p.TenantID, e, p.Actor()); err != nil {
+			// Not out after all: it is back to be tried again or closed.
+			_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, `UPDATE desk_orders SET delivery = 'failed' WHERE tenant_id = $1 AND order_id = $2 AND delivery = ''`, p.TenantID, e.OrderID)
+				return err
+			})
+			if errors.Is(err, dispatch.ErrNotReady) || errors.Is(err, dispatch.ErrMove) || errors.Is(err, dispatch.ErrInvalid) {
+				return desk.Entry{}, fmt.Errorf("%w: %s", errConflict, dispatchWords(err))
+			}
+			return desk.Entry{}, err
+		}
+	}
+	return e, nil
 }
 
 // --- The card's buttons, in a member's chat ---
@@ -486,7 +708,32 @@ func (s *Server) waDeskPress(ctx context.Context, c *chat, text string) error {
 		}
 		return c.say(ctx, s, "Kept. "+ref+" comes back to you "+deskLaterWords(e, s.deskNow())+".")
 	}
+	delivery := func(action string, day *time.Time) error {
+		e, err := s.deskDelivery(ctx, c.p, ref, action, day, "chat", "")
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return c.say(ctx, s, gone)
+		case errors.Is(err, errBadRequest), errors.Is(err, errForbidden), errors.Is(err, errConflict):
+			return c.say(ctx, s, "That did not work for "+ref+". Open the desk to decide it.")
+		case err != nil:
+			return c.say(ctx, s, ref+" could not be offered to a rider now. Open the desk to try again.")
+		}
+		switch {
+		case action == "close":
+			return c.say(ctx, s, "Closed "+ref+". The order is cancelled.")
+		case e.RetryAt != nil:
+			return c.say(ctx, s, ref+" goes out again "+deskLaterWords(desk.Entry{CallAt: e.RetryAt}, s.deskNow())+".")
+		}
+		return c.say(ctx, s, ref+" is offered to a rider again.")
+	}
 	switch verb {
+	case "again":
+		return delivery("try_again", nil)
+	case "again1":
+		day := s.deskNow().In(lagosTZ).AddDate(0, 0, 1)
+		return delivery("try_again", &day)
+	case "close":
+		return delivery("close", nil)
 	case "ok":
 		return answer(desk.StateConfirmed, "", nil)
 	case "nr":

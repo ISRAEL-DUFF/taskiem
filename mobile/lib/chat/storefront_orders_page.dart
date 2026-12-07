@@ -250,6 +250,7 @@ String howMatchedOrder(String how, String by) => switch (how) {
   'arrived' => (label: 'At the door', tone: Tone.info),
   'delivered' => (label: 'Delivered', tone: Tone.ok),
   'released' => (label: 'Taken back', tone: Tone.muted),
+  'failed' => (label: 'Could not deliver', tone: Tone.danger),
   _ => (label: s.replaceAll('_', ' '), tone: Tone.muted),
 };
 

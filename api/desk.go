@@ -112,6 +112,12 @@ func (s *Server) deskRoutes(r chi.Router) {
 	r.With(work).Get("/desk/orders/{reference}", s.getDeskOrder)
 	r.With(work, s.tenantWide).Post("/desk/orders/{reference}/answer", s.answerDeskOrder)
 	r.With(manage, s.tenantWide).Post("/desk/orders/{reference}/give", s.giveDeskOrder)
+	r.With(work, s.tenantWide).Post("/desk/orders/{reference}/delivery", s.deskOrderDelivery)
+	r.With(manage, s.tenantWide).Post("/desk/orders/{reference}/release", s.releaseDeskOrder)
+	r.With(manage, s.tenantWide).Post("/desk/orders/{reference}/block", s.blockDeskOrder)
+	r.With(manage).Get("/desk/blocked", s.listDeskBlocked)
+	r.With(manage, s.tenantWide).Post("/desk/blocked", s.blockDeskPhone)
+	r.With(manage, s.tenantWide).Delete("/desk/blocked/{id}", s.unblockDeskPhone)
 	r.With(manage).Get("/desk/people", s.listDeskPeople)
 	r.With(s.need(PermStorefrontManage)).Get("/desk/forms", s.listDeskForms)
 	r.With(s.need(PermStorefrontManage), s.need(PermWorkflowEdit), s.need(PermWorkflowPublish), s.tenantWide).Post("/desk/forms", s.useDesk)
@@ -143,6 +149,13 @@ func (s *Server) listDeskOrders(w http.ResponseWriter, r *http.Request) {
 	case "false":
 		t := false
 		f.State, f.Waiting = desk.StateNew, &t
+	}
+	// ?only=held: the orders held for a manager; failed: deliveries that
+	// could not be made, to try again or close.
+	f.Only = r.URL.Query().Get("only")
+	if f.Only != "" && f.Only != "held" && f.Only != "failed" {
+		s.fail(w, r, fmt.Errorf("%w: only is held or failed", errBadRequest))
+		return
 	}
 	manages := p.Can(PermDeskManage)
 	if !manages || r.URL.Query().Get("mine") == "true" {
@@ -441,4 +454,155 @@ func (s *Server) useDesk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// deskOrderDelivery is POST /v1/desk/orders/{reference}/delivery: for an
+// order whose delivery could not be made, {"action": "try_again"} offers
+// it to a rider again (with "day", on that morning), {"action": "close"}
+// cancels the order. By its sales person or a manager.
+func (s *Server) deskOrderDelivery(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Action string `json:"action"`
+		Day    string `json:"day"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var day *time.Time
+	if in.Day != "" {
+		d, err := time.ParseInLocation("2006-01-02", in.Day, lagosTZ)
+		if err != nil {
+			s.fail(w, r, fmt.Errorf("%w: day is a date, as 2026-12-24", errBadRequest))
+			return
+		}
+		day = &d
+	}
+	e, err := s.deskDelivery(r.Context(), principalFrom(r.Context()), chi.URLParam(r, "reference"), in.Action, day, "web", clientIP(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"order": e})
+}
+
+// releaseDeskOrder is POST /v1/desk/orders/{reference}/release: a manager
+// lets a held order through; a blocked one is then given to a sales
+// person.
+func (s *Server) releaseDeskOrder(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var e desk.Entry
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if e, err = desk.ReleaseTx(r.Context(), tx, p.TenantID, chi.URLParam(r, "reference"), p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.released", "storefront_order:"+e.Reference, map[string]any{"hold": e.Hold})
+	}); err != nil {
+		s.fail(w, r, deskErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"order": e})
+}
+
+// blockDeskOrder is POST /v1/desk/orders/{reference}/block: a manager
+// adds the order's phone to the business's blocked list. The list keeps
+// the phone's keyed hash and the order it was blocked from, never the
+// number.
+func (s *Server) blockDeskOrder(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in struct {
+		Note string `json:"note"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var e desk.Entry
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if e, err = desk.BlockOrderTx(r.Context(), tx, p.TenantID, chi.URLParam(r, "reference"), in.Note, p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.blocked", "storefront_order:"+e.Reference, nil)
+	}); err != nil {
+		s.fail(w, r, deskErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"order": e})
+}
+
+// listDeskBlocked is GET /v1/desk/blocked: the blocked list, without
+// numbers.
+func (s *Server) listDeskBlocked(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var list []desk.Blocked
+	if err := s.tx(r, func(tx pgx.Tx) (err error) {
+		list, err = desk.BlockedTx(r.Context(), tx, p.TenantID)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if list == nil {
+		list = []desk.Blocked{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"blocked": list})
+}
+
+// blockDeskPhone is POST /v1/desk/blocked: {"phone", "note"} adds a
+// number to the blocked list. The number is hashed and not kept.
+func (s *Server) blockDeskPhone(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in struct {
+		Phone string `json:"phone"`
+		Note  string `json:"note"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !s.PhoneIndex.Ready() {
+		s.fail(w, r, fmt.Errorf("%w: numbers cannot be blocked on this server yet", errConflict))
+		return
+	}
+	e164, ok := s.PhoneIndex.Normalise(in.Phone)
+	if !ok {
+		s.fail(w, r, fmt.Errorf("%w: that is not a phone number", errBadRequest))
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := desk.BlockHashTx(r.Context(), tx, p.TenantID, s.PhoneIndex.Hash(e164), "", in.Note, p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.blocked", "phone", nil)
+	}); err != nil {
+		s.fail(w, r, deskErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"blocked": true})
+}
+
+// unblockDeskPhone is DELETE /v1/desk/blocked/{id}.
+func (s *Server) unblockDeskPhone(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		ok, err := desk.UnblockTx(r.Context(), tx, p.TenantID, id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return pgx.ErrNoRows
+		}
+		return auditTx(r, tx, "desk.unblocked", id.String(), nil)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

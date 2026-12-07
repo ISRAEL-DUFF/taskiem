@@ -1,7 +1,9 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,8 @@ import (
 	sfconn "github.com/israel-duff/taskiem/connectors/storefront"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/desk"
+	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/phoneindex"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
 )
 
@@ -471,5 +475,250 @@ func TestDeskAtWork(t *testing.T) {
 	var unanswered int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM desk_orders WHERE tenant_id = $1 AND reason = 'unanswered'`, w.biz).Scan(&unanswered); err != nil || unanswered < 4 {
 		t.Fatalf("lapsed as unanswered: %d %v", unanswered, err)
+	}
+}
+
+// TestDeskOutcomes (e-commerce E2): a rider's Could not deliver, with a
+// reason, brings the order back to the sales person who confirmed it, who
+// tries again or closes it; two failures close it after a day unless a
+// manager sends it out; the same order sent twice is one order; a blocked
+// number's order is held and released; a number whose orders were not
+// taken before is marked.
+func TestDeskOutcomes(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	ops := &ridersconn.Late{}
+	ops.Set(w.srv.Riders)
+	ops.SetDispatch(w.srv.Dispatch)
+	for _, c := range []*connector.Connector{sfconn.New(w.orders), ridersconn.New(ops), deskconn.New(&desk.Desk{Pool: w.env.DB.App})} {
+		if err := w.env.Registry.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.srv.PhoneIndex = &phoneindex.Index{Pool: w.env.DB.App, Key: bytes.Repeat([]byte{9}, 32), Vault: w.env.Vault}
+	w.orders.PhoneIndex = w.srv.PhoneIndex
+	w.srv.Dispatch.CouldNot = w.srv.DeskCouldNot
+	verifyPhone(t, w.world, ada, "phone", "business")
+	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
+	ada.must(200, "POST", "/v1/desk/forms", map[string]any{"replace": true})
+	bisi := addMember(t, w.world, ada, "bisi", "sales")
+	bisiID := bisi.must(200, "GET", "/v1/me", nil)["user"].(map[string]any)["id"].(string)
+	tick := func() {
+		t.Helper()
+		if err := w.srv.DeskTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		w.env.Drain(t)
+	}
+	entry := func(c *client, ref string) map[string]any {
+		t.Helper()
+		return c.must(200, "GET", "/v1/desk/orders/"+ref, nil)["order"].(map[string]any)
+	}
+	status := func(ref string) string {
+		t.Helper()
+		return ada.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["order"].(map[string]any)["status"].(string)
+	}
+	refs := func(c *client, q string) []string {
+		t.Helper()
+		var out []string
+		for _, o := range c.must(200, "GET", "/v1/desk/orders"+q, nil)["orders"].([]any) {
+			out = append(out, o.(map[string]any)["reference"].(string))
+		}
+		return out
+	}
+
+	// Musa taps in and is a rider of the business.
+	const musa = "+2348031110001"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}, "fee_kobo": 100000})
+
+	// An order confirmed at the desk goes out with Musa, who cannot deliver it.
+	out := func(ref string) uuid.UUID {
+		t.Helper()
+		ds := ada.must(200, "GET", "/v1/storefront/orders/"+ref+"/deliveries", nil)["deliveries"].([]any)
+		var last map[string]any
+		for _, d := range ds {
+			if d.(map[string]any)["status"] == "offered" {
+				last = d.(map[string]any)
+			}
+		}
+		if last == nil {
+			t.Fatalf("%s is not offered: %v", ref, ds)
+		}
+		id := uuid.MustParse(last["id"].(string))
+		for _, a := range []string{dispatch.Accept, dispatch.PickedUp, dispatch.Arrived} {
+			if _, err := w.srv.Dispatch.Press(ctx, w.biz, id, a); err != nil {
+				t.Fatalf("%s: %v", a, err)
+			}
+		}
+		return id
+	}
+	ref := w.submit(t, "none")
+	w.env.Drain(t)
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/answer", map[string]any{"answer": "confirmed"})
+	w.env.Drain(t)
+	id := out(ref)
+	if _, err := w.srv.Dispatch.Press(ctx, w.biz, id, "failed:because"); err == nil {
+		t.Fatal("a reason nobody offers was taken")
+	}
+	if tap, err := w.srv.Dispatch.Press(ctx, w.biz, id, dispatch.Failed); err != nil || tap.Moved {
+		t.Fatalf("asked why: %+v %v", tap, err)
+	}
+	if tap, err := w.srv.Dispatch.Press(ctx, w.biz, id, dispatch.FailedFor+"refused"); err != nil || !tap.Moved || tap.Delivery.Status != "failed" || tap.Delivery.FailedReason != "refused" {
+		t.Fatalf("could not deliver: %+v %v", tap, err)
+	}
+	w.env.Drain(t)
+	if s := status(ref); s != "accepted" {
+		t.Fatalf("the order after a failed delivery: %s", s)
+	}
+	if e := entry(bisi, ref); e["delivery"] != "failed" || e["delivery_reason"] != "refused" || e["delivery_tries"] != float64(1) {
+		t.Fatalf("back with its sales person: %v", e)
+	}
+	if got := refs(bisi, "?only=failed"); len(got) != 1 || got[0] != ref {
+		t.Fatalf("the failed list: %v", got)
+	}
+	// Try again: offered to Musa again; it fails again.
+	bisi.must(400, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "later"})
+	if e := bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "try_again"})["order"].(map[string]any); e["delivery"] != nil {
+		t.Fatalf("out again: %v", e)
+	}
+	id2 := out(ref)
+	if id2 == id {
+		t.Fatal("the same delivery again")
+	}
+	if _, err := w.srv.Dispatch.Press(ctx, w.biz, id2, dispatch.FailedFor+"unreachable"); err != nil {
+		t.Fatal(err)
+	}
+	if e := entry(bisi, ref); e["delivery"] != "failed" || e["delivery_tries"] != float64(2) {
+		t.Fatalf("twice: %v", e)
+	}
+	// Twice is the sales person's limit; a manager may still send it out,
+	// and after a day with no word it closes.
+	bisi.must(400, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "try_again"})
+	tick()
+	if s := status(ref); s != "accepted" {
+		t.Fatalf("closed at once: %s", s)
+	}
+	w.srv.BriefingClock = func() time.Time { return time.Now().Add(25 * time.Hour) }
+	tick()
+	w.srv.BriefingClock = nil
+	if s := status(ref); s != "cancelled" {
+		t.Fatalf("after a day: %s", s)
+	}
+	if e := entry(bisi, ref); e["delivery"] != "closed" {
+		t.Fatalf("closed: %v", e)
+	}
+
+	// Another: it fails once, kept for tomorrow, then closed by its sales person.
+	ref = w.submit(t, "none")
+	w.env.Drain(t)
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/answer", map[string]any{"answer": "confirmed"})
+	w.env.Drain(t)
+	if _, err := w.srv.Dispatch.Press(ctx, w.biz, out(ref), dispatch.FailedFor+"another_day"); err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().In(time.FixedZone("WAT", 3600)).AddDate(0, 0, 1).Format("2006-01-02")
+	if e := bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "try_again", "day": day})["order"].(map[string]any); e["delivery"] != "retry" || e["retry_at"] == nil {
+		t.Fatalf("kept for tomorrow: %v", e)
+	}
+	w.srv.BriefingClock = func() time.Time { return time.Now().Add(26 * time.Hour) }
+	tick()
+	w.srv.BriefingClock = nil
+	if _, err := w.srv.Dispatch.Press(ctx, w.biz, out(ref), dispatch.FailedFor+"no_money"); err != nil {
+		t.Fatal(err)
+	}
+	bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "close"})
+	if s := status(ref); s != "cancelled" {
+		t.Fatalf("closed by its sales person: %s", s)
+	}
+
+	// The same order sent twice: marked, with the same person, and
+	// confirming one closes the other.
+	w.phone = "+2348031112222"
+	b1 := w.submit(t, "none")
+	w.env.Drain(t)
+	b2 := w.submit(t, "none")
+	w.env.Drain(t)
+	if e := entry(bisi, b2); e["hold"] != "again" || e["hold_ref"] != b1 || e["holder_id"] != bisiID {
+		t.Fatalf("the same order again: %v", e)
+	}
+	if got := refs(bisi, "?waiting=false"); got[len(got)-1] != b2 {
+		t.Fatalf("a marked order is not at the bottom: %v", got)
+	}
+	bisi.must(200, "POST", "/v1/desk/orders/"+b2+"/answer", map[string]any{"answer": "confirmed"})
+	w.env.Drain(t)
+	if e := entry(bisi, b1); e["state"] != "cancelled" || e["reason"] != "duplicate" {
+		t.Fatalf("the other one: %v", e)
+	}
+	if s1, s2 := status(b1), status(b2); s1 != "declined" || s2 != "accepted" {
+		t.Fatalf("orders: %s %s", s1, s2)
+	}
+
+	// The blocked list: from an order, kept without the number.
+	bisi.must(403, "POST", "/v1/desk/orders/"+b2+"/block", map[string]any{})
+	ada.must(200, "POST", "/v1/desk/orders/"+b2+"/block", map[string]any{"note": "never pays"})
+	list := ada.must(200, "GET", "/v1/desk/blocked", nil)["blocked"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["reference"] != b2 || list[0].(map[string]any)["note"] != "never pays" {
+		t.Fatalf("blocked: %v", list)
+	}
+	for k := range list[0].(map[string]any) {
+		if strings.Contains(k, "phone") || strings.Contains(k, "hash") {
+			t.Fatalf("the list carries %q", k)
+		}
+	}
+	bisi.must(403, "GET", "/v1/desk/blocked", nil)
+	// The blocked number's next order is taken, held, and given to nobody.
+	b3 := w.submit(t, "none")
+	w.env.Drain(t)
+	tick()
+	if e := entry(ada, b3); e["hold"] != "blocked" || e["holder_id"] != nil || e["state"] != "new" {
+		t.Fatalf("held: %v", e)
+	}
+	if got := refs(ada, "?only=held"); len(got) != 1 || got[0] != b3 {
+		t.Fatalf("the held list: %v", got)
+	}
+	bisi.must(404, "GET", "/v1/desk/orders/"+b3, nil)
+	// Released: it goes to a sales person at the next sweep.
+	bisi.must(403, "POST", "/v1/desk/orders/"+b3+"/release", nil)
+	if e := ada.must(200, "POST", "/v1/desk/orders/"+b3+"/release", nil)["order"].(map[string]any); e["released"] != true {
+		t.Fatalf("released: %v", e)
+	}
+	tick()
+	if e := entry(bisi, b3); e["holder_id"] != bisiID || e["hold"] != "blocked" {
+		t.Fatalf("given after release: %v", e)
+	}
+	if got := refs(ada, "?only=held"); len(got) != 0 {
+		t.Fatalf("still held: %v", got)
+	}
+	// Taken off the list, and put back by its number.
+	ada.must(204, "DELETE", "/v1/desk/blocked/"+list[0].(map[string]any)["id"].(string), nil)
+	ada.must(404, "DELETE", "/v1/desk/blocked/"+list[0].(map[string]any)["id"].(string), nil)
+	ada.must(400, "POST", "/v1/desk/blocked", map[string]any{"phone": "hello"})
+	ada.must(200, "POST", "/v1/desk/blocked", map[string]any{"phone": "0803 111 2222"})
+	bisi.must(200, "POST", "/v1/desk/orders/"+b3+"/answer", map[string]any{"answer": "cancelled", "reason": "fake"})
+	b4 := w.submit(t, "none")
+	w.env.Drain(t)
+	if e := entry(ada, b4); e["hold"] != "blocked" {
+		t.Fatalf("blocked by its number: %v", e)
+	}
+
+	// Two orders not taken before mark the third.
+	w.phone = "+2348031113333"
+	for range 2 {
+		r := w.submit(t, "none")
+		w.env.Drain(t)
+		bisi.must(200, "POST", "/v1/desk/orders/"+r+"/answer", map[string]any{"answer": "cancelled", "reason": "fake"})
+		w.env.Drain(t)
+	}
+	c3 := w.submit(t, "none")
+	w.env.Drain(t)
+	if e := entry(bisi, c3); e["hold"] != "not_taken" || e["hold_count"] != float64(2) || e["holder_id"] != bisiID {
+		t.Fatalf("not taken before: %v", e)
+	}
+	var held int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM desk_events WHERE tenant_id = $1 AND kind = 'held'`, w.biz).Scan(&held); err != nil || held != 4 {
+		t.Fatalf("%d held events: %v", held, err)
 	}
 }

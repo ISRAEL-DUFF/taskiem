@@ -1914,6 +1914,34 @@
       "text": "Na kai",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Ban iya kai ba",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Ba a same shi ba",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Ba ya adireshin",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Babu kuɗi",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ya ƙi karɓa",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Yana son wata rana",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Adireshi ba daidai",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Sabuwar lamba",
       "reviewed": false
@@ -1948,6 +1976,18 @@
     },
     "rider.done": {
       "text": "Na gode: an kai {reference}.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: me ya sa ba ka iya kai shi ba?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Ko ɗaya daga cikin waɗannan, na {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "An sa {reference} a matsayin ba a kai ba. Mayar da shi ga {business}; za su gaya maka idan zai sake fita.",
       "reviewed": false
     },
     "rider.done_proof": {

@@ -77,6 +77,20 @@ type Entry struct {
 	CallAt *time.Time `json:"call_at"`
 	// CallWhy is why it was last put aside: not_reached or not_now.
 	CallWhy string `json:"call_why,omitempty"`
+	// Delivery is what became of a confirmed order's delivery that could
+	// not be made: failed (to try again or close), retry (to go out again
+	// at RetryAt), closed. "" when no delivery has failed.
+	Delivery       string     `json:"delivery,omitempty"`
+	DeliveryReason string     `json:"delivery_reason,omitempty"`
+	DeliveryTries  int        `json:"delivery_tries"`
+	RetryAt        *time.Time `json:"retry_at,omitempty"`
+	// Hold is the mark an order is held with (ecommerce §6.2): blocked,
+	// again or not_taken; HoldRef the other order of "again", HoldCount
+	// how many were not taken before. Released: a manager let it through.
+	Hold      string `json:"hold,omitempty"`
+	HoldRef   string `json:"hold_ref,omitempty"`
+	HoldCount int    `json:"hold_count,omitempty"`
+	Released  bool   `json:"released,omitempty"`
 	// The order, as the desk shows it without the buyer's details.
 	Summary    string    `json:"summary"`
 	TotalKobo  int64     `json:"total_kobo"`
@@ -138,14 +152,25 @@ func GiveTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, 
 	if exists {
 		return getTx(ctx, tx, tenant, reference)
 	}
+	held, err := holdTx(ctx, tx, tenant, order)
+	if err != nil {
+		return Entry{}, err
+	}
 	holder := to
-	if holder != nil {
+	switch {
+	case held.mark == HoldBlocked:
+		// Not given to anyone until a manager releases it.
+		holder = nil
+	case holder != nil:
 		if ok, err := mayWorkTx(ctx, tx, tenant, *holder); err != nil {
 			return Entry{}, err
 		} else if !ok {
 			return Entry{}, fmt.Errorf("%w: that person does not work the desk", ErrInvalid)
 		}
-	} else {
+	case held.mark == HoldAgain && held.with != nil:
+		// The same order again goes to whoever has the first.
+		holder = held.with
+	default:
 		next, err := nextTx(ctx, tx, tenant)
 		if err != nil {
 			return Entry{}, err
@@ -157,9 +182,14 @@ func GiveTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, 
 		now := time.Now().UTC()
 		givenAt = &now
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO desk_orders (tenant_id, order_id, reference, holder, given_at, given_by) VALUES ($1, $2, $3, $4, $5, $6)`,
-		tenant, order, reference, holder, givenAt, by); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO desk_orders (tenant_id, order_id, reference, holder, given_at, given_by, hold, hold_ref, hold_count) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		tenant, order, reference, holder, givenAt, by, held.mark, held.ref, held.count); err != nil {
 		return Entry{}, err
+	}
+	if held.mark != "" {
+		if err := eventTx(ctx, tx, tenant, order, "held", nil, "system:desk", map[string]any{"why": held.mark, "ref": held.ref, "count": held.count}); err != nil {
+			return Entry{}, err
+		}
 	}
 	if err := eventTx(ctx, tx, tenant, order, "given", holder, by, map[string]any{"how": how(to)}); err != nil {
 		return Entry{}, err
@@ -256,7 +286,10 @@ type Filter struct {
 	// Waiting, with State new: true is the orders put aside to call back,
 	// false those to call now; nil is both.
 	Waiting *bool
-	Limit   int
+	// Only narrows to "held" (blocked and not released) or "failed"
+	// (a delivery that could not be made, to try again or close).
+	Only  string
+	Limit int
 }
 
 // ListTx lists orders on the desk, the newest first.
@@ -269,7 +302,9 @@ func ListTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Filter) ([]Entry
 	}
 	rows, err := tx.Query(ctx, entrySQL+` WHERE d.tenant_id = $1 AND ($2::uuid IS NULL OR d.holder = $2) AND ($3 = '' OR d.state = $3)
 		  AND ($5::boolean IS NULL OR (d.state = 'new' AND (d.call_at IS NOT NULL) = $5))
-		ORDER BY d.created_at DESC, d.order_id LIMIT $4`, tenant, f.Holder, f.State, f.Limit, f.Waiting)
+		  AND ($6 = '' OR ($6 = 'held' AND d.hold = 'blocked' AND d.released_at IS NULL AND d.state = 'new')
+		       OR ($6 = 'failed' AND d.delivery IN ('failed', 'retry')))
+		ORDER BY (d.hold <> '' AND d.released_at IS NULL), d.created_at DESC, d.order_id LIMIT $4`, tenant, f.Holder, f.State, f.Limit, f.Waiting, f.Only)
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +433,7 @@ func mayWorkTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) (bool, er
 }
 
 const entrySQL = `SELECT d.order_id, d.reference, d.state, d.reason, d.holder, COALESCE(NULLIF(u.name, ''), u.email, ''), d.given_at, d.answered_at, d.created_at,
-		d.attempts, d.call_at, d.call_why,
+		d.attempts, d.call_at, d.call_why, d.delivery, d.delivery_reason, d.delivery_tries, d.retry_at, d.hold, d.hold_ref, d.hold_count, d.released_at IS NOT NULL,
 		o.basket, o.total_kobo, COALESCE(o.fulfilment, ''), COALESCE(o.zone, ''), o.payment, COALESCE(o.source, ''), o.status, o.created_at
 	FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id LEFT JOIN users u ON u.id = d.holder`
 
@@ -414,7 +449,7 @@ func scan(r pgx.Row) (Entry, error) {
 	var e Entry
 	var basket []byte
 	if err := r.Scan(&e.OrderID, &e.Reference, &e.State, &e.Reason, &e.Holder, &e.HolderName, &e.GivenAt, &e.AnsweredAt, &e.CreatedAt,
-		&e.Attempts, &e.CallAt, &e.CallWhy, &basket, &e.TotalKobo, &e.Fulfilment, &e.Zone, &e.Payment, &e.Source, &e.Status, &e.OrderedAt); err != nil {
+		&e.Attempts, &e.CallAt, &e.CallWhy, &e.Delivery, &e.DeliveryReason, &e.DeliveryTries, &e.RetryAt, &e.Hold, &e.HoldRef, &e.HoldCount, &e.Released, &basket, &e.TotalKobo, &e.Fulfilment, &e.Zone, &e.Payment, &e.Source, &e.Status, &e.OrderedAt); err != nil {
 		return Entry{}, err
 	}
 	e.Summary = summary(basket)
@@ -686,7 +721,7 @@ func GiveUnheldTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Entry, er
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('desk:' || $1::text, 0))`, tenant.String()); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT reference, order_id FROM desk_orders WHERE tenant_id = $1 AND state = 'new' AND holder IS NULL ORDER BY created_at`, tenant)
+	rows, err := tx.Query(ctx, `SELECT reference, order_id FROM desk_orders WHERE tenant_id = $1 AND state = 'new' AND holder IS NULL AND NOT (hold = 'blocked' AND released_at IS NULL) ORDER BY created_at`, tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -769,4 +804,329 @@ func eachTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows pgx.Rows, kin
 func TouchTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, user uuid.UUID) error {
 	_, err := tx.Exec(ctx, `UPDATE desk_orders SET opened_at = COALESCE(opened_at, now()) WHERE tenant_id = $1 AND reference = $2 AND holder = $3 AND state = 'new'`, tenant, reference, user)
 	return err
+}
+
+// The marks an order is held with.
+const (
+	HoldBlocked  = "blocked"
+	HoldAgain    = "again"
+	HoldNotTaken = "not_taken"
+	// ReasonDuplicate is why the other of two same orders is cancelled
+	// when one is confirmed.
+	ReasonDuplicate = "duplicate"
+	// againWithin is how lately the same phone ordered the same thing for
+	// the new order to be the same order again.
+	againWithin = 24 * time.Hour
+	// notTakenFrom is how many orders not taken before mark the next.
+	notTakenFrom = 2
+	// MaxTries is how many deliveries may fail before the order is closed.
+	MaxTries = 2
+)
+
+type hold struct {
+	mark  string
+	ref   string
+	count int
+	with  *uuid.UUID
+}
+
+// phoneHashTx is the order's phone as the phone index keeps it (a keyed
+// hash, never the number); nil when the order has none there.
+func phoneHashTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) ([]byte, error) {
+	var h []byte
+	err := tx.QueryRow(ctx, `SELECT phone_hash FROM customer_phone_index WHERE tenant_id = $1 AND order_id = $2`, tenant, order).Scan(&h)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return h, err
+}
+
+// holdTx decides whether a new order is held, and with which mark: the
+// blocked list first, then the same order again, then orders not taken
+// before (ecommerce §6.2).
+func holdTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) (hold, error) {
+	h, err := phoneHashTx(ctx, tx, tenant, order)
+	if err != nil || h == nil {
+		return hold{}, err
+	}
+	var blocked bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM desk_blocked WHERE tenant_id = $1 AND phone_hash = $2)`, tenant, h).Scan(&blocked); err != nil {
+		return hold{}, err
+	}
+	if blocked {
+		return hold{mark: HoldBlocked}, nil
+	}
+	// The same phone, an order still unanswered, in the last day, with
+	// one of the same things in it.
+	var basket []byte
+	if err := tx.QueryRow(ctx, `SELECT basket FROM storefront_orders WHERE id = $1`, order).Scan(&basket); err != nil {
+		return hold{}, err
+	}
+	mine := itemIDs(basket)
+	rows, err := tx.Query(ctx, `SELECT d.reference, d.holder, o.basket FROM desk_orders d JOIN customer_phone_index i ON i.order_id = d.order_id AND i.tenant_id = d.tenant_id
+		JOIN storefront_orders o ON o.id = d.order_id
+		WHERE d.tenant_id = $1 AND i.phone_hash = $2 AND d.order_id <> $3 AND d.state = 'new' AND o.created_at > now() - $4::interval ORDER BY o.created_at`,
+		tenant, h, order, fmt.Sprintf("%d seconds", int(againWithin.Seconds())))
+	if err != nil {
+		return hold{}, err
+	}
+	type other struct {
+		ref    string
+		holder *uuid.UUID
+		basket []byte
+	}
+	others, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (other, error) {
+		var o other
+		return o, r.Scan(&o.ref, &o.holder, &o.basket)
+	})
+	if err != nil {
+		return hold{}, err
+	}
+	for _, o := range others {
+		for id := range itemIDs(o.basket) {
+			if mine[id] {
+				return hold{mark: HoldAgain, ref: o.ref, with: o.holder}, nil
+			}
+		}
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM desk_orders d JOIN customer_phone_index i ON i.order_id = d.order_id AND i.tenant_id = d.tenant_id
+		WHERE d.tenant_id = $1 AND i.phone_hash = $2 AND d.order_id <> $3
+		  AND ((d.state = 'cancelled' AND d.reason IN ('never_reached', 'fake')) OR d.delivery_reason = 'refused')`, tenant, h, order).Scan(&n); err != nil {
+		return hold{}, err
+	}
+	if n >= notTakenFrom {
+		return hold{mark: HoldNotTaken, count: n}, nil
+	}
+	return hold{}, nil
+}
+
+// itemIDs are the things in a basket, by id.
+func itemIDs(basket []byte) map[string]bool {
+	var lines []storefront.Line
+	out := map[string]bool{}
+	if json.Unmarshal(basket, &lines) == nil {
+		for _, l := range lines {
+			if l.ID != "" {
+				out[l.ID] = true
+			}
+		}
+	}
+	return out
+}
+
+// ReleaseTx lets a held order through (a manager's say): a blocked one is
+// then given by rotation at the next sweep; the others keep their mark as
+// history and are no longer shown as held.
+func ReleaseTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, by string) (Entry, error) {
+	e, err := getTx(ctx, tx, tenant, strings.TrimSpace(reference))
+	if err != nil {
+		return Entry{}, err
+	}
+	if e.Hold == "" || e.Released {
+		return e, nil
+	}
+	if e.State != StateNew {
+		return Entry{}, ErrAnswered
+	}
+	if _, err := tx.Exec(ctx, `UPDATE desk_orders SET released_at = now(), released_by = $3, waiting_since = now() WHERE tenant_id = $1 AND order_id = $2`, tenant, e.OrderID, by); err != nil {
+		return Entry{}, err
+	}
+	if err := eventTx(ctx, tx, tenant, e.OrderID, "released", nil, by, map[string]any{"hold": e.Hold}); err != nil {
+		return Entry{}, err
+	}
+	return getTx(ctx, tx, tenant, e.Reference)
+}
+
+// ClosePairTx cancels the other of two same orders once one is confirmed
+// (ecommerce §6.2): the caller tells each one's workflow.
+func ClosePairTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, e Entry, user uuid.UUID) ([]Entry, error) {
+	rows, err := tx.Query(ctx, `UPDATE desk_orders SET state = 'cancelled', reason = $4, answered_by = $5, answered_at = now(), call_at = NULL
+		WHERE tenant_id = $1 AND state = 'new' AND order_id <> $2
+		  AND ((hold = 'again' AND hold_ref = $3) OR ($6 <> '' AND reference = $6))
+		RETURNING order_id, reference`, tenant, e.OrderID, e.Reference, ReasonDuplicate, user, pairOf(e))
+	if err != nil {
+		return nil, err
+	}
+	return eachTx(ctx, tx, tenant, rows, "duplicate", map[string]any{"of": e.Reference})
+}
+
+func pairOf(e Entry) string {
+	if e.Hold == HoldAgain {
+		return e.HoldRef
+	}
+	return ""
+}
+
+// Blocked is one entry of a business's blocked list: never the number.
+type Blocked struct {
+	ID        uuid.UUID `json:"id"`
+	Reference string    `json:"reference,omitempty"`
+	Note      string    `json:"note,omitempty"`
+	By        string    `json:"by"`
+	At        time.Time `json:"at"`
+}
+
+// BlockOrderTx adds the phone of an order on the desk to the business's
+// blocked list.
+func BlockOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, note, by string) (Entry, error) {
+	e, err := getTx(ctx, tx, tenant, strings.TrimSpace(reference))
+	if err != nil {
+		return Entry{}, err
+	}
+	h, err := phoneHashTx(ctx, tx, tenant, e.OrderID)
+	if err != nil {
+		return Entry{}, err
+	}
+	if h == nil {
+		return Entry{}, fmt.Errorf("%w: this order has no phone number to block", ErrInvalid)
+	}
+	return e, BlockHashTx(ctx, tx, tenant, h, e.Reference, note, by)
+}
+
+// BlockHashTx adds a phone, by its keyed hash, to the blocked list.
+func BlockHashTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, hash []byte, reference, note, by string) error {
+	if len(hash) != 32 {
+		return fmt.Errorf("%w: not a phone", ErrInvalid)
+	}
+	if len([]rune(note)) > 200 {
+		return fmt.Errorf("%w: a note is 200 characters at most", ErrInvalid)
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO desk_blocked (tenant_id, phone_hash, reference, note, blocked_by) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (tenant_id, phone_hash) DO NOTHING`, tenant, hash, reference, strings.TrimSpace(note), by)
+	return err
+}
+
+// UnblockTx takes an entry off the blocked list; false when it was not on it.
+func UnblockTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (bool, error) {
+	tag, err := tx.Exec(ctx, `DELETE FROM desk_blocked WHERE tenant_id = $1 AND id = $2`, tenant, id)
+	return tag.RowsAffected() == 1, err
+}
+
+// BlockedTx is the business's blocked list, newest first.
+func BlockedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Blocked, error) {
+	rows, err := tx.Query(ctx, `SELECT id, reference, note, blocked_by, blocked_at FROM desk_blocked WHERE tenant_id = $1 ORDER BY blocked_at DESC LIMIT 500`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Blocked, error) {
+		var b Blocked
+		return b, r.Scan(&b.ID, &b.Reference, &b.Note, &b.By, &b.At)
+	})
+}
+
+// CouldNotTx records that a confirmed order's delivery could not be made:
+// its sales person tries again or closes it. Nothing when the order is not
+// on the desk.
+func CouldNotTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, reason string) (Entry, bool, error) {
+	var ref string
+	err := tx.QueryRow(ctx, `UPDATE desk_orders SET delivery = 'failed', delivery_reason = $3, delivery_tries = delivery_tries + 1, retry_at = NULL, told_at = NULL
+		WHERE tenant_id = $1 AND order_id = $2 AND state = 'confirmed' AND delivery <> 'closed' RETURNING reference`, tenant, order, reason).Scan(&ref)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Entry{}, false, nil
+	}
+	if err != nil {
+		return Entry{}, false, err
+	}
+	if err := eventTx(ctx, tx, tenant, order, "delivery_failed", nil, "system:dispatch", map[string]any{"reason": reason}); err != nil {
+		return Entry{}, false, err
+	}
+	e, err := getTx(ctx, tx, tenant, ref)
+	return e, true, err
+}
+
+// TryAgainTx sends a failed delivery out again: now when at is nil, else
+// kept until at (the sweep offers it then). By the order's sales person,
+// or a manager; refused after MaxTries failures unless a manager says so.
+func TryAgainTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, user uuid.UUID, manages bool, at *time.Time) (Entry, error) {
+	e, err := forTx(ctx, tx, tenant, strings.TrimSpace(reference), user, manages)
+	if err != nil {
+		return Entry{}, err
+	}
+	if e.Delivery != "failed" && e.Delivery != "retry" {
+		return Entry{}, fmt.Errorf("%w: no delivery of this order has failed", ErrInvalid)
+	}
+	if e.DeliveryTries >= MaxTries && !manages {
+		return Entry{}, fmt.Errorf("%w: it has failed %d times; a manager decides whether it goes out again", ErrInvalid, e.DeliveryTries)
+	}
+	next := ""
+	if at != nil {
+		next = "retry"
+	}
+	if _, err := tx.Exec(ctx, `UPDATE desk_orders SET delivery = $3, retry_at = $4 WHERE tenant_id = $1 AND order_id = $2`, tenant, e.OrderID, next, at); err != nil {
+		return Entry{}, err
+	}
+	if err := eventTx(ctx, tx, tenant, e.OrderID, "try_again", &user, "user:"+user.String(), map[string]any{"at": at}); err != nil {
+		return Entry{}, err
+	}
+	return getTx(ctx, tx, tenant, e.Reference)
+}
+
+// RetryDueTx are the deliveries kept for a day whose day has come: each is
+// marked out again, for the caller to offer.
+func RetryDueTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, now time.Time) ([]Entry, error) {
+	rows, err := tx.Query(ctx, `UPDATE desk_orders SET delivery = '', retry_at = NULL WHERE tenant_id = $1 AND delivery = 'retry' AND retry_at <= $2 RETURNING order_id, reference`, tenant, now)
+	if err != nil {
+		return nil, err
+	}
+	return eachTx(ctx, tx, tenant, rows, "try_again", map[string]any{"due": true})
+}
+
+// CloseTx closes an order whose delivery failed: by its sales person or a
+// manager (user), or the desk itself after MaxTries (user nil). The caller
+// cancels the order.
+func CloseTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, user *uuid.UUID, manages bool) (Entry, error) {
+	var e Entry
+	var err error
+	if user != nil {
+		e, err = forTx(ctx, tx, tenant, strings.TrimSpace(reference), *user, manages)
+	} else {
+		e, err = getTx(ctx, tx, tenant, strings.TrimSpace(reference))
+	}
+	if err != nil {
+		return Entry{}, err
+	}
+	if e.Delivery != "failed" && e.Delivery != "retry" {
+		return Entry{}, fmt.Errorf("%w: no delivery of this order has failed", ErrInvalid)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE desk_orders SET delivery = 'closed', retry_at = NULL WHERE tenant_id = $1 AND order_id = $2`, tenant, e.OrderID); err != nil {
+		return Entry{}, err
+	}
+	by := "system:desk"
+	if user != nil {
+		by = "user:" + user.String()
+	}
+	if err := eventTx(ctx, tx, tenant, e.OrderID, "closed", user, by, map[string]any{"reason": e.DeliveryReason, "tries": e.DeliveryTries}); err != nil {
+		return Entry{}, err
+	}
+	return getTx(ctx, tx, tenant, e.Reference)
+}
+
+// CloseAfter is how long an order whose delivery failed MaxTries times
+// waits for a manager to say otherwise before the desk closes it.
+const CloseAfter = 24 * time.Hour
+
+// CloseStaleTx closes each order whose delivery failed MaxTries times or
+// more, the last before `before`, and which nobody has sent out again or
+// closed since. The caller cancels each order.
+func CloseStaleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before time.Time) ([]Entry, error) {
+	rows, err := tx.Query(ctx, `SELECT d.reference FROM desk_orders d WHERE d.tenant_id = $1 AND d.delivery = 'failed' AND d.delivery_tries >= $2
+		AND NOT EXISTS (SELECT 1 FROM desk_events e WHERE e.tenant_id = d.tenant_id AND e.order_id = d.order_id AND e.kind = 'delivery_failed' AND e.at >= $3)`,
+		tenant, MaxTries, before)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, ref := range refs {
+		e, err := CloseTx(ctx, tx, tenant, ref, nil, true)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }

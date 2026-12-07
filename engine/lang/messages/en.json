@@ -2039,6 +2039,41 @@
       "reviewed": true,
       "context": "A rider's button: handed over (20 characters at most)"
     },
+    "rider.btn.failed": {
+      "text": "Could not deliver",
+      "reviewed": true,
+      "context": "A rider's button: the delivery could not be made (20 characters at most)"
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Not reachable",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer does not answer (20 characters at most)"
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Not at the address",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: nobody at the address (20 characters at most)"
+    },
+    "rider.btn.fail.no_money": {
+      "text": "No money",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer could not pay (20 characters at most)"
+    },
+    "rider.btn.fail.refused": {
+      "text": "Refused the goods",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer would not take it (20 characters at most)"
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Wants another day",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer wants it on another day (20 characters at most)"
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Wrong address",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the address is wrong (20 characters at most)"
+    },
     "rider.btn.new_number": {
       "text": "New number",
       "reviewed": true,
@@ -2083,6 +2118,21 @@
       "text": "Thank you: {reference} is delivered.",
       "reviewed": true,
       "context": "Delivered"
+    },
+    "rider.why": {
+      "text": "{reference}: why could you not deliver it?",
+      "reviewed": true,
+      "context": "Asked of a rider who tapped Could not deliver; the reasons are buttons"
+    },
+    "rider.why_more": {
+      "text": "Or one of these, for {reference}:",
+      "reviewed": true,
+      "context": "A second message with three more reasons a delivery failed"
+    },
+    "rider.failed": {
+      "text": "{reference} is marked not delivered. Take it back to {business}; they will tell you if it goes out again.",
+      "reviewed": true,
+      "context": "To a rider after they said why a delivery could not be made"
     },
     "rider.done_proof": {
       "text": "Thank you: {reference} is delivered. Send a photo of it at the door as proof.",

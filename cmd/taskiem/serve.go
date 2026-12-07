@@ -1920,6 +1920,10 @@ func (e *engine) chat(srv *api.Server) {
 			"or back in the answer for a number with no account. Testing only, never production: anyone who can open the app sees codes for new numbers.")
 	}
 	srv.Riders, srv.Dispatch = e.riders, e.dispatch
+	if e.dispatch != nil {
+		// A delivery that could not be made goes back to its sales person (the order desk).
+		e.dispatch.CouldNot = srv.DeskCouldNot
+	}
 	srv.Stock = e.stock
 	if e.purchases != nil {
 		srv.Purchases = e.purchases
