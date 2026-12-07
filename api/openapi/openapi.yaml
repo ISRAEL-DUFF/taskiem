@@ -65187,7 +65187,7 @@ components:
           description: Future money from this payer treated the same way; an owner's, and not yet available (409 not_yet)
     MoneyExplanation:
       type: object
-      required: [id, entry_id, reason, amount_kobo, what_it_was, account, how, by, by_name, at]
+      required: [id, entry_id, reason, amount_kobo, what_it_was, account, how, by, at]
       properties:
         id:
           type: string
@@ -65232,7 +65232,7 @@ components:
           format: date-time
         sent_back:
           type: object
-          required: [by, by_name, at]
+          required: [by, at]
           description: Money to send back, sent back
           properties:
             entry_id:

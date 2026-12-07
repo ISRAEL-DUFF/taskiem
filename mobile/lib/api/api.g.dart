@@ -23254,7 +23254,7 @@ class GetMoneyEntryResponseEntryHistoryItem {
 }
 
 class MoneyExplanation {
-  const MoneyExplanation({required this.account, required this.amountKobo, required this.at, required this.by, required this.byName, required this.entryId, required this.how, required this.id, this.note, required this.reason, this.sale, this.sentBack, this.undoneAt, this.undoneBy, this.undoneByName, required this.whatItWas, this.words});
+  const MoneyExplanation({required this.account, required this.amountKobo, required this.at, required this.by, this.byName, required this.entryId, required this.how, required this.id, this.note, required this.reason, this.sale, this.sentBack, this.undoneAt, this.undoneBy, this.undoneByName, required this.whatItWas, this.words});
 
   /// The journal account it credits
   final String account;
@@ -23266,7 +23266,7 @@ class MoneyExplanation {
   /// Who said it, as a person reads it: the member's name, "Taskiem" for what
   /// Taskiem recognised or did on its own, "A member" when the name is not
   /// known or they left, else what acted ("A workflow", "An API key")
-  final String byName;
+  final String? byName;
   final String entryId;
   final String how;
   final String id;
@@ -23291,7 +23291,7 @@ class MoneyExplanation {
         amountKobo: (j['amount_kobo'] as num).toInt(),
         at: DateTime.parse(j['at'] as String),
         by: j['by'] as String,
-        byName: j['by_name'] as String,
+        byName: j['by_name'] == null ? null : j['by_name'] as String,
         entryId: j['entry_id'] as String,
         how: j['how'] as String,
         id: j['id'] as String,
@@ -23311,7 +23311,7 @@ class MoneyExplanation {
         'amount_kobo': amountKobo,
         'at': at.toUtc().toIso8601String(),
         'by': by,
-        'by_name': byName,
+        'by_name': ?byName,
         'entry_id': entryId,
         'how': how,
         'id': id,
@@ -23358,12 +23358,12 @@ class MoneyExplanationSale {
 
 /// Money to send back, sent back
 class MoneyExplanationSentBack {
-  const MoneyExplanationSentBack({required this.at, required this.by, required this.byName, this.entryId, this.note});
+  const MoneyExplanationSentBack({required this.at, required this.by, this.byName, this.entryId, this.note});
 
   final DateTime at;
   final String by;
   /// Who said it was sent back, by name (as by_name)
-  final String byName;
+  final String? byName;
   /// The payout or refund that sent it back
   final String? entryId;
   final String? note;
@@ -23371,7 +23371,7 @@ class MoneyExplanationSentBack {
   factory MoneyExplanationSentBack.fromJson(Map<String, dynamic> j) => MoneyExplanationSentBack(
         at: DateTime.parse(j['at'] as String),
         by: j['by'] as String,
-        byName: j['by_name'] as String,
+        byName: j['by_name'] == null ? null : j['by_name'] as String,
         entryId: j['entry_id'] == null ? null : j['entry_id'] as String,
         note: j['note'] == null ? null : j['note'] as String,
       );
@@ -23379,7 +23379,7 @@ class MoneyExplanationSentBack {
   Map<String, dynamic> toJson() => {
         'at': at.toUtc().toIso8601String(),
         'by': by,
-        'by_name': byName,
+        'by_name': ?byName,
         'entry_id': ?entryId,
         'note': ?note,
       };
