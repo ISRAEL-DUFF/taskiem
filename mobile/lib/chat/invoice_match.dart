@@ -21,6 +21,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'invoices_page.dart' show fmtTime, openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
+import 'money_in.dart' show ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, moneyReasons, showExplainSheet, showSentBackSheet, undoExplanation;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'words.dart' show CardTone, naira;
 import '../kit/mobile.dart';
@@ -83,6 +84,8 @@ typedef Waiting = ({
   String received,
   String kind,
   List<Map<String, dynamic>> candidates,
+  bool couldBeOwed,
+  String owedWhy,
 });
 
 Waiting _waiting(Map<String, dynamic> s, List<Map<String, dynamic>> candidates) => (
@@ -95,6 +98,8 @@ Waiting _waiting(Map<String, dynamic> s, List<Map<String, dynamic>> candidates) 
   received: _str(s['received_at']),
   kind: _str(s['kind']),
   candidates: candidates,
+  couldBeOwed: s['could_be_owed'] == true,
+  owedWhy: _str(s['owed_why']),
 );
 
 /// invoices.ts groupSuggestions: one card per payment, newest first.
@@ -275,6 +280,10 @@ String splitLine(Object? v) {
   ];
   var line = 'Matched in parts: ${parts.join(', ')}.';
   if (_int(s['credit_kobo']) > 0) line += ' ${naira(_int(s['credit_kobo']))} is the customer’s credit, counted towards their next invoice.';
+  if (s['rest'] is Map) {
+    final rest = (s['rest'] as Map).cast<String, dynamic>();
+    line += ' ${naira(_int(rest['amount_kobo']))} marked as ${_str(rest['what_it_was']).replaceAll("'", '’')}.';
+  }
   if (_int(s['left_kobo']) > 0) line += ' ${naira(_int(s['left_kobo']))} is left to match.';
   return line;
 }
@@ -414,6 +423,7 @@ class InvoiceMatchPage extends StatefulWidget {
 class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
   List<Waiting>? _waiting;
   List<Waiting> _unmatched = const [];
+  List<Map<String, dynamic>> _toSendBack = const [];
   List<Map<String, dynamic>> _orders = const [];
   int _claims = 0;
   List<Map<String, dynamic>> _invoices = const [];
@@ -447,6 +457,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
           if (mounted) {
             setState(() {
               _unmatched = unmatchedPayments(_maps(r['payments']));
+              _toSendBack = _maps(r['to_send_back']);
               _orders = _maps(r['orders']);
               _claims = _maps(r['claims']).length;
               _leftError = null;
@@ -478,6 +489,8 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
     final t = TkTheme.tokens(context);
     final waiting = _waiting;
     final open = openInvoicesOf(_invoices);
+    final owed = [for (final p in _unmatched) if (p.couldBeOwed) p];
+    final unexplained = [for (final p in _unmatched) if (!p.couldBeOwed) p];
     Widget card(Waiting p) => _WaitingCard(key: ValueKey(p.entry), auth: widget.auth, payment: p, manage: _manage, open: open, orders: _orders, onDone: _done);
     return TkPageScreen(
       title: 'To match',
@@ -490,7 +503,7 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
         if (_said.isNotEmpty) _notice(t, _said),
         if (_error != null) TkErrorBox(_error!),
         if (waiting == null && _error == null) const TkLoading(rows: 3, label: 'Loading payments to match…'),
-        if (waiting != null && waiting.isEmpty && _unmatched.isEmpty && _claims == 0)
+        if (waiting != null && waiting.isEmpty && _unmatched.isEmpty && _toSendBack.isEmpty && _claims == 0)
           const TkEmpty(
             icon: 'invoices',
             title: 'Nothing to match',
@@ -499,13 +512,22 @@ class _InvoiceMatchPageState extends State<InvoiceMatchPage> with Polling {
         if (waiting != null)
           for (final p in waiting) card(p),
         if (_leftError != null) TkErrorBox(_leftError!),
-        if (_unmatched.isNotEmpty) ...[
-          TkSection(title: 'No invoice suggested', count: _unmatched.length, children: const []),
-          Text(
-            'Money that came in with nothing to suggest, or whose suggestions were all turned down. Match it by hand if you know the invoice or order.',
-            style: tkHint(t),
-          ),
-          for (final p in _unmatched) card(p),
+        // Money nothing was suggested for (docs/spec/money-in-not-for-an-
+        // invoice.md §8.1): what could be owed, with why, then what is just
+        // not explained yet.
+        if (owed.isNotEmpty) ...[
+          TkSection(title: 'Could be owed', count: owed.length, children: const []),
+          Text('It may be for an invoice or order. Match it, or say what it was.', style: tkHint(t)),
+          for (final p in owed) card(p),
+        ],
+        if (unexplained.isNotEmpty) ...[
+          TkSection(title: 'Not explained yet', count: unexplained.length, children: const []),
+          Text('It fits no invoice or order. Say what it was, or match it if you know.', style: tkHint(t)),
+          for (final p in unexplained) card(p),
+        ],
+        if (_toSendBack.isNotEmpty) ...[
+          TkSection(title: 'To send back', count: _toSendBack.length, children: const []),
+          for (final x in _toSendBack) _SendBackCard(key: ValueKey('send back ${x['id']}'), auth: widget.auth, x: x, manage: _manage, onDone: _done),
         ],
         if (_claims > 0)
           Text('${_claims == 1 ? 'A family’s claim waits' : '$_claims families’ claims wait'} to be matched under Schools, on the web.', style: tkHint(t)),
@@ -560,6 +582,11 @@ class _WaitingCardState extends State<_WaitingCard> {
     final kind = isOrder(c) ? 'order' : 'invoice';
     return action == 'confirm' ? matchedLine(_p.amount, _str(c['number']), kind) : rejectedLine(_str(c['number']), kind);
   });
+
+  Future<void> _explain() async {
+    final line = await showExplainSheet(context, widget.auth, entry: _p.entry, left: _p.left ?? _p.amount, what: kindWords(_p.kind));
+    if (line != null) widget.onDone(line);
+  }
 
   void _openTarget(Map<String, dynamic> c) =>
       isOrder(c) ? openStorefrontOrder(context, widget.auth, _str(c['number'])) : openInvoice(context, widget.auth, _str(c['number']));
@@ -618,6 +645,7 @@ class _WaitingCardState extends State<_WaitingCard> {
         ),
         if (_p.held.isNotEmpty) ...[const SizedBox(height: 8), _notice(t, 'Held for you: ${_p.held}. Nothing was counted towards an invoice.')],
         if (left.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(left, style: tkHint(t))),
+        if (_p.couldBeOwed && _p.owedWhy.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6, left: 4), child: Text(_p.owedWhy, style: tkHint(t))),
         if (_p.candidates.isNotEmpty) ...[
           const SizedBox(height: 12),
           TkSection(
@@ -680,7 +708,84 @@ class _WaitingCardState extends State<_WaitingCard> {
                 square: look.blue,
                 onTap: () => _sheet(words.summary.replaceAll('…', ''), (done) => _OtherMatch(auth: widget.auth, payment: _p, open: widget.open, orders: widget.orders, onDone: done)),
               ),
+              // Not for an invoice… (§8.1): what the money was, in its sheet.
+              TkListRow(
+                title: 'Not for an invoice',
+                icon: 'b-note',
+                square: look.teal,
+                semanticsLabel: 'Not for an invoice: ${amountWords(_p.left ?? _p.amount)}',
+                onTap: _busy ? null : _explain,
+              ),
             ],
+          ),
+      ],
+    );
+  }
+}
+
+/// Money that was not ours (§3.2): what it was and when it came, with
+/// Sent back and Undo for those who may match money.
+class _SendBackCard extends StatefulWidget {
+  const _SendBackCard({super.key, required this.auth, required this.x, required this.manage, required this.onDone});
+  final Auth auth;
+  final Map<String, dynamic> x;
+  final bool manage;
+  final void Function(String line) onDone;
+
+  @override
+  State<_SendBackCard> createState() => _SendBackCardState();
+}
+
+class _SendBackCardState extends State<_SendBackCard> {
+  bool _busy = false;
+
+  Future<void> _sentBack() async {
+    final line = await showSentBackSheet(context, widget.auth, widget.x);
+    if (line != null) widget.onDone(line);
+  }
+
+  Future<void> _undo() async {
+    setState(() => _busy = true);
+    final done = await undoExplanation(context, widget.auth, _str(widget.x['id']));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (done) widget.onDone('${naira(_int(widget.x['amount_kobo']))} is back in To match.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final x = widget.x;
+    final amount = naira(_int(x['amount_kobo']));
+    final note = _str(x['note']);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkSection(
+          inset: 56,
+          children: [
+            TkListRow(
+              title: note.isEmpty ? 'Not ours' : 'Not ours: $note',
+              icon: 'b-refund',
+              chevron: false,
+              sub: [
+                fmtTime(_str(x['received_at'])),
+                channelWords(_str(x['channel'])),
+                _str(x['reference']).isEmpty ? 'no reference' : _str(x['reference']),
+              ].join(' · '),
+              amountKobo: _int(x['amount_kobo']),
+            ),
+          ],
+        ),
+        if (widget.manage)
+          Padding(
+            padding: const EdgeInsets.only(left: 50),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                TkTextButton(label: 'Sent back', semantics: 'Sent back: $amount', onTap: _busy ? null : _sentBack),
+                TkTextButton(label: 'Undo', semantics: 'Undo: not ours, $amount', onTap: _busy ? null : _undo),
+              ],
+            ),
           ),
       ],
     );
@@ -777,6 +882,8 @@ class _HandSplitState extends State<_HandSplit> {
   bool _tried = false;
   bool _busy = false;
   String? _error;
+  final _restDraft = ExplainDraft();
+  bool _restNot = false;
 
   @override
   void initState() {
@@ -784,6 +891,7 @@ class _HandSplitState extends State<_HandSplit> {
     for (final r in _rows) {
       r.amount.addListener(() => setState(() {}));
     }
+    _restDraft.addListener(() => setState(() {}));
   }
 
   @override
@@ -791,6 +899,7 @@ class _HandSplitState extends State<_HandSplit> {
     for (final r in _rows) {
       r.amount.dispose();
     }
+    _restDraft.dispose();
     super.dispose();
   }
 
@@ -799,8 +908,10 @@ class _HandSplitState extends State<_HandSplit> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final problem = handProblem([for (final r in _rows) (name: r.what, amount: r.amount.text, picked: r.picked)], _left);
     final rest = handRest([for (final r in _rows) (amount: r.amount.text, picked: r.picked)], _left);
+    final restNot = _restNot && rest > 0;
+    final problem =
+        handProblem([for (final r in _rows) (name: r.what, amount: r.amount.text, picked: r.picked)], _left) ?? (restNot ? _restDraft.problem(withAmount: false) : null);
     return _Fold(
       title: 'Split by hand across several…',
       children: [
@@ -823,7 +934,8 @@ class _HandSplitState extends State<_HandSplit> {
               ),
             ),
         ],
-        Semantics(liveRegion: true, child: Text(handRestWords(rest), style: tkHint(t))),
+        Semantics(liveRegion: true, child: Text(restNot ? '${naira(rest)}: not for an invoice.' : handRestWords(rest), style: tkHint(t))),
+        if (rest > 0) _RestPart(auth: widget.auth, rest: rest, on: _restNot, draft: _restDraft, onChanged: (v) => setState(() => _restNot = v)),
         if (_tried && problem != null) _problem(t, problem),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
         const SizedBox(height: 8),
@@ -846,12 +958,13 @@ class _HandSplitState extends State<_HandSplit> {
                           'parts': [
                             for (final x in _rows.where((x) => x.picked)) {...matchRequest(x.key), 'amount_kobo': nairaKobo(x.amount.text) ?? 0},
                           ],
+                          if (restNot) 'rest': _restDraft.body(withAmount: false),
                         },
                       );
                       if (mounted) setState(() => _busy = false);
                       widget.onDone(heldMatchLine(r) ?? splitLine(r));
                     } on Object catch (e) {
-                      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+                      if (mounted) setState(() => (_error = explainRefusal(e), _busy = false));
                     }
                   },
           ),
@@ -884,6 +997,8 @@ class _SplitFormState extends State<_SplitForm> {
   bool _tried = false;
   bool _busy = false;
   String? _error;
+  final _restDraft = ExplainDraft();
+  bool _restNot = false;
 
   @override
   void initState() {
@@ -891,6 +1006,7 @@ class _SplitFormState extends State<_SplitForm> {
     for (final r in _rows) {
       r.amount.addListener(() => setState(() {}));
     }
+    _restDraft.addListener(() => setState(() {}));
   }
 
   @override
@@ -898,6 +1014,7 @@ class _SplitFormState extends State<_SplitForm> {
     for (final r in _rows) {
       r.amount.dispose();
     }
+    _restDraft.dispose();
     super.dispose();
   }
 
@@ -905,9 +1022,10 @@ class _SplitFormState extends State<_SplitForm> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final amounts = [for (final r in _rows) r.amount.text];
-    final problem = splitProblem(amounts, widget.left);
     final total = splitTotal(amounts);
     final rest = total == null ? 0 : (widget.left - total).clamp(0, widget.left < 0 ? 0 : widget.left);
+    final restNot = _restNot && rest > 0;
+    final problem = splitProblem(amounts, widget.left) ?? (restNot ? _restDraft.problem(withAmount: false) : null);
     final number = _str(widget.suggestion['number']);
     return _Fold(
       bare: widget.bare,
@@ -929,13 +1047,16 @@ class _SplitFormState extends State<_SplitForm> {
         ),
         if (rest > 0)
           TkChoiceRow(
-            control: TkCheckbox(checked: _creditRest),
+            control: TkCheckbox(checked: _creditRest && !_restNot),
             label: Text(
               'Keep the rest as the customer’s credit, for their next invoice (otherwise it waits here to be matched)',
               style: tkText(size: 15, color: t.text),
             ),
-            onTap: () => setState(() => _creditRest = !_creditRest),
+            onTap: () => setState(() => (_creditRest = !(_creditRest && !_restNot), _restNot = false)),
           ),
+        // Or the rest is not for an invoice (§6.1): the credit and it are one
+        // or the other.
+        if (rest > 0) _RestPart(auth: widget.auth, rest: rest, on: _restNot, draft: _restDraft, onChanged: (v) => setState(() => (_restNot = v, _creditRest = !v && _creditRest))),
         if (_tried && problem != null) _problem(t, problem),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
         const SizedBox(height: 8),
@@ -960,17 +1081,63 @@ class _SplitFormState extends State<_SplitForm> {
                             for (final x in _rows)
                               if ((_part(x.amount.text) ?? 0) > 0) {'invoice': x.key, 'amount_kobo': _part(x.amount.text)},
                           ],
-                          'credit_rest': _creditRest && rest > 0,
+                          'credit_rest': _creditRest && !restNot && rest > 0,
+                          if (restNot) 'rest': _restDraft.body(withAmount: false),
                         },
                       );
                       if (mounted) setState(() => _busy = false);
                       widget.onDone(heldMatchLine(r) ?? splitLine(r));
                     } on Object catch (e) {
-                      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+                      if (mounted) setState(() => (_error = explainRefusal(e), _busy = false));
                     }
                   },
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// A split's last row (§6.1): the rest is not for an invoice, and what it
+/// was, once ticked.
+class _RestPart extends StatefulWidget {
+  const _RestPart({required this.auth, required this.rest, required this.on, required this.draft, required this.onChanged});
+  final Auth auth;
+  final int rest;
+  final bool on;
+  final ExplainDraft draft;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  State<_RestPart> createState() => _RestPartState();
+}
+
+class _RestPartState extends State<_RestPart> {
+  Reasons? _reasons;
+  bool _asked = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    if (widget.on && !_asked) {
+      _asked = true;
+      loadReasons(widget.auth).then((r) {
+        if (mounted && r != null) setState(() => _reasons = r);
+      });
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TkChoiceRow(
+          control: TkCheckbox(checked: widget.on),
+          label: Text('The rest is not for an invoice (${naira(widget.rest)})', style: tkText(size: 15, color: t.text)),
+          onTap: () => widget.onChanged(!widget.on),
+        ),
+        if (widget.on) ...[
+          const SizedBox(height: 8),
+          ExplainFields(draft: widget.draft, withAmount: false, reasons: _reasons?.reasons ?? moneyReasons, words: _reasons?.words ?? const []),
+          const SizedBox(height: 8),
+        ],
       ],
     );
   }

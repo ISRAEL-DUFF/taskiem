@@ -38,6 +38,7 @@ import 'cards.dart' show CardPill;
 import 'chat_link_page.dart' show shareWords;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords;
 import 'invoices_page.dart' show openInvoice;
+import 'money_in.dart' show WhatItWasSection, showExplainSheet, undoExplanation;
 import 'money_page.dart' show Period, lagosDate, periodFor, periodProblem, periodWords;
 import 'money_sheets.dart' show dateLabel;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
@@ -49,8 +50,22 @@ void _push(BuildContext context, Widget page) => Navigator.of(context).push(TkRo
 
 /// Opens Transactions: every transaction unless a period or an account is
 /// given.
-void openTransactions(BuildContext context, Auth auth, {String period = 'all', Period? custom, String channel = '', String backLabel = 'Back to Money', DateTime Function()? now}) =>
-    _push(context, MoneyTransactionsPage(auth: auth, period: period, custom: custom, channel: channel, backLabel: backLabel, now: now));
+void openTransactions(
+  BuildContext context,
+  Auth auth, {
+  String period = 'all',
+  Period? custom,
+  String channel = '',
+  String direction = '',
+  String matched = '',
+  String reason = '',
+  String q = '',
+  String backLabel = 'Back to Money',
+  DateTime Function()? now,
+}) => _push(
+  context,
+  MoneyTransactionsPage(auth: auth, period: period, custom: custom, channel: channel, direction: direction, matched: matched, reason: reason, q: q, backLabel: backLabel, now: now),
+);
 
 /// Transactions for the period Money shows: the same choice, or its dates.
 ({String period, Period? custom}) txPeriodFrom(String choice, Period p) =>
@@ -73,26 +88,41 @@ const txDirections = [('', 'All'), ('in', 'Money in'), ('out', 'Money out')];
 /// The statuses the server keeps, as a bank says them.
 const txStatuses = [('', 'Any'), ('settled', 'Successful'), ('pending', 'Pending'), ('failed', 'Failed'), ('reversed', 'Reversed')];
 
-const txMatched = [('', 'Any'), ('yes', 'Matched'), ('no', 'Not matched')];
+const txMatched = [('', 'Any'), ('yes', 'Matched'), ('no', 'Not matched'), ('explained', 'Not for an invoice')];
+
+/// What money in was said to be (docs/spec/money-in-not-for-an-invoice.md).
+const txReasons = [
+  ('', 'Any'),
+  ('owner_money', 'Owner’s money'),
+  ('loan', 'A loan'),
+  ('own_transfer', 'From our own account'),
+  ('sale', 'A sale with no invoice'),
+  ('not_ours', 'Not ours: to send back'),
+  ('other', 'Other'),
+];
 
 /// What the list is narrowed to.
 class TxFilter {
-  const TxFilter({this.period = 'all', this.custom = (from: '', to: ''), this.direction = '', this.status = '', this.channel = '', this.matched = '', this.q = ''});
+  const TxFilter({this.period = 'all', this.custom = (from: '', to: ''), this.direction = '', this.status = '', this.channel = '', this.matched = '', this.reason = '', this.q = ''});
   final String period;
   final Period custom;
   final String direction;
   final String status;
   final String channel;
   final String matched;
+
+  /// Money in said to be this (owner_money, loan…), not for an invoice.
+  final String reason;
   final String q;
 
-  TxFilter copy({String? period, Period? custom, String? direction, String? status, String? channel, String? matched, String? q}) => TxFilter(
+  TxFilter copy({String? period, Period? custom, String? direction, String? status, String? channel, String? matched, String? reason, String? q}) => TxFilter(
     period: period ?? this.period,
     custom: custom ?? this.custom,
     direction: direction ?? this.direction,
     status: status ?? this.status,
     channel: channel ?? this.channel,
     matched: matched ?? this.matched,
+    reason: reason ?? this.reason,
     q: q ?? this.q,
   );
 
@@ -103,7 +133,7 @@ class TxFilter {
   String? problemAt(DateTime now) => period == 'custom' ? periodProblem(custom) : null;
 
   /// Whether anything but the period narrows it.
-  bool get narrowed => direction.isNotEmpty || status.isNotEmpty || channel.isNotEmpty || matched.isNotEmpty || q.trim().isNotEmpty;
+  bool get narrowed => direction.isNotEmpty || status.isNotEmpty || channel.isNotEmpty || matched.isNotEmpty || reason.isNotEmpty || q.trim().isNotEmpty;
 
   /// The period in words: "This month", "1 Oct 2026 to 31 Oct 2026".
   String periodWordsAt(DateTime now) {
@@ -121,6 +151,7 @@ class TxFilter {
     if (status.isNotEmpty) ('status', _words(txStatuses, status)),
     if (channel.isNotEmpty) ('channel', whereWords(channel)),
     if (matched.isNotEmpty) ('matched', _words(txMatched, matched)),
+    if (reason.isNotEmpty) ('reason', _words(txReasons, reason)),
   ];
 
   /// The filter without one of its chips.
@@ -130,6 +161,7 @@ class TxFilter {
     'status' => copy(status: ''),
     'channel' => copy(channel: ''),
     'matched' => copy(matched: ''),
+    'reason' => copy(reason: ''),
     _ => this,
   };
 
@@ -147,6 +179,7 @@ class TxFilter {
       if (status.isNotEmpty) 'status': status,
       if (channel.isNotEmpty) 'channel': channel,
       if (matched.isNotEmpty) 'matched': matched,
+      if (reason.isNotEmpty) 'reason': reason,
       if (words.isNotEmpty) 'q': words,
     };
   }
@@ -210,6 +243,8 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
   final ref = shownReference(m.reference);
   final parts = <String>[
     txStamp(m.when, now),
+    // What money in was, where it would say To match (§8.2).
+    if ((m.whatItWas ?? '').isNotEmpty) m.whatItWas!.replaceAll("'", '’'),
     if (title != kindWords(m.kind)) kindWords(m.kind),
     whereWords(m.channel),
     if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
@@ -229,10 +264,11 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
 
 /// Where it stands for the business: the money's status when it is not
 /// successful, else whether it is matched (one transaction's page).
-({String word, CardTone tone}) txStatus({required String status, required bool toMatch, String? towards, required String direction, String? currency}) {
+({String word, CardTone tone}) txStatus({required String status, required bool toMatch, String? towards, required String direction, String? currency, String? whatItWas}) {
   if (status != 'settled') return txMoneyStatus(status);
   if (toMatch) return (word: 'To match', tone: CardTone.warn);
   if ((towards ?? '').isNotEmpty) return (word: 'Matched', tone: CardTone.lime);
+  if ((whatItWas ?? '').isNotEmpty) return (word: 'Not for an invoice', tone: CardTone.plain);
   if (direction == 'in' && (currency ?? '').isEmpty) return (word: 'Not matched', tone: CardTone.plain);
   return (word: direction == 'in' ? 'Received' : 'Paid', tone: CardTone.lime);
 }
@@ -350,8 +386,27 @@ Future<void> openTransaction(BuildContext context, Auth auth, Movement m, {DateT
 // --- the list ---
 
 class MoneyTransactionsPage extends StatefulWidget {
-  const MoneyTransactionsPage({super.key, required this.auth, this.period = 'all', this.custom, this.channel = '', this.backLabel = 'Back to Money', this.now});
+  const MoneyTransactionsPage({
+    super.key,
+    required this.auth,
+    this.period = 'all',
+    this.custom,
+    this.channel = '',
+    this.direction = '',
+    this.matched = '',
+    this.reason = '',
+    this.q = '',
+    this.backLabel = 'Back to Money',
+    this.now,
+  });
   final Auth auth;
+
+  /// Narrowed to start with (Money in by kind's rows): which way, matched,
+  /// what it was and words searched.
+  final String direction;
+  final String matched;
+  final String reason;
+  final String q;
 
   /// The period to open on (all time, or Money's own), the dates of a
   /// period chosen by hand, and an account (the Wallet's).
@@ -370,8 +425,12 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
     period: txPeriods.any((c) => c.$1 == widget.period) && (widget.period != 'custom' || widget.custom != null) ? widget.period : 'all',
     custom: widget.custom ?? (from: '', to: ''),
     channel: widget.channel,
+    direction: widget.direction,
+    matched: widget.matched,
+    reason: widget.reason,
+    q: widget.q,
   );
-  final _q = TextEditingController();
+  late final _q = TextEditingController(text: widget.q);
   Timer? _typing;
   List<Movement>? _rows;
   MoneyTotals? _totals;
@@ -416,6 +475,7 @@ class _MoneyTransactionsPageState extends State<MoneyTransactionsPage> {
       status: q['status'],
       channel: q['channel'],
       matched: q['matched'],
+      reason: q['reason'],
       q: q['q'],
       cursor: cursor,
     );
@@ -684,6 +744,7 @@ class _TxFilterSheetState extends State<TxFilterSheet> {
             ],
           ),
         if (!widget.you) chips('Matched to an invoice or order', txMatched, _f.matched, (v) => setState(() => _f = _f.copy(matched: v))),
+        if (!widget.you) chips('Not for an invoice: what it was', txReasons, _f.reason, (v) => setState(() => _f = _f.copy(reason: v))),
       ],
     );
   }
@@ -814,6 +875,17 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
     }
   }
 
+  Future<void> _explain(int? left, String what) async {
+    final line = await showExplainSheet(context, widget.auth, entry: widget.id, left: left, what: what);
+    if (line == null || !mounted) return;
+    showTkToast(context, line);
+    await _load();
+  }
+
+  Future<void> _undo(String id) async {
+    if (await undoExplanation(context, widget.auth, id)) await _load();
+  }
+
   Future<void> _copy(String ref) async {
     await Clipboard.setData(ClipboardData(text: ref));
     if (mounted) showTkToast(context, 'Reference copied');
@@ -841,7 +913,10 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
     final out = direction == 'out';
     final ref = shownReference(d?.reference ?? row?.reference);
     final where = whereWords(d?.channel ?? row?.channel);
-    final match = d == null ? null : txStatus(status: d.status, toMatch: d.toMatch, towards: d.towards, direction: d.direction, currency: d.currency);
+    final match = d == null ? null : txStatus(status: d.status, toMatch: d.toMatch, towards: d.towards, direction: d.direction, currency: d.currency, whatItWas: d.whatItWas);
+    final manage = widget.auth.can('invoice.manage');
+    final explained = a?.explanations ?? const [];
+    final said = explained.any((x) => x.undoneAt == null);
     // A receipt, as a bank app's (docs/spec/mobile-app-look.md, "Money
     // pages"): the state's mark, which way and what, the amount large and
     // signed, the state, when; the details on one soft panel; Share receipt
@@ -905,6 +980,11 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
             button: 'Match',
             semantics: 'Match it to an invoice or order',
             onPressed: () => _push(context, InvoiceMatchPage(auth: widget.auth)),
+            // Or say what it was (docs/spec/money-in-not-for-an-invoice.md §8.2).
+            foot: Align(
+              alignment: Alignment.centerLeft,
+              child: TkTextButton(label: 'Not for an invoice…', semantics: 'Not for an invoice: say what it was', onTap: () => _explain(d.leftKobo ?? d.amountKobo, kindWords(d.kind))),
+            ),
           ),
         if (d != null)
           Container(
@@ -942,8 +1022,12 @@ class _MoneyTransactionPageState extends State<MoneyTransactionPage> {
               },
             ),
           ),
+        // What it was, said of money not for an invoice, with Undo; What it
+        // paid for stands for matched money, both when it is split.
+        if (d != null && !widget.auth.isYou && explained.isNotEmpty)
+          WhatItWasSection(list: explained, manage: manage, me: widget.auth.me?.user?.id, onUndo: (x) => _undo(x.id)),
         // A person's own money is not matched to invoices (§7).
-        if (d != null && !widget.auth.isYou)
+        if (d != null && !widget.auth.isYou && (d.counts.isNotEmpty || !said))
           TkSection(
             title: 'What it paid for',
             inset: 56,
