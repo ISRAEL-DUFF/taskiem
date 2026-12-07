@@ -10136,6 +10136,122 @@
       "text": "Ba a ba da wannan kuma.",
       "reviewed": false,
       "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "button.not_for_invoice": {
+      "text": "Ba na takarda ba",
+      "reviewed": false
+    },
+    "wa.explain.ask": {
+      "text": "Menene {amount} da ya shigo a {when}?",
+      "reviewed": false
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Kuɗin mai shi",
+      "reviewed": false
+    },
+    "wa.explain.reason.loan": {
+      "text": "Bashi",
+      "reviewed": false
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Daga asusunmu",
+      "reviewed": false
+    },
+    "wa.explain.reason.sale": {
+      "text": "Sayarwa ba takarda",
+      "reviewed": false
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Ba namu ba",
+      "reviewed": false
+    },
+    "wa.explain.other": {
+      "text": "Wani…",
+      "reviewed": false
+    },
+    "wa.explain.words_ask": {
+      "text": "Menene shi? Faɗa a ƙananan kalmomi, kamar *POS settlement* (har harafi 60).",
+      "reviewed": false
+    },
+    "wa.explain.words_long": {
+      "text": "Ya wuce harafi 60. Faɗa a gajarta.",
+      "reviewed": false
+    },
+    "wa.explain.done": {
+      "text": "An yi masa alama a matsayin {what}. Za a iya sokewa a shafin ma'amalar.",
+      "reviewed": false
+    },
+    "wa.explain.done_link": {
+      "text": "An yi masa alama a matsayin {what}. Za a iya sokewa a shafin ma'amalar: {link}",
+      "reviewed": false
+    },
+    "wa.explain.said.owner_money": {
+      "text": "kuɗin mai shi",
+      "reviewed": false
+    },
+    "wa.explain.said.loan": {
+      "text": "bashi",
+      "reviewed": false
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "kuɗi daga asusunmu",
+      "reviewed": false
+    },
+    "wa.explain.said.sale": {
+      "text": "sayarwa ba takardar kuɗi",
+      "reviewed": false
+    },
+    "wa.explain.said.not_ours": {
+      "text": "ba namu ba, za a mayar",
+      "reviewed": false
+    },
+    "wa.explain.said.other": {
+      "text": "wani kuɗin shiga: {words}",
+      "reviewed": false
+    },
+    "wa.explain.confirm": {
+      "text": "In yi wa {amount} da ya shigo a {when} alama a matsayin {what}?",
+      "reviewed": false
+    },
+    "wa.explain.reminder": {
+      "text": "Amsa *eh* don yi alama ko *a'a* don barin sa.",
+      "reviewed": false
+    },
+    "wa.explain.left": {
+      "text": "An bar shi yadda yake.",
+      "reviewed": false
+    },
+    "wa.explain.refused": {
+      "text": "Ban iya yi masa alama ba: {reason}",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "In rubuta {amount} kuɗin da ya shigo: {what}, a matsayin {said}?",
+      "reviewed": false
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "An rubuta. {amount} ya shigo, a matsayin {said}.",
+      "reviewed": false
+    },
+    "money.daily.not_explained": {
+      "text": "Biya {n}, {amount}, ba a bayyana ba tukuna.",
+      "reviewed": false
+    },
+    "money.daily.not_explained_one": {
+      "text": "Biya 1, {amount}, ba a bayyana ba tukuna.",
+      "reviewed": false
+    },
+    "money.daily.to_match": {
+      "text": "Faɗi menene shi a To match: {link}",
+      "reviewed": false
+    },
+    "money.daily.explained_head": {
+      "text": "Abin da ma'aikatanka suka faɗa tun taƙaitawar ƙarshe:",
+      "reviewed": false
+    },
+    "money.daily.explained": {
+      "text": "{name} ya ce {amount} {what} ne.",
+      "reviewed": false
     }
   }
 }

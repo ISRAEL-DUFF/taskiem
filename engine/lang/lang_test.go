@@ -483,3 +483,36 @@ func TestElectricityTokenIsATokenInEveryLanguage(t *testing.T) {
 		}
 	}
 }
+
+// What money in was, in words (docs/spec/money-in-not-for-an-invoice.md
+// §3.5): after lead words or without them, the longest words winning,
+// what follows as typed.
+func TestMatchMoneyIn(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		tags []lang.Tag
+		want lang.MoneyInAnswer
+		rest string
+	}{
+		{"that was my money", []lang.Tag{lang.EN}, lang.MoneyOwner, ""},
+		{"Loan from Ade", []lang.Tag{lang.EN}, lang.MoneyLoan, "from Ade"},
+		{"it's a sale with no invoice", []lang.Tag{lang.EN}, lang.MoneySale, ""},
+		{"not for an invoice", []lang.Tag{lang.EN}, lang.MoneyNotForInvoice, ""},
+		{"sent by mistake, send it back", []lang.Tag{lang.EN}, lang.MoneyNotOurs, "send it back"},
+		{"transfer from my account at GTBank", []lang.Tag{lang.EN}, lang.MoneyOwnTransfer, "at GTBank"},
+		{"na my money", []lang.Tag{lang.PCM, lang.EN}, lang.MoneyOwner, ""},
+		{"ó jẹ́ owó mi", []lang.Tag{lang.YO, lang.EN}, lang.MoneyOwner, ""},
+		{"bashi", []lang.Tag{lang.HA, lang.EN}, lang.MoneyLoan, ""},
+		{"njehie", []lang.Tag{lang.IG, lang.EN}, lang.MoneyNotOurs, ""},
+	} {
+		got, rest, ok := lang.MatchMoneyIn(tc.text, tc.tags)
+		if !ok || got != tc.want || rest != tc.rest {
+			t.Errorf("%q: %q %q %v", tc.text, got, rest, ok)
+		}
+	}
+	for _, text := range []string{"thanks", "till", "was it", "my"} {
+		if got, _, ok := lang.MatchMoneyIn(text, []lang.Tag{lang.EN}); ok {
+			t.Errorf("%q read as %q", text, got)
+		}
+	}
+}
