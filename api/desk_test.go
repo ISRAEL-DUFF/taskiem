@@ -651,10 +651,21 @@ func TestDeskOutcomes(t *testing.T) {
 		t.Fatal(err)
 	}
 	day := time.Now().In(time.FixedZone("WAT", 3600)).AddDate(0, 0, 1).Format("2006-01-02")
-	if e := bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "try_again", "day": day})["order"].(map[string]any); e["delivery"] != "retry" || e["retry_at"] == nil {
-		t.Fatalf("kept for tomorrow: %v", e)
+	kept := bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/delivery", map[string]any{"action": "try_again", "day": day})["order"].(map[string]any)
+	if kept["delivery"] != "retry" || kept["retry_at"] == nil {
+		t.Fatalf("kept for tomorrow: %v", kept)
 	}
-	w.srv.BriefingClock = func() time.Time { return time.Now().Add(26 * time.Hour) }
+	// Not before its morning; then it goes out. (Tomorrow morning is
+	// anything from eight to thirty-two hours away, by the time of day.)
+	tick()
+	if e := entry(bisi, ref); e["delivery"] != "retry" {
+		t.Fatalf("out before its day: %v", e)
+	}
+	due, err := time.Parse(time.RFC3339, kept["retry_at"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.srv.BriefingClock = func() time.Time { return due.Add(time.Minute) }
 	tick()
 	w.srv.BriefingClock = nil
 	if _, err := w.srv.Dispatch.Press(ctx, w.biz, out(ref), dispatch.FailedFor+"no_money"); err != nil {
