@@ -689,7 +689,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       '/schools/debtors' => DebtorsPage(auth: auth),
       '/schools/clearance' => ClearancePage(auth: auth),
       '/payments' => SentPaymentsPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/payroll' => PayrollPage(auth: auth, backLabel: 'Back to Taskiem'),
+      '/payroll' => PayrollPage(auth: auth, backLabel: 'Back to Taskiem', live: widget.data.chats.live),
       '/payroll/team' => PayrollTeamPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/pages' => PagesPage(auth: auth, backLabel: 'Back to Taskiem'),
       '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),

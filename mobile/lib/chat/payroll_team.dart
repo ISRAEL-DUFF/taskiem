@@ -29,6 +29,7 @@ import '../theme/look.dart';
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure, pickAction, pickOneOf;
+import 'live.dart' show ChatLive, LiveEvent, LivePayrollBankChange;
 import 'payroll_settings.dart' show payrollKey;
 import 'payslip.dart' show MyPayslipsSection;
 import 'words.dart' show CardTone, naira;
@@ -41,9 +42,10 @@ Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).p
 /// Opens Payroll → Team.
 Future<void> openPayrollTeam(BuildContext context, Auth auth, {String backLabel = 'Back to Payroll'}) => _push(context, PayrollTeamPage(auth: auth, backLabel: backLabel));
 
-/// Opens Payroll → Account changes.
-Future<void> openPayrollChanges(BuildContext context, Auth auth, {String backLabel = 'Back to Payroll'}) =>
-    _push(context, PayrollChangesPage(auth: auth, backLabel: backLabel));
+/// Opens Payroll → Account changes; [live], the chat's live stream, reads
+/// the list again when one is decided elsewhere.
+Future<void> openPayrollChanges(BuildContext context, Auth auth, {String backLabel = 'Back to Payroll', ChatLive? live}) =>
+    _push(context, PayrollChangesPage(auth: auth, backLabel: backLabel, live: live));
 
 /// Opens My pay.
 Future<void> openMyPay(BuildContext context, Auth auth, {String backLabel = 'Back'}) => _push(context, MyPayPage(auth: auth, backLabel: backLabel));
@@ -894,9 +896,14 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> {
 
 /// Payroll → Account changes.
 class PayrollChangesPage extends StatefulWidget {
-  const PayrollChangesPage({super.key, required this.auth, this.backLabel = 'Back to Payroll'});
+  const PayrollChangesPage({super.key, required this.auth, this.backLabel = 'Back to Payroll', this.live});
   final Auth auth;
   final String backLabel;
+
+  /// The chat's live stream: a payroll_bank_change event for a change on
+  /// the list (decided elsewhere: another approver, a chat app, Payrolla)
+  /// reads it again.
+  final ChatLive? live;
 
   @override
   State<PayrollChangesPage> createState() => _PayrollChangesPageState();
@@ -906,11 +913,21 @@ class _PayrollChangesPageState extends State<PayrollChangesPage> {
   GetPayrollBankChangesResponse? _list;
   Object? _error;
   String? _said;
+  StreamSubscription<LiveEvent>? _heard;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _heard = widget.live?.events.listen((e) {
+      if (e is LivePayrollBankChange && (_list?.changes.any((c) => c.id == e.change) ?? false)) unawaited(_load());
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_heard?.cancel());
+    super.dispose();
   }
 
   Future<void> _load() async {

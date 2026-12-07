@@ -5,6 +5,7 @@
 // code, then the right one) and rejected with a note; My pay with the
 // code Payrolla texts the person. Pictured light and dark.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -15,6 +16,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/live.dart';
 import 'package:taskiem/chat/payroll_team.dart';
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
 import 'package:taskiem/main.dart';
@@ -424,6 +426,54 @@ void main() {
     await settle(t);
     expect(api.sent('POST', '/v1/payroll/bank-changes/c2/reject').single['note'], 'Call Zainab first');
     expect(find.text('Rejected. They’re still paid into their current account.'), findsOneWidget);
+  });
+
+  testWidgets('Account changes read the list again when the stream says one on it was decided elsewhere', (t) async {
+    phone(t);
+    final api = _Api();
+    var changes = [_change('c1', 'in_taskiem', asked: 'Ada'), _change('c2', 'by_employee')];
+    api.routes['GET /v1/payroll/bank-changes'] = (_) => {'changes': changes, 'may': _may};
+    // The chat's live stream, held open: the test writes its events.
+    final opens = <StreamController<List<int>>>[];
+    final live = ChatLive(Transport(
+      base: 'http://localhost',
+      token: 'tok',
+      client: MockClient.streaming((req, _) async {
+        final c = StreamController<List<int>>();
+        opens.add(c);
+        return http.StreamedResponse(c.stream, 200, headers: {'content-type': 'text/event-stream'});
+      }),
+    ));
+    addTearDown(live.dispose);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollChangesPage(auth: api.auth(), live: live)));
+    await t.runAsync(() async {
+      live.start();
+      await pumpEventQueue();
+    });
+    await settle(t);
+    expect(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by Ada in Taskiem'), findsOneWidget);
+    int reads() => api.calls.where((c) => c.method == 'GET' && c.url.path == '/v1/payroll/bank-changes').length;
+    final before = reads();
+
+    // A change not on the list: let pass.
+    await t.runAsync(() async {
+      opens.last.add(utf8.encode('event: ready\ndata: {}\n\nid: 1\nevent: payroll_bank_change\ndata: {"change_id":"c9"}\n\n'));
+      await pumpEventQueue();
+    });
+    await settle(t);
+    expect(reads(), before);
+
+    // Ada's, approved by another approver: the list is read again.
+    changes = changes.where((c) => c['id'] != 'c1').toList();
+    await t.runAsync(() async {
+      opens.last.add(utf8.encode('id: 2\nevent: payroll_bank_change\ndata: {"change_id":"c1"}\n\n'));
+      await pumpEventQueue();
+    });
+    await settle(t);
+    expect(reads(), before + 1);
+    expect(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by Ada in Taskiem'), findsNothing);
+    expect(find.text('ZAINAB A. BELLO, Access Bank ••2222 · Asked by the employee'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('My pay: my account and phone; a new account named before the code; held for my employer', (t) async {

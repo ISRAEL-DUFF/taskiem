@@ -2,7 +2,7 @@
 // (GET /v1/chat/stream, server-sent events), followed as the web's
 // ChatLive.tsx follows it. A message (new, or changed: its read mark, its
 // reactions), a message gone, a conversation's settings, who is typing,
-// Taskiem's conversation, and a payroll that changed. It reconnects when it stalls or drops, sending
+// Taskiem's conversation, a payroll that changed and an account change decided. It reconnects when it stalls or drops, sending
 // Last-Event-ID so nothing is missed or told twice; while it is connected
 // the screens poll slowly, only to reconcile.
 
@@ -49,6 +49,13 @@ class LiveTaskiem extends LiveEvent {
 class LivePayrollRun extends LiveEvent {
   const LivePayrollRun(this.run);
   final String run;
+}
+
+/// A held salary account change was decided (anywhere): an open Account
+/// changes list reads it again. The change's id only, never an account.
+class LivePayrollBankChange extends LiveEvent {
+  const LivePayrollBankChange(this.change);
+  final String change;
 }
 
 /// One server-sent event.
@@ -212,6 +219,8 @@ class ChatLive extends ChangeNotifier {
           _events.add(LiveTaskiem((json()['messages'] as List).cast<Map<String, dynamic>>()));
         case 'payroll_run':
           _events.add(LivePayrollRun(json()['run_id'] as String));
+        case 'payroll_bank_change':
+          _events.add(LivePayrollBankChange(json()['change_id'] as String));
       }
     } on Object {
       // An event this app does not read: passed over.
