@@ -135,6 +135,10 @@ type Platform struct {
 	// Sent, when set, is told of every message sent, after it was sent
 	// (the Taskiem conversation's history; business links L3).
 	Sent SentHook
+	// AlertButtons, when set, gives a queued alert its buttons for the
+	// person it goes to (an account change's Approve, for an approver):
+	// shown inside the window, as a template has none. nil sends none.
+	AlertButtons func(ctx context.Context, it OutboxItem, number, kind, dedup string, detail map[string]any) []Button
 	// WABA is the number's WhatsApp Business Account: Config.WABAID for
 	// the platform number, whatsapp_numbers.waba_id for an own number.
 	// Its templates are submitted and tracked there (registry.go).

@@ -260,7 +260,7 @@ Each phase ends with its tests passing and CI green; 2 and 3 can run side by sid
 
 The server (§9, phase 1), 6 December 2026. No pages, chat or recognition yet.
 
-**Tables** (migration `01120_money_in_reasons.sql` (numbered 01050 until main took that number)):
+**Tables** (migration `01140_money_in_reasons.sql` (numbered 01050, then 01120, until main took those numbers)):
 
 - `money_entry_reasons` as §7.1, append-only: an undoing is a row naming it (`undoes`, once: a unique index). A trigger (`taskiem_money_entry_reason_kept`) refuses any change but being copied (`mirrored_at`, once) and, for **Not ours**, being sent back once (`sent_back_entry` or `sent_back_note`, `sent_back_by`, `sent_back_at`, then `sent_back_mirrored_at`). Row-level security forced; the 00213 part trigger runs on every new explanation under the payment's lock.
 - `money_in_words` (`folded` unique per business, `words` as last typed, `uses`, `hidden`, `last_used_at`).
@@ -301,7 +301,7 @@ Refusals are 409 with a `code`: explaining `nothing_left`, `reversed` (went back
 - Cash and POS money can be explained (the chat's `cash in 50,000 loan` will use it, phase 3); explained cash credits the reason's account, not **Owner's cash movements**.
 - Money in by kind shares out each payment in order (invoices and orders, counter sales and riders' cash, each reason, then the rest as the customer's credit, POS and cash as sales, else not explained yet), capped at the amount, so a payment settled net of its fee never counts twice. `customer_credit_kobo` is a part of its own so the parts add up to money in.
 - `not_explained` on the summary is now, whatever the period: To match's Not explained yet.
-- Old payments the matcher looked at before 01120 have no `payer_customers`, so case 3 cannot catch them; cases 1, 2 and 4 do.
+- Old payments the matcher looked at before 01140 have no `payer_customers`, so case 3 cannot catch them; cases 1, 2 and 4 do.
 
 **Tests.** `engine/matching/explain_db_test.go` (whole and part, refusals, quick choices by use, undo, suggestions closed and reopened, the database refusing more than the payment and an explanation racing a match, a split's rest by hand and on a suggestion, reversed and part-refunded money, customer and student credit refused, pending and money out refused, to send back and sent back); `engine/leaks/owed_db_test.go` (each of 5.1's cases with its words, money fitting none and the owner's wallet-to-wallet line not leaks, not explained yet totals, explaining closing as resolved, Not a leak with a reason, the Q6 switch-over) and `leaks_db_test.go` updated; `engine/moneyreport/explained_db_test.go` (each reason's account, sent back, debits equal credits, the export column, the Transactions filters, `in_by_kind` adding up to money in, income); `engine/moneylog/mirror_db_test.go` (explanation, undoing and sent-back rows in `money_matches`, a sent-back row never changed); `api/money_explain_test.go` (permissions for staff, viewer and owner, refusal codes, to send back, the transaction's page, a match with a rest, a leak closed with a reason, the summary, audit lines; every answer checked against the OpenAPI document).
 
@@ -350,7 +350,7 @@ The web pages (§8, §9 phase 2), 7 December 2026. No server change.
 
 ## As built: phase 2 leftovers (server)
 
-The server for what the web and the app left (7 December 2026): **Record it as a sale** (Q9), a family's **I have paid** claim showing money someone explained (§6.9), a filter for every sale, and who said it by name. Migration `01130_money_in_sales.sql`. No pages: the web and the app build on these next.
+The server for what the web and the app left (7 December 2026): **Record it as a sale** (Q9), a family's **I have paid** claim showing money someone explained (§6.9), a filter for every sale, and who said it by name. Migration `01150_money_in_sales.sql`. No pages: the web and the app build on these next.
 
 ### Record it as a sale (Q9)
 
@@ -358,7 +358,7 @@ The server for what the web and the app left (7 December 2026): **Record it as a
 
 **Undo** is the explanation's (`POST /v1/money/explanations/{id}/undo`, `invoice.manage`, as for any explanation): the sale is marked undone (`undone_at`, `undone_by`, once; nothing else about it changes) and each item's stock comes back by an **adjustment** of what the sale took ("Sale S-7QX4KD undone", key `sale-undone:<sale>:<movement>`), in the same transaction; an undone sale leaves the day's sales and staff figures. Money that goes back to the payer undoes it the same way (`system:reversal`). There was no undo of a sale before; a sale whose money is matched stays as it was ("correct the stock with an adjustment").
 
-**Database guards** (01130): an explained sale is counted by its explanation, of reason `sale` and the sale's amount, and is undone exactly when its explanation is (deferred constraint triggers `stock_sale_explained` and `money_entry_reason_sale`, checked at commit); `money_entry_reasons.sale_id` once, only on a `sale` explanation that is not an undoing; the kept-sale trigger lets an explained sale change only by being undone. **A sale naming money now goes through the part check** (`stock_sale_part`, after insert or a change of `entry_id`, under the payment's lock): a terminal's sale given its items, a cash sale's takings and a waiting sale matched to its money can never count money already explained or matched. The stock code's "free money" test (`freeSQL`: matching sales to their money, the evening's unsold terminal sales) also leaves out money explained, so a terminal's money said to be the owner's is no longer listed as unsold.
+**Database guards** (01150): an explained sale is counted by its explanation, of reason `sale` and the sale's amount, and is undone exactly when its explanation is (deferred constraint triggers `stock_sale_explained` and `money_entry_reason_sale`, checked at commit); `money_entry_reasons.sale_id` once, only on a `sale` explanation that is not an undoing; the kept-sale trigger lets an explained sale change only by being undone. **A sale naming money now goes through the part check** (`stock_sale_part`, after insert or a change of `entry_id`, under the payment's lock): a terminal's sale given its items, a cash sale's takings and a waiting sale matched to its money can never count money already explained or matched. The stock code's "free money" test (`freeSQL`: matching sales to their money, the evening's unsold terminal sales) also leaves out money explained, so a terminal's money said to be the owner's is no longer listed as unsold.
 
 **Routes**
 
@@ -431,7 +431,7 @@ The web pages for the phase 2 leftovers (7 December 2026), on the server's route
 
 ## As built: phase 3
 
-The chat (§3.5, §9 phase 3), 7 December 2026: WhatsApp, Telegram, Slack and the Taskiem chat on the web and in the app, the answers all the server's (`api/chat_money_in.go`; the words in `engine/lang`). Migration `01140_chat_money_sent.sql`.
+The chat (§3.5, §9 phase 3), 7 December 2026: WhatsApp, Telegram, Slack and the Taskiem chat on the web and in the app, the answers all the server's (`api/chat_money_in.go`; the words in `engine/lang`). Migration `01160_chat_money_sent.sql`.
 
 **On the match question.** The question about a payment ("₦9,000 came in on 7 Dec 10:15 through Paystack (main). Is this for INV-0104…?") has a third button, **Not for an invoice**, beside **Yes, match** and **No**, on every question (`matchAsk`, so also the next one after **No**). It offers what the money was: a WhatsApp list (one section, at most ten rows, titles of 24 characters at most; button "Choose"), and buttons on Telegram (one to a row), Slack and the Taskiem chat (titles of 20 at most):
 
@@ -500,7 +500,7 @@ The first line, to everyone who gets the summary, is To match's **Not explained 
 
 ## As built: phase 4 (server)
 
-Recognised on their own (§4, §9 phase 4; §11 Q3, Q5, Q6), 7 December 2026: the server only (`engine/matching/recognise.go`, `api/money_recognise.go`). Migration `01150_money_in_recognised.sql`. The web and the app build on these next.
+Recognised on their own (§4, §9 phase 4; §11 Q3, Q5, Q6), 7 December 2026: the server only (`engine/matching/recognise.go`, `api/money_recognise.go`). Migration `01170_money_in_recognised.sql`. The web and the app build on these next.
 
 ### When Taskiem marks money on its own
 

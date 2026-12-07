@@ -32,10 +32,16 @@ import (
 //   - employee.bank_change_requested: the linked approvers other than
 //     whoever asked are told it is waiting, with the bank's name for the
 //     new account and its last four digits (read from Payrolla, not the
-//     event, which carries no account).
+//     event, which carries no account), and Approve on Telegram and
+//     WhatsApp for those who may approve. The employee's earlier changes
+//     it replaced (no longer waiting in Payrolla) are decided REPLACED
+//     (payroll_bank_cards_live.go).
 //   - employee.bank_change_approved and _rejected: whoever asked in
 //     Taskiem is told, and a linked employee gets a line in their own
-//     chat (Payrolla texts and emails them itself).
+//     chat (Payrolla texts and emails them itself). The decision is kept
+//     once, with approval.recorded about a bank change (who and where),
+//     and the change's messages on Telegram and Slack are changed in
+//     place (payroll_bank_cards_live.go).
 
 // HeardAll is each of fns told every event, in order.
 func HeardAll(fns ...func(context.Context, ingest.HeardEvent)) func(context.Context, ingest.HeardEvent) {
@@ -101,6 +107,14 @@ func (h *TeamHeard) later(ctx context.Context, what string, fn func(context.Cont
 // Heard reacts to one event; what needs Payrolla is done later.
 func (h *TeamHeard) Heard(ctx context.Context, e ingest.HeardEvent) {
 	if e.Connector != payrollaID {
+		return
+	}
+	if ap, ok := payrolla.ReadBankChangeApproval(e.Body); ok {
+		// Who decided a held change, and where: kept once; its messages
+		// changed in place by the outbox.
+		if err := h.approvalHeard(ctx, e, ap); err != nil {
+			h.log.Warn("payrolla: a bank change's approval", "err", err)
+		}
 		return
 	}
 	ev, ok := payrolla.ReadEmployeeEvent(e.Body)
@@ -174,6 +188,19 @@ func (h *TeamHeard) requested(ctx context.Context, e ingest.HeardEvent, ev payro
 		return nil // decided already
 	}
 	c := changes[i]
+	// Payrolla has it waiting, so the employee's earlier ones that are not
+	// were replaced by it (Payrolla sends no event for that): their
+	// messages say so.
+	keep := make([]string, 0, len(changes))
+	for _, x := range changes {
+		keep = append(keep, x.ID)
+	}
+	if err := db.InTenantTx(ctx, h.pool, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+		_, err := payrollBankReplacedTx(ctx, tx, e.Tenant, c.EmployeeID, keep, ev.Employee.Name())
+		return err
+	}); err != nil {
+		return err
+	}
 	approvers, err := cl.Approvers(ctx)
 	if err != nil {
 		return err
@@ -204,8 +231,10 @@ func (h *TeamHeard) requested(ctx context.Context, e ingest.HeardEvent, ev payro
 			by = "Asked in Taskiem."
 		}
 		body := fmt.Sprintf("%s's salary account change is waiting: %s, %s ••%s. %s", ev.Employee.Name(), c.AccountName, bankName(c.BankCode), c.Last4, by)
+		// The detail names whose (for Approve's words) and Payrolla's id of
+		// them (to find what a newer change replaces): never an account.
 		_, _, err = alerts.TellPeople(ctx, tx, e.Tenant, to, alerts.Alert{Kind: "payroll_bank_change", Dedup: c.ID, Title: "Account change waiting",
-			Body: body, Link: "/payroll/account-changes"})
+			Body: body, Link: "/payroll/account-changes", Detail: map[string]any{"employee": ev.Employee.Name(), "employee_id": c.EmployeeID}})
 		return err
 	})
 }
@@ -217,9 +246,39 @@ func firstName(n string) string {
 	return n
 }
 
+// approvalHeard keeps approval.recorded about a bank change: approved or
+// rejected, by whom and where.
+func (h *TeamHeard) approvalHeard(ctx context.Context, e ingest.HeardEvent, ap payrolla.BankChangeApproval) error {
+	m := bankMove{Change: ap.ChangeID, By: ap.By}
+	switch ap.Action {
+	case "approved":
+		m.Status = bankApproved
+	case "rejected":
+		m.Status = bankRejected
+	default:
+		return nil
+	}
+	if ap.Via == "payrolla" {
+		m.Via = "Payrolla"
+	} else {
+		m.Via = ap.AppName
+	}
+	return db.InTenantTx(ctx, h.pool, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+		_, err := payrollBankDecidedTx(ctx, tx, e.Tenant, m)
+		return err
+	})
+}
+
 func (h *TeamHeard) decided(ctx context.Context, e ingest.HeardEvent, ev payrolla.EmployeeEvent) error {
 	approved := ev.Type == "employee.bank_change_approved"
 	return db.InTenantTx(ctx, h.pool, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+		st := bankApproved
+		if !approved {
+			st = bankRejected
+		}
+		if _, err := payrollBankDecidedTx(ctx, tx, e.Tenant, bankMove{Change: ev.ChangeID, Status: st, Employee: ev.Employee.Name()}); err != nil {
+			return err
+		}
 		asked := map[string]payrollStaffRef{}
 		if err := askedByTx(ctx, tx, e.Tenant, []string{bankChangeTarget(ev.ChangeID)}, asked); err != nil {
 			return err

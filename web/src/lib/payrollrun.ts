@@ -112,6 +112,11 @@ export const actionPath = (a: RunAction) => (a === "pay_now" ? "pay-now" : a ===
 /** The run is open to changes (not approved yet). */
 export const openToChange = (status: string) => status === "DRAFT" || status === "COMPUTED";
 
+/** The chat's card offers Recalculate to one who may prepare a payroll
+ * Payrolla hasn't worked out yet (a DRAFT; may.prepare is already only
+ * for a payroll open to changes). */
+export const mayRecalculate = (status: string, may?: RunMay) => !!may?.prepare && status === "DRAFT";
+
 /** Which decision is next, for one who may decide: approve a run waiting
  * for approval, lock an approved one. */
 export function nextDecision(status: string): RunAction | null {
@@ -187,4 +192,10 @@ export function parsePayrollCard(text: string): PayrollCardMsg | null {
     /* not a card */
   }
   return null;
+}
+
+/** Whether a live stream's event says this payroll changed, so its open
+ * card reads it again (payroll_run {run_id}; nothing else, no figures). */
+export function payrollChanged(e: { type: string; run_id?: string }, id: string): boolean {
+  return e.type === "payroll_run" && !!id && e.run_id === id;
 }

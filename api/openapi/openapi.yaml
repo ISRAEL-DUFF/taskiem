@@ -15463,7 +15463,7 @@ paths:
       tags:
       - Links
       summary: Stream the changes in your conversations
-      description: 'Server-sent events: what changes in your conversations with linked businesses, as it happens. A message event is a message of a conversation, new or changed (its read mark, its reactions), as the messages API gives it. A gone event is a message deleted for your side. A conversation event is a change of a conversation''s settings (muted, archived, pinned). A typing event is the conversations whose other side is typing now. A taskiem event is the person''s own conversation with Taskiem, on every channel (what GET /v1/taskiem-chat gives). Each has an id, its time in microseconds, so a client that reconnects with Last-Event-ID is sent what it missed and nothing twice, going back at most an hour. A ready event comes on connecting and a ping event at least every ten seconds, so a client can tell a quiet stream from a stalled one; the stream closes after half an hour and clients reconnect. A business may hold twelve open (429 with Retry-After past that), and a client that cannot should poll the messages API as before. With Linked businesses turned off, no message, gone, conversation or typing event comes (nor is replayed); taskiem events still do.'
+      description: 'Server-sent events: what changes in your conversations with linked businesses, as it happens. A message event is a message of a conversation, new or changed (its read mark, its reactions), as the messages API gives it. A gone event is a message deleted for your side. A conversation event is a change of a conversation''s settings (muted, archived, pinned). A typing event is the conversations whose other side is typing now. A taskiem event is the person''s own conversation with Taskiem, on every channel (what GET /v1/taskiem-chat gives). A payroll_run event ({run_id}, no figures), to those who may see payroll, is a payroll that changed (decided anywhere, worked out again, paid): its open cards read GET /v1/payroll/runs/{run} again. A payroll_bank_change event ({change_id}, no account), to those who may see account changes, is a held salary account change that was decided (approved or rejected, anywhere): an open Account changes list reads GET /v1/payroll/bank-changes again. Each has an id, its time in microseconds, so a client that reconnects with Last-Event-ID is sent what it missed and nothing twice, going back at most an hour. A ready event comes on connecting and a ping event at least every ten seconds, so a client can tell a quiet stream from a stalled one; the stream closes after half an hour and clients reconnect. A business may hold twelve open (429 with Retry-After past that), and a client that cannot should poll the messages API as before. With Linked businesses turned off, no message, gone, conversation or typing event comes (nor is replayed); taskiem events still do.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -25076,6 +25076,7 @@ paths:
                     bank_code: {type: string}
                     account_number: {type: string}
                 staff_user: {type: [string, 'null'], format: uuid}
+                card: {type: string, format: uuid, description: 'The Taskiem chat''s Add someone card (a `payroll_add` message) the form was opened from: once saved it becomes the done card, keeping only Payrolla''s id for them.'}
       responses:
         '201':
           description: OK
@@ -25306,6 +25307,140 @@ paths:
                   bank: {type: string}
                   last4: {type: string}
                   words: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/telegram/payroll/{tenant}/add:
+    get:
+      operationId: telegramPayrollAddOpen
+      tags:
+      - Payments
+      summary: 'The Add someone form as a Telegram Mini App: what it opens with'
+      description: 'Opened from the Add to payroll button in a Telegram chat ("add musa to payroll"). The `X-Telegram-Init-Data` header is the Mini App''s initData, signed by Telegram for the bot (an hour at most): its account must be linked to a person who is a member of the business in the path and holds payroll.prepare; the request is then theirs. Answers the business''s name, the staff member to fill the form in from (`add`, their user id; none for someone new) and the banks.'
+      security: []
+      parameters:
+      - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: add, in: query, required: false, schema: {type: string}, description: 'The staff member''s user id, or new.'}
+      - {name: X-Telegram-Init-Data, in: header, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [business, banks, staff]
+                properties:
+                  business: {type: string}
+                  banks:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [code, name]
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                  staff:
+                    oneOf:
+                    - type: 'null'
+                    - type: object
+                      additionalProperties: false
+                      required: [user_id, name]
+                      properties:
+                        user_id: {type: string, format: uuid}
+                        name: {type: string}
+                        email: {type: string}
+                        phone: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/telegram/payroll/{tenant}/name-check:
+    post:
+      operationId: telegramPayrollNameCheck
+      tags:
+      - Payments
+      summary: 'The bank''s name for a salary account, from the Telegram Mini App'
+      description: 'As POST /v1/payroll/name-check, authorised by the Mini App''s initData (see GET /v1/telegram/payroll/{tenant}/add).'
+      security: []
+      parameters:
+      - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: X-Telegram-Init-Data, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [bank_code, account_number]
+              properties:
+                bank_code: {type: string}
+                account_number: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [checked]
+                properties:
+                  checked: {type: boolean}
+                  account_name: {type: string}
+                  bank: {type: string}
+                  last4: {type: string}
+                  words: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/telegram/payroll/{tenant}/team:
+    post:
+      operationId: telegramPayrollAdd
+      tags:
+      - Payments
+      summary: 'Add someone to payroll from the Telegram Mini App'
+      description: 'As POST /v1/payroll/team (the same body, the same checks, refusals and key), authorised by the Mini App''s initData (see GET /v1/telegram/payroll/{tenant}/add). Once added, the bot says so in the Telegram chat: "Added Musa Bello — Access Bank ••2222". The account number goes to Payrolla once and is kept nowhere.'
+      security: []
+      parameters:
+      - {name: tenant, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: X-Telegram-Init-Data, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, first_name, last_name, start_date, pay]
+              properties:
+                key: {type: string, maxLength: 100}
+                first_name: {type: string, maxLength: 80}
+                last_name: {type: string, maxLength: 80}
+                phone: {type: string}
+                email: {type: string}
+                start_date: {type: string, format: date}
+                department: {type: string, maxLength: 80}
+                cost_center: {type: string, maxLength: 80}
+                pay: {$ref: '#/components/schemas/PayrollPayInput'}
+                bank:
+                  type: object
+                  additionalProperties: false
+                  required: [bank_code, account_number]
+                  properties:
+                    bank_code: {type: string}
+                    account_number: {type: string}
+                staff_user: {type: [string, 'null'], format: uuid}
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [employee]
+                properties:
+                  employee: {$ref: '#/components/schemas/PayrollTeamMember'}
         default:
           $ref: '#/components/responses/Error'
   /v1/payroll/settings:
@@ -61123,8 +61258,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card).'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`).'
         text:
           type: string
         payment:

@@ -642,6 +642,7 @@ func (s *Server) adjustPayrollRun(w http.ResponseWriter, r *http.Request) {
 		var ch payrolla.Changed
 		if ch, err = cl.AddAdjustment(ctx, run, in.Employee, typ, in.Amount, in.Reason, wr); err == nil {
 			s.runAudit(r, "payroll.run_adjust", run, map[string]any{"employee_id": in.Employee, "type": strings.ToLower(typ)})
+			s.payrollRunMoved(ctx, p.TenantID, ownMove(run, ch.Run.Status, true, wr))
 			writeJSON(w, http.StatusCreated, changedOut(ch))
 			return
 		}
@@ -680,6 +681,7 @@ func (s *Server) payrollRunRemove(w http.ResponseWriter, r *http.Request, what s
 		}
 		if err == nil {
 			s.runAudit(r, "payroll.run_"+map[string]string{"adjustments": "unadjust", "exclusions": "put_back"}[what], run, nil)
+			s.payrollRunMoved(ctx, p.TenantID, ownMove(run, ch.Run.Status, true, wr))
 			writeJSON(w, http.StatusOK, changedOut(ch))
 			return
 		}
@@ -712,6 +714,7 @@ func (s *Server) excludePayrollRun(w http.ResponseWriter, r *http.Request) {
 		var ch payrolla.Changed
 		if ch, err = cl.Exclude(ctx, run, in.Employee, in.Reason, wr); err == nil {
 			s.runAudit(r, "payroll.run_exclude", run, map[string]any{"employee_id": in.Employee})
+			s.payrollRunMoved(ctx, p.TenantID, ownMove(run, ch.Run.Status, true, wr))
 			writeJSON(w, http.StatusCreated, changedOut(ch))
 			return
 		}
@@ -750,6 +753,7 @@ func (s *Server) payrollRunStep(w http.ResponseWriter, r *http.Request, step str
 		}
 		if err == nil {
 			s.runAudit(r, "payroll.run_"+step, run, nil)
+			s.payrollRunMoved(ctx, p.TenantID, ownMove(run, got.Status, step == "compute", wr))
 			out := map[string]any{"run": runOf(runMap(got))}
 			if step == "compute" && got.Status == "DRAFT" {
 				out["compute_error"] = tr(lang.EN, "payroll.refused.not_worked_out")
@@ -870,6 +874,15 @@ func (s *Server) decideRunCode(ctx context.Context, p *Principal, run, action, c
 	if err == nil {
 		var d payrolla.Decided
 		if d, err = cl.Decide(ctx, run, action, challenge, code, wr); err == nil {
+			// Heard once, wherever it was decided: the cards follow.
+			mv := ownMove(run, d.Run.Status, false, wr)
+			if action != payrolla.ActionApprove && action != payrolla.ActionLock {
+				mv.By, mv.Via = "", ""
+			}
+			// Failed payments sent again are news even when the run ends
+			// where it was (partly paid again): who was paid has changed.
+			mv.Figures = action == payrolla.ActionRetryFailed
+			s.payrollRunMoved(ctx, p.TenantID, mv)
 			return d, nil
 		}
 		err = retryNothing(action, err)
@@ -931,6 +944,7 @@ func (s *Server) rejectPayroll(ctx context.Context, p *Principal, run, note, cli
 	if err == nil {
 		var d payrolla.Decided
 		if d, err = cl.Reject(ctx, run, note, wr); err == nil {
+			s.payrollRunMoved(ctx, p.TenantID, ownMove(run, d.Run.Status, false, wr))
 			return d, nil
 		}
 	}

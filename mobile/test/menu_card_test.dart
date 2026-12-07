@@ -13,6 +13,7 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/menu_card.dart' show ActionFormSheet;
 import 'package:taskiem/chat/pay_sheet.dart' show PaySheet;
 import 'package:taskiem/chat/payroll_page.dart' show PayrollPage;
+import 'package:taskiem/chat/payroll_team.dart' show PayrollChangesPage;
 import 'package:taskiem/chat/tool_sheet.dart' show ToolSheet;
 import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
@@ -402,5 +403,48 @@ void main() {
     expect(find.byType(PayrollPage), findsOneWidget);
     expect(find.bySemanticsLabel('Back to Taskiem'), findsOneWidget);
     expect(find.text('Payroll runs in Payrolla'), findsOneWidget);
+  });
+  testWidgets('a menu row whose page is /payroll/account-changes opens Account changes, back to Taskiem', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final f = Fixture('chat-taskiem');
+    final catalogue = {
+      'topics': [
+        {
+          'id': 'pay', 'name': 'Pay', 'icon': 'money', 'color': 'teal',
+          'actions': [
+            {..._a('pay.changes', 'Account changes', 'New salary accounts waiting', 'money', opens: 'page'), 'page': '/payroll/account-changes'},
+          ],
+        },
+      ],
+    };
+    final chats = ChatsData(
+      f.auth(also: (req) async {
+        if (req.method == 'GET' && req.url.path == '/v1/chat/actions') return http.Response(jsonEncode(catalogue), 200);
+        if (req.method == 'GET' && req.url.path == '/v1/payroll/bank-changes') {
+          return http.Response(jsonEncode({'changes': <Object>[], 'may': {'prepare': true, 'approve': true, 'see_pay': true}}), 200);
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/taskiem-chat') {
+          return http.Response(jsonEncode({'messages': [_menu('p1', {'topic': 'pay'}, '2026-11-11T13:40:00Z')]}), 200);
+        }
+        return null;
+      }),
+      now: () => f.at,
+    )..load();
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TaskiemScreen(data: TaskiemData(chats, follow: false))));
+    await settle(t);
+    await t.enterText(find.byType(EditableText), 'help pay');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Send'));
+    await settle(t);
+    await t.ensureVisible(find.text('Account changes'));
+    await settle(t);
+    await t.tap(find.text('Account changes'));
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PayrollChangesPage), findsOneWidget);
+    expect(find.bySemanticsLabel('Back to Taskiem'), findsOneWidget);
+    expect(find.text('No account change is waiting.'), findsOneWidget);
   });
 }

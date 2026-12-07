@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PayrollRunCard } from "./PayrollRun";
 import { parsePayrollCard } from "../lib/payrollrun";
 import { PayslipChatCard } from "./Payslip";
+import { PayrollAddCard } from "./PayrollTeam";
+import { parseAddCard } from "../lib/payrollteam";
 import { parsePayslipCard } from "../lib/payslip";
 import { useSavedPicks } from "./SavedPicks";
 import { Link, useSearchParams } from "react-router-dom";
@@ -683,6 +685,17 @@ export function TaskiemPane({
               return (
                 <div className="tk-chart-row" data-msg={m.id}>
                   <PayrollRunCard id={card.run_id} period={card.period} />
+                </div>
+              );
+          }
+          // "Add musa to payroll": the Add someone form opens from its card,
+          // over the chat; saved, the card says who was added.
+          if (m.kind === "payroll_add") {
+            const card = parseAddCard(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <PayrollAddCard id={m.id} staff={card.staff} name={card.name} employee={card.employee} />
                 </div>
               );
           }
