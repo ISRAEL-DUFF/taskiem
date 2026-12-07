@@ -69,6 +69,8 @@ func TestChatPendingQuestionLetsCommandsThrough(t *testing.T) {
 		{admin, "sold 2 bags of rice 30k", "Sold 2 bags Rice for ₦30,000, in cash?"},
 		{owner, "buy 1k airtime for 08031234567", "Ready to buy ₦1,000"},
 		{admin, "spent 12k on diesel", "Record ₦12,000 spent on diesel (Diesel)?"},
+		{owner, "cash in 50,000 loan from Ade", "Record ₦50,000 cash in: loan from Ade, as a loan?"},
+		{admin, "cash in 30k for POS settlement", "as other income: POS settlement?"},
 		{admin, "balance", "Your Taskiem wallet holds ₦500,000 now."},
 		{admin, "my account number", "Your account number with Taskiem:"},
 		{owner, "send 5k to 0123456789 access bank for a delivery", "Ready to pay ₦5,000"},

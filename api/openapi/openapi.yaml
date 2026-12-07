@@ -51759,6 +51759,9 @@ components:
           description: The stock item, invoice, order, payment entry or run it is about
         reference:
           type: string
+        not_for_invoice:
+          type: string
+          description: On a payment not matched, for those who may match money - what to send the Taskiem chat as its reply (POST /v1/taskiem-chat) to say the money was not for an invoice; the reasons come back as buttons
         reorder:
           type: object
           required: [link, supplier, seller_item_id, quantity, price_kobo]

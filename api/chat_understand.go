@@ -391,7 +391,8 @@ func standsAlone(text string) bool {
 // with how much; the wallet's "balance" and "my account number"; a saved
 // thing kept, grouped or reminded of; stock counted in ("add 10 bags of
 // rice"), an invoice with its amount ("invoice Ada 50k"), money spent or
-// cashed in with its amount; or what the understanding engine reads as one
+// cashed in with its amount, in any language, what it was among it
+// ("cash in 50,000 loan from Ade", "cash in 30k for POS settlement"); or what the understanding engine reads as one
 // action with every value it needs, no doubt in them (engineReadChat:
 // "sold 2 bags of rice 30k", "Ada owes 5k for rice"). A word or a value
 // alone ("stock", "yes", "other", "22k", "Ada", "tomorrow", a bank's name,
@@ -439,6 +440,13 @@ func (s *Server) wholeCommand(ctx context.Context, c *chat, text string) bool {
 		}
 		if _, command, ok := parseMoneyCommand(t); command && ok {
 			return true
+		}
+		// Cash in or out, or spending, in the person's language with its
+		// amount ("owó wọlé 50,000 owó yá"), what it was among it.
+		if mm, matched := lang.MatchIntent(t, c.lang.Match()); matched && mm.Language != lang.EN {
+			if _, command, ok := parseMoneyWords(mm); command && ok {
+				return true
+			}
 		}
 	}
 	er := s.engineReadChat(ctx, c, t)

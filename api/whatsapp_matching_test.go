@@ -109,7 +109,7 @@ func TestWhatsAppMatching(t *testing.T) {
 	if strings.Contains(strings.ToLower(q.Text), "bola") || strings.Contains(strings.ToLower(q.Text), "ade ") {
 		t.Errorf("the question names someone: %q", q.Text)
 	}
-	if len(q.Buttons) != 2 || !strings.HasPrefix(q.Buttons[0].ID, "mt1.") || q.Buttons[0].Title != "Yes, match" || q.Buttons[1].Title != "No" {
+	if len(q.Buttons) != 3 || q.Buttons[2].Title != "Not for an invoice" || !strings.HasPrefix(q.Buttons[2].ID, "mx1.") || !strings.HasPrefix(q.Buttons[0].ID, "mt1.") || q.Buttons[0].Title != "Yes, match" || q.Buttons[1].Title != "No" {
 		t.Fatalf("buttons: %+v", q.Buttons)
 	}
 	w.tick(t)
@@ -150,7 +150,7 @@ func TestWhatsAppMatching(t *testing.T) {
 	// No: turned down, and the next one offered.
 	got := w.send(t, mn, whatsapptest.ButtonReply(no, "No"))
 	if len(got) != 1 || !strings.Contains(got[0].Text, "Turned down.") || !strings.Contains(got[0].Text, "Is this for "+second["number"].(string)) ||
-		len(got[0].Buttons) != 2 {
+		len(got[0].Buttons) != 3 {
 		t.Fatalf("no: %+v", got)
 	}
 	if r := press(mn, no); !strings.Contains(r, "Already turned down") {
