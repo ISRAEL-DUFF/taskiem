@@ -1,0 +1,114 @@
+package api
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/understanding"
+)
+
+// pickOf reads words as a rider's and picks among jobs: the reference
+// picked, or the references asked about.
+func pickOf(t *testing.T, jobs []riderJob, words string) (string, []string) {
+	t.Helper()
+	rs, ok := readRiderWords(understanding.SpokenNumbers(words))
+	if !ok {
+		t.Fatalf("%q: no rider words", words)
+	}
+	job, many := riderPick(jobs, rs, "")
+	var refs []string
+	for _, m := range many {
+		refs = append(refs, m.ref)
+	}
+	return job.ref, refs
+}
+
+func riderJobOf(ref, business, area, customer, status string, door bool) riderJob {
+	return riderJob{order: uuid.New(), delivery: uuid.New(), ref: ref, business: business, area: area, customer: customer, status: status, door: door}
+}
+
+// V6-2: a named delivery is matched against every open one first; named
+// and not at a step the word moves from, it is the one all the same
+// (dispatch refuses it), never the only unnamed one at that step.
+func TestRiderPickNamedFirst(t *testing.T) {
+	jobs := []riderJob{
+		riderJobOf("TK-A1", "Ada Stores", "Yaba", "", "picked_up", false),
+		riderJobOf("TK-B2", "Bisi Foods", "Ikeja", "", "accepted", false),
+	}
+	if got, many := pickOf(t, jobs, "picked up the Yaba one"); got != "TK-A1" || many != nil {
+		t.Fatalf("the Yaba one, not at accepted: %q %v", got, many)
+	}
+	if got, _ := pickOf(t, jobs, "picked up"); got != "TK-B2" {
+		t.Fatalf("unnamed, the only one at accepted: %q", got)
+	}
+	// Two named, one at the step: that one.
+	jobs = append(jobs, riderJobOf("TK-C3", "Chi Kitchen", "Yaba", "", "accepted", false))
+	if got, _ := pickOf(t, jobs, "picked up the Yaba one"); got != "TK-C3" {
+		t.Fatalf("the Yaba one at accepted: %q", got)
+	}
+}
+
+// V6-3: a business's first word names it only when it is distinctive:
+// not a word like "the" or "mama", not one two deliveries share; step
+// words are taken out first.
+func TestRiderNamedDistinctive(t *testing.T) {
+	jobs := []riderJob{
+		riderJobOf("TK-K1", "The Kitchen", "Lekki", "", "picked_up", false),
+		riderJobOf("TK-M2", "Musa Grill", "Lekki", "", "picked_up", false),
+	}
+	if got, many := pickOf(t, jobs, "I'm at the door"); got != "" || len(many) != 2 {
+		t.Fatalf("I'm at the door: which one? got %q %v", got, many)
+	}
+	if got, _ := pickOf(t, jobs, "I'm at the door with The Kitchen's"); got != "TK-K1" {
+		t.Fatalf("the whole name: %q", got)
+	}
+	if got, _ := pickOf(t, jobs, "at the door for Musa"); got != "TK-M2" {
+		t.Fatalf("a distinctive first word: %q", got)
+	}
+	jobs = []riderJob{
+		riderJobOf("TK-P1", "Mama Put", "Lekki", "", "picked_up", false),
+		riderJobOf("TK-P2", "Mama Cass", "Lekki", "", "picked_up", false),
+	}
+	if got, many := pickOf(t, jobs, "mama don reach"); got != "" || len(many) != 2 {
+		t.Fatalf("mama: which one? %q %v", got, many)
+	}
+	jobs = []riderJob{
+		riderJobOf("TK-G1", "Grace Foods", "Lekki", "", "picked_up", false),
+		riderJobOf("TK-G2", "Grace Bakery", "Lekki", "", "picked_up", false),
+	}
+	if got, many := pickOf(t, jobs, "I'm outside grace"); got != "" || len(many) != 2 {
+		t.Fatalf("a word two share: which one? %q %v", got, many)
+	}
+}
+
+// V6 gap: the customer's name, as the words come back, one letter off as
+// typing is; cash said to be from someone no delivery goes to is not a
+// rider's.
+func TestRiderPickCustomer(t *testing.T) {
+	jobs := []riderJob{
+		riderJobOf("TK-N1", "Ada Stores", "Lekki", "Ngozi Okafor", "arrived", true),
+		riderJobOf("TK-T2", "Ada Stores", "Lekki", "Tolu Ade", "arrived", true),
+	}
+	if got, _ := pickOf(t, jobs, "delivered Ngozi's"); got != "TK-N1" {
+		t.Fatalf("Ngozi's: %q", got)
+	}
+	if got, _ := pickOf(t, jobs, "delivered ngozy"); got != "TK-N1" {
+		t.Fatalf("one letter off: %q", got)
+	}
+	if got, _ := pickOf(t, jobs, "collected 6,500 from Tolu"); got != "TK-T2" {
+		t.Fatalf("cash from the customer: %q", got)
+	}
+	if got, many := pickOf(t, jobs, "received 20,000 from Chidi"); got != "" || len(many) != 0 {
+		t.Fatalf("cash from someone else: %q %v", got, many)
+	}
+	// Cash alone is for one paid at the door.
+	jobs = []riderJob{riderJobOf("TK-P1", "Ada Stores", "Lekki", "", "arrived", false)}
+	if got, many := pickOf(t, jobs, "received 20,000"); got != "" || len(many) != 0 {
+		t.Fatalf("cash with none paid at the door: %q %v", got, many)
+	}
+	if rs, _ := readRiderWords("collected 6500 from the customer"); rs.payer != "" || rs.action != dispatch.Cash {
+		t.Fatalf("from the customer names nobody: %+v", rs)
+	}
+}

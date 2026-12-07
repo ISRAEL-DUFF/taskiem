@@ -703,6 +703,11 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 	if done, err := s.customerStopStart(ctx, wa, number, text); done || err != nil {
 		return err
 	}
+	// DELETE: the recording of their latest kept voice note goes
+	// (voice_customers.go).
+	if done, err := s.customerDeleteWord(ctx, wa, number, text); done || err != nil {
+		return err
+	}
 	if done, err := s.reachStopStart(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
 		return err
 	}

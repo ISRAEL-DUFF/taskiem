@@ -12,16 +12,16 @@ func TestMarks(t *testing.T) {
 		{"  Amina did well this term.  ", "Amina did well this term."},
 		// Each mark said.
 		{"Amina did well full stop she is kind", "Amina did well. She is kind"},
-		{"Amina did well period she is kind", "Amina did well. She is kind"},
+		{"Amina did well period She is kind", "Amina did well. She is kind"},
 		{"first comma second", "first, second"},
 		{"is she ready question mark", "is she ready?"},
 		{"well done exclamation mark keep it up", "well done! Keep it up"},
 		{"well done exclamation point", "well done!"},
-		{"remarks colon very good", "remarks: very good"},
+		{"remarks colon, very good", "remarks: very good"},
 		{"Maths new line English", "Maths\nEnglish"},
-		{"good work new line keep it up", "good work\nKeep it up"},
-		{"First term new paragraph second term", "First term\n\nSecond term"},
-		{"one newline two", "one\nTwo"},
+		{"good work new line. keep it up", "good work\nKeep it up"},
+		{"First term new paragraph Second term", "First term\n\nSecond term"},
+		{"one newline Two", "one\nTwo"},
 		{"done fullstop", "done."},
 		// Any case, any spacing the service wrote.
 		{"Good. Full Stop. Next", "Good. Next"},
@@ -32,15 +32,31 @@ func TestMarks(t *testing.T) {
 		{"Is it ready? Question mark.", "Is it ready?"},
 		{"He tries. Comma, but he is late.", "He tries, but he is late."},
 		// Marks one after another.
-		{"good full stop new line next", "good.\nNext"},
-		{"good full stop new paragraph next", "good.\n\nNext"},
+		{"good full stop new line Next", "good.\nNext"},
+		{"remarks colon new line Very good", "remarks:\nVery good"},
+		{"good full stop new paragraph Next", "good.\n\nNext"},
 		// No space left at a line's end, none after a new line.
-		{"good  new line   next", "good\nNext"},
+		{"good  new line   Next", "good\nNext"},
 		// The service's own punctuation elsewhere is kept as it is.
 		{"Scored 9.5, e.g. in Maths full stop", "Scored 9.5, e.g. in Maths."},
 		{"At 10:30 comma we start", "At 10:30, we start"},
 		// Words that hold a mark's word are not marks.
 		{"Commas and periodic colons", "Commas and periodic colons"},
+		// period, colon, new line and new paragraph are marks only at a
+		// phrase's end (the founder's rule): before punctuation, at the
+		// end, before another mark, or before a capitalised new sentence.
+		{"the school period ends at two", "the school period ends at two"},
+		{"we read the colon and the dash", "we read the colon and the dash"},
+		{"the new line of buses comes today", "the new line of buses comes today"},
+		{"a new paragraph starts here", "a new paragraph starts here"},
+		// At the end of the words it is a mark, as said last.
+		{"she missed the first period", "she missed the first."},
+		{"well done period, keep it up", "well done. Keep it up"},
+		{"good term period I think she can do more", "good term period I think she can do more"},
+		{"good term period Ada can do more", "good term. Ada can do more"},
+		{"the notes colon", "the notes:"},
+		{"Dear Sir new line thank you", "Dear Sir new line thank you"},
+		{"Dear Sir new line Thank you", "Dear Sir\nThank you"},
 		// Pidgin: the same words.
 		{"Im dey try well well full stop make im read more", "Im dey try well well. Make im read more"},
 		{"wetin happen question mark", "wetin happen?"},

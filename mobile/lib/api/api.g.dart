@@ -5986,11 +5986,19 @@ class CustomerCard {
 
 /// A customer's voice note (docs/spec/voice.md §36): kept to play until
 /// kept_until (null once deleted or past it), its words ("" while read, when
-/// over the month's voice, or nothing heard), and the answer sent at once.
+/// over the month's voice, or nothing heard), and the answer sent at once. In
+/// the customer's own copy, kept_until is always the business's current time
+/// (it moves when the business changes its keeping time) and playable turns
+/// false once the business's copy is deleted or swept.
 class CustomerVoice {
-  const CustomerVoice({required this.answered, this.keptUntil, required this.playable, this.quiet, required this.seconds, required this.state, required this.words});
+  const CustomerVoice({required this.answered, this.deletedBy, this.keptUntil, required this.playable, this.quiet, required this.seconds, required this.state, required this.words});
 
   final String answered;
+  /// Who deleted the recording before its time, on both the staff thread and
+  /// the customer's own copy: "customer" (DELETE on WhatsApp, or Delete in
+  /// their app; shown as "recording deleted by the customer"), "staff" (Delete
+  /// on the business's thread); "" when kept or past its time.
+  final String? deletedBy;
   final Object? keptUntil;
   final bool playable;
   /// In the customer's own app, under a voice note that comes to the business:
@@ -6002,6 +6010,7 @@ class CustomerVoice {
 
   factory CustomerVoice.fromJson(Map<String, dynamic> j) => CustomerVoice(
         answered: j['answered'] as String,
+        deletedBy: j['deleted_by'] == null ? null : j['deleted_by'] as String,
         keptUntil: j['kept_until'],
         playable: j['playable'] as bool,
         quiet: j['quiet'] == null ? null : j['quiet'] as String,
@@ -6012,6 +6021,7 @@ class CustomerVoice {
 
   Map<String, dynamic> toJson() => {
         'answered': answered,
+        'deleted_by': ?deletedBy,
         'kept_until': ?keptUntil,
         'playable': playable,
         'quiet': ?quiet,
@@ -6113,7 +6123,7 @@ class CustomerMessage {
 /// An order read from a customer's words, for staff to make with a tap (Make
 /// the order) or change; never made on its own.
 class SuggestedOrder {
-  const SuggestedOrder({required this.delivery, required this.draftId, required this.lines, this.made, required this.ready, required this.totalKobo});
+  const SuggestedOrder({required this.delivery, required this.draftId, required this.lines, this.made, required this.ready, required this.totalKobo, required this.version});
 
   /// The delivery area, or "".
   final String delivery;
@@ -6124,6 +6134,8 @@ class SuggestedOrder {
   /// (Change it).
   final bool ready;
   final int totalKobo;
+  /// The draft's version as shown; Make the order sends it back.
+  final int version;
 
   factory SuggestedOrder.fromJson(Map<String, dynamic> j) => SuggestedOrder(
         delivery: j['delivery'] as String,
@@ -6132,6 +6144,7 @@ class SuggestedOrder {
         made: j['made'] == null ? null : SuggestedMade.fromJson(j['made'] as Map<String, dynamic>),
         ready: j['ready'] as bool,
         totalKobo: (j['total_kobo'] as num).toInt(),
+        version: (j['version'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -6141,6 +6154,7 @@ class SuggestedOrder {
         'made': ?made?.toJson(),
         'ready': ready,
         'total_kobo': totalKobo,
+        'version': version,
       };
 }
 

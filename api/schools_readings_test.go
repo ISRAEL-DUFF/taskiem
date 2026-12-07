@@ -251,6 +251,43 @@ func TestSchoolReadings(t *testing.T) {
 		t.Fatalf("play: %d %v", code, hdr)
 	}
 
+	// The upload row (V4): Play and Undo for the reader and those who set
+	// results up; neither for another of the class's teachers.
+	uploadOf := func(c *client, reading string) map[string]any {
+		t.Helper()
+		for _, x := range c.must(200, "GET", base, nil)["uploads"].([]any) {
+			if u := x.(map[string]any); u["kind"] == "voice" && u["reading_id"] == reading {
+				return u
+			}
+		}
+		t.Fatalf("no upload of reading %s", reading)
+		return nil
+	}
+	if u := uploadOf(tunde, id); u["playable"] != true || u["can_undo"] != true {
+		t.Fatalf("the reader's upload row: %v", u)
+	}
+	if u := uploadOf(owner, id); u["playable"] != true || u["can_undo"] != true {
+		t.Fatalf("results staff's upload row: %v", u)
+	}
+	if u := uploadOf(musa, id); u["playable"] != false || u["can_undo"] != false {
+		t.Fatalf("another teacher's upload row: %v", u)
+	}
+	// The subject no longer the reader's: Undo is not theirs (as Submit).
+	teach := func(mathsTeacher *client) {
+		t.Helper()
+		owner.must(200, "PUT", "/v1/schools/results/classes/"+j1+"/subjects", map[string]any{"subjects": []any{
+			map[string]any{"subject_id": maths, "teacher_user_id": userID(t, mathsTeacher).String()},
+			map[string]any{"subject_id": eng, "teacher_user_id": userID(t, musa).String()}}})
+	}
+	teach(musa)
+	if code, out := tunde.do("POST", "/v1/schools/results/readings/"+id+"/undo", nil); code != 403 || out["code"] != "not_yours" {
+		t.Fatalf("undo once not the subject's teacher: %d %v", code, out)
+	}
+	if u := uploadOf(owner, id); u["can_undo"] != true {
+		t.Fatalf("results staff may still undo: %v", u)
+	}
+	teach(tunde)
+
 	// Undo: CA2 back as it was, as an edit.
 	rd = tunde.must(200, "POST", "/v1/schools/results/readings/"+id+"/undo", nil)
 	if rd["state"] != "undone" {
@@ -300,6 +337,9 @@ func TestSchoolReadings(t *testing.T) {
 	_ = w.srv.WhatsAppTick(ctx)
 	if code, _, _ := tunde.getRaw(t, "/v1/schools/results/readings/"+id+"/parts/1/audio"); code != 404 {
 		t.Fatalf("played after the keeping time: %d", code)
+	}
+	if u := uploadOf(tunde, id); u["playable"] != false {
+		t.Fatalf("Play after the keeping time: %v", u)
 	}
 
 	// Sheets closed: no reading opened.

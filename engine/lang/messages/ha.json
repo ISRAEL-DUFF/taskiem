@@ -10226,6 +10226,14 @@
       "text": "Ku biya a nan: {url}",
       "reviewed": false
     },
+    "customer.answer.with": {
+      "text": "Yana hannun {name}, wanda ke kawo shi.",
+      "reviewed": false
+    },
+    "customer.voice.deleted": {
+      "text": "An goge: saƙon muryarku na {time} ya tafi. Kalmominsa suna nan a matsayin saƙo.",
+      "reviewed": false
+    },
     "customer.answer.status.received": {
       "text": "ana jiran su karɓa",
       "reviewed": false

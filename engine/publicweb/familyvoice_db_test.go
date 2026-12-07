@@ -17,8 +17,9 @@ import (
 // The family page's question check through the database, as the public
 // role (docs/spec/voice.md §36): a link minted with the school's voice
 // minutes takes 20 questions a day; voice counts its seconds in the
-// school's month, and is refused over it or with voice off; a link with
-// no minutes has no voice; an unknown token nothing.
+// school's month, and is refused over it, with voice off, or with the
+// school's voice notes switch off; a link with no minutes has no voice;
+// an unknown token nothing.
 func TestFamilyQuestionsThroughTheDatabase(t *testing.T) {
 	env := rt.New(t)
 	ctx := context.Background()
@@ -57,6 +58,23 @@ func TestFamilyQuestionsThroughTheDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 		return got
+	}
+	// The school's voice notes switch (Languages): never set, or off, no
+	// Ask by voice; typed still asked.
+	if got := ask(h, "voice", 0, false); got != "off" {
+		t.Fatalf("voice notes never set: %q", got)
+	}
+	if _, err := env.DB.Admin.Exec(ctx, `INSERT INTO tenant_channel_settings (tenant_id, voice_notes, updated_by) VALUES ($1, false, 'user:ada')`, env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(h, "voice", 0, false); got != "off" {
+		t.Fatalf("voice notes off: %q", got)
+	}
+	if got := ask(h, "typed", 0, false); got != "ok" {
+		t.Fatalf("typed with voice notes off: %q", got)
+	}
+	if _, err := env.DB.Admin.Exec(ctx, `UPDATE tenant_channel_settings SET voice_notes = true WHERE tenant_id = $1`, env.Tenant); err != nil {
+		t.Fatal(err)
 	}
 	if got := ask(h, "voice", 0, false); got != "ok" {
 		t.Fatalf("may ask: %q", got)

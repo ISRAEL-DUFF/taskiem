@@ -137,7 +137,11 @@ func (s *Server) voiceType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// D13: on for the business. D14: within the person's day and the
-	// business's month; over either, nothing is put in words.
+	// business's month; over either, nothing is put in words. Counted at
+	// once, in the allowance's hold (a provisional row), so two at once
+	// can never both pass the allowance; taken back if the speech service
+	// gives no answer.
+	var heard uuid.UUID
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		set, over, _, err := voiceAllowanceTx(r.Context(), tx, p.TenantID, p.UserID, seconds, limit)
 		switch {
@@ -150,7 +154,8 @@ func (s *Server) voiceType(w http.ResponseWriter, r *http.Request) {
 		case over != "":
 			return voiceTypeOverMonth
 		}
-		return nil
+		return tx.QueryRow(r.Context(), `INSERT INTO voice_answers_heard (tenant_id, user_id, command_id, seconds) VALUES ($1, $2, NULL, $3) RETURNING id`,
+			p.TenantID, p.UserID, seconds).Scan(&heard)
 	}); err != nil {
 		s.voiceTypeFail(w, r, err)
 		return
@@ -167,19 +172,19 @@ func (s *Server) voiceType(w http.ResponseWriter, r *http.Request) {
 	got, terr := s.Voice.Provider.Transcribe(tctx, audio)
 	cancel()
 	if terr != nil && !errors.Is(terr, voice.ErrEmpty) {
-		// The service's error only: never the words, never the sound.
+		// The service's error only: never the words, never the sound. Not
+		// heard: its seconds do not count.
 		s.Logger.Warn("voice: typing by voice", "provider", s.Voice.Provider.Name(), "err", terr)
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			_, err := tx.Exec(context.WithoutCancel(r.Context()), `DELETE FROM voice_answers_heard WHERE tenant_id = $1 AND id = $2`, p.TenantID, heard)
+			return err
+		}); err != nil {
+			s.Logger.Warn("voice: typing by voice, taking back its count", "err", err)
+		}
 		s.voiceTypeFail(w, r, voiceTypeNoAnswer)
 		return
 	}
-	// Heard: its seconds count, words or none.
-	if err := s.tx(r, func(tx pgx.Tx) error {
-		_, err := tx.Exec(r.Context(), `INSERT INTO voice_answers_heard (tenant_id, user_id, command_id, seconds) VALUES ($1, $2, NULL, $3)`, p.TenantID, p.UserID, seconds)
-		return err
-	}); err != nil {
-		s.fail(w, r, err)
-		return
-	}
+	// Heard: its seconds count (from the allowance's hold), words or none.
 	text := ""
 	if terr == nil {
 		text = voice.Marks(got.Text)

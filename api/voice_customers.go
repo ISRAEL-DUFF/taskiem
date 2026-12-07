@@ -32,12 +32,15 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/voice"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // customerVoiceSet is a business's settings for its customers' voice
@@ -66,6 +69,10 @@ type customerVoiceView struct {
 	KeptUntil *time.Time `json:"kept_until"`
 	Playable  bool       `json:"playable"`
 	Answered  string     `json:"answered"`
+	// DeletedBy is who deleted the recording before its time: "customer"
+	// (DELETE on WhatsApp, or in their app) or "staff"; "" when kept or
+	// past its time. Both copies carry it.
+	DeletedBy string `json:"deleted_by"`
 	// Quiet is, in the customer's own app only, the line under a voice
 	// note that comes to the business: "Sent to Bola Stores: they answer
 	// this one themselves."
@@ -75,7 +82,10 @@ type customerVoiceView struct {
 // suggestedOrder is an order read from a customer's words, for staff to
 // make with a tap (Make the order) or change.
 type suggestedOrder struct {
-	DraftID   uuid.UUID            `json:"draft_id"`
+	DraftID uuid.UUID `json:"draft_id"`
+	// Version is the draft's version as shown: Make the order sends it
+	// back, and a draft changed since is not made (409 draft_changed).
+	Version   int                  `json:"version"`
 	Lines     []suggestedOrderLine `json:"lines"`
 	Delivery  string               `json:"delivery"`
 	TotalKobo int64                `json:"total_kobo"`
@@ -115,6 +125,11 @@ type planPart struct {
 type customerNote struct {
 	tenant, chat, message uuid.UUID
 	subject, channel      string
+	// records is the subject their own records are found by (the names
+	// prompt's order references, a school's family): on WhatsApp the
+	// number's, in the app the person's phone now (appOwnSubjectTx); ""
+	// for none. subject is what the note's words are sealed under.
+	records string
 	person                *uuid.UUID
 	data                  []byte
 	mime                  string
@@ -216,7 +231,7 @@ func (s *Server) keepCustomerVoice(ctx context.Context, n customerNote) (string,
 		s.personVoice(ctx, n.tenant, n.person, n.message)
 		return "", said, nil
 	}
-	audio.Prompt = s.customerVoicePrompt(ctx, n.tenant, n.subject, n.person)
+	audio.Prompt = s.customerVoicePrompt(ctx, n.tenant, n.records, n.person)
 	tctx, cancel := context.WithTimeout(ctx, voiceTranscribeTimeout)
 	got, err := s.Voice.Provider.Transcribe(tctx, audio)
 	cancel()
@@ -312,6 +327,10 @@ func (s *Server) voiceNoticeLine(ctx context.Context, tenant uuid.UUID, business
 func (s *Server) customerVoicePrompt(ctx context.Context, tenant uuid.UUID, subject string, person *uuid.UUID) string {
 	var words []string
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if subject == "" {
+			// No number of theirs now: their own orders by the person only.
+			subject = "-"
+		}
 		if fam, err := schools.GuardianFamily(ctx, tx, tenant, subject); err == nil && fam != uuid.Nil {
 			if kids, err := s.schoolsSvc().AskChildren(ctx, tx, tenant, fam, ""); err == nil {
 				for _, c := range kids {
@@ -350,9 +369,15 @@ func (s *Server) customerVoicePrompt(ctx context.Context, tenant uuid.UUID, subj
 type customerAsk struct {
 	tenant, chat, message uuid.UUID
 	subject, line         string
-	person                *uuid.UUID
-	words                 string
-	said                  uuid.UUID
+	// records is the subject their own records are found by, as for
+	// customerNote: never an app thread's subject_id as it was made.
+	records string
+	person  *uuid.UUID
+	words   string
+	said    uuid.UUID
+	// orders: the line's words are read for an order (WhatsApp): words
+	// that also read as one are read so first.
+	orders bool
 }
 
 var (
@@ -389,9 +414,11 @@ func has(text string, words []string) bool {
 }
 
 // answerCustomer answers a customer's question about their own records at
-// once, where the business has it on: true when answered, or when the
-// words are a parent's (answered, a promise, or for staff), so they are
-// not read as an order.
+// once, where the business has it on. true when nothing more is to read
+// the words for an order: answered; a parent's words (answered, a
+// promise, or for staff); or read for an order already (words that also
+// read as one, a.orders: the order first, answered only when no order
+// lines are found).
 func (s *Server) answerCustomer(ctx context.Context, a customerAsk) bool {
 	var set customerVoiceSet
 	var business string
@@ -405,7 +432,10 @@ func (s *Server) answerCustomer(ctx context.Context, a customerAsk) bool {
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, a.tenant).Scan(&business); err != nil {
 			return err
 		}
-		if family, err = schools.GuardianFamily(ctx, tx, a.tenant, a.subject); err != nil || family == uuid.Nil {
+		if a.records == "" {
+			return nil // no number of theirs now: never a family by a number
+		}
+		if family, err = schools.GuardianFamily(ctx, tx, a.tenant, a.records); err != nil || family == uuid.Nil {
 			return err
 		}
 		children, err = s.schoolsSvc().AskChildren(ctx, tx, a.tenant, family, "")
@@ -415,15 +445,26 @@ func (s *Server) answerCustomer(ctx context.Context, a customerAsk) bool {
 		s.Logger.Warn("customer voice: answering", "tenant", a.tenant, "err", err)
 		return false
 	}
-	if !set.answers {
-		s.markSaid(ctx, a, "to_business", "", nil)
-		return family != uuid.Nil
-	}
 	if family != uuid.Nil {
-		s.answerParent(ctx, a, business, children)
+		// A promise is read for the bursar with answering off too.
+		s.answerParent(ctx, a, business, children, set.answers)
 		return true
 	}
+	if !set.answers {
+		s.markSaid(ctx, a, "to_business", "", nil)
+		return false
+	}
 	kind, pidgin := readCustomerAsk(a.words)
+	orderRead := false
+	if kind != "" && a.orders && s.readsAsOrder(ctx, a.tenant, a.words) {
+		// "Is my order ready? And 2 chapman": the order first; answered
+		// only when no order lines are found in it.
+		orderRead = true
+		if s.readOrderFirst(ctx, a) {
+			s.markSaid(ctx, a, "to_business", "", nil)
+			return true
+		}
+	}
 	l := lang.EN
 	if tc, err := s.tenantChannel(ctx, a.tenant); err == nil {
 		l = tc.Default
@@ -441,10 +482,39 @@ func (s *Server) answerCustomer(ctx context.Context, a customerAsk) bool {
 	}
 	if text == "" {
 		s.markSaid(ctx, a, "to_business", "", nil)
-		return false
+		return orderRead
 	}
 	s.sendAnswer(ctx, a, business, text, card)
 	return true
+}
+
+// readsAsOrder reports whether a customer's words also read as an order:
+// lines with how many, or a catalogue item named, where the business's
+// customers' messages are read for orders.
+func (s *Server) readsAsOrder(ctx context.Context, tenant uuid.UUID, words string) bool {
+	if !s.ordersReadable(ctx, tenant) {
+		return false
+	}
+	if _, shaped, _ := engineOrder(words); shaped {
+		return true
+	}
+	items, err := s.catalogueFor(ctx, tenant)
+	return err == nil && read.MightOrder(words, items)
+}
+
+// readOrderFirst reads a customer's words for an order now: true when
+// order lines were found in them (a draft of this message, or its lines
+// put onto the thread's draft).
+func (s *Server) readOrderFirst(ctx context.Context, a customerAsk) bool {
+	s.readCustomerOrder(a.tenant, a.chat, a.message, a.words)
+	var found bool
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{a.tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_drafts WHERE tenant_id = $1 AND message_id = $2)
+			OR EXISTS (SELECT 1 FROM customer_messages WHERE tenant_id = $1 AND id = $2 AND acted_at IS NOT NULL)`, a.tenant, a.message).Scan(&found)
+	}); err != nil {
+		s.Logger.Warn("customer voice: an order first", "tenant", a.tenant, "err", err)
+	}
+	return found
 }
 
 // customerAnswerText is the answer to kind from the customer's own
@@ -458,15 +528,16 @@ func (s *Server) customerAnswerText(ctx context.Context, a customerAsk, kind, bu
 		if err != nil {
 			return err
 		}
-		var subjects []string
-		var person *uuid.UUID
-		for _, row := range []*customerRow{t.app, t.wa} {
-			if row != nil && row.subject != "" {
-				subjects = append(subjects, row.subject)
-			}
+		// Their own records only: the WhatsApp number's, and in the app
+		// the person's phone now, never the app thread's subject as made
+		// (a number they left may be another customer's now).
+		subjects, err := s.ownSubjects(ctx, tx, a.tenant, t)
+		if err != nil {
+			return err
 		}
+		var person *uuid.UUID
 		if t.app != nil {
-			_ = tx.QueryRow(ctx, `SELECT person_id FROM customer_conversations WHERE tenant_id = $1 AND id = $2`, a.tenant, t.app.view.ID).Scan(&person)
+			person = t.app.view.person
 		}
 		switch kind {
 		case "order":
@@ -499,6 +570,17 @@ func (s *Server) customerAnswerText(ctx context.Context, a customerAsk, kind, bu
 			lines = append(lines, tr(l, "customer.answer.order", "reference", o.Reference, "business", business, "status", status))
 			if o.Fulfilment == "delivery" && o.Zone != "" {
 				lines = append(lines, tr(l, "customer.answer.order_to", "zone", o.Zone))
+			}
+			// Who has it: the rider holding it on its way (their first
+			// name, as the rider's own messages to them say).
+			if o.Fulfilment == "delivery" && s.Dispatch != nil {
+				d, err := s.Dispatch.HeldTx(ctx, tx, a.tenant, o.ID)
+				if err != nil && !errors.Is(err, dispatch.ErrNoDelivery) {
+					return err
+				}
+				if f := strings.Fields(d.Rider); err == nil && len(f) > 0 && d.Rider != pii.Erased && (d.Status == "accepted" || d.Status == "picked_up" || d.Status == "arrived") {
+					lines = append(lines, tr(l, "customer.answer.with", "name", f[0]))
+				}
 			}
 			total := o.DueKobo()
 			lines = append(lines, tr(l, "customer.answer.order_total", "total", naira(total), "paid", naira(max(total-o.BalanceKobo(), 0))))
@@ -583,11 +665,16 @@ func (s *Server) customerAnswerText(ctx context.Context, a customerAsk, kind, bu
 }
 
 // answerParent answers a parent from their own family's children only;
-// a promise to pay becomes a plan for the bursar to record.
-func (s *Server) answerParent(ctx context.Context, a customerAsk, business string, children []schools.AskChild) {
+// a promise to pay becomes a plan for the bursar to record, whether or
+// not questions are answered at once (answers).
+func (s *Server) answerParent(ctx context.Context, a customerAsk, business string, children []schools.AskChild, answers bool) {
 	now := time.Now()
 	if plan := promisePlan(a.words, children, now); plan != nil {
 		s.markSaid(ctx, a, "to_business", "", plan)
+		return
+	}
+	if !answers {
+		s.markSaid(ctx, a, "to_business", "", nil)
 		return
 	}
 	fa := schools.ReadFamilyAsk(a.words, children, now)
@@ -716,7 +803,10 @@ func (s *Server) personVoice(ctx context.Context, tenant uuid.UUID, person *uuid
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM person_files WHERE person_id = $1 AND message_id = $2 AND kind = 'file')`, *person, message).Scan(&own); err != nil {
 			return err
 		}
-		v.Playable = own
+		// Their copy is the business's file: playable while it is kept,
+		// and kept until the business's time (changed with keep_days;
+		// null once deleted or swept).
+		v.Playable = own && v.Playable
 		raw, _ := json.Marshal(v)
 		_, err := tx.Exec(ctx, `UPDATE person_messages SET voice = $3 WHERE person_id = $1 AND id = $2`, *person, message, raw)
 		return err
@@ -741,7 +831,7 @@ func (s *Server) saidViewsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT message_id, voice, seconds, state, words, answered, plan, audio_path IS NOT NULL, audio_until, made_kind, made_id
+	rows, err := tx.Query(ctx, `SELECT message_id, voice, seconds, state, words, answered, plan, audio_path IS NOT NULL, audio_until, made_kind, made_id, COALESCE(deleted_by, '')
 		FROM customer_said WHERE tenant_id = $1 AND message_id = ANY ($2)`, tenant, ids)
 	if err != nil {
 		return nil, err
@@ -755,10 +845,11 @@ func (s *Server) saidViewsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 		until                 *time.Time
 		madeKind              *string
 		madeID                *uuid.UUID
+		deletedBy             string
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (raw, error) {
 		var x raw
-		return x, r.Scan(&x.id, &x.isVoice, &x.seconds, &x.state, &x.words, &x.answered, &x.plan, &x.kept, &x.until, &x.madeKind, &x.madeID)
+		return x, r.Scan(&x.id, &x.isVoice, &x.seconds, &x.state, &x.words, &x.answered, &x.plan, &x.kept, &x.until, &x.madeKind, &x.madeID, &x.deletedBy)
 	})
 	if err != nil {
 		return nil, err
@@ -780,6 +871,12 @@ func (s *Server) saidViewsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 				return nil, err
 			}
 			v.voice = &customerVoiceView{Seconds: x.seconds, Words: words, State: x.state, KeptUntil: x.until, Playable: x.kept, Answered: v.answered}
+			switch x.deletedBy {
+			case "customer":
+				v.voice.DeletedBy = "customer"
+			case "business":
+				v.voice.DeletedBy = "staff"
+			}
 		}
 		if p, err := open(x.plan); err != nil {
 			return nil, err
@@ -824,7 +921,7 @@ func (s *Server) customerSaidTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	orders := map[uuid.UUID]*suggestedOrder{}
 	for _, d := range drafts {
 		v := d.view()
-		o := &suggestedOrder{DraftID: d.id, Lines: []suggestedOrderLine{}, TotalKobo: v.TotalKobo, Ready: v.Ready}
+		o := &suggestedOrder{DraftID: d.id, Version: d.version, Lines: []suggestedOrderLine{}, TotalKobo: v.TotalKobo, Ready: v.Ready}
 		if v.Fulfilment == "delivery" {
 			o.Delivery = v.Zone
 		}
@@ -910,7 +1007,7 @@ func (s *Server) customerVoiceForget(w http.ResponseWriter, r *http.Request) {
 			return pgx.ErrNoRows
 		}
 		msg, path = m, pth
-		if err := forgetSaidTx(r.Context(), tx, p.TenantID, id, *pth); err != nil {
+		if err := forgetSaidTx(r.Context(), tx, p.TenantID, id, *pth, "business"); err != nil {
 			return err
 		}
 		_ = tx.QueryRow(r.Context(), `SELECT c.person_id FROM customer_messages m JOIN customer_conversations c ON c.id = m.conversation_id WHERE m.tenant_id = $1 AND m.id = $2`, p.TenantID, m).Scan(&person)
@@ -928,11 +1025,12 @@ func (s *Server) customerVoiceForget(w http.ResponseWriter, r *http.Request) {
 }
 
 // forgetSaidTx lets a recording go: its row no longer names it, nor the
-// message's attachment (the app's copy, the same file).
-func forgetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, path string) error {
+// message's attachment (the app's copy, the same file). by: who deleted
+// it ("customer", "business"), or "" for the keeping sweep.
+func forgetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, path, by string) error {
 	var msg *uuid.UUID
-	if err := tx.QueryRow(ctx, `UPDATE customer_said SET audio_path = NULL, audio_type = NULL, audio_until = NULL WHERE tenant_id = $1 AND id = $2 RETURNING message_id`,
-		tenant, id).Scan(&msg); err != nil {
+	if err := tx.QueryRow(ctx, `UPDATE customer_said SET audio_path = NULL, audio_type = NULL, audio_until = NULL, deleted_by = COALESCE(NULLIF($3, ''), deleted_by)
+		WHERE tenant_id = $1 AND id = $2 RETURNING message_id`, tenant, id, by).Scan(&msg); err != nil {
 		return err
 	}
 	if msg == nil {
@@ -946,6 +1044,16 @@ func forgetSaidTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, path str
 // customer's words, made as Confirm makes a draft.
 func (s *Server) customerMakeOrder(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
+	// {"version"}: the draft's version as shown (suggested_order.version).
+	var req struct {
+		Version *int `json:"version"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeBody(r, &req); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	var draft uuid.UUID
 	var version int
 	var status string
@@ -965,7 +1073,19 @@ func (s *Server) customerMakeOrder(w http.ResponseWriter, r *http.Request) {
 		s.customerSendFail(w, r, err)
 		return
 	}
-	s.confirmDraft(w, r, draft.String(), version)
+	// The version is checked where the draft is locked, as it is
+	// confirmed, so a change made at that moment is answered the same.
+	if req.Version != nil {
+		version = *req.Version
+	}
+	s.confirmDraft(w, r, draft.String(), version, true)
+}
+
+// draftChanged is Make the order's answer to a draft changed since it
+// was seen.
+func draftChanged(w http.ResponseWriter) {
+	writeJSON(w, http.StatusConflict, map[string]any{"error": "draft_changed",
+		"message": "The order was changed since you saw it. Look at it again, then make it."})
 }
 
 // customerRecordPlan is POST …/record_plan: a parent's promise recorded
@@ -1000,12 +1120,19 @@ func (s *Server) customerRecordPlan(w http.ResponseWriter, r *http.Request) {
 		var said uuid.UUID
 		var raw []byte
 		var made *string
-		var subject string
-		if err := tx.QueryRow(r.Context(), `SELECT s.id, s.plan, s.made_kind, c.subject_id FROM customer_said s JOIN customer_messages m ON m.id = s.message_id
+		var subject, line string
+		var person *uuid.UUID
+		if err := tx.QueryRow(r.Context(), `SELECT s.id, s.plan, s.made_kind, c.subject_id, c.line, c.person_id FROM customer_said s JOIN customer_messages m ON m.id = s.message_id
 			JOIN customer_conversations c ON c.id = m.conversation_id
 			WHERE s.tenant_id = $1 AND m.conversation_id = ANY ($2) AND s.message_id = $3 AND s.plan IS NOT NULL FOR UPDATE OF s`, p.TenantID, t.ids(), msg).
-			Scan(&said, &raw, &made, &subject); err != nil {
+			Scan(&said, &raw, &made, &subject, &line, &person); err != nil {
 			return err
+		}
+		if line == lineApp {
+			// The person's phone now, never the thread's subject as made.
+			if subject, err = s.appOwnSubjectTx(r.Context(), tx, p.TenantID, person); err != nil {
+				return err
+			}
 		}
 		if made != nil {
 			return customerSendErr{http.StatusConflict, "This promise is recorded already."}
@@ -1022,9 +1149,11 @@ func (s *Server) customerRecordPlan(w http.ResponseWriter, r *http.Request) {
 		if len(req.Parts) > 0 {
 			parts = req.Parts
 		}
-		family, err := schools.GuardianFamily(r.Context(), tx, p.TenantID, subject)
-		if err != nil {
-			return err
+		family := uuid.Nil
+		if subject != "" {
+			if family, err = schools.GuardianFamily(r.Context(), tx, p.TenantID, subject); err != nil {
+				return err
+			}
 		}
 		if family == uuid.Nil {
 			return customerSendErr{http.StatusConflict, "This customer is no longer a guardian of the school's."}
@@ -1098,7 +1227,9 @@ func (s *Server) doorVoice(person uuid.UUID, chatID string, message uuid.UUID, d
 		if path != nil && ptype != nil {
 			n.path, n.ptype = *path, *ptype
 		}
-		return nil
+		var err error
+		n.records, err = s.appOwnSubjectTx(ctx, tx, tenant, &person)
+		return err
 	})
 	if err != nil {
 		return
@@ -1110,19 +1241,18 @@ func (s *Server) doorVoice(person uuid.UUID, chatID string, message uuid.UUID, d
 	}
 	if text == "" || said == uuid.Nil {
 		if said != uuid.Nil {
-			s.markSaid(ctx, customerAsk{tenant: tenant, chat: n.chat, message: message, subject: n.subject, line: lineApp, person: &person, said: said}, "to_business", "", nil)
+			s.markSaid(ctx, customerAsk{tenant: tenant, chat: n.chat, message: message, subject: n.subject, records: n.records, line: lineApp, person: &person, said: said}, "to_business", "", nil)
 		}
 		return
 	}
-	s.answerCustomer(ctx, customerAsk{tenant: tenant, chat: n.chat, message: message, subject: n.subject, line: lineApp, person: &person, words: text, said: said})
+	s.answerCustomer(ctx, customerAsk{tenant: tenant, chat: n.chat, message: message, subject: n.subject, records: n.records, line: lineApp, person: &person, words: text, said: said})
 }
 
 // doorTyped answers a typed question in the app at once, where it asks
-// about the person's own orders or what they owe.
+// about the person's own orders or what they owe, or is a parent's
+// (about their children, or a promise to pay: never gated by the shop's
+// reader).
 func (s *Server) doorTyped(person uuid.UUID, chatID string, message uuid.UUID, text string) {
-	if k, _ := readCustomerAsk(text); k == "" {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	var tenant uuid.UUID
@@ -1135,8 +1265,13 @@ func (s *Server) doorTyped(person uuid.UUID, chatID string, message uuid.UUID, t
 	}
 	a := customerAsk{tenant: tenant, message: message, line: lineApp, person: &person, words: text}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT m.conversation_id, c.subject_id FROM customer_messages m JOIN customer_conversations c ON c.id = m.conversation_id
-			WHERE m.tenant_id = $1 AND m.id = $2`, tenant, message).Scan(&a.chat, &a.subject)
+		if err := tx.QueryRow(ctx, `SELECT m.conversation_id, c.subject_id FROM customer_messages m JOIN customer_conversations c ON c.id = m.conversation_id
+			WHERE m.tenant_id = $1 AND m.id = $2`, tenant, message).Scan(&a.chat, &a.subject); err != nil {
+			return err
+		}
+		var err error
+		a.records, err = s.appOwnSubjectTx(ctx, tx, tenant, &person)
+		return err
 	}); err != nil {
 		return
 	}
@@ -1206,7 +1341,7 @@ func (s *Server) doorVoiceForget(w http.ResponseWriter, r *http.Request) {
 		if err != nil || path == nil {
 			return err
 		}
-		return forgetSaidTx(ctx, tx, tenant, id, *path)
+		return forgetSaidTx(ctx, tx, tenant, id, *path, "customer")
 	})
 	if err != nil {
 		s.personFail(w, r, err)
@@ -1251,11 +1386,109 @@ func (s *Server) customerVoiceSweep(ctx context.Context) error {
 				continue
 			}
 		}
+		var person, msg *uuid.UUID
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{d.tenant}, func(tx pgx.Tx) error {
-			return forgetSaidTx(ctx, tx, d.tenant, d.id, d.path)
+			if err := forgetSaidTx(ctx, tx, d.tenant, d.id, d.path, ""); err != nil {
+				return err
+			}
+			// A note sent in the app: the person's copy says it is gone.
+			err := tx.QueryRow(ctx, `SELECT s.message_id, c.person_id FROM customer_said s JOIN customer_conversations c ON c.id = s.conversation_id
+				WHERE s.tenant_id = $1 AND s.id = $2 AND s.channel = 'app'`, d.tenant, d.id).Scan(&msg, &person)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return err
 		}); err != nil {
 			errs = append(errs, err)
+			continue
+		}
+		if msg != nil {
+			s.personVoice(ctx, d.tenant, person, *msg)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// keptUntilMoved writes the person's copy of each voice note they sent in
+// the app that the business still keeps, after its keeping time changed:
+// their kept_until is always the business's.
+func (s *Server) keptUntilMoved(ctx context.Context, tenant uuid.UUID) {
+	type one struct{ person, msg uuid.UUID }
+	var list []one
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT c.person_id, s.message_id FROM customer_said s JOIN customer_conversations c ON c.id = s.conversation_id
+			WHERE s.tenant_id = $1 AND s.channel = 'app' AND s.audio_path IS NOT NULL AND s.message_id IS NOT NULL AND c.person_id IS NOT NULL`, tenant)
+		if err != nil {
+			return err
+		}
+		list, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (one, error) {
+			var x one
+			return x, r.Scan(&x.person, &x.msg)
+		})
+		return err
+	}); err != nil {
+		s.Logger.Warn("customer voice: kept until, the people's copies", "tenant", tenant, "err", err)
+		return
+	}
+	for _, x := range list {
+		s.personVoice(ctx, tenant, &x.person, x.msg)
+	}
+}
+
+// customerDeleteWord is DELETE from a customer on the business's own
+// number (docs/spec/voice.md §36, as a rider's WRONG): the recording of
+// their latest voice note kept in that thread, within its keeping time,
+// is deleted; its words stay as a message, and the business's thread
+// shows it deleted by the customer. false when the words are not DELETE,
+// or no kept voice note is theirs there (the words are then a message as
+// any other).
+func (s *Server) customerDeleteWord(ctx context.Context, wa *whatsapp.Platform, number, text string) (bool, error) {
+	if !wa.Own() {
+		return false, nil
+	}
+	if word := strings.Trim(strings.ToLower(strings.TrimSpace(text)), "/ .!\"'"); word != "delete" {
+		return false, nil
+	}
+	var said uuid.UUID
+	var path string
+	var at time.Time
+	found := false
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{wa.Tenant}, func(tx pgx.Tx) error {
+		subject, err := s.phoneSubject(ctx, tx, wa.Tenant, number)
+		if errors.Is(err, pii.ErrErased) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRow(ctx, `SELECT s.id, s.audio_path, s.created_at FROM customer_said s JOIN customer_conversations c ON c.id = s.conversation_id
+			WHERE s.tenant_id = $1 AND c.tenant_id = $1 AND c.line = 'whatsapp' AND c.phone_number_id = $2 AND c.subject_id = $3
+			  AND s.voice AND s.audio_path IS NOT NULL AND s.audio_until > now() AND s.message_id IS NOT NULL
+			ORDER BY s.created_at DESC LIMIT 1 FOR UPDATE OF s`, wa.Tenant, wa.Config.PhoneNumberID, subject).Scan(&said, &path, &at)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		if err := forgetSaidTx(ctx, tx, wa.Tenant, said, path, "customer"); err != nil {
+			return err
+		}
+		return auditSystem(ctx, tx, wa.Tenant, "customer:whatsapp", "customer.voice.delete", said.String(), map[string]any{"by": "customer", "on": "whatsapp"})
+	})
+	if err != nil || !found {
+		return found, err
+	}
+	if s.Media != nil {
+		s.dropChatFile(ctx, wa.Tenant, path)
+	}
+	l := s.chooseLang(ctx, wa.Tenant, number, "").Tag
+	return true, s.waSay(ctx, wa, number, "", tr(l, "customer.voice.deleted", "time", saidClock(at)))
+}
+
+// saidClock is when a voice note was sent, as the customer reads it:
+// "3:04 pm, 7 Dec" (Lagos).
+func saidClock(at time.Time) string {
+	return at.In(storefront.Lagos).Format("3:04 pm, 2 Jan")
 }

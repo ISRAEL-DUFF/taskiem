@@ -10225,6 +10225,14 @@
       "text": "Kwụọ ụgwọ ebe a: {url}",
       "reviewed": false
     },
+    "customer.answer.with": {
+      "text": "Ọ dị n'aka {name}, onye na-eweta ya.",
+      "reviewed": false
+    },
+    "customer.voice.deleted": {
+      "text": "E hichapụla: ozi olu gị nke {time} agaala. Okwu ya ka dị ka ozi.",
+      "reviewed": false
+    },
     "customer.answer.status.received": {
       "text": "a na-eche ka ha nabata ya",
       "reviewed": false

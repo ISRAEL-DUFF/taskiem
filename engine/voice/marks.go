@@ -42,14 +42,72 @@ func markOf(said string) string {
 	return ""
 }
 
+// phraseEndOnly reports whether a mark's words are also ordinary words
+// ("the school period ends", "the colon", "a new line of buses"): those
+// become a mark only at the end of a phrase (atPhraseEnd). "full stop",
+// "comma", "question mark" and "exclamation mark" are marks wherever said.
+func phraseEndOnly(said string) bool {
+	switch strings.Join(strings.Fields(strings.ToLower(said)), " ") {
+	case "period", "colon", "new line", "newline", "new paragraph":
+		return true
+	}
+	return false
+}
+
+// atPhraseEnd reports whether the words after a mark said (rest, from just
+// after its word) end its phrase (the founder's rule, docs/spec/voice.md
+// §32): punctuation the speech service wrote after it (a pause), the end
+// of the words, another mark said right after it that is a mark (next),
+// or a new sentence starting with a capital letter (not "I", "I'm" and
+// the like, which are always capitals).
+func atPhraseEnd(rest string, next bool) bool {
+	t := strings.TrimLeft(rest, " \t\r\n")
+	if t == "" || next {
+		return true
+	}
+	if strings.ContainsRune(",.;:!?", rune(t[0])) {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(t)
+	if !unicode.IsUpper(r) {
+		return false
+	}
+	word := strings.ToLower(strings.TrimRight(strings.Fields(t)[0], ",.;:!?"))
+	switch strings.ReplaceAll(word, "’", "'") {
+	case "i", "i'm", "i'll", "i've", "i'd":
+		return false
+	}
+	return true
+}
+
 // Marks makes the marks said aloud in typed-by-voice words ("full stop",
 // "period", "comma", "question mark", "exclamation mark", "colon", "new
 // line", "new paragraph") into the marks themselves, with the spacing
 // fixed around them: no space before a mark, one after it, none around a
-// new line, and a capital letter after a sentence's end or a new line. The
-// speech service's own punctuation elsewhere is kept as it is.
+// new line, and a capital letter after a sentence's end or a new line.
+// "period", "colon", "new line" and "new paragraph" are marks only at the
+// end of a phrase (atPhraseEnd); in the middle of one they stay words.
+// The speech service's own punctuation elsewhere is kept as it is.
 func Marks(s string) string {
-	locs := spokenMark.FindAllStringSubmatchIndex(s, -1)
+	all := spokenMark.FindAllStringSubmatchIndex(s, -1)
+	// Which are marks, from the last back: a mark at a phrase's end may be
+	// one because the mark after it is one ("colon new line").
+	keep := make([]bool, len(all))
+	for i := len(all) - 1; i >= 0; i-- {
+		loc := all[i]
+		if !phraseEndOnly(s[loc[2]:loc[3]]) {
+			keep[i] = true
+			continue
+		}
+		next := i+1 < len(all) && keep[i+1] && strings.TrimSpace(s[loc[1]:all[i+1][0]]) == ""
+		keep[i] = atPhraseEnd(s[loc[3]:], next)
+	}
+	var locs [][]int
+	for i, loc := range all {
+		if keep[i] {
+			locs = append(locs, loc)
+		}
+	}
 	if len(locs) == 0 {
 		return strings.TrimSpace(s)
 	}

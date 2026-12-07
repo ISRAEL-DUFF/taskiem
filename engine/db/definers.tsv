@@ -530,3 +530,4 @@ taskiem_voice_unsealed()	@ISRAEL-DUFF (voice)	Across tenants, for the sealing sw
 taskiem_voice_to_tell()	@ISRAEL-DUFF (voice)	Across tenants, for the evening notice and the warning before deleting: only who has voice commands to sort, ids only (00915)
 taskiem_school_reading_audio_due()	@ISRAEL-DUFF (voice)	Across tenants, for the keeping sweep: the ids and storage paths of score readings' parts past their keeping time, no words (00922)
 taskiem_customer_voice_due()	@ISRAEL-DUFF (voice)	Across tenants, for the keeping sweep: the ids and storage paths of customers' voice notes past their keeping time, no words (00924)
+taskiem_voice_photo_stale()	@ISRAEL-DUFF (voice)	Across tenants, for the voice sweep: the ids of riders' delivered said by voice that wait for a photo on an order no longer theirs, no words (00925)

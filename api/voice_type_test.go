@@ -64,7 +64,7 @@ func TestVoiceType(t *testing.T) {
 
 	// The words back, the marks said made marks: 21 seconds, longer than
 	// a command may be (the command's limits are not this call's).
-	comment := recording(voice.TestOgg, 21, 1, "Amina did well this term full stop she reads with care comma and helps others new line keep it up exclamation mark")
+	comment := recording(voice.TestOgg, 21, 1, "Amina did well this term full stop she reads with care comma and helps others new line Keep it up exclamation mark")
 	code, got := teacher.typeByVoice(t, comment, "audio/ogg", "")
 	if code != 200 || got["text"] != "Amina did well this term. She reads with care, and helps others\nKeep it up!" || got["seconds"] != float64(21) {
 		t.Fatalf("typed: %d %v", code, got)

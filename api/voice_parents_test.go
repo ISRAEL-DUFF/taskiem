@@ -116,6 +116,21 @@ func TestParentsByVoice(t *testing.T) {
 		}
 	}
 
+	// Answering off: a question comes to staff, unanswered; a promise is
+	// still read for the bursar.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"customers": map[string]any{"answer_at_once": false}})
+	if got := say(ngozi, 8, "How much I still owe for Ebube?"); len(got) != 0 {
+		t.Fatalf("answered with answering off: %+v", got)
+	}
+	if got := say(ngozi, 9, "I go pay half for Chidi on Friday, the rest next week"); len(got) != 0 {
+		t.Fatalf("a promise answered: %+v", got)
+	}
+	msgs := owner.must(200, "GET", "/v1/customer-chats/"+chat+"/messages", nil)["messages"].([]any)
+	if sp, _ := msgs[len(msgs)-1].(map[string]any)["suggested_plan"].(map[string]any); sp == nil || sp["student_name"] != "Chidi Eze" {
+		t.Fatalf("the promise with answering off: %s", toJSON(msgs[len(msgs)-1]))
+	}
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"customers": map[string]any{"answer_at_once": true}})
+
 	// A phone the school does not know: to staff, nothing said.
 	if got := say("+2348030000001", 7, "How much I still owe for Ebube?"); len(got) != 0 {
 		t.Fatalf("a stranger: %+v", got)

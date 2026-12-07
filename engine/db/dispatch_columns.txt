@@ -1457,6 +1457,8 @@ voice_commands.audio_path
 voice_commands.audio_until
 voice_commands.claimed_at
 voice_commands.id
+voice_commands.made_id
+voice_commands.made_kind
 voice_commands.over
 voice_commands.part_of
 voice_commands.received_at
@@ -1814,6 +1816,8 @@ school_family_voice.seconds
 school_family_voice.tenant_id
 tenant_voice_settings.tenant_id
 tenant_voice_settings.voice_on
+tenant_channel_settings.tenant_id
+tenant_channel_settings.voice_notes
 voice_answers_heard.heard_at
 voice_answers_heard.seconds
 voice_answers_heard.tenant_id

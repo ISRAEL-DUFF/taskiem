@@ -68,6 +68,10 @@ type SayIn struct {
 	Short    bool
 	AskCash  bool
 	Said     Said
+	// carried: a word of a dispatch company's rider carried to the
+	// business's delivery behind the company's own (phase 5): it takes no
+	// step there, short told whatever the figure.
+	carried bool
 }
 
 // SayOut is what a rider's word came to: the delivery (Moved when a step
@@ -102,8 +106,8 @@ func (e *CashDiffers) Error() string {
 }
 
 // SaidLine is a step said by voice, as the business's order shows it: the
-// words, when, the step, who, where, and whether the rider said it was the
-// wrong one. CommandID names the rider's own command, kept in their
+// words, when, the step, who, who was told ("" when nobody), where, and
+// whether the rider said it was the wrong one. CommandID names the rider's own command, kept in their
 // business: never shown to the business, whose order cannot play another
 // business's recording.
 type SaidLine struct {
@@ -112,6 +116,7 @@ type SaidLine struct {
 	At       time.Time  `json:"at"`
 	Step     string     `json:"step"`
 	By       string     `json:"by"`
+	Told     string     `json:"told"`
 	Channel  string     `json:"channel"`
 	WrongAt  *time.Time `json:"wrong_at,omitempty"`
 	Playable bool       `json:"playable"`
@@ -276,16 +281,74 @@ func (d *Dispatch) sayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 	if opt != nil {
 		said = opt.said
 	}
-	keep := func(step string) error {
+	keep := func(step, toldWho string) error {
 		if said == nil {
 			return nil
 		}
-		id, err := d.keepSaidTx(ctx, tx, tenant, x, step, *said)
+		id, err := d.keepSaidTx(ctx, tx, tenant, x, step, toldWho, *said)
 		out.SaidID = id
 		return err
 	}
 	told := firstName(ord.Customer.Name)
+	// A dispatch company's delivery (phase 5): the order is a business's
+	// delivery order in the company. Its customer is the business's, told
+	// by the business: a word with no step is carried to the business's
+	// delivery as a step is (press, riderStepTx), so the business and its
+	// customer are told.
+	inner, err := innerOrderTx(ctx, tx, ord)
+	if err != nil {
+		return out, nil, err
+	}
+	carry := !opt.own() && inner && !in.carried
+	var after []func() error
+	carried := func(action string) (SayOut, error) {
+		cin := SayIn{Action: action, CashKobo: in.CashKobo, Short: in.Short, carried: true}
+		if said != nil {
+			cs := *said
+			cs.By, cs.CommandID, cs.Seconds = r.Name, nil, 0
+			cin.Said = cs
+		}
+		got, _, more, err := d.riderSayTx(ctx, tx, tenant, ord.ID.String(), cin, member{name: r.Name, phone: r.Phone})
+		if err != nil {
+			if back := links.ReturnTx(ctx, tx, tenant); back != nil {
+				return got, back
+			}
+			var cd *CashDiffers
+			if errors.Is(err, ErrMove) || errors.Is(err, links.ErrNotFound) || errors.As(err, &cd) {
+				return got, nil // not where the word fits on the business's side: left alone
+			}
+			return got, err
+		}
+		after = append(after, more...)
+		return got, nil
+	}
+	customerTold := told
+	if inner {
+		customerTold = ""
+	}
 	switch {
+	case carry && in.Short && in.CashKobo > 0 && x.Status != "delivered":
+		// The cash is the business's, collected for it: short is told to
+		// the business behind the company, and the company.
+		if !atDoor {
+			return out, nil, fmt.Errorf("%w: %s is not at the door with you", ErrMove, ord.Reference)
+		}
+		got, err := carried(Delivered)
+		if err != nil {
+			return out, nil, err
+		}
+		if got.Step != Short {
+			return out, nil, fmt.Errorf("%w: %s has no cash to collect at the door", ErrMove, ord.Reference)
+		}
+		out.DueKobo = got.DueKobo
+		if err := keep(Short, got.Business); err != nil {
+			return out, nil, err
+		}
+		if err := d.wordCards(ctx, tx, tenant, x, Short, opt); err != nil {
+			return out, nil, err
+		}
+		out.Step = Short
+		return out, after, audit(ctx, tx, tenant, "dispatch.cash_short", ord.Reference, map[string]any{"rider": x.RiderID, "said_kobo": in.CashKobo})
 	case in.CashKobo > 0 || in.Short:
 		if x.Status == "delivered" {
 			out.Told = told
@@ -297,7 +360,7 @@ func (d *Dispatch) sayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		if !atDoor {
 			return out, nil, fmt.Errorf("%w: %s is not at the door with you", ErrMove, ord.Reference)
 		}
-		if in.Short && in.CashKobo != out.DueKobo {
+		if in.Short && (in.CashKobo != out.DueKobo || in.carried) {
 			// Less than is due: the business is told, nothing recorded.
 			body := fmt.Sprintf("%s said they collected %s of the %s due at the door. Nothing was recorded: call them, then record the cash.",
 				firstName(who), storefront.FormatNaira(in.CashKobo), storefront.FormatNaira(out.DueKobo))
@@ -310,7 +373,7 @@ func (d *Dispatch) sayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 				Link: "/storefront/orders/" + x.Reference, Detail: map[string]any{"reference": x.Reference, "said_kobo": in.CashKobo, "due_kobo": out.DueKobo}}); err != nil {
 				return out, nil, err
 			}
-			if err := keep(Short); err != nil {
+			if err := keep(Short, out.Business); err != nil {
 				return out, nil, err
 			}
 			if err := d.wordCards(ctx, tx, tenant, x, Short, opt); err != nil {
@@ -330,14 +393,19 @@ func (d *Dispatch) sayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 	case Coming:
 		switch x.Status {
 		case "accepted":
-			if err := keep(Coming); err != nil {
+			if err := keep(Coming, out.Business); err != nil {
 				return out, nil, err
 			}
 			if err := d.wordCards(ctx, tx, tenant, x, Coming, opt); err != nil {
 				return out, nil, err
 			}
 			out.Step = Coming
-			return out, nil, audit(ctx, tx, tenant, "dispatch.coming", ord.Reference, map[string]any{"rider": x.RiderID})
+			if carry {
+				if _, err := carried(Coming); err != nil {
+					return out, nil, err
+				}
+			}
+			return out, after, audit(ctx, tx, tenant, "dispatch.coming", ord.Reference, map[string]any{"rider": x.RiderID})
 		case "picked_up", "arrived", "delivered":
 			// On its way already: nothing new is sent.
 			out.OnWayAt, out.Told = x.PickedUpAt, told
@@ -354,7 +422,11 @@ func (d *Dispatch) sayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 			}
 			return out, nil, fmt.Errorf("%w: %s is not at the door with you", ErrMove, ord.Reference)
 		}
-		if err := keep(NotHome); err != nil {
+		toldWho := out.Business
+		if customerTold != "" {
+			toldWho = customerTold + " and " + out.Business
+		}
+		if err := keep(NotHome, toldWho); err != nil {
 			return out, nil, err
 		}
 		// Once every ten minutes at most, to the customer and the owner.
@@ -369,31 +441,34 @@ func (d *Dispatch) sayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 			return out, nil, err
 		}
 		out.Step, out.Told = NotHome, told
-		var after []func() error
-		if inner, err := innerOrderTx(ctx, tx, ord); err != nil {
-			return out, nil, err
-		} else if !inner {
+		if !inner {
 			after = append(after, func() error {
 				return d.tellCustomer(ctx, tenant, ord, "customer.delivery_not_home", "not-home-"+seq, "rider", who, "phone", phone)
 			})
+		} else if carry {
+			if _, err := carried(NotHome); err != nil {
+				return out, nil, err
+			}
 		}
 		return out, after, audit(ctx, tx, tenant, "dispatch.not_home", ord.Reference, map[string]any{"rider": x.RiderID})
 	}
-	t, after, err := d.press(ctx, tx, tenant, x, ord, out.Action, opt)
+	t, pressed, err := d.press(ctx, tx, tenant, x, ord, out.Action, opt)
 	if err != nil {
 		return out, nil, err
 	}
+	after = append(after, pressed...)
 	t.Delivery.Rider, t.Delivery.RiderPhone = x.Rider, x.RiderPhone
 	out.Tap = t
 	if !t.Moved {
 		return out, after, nil
 	}
 	out.Step = out.Action
+	toldWho := out.Business
 	switch out.Action {
 	case PickedUp, Arrived, Delivered, Cash:
-		out.Told = told
+		out.Told, toldWho = told, customerTold
 	}
-	if err := keep(out.Action); err != nil {
+	if err := keep(out.Action, toldWho); err != nil {
 		return out, nil, err
 	}
 	return out, after, nil
@@ -450,7 +525,7 @@ func (d *Dispatch) wordCards(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x
 
 // keepSaidTx keeps a step said by voice on the business's delivery, its
 // words sealed.
-func (d *Dispatch) keepSaidTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Delivery, step string, s Said) (uuid.UUID, error) {
+func (d *Dispatch) keepSaidTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Delivery, step, told string, s Said) (uuid.UUID, error) {
 	id := uuid.Must(uuid.NewV7())
 	var words any
 	if s.Words != "" && d.Vault != nil {
@@ -471,8 +546,8 @@ func (d *Dispatch) keepSaidTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		}
 		by = r.Name
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO delivery_said (id, tenant_id, delivery_id, rider_id, step, words, by_name, command_id, channel, seconds)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, id, tenant, x.ID, x.RiderID, step, words, by, s.CommandID, s.Channel, min(max(s.Seconds, 0), 600))
+	_, err := tx.Exec(ctx, `INSERT INTO delivery_said (id, tenant_id, delivery_id, rider_id, step, words, by_name, command_id, channel, seconds, told)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, id, tenant, x.ID, x.RiderID, step, words, by, s.CommandID, s.Channel, min(max(s.Seconds, 0), 600), told)
 	return id, err
 }
 
@@ -493,7 +568,7 @@ func (d *Dispatch) SaidTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, deli
 	if len(deliveries) == 0 {
 		return out, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT id, delivery_id, words, said_at, step, by_name, channel, wrong_at FROM delivery_said
+	rows, err := tx.Query(ctx, `SELECT id, delivery_id, words, said_at, step, by_name, told, channel, wrong_at FROM delivery_said
 		WHERE tenant_id = $1 AND delivery_id = ANY ($2) ORDER BY said_at, id`, tenant, deliveries)
 	if err != nil {
 		return nil, err
@@ -505,7 +580,7 @@ func (d *Dispatch) SaidTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, deli
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		return x, r.Scan(&x.line.ID, &x.delivery, &x.words, &x.line.At, &x.line.Step, &x.line.By, &x.line.Channel, &x.line.WrongAt)
+		return x, r.Scan(&x.line.ID, &x.delivery, &x.words, &x.line.At, &x.line.Step, &x.line.By, &x.line.Told, &x.line.Channel, &x.line.WrongAt)
 	})
 	if err != nil {
 		return nil, err

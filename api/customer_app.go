@@ -601,12 +601,21 @@ func (s *Server) cardFor(ctx context.Context, tenant uuid.UUID, thread string, a
 	var card *customerCard
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Cards go on the app line, whichever line's id names the thread.
-		chat, subject, err := s.customerLineIn(ctx, tx, tenant, thread, lineApp)
+		chat, _, err := s.customerLineIn(ctx, tx, tenant, thread, lineApp)
 		if se := (customerSendErr{}); errors.As(err, &se) {
 			return customerSendErr{http.StatusConflict, "cards go to customers who chat in the Taskiem app; this customer writes on WhatsApp"}
 		}
 		if err != nil {
 			return err
+		}
+		// Theirs by the person's phone now, never the app thread's subject
+		// as made: a number they left may be another customer's now.
+		subject, err := s.appOwnSubjectTx(ctx, tx, tenant, chat.person)
+		if err != nil {
+			return err
+		}
+		if subject == "" {
+			subject = "-" // no number of theirs: nothing is theirs by one
 		}
 		switch ask.Type {
 		case "invoice":

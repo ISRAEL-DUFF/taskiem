@@ -1195,12 +1195,14 @@ func (s *Server) confirmOrderDraft(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.confirmDraft(w, r, chi.URLParam(r, "id"), req.Version)
+	s.confirmDraft(w, r, chi.URLParam(r, "id"), req.Version, false)
 }
 
 // confirmDraft places draft id at version, as Confirm does: from the
 // draft's card, or from Make the order on a customer's words (V7).
-func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string, version int) {
+// fromWords answers a draft changed since version as Make the order
+// does: 409 {"error": "draft_changed", "message"}.
+func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string, version int, fromWords bool) {
 	p := principalFrom(r.Context())
 	ctx := r.Context()
 	if s.Orders == nil {
@@ -1290,6 +1292,10 @@ func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string,
 		d.order, d.reference, d.orderStatus = &ord.ID, ord.Reference, ord.Status
 		return s.saveDraftTx(ctx, tx, &d, p.Actor())
 	})
+	if fromWords && errors.Is(err, errDraftChanged) {
+		draftChanged(w)
+		return
+	}
 	if err != nil {
 		s.orderDraftFail(w, r, err)
 		return

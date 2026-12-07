@@ -81,6 +81,11 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// A delivery's cash to collect and photo waited for, as on one.
+	if err := s.riderOrdersFill(r.Context(), principalFrom(r.Context()).TenantID, out.Orders); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -115,14 +120,13 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, orderErr(err))
 		return
 	}
-	// The cash to collect at the door, while held.
-	if d := out.Order.Delivery; d != nil && d.DoorPayment && out.Order.Held() && s.Dispatch.Ready() {
-		if due, err := s.Dispatch.RiderDue(r.Context(), principalFrom(r.Context()).TenantID, out.Order.ID.String()); err == nil {
-			d.CashKobo = due
-		} else {
-			s.Logger.Warn("deliveries: the cash to collect", "err", err)
-		}
+	// The cash to collect at the door, and the photo waited for, while held.
+	one := []links.Order{out.Order}
+	if err := s.riderOrdersFill(r.Context(), principalFrom(r.Context()).TenantID, one); err != nil {
+		s.fail(w, r, err)
+		return
 	}
+	out.Order = one[0]
 	writeJSON(w, http.StatusOK, out)
 }
 

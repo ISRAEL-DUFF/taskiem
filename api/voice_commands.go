@@ -1522,11 +1522,13 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in voiceSettings
+	customerKeep := 0
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if in, err = voiceSettingsTx(r.Context(), tx, p.TenantID); err != nil {
 			return err
 		}
+		customerKeep = in.Customers.KeepDays
 		set := func(key string, to any) error {
 			raw, ok := body[key]
 			if !ok {
@@ -1594,12 +1596,22 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
 			return err
 		}
+		// And a class's marks said by voice (§30): kept from when each
+		// part was heard.
+		if _, err := tx.Exec(r.Context(), `UPDATE school_reading_parts SET audio_until = heard_at + make_interval(days => $2)
+			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
+			return err
+		}
 		return auditTx(r, tx, "voice.settings", p.TenantID.String(), map[string]any{"on": in.On, "at_once": in.AtOnce, "keep_days": in.KeepDays, "big_figure": in.BigFigureKobo != nil, "remind_evening": in.RemindEvening, "bring_back": in.BringBack,
 			"customers": in.Customers})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if customerKeep != in.Customers.KeepDays {
+		// The people's own copies say the business's new time.
+		s.keptUntilMoved(context.WithoutCancel(r.Context()), p.TenantID)
 	}
 	writeJSON(w, http.StatusOK, in)
 }

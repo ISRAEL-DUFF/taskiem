@@ -443,6 +443,12 @@ type SheetUpload struct {
 	// length.
 	ReadingID *uuid.UUID `json:"reading_id"`
 	Seconds   int        `json:"seconds"`
+	// Playable: a reading's recording may be played by the viewer (its
+	// reader, or those who set results up or approve them) and is still
+	// kept. CanUndo: the viewer may undo the reading now (UndoReading:
+	// the sheets open, nothing changed since, theirs to change).
+	Playable bool `json:"playable"`
+	CanUndo  bool `json:"can_undo"`
 }
 
 // ClassResult is a class's results page for a term (R2: its sheets).
@@ -594,7 +600,47 @@ func (s *Schools) ClassResultOf(ctx context.Context, tx pgx.Tx, tenant, termID, 
 		}
 		return u, json.Unmarshal(changes, &u.Changes)
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	for i := range out.Uploads {
+		if err := s.uploadReading(ctx, tx, tenant, &out.Uploads[i], v); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// uploadReading fills a read-aloud upload's Playable and CanUndo for the
+// viewer.
+func (s *Schools) uploadReading(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, u *SheetUpload, v Viewer) error {
+	if u.Kind != UploadVoice || u.ReadingID == nil {
+		return nil
+	}
+	rec, err := s.loadReading(ctx, tx, tenant, *u.ReadingID, v, false)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotYours) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrState) {
+		return nil // not the viewer's to play or undo
+	}
+	if err != nil {
+		return err
+	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_reading_parts WHERE tenant_id = $1 AND reading_id = $2 AND audio_path IS NOT NULL)`,
+		tenant, rec.id).Scan(&u.Playable); err != nil {
+		return err
+	}
+	if rec.uploadID == nil || *rec.uploadID != u.ID {
+		return nil
+	}
+	_, err = s.undoable(ctx, tx, tenant, rec, v)
+	var refusal *ReadingRefusal
+	switch {
+	case err == nil:
+		u.CanUndo = true
+	case errors.As(err, &refusal), errors.Is(err, ErrNotYours), errors.Is(err, ErrNotFound), errors.Is(err, ErrInvalid), errors.Is(err, ErrState):
+	default:
+		return err
+	}
+	return nil
 }
 
 // assessmentsIn fills each subject's assessments: how many of the class's

@@ -1364,7 +1364,7 @@ func schoolOneApprover(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, request
 func (s *Server) schoolCashConfirm(ctx context.Context, c *chat, cs *chatSchool) error {
 	var st schools.StudentDetail
 	var owed int64
-	var threshold *int64
+	var waits bool
 	var approver string
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
@@ -1376,7 +1376,9 @@ func (s *Server) schoolCashConfirm(ctx context.Context, c *chat, cs *chatSchool)
 			return err
 		}
 		owed = ch.BalanceKobo
-		if threshold, err = schools.CashThreshold(ctx, tx, c.tenant.ID); err != nil {
+		// Weighed as posting it will be: with what was entered for the
+		// student without a second person, within the window.
+		if waits, err = s.schoolsSvc().CashWaits(ctx, tx, c.tenant.ID, cs.Student, cs.AmountKobo); err != nil {
 			return err
 		}
 		approver, err = s.schoolApprover(ctx, tx, c)
@@ -1394,7 +1396,7 @@ func (s *Server) schoolCashConfirm(ctx context.Context, c *chat, cs *chatSchool)
 	if cs.Payer != "" {
 		msg = c.t("school.words.cash_confirm_from", append(args, "payer", whatsapp.SafeText(cs.Payer))...)
 	}
-	if threshold != nil && cs.AmountKobo >= *threshold {
+	if waits {
 		msg += "\n" + c.t("school.words.cash_waits_note", "approver", whatsapp.SafeText(approver))
 	}
 	return c.say(ctx, s, msg+"\n\n"+c.t("school.words.reply_yes"), tableYesButtons(c)...)

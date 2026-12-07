@@ -131,7 +131,7 @@ func TestCustomerVoiceNotes(t *testing.T) {
 		t.Fatalf("kept until %v", until)
 	}
 	so, ok := m["suggested_order"].(map[string]any)
-	if !ok || so["total_kobo"] != float64(300000) || so["ready"] != true {
+	if !ok || so["total_kobo"] != float64(300000) || so["ready"] != true || so["version"] != float64(1) {
 		t.Fatalf("the order in their words: %s", toJSON(m))
 	}
 	if l := so["lines"].([]any)[0].(map[string]any); l["name"] != "Chapman" || l["qty"] != float64(2) || l["price_kobo"] != float64(150000) || l["product_id"] == "" {
@@ -155,8 +155,12 @@ func TestCustomerVoiceNotes(t *testing.T) {
 		t.Fatalf("thank you: %s", toJSON(m))
 	}
 
-	// Make the order: through Confirm; once.
-	made := cashier.must(200, "POST", "/v1/customer-chats/"+chat+"/messages/"+msg+"/make_order", nil)
+	// Make the order: at the version shown (a changed draft is not made),
+	// through Confirm; once.
+	if e := cashier.must(409, "POST", "/v1/customer-chats/"+chat+"/messages/"+msg+"/make_order", map[string]any{"version": 7}); e["error"] != "draft_changed" || e["message"] == "" {
+		t.Fatalf("a changed draft: %v", e)
+	}
+	made := cashier.must(200, "POST", "/v1/customer-chats/"+chat+"/messages/"+msg+"/make_order", map[string]any{"version": so["version"]})
 	ref, _ := made["order"].(map[string]any)["reference"].(string)
 	if ref == "" || made["order"].(map[string]any)["status"] != "confirmed" {
 		t.Fatalf("made: %s", toJSON(made))
@@ -199,6 +203,15 @@ func TestCustomerVoiceNotes(t *testing.T) {
 		t.Fatalf("another customer: %+v", got)
 	}
 
+	// Words that ask and also order: the order read first, a card for
+	// staff, and not answered.
+	if got := w.sendTo(t, "/channels/whatsapp", pnA, waSecret, customer, whatsapptest.Text("Is my order ready? 2 chapman please")); len(got) != 0 {
+		t.Fatalf("answered an order: %+v", got)
+	}
+	if m := w.last(t, cashier, chat); m["suggested_order"] == nil || m["answered"] != nil && m["answered"] != "" {
+		t.Fatalf("an order with a question: %s", toJSON(m))
+	}
+
 	// Answering off: it comes to the business.
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"customers": map[string]any{"answer_at_once": false}})
 	if got := w.note(t, customer, 9, "is my order ready"); len(got) != 0 {
@@ -226,6 +239,20 @@ func TestCustomerVoiceNotes(t *testing.T) {
 		t.Fatalf("over: %s", toJSON(m))
 	}
 
+	// DELETE from the customer on WhatsApp: their latest kept voice note's
+	// recording goes, the words stay, the thread says who deleted it.
+	got = w.sendTo(t, "/channels/whatsapp", pnA, waSecret, customer, whatsapptest.Text("DELETE"))
+	if len(got) != 1 || !strings.HasPrefix(got[0].Text, "Deleted: your voice note of ") || !strings.HasSuffix(got[0].Text, " is gone. Its words stay as a message.") {
+		t.Fatalf("DELETE: %+v", got)
+	}
+	if m := w.last(t, cashier, chat); m["voice"].(map[string]any)["deleted_by"] != "customer" || m["voice"].(map[string]any)["playable"] != false || m["voice"].(map[string]any)["kept_until"] != nil {
+		t.Fatalf("deleted by the customer: %s", toJSON(m))
+	}
+	// Someone with no kept voice note: DELETE is a message as any other.
+	if got := w.sendTo(t, "/channels/whatsapp", pnA, waSecret, "+2348039990001", whatsapptest.Text("DELETE")); len(got) != 0 {
+		t.Fatalf("DELETE with nothing kept: %+v", got)
+	}
+
 	// Deleted when they ask: the words stay, the recording goes.
 	cashier.must(204, "DELETE", "/v1/customer-chats/"+chat+"/messages/"+msg+"/voice", nil)
 	cashier.must(404, "DELETE", "/v1/customer-chats/"+chat+"/messages/"+msg+"/voice", nil)
@@ -234,7 +261,7 @@ func TestCustomerVoiceNotes(t *testing.T) {
 	}
 	for _, x := range cashier.must(200, "GET", "/v1/customer-chats/"+chat+"/messages", nil)["messages"].([]any) {
 		if x := x.(map[string]any); x["id"] == msg {
-			if v := x["voice"].(map[string]any); v["playable"] != false || v["kept_until"] != nil || v["words"] != "2 chapman please" {
+			if v := x["voice"].(map[string]any); v["playable"] != false || v["kept_until"] != nil || v["words"] != "2 chapman please" || v["deleted_by"] != "staff" {
 				t.Fatalf("deleted: %s", toJSON(x))
 			}
 		}
@@ -301,6 +328,13 @@ func TestCustomerVoiceInTheApp(t *testing.T) {
 	if code, _, _ := tolu.rawGet(t, "/v1/me/chats/"+id+"/messages/"+msg+"/voice"); code != 200 {
 		t.Fatalf("they play it: %d", code)
 	}
+	// The business keeps customers' notes longer: their copy says so.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"customers": map[string]any{"keep_days": 90}})
+	mine = tolu.must(200, "GET", "/v1/me/chats/"+id+"/messages", nil)["messages"].([]any)
+	until, _ := time.Parse(time.RFC3339Nano, mine[len(mine)-1].(map[string]any)["voice"].(map[string]any)["kept_until"].(string))
+	if d := time.Until(until); d < 89*24*time.Hour || d > 91*24*time.Hour {
+		t.Fatalf("their copy kept until %v", until)
+	}
 
 	// An order of theirs, asked about by voice: answered as a card.
 	order := map[string]any{"lines": []any{map[string]any{"item_id": doorItem(t, owner, "Jollof rice"), "quantity": 2}}, "fulfilment": "pickup"}
@@ -314,6 +348,7 @@ func TestCustomerVoiceInTheApp(t *testing.T) {
 	}
 	mine = tolu.must(200, "GET", "/v1/me/chats/"+id+"/messages", nil)["messages"].([]any)
 	ans := mine[len(mine)-1].(map[string]any)
+	asked := mine[len(mine)-2].(map[string]any)["id"].(string)
 	card, _ := ans["card"].(map[string]any)
 	if ans["mine"] != false || card == nil || card["type"] != "answer" || card["reference"] != ref || !strings.HasPrefix(card["title"].(string), "Order "+ref) {
 		t.Fatalf("the answer: %s", toJSON(ans))
@@ -333,14 +368,56 @@ func TestCustomerVoiceInTheApp(t *testing.T) {
 	mine = tolu.must(200, "GET", "/v1/me/chats/"+id+"/messages", nil)["messages"].([]any)
 	for _, x := range mine {
 		if x := x.(map[string]any); x["id"] == msg {
-			if v := x["voice"].(map[string]any); v["playable"] != false || v["kept_until"] != nil {
+			if v := x["voice"].(map[string]any); v["playable"] != false || v["kept_until"] != nil || v["deleted_by"] != "customer" {
 				t.Fatalf("deleted: %v", v)
 			}
+		}
+	}
+	for _, x := range owner.must(200, "GET", "/v1/customer-chats/"+thread+"/messages", nil)["messages"].([]any) {
+		if x := x.(map[string]any); x["id"] == msg && x["voice"].(map[string]any)["deleted_by"] != "customer" {
+			t.Fatalf("the business's copy: %s", toJSON(x))
 		}
 	}
 	// Another person cannot.
 	ade, _ := w.personIn(t, "+2348031110002")
 	ade.must(404, "DELETE", "/v1/me/chats/"+id+"/messages/"+msg+"/voice", nil)
+
+	// Deleted by staff: their copy says so too.
+	heard[5] = "See you soon"
+	code, sent = tolu.postFile(t, "/v1/me/chats/"+id+"/files", "note.ogg", voice.TestOgg(5, 100), nil)
+	if code != 201 {
+		t.Fatalf("sent: %d %v", code, sent)
+	}
+	third := sent["id"].(string)
+	owner.must(204, "DELETE", "/v1/customer-chats/"+thread+"/messages/"+third+"/voice", nil)
+	for _, x := range tolu.must(200, "GET", "/v1/me/chats/"+id+"/messages", nil)["messages"].([]any) {
+		if x := x.(map[string]any); x["id"] == third {
+			if v := x["voice"].(map[string]any); v["playable"] != false || v["kept_until"] != nil || v["deleted_by"] != "staff" {
+				t.Fatalf("deleted by staff, their copy: %v", v)
+			}
+		}
+	}
+	for _, x := range owner.must(200, "GET", "/v1/customer-chats/"+thread+"/messages", nil)["messages"].([]any) {
+		if x := x.(map[string]any); x["id"] == third && x["voice"].(map[string]any)["deleted_by"] != "staff" {
+			t.Fatalf("deleted by staff, the business's copy: %s", toJSON(x))
+		}
+	}
+
+	// Past its keeping time, the sweep deletes the business's copy, which
+	// their copy plays: it says it is no longer kept.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE customer_said SET audio_until = now() - interval '1 minute' WHERE tenant_id = $1 AND audio_path IS NOT NULL`, w.biz); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.srv.WhatsAppTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range tolu.must(200, "GET", "/v1/me/chats/"+id+"/messages", nil)["messages"].([]any) {
+		if x := x.(map[string]any); x["id"] == asked {
+			if v := x["voice"].(map[string]any); v["playable"] != false || v["kept_until"] != nil || v["deleted_by"] != "" {
+				t.Fatalf("swept, their copy: %v", v)
+			}
+		}
+	}
 }
 
 // doorItem is the id of the business's item named.

@@ -5234,7 +5234,7 @@ paths:
       tags:
       - Schools
       summary: Undo a submitted reading
-      description: 'Puts the assessment back as it was before the reading for those students, recorded as an upload of kind edit with the note "Read aloud undone". 409 locked when the class''s sheets closed since; 409 changed when a later upload changed those scores. Audited (school.results.read_aloud_undone).'
+      description: 'Puts the assessment back as it was before the reading for those students, recorded as an upload of kind edit with the note "Read aloud undone". 409 locked when the class''s sheets closed since; 409 changed when a later upload changed those scores; 403 not_yours when the person may no longer upload the subject''s sheet (as on submit). The class''s upload row says whether it can be undone now (can_undo). Audited (school.results.read_aloud_undone).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -7151,6 +7151,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: level
+        in: query
+        description: 'A class name without its arm ("JSS 2"): every arm of it (JSS 2A, 2B…), as the voice answer''s see_query level= opens it.'
+        schema:
+          type: string
+          maxLength: 100
       - name: bucket
         in: query
         schema:
@@ -16084,7 +16090,7 @@ paths:
       tags:
       - Customers
       summary: Make the order read from a customer's words
-      description: 'Through Confirm (POST /v1/order-drafts/{id}/confirm), at the draft''s version; made already, the same answer. 404 with no order read from the message; 409 when it cannot be made as it stands (Change it).'
+      description: 'Through Confirm (POST /v1/order-drafts/{id}/confirm), at the version sent (suggested_order.version, the draft as shown); made already, the same answer. 404 with no order read from the message; 409 {"error": "draft_changed", "message"} when the draft changed since that version (show the message and reload); 409 when it cannot be made as it stands (Change it).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -16105,6 +16111,17 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                version:
+                  type: integer
+                  description: The draft's version as shown (suggested_order.version). Sent by the phone and web; without it the draft is made as it stands now.
       responses:
         '200':
           description: The order made
@@ -54685,6 +54702,8 @@ components:
             - at
             - students
             - changes
+            - playable
+            - can_undo
             properties:
               id:
                 type: string
@@ -54720,6 +54739,12 @@ components:
               student:
                 type: string
                 description: An edit's or a score correction's student
+              playable:
+                type: boolean
+                description: 'A reading''s recording may be played by the viewer (its reader, or those with results.manage or results.approve) and is still kept: show Play only when true (GET /v1/schools/results/readings/{reading_id}/parts/{seq}/audio).'
+              can_undo:
+                type: boolean
+                description: 'The viewer may undo the reading now (POST /v1/schools/results/readings/{reading_id}/undo): its class''s sheets open, none of its scores changed since, the viewer its reader or one who sets results up, still allowed the subject''s sheet.'
               changes:
                 type: array
                 items:
@@ -57234,7 +57259,7 @@ components:
       type: object
       additionalProperties: false
       description: 'A rider''s step said by voice, as the business''s order shows it ("delivered 11:44 · said by voice"). The words are the rider''s, sealed at rest. The recording of a rider business''s own microphone is kept in that business and is not played here (playable false); a voice note on WhatsApp or Telegram is not kept at all.'
-      required: [id, words, at, step, by, channel, playable]
+      required: [id, words, at, step, by, told, channel, playable]
       properties:
         id:
           type: string
@@ -57247,10 +57272,13 @@ components:
         step:
           type: string
           enum: [accept, cant, picked_up, on_my_way, arrived, not_home, delivered, cash, short]
-          description: 'What it did: a step (cash: delivered with the cash recorded), on_my_way (on the way to pick up), not_home (the customer could not be reached), short (less cash than is due, nothing recorded).'
+          description: 'What it did: a step (cash: delivered with the cash recorded: show it as delivered), on_my_way (on the way to pick up), not_home (the customer could not be reached), short (less cash than is due, nothing recorded).'
         by:
           type: string
           description: The rider, as the business knows them.
+        told:
+          type: string
+          description: 'Who was told: the customer''s first name, the business, or both ("Bola and Ada Stores", customer not home); "" when nobody was (a dispatch company''s own delivery tells the business behind it instead).'
         channel:
           type: string
           enum: [app, web, whatsapp, telegram]
@@ -59120,7 +59148,7 @@ components:
       type: object
       additionalProperties: false
       required: [seconds, words, state, kept_until, playable, answered]
-      description: 'A customer''s voice note (docs/spec/voice.md §36): kept to play until kept_until (null once deleted or past it), its words ("" while read, when over the month''s voice, or nothing heard), and the answer sent at once.'
+      description: 'A customer''s voice note (docs/spec/voice.md §36): kept to play until kept_until (null once deleted or past it), its words ("" while read, when over the month''s voice, or nothing heard), and the answer sent at once. In the customer''s own copy, kept_until is always the business''s current time (it moves when the business changes its keeping time) and playable turns false once the business''s copy is deleted or swept.'
       properties:
         seconds:
           type: integer
@@ -59136,6 +59164,10 @@ components:
           type: boolean
         answered:
           type: string
+        deleted_by:
+          type: string
+          enum: ['', customer, staff]
+          description: 'Who deleted the recording before its time, on both the staff thread and the customer''s own copy: "customer" (DELETE on WhatsApp, or Delete in their app; shown as "recording deleted by the customer"), "staff" (Delete on the business''s thread); "" when kept or past its time.'
         quiet:
           type: string
           description: 'In the customer''s own app, under a voice note that comes to the business: "Sent to Bola Stores: they answer this one themselves."'
@@ -59153,12 +59185,15 @@ components:
     SuggestedOrder:
       type: object
       additionalProperties: false
-      required: [draft_id, lines, delivery, total_kobo, ready]
+      required: [draft_id, version, lines, delivery, total_kobo, ready]
       description: An order read from a customer's words, for staff to make with a tap (Make the order) or change; never made on its own.
       properties:
         draft_id:
           type: string
           format: uuid
+        version:
+          type: integer
+          description: The draft's version as shown; Make the order sends it back.
         lines:
           type: array
           items:
@@ -62692,6 +62727,13 @@ components:
           description: proposed, drafted by us for the buyer and waiting for its Confirm; arrived, a delivery at the door
         delivery:
           $ref: '#/components/schemas/TradeDelivery'
+        needs_photo:
+          type: boolean
+          description: 'A delivered said by voice waits for the photo the business asks for (docs/spec/voice.md §33), whatever the status: offer Take the photo (POST /v1/trade-orders/{id}/delivered with the photo). Absent when none waits.'
+        needs_photo_command:
+          type: string
+          format: uuid
+          description: The voice command waiting for the photo (state needs_photo).
         change:
           type: array
           items:
@@ -62795,7 +62837,7 @@ components:
         cash_kobo:
           type: integer
           format: int64
-          description: The cash to collect at the door while the rider holds it (GET /v1/trade-orders/{id} only).
+          description: The cash to collect at the door while the rider holds it (the list and one).
         not_home_at:
           type: string
           format: date-time

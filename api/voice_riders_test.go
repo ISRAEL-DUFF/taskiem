@@ -12,10 +12,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/voice"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
+	"github.com/israel-duff/taskiem/templates"
 )
 
 // riderVoice is the speech stand-in for the riders' tests: each
@@ -493,5 +497,380 @@ func TestVoiceRidersWhatsApp(t *testing.T) {
 	// Tunde's own note moves it.
 	if got := note(tunde, "picked up"); !strings.Contains(got, ref2+" picked up") || deliveryOf(t, ada, ref2)["status"] != "picked_up" {
 		t.Fatalf("Tunde's: %q", got)
+	}
+}
+
+// photoTo sends the rider's Delivered with its photo: the status code.
+func photoTo(t *testing.T, c *client, order string) (int, map[string]any) {
+	t.Helper()
+	var b bytes.Buffer
+	mw := multipart.NewWriter(&b)
+	fw, _ := mw.CreateFormFile("photo", "door.jpg")
+	_, _ = fw.Write([]byte("\xff\xd8\xff photo"))
+	_ = mw.Close()
+	return c.rawPost(t, "/v1/trade-orders/"+order+"/delivered", mw.FormDataContentType(), b.Bytes())
+}
+
+// tradeOrderIn is the rider business's order in its list.
+func tradeOrderIn(t *testing.T, c *client, id string) map[string]any {
+	t.Helper()
+	for _, x := range c.must(200, "GET", "/v1/trade-orders", nil)["orders"].([]any) {
+		if o := x.(map[string]any); o["id"] == id {
+			return o
+		}
+	}
+	t.Fatalf("no order %s in the list", id)
+	return nil
+}
+
+// Riders by voice, put right (V6 review): words no delivery fits, off the
+// deliveries' pages, are read as any other (money); a Which one? answer
+// keeps the cash said; short said where a photo is asked is told at once
+// and the photo then delivers; cash said on an order paid already (or
+// paid since) does not stop the photo; a waiting photo on an order taken
+// back is closed by the sweep and its recording no longer kept for it;
+// the list carries the cash and the photo waited for; said lines say who
+// was told.
+func TestVoiceRidersFixes(t *testing.T) {
+	ctx := context.Background()
+	w, ada, musaBiz, _, _ := linkedRider(t)
+	rv := newRiderVoice(w)
+	say := func(where, said string) map[string]any { t.Helper(); return musaBiz.riderSay(t, rv, where, said) }
+	cashAt := func() (string, string) {
+		t.Helper()
+		r := w.order(t, "on_delivery")
+		ada.must(200, "POST", "/v1/storefront/orders/"+r+"/offer", map[string]any{})
+		o := riderOrderOf(t, musaBiz, r)
+		for _, step := range []string{"accept", "picked_up", "arrived"} {
+			musaBiz.must(200, "POST", "/v1/trade-orders/"+o+"/"+step, nil)
+		}
+		return r, o
+	}
+	paid := func(ref string) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET paid_at = now() WHERE tenant_id = $1 AND reference = $2`, w.biz, ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// V6-7: Which one? answered keeps the cash said with it.
+	ref1, _ := cashAt()
+	ref2, _ := cashAt()
+	v := say("deliveries", "delivered, collected 6,500")
+	if v["ask"] != "delivery" {
+		t.Fatalf("two at the door: %v", v)
+	}
+	got := musaBiz.must(200, "POST", "/v1/voice/commands/"+v["id"].(string)+"/answer", map[string]any{"value": ref1})
+	shouldBe(t, got, "recorded", "delivered", ref1, "₦6,500 cash recorded")
+	if d := deliveryOf(t, ada, ref1); d["status"] != "delivered" || d["paid_how"] != "cash" {
+		t.Fatalf("the cash said with Which one?: %v", d)
+	}
+	// V6-12: the business's said lines say who was told.
+	said, _ := ada.must(200, "GET", "/v1/storefront/orders/"+ref1, nil)["said"].([]any)
+	if len(said) != 1 || said[0].(map[string]any)["told"] != "Bola" {
+		t.Fatalf("told on the said line: %v", said)
+	}
+
+	// V6-1: money said off the deliveries' pages that no delivery fits is
+	// money, not a rider's: from someone no delivery goes to, with one at
+	// the door...
+	notRider := func(v map[string]any) {
+		t.Helper()
+		if v["made_kind"] == "delivery_step" || strings.HasPrefix(fmt.Sprint(v["action"]), "delivery.") || v["line"] == "You have no delivery at the door" {
+			t.Fatalf("money read as a rider's: %v", v)
+		}
+	}
+	notRider(say("", "received 20,000 from Chidi"))
+	if d := deliveryOf(t, ada, ref2); d["status"] != "arrived" {
+		t.Fatalf("money moved a delivery: %v", d)
+	}
+	// ...or with none held; on the deliveries' page the same are a rider's.
+	shouldBe(t, say("delivery "+ref2, "delivered, collected 6,500"), "recorded", "delivered", ref2, "₦6,500 cash recorded")
+	notRider(say("", "received 20,000"))
+	if v := say("deliveries", "received 20,000"); v["line"] != "You have no delivery at the door" {
+		t.Fatalf("on the deliveries' page: %v", v)
+	}
+
+	set := ada.must(200, "GET", "/v1/dispatch/settings", nil)
+	set["proof"] = true
+	ada.must(200, "PUT", "/v1/dispatch/settings", set)
+
+	// The list (V6 gap): the cash to collect and the photo waited for.
+	ref3, oid3 := cashAt()
+	v = say("delivery "+ref3, "delivered, collected 6,500")
+	shouldBe(t, v, "needs_photo", "delivered", ref3, "")
+	if o := tradeOrderIn(t, musaBiz, oid3); o["needs_photo"] != true || o["needs_photo_command"] != v["id"] || o["delivery"].(map[string]any)["cash_kobo"] != float64(650000) {
+		t.Fatalf("the list: %v", o)
+	}
+	if o := musaBiz.must(200, "GET", "/v1/trade-orders/"+oid3, nil)["order"].(map[string]any); o["needs_photo"] != true || o["needs_photo_command"] != v["id"] {
+		t.Fatalf("the one: %v", o)
+	}
+	// V6-5: paid since (a transfer at the door): the photo still delivers.
+	paid(ref3)
+	if code, res := photoTo(t, musaBiz, oid3); code != 200 {
+		t.Fatalf("the photo once paid since: %d %v", code, res)
+	}
+	if d := deliveryOf(t, ada, ref3); d["status"] != "delivered" {
+		t.Fatalf("delivered once paid since: %v", d)
+	}
+	if o := tradeOrderIn(t, musaBiz, oid3); o["needs_photo"] != nil {
+		t.Fatalf("no photo waited for once delivered: %v", o)
+	}
+	// V6-5: cash said on an order paid already is dropped.
+	ref4, oid4 := cashAt()
+	paid(ref4)
+	shouldBe(t, say("delivery "+ref4, "delivered, collected 6,500"), "needs_photo", "delivered", ref4, "")
+	if code, res := photoTo(t, musaBiz, oid4); code != 200 {
+		t.Fatalf("the photo on one paid already: %d %v", code, res)
+	}
+
+	// V6-4: short where a photo is asked: the business told at once,
+	// nothing recorded; the photo then delivers (the cash recorded by the
+	// business meanwhile).
+	ref5, oid5 := cashAt()
+	v = say("delivery "+ref5, "delivered, collected 5,000 short")
+	shouldBe(t, v, "needs_photo", "delivered", ref5, "")
+	if n := countOf(t, w, `SELECT count(*) FROM alerts WHERE tenant_id = $1 AND kind = 'dispatch.cash_short'`, w.biz); n != 1 {
+		t.Fatalf("the business told short: %d", n)
+	}
+	said, _ = ada.must(200, "GET", "/v1/storefront/orders/"+ref5, nil)["said"].([]any)
+	if len(said) != 1 || said[0].(map[string]any)["step"] != "short" || said[0].(map[string]any)["told"] != "Ada Stores" {
+		t.Fatalf("short on the business's order: %v", said)
+	}
+	if d := deliveryOf(t, ada, ref5); d["status"] != "arrived" {
+		t.Fatalf("short recorded something: %v", d)
+	}
+	paid(ref5)
+	if code, res := photoTo(t, musaBiz, oid5); code != 200 {
+		t.Fatalf("the photo after short: %d %v", code, res)
+	}
+	if d := deliveryOf(t, ada, ref5); d["status"] != "delivered" {
+		t.Fatalf("delivered after short: %v", d)
+	}
+
+	// V6-6: a photo waited for on an order taken back: its recording no
+	// longer kept for it, and the sweep closes it.
+	ref6, oid6 := cashAt()
+	paid(ref6)
+	v = say("delivery "+ref6, "delivered")
+	shouldBe(t, v, "needs_photo", "delivered", ref6, "")
+	ada.must(200, "POST", "/v1/storefront/orders/"+ref6+"/release", nil)
+	if o := musaBiz.must(200, "GET", "/v1/trade-orders/"+oid6, nil)["order"].(map[string]any); o["needs_photo"] != nil {
+		t.Fatalf("taken back, still a photo waited for: %v", o)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET audio_until = now() - interval '1 hour' WHERE id = $1`, v["id"]); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(t, w, `SELECT count(*) FROM taskiem_voice_recordings_due() WHERE id = $1`, v["id"]); n != 1 {
+		t.Fatalf("the recording kept for a photo no longer waited for: %d", n)
+	}
+	w.tick(t)
+	if v := musaBiz.voiceEnded(t, uuid.MustParse(v["id"].(string))); v["state"] != "nothing" || v["question"] != nil {
+		t.Fatalf("the waiting photo once taken back: %v", v)
+	}
+}
+
+// riderNote sends a rider's voice note on WhatsApp and answers what was
+// said back.
+func riderNote(t *testing.T, w *dispatchWorld, rv *riderVoice, from, said string) string {
+	t.Helper()
+	data := rv.recording(said)
+	id := fmt.Sprintf("m-rider-%s-%d", strings.TrimPrefix(from, "+"), len(rv.words))
+	w.graph.AddMedia(id, "audio/ogg; codecs=opus", data, 0)
+	got := w.waSend(t, from, whatsapptest.Audio(id, "audio/ogg; codecs=opus", true))
+	if len(got) == 0 {
+		return ""
+	}
+	return got[0].Text
+}
+
+// V6-11: a dispatch company's own rider's words with no step (on my way
+// before pickup, customer not home) are carried to the business's
+// delivery behind the company's, as their taps are: the business told, its
+// customer told, its order showing what was said and who was told.
+func TestVoiceRidersCompany(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	w.srv.Messages.PerHour, w.srv.Messages.PerDay = 200, 500
+	rv := newRiderVoice(w)
+	swift := w.tenant(t, "Swift Dispatch", "swift@dispatch.test")
+	swiftID := tenantOf(t, swift)
+	swift.must(200, "PUT", "/v1/link-settings", map[string]any{"findable": true})
+	swift.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	ada.must(201, "POST", "/v1/links", map[string]any{"business": swiftID, "role": "supplier"})
+	l := swift.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)
+	swift.must(200, "POST", "/v1/links/"+l["id"].(string)+"/accept", nil)
+	w.srv.WaitBackground()
+	m := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Swift Dispatch", "phone": "+2348031110091", "zones": []string{"Lekki"}, "fee_kobo": 150000})["rider"].(map[string]any)
+	ada.must(200, "PATCH", "/v1/riders/"+m["id"].(string), map[string]any{"link_id": l["id"]})
+	const musa = "+2348031110092"
+	path := strings.TrimPrefix(swift.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	swift.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "fee_kobo": 80000})
+
+	ref := w.order(t, "none")
+	ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{"rider_id": m["id"]})
+	w.tick(t)
+	w.press(t, musa, w.graph.Last(t, musa).Buttons[0].ID)
+	w.tick(t)
+	if d := deliveryOf(t, ada, ref); d["status"] != "accepted" {
+		t.Fatalf("Ada's delivery accepted: %v", d)
+	}
+	// On my way, before pickup: Ada is told too.
+	if got := riderNote(t, w, rv, musa, "I dey come"); !strings.Contains(got, "on the way to pick it up") {
+		t.Fatalf("on my way: %q", got)
+	}
+	button := func(title string) {
+		t.Helper()
+		sent := w.graph.Sent(musa)
+		for i := len(sent) - 1; i >= 0; i-- {
+			for _, b := range sent[i].Buttons {
+				if b.Title == title {
+					w.press(t, musa, b.ID)
+					w.tick(t)
+					return
+				}
+			}
+		}
+		t.Fatalf("no %s button: %+v", title, w.graph.Last(t, musa))
+	}
+	button("Picked up")
+	button("Arrived")
+	if d := deliveryOf(t, ada, ref); d["status"] != "arrived" {
+		t.Fatalf("Ada's delivery at the door: %v", d)
+	}
+	// Customer not home: Ada and her customer told, as a tap would.
+	if got := riderNote(t, w, rv, musa, "customer no dey house"); !strings.Contains(got, "customer not home") {
+		t.Fatalf("not home: %q", got)
+	}
+	if n := countOf(t, w, `SELECT count(*) FROM alerts WHERE tenant_id = $1 AND kind = 'dispatch.not_home'`, w.biz); n != 1 {
+		t.Fatalf("Ada told not home: %d", n)
+	}
+	if n := countOf(t, w, `SELECT count(*) FROM platform_messages WHERE tenant_id = $1 AND dedup_key LIKE 'delivery:not-home-%'`, w.biz); n != 1 {
+		t.Fatalf("Ada's customer told not home: %d", n)
+	}
+	said, _ := ada.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["said"].([]any)
+	var steps []string
+	for _, x := range said {
+		s := x.(map[string]any)
+		steps = append(steps, fmt.Sprint(s["step"], ":", s["by"], ":", s["told"]))
+	}
+	if strings.Join(steps, " | ") != "on_my_way:Musa Bello:Ada Stores | not_home:Musa Bello:Bola and Ada Stores" {
+		t.Fatalf("Ada's said lines: %v", steps)
+	}
+	if d := deliveryOf(t, ada, ref); d["status"] != "arrived" {
+		t.Fatalf("not home moved Ada's: %v", d)
+	}
+}
+
+// otherShop is a second business in the dispatch world taking orders for
+// delivery to Lekki: its owner, and a maker of accepted orders.
+func otherShop(t *testing.T, w *dispatchWorld, name, email, slug string) (*client, uuid.UUID, func() string) {
+	t.Helper()
+	ctx := context.Background()
+	c := w.tenant(t, name, email)
+	biz := uuid.MustParse(tenantOf(t, c))
+	tpl, _ := templates.Default().Get("storefront-order")
+	def, err := tpl.Instantiate(map[string]any{}, "Storefront order")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := w.env.PublishIn(t, biz, string(def))
+	var sf storefront.Storefront
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{biz}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type, storefront_action) VALUES ($1, $2, $3, 1, 'prod', 'storefront', 'order')`,
+			uuid.New(), biz, wf); err != nil {
+			return err
+		}
+		if _, err := storefront.Save(ctx, tx, biz, slug, storefront.Card{Name: name, Address: "1 Market Road, Yaba"}, nil, storefront.Columns{}, "user:owner"); err != nil {
+			return err
+		}
+		if _, err := storefront.SaveAction(ctx, tx, biz, storefront.Action{Kind: "order", Enabled: true, Payment: "after_accept",
+			Options: storefront.ActionOptions{Delivery: true, Zones: []storefront.Zone{{Name: "Lekki", FeeKobo: 150000}}}}); err != nil {
+			return err
+		}
+		sf, err = storefront.Publish(ctx, tx, biz, "shops.test", "user:owner", false)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	order := func() string {
+		t.Helper()
+		ref := storefront.NewReference(slug)
+		key, hash := storefront.NewStatusKey()
+		sub := storefront.Submission{Kind: "order", Customer: storefront.Customer{Name: "Kemi Obi", Phone: fmt.Sprintf("+2348038%06d", time.Now().UnixNano()%1000000), Address: "3 Admiralty Way"},
+			Basket: []storefront.Line{{ID: "1", Name: "Suya", Quantity: 1, PriceKobo: 300000, LineKobo: 300000}}, TotalKobo: 450000, Zone: "Lekki", DeliveryKobo: 150000,
+			Fulfilment: "delivery", Payment: "none", Channel: "direct", Submitted: time.Now(), StatusKey: key}
+		ct, err := storefront.SealSubmission(w.key, sf.ID, ref, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idem := make([]byte, 32)
+		copy(idem, ref)
+		var got *string
+		if err := w.env.DB.PublicPool(t, 1).QueryRow(ctx, `SELECT taskiem_public_submit($1, 'order', $2, $3, $4, $5)`, sf.ID, ref, idem, hash, ct).Scan(&got); err != nil || got == nil {
+			t.Fatalf("submit: %v %v", got, err)
+		}
+		if err := w.orders.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.orders.Decide(ctx, biz, ref, "accept", "", "user:owner"); err != nil {
+			t.Fatal(err)
+		}
+		return ref
+	}
+	return c, biz, order
+}
+
+// V6-8: a rider's voice note on Taskiem's own number, for a delivery of a
+// business other than the one first checked, is that business's: its
+// voice must be on, and the note counts there. Off there, nothing moves.
+func TestVoiceRidersTwoBusinesses(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	rv := newRiderVoice(w)
+	ada.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	bisi, bisiID, bisiOrder := otherShop(t, w, "Bisi Foods", "bisi@bisi.test", "bisi-foods")
+	const musa = "+2348031110101"
+	riderIn := func(c *client) string {
+		t.Helper()
+		path := strings.TrimPrefix(c.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+		loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+		w.whatsapp(t, musa, loc.Query().Get("text"))
+		return c.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}, "fee_kobo": 100000})["rider"].(map[string]any)["id"].(string)
+	}
+	adaRider, bisiRider := riderIn(ada), riderIn(bisi)
+	// Bisi's (voice off there) picked up first; Ada's (voice on) accepted
+	// since, the newest.
+	bref := bisiOrder()
+	bisi.must(200, "POST", "/v1/storefront/orders/"+bref+"/offer", map[string]any{"rider_id": bisiRider})
+	bd := deliveryOf(t, bisi, bref)
+	for _, step := range []string{"accept", "picked_up"} {
+		if _, err := w.srv.Dispatch.Press(context.Background(), bisiID, uuid.MustParse(bd["id"].(string)), step); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(10 * time.Millisecond)
+	aref := w.order(t, "none")
+	ada.must(200, "POST", "/v1/storefront/orders/"+aref+"/offer", map[string]any{"rider_id": adaRider})
+	ad := deliveryOf(t, ada, aref)
+	if _, err := w.srv.Dispatch.Press(context.Background(), w.biz, uuid.MustParse(ad["id"].(string)), "accept"); err != nil {
+		t.Fatal(err)
+	}
+	// At the door: only Bisi's is on its way. Voice is off at Bisi's, so the
+	// note is not read as a step, nor counted there.
+	riderNote(t, w, rv, musa, "I don reach")
+	if d := deliveryOf(t, bisi, bref); d["status"] != "picked_up" {
+		t.Fatalf("Bisi's moved by voice with voice off there: %v", d)
+	}
+	if n := countOf(t, w, `SELECT count(*) FROM delivery_said WHERE tenant_id = $1`, bisiID); n != 0 {
+		t.Fatalf("said at Bisi's: %d", n)
+	}
+	// Voice on at Bisi's: the note moves it, counted there.
+	bisi.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	if got := riderNote(t, w, rv, musa, "I don reach"); !strings.Contains(got, bref+" at the door") {
+		t.Fatalf("at the door at Bisi's: %q", got)
+	}
+	if n := countOf(t, w, `SELECT count(*) FROM delivery_said WHERE tenant_id = $1 AND seconds > 0`, bisiID); n != 1 {
+		t.Fatalf("counted at Bisi's: %d", n)
 	}
 }

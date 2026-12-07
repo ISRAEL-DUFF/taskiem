@@ -25,8 +25,9 @@ import (
 //
 // Only within the link: the children on it, while it lasts; 20 questions
 // a day a link; a voice question up to 60 seconds, counted in the
-// school's voice minutes; voice off or used up, Ask by voice is hidden
-// and the typed box stays. The recording is sent to the speech service
+// school's voice minutes; voice off (Settings › Voice, or the school's
+// voice notes switch in Languages, which the function checks too) or used
+// up, Ask by voice is hidden and the typed box stays. The recording is sent to the speech service
 // and dropped: it is never stored, and neither it nor the words are
 // logged.
 //

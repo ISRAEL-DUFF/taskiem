@@ -113,6 +113,11 @@ func TestSchoolWordsTyped(t *testing.T) {
 
 	// The chat lets each person 20 messages at a go: the bursar carries on.
 	bursar := addMember(t, g.w.world, owner, "swbursar", "admin")
+	// Under the limit alone, over it with the ₦10,000 entered for Tolu
+	// without a second person: read back as waiting, as posting weighs it.
+	clerk := addMember(t, g.w.world, owner, "swclerk", "admin")
+	wantSaid(t, clerk, "Tolu Okafor paid 15k cash for school fees", "Record ₦15,000 cash from Tolu Okafor (JSS 2 B)", "It waits for Owner to approve")
+	wantSaid(t, clerk, "no", "nothing sent or recorded")
 	wantSaid(t, bursar, "today's collections", "School fees today: ₦10,000 (1 paid).", "Cash: ₦10,000 (1)", "₦50,000 more waits")
 	// Not a shop: "how much came in today" is the school's.
 	wantSaid(t, bursar, "how much came in today?", "School fees today: ₦10,000")

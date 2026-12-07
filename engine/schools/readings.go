@@ -718,25 +718,26 @@ func hasIn(in map[uuid.UUID]subjectIn, sub uuid.UUID) bool {
 	return ok
 }
 
-// UndoReading puts the assessment back as it was before the reading was
-// submitted, for those students, as an edit ("Read aloud undone"); while
-// the class's sheets are open and no later upload changed those scores.
-func (s *Schools) UndoReading(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, v Viewer, by string) (Reading, error) {
-	rec, err := s.loadReading(ctx, tx, tenant, id, v, true)
-	if err != nil {
-		return Reading{}, err
-	}
+// undoable refuses undoing a submitted reading the viewer may not undo
+// (UndoReading): it must be submitted, the class's sheets open, the
+// viewer still allowed to upload the subject's sheet (as Submit checks),
+// and no later upload may have changed those scores. It answers the
+// students it read.
+func (s *Schools) undoable(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rec readingRec, v Viewer) ([]uuid.UUID, error) {
 	if !rec.mayChange(v) {
-		return Reading{}, ErrNotYours
+		return nil, ErrNotYours
 	}
 	if rec.state != ReadingSubmitted || rec.uploadID == nil {
-		return Reading{}, &ReadingRefusal{Code: ReadingNotDraft, Msg: "only a submitted reading can be undone"}
+		return nil, &ReadingRefusal{Code: ReadingNotDraft, Msg: "only a submitted reading can be undone"}
 	}
 	if !rec.open {
-		return Reading{}, lockedRefusal(rec.f.class.Class)
+		return nil, lockedRefusal(rec.f.class.Class)
+	}
+	// The viewer may still upload the subject's sheet.
+	if _, err := s.sheetFor(ctx, tx, tenant, rec.f.term.ID, rec.f.class.ClassID, &rec.f.subject.SubjectID, v); err != nil {
+		return nil, err
 	}
 	f, a := rec.f, rec.assessment
-	sub := f.subject.SubjectID
 	var students []uuid.UUID
 	for k := range rec.body.Before {
 		if st, err := uuid.Parse(k); err == nil {
@@ -745,12 +746,29 @@ func (s *Schools) UndoReading(ctx context.Context, tx pgx.Tx, tenant, id uuid.UU
 	}
 	var still int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM school_scores WHERE tenant_id = $1 AND term_id = $2 AND subject_id = $3 AND assessment = $4 AND student_id = ANY($5) AND upload_id = $6`,
-		tenant, f.term.ID, sub, a.Name, students, *rec.uploadID).Scan(&still); err != nil {
-		return Reading{}, err
+		tenant, f.term.ID, f.subject.SubjectID, a.Name, students, *rec.uploadID).Scan(&still); err != nil {
+		return nil, err
 	}
 	if still != len(students) {
-		return Reading{}, &ReadingRefusal{Code: ReadingChanged, Msg: fmt.Sprintf("%s %s was changed since it was read aloud: change it there", f.subject.Name, a.Name)}
+		return nil, &ReadingRefusal{Code: ReadingChanged, Msg: fmt.Sprintf("%s %s was changed since it was read aloud: change it there", f.subject.Name, a.Name)}
 	}
+	return students, nil
+}
+
+// UndoReading puts the assessment back as it was before the reading was
+// submitted, for those students, as an edit ("Read aloud undone"); while
+// the class's sheets are open and no later upload changed those scores.
+func (s *Schools) UndoReading(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, v Viewer, by string) (Reading, error) {
+	rec, err := s.loadReading(ctx, tx, tenant, id, v, true)
+	if err != nil {
+		return Reading{}, err
+	}
+	students, err := s.undoable(ctx, tx, tenant, rec, v)
+	if err != nil {
+		return Reading{}, err
+	}
+	f, a := rec.f, rec.assessment
+	sub := f.subject.SubjectID
 	user, err := actorUser(ctx, tx, v.UserID, by)
 	if err != nil {
 		return Reading{}, err

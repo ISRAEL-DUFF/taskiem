@@ -10227,6 +10227,14 @@
       "text": "Ẹ sanwó níbí: {url}",
       "reviewed": false
     },
+    "customer.answer.with": {
+      "text": "Ọ̀dọ̀ {name} ló wà, wọ́n ń mú un bọ̀.",
+      "reviewed": false
+    },
+    "customer.voice.deleted": {
+      "text": "A ti pa á rẹ́: ohùn tí ẹ fi ránṣẹ́ ní {time} ti lọ. Ọ̀rọ̀ inú rẹ̀ ṣì wà gẹ́gẹ́ bí ìfiránṣẹ́.",
+      "reviewed": false
+    },
     "customer.answer.status.received": {
       "text": "ó ń dúró kí wọ́n gbà á",
       "reviewed": false

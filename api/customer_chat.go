@@ -314,12 +314,14 @@ func (s *Server) customerInbound(ctx context.Context, wa *whatsapp.Platform, num
 				}
 			}
 			// Their own question answered at once (docs/spec/voice.md
-			// §36); a parent's words are not read as an order.
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			answered := s.answerCustomer(ctx, customerAsk{tenant: wa.Tenant, chat: kept.chat, message: kept.message, subject: kept.subject,
-				line: lineWhatsApp, words: text, said: said})
+			// §36); a parent's words are not read as an order; words that
+			// also read as an order are read so first, and answered only
+			// when no order lines are found.
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			done := s.answerCustomer(ctx, customerAsk{tenant: wa.Tenant, chat: kept.chat, message: kept.message, subject: kept.subject,
+				records: kept.subject, line: lineWhatsApp, words: text, said: said, orders: true})
 			cancel()
-			if answered {
+			if done {
 				return
 			}
 			s.readCustomerOrder(wa.Tenant, kept.chat, kept.message, text)
@@ -708,16 +710,16 @@ func (s *Server) getCustomerChat(w http.ResponseWriter, r *http.Request) {
 		}
 		v = t.view
 		// What they owe, under each line's subject (one phone's, unless
-		// the number changed between them).
+		// the number changed between them): the app line's person's phone
+		// now, never a number they left.
 		var due int64
 		var n int
-		seen := map[string]bool{}
-		for _, row := range []*customerRow{t.app, t.wa} {
-			if row == nil || seen[row.subject] {
-				continue
-			}
-			seen[row.subject] = true
-			d, k, err := owedBy(r.Context(), tx, p.TenantID, row.subject)
+		subjects, err := s.ownSubjects(r.Context(), tx, p.TenantID, t)
+		if err != nil {
+			return err
+		}
+		for _, subject := range subjects {
+			d, k, err := owedBy(r.Context(), tx, p.TenantID, subject)
 			if err != nil {
 				return err
 			}
@@ -1526,7 +1528,7 @@ func (s *Server) customerVoice(wa *whatsapp.Platform, chat, message uuid.UUID, s
 	if err != nil {
 		return "", uuid.Nil
 	}
-	n := customerNote{tenant: wa.Tenant, chat: chat, message: message, subject: subject, channel: lineWhatsApp, data: data, mime: mime}
+	n := customerNote{tenant: wa.Tenant, chat: chat, message: message, subject: subject, records: subject, channel: lineWhatsApp, data: data, mime: mime}
 	if info, ok := lang.Lookup(tc.Default); ok {
 		n.language = info.Speech
 	}
@@ -1536,7 +1538,7 @@ func (s *Server) customerVoice(wa *whatsapp.Platform, chat, message uuid.UUID, s
 	}
 	if text == "" && said != uuid.Nil {
 		// Kept, not put in words (or nothing heard): it comes to the business.
-		s.markSaid(ctx, customerAsk{tenant: wa.Tenant, chat: chat, message: message, subject: subject, line: lineWhatsApp, said: said}, "to_business", "", nil)
+		s.markSaid(ctx, customerAsk{tenant: wa.Tenant, chat: chat, message: message, subject: subject, records: subject, line: lineWhatsApp, said: said}, "to_business", "", nil)
 	}
 	return text, said
 }

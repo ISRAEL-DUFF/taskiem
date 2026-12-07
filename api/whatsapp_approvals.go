@@ -84,6 +84,11 @@ func (s *Server) WhatsAppTick(ctx context.Context) error {
 	if err := s.voiceSweep(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("voice commands: %w", err))
 	}
+	// A rider's delivered said by voice waiting for a photo on an order no
+	// longer theirs (voice_riders.go).
+	if err := s.riderPhotoSweep(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("riders' photos: %w", err))
+	}
 	// The Taskiem conversation's history past its retention (chat_history.go).
 	if err := s.purgeChatHistory(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("chat history: %w", err))

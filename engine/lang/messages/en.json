@@ -11789,6 +11789,16 @@
       "reviewed": true,
       "context": "Answer about what a customer owes: the invoice's page, where it is paid"
     },
+    "customer.answer.with": {
+      "text": "With {name}, who is bringing it.",
+      "reviewed": true,
+      "context": "Answer about an order on its way: the first name of the rider who has it"
+    },
+    "customer.voice.deleted": {
+      "text": "Deleted: your voice note of {time} is gone. Its words stay as a message.",
+      "reviewed": true,
+      "context": "Reply on WhatsApp when a customer sends DELETE: the recording of their latest kept voice note is deleted; {time} is when they sent it, like 3:04 pm, 7 Dec"
+    },
     "customer.answer.status.received": {
       "text": "waiting for them to accept it",
       "reviewed": true,
