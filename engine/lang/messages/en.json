@@ -2084,6 +2084,16 @@
       "reviewed": true,
       "context": "A rider's button: they have the order (20 characters at most)"
     },
+    "rider.btn.stock_arrived": {
+      "text": "It arrived",
+      "reviewed": true,
+      "context": "A rider's button on stock sent to them: all of it arrived (20 characters at most)"
+    },
+    "rider.btn.stock_short": {
+      "text": "Not all came",
+      "reviewed": true,
+      "context": "A rider's button on stock sent to them: some is missing (20 characters at most)"
+    },
     "rider.busy": {
       "text": "You're busy until {time}. Send FREE when you can take deliveries again.",
       "reviewed": true,
@@ -2288,6 +2298,31 @@
       "text": "{business} took {reference} back: you don't need to deliver it.",
       "reviewed": true,
       "context": "The owner took the order back"
+    },
+    "rider.stock_sent": {
+      "text": "{business} has sent you {quantity} × {item} to hold and deliver from. Tap It arrived when it is all with you.",
+      "reviewed": true,
+      "context": "To a rider: stock is on its way to them, to deliver the business's orders from"
+    },
+    "rider.stock_carrier": {
+      "text": "Sent by {carrier}, waybill {waybill}.",
+      "reviewed": true,
+      "context": "A line on a rider's stock card: the carrier and the waybill number (either may be empty)"
+    },
+    "rider.stock_arrived": {
+      "text": "Thank you. {quantity} × {item} are with you now.",
+      "reviewed": true,
+      "context": "To a rider after they said stock arrived"
+    },
+    "rider.stock_asked": {
+      "text": "Thank you. {business} will check how many came.",
+      "reviewed": true,
+      "context": "To a rider after they said not all the stock came"
+    },
+    "rider.stock_answered": {
+      "text": "That stock was answered already.",
+      "reviewed": true,
+      "context": "To a rider who taps a stock card's button a second time"
     },
     "rider.unpaid": {
       "text": "{reference} is not paid yet: {total}. Ask the customer to pay, or take cash and tap Cash received.",

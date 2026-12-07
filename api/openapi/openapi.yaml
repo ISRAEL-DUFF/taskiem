@@ -20811,6 +20811,304 @@ paths:
           description: Taken off
         default:
           $ref: '#/components/responses/Error'
+  /v1/desk/agents:
+    get:
+      operationId: listDeskAgents
+      tags:
+      - E-commerce
+      summary: Riders and the stock each holds
+      description: A delivery agent is a rider who holds some of the business's stock. Each rider with what they hold and have on the way to them, of each stock item, and what was lost against them; the sendings on the way (with all=true, the last hundred of every kind); and the stock items with their count and how many are on the business's own shelf (the count, less what riders hold and what is on the way).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      parameters:
+      - name: all
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Riders, sendings and items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents, sendings, items]
+                properties:
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, zones, active, holdings]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        zones:
+                          type: array
+                          items:
+                            type: string
+                        active:
+                          type: boolean
+                        holdings:
+                          type: array
+                          items:
+                            type: object
+                            required: [rider_id, stock_item_id, item, count, on_way, lost]
+                            properties:
+                              rider_id:
+                                type: string
+                                format: uuid
+                              stock_item_id:
+                                type: string
+                                format: uuid
+                              item:
+                                type: string
+                              unit:
+                                type: string
+                              count:
+                                type: integer
+                                description: How many they hold.
+                              on_way:
+                                type: integer
+                                description: How many are on the way to them.
+                              lost:
+                                type: integer
+                                description: How many were lost against them - on the way, or missing at a count.
+                  sendings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockSending'
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [stock_item_id, item, count, shelf]
+                      properties:
+                        stock_item_id:
+                          type: string
+                          format: uuid
+                        item:
+                          type: string
+                        unit:
+                          type: string
+                        count:
+                          type: integer
+                        shelf:
+                          type: integer
+                          description: How many are on the business's own shelf, to send.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/sendings:
+    post:
+      operationId: sendAgentStock
+      tags:
+      - E-commerce
+      summary: Send stock to a rider
+      description: Takes stock from the business's shelf and sends it to a rider. It is on the way, counted on neither the shelf nor with the rider, until it arrives. The rider is told in their chat, with It arrived and Not all came. 400 when the shelf has fewer. Audited (desk.stock_sent).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rider_id, stock_item_id, quantity]
+              additionalProperties: false
+              properties:
+                rider_id:
+                  type: string
+                  format: uuid
+                stock_item_id:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+                carrier:
+                  type: string
+                  maxLength: 80
+                waybill:
+                  type: string
+                  maxLength: 80
+      responses:
+        '201':
+          description: The sending
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sending]
+                properties:
+                  sending:
+                    $ref: '#/components/schemas/StockSending'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/sendings/{id}/arrived:
+    post:
+      operationId: arriveAgentStock
+      tags:
+      - E-commerce
+      summary: Record that a sending arrived
+      description: For the business to record an arrival - all of it, or arrived of it. What arrived is the rider's; what did not is a stock loss, recorded as a movement of the item and against the rider. A rider's own It arrived does the same for all of it. 409 once answered. Audited (desk.stock_arrived).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                arrived:
+                  type: integer
+                  minimum: 0
+                  description: How many arrived; absent for all of it.
+      responses:
+        '200':
+          description: The sending
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sending]
+                properties:
+                  sending:
+                    $ref: '#/components/schemas/StockSending'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/return:
+    post:
+      operationId: returnAgentStock
+      tags:
+      - E-commerce
+      summary: Take stock back from a rider
+      description: Moves stock a rider holds back to the business's shelf. 400 when they hold fewer. Audited (desk.stock_returned).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stock_item_id, quantity]
+              properties:
+                stock_item_id:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Taken back
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lost]
+                properties:
+                  lost:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/count:
+    post:
+      operationId: countAgentStock
+      tags:
+      - E-commerce
+      summary: Record a count of what a rider holds
+      description: Fewer than was thought is a loss against the rider, and comes off the item's count as a stock movement. More is refused (400) - stock reaches a rider by being sent. Audited (desk.stock_counted).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stock_item_id, counted]
+              properties:
+                stock_item_id:
+                  type: string
+                  format: uuid
+                counted:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Counted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lost]
+                properties:
+                  lost:
+                    type: integer
+                    description: How many were missing.
+        default:
+          $ref: '#/components/responses/Error'
   /v1/desk/people:
     get:
       operationId: listDeskPeople
@@ -54777,6 +55075,49 @@ components:
           description: The order's own status.
         ordered_at:
           type: string
+          format: date-time
+    StockSending:
+      type: object
+      description: Stock sent to a rider.
+      required: [id, rider_id, stock_item_id, item, quantity, arrived, status, sent_by, sent_at, answered_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        rider_id:
+          type: string
+          format: uuid
+        stock_item_id:
+          type: string
+          format: uuid
+        item:
+          type: string
+        unit:
+          type: string
+        quantity:
+          type: integer
+        arrived:
+          type:
+          - integer
+          - 'null'
+          description: How many arrived, once known.
+        status:
+          type: string
+          enum: [sent, asked, arrived, short]
+          description: sent - on the way; asked - the rider said not all came, and the business is to say how many did; arrived; short - some did not arrive.
+        carrier:
+          type: string
+        waybill:
+          type: string
+        sent_by:
+          type: string
+        sent_at:
+          type: string
+          format: date-time
+        answered_at:
+          type:
+          - string
+          - 'null'
           format: date-time
     DeskForm:
       type: object

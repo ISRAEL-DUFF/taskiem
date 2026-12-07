@@ -1950,6 +1950,14 @@
       "text": "Na ɗauka",
       "reviewed": false
     },
+    "rider.btn.stock_arrived": {
+      "text": "Ya iso",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Ba duka ba ne",
+      "reviewed": false
+    },
     "rider.busy": {
       "text": "Kana da aiki har zuwa {time}. Aika FREE idan za ka iya karɓar kaya kuma.",
       "reviewed": false
@@ -2112,6 +2120,26 @@
     },
     "rider.released": {
       "text": "{business} ya karɓe {reference}: ba sai ka kai ba.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ya aiko maka {quantity} × {item} don ka riƙe ka kuma kai daga ciki. Danna Ya iso idan duka ya zo hannunka.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "An aika ta {carrier}, lambar waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "Mun gode. {quantity} × {item} suna hannunka yanzu.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "Mun gode. {business} za su duba guda nawa suka iso.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "An riga an amsa game da wannan kaya.",
       "reviewed": false
     },
     "rider.unpaid": {

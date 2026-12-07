@@ -2032,6 +2032,14 @@
       "text": "I don carry am",
       "reviewed": false
     },
+    "rider.btn.stock_arrived": {
+      "text": "E don reach",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "No be all come",
+      "reviewed": false
+    },
     "rider.busy": {
       "text": "You dey busy until {time}. Send FREE when you fit carry delivery again.",
       "reviewed": false
@@ -2198,6 +2206,26 @@
     },
     "rider.released": {
       "text": "{business} don collect {reference} back: you no need deliver am again.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} don send you {quantity} × {item} to hold and dey deliver from. Tap E don reach when all of am reach your hand.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "Dem send am with {carrier}, waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "Thank you. {quantity} × {item} dey your hand now.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "Thank you. {business} go check how many come.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "Dem don answer for that stock before.",
       "reviewed": false
     },
     "rider.unpaid": {

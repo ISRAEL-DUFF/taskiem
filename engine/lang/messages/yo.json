@@ -1950,6 +1950,14 @@
       "text": "Mo ti gbé e",
       "reviewed": false
     },
+    "rider.btn.stock_arrived": {
+      "text": "Ó ti dé",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Kì í ṣe gbogbo rẹ̀",
+      "reviewed": false
+    },
     "rider.busy": {
       "text": "O ń ṣe ọwọ́ dí títí di {time}. Fi FREE ránṣẹ́ nígbà tí o bá lè gba iṣẹ́ ìfijíṣẹ́ padà.",
       "reviewed": false
@@ -2112,6 +2120,26 @@
     },
     "rider.released": {
       "text": "{business} ti gba {reference} padà: o kò nílò láti fi jíṣẹ́ mọ́.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ti fi {quantity} × {item} ránṣẹ́ sí ọ láti mú dání kí o sì máa fi jíṣẹ́. Tẹ Ó ti dé nígbà tí gbogbo rẹ̀ bá dé ọwọ́ rẹ.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "A fi {carrier} ránṣẹ́, nọ́mbà waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "A dúpẹ́. {quantity} × {item} wà lọ́wọ́ rẹ báyìí.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "A dúpẹ́. {business} yóò ṣàyẹ̀wò iye tó dé.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "A ti dáhùn nípa ọjà yẹn tẹ́lẹ̀.",
       "reviewed": false
     },
     "rider.unpaid": {

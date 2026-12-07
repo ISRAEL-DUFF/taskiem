@@ -1949,6 +1949,14 @@
       "text": "Eburula m ya",
       "reviewed": false
     },
+    "rider.btn.stock_arrived": {
+      "text": "Ọ bịarutela",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Ọ bụghị ha niile",
+      "reviewed": false
+    },
     "rider.busy": {
       "text": "Ị na-arụ ọrụ ruo {time}. Zipu FREE mgbe ị nwere ike ibu ihe ọzọ.",
       "reviewed": false
@@ -2111,6 +2119,26 @@
     },
     "rider.released": {
       "text": "{business} ewerela {reference} azụ: ị dịghị mkpa ibuga ya.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ezitela gị {quantity} × {item} ka i jide ma na-ebuga site na ya. Pịa Ọ bịarutela mgbe ha niile ruru gị aka.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "E zitere ya site na {carrier}, nọmba waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "Daalụ. {quantity} × {item} dị gị n'aka ugbu a.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "Daalụ. {business} ga-elele ole bịarutere.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "A zaala maka ngwaahịa ahụ.",
       "reviewed": false
     },
     "rider.unpaid": {

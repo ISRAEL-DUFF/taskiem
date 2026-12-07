@@ -9,14 +9,17 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	deskconn "github.com/israel-duff/taskiem/connectors/desk"
 	ridersconn "github.com/israel-duff/taskiem/connectors/riders"
 	sfconn "github.com/israel-duff/taskiem/connectors/storefront"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/phoneindex"
+	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
 )
 
@@ -795,5 +798,168 @@ func TestDeskOutcomes(t *testing.T) {
 	var held int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM desk_events WHERE tenant_id = $1 AND kind = 'held'`, w.biz).Scan(&held); err != nil || held != 6 {
 		t.Fatalf("%d held events: %v", held, err)
+	}
+}
+
+// TestAgentsStock (e-commerce E3): stock sent to a rider is on the way
+// until they say it arrived, then theirs; what did not arrive is a stock
+// loss; an order goes to the rider who holds the goods, and delivering it
+// lowers what they hold; a count that comes up short is a loss against
+// them; with nobody holding enough, the order waits and the owner is told.
+func TestAgentsStock(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	verifyPhone(t, w.world, ada, "phone", "business")
+	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
+	bisi := addMember(t, w.world, ada, "bisi", "sales")
+
+	// Thirty of the thing the shop's order form sells (its row is "1").
+	item := uuid.New()
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO stock_items (id, tenant_id, name, unit, created_by) VALUES ($1, $2, 'Jollof rice', 'pack', 'test')`, item, w.biz); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO product_stock (tenant_id, product_id, stock_item_id, uses) VALUES ($1, '1', $2, 1)`, w.biz, item); err != nil {
+			return err
+		}
+		n := int64(30)
+		_, err := stock.RecordTx(ctx, tx, w.biz, stock.Move{ItemID: item.String(), Item: "Jollof rice", Reason: stock.Received, Delta: &n, Actor: "test", Key: "first"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	count := func() int64 {
+		t.Helper()
+		var n int64
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count FROM stock_items WHERE id = $1`, item).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// Two riders for Lekki, both tapped in.
+	const musa, tunde = "+2348031110001", "+2348031110002"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	rider := map[string]string{}
+	for phone, name := range map[string]string{musa: "Musa Bello", tunde: "Tunde Ojo"} {
+		// Each taps in by a link of their own: it works once.
+		loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+		w.whatsapp(t, phone, loc.Query().Get("text"))
+		rider[phone] = ada.must(201, "POST", "/v1/riders", map[string]any{"name": name, "phone": phone, "zones": []string{"Lekki"}, "fee_kobo": 100000})["rider"].(map[string]any)["id"].(string)
+	}
+	view := func() (map[string]map[string]any, map[string]any, []any) {
+		t.Helper()
+		v := ada.must(200, "GET", "/v1/desk/agents", nil)
+		holds := map[string]map[string]any{}
+		for _, a := range v["agents"].([]any) {
+			x := a.(map[string]any)
+			if hs := x["holdings"].([]any); len(hs) == 1 {
+				holds[x["id"].(string)] = hs[0].(map[string]any)
+			}
+		}
+		return holds, v["items"].([]any)[0].(map[string]any), v["sendings"].([]any)
+	}
+	if _, it, _ := view(); it["count"] != float64(30) || it["shelf"] != float64(30) || it["item"] != "Jollof rice" {
+		t.Fatalf("the shelf: %v", it)
+	}
+	bisi.must(403, "GET", "/v1/desk/agents", nil)
+
+	// Twenty sent to Musa: on the way, off the shelf, the count unchanged.
+	send := map[string]any{"rider_id": rider[musa], "stock_item_id": item, "quantity": 20, "carrier": "GIG", "waybill": "W-1"}
+	sent := ada.must(201, "POST", "/v1/desk/agents/sendings", send)["sending"].(map[string]any)
+	w.srv.WaitBackground()
+	holds, it, open := view()
+	if it["shelf"] != float64(10) || it["count"] != float64(30) || len(open) != 1 || holds[rider[musa]]["on_way"] != float64(20) || holds[rider[musa]]["count"] != float64(0) {
+		t.Fatalf("on the way: %v %v %v", holds, it, open)
+	}
+	send["quantity"] = 11
+	ada.must(400, "POST", "/v1/desk/agents/sendings", send)
+	send["quantity"] = 0
+	ada.must(400, "POST", "/v1/desk/agents/sendings", send)
+	// Musa is told in his chat, and says it arrived.
+	card := w.graph.Last(t, musa)
+	if !strings.Contains(card.Text, "has sent you 20 × Jollof rice") || !strings.Contains(card.Text, "GIG, waybill W-1") || len(card.Buttons) != 2 || card.Buttons[0].Title != "It arrived" {
+		t.Fatalf("the card: %+v", card)
+	}
+	// Somebody else's tap on Musa's button is refused.
+	if got := w.press(t, tunde, card.Buttons[0].ID); len(got) != 1 || strings.Contains(got[0].Text, "are with you now") {
+		t.Fatalf("another rider's tap: %+v", got)
+	}
+	if got := w.press(t, musa, card.Buttons[0].ID); len(got) != 1 || !strings.Contains(got[0].Text, "20 × Jollof rice are with you now") {
+		t.Fatalf("arrived: %+v", got)
+	}
+	if got := w.press(t, musa, card.Buttons[0].ID); len(got) != 1 || !strings.Contains(got[0].Text, "answered already") {
+		t.Fatalf("again: %+v", got)
+	}
+	if holds, it, open := view(); holds[rider[musa]]["count"] != float64(20) || holds[rider[musa]]["on_way"] != float64(0) || it["shelf"] != float64(10) || len(open) != 0 {
+		t.Fatalf("arrived: %v %v %v", holds, it, open)
+	}
+	ada.must(409, "POST", "/v1/desk/agents/sendings/"+sent["id"].(string)+"/arrived", map[string]any{})
+
+	// Five to Tunde: not all came; the business records three; two are lost.
+	send["rider_id"], send["quantity"] = rider[tunde], 5
+	five := ada.must(201, "POST", "/v1/desk/agents/sendings", send)["sending"].(map[string]any)["id"].(string)
+	w.srv.WaitBackground()
+	if c := w.graph.Last(t, tunde); len(c.Buttons) != 2 {
+		t.Fatalf("Tunde's card: %+v (all: %+v)", c, w.graph.Sent(tunde))
+	}
+	if got := w.press(t, tunde, w.graph.Last(t, tunde).Buttons[1].ID); len(got) != 1 || !strings.Contains(got[0].Text, "will check how many came") {
+		t.Fatalf("not all came: %+v", got)
+	}
+	var notices int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE tenant_id = $1 AND group_key = $2`, w.biz, "desk-stock:"+five).Scan(&notices); err != nil || notices == 0 {
+		t.Fatalf("the managers were not told: %d %v", notices, err)
+	}
+	ada.must(400, "POST", "/v1/desk/agents/sendings/"+five+"/arrived", map[string]any{"arrived": 6})
+	if s := ada.must(200, "POST", "/v1/desk/agents/sendings/"+five+"/arrived", map[string]any{"arrived": 3})["sending"].(map[string]any); s["status"] != "short" || s["arrived"] != float64(3) {
+		t.Fatalf("short: %v", s)
+	}
+	if holds, it, _ := view(); holds[rider[tunde]]["count"] != float64(3) || holds[rider[tunde]]["lost"] != float64(2) || it["count"] != float64(28) || it["shelf"] != float64(5) || count() != 28 {
+		t.Fatalf("after the loss: %v %v", holds, it)
+	}
+	// Two come back from Tunde: he holds one, the shelf seven.
+	back := map[string]any{"stock_item_id": item, "quantity": 2}
+	ada.must(400, "POST", "/v1/desk/agents/"+rider[tunde]+"/return", back)
+	ada.must(200, "POST", "/v1/desk/agents/"+rider[tunde]+"/return", back, "Idempotency-Key", "back-1")
+	ada.must(400, "POST", "/v1/desk/agents/"+rider[tunde]+"/return", map[string]any{"stock_item_id": item, "quantity": 5}, "Idempotency-Key", "back-2")
+	if holds, it, _ := view(); holds[rider[tunde]]["count"] != float64(1) || it["shelf"] != float64(7) || count() != 28 {
+		t.Fatalf("after the return: %v %v", holds, it)
+	}
+
+	// An order of two goes to Musa, who holds enough, not to Tunde, who
+	// holds one; Delivered lowers what Musa holds.
+	ref := w.order(t, "none")
+	offered := ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{})
+	if offered["status"] != "offered" || offered["rider"] != "Musa Bello" {
+		t.Fatalf("offered: %v", offered)
+	}
+	id := uuid.MustParse(offered["delivery"].(map[string]any)["id"].(string))
+	for _, a := range []string{dispatch.Accept, dispatch.PickedUp, dispatch.Arrived, dispatch.Delivered} {
+		if _, err := w.srv.Dispatch.Press(ctx, w.biz, id, a); err != nil {
+			t.Fatalf("%s: %v", a, err)
+		}
+	}
+	if holds, _, _ := view(); holds[rider[musa]]["count"] != float64(18) {
+		t.Fatalf("after the delivery: %v", holds)
+	}
+
+	// Musa's stock is counted: twelve where eighteen were thought. Six are
+	// a loss against him, and off the item's count.
+	ada.must(400, "POST", "/v1/desk/agents/"+rider[musa]+"/count", map[string]any{"stock_item_id": item, "counted": 19}, "Idempotency-Key", "count-0")
+	if out := ada.must(200, "POST", "/v1/desk/agents/"+rider[musa]+"/count", map[string]any{"stock_item_id": item, "counted": 12}, "Idempotency-Key", "count-1"); out["lost"] != float64(6) {
+		t.Fatalf("counted: %v", out)
+	}
+	if holds, it, _ := view(); holds[rider[musa]]["count"] != float64(12) || holds[rider[musa]]["lost"] != float64(6) || it["count"] != float64(22) || count() != 22 {
+		t.Fatalf("after the count: %v %v", holds, it)
+	}
+
+	// With nobody in the area holding enough, the order waits for the
+	// owner, who is told who is short.
+	if out := ada.must(200, "POST", "/v1/desk/agents/"+rider[musa]+"/count", map[string]any{"stock_item_id": item, "counted": 1}, "Idempotency-Key", "count-2"); out["lost"] != float64(11) {
+		t.Fatalf("counted again: %v", out)
+	}
+	ref = w.order(t, "none")
+	if out := ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{}); out["status"] != "no_rider" {
+		t.Fatalf("nobody holds enough: %v", out)
 	}
 }

@@ -36,6 +36,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/riders"
+	"github.com/israel-duff/taskiem/engine/riderstock"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -637,9 +638,24 @@ func (d *Dispatch) candidates(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		last[id] = at
 	}
 	rows.Close()
+	// Riders who hold the goods (ecommerce §7.3): where a rider covering
+	// the area holds some of what the order takes, it goes only to one
+	// who holds all of it. Where none there holds any, the goods come
+	// from the business's own shelf and the rotation is as it was.
+	has, err := riderstock.HasTx(ctx, tx, tenant, ord.Basket)
+	if err != nil {
+		return nil, err
+	}
+	agents := false
+	for _, r := range list {
+		agents = agents || (covers(r, ord.Zone) && has[r.ID].Some)
+	}
 	var out []riders.Rider
 	for _, r := range list {
 		if tried[r.ID] || r.Reached == "sms" || r.NotAnswering || r.Presence.State == "off" || !covers(r, ord.Zone) {
+			continue
+		}
+		if agents && !has[r.ID].Enough {
 			continue
 		}
 		out = append(out, r)
@@ -668,6 +684,10 @@ func (d *Dispatch) askOwner(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, or
 	if err != nil {
 		return err
 	}
+	has, err := riderstock.HasTx(ctx, tx, tenant, ord.Basket)
+	if err != nil {
+		return err
+	}
 	var lines []string
 	for _, r := range list {
 		if !covers(r, ord.Zone) {
@@ -679,6 +699,13 @@ func (d *Dispatch) askOwner(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, or
 		}
 		if r.Reached == "sms" {
 			state += ", has not tapped the link"
+		}
+		// Who holds the goods, and who is short of them.
+		switch h := has[r.ID]; {
+		case h.Enough:
+			state += ", holds the goods"
+		case h.Some:
+			state += ", holds some of the goods but not enough: send them stock"
 		}
 		lines = append(lines, r.Name+": "+state)
 	}
@@ -932,6 +959,13 @@ func (d *Dispatch) press(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 		}
 		if err := d.queue(ctx, tx, tenant, x.ID, x.RiderID, StageDone, ""); err != nil {
 			return t, nil, err
+		}
+		// A rider who holds the business's stock delivered from it: what
+		// they hold is that much less (ecommerce §7.1).
+		if !inner {
+			if err := riderstock.DeliveredTx(ctx, tx, tenant, x.RiderID, ord.ID, ord.Reference, ord.Basket); err != nil {
+				return t, nil, err
+			}
 		}
 		if inner {
 			// The business's own side completes its order, through the link.
