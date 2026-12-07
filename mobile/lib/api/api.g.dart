@@ -23080,12 +23080,12 @@ class MoneyTotals {
 }
 
 class GetMoneyEntryResponse {
-  const GetMoneyEntryResponse({required this.entry, required this.explanations, this.payer, this.payerAccount, required this.revealed});
+  const GetMoneyEntryResponse({required this.entry, this.explanations, this.payer, this.payerAccount, required this.revealed});
 
   final GetMoneyEntryResponseEntry entry;
   /// What its money was said to be when not for an invoice, undone ones too
   /// (with undone_at), oldest first.
-  final List<MoneyExplanation> explanations;
+  final List<MoneyExplanation>? explanations;
   /// Who paid, as the rail said; masked unless revealed.
   final String? payer;
   /// The account they paid from; masked unless revealed.
@@ -23094,7 +23094,7 @@ class GetMoneyEntryResponse {
 
   factory GetMoneyEntryResponse.fromJson(Map<String, dynamic> j) => GetMoneyEntryResponse(
         entry: GetMoneyEntryResponseEntry.fromJson(j['entry'] as Map<String, dynamic>),
-        explanations: (j['explanations'] as List).map((e) => MoneyExplanation.fromJson(e as Map<String, dynamic>)).toList(),
+        explanations: j['explanations'] == null ? null : (j['explanations'] as List).map((e) => MoneyExplanation.fromJson(e as Map<String, dynamic>)).toList(),
         payer: j['payer'] == null ? null : j['payer'] as String,
         payerAccount: j['payer_account'] == null ? null : j['payer_account'] as String,
         revealed: j['revealed'] as bool,
@@ -23102,7 +23102,7 @@ class GetMoneyEntryResponse {
 
   Map<String, dynamic> toJson() => {
         'entry': entry.toJson(),
-        'explanations': explanations.map((e) => e.toJson()).toList(),
+        'explanations': ?explanations?.map((e) => e.toJson()).toList(),
         'payer': ?payer,
         'payer_account': ?payerAccount,
         'revealed': revealed,

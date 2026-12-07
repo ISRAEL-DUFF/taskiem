@@ -2505,7 +2505,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [entry, explanations, revealed]
+                required: [entry, revealed]
                 properties:
                   revealed:
                     type: boolean
