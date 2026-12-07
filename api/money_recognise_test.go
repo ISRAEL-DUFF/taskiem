@@ -96,6 +96,11 @@ func TestMoneyRecogniseAPI(t *testing.T) {
 	if marked["ours"] != true || marked["marked_by_name"] != "Owner" || marked["bank_name"] != "Guaranty Trust Bank" {
 		t.Fatalf("marked: %v", marked)
 	}
+	// Listed with who marked it (the name read after the rows, not while).
+	own = viewer.must(200, "GET", "/v1/money/own-accounts", nil)
+	if a := own["accounts"].([]any); len(a) != 1 || a[0].(map[string]any)["ours"] != true || a[0].(map[string]any)["marked_by_name"] != "Owner" {
+		t.Fatalf("own accounts once marked: %v", own)
+	}
 
 	off := paid("OWN-OFF", 300000, "ADA FOODS LTD", "0123456789")
 	if x := explanations(off); len(x) != 0 {

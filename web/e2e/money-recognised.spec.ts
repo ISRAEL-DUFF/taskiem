@@ -392,10 +392,7 @@ test("an owner marks a saved bank account as ours, and unmarks it", async ({ pag
   await expect(row).toContainText("Not marked as ours");
 });
 
-// The server answers GET /v1/money/own-accounts with a 500 ("conn busy")
-// once an account is marked: listOwnAccounts (api/money_recognise.go) asks
-// for who marked it while still reading the accounts. Unskip once fixed.
-test.fixme("a marked account is listed with who marked it", async ({ page }) => {
+test("a marked account is listed with who marked it", async ({ page }) => {
   await signIn(page);
   const id = await savedAccount(page, "Our Access");
   const put = await page.request.put(`/v1/money/own-accounts/${id}`, { headers: H, data: { ours: true } });

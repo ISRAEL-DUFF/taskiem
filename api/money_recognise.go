@@ -169,12 +169,20 @@ func (s *Server) listOwnAccounts(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			if a.MarkedBy != "" {
-				a.MarkedByName = matching.ActorName(r.Context(), tx, tenant, a.MarkedBy)
-			}
 			list = append(list, a)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+		// Names only once the rows are read: one connection runs one
+		// query at a time.
+		for i := range list {
+			if list[i].MarkedBy != "" {
+				list[i].MarkedByName = matching.ActorName(r.Context(), tx, tenant, list[i].MarkedBy)
+			}
+		}
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return
