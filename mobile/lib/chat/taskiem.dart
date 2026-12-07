@@ -1203,6 +1203,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                       d.loadCards();
                       d.pull();
                     },
+                    // Not for an invoice: said as a reply button is.
+                    onReply: (reply, words) => unawaited(d.say(reply: reply, text: words)),
                     onOpen: (what, a) {
                       final tool = tools.where((x) => x.key == what).firstOrNull;
                       if (what == 'customer' && (a.id ?? '').isNotEmpty) {

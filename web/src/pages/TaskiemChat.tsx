@@ -897,6 +897,7 @@ export function TaskiemPane({
                 onReload={alerts.reload}
                 onDiary={() => afterDiary.current()}
                 openTool={c.openTool}
+                onReply={(reply, text) => say({ reply, text })}
               />
             </>
           ) : undefined
