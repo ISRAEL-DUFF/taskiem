@@ -1320,7 +1320,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           // This month's payroll (P4b-3): its card, drawn from Payrolla now.
           if (m.kind == 'payroll_run') {
             final card = payrollCardOf(m.text);
-            if (card != null) return PayrollChatCard(key: ValueKey('payroll-${x.id}'), auth: d.chats.auth, run: card.run, period: card.period);
+            if (card != null) return PayrollChatCard(key: ValueKey('payroll-${x.id}'), auth: d.chats.auth, run: card.run, period: card.period, live: d.chats.live);
           }
           // A payslip (P4b-4): the employee's own card, drawn from Payrolla now.
           if (m.kind == 'payslip') {

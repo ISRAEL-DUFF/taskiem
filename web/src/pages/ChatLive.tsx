@@ -72,6 +72,9 @@ function timing() {
 
 export type LiveEvent =
   | { type: "taskiem"; messages: TaskiemMessage[] }
+  /** A payroll changed (decided anywhere, worked out again, paid): its
+   * open cards read it again. No figures. */
+  | { type: "payroll_run"; run_id: string }
   | { type: "message"; message: LinkMessage }
   | { type: "gone"; id: string; link: string }
   | {
@@ -251,6 +254,13 @@ export function ChatLiveProvider({ children }: { children: ReactNode }) {
         ).messages;
         emit({ type: "taskiem", messages });
         taskiemHeard(messages);
+      });
+      es.addEventListener("payroll_run", (ev) => {
+        hear();
+        const { run_id } = JSON.parse((ev as MessageEvent<string>).data) as {
+          run_id: string;
+        };
+        emit({ type: "payroll_run", run_id });
       });
       es.addEventListener("typing", (ev) => {
         hear();

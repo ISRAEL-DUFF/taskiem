@@ -14,6 +14,7 @@ import {
   nextDecision,
   openToChange,
   parsePayrollCard,
+  payrollChanged,
 } from "./payrollrun";
 
 describe("this month's payroll (P4b-3)", () => {
@@ -66,6 +67,14 @@ describe("this month's payroll (P4b-3)", () => {
       "Zainab Bello: pay ₦400,000 → ₦450,000",
     ]);
     expect(changesWords(undefined)).toEqual([]);
+  });
+
+  it("hears its own payroll change on the live stream, and no other", () => {
+    const id = "0192e2e0-0000-7000-8000-00000000d301";
+    expect(payrollChanged({ type: "payroll_run", run_id: id }, id)).toBe(true);
+    expect(payrollChanged({ type: "payroll_run", run_id: "0192e2e0-0000-7000-8000-00000000d302" }, id)).toBe(false);
+    expect(payrollChanged({ type: "taskiem" }, id)).toBe(false);
+    expect(payrollChanged({ type: "payroll_run", run_id: "" }, "")).toBe(false);
   });
 
   it("reads the chat's card", () => {

@@ -5,6 +5,7 @@
 // one), Lock and pay with its warning; Reject with a note; refusals said
 // in words; the payroll's card in the Taskiem chat. Pictured light and dark.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -15,6 +16,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
+import 'package:taskiem/chat/live.dart';
 import 'package:taskiem/chat/payroll_page.dart';
 import 'package:taskiem/chat/payroll_run.dart';
 import 'package:taskiem/kit/page.dart';
@@ -426,6 +428,58 @@ void main() {
     expect(payrollMayRecalculate('DRAFT', true), isTrue);
     expect(payrollMayRecalculate('COMPUTED', true), isFalse);
     expect(payrollMayRecalculate('DRAFT', false), isFalse);
+  });
+
+  testWidgets('the card in the chat reads the payroll again when the stream says it changed elsewhere', (t) async {
+    phone(t, 600);
+    final api = _Api();
+    final s = _State();
+    _stand(api, s);
+    // The chat's live stream, held open: the test writes its events.
+    final opens = <StreamController<List<int>>>[];
+    final live = ChatLive(Transport(
+      base: 'http://localhost',
+      token: 'tok',
+      client: MockClient.streaming((req, _) async {
+        final c = StreamController<List<int>>();
+        opens.add(c);
+        return http.StreamedResponse(c.stream, 200, headers: {'content-type': 'text/event-stream'});
+      }),
+    ));
+    addTearDown(live.dispose);
+    await t.pumpWidget(TaskiemApp(
+        mode: TkMode.light,
+        home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayrollChatCard(auth: api.auth(), run: _run, period: 'November 2026', live: live)])));
+    await t.runAsync(() async {
+      live.start();
+      await pumpEventQueue();
+    });
+    await settle(t);
+    expect(find.text('Approve'), findsOneWidget);
+    expect(find.text('Reject'), findsOneWidget);
+    int reads() => api.calls.where((c) => c.method == 'GET' && c.url.path == '/v1/payroll/runs/$_run').length;
+    final before = reads();
+
+    // Another payroll changed: this card lets it pass.
+    await t.runAsync(() async {
+      opens.last.add(utf8.encode('event: ready\ndata: {}\n\nid: 1\nevent: payroll_run\ndata: {"run_id":"0192e2e0-0000-7000-8000-00000000d399"}\n\n'));
+      await pumpEventQueue();
+    });
+    await settle(t);
+    expect(reads(), before);
+
+    // This one was approved by someone else: read again, Lock and pay now.
+    s.status = 'APPROVED';
+    await t.runAsync(() async {
+      opens.last.add(utf8.encode('id: 2\nevent: payroll_run\ndata: {"run_id":"$_run"}\n\n'));
+      await pumpEventQueue();
+    });
+    await settle(t);
+    expect(reads(), before + 1);
+    expect(find.text('Lock and pay'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Reject'), findsNothing);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('large text and what can be pressed: a payroll being prepared, its card', (t) async {

@@ -336,3 +336,49 @@ for (const width of [390, 360]) {
     await fits(page, width);
   });
 }
+
+test("The chat's payroll card reads the payroll again when it is decided elsewhere", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signUp(page);
+  const s = await standIn(page);
+  s.prepared = true;
+  let reads = 0;
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === `/v1/payroll/runs/${RUN}`) reads++;
+  });
+  // The live stream is held until the payroll changes elsewhere.
+  let stream: ((body: string) => Promise<void>) | undefined;
+  await page.route("**/v1/chat/stream", (route) => {
+    if (stream) return route.abort();
+    stream = (body) => route.fulfill({ status: 200, headers: { "Content-Type": "text/event-stream" }, body });
+  });
+  const now = new Date().toISOString();
+  await page.route("**/v1/taskiem-chat", (r) =>
+    r.request().method() === "GET"
+      ? json(r, 200, {
+          messages: [
+            { id: "m1", channel: "web", inbound: true, kind: "text", text: "payroll", created_at: now },
+            { id: "m2", channel: "web", inbound: false, kind: "payroll_run", text: JSON.stringify({ run_id: RUN, period: "November 2026" }), created_at: now },
+          ],
+        })
+      : json(r, 200, { messages: [] }),
+  );
+  await page.goto("/chat?with=taskiem");
+  const card = page.getByTestId("payroll-card");
+  await expect(card.getByTestId("payroll-card-decide")).toHaveText("Approve");
+  await expect(card.getByTestId("payroll-card-reject")).toHaveText("Reject");
+  await expect.poll(() => stream !== undefined).toBe(true);
+  const before = reads;
+  // Approved by someone else: the stream says so (another payroll's
+  // change first, which this card lets pass), with no figures.
+  s.status = "APPROVED";
+  if (!stream) throw new Error("the stream was not asked for");
+  await stream(
+    `retry: 60000\n\nevent: ready\ndata: {}\n\nid: 1\nevent: payroll_run\ndata: {"run_id":"0192e2e0-0000-7000-8000-00000000d399"}\n\n` +
+      `id: 2\nevent: payroll_run\ndata: {"run_id":"${RUN}"}\n\n`,
+  );
+  await expect(card.getByTestId("payroll-card-decide")).toHaveText("Lock and pay");
+  await expect(card.getByTestId("payroll-card-reject")).toHaveCount(0);
+  await expect(card).toContainText("Approved");
+  expect(reads - before).toBe(1);
+});

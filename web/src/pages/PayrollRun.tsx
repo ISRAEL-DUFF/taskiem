@@ -7,7 +7,7 @@
 // panel, and the payroll's card in the Taskiem chat. The code is sent to
 // Payrolla once and kept nowhere.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, del, get, post } from "../api";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
@@ -25,6 +25,7 @@ import {
   type PayrollTone,
 } from "../lib/payroll";
 import { paymentCounts, paymentTone, type RunPayment } from "../lib/payslip";
+import { useChatLive } from "./ChatLive";
 import {
   CODE_AGAIN,
   actionPath,
@@ -38,6 +39,7 @@ import {
   mayRecalculate,
   nextDecision,
   openToChange,
+  payrollChanged,
   type PayrollLineFull,
   type PayrollRunFull,
   type RunAction,
@@ -765,6 +767,17 @@ export function ThisMonthPanel({ month, mayPrepare }: { month: ThisMonth; mayPre
  * one who may prepare it, while Payrolla hasn't worked it out. */
 export function PayrollRunCard({ id, period }: { id: string; period: string }) {
   const view = useLoad(() => get<PayrollRunFull>(path(id)), [id]);
+  // Decided elsewhere (another person, a chat app, Payrolla): the live
+  // stream says so, and the card reads the payroll again.
+  const { subscribe } = useChatLive();
+  const reload = view.reload;
+  useEffect(
+    () =>
+      subscribe((e) => {
+        if (payrollChanged(e, id)) reload();
+      }),
+    [subscribe, reload, id],
+  );
   const [sheet, setSheet] = useState<RunAction | "reject">();
   const [said, setSaid] = useState<string>();
   const act = useAction();

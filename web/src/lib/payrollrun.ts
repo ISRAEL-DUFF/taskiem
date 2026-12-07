@@ -193,3 +193,9 @@ export function parsePayrollCard(text: string): PayrollCardMsg | null {
   }
   return null;
 }
+
+/** Whether a live stream's event says this payroll changed, so its open
+ * card reads it again (payroll_run {run_id}; nothing else, no figures). */
+export function payrollChanged(e: { type: string; run_id?: string }, id: string): boolean {
+  return e.type === "payroll_run" && !!id && e.run_id === id;
+}

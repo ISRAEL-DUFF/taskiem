@@ -33,6 +33,7 @@ import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure, pickOneOf;
 import 'invoices_page.dart' show shortDay;
+import 'live.dart' show ChatLive, LiveEvent, LivePayrollRun;
 import 'payroll_page.dart' show payrollLineState, payrollPeriod, payrollRefusal, payrollStatus, peopleCount;
 import 'payroll_settings.dart' show PayrollSettingsPage, payrollKey;
 import 'payslip.dart' show PayslipPage;
@@ -915,10 +916,14 @@ class _PayrollThisMonthState extends State<PayrollThisMonth> {
 /// A payroll's card in the Taskiem chat, drawn from Payrolla when shown,
 /// with Approve (or Lock and pay), Reject and Open.
 class PayrollChatCard extends StatefulWidget {
-  const PayrollChatCard({super.key, required this.auth, required this.run, required this.period});
+  const PayrollChatCard({super.key, required this.auth, required this.run, required this.period, this.live});
   final Auth auth;
   final String run;
   final String period;
+
+  /// The chat's live stream: a payroll_run event for this payroll (decided
+  /// elsewhere: another person, a chat app, Payrolla) reads it again.
+  final ChatLive? live;
 
   @override
   State<PayrollChatCard> createState() => _PayrollChatCardState();
@@ -930,10 +935,21 @@ class _PayrollChatCardState extends State<PayrollChatCard> {
   bool _busy = false;
   String? _said;
 
+  StreamSubscription<LiveEvent>? _heard;
+
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _heard = widget.live?.events.listen((e) {
+      if (e is LivePayrollRun && e.run == widget.run) unawaited(_load());
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_heard?.cancel());
+    super.dispose();
   }
 
   /// Recalculate, as the payroll's page does (POST …/compute).
