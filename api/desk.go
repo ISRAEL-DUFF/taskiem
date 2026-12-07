@@ -84,7 +84,8 @@ func EnsureDeskManagerRole(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by 
 // deskManagerOffered adds the Desk manager role when E-commerce was just
 // turned on and the owner asked for it, where the plan has custom roles.
 func (s *Server) deskManagerOffered(r *http.Request, tx pgx.Tx, p *Principal) error {
-	if s.Billing.Require(r.Context(), p.TenantID, billing.FeatureCustomRoles) != nil {
+	// A plan without custom roles is not an error here: the role is not added.
+	if !s.hasFeature(r.Context(), p.TenantID, billing.FeatureCustomRoles) {
 		return nil
 	}
 	added, err := EnsureDeskManagerRole(r.Context(), tx, p.TenantID, p.Actor())
@@ -92,6 +93,11 @@ func (s *Server) deskManagerOffered(r *http.Request, tx pgx.Tx, p *Principal) er
 		return err
 	}
 	return auditTx(r, tx, "role.put", deskManagerRole.Name, map[string]any{"permissions": deskManagerRole.Permissions, "before": nil, "template": "ecommerce"})
+}
+
+// hasFeature reports whether the tenant's plan has a feature.
+func (s *Server) hasFeature(ctx context.Context, tenant uuid.UUID, feature string) bool {
+	return s.Billing.Require(ctx, tenant, feature) == nil
 }
 
 // deskRoutes mounts /v1/desk inside the authenticated group. The area's
