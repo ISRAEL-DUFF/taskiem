@@ -804,6 +804,11 @@ func (s *Server) sendPayrollItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if err != nil {
 		return fmt.Errorf("%w: payroll is not connected", whatsapp.ErrNothingToSend)
 	}
+	if news.Event == eventBankEdit {
+		// An account change decided: its messages changed in place
+		// (payroll_bank_cards_live.go).
+		return s.editBankCards(ctx, it, p, ch, addr, l, business, cl, news.Run)
+	}
 	r, err := cl.Run(ctx, news.Run)
 	if errors.Is(err, connector.ErrNotFound) {
 		return fmt.Errorf("%w: the run is gone", whatsapp.ErrNothingToSend)

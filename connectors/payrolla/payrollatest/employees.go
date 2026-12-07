@@ -166,6 +166,43 @@ func (t *Team) RequestInPayrolla(employee, bankCode, number, requestedBy string)
 	return t.hold(t.employee(employee), BankInput{bankCode, number}, "PAYROLLA", requestedBy).ID
 }
 
+// DecideInPayrolla approves (or rejects) a held bank change in Payrolla's
+// own screens, as a Payrolla user (by: their id). The events about it are
+// the test's to deliver (EventBody, ApprovalBody).
+func (t *Team) DecideInPayrolla(change string, approve bool, by string) {
+	t.f.mu.Lock()
+	defer t.f.mu.Unlock()
+	bc := t.change(change)
+	if bc == nil || bc.Status != "PENDING" {
+		return
+	}
+	bc.Status, bc.DecidedBy, bc.DecidedAt = "REJECTED", by, t.f.Now()
+	if approve {
+		bc.Status = "APPROVED"
+		if e := t.employee(bc.Employee); e != nil {
+			e.BankCode, e.AccountNumber, e.AccountName = bc.BankCode, bc.AccountNumber, bc.AccountName
+		}
+	}
+}
+
+// ApprovalBody is approval.recorded about a bank change: action approved
+// or rejected, by a Payrolla user's name, via payrolla or connect (with
+// the app's name).
+func (t *Team) ApprovalBody(change, action, byID, byName, via, app string) []byte {
+	t.f.mu.Lock()
+	defer t.f.mu.Unlock()
+	d := map[string]any{"subject": "bank_change", "subject_id": change, "action": action, "by": map[string]any{"user_id": byID, "name": byName}, "via": via}
+	if app != "" {
+		d["app_name"] = app
+	}
+	if bc := t.change(change); bc != nil {
+		d["employee_id"] = bc.Employee
+	}
+	b, _ := json.Marshal(map[string]any{"id": "evt_approval_" + change + "_" + action + "_" + via, "type": "approval.recorded",
+		"created_at": t.f.Now().UTC().Format(time.RFC3339), "api_version": "2026-11-01", "data": d})
+	return b
+}
+
 // Code is the last code Payrolla sent for a bank change or an employee's
 // own change: to the approver (their Payrolla user id) or texted to the
 // employee (their employee id).

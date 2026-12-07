@@ -1360,18 +1360,7 @@ func (s *Server) payrollChangesChat(ctx context.Context, c *chat) error {
 		titles = approveTitles(shown, func(name string) string { return c.t("payroll.button.approve_who", "name", name) })
 	}
 	for _, x := range list {
-		var who string
-		switch {
-		case x.RequestedVia == "EMPLOYEE":
-			who = c.t("payroll.change.asked_employee")
-		case asked[x.ID].Name != "":
-			who = c.t("payroll.change.asked_taskiem", "who", whatsapp.SafeText(asked[x.ID].Name))
-		case x.RequestedVia == "CONNECT":
-			who = c.t("payroll.change.asked_taskiem_someone")
-		default:
-			who = c.t("payroll.change.asked_payrolla")
-		}
-		b.WriteString("\n" + c.t("payroll.change.line", "name", whatsapp.SafeText(names[x.EmployeeID]), "account", changeLine(x), "asked", who))
+		b.WriteString("\n" + c.t("payroll.change.line", "name", whatsapp.SafeText(names[x.EmployeeID]), "account", changeLine(x), "asked", changeAskedWords(c.lang.Tag, x, asked)))
 		if approve && len(buttons) < len(titles) {
 			buttons = append(buttons, whatsapp.Button{ID: payrollPrefix + "b:" + x.ID, Title: titles[len(buttons)]})
 		}
@@ -1381,7 +1370,21 @@ func (s *Server) payrollChangesChat(ctx context.Context, c *chat) error {
 		b.WriteString("\n\n" + c.t("payroll.change.how", "name", whatsapp.SafeText(strings.ToLower(first))))
 	}
 	b.WriteString("\n" + c.t("payroll.change.open", "url", s.payrollURL("/payroll/account-changes")))
-	return c.say(ctx, s, b.String(), buttons...)
+	if n := c.ch.Name(); n != "telegram" && n != "slack" {
+		return c.say(ctx, s, b.String(), buttons...)
+	}
+	// Telegram and Slack: kept where it went, to be changed in place as
+	// each change is decided (payroll_bank_cards_live.go).
+	text := b.String()
+	if c.note != "" {
+		text, c.note = c.note+"\n\n"+text, ""
+	}
+	id, err := c.ch.Send(ctx, c.addr, whatsapp.Message{Text: c.ch.Prefix(c.tenant.Name) + text, Buttons: buttons})
+	if err != nil {
+		return err
+	}
+	s.keepBankCards(ctx, c.tenant.ID, c.p.UserID, c.ch.Name(), c.addr, id, ids)
+	return nil
 }
 
 // changeFor finds the waiting change a name means (the only one, when no
@@ -1428,6 +1431,13 @@ func (s *Server) payrollChangeAskCode(ctx context.Context, c *chat, said, id str
 	if !codeThread(c) {
 		return c.say(ctx, s, c.t("payroll.change.open_page", "url", s.payrollURL("/payroll/account-changes")))
 	}
+	// A button of a change decided elsewhere already: said so, from what
+	// was heard, before Payrolla is asked for anything.
+	if id != "" {
+		if stale, err := s.bankStale(ctx, c, id); stale || err != nil {
+			return err
+		}
+	}
 	cl, conn, ok, err := s.payrollConnFor(ctx, c)
 	if !ok {
 		return err
@@ -1446,7 +1456,7 @@ func (s *Server) payrollChangeAskCode(ctx context.Context, c *chat, said, id str
 			}
 		}
 		if ch == nil {
-			return c.say(ctx, s, c.t("payroll.change.decided"))
+			return c.say(ctx, s, c.t("payroll.change.stale.gone"))
 		}
 	} else if ch, name, err = s.changeFor(ctx, c, cl, conn, said); ch == nil {
 		return err
@@ -1501,6 +1511,7 @@ func (s *Server) payrollChangeCodeTyped(ctx context.Context, c *chat, w *payroll
 	asked, _ := s.askedBy(ctx, c.tenant.ID, []string{w.Run})
 	own := asked[w.Run].UserID == c.p.UserID
 	s.teamChatAudit(ctx, c, "payroll.bank_change_approve", bankChangeTarget(w.Run), map[string]any{"confirmed_with_code": true, "own_request": own})
+	s.payrollBankDecided(ctx, c.tenant.ID, s.ownBankMove(ctx, c.p, nil, w.Run, bankApproved, w.Period, ""))
 	if own {
 		return c.say(ctx, s, c.t("payroll.change.approved_own", "name", whatsapp.SafeText(w.Period)))
 	}
@@ -1565,6 +1576,7 @@ func (s *Server) payrollChangeReject(ctx context.Context, c *chat, said, note st
 		return err
 	}
 	s.teamChatAudit(ctx, c, "payroll.bank_change_reject", bankChangeTarget(ch.ID), nil)
+	s.payrollBankDecided(ctx, c.tenant.ID, s.ownBankMove(ctx, c.p, nil, ch.ID, bankRejected, name, ""))
 	return c.say(ctx, s, c.t("payroll.change.rejected", "name", whatsapp.SafeText(name)))
 }
 

@@ -1104,6 +1104,9 @@ func (s *Server) approveBankChange(w http.ResponseWriter, r *http.Request) {
 			_ = s.tx(r, func(tx pgx.Tx) error {
 				return auditTx(r, tx, "payroll.bank_change_approve", bankChangeTarget(id), map[string]any{"confirmed_with_code": true, "own_request": own})
 			})
+			// Its messages on Telegram and Slack, and open lists, follow
+			// (payroll_bank_cards_live.go).
+			s.payrollBankDecided(ctx, p.TenantID, s.ownBankMove(ctx, p, cl, id, bankApproved, "", c.EmployeeID))
 			words := "Approved. Payrolla pays them into the new account from now on."
 			if own {
 				words = "Approved by the person who asked. Payrolla pays them into the new account from now on."
@@ -1155,6 +1158,7 @@ func (s *Server) rejectBankChange(w http.ResponseWriter, r *http.Request) {
 			_ = s.tx(r, func(tx pgx.Tx) error {
 				return auditTx(r, tx, "payroll.bank_change_reject", bankChangeTarget(id), nil)
 			})
+			s.payrollBankDecided(ctx, p.TenantID, s.ownBankMove(ctx, p, cl, id, bankRejected, "", c.EmployeeID))
 			writeJSON(w, http.StatusOK, map[string]any{"change": changeOf(&c), "words": "Rejected. They're still paid into their current account."})
 			return
 		}

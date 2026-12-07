@@ -514,13 +514,13 @@ func (s *Server) tgSendAlertItem(ctx context.Context, it whatsapp.OutboxItem) er
 		return fmt.Errorf("%w: no alert", whatsapp.ErrNothingToSend)
 	}
 	var name, kind, title, body string
-	var link *string
+	var link, dedup *string
 	var detail map[string]any
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, it.Tenant).Scan(&name); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT kind, title, body, link, detail FROM alerts WHERE id = $1`, *it.Alert).Scan(&kind, &title, &body, &link, &detail)
+		return tx.QueryRow(ctx, `SELECT kind, title, body, link, detail, dedup_key FROM alerts WHERE id = $1`, *it.Alert).Scan(&kind, &title, &body, &link, &detail, &dedup)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%w: the alert is gone", whatsapp.ErrNothingToSend)
@@ -537,7 +537,24 @@ func (s *Server) tgSendAlertItem(ctx context.Context, it whatsapp.OutboxItem) er
 		l = *link
 	}
 	m := whatsapp.AlertMessage(name, kind, title, body, l, detail)
-	_, err = s.Telegram.Send(ctx, addr, whatsapp.Message{Text: m.Text})
+	// An account change waiting (payroll_team_heard.go): Approve, for an
+	// approver, and the message kept to be changed in place once it is
+	// decided (payroll_bank_cards_live.go).
+	var buttons []whatsapp.Button
+	change := ""
+	if kind == "payroll_bank_change" && dedup != nil {
+		if _, err := uuid.Parse(*dedup); err == nil {
+			change = *dedup
+			if p, err := s.principalOf(ctx, it.Tenant, it.User); err == nil && p.Can(PermPayrollApprove) {
+				lt := s.chooseLang(ctx, it.Tenant, addr, "").Tag
+				buttons = []whatsapp.Button{{ID: payrollPrefix + "b:" + change, Title: tr(lt, "payroll.button.approve")}}
+			}
+		}
+	}
+	id, err := s.Telegram.Send(ctx, addr, whatsapp.Message{Text: m.Text, Buttons: buttons})
+	if err == nil && change != "" {
+		s.keepBankCards(ctx, it.Tenant, it.User, "telegram", addr, id, []string{change})
+	}
 	return err
 }
 
