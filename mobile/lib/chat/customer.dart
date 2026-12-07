@@ -395,7 +395,7 @@ class CustomerData extends ChangeNotifier {
   /// started and filled with the order said by voice; nothing is ordered.
   final orderFilled = ValueNotifier<int>(0);
 
-  Future<void> fillOrder(SuggestedOrder o) async {
+  Future<void> fillOrder(VoiceOrder o) async {
     final t = chats.auth.transport;
     var d = await t.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders', body: const {}) as Map;
     final base = '/v1/order-drafts/${Uri.encodeComponent('${d['id']}')}';

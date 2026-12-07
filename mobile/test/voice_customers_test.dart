@@ -90,23 +90,23 @@ void main() {
     expect(p.order!.words, '2 × Jollof rice · 1 × Chapman · delivery to Akoka · ₦6,500');
     expect(p.json.keys, ['voice', 'suggested_order']);
     expect(p.order!.draftId, 'd9');
-    expect(SuggestedOrder.of({..._order, 'made': {'reference': 'R-1043', 'order_status': 'pending'}})!.made, 'R-1043');
-    expect(SuggestedPlan.of({..._plan, 'made': {'plan_id': 'pl1'}})!.planId, 'pl1');
+    expect(VoiceOrder.of({..._order, 'made': {'reference': 'R-1043', 'order_status': 'pending'}})!.made, 'R-1043');
+    expect(VoicePlan.of({..._plan, 'made': {'plan_id': 'pl1'}})!.planId, 'pl1');
     expect(VoiceParts.of({'id': 't', 'body': 'Is my order ready?', 'answered': 'Your order R-1042 is ready'})!.answered, 'Your order R-1042 is ready', reason: 'a typed question answered');
     expect(answerRow('With Bola Stores'), (label: 'With', value: 'Bola Stores', figure: false));
     expect(answerRow('INV-0042 · 2 Dec ₦8,000'), (label: 'INV-0042 · 2 Dec', value: '₦8,000', figure: true));
     expect(answerRow('Ready for pickup'), (label: 'Ready for pickup', value: '', figure: false));
-    expect(SuggestedPlan.of(_plan)!.words, '₦22,500 on Fri 11 Dec · ₦22,500 the week after');
-    expect(SuggestedPlan.of({..._plan, 'parts': [{'amount_kobo': 100000, 'on': '2026-12-11'}, {'amount_kobo': 100000, 'on': '2026-12-31'}]})!.words, '₦1,000 on Fri 11 Dec · ₦1,000 on Thu 31 Dec');
-    expect(SuggestedOrder.of({'lines': const []}), isNull, reason: 'nothing to order');
-    expect(SuggestedOrder.of({'lines': [{'name': 'Suya', 'qty': 3, 'price_kobo': 100000}]})!.totalKobo, 300000, reason: 'the total from its lines when not given');
+    expect(VoicePlan.of(_plan)!.words, '₦22,500 on Fri 11 Dec · ₦22,500 the week after');
+    expect(VoicePlan.of({..._plan, 'parts': [{'amount_kobo': 100000, 'on': '2026-12-11'}, {'amount_kobo': 100000, 'on': '2026-12-31'}]})!.words, '₦1,000 on Fri 11 Dec · ₦1,000 on Thu 31 Dec');
+    expect(VoiceOrder.of({'lines': const []}), isNull, reason: 'nothing to order');
+    expect(VoiceOrder.of({'lines': [{'name': 'Suya', 'qty': 3, 'price_kobo': 100000}]})!.totalKobo, 300000, reason: 'the total from its lines when not given');
     expect(VoiceParts.of({'id': 'x', 'body': 'Hello'}), isNull, reason: 'a plain message carries none');
     expect(VoiceAnswer.of({'type': 'pay'}), isNull, reason: 'only an answer card');
     expect(VoiceAnswer.of({'type': 'answer', 'status': 'owed'})!.owed, isTrue);
     expect(VoiceParts.ofPage({'messages': [_voiceNote('a', 'hi'), {'id': 'b', 'body': 'x'}]}).keys, ['a']);
     expect(customerVoiceNotice(30, 'Mama Put'), 'Voice notes you send are kept 30 days so Mama Put can play them back.');
-    expect(CustomerVoice.of({'seconds': 5, 'words': '', 'state': 'not_worded', 'playable': true})!.unworded, isTrue);
-    expect(CustomerVoice.of({'seconds': 5, 'words': '', 'state': 'reading'})!.reading, isTrue);
+    expect(VoiceNote.of({'seconds': 5, 'words': '', 'state': 'not_worded', 'playable': true})!.unworded, isTrue);
+    expect(VoiceNote.of({'seconds': 5, 'words': '', 'state': 'reading'})!.reading, isTrue);
   });
 
   testWidgets('the business: Play, the words, kept to 6 Jan; an order in their words made with a tap; answered at once', (t) async {
@@ -149,7 +149,7 @@ void main() {
         'suggested_order': {
           ..._order,
           'draft_id': '',
-          'lines': [...(_order['lines']! as List), {'name': 'Moi moi', 'qty': 1, 'product_id': ''}],
+          'lines': [...(_order['lines']! as List), {'name': 'Moi moi', 'qty': 1, 'price_kobo': 0, 'product_id': ''}],
         },
       }),
     ]);

@@ -53,8 +53,8 @@ DateTime? _date(Object? v) => v is String && v.isNotEmpty ? DateTime.tryParse(v)
 /// `not_worded`, `nothing_heard`), kept until when (null once gone),
 /// whether the one reading may play it, the answer sent at once, and on
 /// the customer's side the quiet line when it went to the business.
-class CustomerVoice {
-  const CustomerVoice({required this.seconds, required this.words, this.state = '', this.keptUntil, this.playable = false, this.answered = '', this.quiet = ''});
+class VoiceNote {
+  const VoiceNote({required this.seconds, required this.words, this.state = '', this.keptUntil, this.playable = false, this.answered = '', this.quiet = ''});
   final int seconds;
   final String words;
   final String state;
@@ -66,10 +66,10 @@ class CustomerVoice {
   /// customer's side, only when it went to the business).
   final String quiet;
 
-  static CustomerVoice? of(Object? j) {
+  static VoiceNote? of(Object? j) {
     final m = _m(j);
     if (m == null) return null;
-    return CustomerVoice(
+    return VoiceNote(
       seconds: _i(m['seconds']),
       words: _s(m['words']).trim(),
       state: _s(m['state']),
@@ -92,8 +92,8 @@ typedef VoiceOrderLine = ({String name, int qty, int priceKobo, String productId
 
 /// An order in a customer's words (`suggested_order`), read into an order
 /// draft (`draft_id`): nothing is ordered until staff tap Make the order.
-class SuggestedOrder {
-  const SuggestedOrder({required this.lines, this.delivery = '', this.totalKobo = 0, this.draftId = '', this.ready = true, this.made = ''});
+class VoiceOrder {
+  const VoiceOrder({required this.lines, this.delivery = '', this.totalKobo = 0, this.draftId = '', this.ready = true, this.made = ''});
   final List<VoiceOrderLine> lines;
   final String delivery;
   final int totalKobo;
@@ -108,14 +108,14 @@ class SuggestedOrder {
   /// Made: the order's reference.
   final String made;
 
-  static SuggestedOrder? of(Object? j) {
+  static VoiceOrder? of(Object? j) {
     final m = _m(j);
     if (m == null) return null;
     final lines = [for (final l in _maps(m['lines'])) (name: _s(l['name']), qty: _i(l['qty']) == 0 ? 1 : _i(l['qty']), priceKobo: _i(l['price_kobo']), productId: _s(l['product_id']))];
     if (lines.isEmpty) return null;
     final total = _i(m['total_kobo']);
     final made = _m(m['made']);
-    return SuggestedOrder(
+    return VoiceOrder(
       lines: lines,
       delivery: _s(m['delivery']),
       totalKobo: total > 0 ? total : lines.fold(0, (a, l) => a + l.qty * l.priceKobo),
@@ -135,8 +135,8 @@ class SuggestedOrder {
 
 /// A promise to pay in a parent's words (`suggested_plan`): the payment
 /// plan is made only when the bursar taps Record the promise.
-class SuggestedPlan {
-  const SuggestedPlan({required this.studentId, required this.parts, this.student = '', this.owedKobo = 0, this.planId = ''});
+class VoicePlan {
+  const VoicePlan({required this.studentId, required this.parts, this.student = '', this.owedKobo = 0, this.planId = ''});
   final String studentId;
   final String student;
   final int owedKobo;
@@ -145,13 +145,13 @@ class SuggestedPlan {
   /// Recorded: the plan it became.
   final String planId;
 
-  static SuggestedPlan? of(Object? j) {
+  static VoicePlan? of(Object? j) {
     final m = _m(j);
     if (m == null) return null;
     final parts = [for (final p in _maps(m['parts'])) (amountKobo: _i(p['amount_kobo']), on: _date(p['on']))];
     if (parts.isEmpty) return null;
     final made = _m(m['made']);
-    return SuggestedPlan(
+    return VoicePlan(
       studentId: _s(m['student_id']),
       student: _s(m['student_name']),
       owedKobo: _i(m['owed_kobo']),
@@ -179,9 +179,9 @@ DateTime _dayOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 /// does not carry these).
 class VoiceParts {
   const VoiceParts({this.voice, this.order, this.plan, this.answer, this.answered = '', this.json = const {}});
-  final CustomerVoice? voice;
-  final SuggestedOrder? order;
-  final SuggestedPlan? plan;
+  final VoiceNote? voice;
+  final VoiceOrder? order;
+  final VoicePlan? plan;
 
   /// The business's answer at once, on the customer's side (a card of
   /// type `answer`).
@@ -200,9 +200,9 @@ class VoiceParts {
     final m = _m(message);
     if (m == null) return null;
     final p = VoiceParts(
-      voice: CustomerVoice.of(m['voice']),
-      order: SuggestedOrder.of(m['suggested_order']),
-      plan: SuggestedPlan.of(m['suggested_plan']),
+      voice: VoiceNote.of(m['voice']),
+      order: VoiceOrder.of(m['suggested_order']),
+      plan: VoicePlan.of(m['suggested_plan']),
       answer: VoiceAnswer.of(m['card']),
       answered: _s(m['answered']).trim(),
       json: {for (final k in keys) if (m[k] != null) k: m[k]},
@@ -264,7 +264,7 @@ Widget customerVoicePlayer({
   required String id,
   required bool mine,
   required DateTime at,
-  required CustomerVoice voice,
+  required VoiceNote voice,
   required String label,
   ChatAttachment? attachment,
   required ChatFiles files,
@@ -299,7 +299,7 @@ class ThreadNoticeLine extends StatelessWidget {
 /// sent at once (staff), or that it was not put in words.
 class VoiceNoteBubble extends StatelessWidget {
   const VoiceNoteBubble({super.key, required this.voice, required this.mine, required this.first, required this.last, required this.stamp, this.player, this.staff = false, this.name});
-  final CustomerVoice voice;
+  final VoiceNote voice;
   final bool mine;
   final bool first;
   final bool last;
@@ -404,7 +404,7 @@ class _StaffCard extends StatelessWidget {
 /// filled. Nothing is ordered until one is tapped.
 class VoiceOrderCard extends StatelessWidget {
   const VoiceOrderCard({super.key, required this.order, this.onMake, this.onChange, this.busy = false});
-  final SuggestedOrder order;
+  final VoiceOrder order;
   final VoidCallback? onMake;
   final VoidCallback? onChange;
   final bool busy;
@@ -426,7 +426,7 @@ class VoiceOrderCard extends StatelessWidget {
 /// makes the payment plan as the bursar would; Reply answers them.
 class VoicePromiseCard extends StatelessWidget {
   const VoicePromiseCard({super.key, required this.plan, this.onRecord, this.onReply, this.busy = false});
-  final SuggestedPlan plan;
+  final VoicePlan plan;
   final VoidCallback? onRecord;
   final VoidCallback? onReply;
   final bool busy;
