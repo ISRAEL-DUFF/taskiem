@@ -16,6 +16,7 @@ import {
   splitName,
   today,
   viaWords,
+  bankChangeDecided,
   type TeamMember,
 } from "./payrollteam";
 
@@ -85,6 +86,16 @@ describe("staff and pay (P4b-2)", () => {
     expect(isAccountNumber("0123-456-789")).toBe(true);
     expect(isAccountNumber("01234")).toBe(false);
     expect(today(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("Account changes follow the live stream", () => {
+  it("reads the list again for a change on it, decided elsewhere, and lets others pass", () => {
+    const ids = ["c1", "c2"];
+    expect(bankChangeDecided({ type: "payroll_bank_change", change_id: "c2" }, ids)).toBe(true);
+    expect(bankChangeDecided({ type: "payroll_bank_change", change_id: "c9" }, ids)).toBe(false);
+    expect(bankChangeDecided({ type: "payroll_run" }, ids)).toBe(false);
+    expect(bankChangeDecided({ type: "payroll_bank_change", change_id: "" }, [""])).toBe(false);
   });
 });
 

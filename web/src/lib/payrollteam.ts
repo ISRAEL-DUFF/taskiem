@@ -103,6 +103,13 @@ export interface MyCodeSent {
   sent_to: string;
 }
 
+/** Whether a live stream's event says a change on this list was decided
+ * (anywhere: another approver, a chat app, Payrolla), so the list reads
+ * it again (payroll_bank_change {change_id}; nothing else, no account). */
+export function bankChangeDecided(e: { type: string; change_id?: string }, ids: readonly string[]): boolean {
+  return e.type === "payroll_bank_change" && !!e.change_id && ids.includes(e.change_id);
+}
+
 /** "••6789". */
 export const masked = (last4: string) => `••${last4}`;
 

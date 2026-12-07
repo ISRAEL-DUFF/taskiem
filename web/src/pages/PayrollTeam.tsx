@@ -11,6 +11,7 @@ import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Skeleton, useActio
 import { naira } from "../lib/invoices";
 import { codeDigits, newKey } from "../lib/payroll";
 import { MyPayslips } from "./Payslip";
+import { useChatLive } from "./ChatLive";
 import {
   NEW_CODE,
   addBody,
@@ -24,6 +25,7 @@ import {
   fromWords,
   isAccountNumber,
   accountDigits,
+  bankChangeDecided,
   masked,
   memberSub,
   splitName,
@@ -694,6 +696,25 @@ export function PayrollChangesPage() {
     setSaid(words);
     view.reload();
   };
+  // Decided elsewhere (another approver, a chat app, Payrolla): the live
+  // stream says so, and the list reads them again; a sheet open on that
+  // one closes.
+  const { subscribe } = useChatLive();
+  const reload = view.reload;
+  const ids = (d?.changes ?? []).map((c) => c.id).join(" ");
+  const open = sheet?.c.id;
+  useEffect(
+    () =>
+      subscribe((e) => {
+        if (!bankChangeDecided(e, ids.split(" "))) return;
+        if (e.type === "payroll_bank_change" && e.change_id === open) {
+          setSheet(undefined);
+          setSaid("This account change was decided elsewhere.");
+        }
+        reload();
+      }),
+    [subscribe, reload, ids, open],
+  );
   return (
     <>
       <Crumbs />

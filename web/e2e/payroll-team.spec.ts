@@ -255,3 +255,40 @@ for (const width of [390, 360]) {
     await noAxe(page, "My pay, a change waiting");
   });
 }
+
+test("Account changes read again when one is decided elsewhere, and its open sheet closes", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signUp(page);
+  const s = await standIn(page);
+  let reads = 0;
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === "/v1/payroll/bank-changes") reads++;
+  });
+  // The live stream is held until a change is decided elsewhere.
+  let stream: ((body: string) => Promise<void>) | undefined;
+  await page.route("**/v1/chat/stream", (route) => {
+    if (stream) return route.abort();
+    stream = (body) => route.fulfill({ status: 200, headers: { "Content-Type": "text/event-stream" }, body });
+  });
+  await page.goto("/payroll/account-changes");
+  const rows = page.getByTestId("payroll-change-row");
+  await expect(rows).toHaveCount(2);
+  await rows.nth(0).getByTestId("payroll-change-approve").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect.poll(() => stream !== undefined).toBe(true);
+  const before = reads;
+  // Zainab's first change approved by another approver: the stream says
+  // so (a change not on this list first, which it lets pass), with no
+  // account.
+  s.changes = s.changes.filter((c) => c.id !== "c1");
+  if (!stream) throw new Error("the stream was not asked for");
+  await stream(
+    `retry: 60000\n\nevent: ready\ndata: {}\n\nid: 1\nevent: payroll_bank_change\ndata: {"change_id":"c9"}\n\n` +
+      `id: 2\nevent: payroll_bank_change\ndata: {"change_id":"c1"}\n\n`,
+  );
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("payroll-said")).toHaveText("This account change was decided elsewhere.");
+  expect(reads - before).toBe(1);
+  expect(s.posts.filter((p) => p.path.endsWith("/code"))).toHaveLength(0);
+});
