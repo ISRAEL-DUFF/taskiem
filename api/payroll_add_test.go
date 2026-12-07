@@ -421,3 +421,91 @@ func TestPayrollAddTelegramMiniApp(t *testing.T) {
 		t.Fatalf("another business: %d", st)
 	}
 }
+
+// The WhatsApp form's Save is keyed on what it sends: a Save refused for
+// the account and sent again unchanged is the same write (Payrolla
+// answers it again, no second add), and one corrected after the refusal
+// is a write of its own, which adds them, rather than the refused one's
+// key reused with another body.
+func TestPayrollAddWhatsAppFormSavedAfterRefusal(t *testing.T) {
+	w, team, _, tunde, _ := addWorld(t)
+	const num = "+2348031119302"
+	w.bind(t, tunde, num)
+	w.flows()
+	got := w.send(t, num, whatsapptest.Text("add Kemi Ade to payroll"))
+	if len(got) != 1 || got[0].Flow != whatsapp.FlowPayrollAdd {
+		t.Fatalf("form: %+v", got)
+	}
+	tok := got[0].FlowToken
+	const ep = "/channels/whatsapp/flows"
+	call := func(screen string, data map[string]any) map[string]any {
+		t.Helper()
+		st, resp := w.flowCall(t, ep, waSecret, "data_exchange", screen, tok, data)
+		if st != 200 {
+			t.Fatalf("%s: %d", screen, st)
+		}
+		return resp
+	}
+	call(whatsapp.ScreenAddPerson, map[string]any{"first": "Kemi", "last": "Ade", "phone": "08011112299", "email": "", "start": "2026-12-01", "department": "",
+		"gross": "200,000", "basic": "", "housing": "", "transport": "", "pensionable": true})
+	// An account the bank doesn't have: refused on Save, twice the same.
+	call(whatsapp.ScreenAddBank, map[string]any{"bank": addBank, "account": "0123456780"})
+	for i := range 2 {
+		r := call(whatsapp.ScreenAddConfirm, map[string]any{"save": "yes"})
+		if r["screen"] != whatsapp.ScreenAddConfirm || screenData(t, r)["error"] == "" {
+			t.Fatalf("refused %d: %v", i, r)
+		}
+	}
+	if n := employeeAdds(w.fake); n != 1 {
+		t.Fatalf("the same Save, sent again: %d writes", n)
+	}
+	// Corrected: added, with a key of its own.
+	call(whatsapp.ScreenAddBank, map[string]any{"bank": addBank, "account": addAccount})
+	if r := call(whatsapp.ScreenAddConfirm, map[string]any{"save": "yes"}); flowToken(t, r) != tok {
+		t.Fatalf("corrected Save: %v", r)
+	}
+	if n := employeeAdds(w.fake); n != 2 {
+		t.Fatalf("%d writes", n)
+	}
+	list := tunde.must(200, "GET", "/v1/payroll/team", nil)["team"].([]any)
+	if len(list) != 1 || team.Employee(list[0].(map[string]any)["id"].(string)).AccountNumber != addAccount {
+		t.Fatalf("added: %v", list)
+	}
+	if done := w.send(t, num, whatsapptest.FlowCompleted(tok)); len(done) != 1 || !strings.Contains(done[0].Text, "Added Kemi Ade") {
+		t.Fatalf("told: %+v", done)
+	}
+}
+
+// Someone already in Payrolla, saved in the WhatsApp form: the form
+// closes (nothing more can be done in it), and the thread is told why.
+func TestPayrollAddWhatsAppFormAlreadyIn(t *testing.T) {
+	w, _, _, tunde, musa := addWorld(t)
+	const num = "+2348031119303"
+	w.bind(t, tunde, num)
+	w.flows()
+	got := w.send(t, num, whatsapptest.Text("add musa to payroll"))
+	if len(got) != 1 || got[0].Flow != whatsapp.FlowPayrollAdd {
+		t.Fatalf("form: %+v", got)
+	}
+	// Added on the web while the form is open.
+	tunde.must(201, "POST", "/v1/payroll/team", addBody("web", map[string]any{"staff_user": personID(t, musa), "phone": "08011112277"}))
+	tok := got[0].FlowToken
+	const ep = "/channels/whatsapp/flows"
+	call := func(screen string, data map[string]any) map[string]any {
+		t.Helper()
+		st, resp := w.flowCall(t, ep, waSecret, "data_exchange", screen, tok, data)
+		if st != 200 {
+			t.Fatalf("%s: %d", screen, st)
+		}
+		return resp
+	}
+	call(whatsapp.ScreenAddPerson, map[string]any{"first": "Musa", "last": "Ali", "phone": "08011112288", "email": "", "start": "2026-12-01", "department": "",
+		"gross": "300,000", "basic": "", "housing": "", "transport": "", "pensionable": true})
+	call(whatsapp.ScreenAddBank, map[string]any{"bank": addBank, "account": addAccount})
+	if r := call(whatsapp.ScreenAddConfirm, map[string]any{"save": "yes"}); flowToken(t, r) != tok {
+		t.Fatalf("already in Payrolla: the form stays open: %v", r)
+	}
+	if done := w.send(t, num, whatsapptest.FlowCompleted(tok)); len(done) != 1 || done[0].Text != "[Amara Foods] Musa Ali is already in Payrolla." {
+		t.Fatalf("told: %+v", done)
+	}
+}

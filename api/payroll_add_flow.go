@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -12,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/connectors/payrolla"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/saved"
@@ -273,20 +276,22 @@ func (s *Server) waFlowPayrollAdd(ctx context.Context, row flowRow, req whatsapp
 		return bankScreen(in, "", "Choose the bank and type the 10-digit account number.")
 	}
 	in.Bank = &bankIn{BankCode: st.BankCode, AccountNumber: st.Account}
-	in.Key = "wa-flow:" + hex.EncodeToString(row.hash)
 	if u, err := uuid.Parse(staff); err == nil {
 		in.StaffUser = &u
 	}
+	in.Key = payrollAddFlowKey(row.hash, in)
 	r, _ := http.NewRequestWithContext(context.WithValue(ctx, ctxKey{}, p), http.MethodPost, "/", nil)
 	e, err := s.addEmployee(r, in, map[string]any{"via": "whatsapp_flow"})
 	var had alreadyInPayrolla
 	switch {
 	case errors.As(err, &had):
 		m := whatsapp.SafeText(strings.TrimSpace(in.FirstName+" "+in.LastName)) + " is already in Payrolla."
+		// Nothing more to do in the form: it closes, and the chat hears
+		// why when it does (waFlowCompleted), as for one added.
 		if err := s.setFlow(ctx, row, "refused", map[string]any{"outcome": m}); err != nil {
 			s.Logger.Error("whatsapp: closing the Add someone form", "err", err)
 		}
-		return flowScreen(whatsapp.ScreenAddConfirm, payrollAddConfirm(title, in, st, m))
+		return flowDone(req.FlowToken)
 	case err != nil:
 		var pr payRefused
 		if !errors.As(err, &pr) {
@@ -301,6 +306,22 @@ func (s *Server) waFlowPayrollAdd(ctx context.Context, row flowRow, req whatsapp
 		s.Logger.Error("whatsapp: closing the Add someone form", "err", err)
 	}
 	return flowDone(req.FlowToken)
+}
+
+// payrollAddFlowKey is a Save's key to Payrolla: the form's, with what is
+// sent, so the same Save sent again (its answer lost) adds once, and a
+// Save corrected after a refusal is a write of its own rather than the
+// refused one's key reused with another body. The body is hashed with
+// the form's token, never kept.
+func payrollAddFlowKey(form []byte, in addEmployeeIn) string {
+	ne, _ := in.clean()
+	if in.StaffUser != nil {
+		ne.ExternalRef = payrolla.StaffRef(*in.StaffUser)
+	}
+	body, _ := json.Marshal(ne)
+	mac := hmac.New(sha256.New, form)
+	mac.Write(body)
+	return "wa-flow:" + hex.EncodeToString(form) + ":" + hex.EncodeToString(mac.Sum(nil)[:8])
 }
 
 // payrollAddConfirm is the CONFIRM screen: the bank's name for the
