@@ -632,7 +632,7 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
           <button
             type="button"
             className="danger"
-            disabled={act.busy}
+            disabled={act.busy || note.length > 500}
             onClick={() =>
               void step(
                 "decline",

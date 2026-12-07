@@ -45,8 +45,12 @@ import {
   type SheetProblem,
   type StudentTerm,
 } from "../lib/schoolresults";
-import { VoiceTextarea } from "../voiceType";
+import { VoiceTextarea, useVoiceTypeBusy } from "../voiceType";
 import { ChatAvatar } from "./ChatAvatar";
+
+/** A reason's limit (send back, decline, a correction): over it, typed by
+ * voice, the button waits until it is shortened. */
+const REASON_MAX = 500;
 
 const apiBase = (term: string, cls: string) => `/v1/schools/results/terms/${term}/classes/${cls}`;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -202,7 +206,7 @@ function SendBackModal({ c, onClose, onDone }: { c: ClassResult; onClose: () => 
         onSubmit={(e) => {
           e.preventDefault();
           setTried(true);
-          if (!reason.trim()) return;
+          if (!reason.trim() || reason.length > REASON_MAX) return;
           void act.run(async () => {
             await plainly(post(`${apiBase(c.term.id, c.class_id)}/reopen`, { reason: reason.trim() }));
             onClose();
@@ -212,12 +216,12 @@ function SendBackModal({ c, onClose, onDone }: { c: ClassResult; onClose: () => 
       >
         <p className="hint">It goes back to collecting: sheets, scores and comments can change again, and it is checked and approved again after.</p>
         <Field label="Why" hint="Everyone who uploaded sheets for it sees this.">
-          <VoiceTextarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <VoiceTextarea rows={3} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {tried && !reason.trim() && <p className="error">Say why it goes back</p>}
         <ErrorBox error={act.error} />
         <div className="row-actions">
-          <button type="submit" className="primary" disabled={act.busy}>
+          <button type="submit" className="primary" disabled={act.busy || reason.length > REASON_MAX} data-testid="send-back">
             Send back
           </button>
           <button type="button" onClick={onClose}>
@@ -301,10 +305,10 @@ function DeclineModal({ k, busy, onClose, onDecline }: { k: Correction; busy: bo
         {correctionTitle(k)}: {summaryWords(k.summary)}. Nothing changes; {k.asked_by} is told.
       </p>
       <Field label="Why">
-        <VoiceTextarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <VoiceTextarea rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
       <div className="row-actions">
-        <button type="button" className="primary" disabled={busy || !reason.trim()} onClick={() => onDecline(reason.trim())}>
+        <button type="button" className="primary" disabled={busy || !reason.trim() || reason.length > REASON_MAX} onClick={() => onDecline(reason.trim())} data-testid="decline">
           Decline
         </button>
         <button type="button" onClick={onClose}>
@@ -428,7 +432,7 @@ export function CorrectionModal({ c, onClose, onDone }: { c: ClassResult; onClos
         onSubmit={(e) => {
           e.preventDefault();
           setTried(true);
-          if (!reason.trim() || (mode === "score" && bad) || (mode === "sheet" && !sheet)) return;
+          if (!reason.trim() || reason.length > REASON_MAX || (mode === "score" && bad) || (mode === "sheet" && !sheet)) return;
           void act.run(async () => {
             if (!plan) return check();
             await plainly(post<CorrectionPlan>(url, { ...body(), confirm: plan.hash }));
@@ -491,7 +495,7 @@ export function CorrectionModal({ c, onClose, onDone }: { c: ClassResult; onClos
           </div>
         )}
         <Field label="Why">
-          <VoiceTextarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <VoiceTextarea rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {tried && !reason.trim() && <p className="error">Say why the correction is needed</p>}
         <button
@@ -510,7 +514,7 @@ export function CorrectionModal({ c, onClose, onDone }: { c: ClassResult; onClos
         </button>
         <ErrorBox error={act.error} />
         <div className="row-actions">
-          <button type="submit" className="primary" disabled={act.busy}>
+          <button type="submit" className="primary" disabled={act.busy || reason.length > REASON_MAX} data-testid="correction-ask">
             {plan ? "Ask for this correction" : "Check the correction"}
           </button>
           <button type="button" onClick={onClose}>
@@ -663,6 +667,9 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
     box.current.scrollIntoView({ block: "nearest" });
   }, [open]);
   const act = useAction();
+  // Words on their way into the open box (listening, writing): Next, the
+  // other rows and Save wait, so the box never goes with them.
+  const typing = useVoiceTypeBusy();
   const changed = x.students.filter((s) => (draft[s.student_id] ?? "").trim() !== (start[s.student_id] ?? "").trim());
   const typed = x.students.filter((s) => (draft[s.student_id] ?? "").trim() !== "").length;
   // A comment over its limit (typed by voice goes in whole) waits to be shortened.
@@ -684,7 +691,7 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
         description={`${x.class} · ${termLabel(x.term)}`}
         actions={
           x.may_head && (
-            <button type="button" className="primary" disabled={act.busy || changed.length === 0 || long} onClick={() => void save()} data-testid="head-save">
+            <button type="button" className="primary" disabled={act.busy || changed.length === 0 || long || typing} onClick={() => void save()} data-testid="head-save">
               {saveWords(changed.length)}
             </button>
           )
@@ -743,6 +750,7 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
                       <button
                         type="button"
                         className="link"
+                        disabled={typing}
                         aria-label={`Use the template for ${s.name}`}
                         onClick={() => {
                           // Blank: the template fills it when the class is approved.
@@ -754,7 +762,7 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
                         Use the template
                       </button>
                     )}
-                    <button type="button" className="link head-next-go" onClick={() => show(next?.student_id ?? null)} data-testid="head-next">
+                    <button type="button" className="link head-next-go" disabled={typing} onClick={() => show(next?.student_id ?? null)} data-testid="head-next">
                       {nextWords(next)}
                     </button>
                   </div>
@@ -775,7 +783,7 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
             return (
               <li key={s.student_id} data-testid="head-row" className={i === 0 ? "first" : undefined}>
                 {x.may_head ? (
-                  <button type="button" className="head-pick" onClick={() => show(s.student_id)}>
+                  <button type="button" className="head-pick" disabled={typing} onClick={() => show(s.student_id)}>
                     {inner}
                   </button>
                 ) : (

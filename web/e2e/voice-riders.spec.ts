@@ -39,8 +39,13 @@ async function voiceOn(page: Page) {
   expect(on.ok(), await on.text()).toBeTruthy();
   await page.route("**/v1/voice/settings", async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
-    const res = await route.fetch();
-    return route.fulfill({ response: res, json: { ...(await res.json()), on: true, available: true } });
+    // A page navigating away mid-request disposes the answer: nothing to stand in then.
+    try {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), on: true, available: true } });
+    } catch {
+      // the page moved on
+    }
   });
 }
 
@@ -90,6 +95,7 @@ const O = {
   q7: "0192e2e0-0000-7000-8000-0000000d0001",
   l4: "0192e2e0-0000-7000-8000-0000000d0002",
   a1: "0192e2e0-0000-7000-8000-0000000d0003",
+  p1: "0192e2e0-0000-7000-8000-0000000d0004",
 };
 
 /** The rider business's deliveries, as GET /v1/trade-orders answers them. */
@@ -109,6 +115,15 @@ function deliveries() {
       {
         ...base, id: O.l4, order_reference: "TK-L4M5", buyer_name: "Ada Stores", total_kobo: 150_000, status: "arrived",
         delivery: { delivery_id: "d2", pickup: "Ada Stores, Lekki", drop_area: "Lekki", proof_required: false, door_payment: false, picked_up_at: today("11:52"), arrived_at: today("11:58"), customer: { name: "Ngozi", phone: "08039876543", address: "4 Akoka Road, Lekki" } },
+      },
+    ],
+    [
+      O.p1,
+      {
+        ...base, id: O.p1, order_reference: "TK-P1Q2", buyer_name: "Mama Put", total_kobo: 100_000, status: "dispatched", updated_at: today("11:30"),
+        // "delivered" said while still on the way: it waits for the photo.
+        needs_photo: true, needs_photo_command: "0192e2e0-0000-7000-8000-0000000c0020",
+        delivery: { delivery_id: "d4", pickup: "Mama Put, 12 Herbert Macaulay Way", drop_area: "Surulere", proof_required: true, door_payment: false, picked_up_at: today("11:30"), customer: { name: "Tunde", phone: "08030000000", address: "2 Bode Thomas" } },
       },
     ],
     [
@@ -221,7 +236,7 @@ test("a rider says what happened: the line, Wrong one?, which one, the photo, no
   await page.goto("/trade-orders");
   await expect(page.getByRole("heading", { name: "Deliveries", exact: true })).toBeVisible();
   const chips = page.getByRole("group", { name: "Show" });
-  await expect(chips.getByRole("button", { name: "Held · 2" })).toBeVisible();
+  await expect(chips.getByRole("button", { name: "Held · 3" })).toBeVisible();
   await expect(chips.getByRole("button", { name: "Done today · 1" })).toBeVisible();
   const rows = page.getByTestId("rider-delivery");
   await expect(rows.filter({ hasText: "TK-Q7R8 · Mama Put" })).toContainText("to Yaba · at the door 11:40");
@@ -237,7 +252,7 @@ test("a rider says what happened: the line, Wrong one?, which one, the photo, no
   await chips.getByRole("button", { name: "Done today · 1" }).click();
   await expect(rows).toHaveCount(1);
   await chips.getByRole("button", { name: "Done today · 1" }).click();
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   await ask.getByRole("button", { name: "TK-Q7R8 · Yaba" }).click();
   await expect.poll(() => answers).toEqual([{ value: "TK-Q7R8" }]);
   await expect(ask).toHaveCount(0);
@@ -333,6 +348,18 @@ test("a rider says what happened: the line, Wrong one?, which one, the photo, no
   expect(steps).toContain(`${O.l4}:not_home`);
   await axeBoth(page, "customer not home");
 
+  // A delivered said on the way (picked up, not yet at the door) waits for
+  // its photo: Take the photo is offered there too (V6-9).
+  await page.goto(`/trade-orders/${O.p1}`);
+  await expect(page.getByTestId("rider-steps").locator('[aria-current="step"]')).toHaveText("Picked up");
+  await expect(page.getByTestId("rider-next")).toHaveText("Take the photo");
+  await page.getByTestId("rider-next").click();
+  const onWay = page.getByRole("dialog", { name: "Delivered needs a photo" });
+  await expect(onWay).toContainText("You said “delivered”: take the photo and it is done.");
+  await axeBoth(page, "the photo asked on the way");
+  await page.getByTestId("rider-photo-input").setInputFiles({ name: "door.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") });
+  await expect.poll(() => steps).toContain(`${O.p1}:delivered`);
+
   // A voice note's "See the delivery" by its reference opens it.
   await page.goto("/trade-orders?ref=TK-L4M5");
   await expect(page).toHaveURL(new RegExp(`/trade-orders/${O.l4}$`));
@@ -358,9 +385,10 @@ test("the business's order says what the rider said, without Play; a rider's nam
         {
           id: "x1", order_id: "o", reference: "OR-5K2Q", rider_id: "r1", rider: "Bayo", rider_phone: "08031112222", status: "delivered", offered_at: today("11:00"), accepted_at: today("11:02"), picked_up_at: today("11:20"), arrived_at: today("11:40"), delivered_at: today("11:44"), fee_kobo: 150_000,
           said: [
-            { id: "0192e2e0-0000-7000-8000-0000000c0101", words: "picked up", at: today("11:20"), step: "picked_up", by: "Bayo", channel: "app", playable: false },
-            { id: "0192e2e0-0000-7000-8000-0000000c0102", words: "I don reach", at: today("11:40"), step: "arrived", by: "Bayo", channel: "whatsapp", playable: false },
-            { id: "0192e2e0-0000-7000-8000-0000000c0103", words: "delivered", at: today("11:44"), step: "delivered", by: "Bayo", channel: "app", playable: false },
+            { id: "0192e2e0-0000-7000-8000-0000000c0101", words: "picked up", at: today("11:20"), step: "picked_up", by: "Bayo", channel: "app", told: "" },
+            { id: "0192e2e0-0000-7000-8000-0000000c0102", words: "I don reach", at: today("11:40"), step: "arrived", by: "Bayo", channel: "whatsapp", told: "Ngozi" },
+            // Delivered with the cash said: step cash, which is Delivered said by voice (V6-10); who was told (V6-12).
+            { id: "0192e2e0-0000-7000-8000-0000000c0103", words: "delivered, collected 6,500 cash", at: today("11:44"), step: "cash", by: "Bayo", channel: "app", told: "Ngozi" },
           ],
         },
       ],
@@ -371,9 +399,10 @@ test("the business's order says what the rider said, without Play; a rider's nam
   await expect(d).toContainText("Delivered · said by voice");
   const said = page.getByTestId("order-rider-said");
   await expect(said.getByRole("heading", { name: "The rider said" })).toBeVisible();
-  await expect(said).toContainText("“delivered”");
-  await expect(said).toContainText("11:44 · by voice");
-  await expect(said).toContainText("11:40 · by voice on WhatsApp");
+  await expect(said).toContainText("“delivered, collected 6,500 cash”");
+  await expect(said).toContainText("11:44 · by voice · Ngozi told");
+  await expect(said).toContainText("11:40 · by voice on WhatsApp · Ngozi told you are there");
+  await expect(said.getByText("11:20 · by voice", { exact: true })).toBeVisible();
   // The rider's recording stays in the rider's business: no Play here.
   await expect(said.locator("audio")).toHaveCount(0);
   await axeBoth(page, "the business's order, said by voice");

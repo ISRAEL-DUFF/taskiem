@@ -229,19 +229,10 @@ export function usePlayParts() {
   return { playing, play, stop };
 }
 
-/** One upload of a class's: a sheet, a change, a correction, or a reading with Play. */
-export function UploadRow({ u, player }: { u: SheetUpload; player: ReturnType<typeof usePlayParts> }) {
-  if (u.kind === "voice")
-    return (
-      <Row icon="mic" testid="results-upload" title={uploadTitle(u)} sub={<span className="sub">{voiceUploadLine(u, fmtTime)}</span>} attrs={{ "data-kind": "voice" }}>
-        {u.reading_id && (
-          <button type="button" className="small" onClick={() => void player.play(u.reading_id ?? "")}>
-            {player.playing === u.reading_id ? "Stop" : "Play"}
-            <span className="sr-only"> {uploadTitle(u)}</span>
-          </button>
-        )}
-      </Row>
-    );
+/** One upload of a class's: a sheet, a change, a correction, or a reading
+ * with Play (for those allowed to hear it) and Undo (while it may be). */
+export function UploadRow({ u, player, onChanged }: { u: SheetUpload; player: ReturnType<typeof usePlayParts>; onChanged?: () => void }) {
+  if (u.kind === "voice") return <VoiceUploadRow u={u} player={player} onChanged={onChanged} />;
   return (
     <Row
       icon="arrow-up"
@@ -258,8 +249,45 @@ export function UploadRow({ u, player }: { u: SheetUpload; player: ReturnType<ty
   );
 }
 
+/** A reading under Uploads: Play while this viewer may hear it, Undo
+ * while the reading may still be undone (voice V4). */
+function VoiceUploadRow({ u, player, onChanged }: { u: SheetUpload; player: ReturnType<typeof usePlayParts>; onChanged?: () => void }) {
+  const act = useAction();
+  const { confirm, node } = useConfirm();
+  const rid = u.reading_id ?? "";
+  const undo = async () => {
+    const yes = await confirm({
+      title: `Undo ${uploadTitle(u)}?`,
+      body: "The scores go back to what they were before it was submitted. The reading stays under Uploads.",
+      ok: "Undo",
+      danger: true,
+    });
+    if (!yes) return;
+    await act.run(async () => {
+      await post<Reading>(`${readingPath(rid)}/undo`, {});
+      onChanged?.();
+    }, "Undone");
+  };
+  return (
+    <Row icon="mic" testid="results-upload" title={uploadTitle(u)} sub={<span className="sub">{voiceUploadLine(u, fmtTime)}</span>} attrs={{ "data-kind": "voice" }}>
+      {rid && u.playable && (
+        <button type="button" className="small" onClick={() => void player.play(rid)}>
+          {player.playing === rid ? "Stop" : "Play"}
+          <span className="sr-only"> {uploadTitle(u)}</span>
+        </button>
+      )}
+      {rid && u.can_undo && (
+        <button type="button" className="small" disabled={act.busy} onClick={() => void undo()} data-testid="upload-undo">
+          Undo<span className="sr-only"> {uploadTitle(u)}</span>
+        </button>
+      )}
+      {node}
+    </Row>
+  );
+}
+
 /** A subject's own uploads, under Scores in. */
-export function SubjectUploads({ c, sid }: { c: ClassResult; sid: string }) {
+export function SubjectUploads({ c, sid, onChanged }: { c: ClassResult; sid: string; onChanged?: () => void }) {
   const player = usePlayParts();
   const name = c.subjects.find((s) => s.subject_id === sid)?.name ?? "";
   const mine = c.uploads.filter((u) => u.subject === name || u.subjects.includes(name));
@@ -269,7 +297,7 @@ export function SubjectUploads({ c, sid }: { c: ClassResult; sid: string }) {
       <h2 id="subject-uploads">Uploads</h2>
       <Items label="Uploads">
         {mine.map((u) => (
-          <UploadRow key={u.id} u={u} player={player} />
+          <UploadRow key={u.id} u={u} player={player} onChanged={onChanged} />
         ))}
       </Items>
     </section>

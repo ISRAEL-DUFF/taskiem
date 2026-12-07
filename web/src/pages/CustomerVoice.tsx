@@ -5,6 +5,8 @@ import {
   answerFoot,
   changeItSteps,
   doorVoiceSub,
+  draftChanged,
+  makeOrderBody,
   makeOrderPath,
   orderLine,
   planLine,
@@ -156,13 +158,24 @@ export function OrderInWords({
   const was = o.made ? o.made.reference || "made" : undefined;
   const [made, setMade] = useState(was);
   useEffect(() => setMade(was), [was]);
+  // The draft changed since this card was shown (staff in the form, or the
+  // customer said more): the server's words, and the card is read again.
+  const [changed, setChanged] = useState("");
   const make = () =>
     void act.run(async () => {
-      const r = await post<{ order?: { reference?: string } }>(makeOrderPath(chat, msg), {});
-      const ref = r.order?.reference ?? "";
-      setMade(ref || "made");
-      toast(ref ? `Order ${ref} made` : "Order made");
-      onMade();
+      setChanged("");
+      try {
+        const r = await post<{ order?: { reference?: string } }>(makeOrderPath(chat, msg), makeOrderBody(o));
+        const ref = r.order?.reference ?? "";
+        setMade(ref || "made");
+        toast(ref ? `Order ${ref} made` : "Order made");
+        onMade();
+      } catch (e) {
+        const words = draftChanged(e);
+        if (!words) throw e;
+        onMade();
+        setChanged(words);
+      }
     }, false);
   // Its own order draft when the server keeps one; else a new one, filled.
   const change = () =>
@@ -178,6 +191,11 @@ export function OrderInWords({
       <h3>An order in their words</h3>
       <p className="cv-card-line">{orderLine(o)}</p>
       {!made && o.ready === false && <p className="cv-card-line">A line waits on a question: change it before it is made.</p>}
+      {changed && (
+        <p className="cv-card-line cv-card-changed" role="status" data-testid="voice-order-changed">
+          {changed}
+        </p>
+      )}
       <ErrorBox error={act.error} />
       {made ? (
         <p className="cv-card-done" role="status">

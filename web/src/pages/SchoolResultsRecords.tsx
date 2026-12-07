@@ -29,7 +29,7 @@ import {
   type SavedRecords,
   type StudentTerm,
 } from "../lib/schoolresults";
-import { VoiceTextarea } from "../voiceType";
+import { VoiceTextarea, useVoiceTypeBusy } from "../voiceType";
 
 const BLANK: RecordDraft = { days: "", comment: "", ratings: {} };
 
@@ -248,6 +248,8 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
     return i < 0 ? 0 : i;
   });
   const act = useAction();
+  // Words on their way into a comment box: Save and moving on wait.
+  const typing = useVoiceTypeBusy();
   const openN = daysOf(open);
   const openBad = openN === undefined || openN === 0 || (openN ?? 0) > 366;
   const openNum = openBad ? null : (openN ?? null);
@@ -335,7 +337,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
         <ErrorBox error={act.error} />
         <div className="record-step">
           {prev ? (
-            <button type="button" onClick={() => setAt(at - 1)} data-testid="record-prev">
+            <button type="button" disabled={typing} onClick={() => setAt(at - 1)} data-testid="record-prev">
               ‹ {first(prev.name)}
               <span className="sr-only">: back to {prev.name}</span>
             </button>
@@ -345,7 +347,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
           <button
             type="button"
             className="primary"
-            disabled={act.busy || bad}
+            disabled={act.busy || bad || typing}
             onClick={() => void save(next ? () => setAt(at + 1) : undefined)}
             data-testid="record-next"
           >
@@ -372,7 +374,7 @@ function RecordsEditor({ x, path, back }: { x: ClassRecords; path: string; back:
             <Link className="button" to={back}>
               Cancel
             </Link>
-            <button type="button" className="primary" disabled={act.busy || bad || count === 0} onClick={() => void save()} data-testid="records-save">
+            <button type="button" className="primary" disabled={act.busy || bad || count === 0 || typing} onClick={() => void save()} data-testid="records-save">
               {count === 0 ? "Saved" : saveWords(count)}
             </button>
           </>

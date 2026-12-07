@@ -940,7 +940,7 @@ export function VoiceCommandPage() {
           <p>
             <Link
               className="button primary"
-              to={voiceSeePath(answer.see, answer.see_query)}
+              to={voiceSeePath(answer.see, answer.see_query, c.words)}
               data-testid="voice-see"
             >
               {voiceSeeWords(answer.see, answer.see_query)}

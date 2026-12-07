@@ -22,44 +22,13 @@ export interface VoiceTyped {
   seconds: number;
 }
 
-// Spoken marks made marks: the server makes them (engine/voice); the same
-// here, so a word the service left is made a mark all the same.
-const MARKS: [RegExp, string][] = [
-  [/\bnew paragraph\b/gi, "\n\n"],
-  [/\bnew line\b/gi, "\n"],
-  [/\b(?:full stop|period)\b/gi, "."],
-  [/\bquestion mark\b/gi, "?"],
-  [/\bexclamation (?:mark|point)\b/gi, "!"],
-  [/\bcomma\b/gi, ","],
-  [/\bcolon\b/gi, ":"],
-];
-
-/** "Amina is careful full stop she helps comma always" → "Amina is
- * careful. She helps, always": no space before a mark, one after, a
- * capital after a sentence's end and a new line. The service's own
- * punctuation is kept. */
-export function voiceMarks(said: string): string {
-  // Each spoken mark is put between two private characters (U+E000), so
-  // only the marks made here are spaced: the service's own (a web
-  // address, 10:30) are kept.
-  let t = said;
-  for (const [re, mark] of MARKS) t = t.replace(re, `\uE000${mark}\uE000`);
-  t = t
-    .replace(/[ \t]*\uE000(\n+)\uE000[ \t]*/g, "$1") // none around a new line
-    .replace(/[ \t]*\uE000([.,?!:])\uE000[ \t]*/g, "$1 ") // none before a mark, one after
-    .replace(/([.,?!:])[ \t]*(?=[.,?!:](?!\d))/g, "") // "careful. ." said and written
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/[ \t]{2,}/g, " ");
-  // A capital after a sentence's end or a new line, and at the start.
-  t = t.trim().replace(/(^|[.?!][ \t]+|\n)([a-z])/g, (_, a: string, c: string) => a + c.toUpperCase());
-  return t;
-}
-
-/** Where the words went in, to take them out again. */
+/** Where the words went in, to take them out again, and what they
+ * replaced (a selection), to put back. */
 export interface Inserted {
   from: number;
   to: number;
   text: string;
+  replaced?: string;
 }
 
 /** The box's words with these put in at the cursor (replacing a
@@ -70,20 +39,21 @@ export function insertWords(value: string, start: number, end: number, words: st
   const before = value.slice(0, s);
   const after = value.slice(e);
   let text = words.trim();
-  if (!text) return { value, inserted: { from: s, to: s, text: "" } };
+  const replaced = value.slice(s, e);
+  if (!text) return { value, inserted: { from: s, to: s, text: "", replaced: "" } };
   // A capital to start the box or a sentence.
   const ends = before.trimEnd();
   if (!ends || /[.?!]$/.test(ends)) text = text.charAt(0).toUpperCase() + text.slice(1);
   if (before && !/\s$/.test(before) && !/^[.,?!:]/.test(text)) text = ` ${text}`;
   if (after && !/^\s/.test(after) && !/^[.,?!:]/.test(after)) text = `${text} `;
-  return { value: before + text + after, inserted: { from: s, to: s + text.length, text } };
+  return { value: before + text + after, inserted: { from: s, to: s + text.length, text, replaced } };
 }
 
-/** The box without what voice put in, while those words are unchanged;
- * null once they were changed. */
+/** The box without what voice put in, and with what it replaced back,
+ * while those words are unchanged; null once they were changed. */
 export function takeOut(value: string, ins: Inserted | null): string | null {
   if (!ins || !ins.text || value.slice(ins.from, ins.to) !== ins.text) return null;
-  return value.slice(0, ins.from) + value.slice(ins.to);
+  return value.slice(0, ins.from) + (ins.replaced ?? "") + value.slice(ins.to);
 }
 
 /** How many characters over the box's limit, 0 within it. */

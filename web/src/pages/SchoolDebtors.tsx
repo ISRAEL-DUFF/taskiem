@@ -56,9 +56,11 @@ export function SchoolDebtorsPage() {
   const { me, can } = useAuth();
   const may = schoolAccess(can);
   const [params, setParams] = useSearchParams();
-  const filter = { class: params.get("class") ?? "", bucket: params.get("bucket") ?? "", has: params.get("has") ?? "" };
+  // level= (a level's name, "JSS 2") is every arm of it: the head's words
+  // open it (voice V4); choosing a class replaces it.
+  const filter = { class: params.get("class") ?? "", level: params.get("class") ? "" : (params.get("level") ?? ""), bucket: params.get("bucket") ?? "", has: params.get("has") ?? "" };
   const [reveal, setReveal] = useState(false);
-  const list = useLoad(() => get<DebtorsResponse>(debtorsPath(filter) + (reveal ? (debtorsPath(filter).includes("?") ? "&" : "?") + "reveal=true" : "")), [filter.class, filter.bucket, filter.has, reveal]);
+  const list = useLoad(() => get<DebtorsResponse>(debtorsPath(filter) + (reveal ? (debtorsPath(filter).includes("?") ? "&" : "?") + "reveal=true" : "")), [filter.class, filter.level, filter.bucket, filter.has, reveal]);
   const classes = useLoad(() => get<{ classes: SchoolClass[] }>("/v1/schools/classes"), []);
   const [selected, setSelected] = useState<string[]>([]);
   const [rung, setRung] = useState(1);
@@ -149,7 +151,8 @@ export function SchoolDebtorsPage() {
           </h2>
           <label>
             Class{" "}
-            <select value={filter.class} onChange={(e) => setFilter({ class: e.target.value })}>
+            <select value={filter.level ? `level:${filter.level}` : filter.class} onChange={(e) => setFilter({ class: e.target.value, level: "" })} data-testid="debtors-class">
+              {filter.level && <option value={`level:${filter.level}`}>{`${filter.level}, every arm`}</option>}
               <option value="">All classes</option>
               {(classes.data?.classes ?? []).map((c) => (
                 <option key={c.id} value={c.id}>

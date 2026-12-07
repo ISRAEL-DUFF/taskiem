@@ -434,7 +434,10 @@ export function RiderDeliveryPage({
   const [photo, setPhoto] = useState(false);
   useVoicePlace(deliveryPlace(o.order_reference));
   useHeard(reload);
-  const proof = !!d?.proof_required && o.status === "arrived";
+  // Delivered said by voice waits for the photo, at the door or still
+  // on the way (needs_photo): Take the photo is offered either way.
+  const waitsPhoto = !!o.needs_photo && held;
+  const proof = (!!d?.proof_required && o.status === "arrived") || waitsPhoto;
   const showPhoto = proof && (photo || photoAsked);
   const closePhoto = () => {
     setPhoto(false);
@@ -449,8 +452,9 @@ export function RiderDeliveryPage({
       toast(line);
       reload();
     }, false);
-  const next =
-    o.status === "received"
+  const next = waitsPhoto
+    ? { s: "delivered", word: "Take the photo", line: `Delivered ${o.order_reference}` }
+    : o.status === "received"
       ? { s: "accept", word: "Accept", line: `Taking ${o.order_reference}` }
       : o.status === "accepted"
         ? { s: "picked_up", word: "Picked up", line: `Picked up ${o.order_reference}` }
@@ -642,7 +646,7 @@ export function RiderDeliveryPage({
       {showPhoto && (
         <PhotoSheet
           o={o}
-          said={photoAsked}
+          said={photoAsked || waitsPhoto}
           onClose={closePhoto}
           onDone={(line) => {
             closePhoto();

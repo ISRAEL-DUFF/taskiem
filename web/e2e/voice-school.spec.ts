@@ -65,6 +65,30 @@ async function voiceOn(page: Page) {
   });
 }
 
+const SHOTS = process.env.FIX_SHOTS ?? "test-results/voice-school";
+
+/** Axe in both themes (a picture of each), and nothing sideways at 390 and 360. */
+async function axeBoth(page: Page, where: string) {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.evaluate((t) => {
+      if (t === "dark") document.documentElement.dataset.theme = "dark";
+      else delete document.documentElement.dataset.theme;
+    }, scheme);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${where.replace(/\W+/g, "-").toLowerCase()}-${scheme}.png` });
+    const vs = await axe(page);
+    expect(vs, describe(`${where} (${scheme})`, vs)).toEqual([]);
+  }
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${where} at ${width}px`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => delete document.documentElement.dataset.theme);
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 test("a teacher reads CA2 aloud: the register fills, the doubts are settled, Submit, Undo", async ({ page }) => {
@@ -167,7 +191,7 @@ test("a teacher reads CA2 aloud: the register fills, the doubts are settled, Sub
       if (state === "submitted") {
         const ca2 = c.subjects.find((x) => x.subject_id === s.subjectID)?.assessments?.find((a) => a.name === "CA2");
         if (ca2) Object.assign(ca2, { in: 4, from: "voice", at: new Date().toISOString() });
-        c.uploads.unshift({ id: "up1", subject: "Mathematics", subjects: ["Mathematics"], file_name: "CA2, read aloud", by: "Mr Okon", at: new Date().toISOString(), students: 4, changes: [], kind: "voice", note: "", student: "", reading_id: "r1", seconds: 6 });
+        c.uploads.unshift({ id: "up1", subject: "Mathematics", subjects: ["Mathematics"], file_name: "CA2, read aloud", by: "Mr Okon", at: new Date().toISOString(), students: 4, changes: [], kind: "voice", note: "", student: "", reading_id: "r1", seconds: 6, playable: true, can_undo: false });
         for (const st of c.results.students) {
           const r = rows.find((x) => x.student_id === st.student_id);
           const sub = st.subjects.find((x) => x.subject_id === s.subjectID);
@@ -265,4 +289,92 @@ test("while the server cannot hear, Read the scores says so and nothing is opene
   await page.getByRole("button", { name: "Read the scores" }).click();
   await expect(page.getByRole("alert")).toContainText("voice is off for this business");
   await expect(page).toHaveURL(new RegExp(`/schools/results/${s.termID}/${s.classID}`));
+});
+
+test("the head's words, a reading under Uploads, a reason over its limit, Debtors by level", async ({ page }) => {
+  test.setTimeout(120_000);
+  const s = await school(page);
+  await voiceOn(page);
+  const now = new Date().toISOString();
+  let state = "collecting";
+  let undone = false;
+  const posts: string[] = [];
+  await page.route(/\/v1\/schools\/results\/(readings\/[^/]+\/undo|terms\/[^/]+\/classes\/[^/]+\/reopen)$/, (route) => {
+    posts.push(new URL(route.request().url()).pathname);
+    if (route.request().url().endsWith("/undo")) undone = true;
+    return json(route, {});
+  });
+  await page.route(
+    (u) => u.pathname === `/v1/schools/results/terms/${s.termID}/classes/${s.classID}`,
+    async (route) => {
+      const res = await route.fetch();
+      const c = (await res.json()) as Record<string, unknown> & { uploads: unknown[] };
+      const voice = { subject: "Mathematics", subjects: ["Mathematics"], by: "Mr Okon", at: now, students: 4, changes: [], kind: "voice", note: "", student: "", seconds: 38 };
+      // Read by another teacher: no Play for this viewer, no Undo. Its own: both, until undone.
+      c.uploads = [
+        { ...voice, id: "u1", file_name: "CA1, read aloud", reading_id: "r1", playable: false, can_undo: false },
+        ...(undone ? [] : [{ ...voice, id: "u2", file_name: "CA2, read aloud", reading_id: "r2", playable: true, can_undo: true }]),
+        ...c.uploads,
+      ];
+      if (state === "approved") Object.assign(c, { state: "approved", may_publish: true, may_approve: false, approval: { state: "approved", approved_by: "Mr Okon", approved_at: now } });
+      return route.fulfill({ response: res, json: c });
+    },
+  );
+
+  // Opened by the head's words: what they said, and approving stays their tap.
+  await page.goto(`/schools/results/${s.termID}/${s.classID}?said=${encodeURIComponent("approve SS 1 results")}`);
+  const said = page.getByTestId("you-said");
+  await expect(said).toContainText("You said “approve SS 1 results”");
+  await expect(said).toContainText(`Here is ${s.label}`);
+  await axeBoth(page, "the class opened by the head's words");
+
+  // Uploads: Play only where it may be heard; Undo on the row while it may be.
+  const rows = page.locator('[data-kind="voice"]');
+  const theirs = rows.filter({ hasText: "CA1, read aloud" });
+  const mine = rows.filter({ hasText: "CA2, read aloud" });
+  await expect(theirs.getByRole("button", { name: /^Play/ })).toHaveCount(0);
+  await expect(theirs.getByTestId("upload-undo")).toHaveCount(0);
+  await expect(mine.getByRole("button", { name: "Play CA2, read aloud" })).toBeVisible();
+  await mine.getByTestId("upload-undo").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => posts).toEqual(["/v1/schools/results/readings/r2/undo"]);
+  await expect(mine).toHaveCount(0);
+  await said.getByRole("button", { name: "Close" }).click();
+  await expect(said).toHaveCount(0);
+  await expect(page).not.toHaveURL(/said=/);
+
+  // Send back, its reason typed by voice past 500: it waits to be shortened.
+  state = "approved";
+  await page.reload();
+  await page.getByTestId("approved-card").getByRole("button", { name: "Send back" }).click();
+  const sb = page.getByRole("dialog");
+  await page.route("**/v1/voice/type*", (route) => route.fulfill({ json: { text: "The scores in Mathematics were entered for the wrong term. ".repeat(10), seconds: 30 } }));
+  await expect(sb.getByRole("heading", { name: `Send ${s.label} back?` })).toBeVisible();
+  // Tapped with the box focused (its hint showing), in a centred dialog: the tap lands.
+  await expect(sb.getByText("Tap the microphone and say it.", { exact: false })).toBeVisible();
+  await sb.getByTestId("voice-type-mic").click();
+  await expect(sb.getByTestId("voice-type-listening")).toBeVisible();
+  await page.waitForTimeout(1200);
+  await sb.getByTestId("voice-type-listening").getByRole("button", { name: "Done" }).click();
+  await expect(sb.getByTestId("voice-type-over")).toBeVisible();
+  await expect(sb.getByTestId("send-back")).toBeDisabled();
+  // Even sent another way (Enter in a field, a script), the form waits.
+  await sb.locator("form").evaluate((f: HTMLFormElement) => f.requestSubmit());
+  await page.waitForTimeout(500);
+  expect(posts.filter((p) => p.endsWith("/reopen"))).toEqual([]);
+  await axeBoth(page, "send back over its limit");
+  await sb.getByRole("button", { name: "Cancel" }).click();
+
+  // Debtors for a level: every arm of it, from the head's words.
+  const asked: string[] = [];
+  page.on("request", (q) => {
+    if (new URL(q.url()).pathname === "/v1/schools/debtors") asked.push(new URL(q.url()).search);
+  });
+  await page.goto("/schools/debtors?level=SS%201");
+  await expect(page.getByTestId("debtors-class")).toHaveValue("level:SS 1");
+  await expect(page.getByTestId("debtors-class").locator("option:checked")).toHaveText("SS 1, every arm");
+  await expect.poll(() => asked).toContain("?level=SS+1");
+  await page.getByTestId("debtors-class").selectOption("");
+  await expect(page).not.toHaveURL(/level=/);
+  await expect.poll(() => asked.at(-1)).toBe("");
 });

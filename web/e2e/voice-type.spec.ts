@@ -105,7 +105,8 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
 
   // 2. Listening in the box: the time out of five minutes, and Done.
   answers.push((route) =>
-    route.fulfill({ json: { text: "amina is a careful and hardworking pupil full stop she takes part in class comma and helps others full stop", seconds: 21 } }),
+    // The server's words, the spoken marks made there (engine/voice): put in as they come.
+    route.fulfill({ json: { text: "amina is a careful and hardworking pupil. She takes part in class, and helps others.", seconds: 21 } }),
   );
   await page.getByTestId("voice-type-mic").click();
   const listening = page.getByTestId("voice-type-listening");
@@ -136,8 +137,9 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
 
   // A second time, after what is typed: in at the cursor, spaced.
   await box.fill("A good term.");
-  await say((route) => route.fulfill({ json: { text: "she reads well", seconds: 3 } }));
-  await expect(box).toHaveValue("A good term. She reads well");
+  // "period" mid-phrase is the server's word, not a mark: never made one here (V5-5).
+  await say((route) => route.fulfill({ json: { text: "the school period ends at two", seconds: 3 } }));
+  await expect(box).toHaveValue("A good term. The school period ends at two");
   // Typing after them leaves them as they went in: Take it out stays.
   await box.press("End");
   await box.pressSequentially(".");
@@ -147,10 +149,21 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await box.pressSequentially("Truly, ");
   await expect(typed).toHaveCount(0);
 
+  // Said over a selection: Take it out puts the selected words back (V5-6).
+  await box.fill("She is lazy at times.");
+  await box.press("ControlOrMeta+Home");
+  for (let i = 0; i < 7; i++) await box.press("ArrowRight");
+  for (let i = 0; i < 4; i++) await box.press("Shift+ArrowRight");
+  await say((route) => route.fulfill({ json: { text: "careful", seconds: 1 } }));
+  await expect(box).toHaveValue("She is careful at times.");
+  await typed.getByRole("button", { name: "Take it out" }).click();
+  await expect(box).toHaveValue("She is lazy at times.");
+  expect(await box.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("lazy");
+
   // 4. Over the limit: the words go in whole, the count is red, Save waits.
   const long = `${"Amina is a careful pupil. ".repeat(18)}`.slice(0, 480);
   await box.fill(long);
-  await say((route) => route.fulfill({ json: { text: "she takes part in every lesson and asks good questions full stop", seconds: 6 } }));
+  await say((route) => route.fulfill({ json: { text: "she takes part in every lesson and asks good questions.", seconds: 6 } }));
   await expect(box).toHaveValue(/She takes part in every lesson and asks good questions\.$/);
   const length = (await box.inputValue()).length;
   expect(length).toBeGreaterThan(500);
@@ -191,7 +204,40 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   const answeredBefore = sent.length;
   await expect(page.getByRole("button", { name: /^Bola Ade/ })).toContainText("from the template when you approve");
   await expect(page.getByRole("button", { name: /^Bola Ade/ })).toContainText("61.4");
-  await say((route) => route.fulfill({ json: { text: "a good term full stop keep it up comma Amina full stop", seconds: 4 } }));
+  // While the box listens, and while it writes the words down, Next and
+  // the other rows wait: the words on their way are never thrown away (V5-3).
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  answers.push(async (route) => {
+    await held;
+    await route.fulfill({ json: { text: "a good term. Keep it up, Amina.", seconds: 4 } });
+  });
+  await page.getByTestId("voice-type-mic").click();
+  await expect(page.getByTestId("voice-type-listening")).toBeVisible();
+  await expect(page.getByTestId("head-next")).toBeDisabled();
+  // Leaving the page now asks first; staying keeps it listening.
+  let asked = "";
+  page.once("dialog", (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await page.locator(".crumbs").getByRole("link", { name: "JSS 1A" }).click();
+  await expect.poll(() => asked).toBe("Your words are still being written. Leave anyway?");
+  await expect(page).toHaveURL(/\/head$/);
+  await expect(page.getByTestId("voice-type-listening")).toBeVisible();
+  // Closing or reloading the tab: the browser asks too.
+  expect(await page.evaluate(() => {
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  })).toBe(true);
+  await expect(page.getByRole("button", { name: /^Bola Ade/ })).toBeDisabled();
+  await page.waitForTimeout(1200);
+  await page.getByTestId("voice-type-listening").getByRole("button", { name: "Done" }).click();
+  await expect(page.getByTestId("voice-type-writing")).toBeVisible();
+  await expect(page.getByTestId("head-next")).toBeDisabled();
+  await expect(page.getByTestId("head-save")).toBeDisabled();
+  release();
   await expect(page.getByLabel("Head's comment for Amina Yusuf")).toHaveValue("A good term. Keep it up, Amina.");
   await page.getByTestId("head-next").click();
   const bola = page.getByLabel("Head's comment for Bola Ade");
@@ -201,7 +247,7 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await expect(page.getByRole("button", { name: /^Amina Yusuf/ })).toContainText("A good term. Keep it up, Amina.");
   await expect(page.getByTestId("head-next")).toHaveText("Next: Chidinma");
   await axeBoth(page, "Head's comments down the class");
-  await say((route) => route.fulfill({ json: { text: "a fair term full stop aim higher full stop", seconds: 3 } }));
+  await say((route) => route.fulfill({ json: { text: "a fair term. Aim higher.", seconds: 3 } }));
   await expect(bola).toHaveValue("A fair term. Aim higher.");
   await page.getByTestId("head-next").click();
   await expect(page.getByLabel("Head's comment for Chidinma Okafor")).toBeFocused();
@@ -238,4 +284,129 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await page.getByTestId("voice-type").getByRole("checkbox", { name: "Typing by voice" }).check();
   await page.goto("/schools/results/t3/c1/head");
   await expect(page.getByTestId("voice-type-mic")).toHaveCount(1);
+});
+
+test("stopped while the browser asks for the microphone: it is let go, and nothing is recorded", async ({ page }) => {
+  const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const r = await page.request.post("/v1/signup", {
+    headers: H,
+    data: { tenant: `Typing ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@typing.test`, name: "Ada Owner", password: "correct horse battery" },
+  });
+  expect(r.status(), await r.text()).toBe(201);
+  expect((await page.request.put("/v1/settings/schools", { headers: H, data: { enabled: true } })).ok()).toBeTruthy();
+  await page.route("**/v1/voice/settings", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const res = await route.fetch();
+    return route.fulfill({ response: res, json: { ...(await res.json()), on: true, available: true } });
+  });
+  await page.route(
+    (u) => u.pathname === "/v1/schools/results/terms/t3/classes/c1/records",
+    (q) =>
+      q.fulfill({
+        json: {
+          term, class_id: "c1", class: "JSS 1A", class_teacher: "Mrs Bello", traits: [], days_open: 62,
+          filled: { students: 1, days: 1, comments: 0, ratings: 0, done: 0, traits: 0, head: 0 },
+          may_edit: true, may_head: true, state: "ready", templates: [], students: [rec("a", "Amina Yusuf", 74.2, "")],
+        },
+      }),
+  );
+  const typed: string[] = [];
+  await page.route("**/v1/voice/type*", (route) => (typed.push(route.request().url()), route.fulfill({ json: { text: "never", seconds: 1 } })));
+  // The browser takes its time to give the microphone (a prompt, a slow device).
+  await page.addInitScript(() => {
+    const w = window as unknown as { __streams: MediaStream[] };
+    w.__streams = [];
+    const md = navigator.mediaDevices;
+    const real = md.getUserMedia.bind(md);
+    md.getUserMedia = (c) =>
+      new Promise((ok, no) =>
+        setTimeout(
+          () =>
+            real(c).then((s) => {
+              w.__streams.push(s);
+              ok(s);
+            }, no),
+          1500,
+        ),
+      );
+  });
+  await page.goto("/schools/results/t3/c1/records");
+  await page.getByTestId("voice-type-mic").click();
+  const listening = page.getByTestId("voice-type-listening");
+  await expect(listening).toBeVisible();
+  // Cancel before the microphone came: the box is back at once.
+  await listening.getByRole("button", { name: "Cancel" }).click();
+  await expect(listening).toHaveCount(0);
+  await expect(page.getByTestId("record-comment")).toBeVisible();
+  // When it comes, it is let go: no track left live, nothing recorded or sent.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __streams: MediaStream[] }).__streams.length), { timeout: 5_000 }).toBe(1);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as { __streams: MediaStream[] }).__streams.flatMap((s) => s.getTracks().map((t) => t.readyState)))).toEqual(["ended"]);
+  await expect(listening).toHaveCount(0);
+  expect(typed).toEqual([]);
+});
+
+test("Back while a box listens asks first: Cancel stays, still listening; Leave goes", async ({ page }) => {
+  const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const r = await page.request.post("/v1/signup", {
+    headers: H,
+    data: { tenant: `Typing ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@typing.test`, name: "Ada Owner", password: "correct horse battery" },
+  });
+  expect(r.status(), await r.text()).toBe(201);
+  expect((await page.request.put("/v1/settings/schools", { headers: H, data: { enabled: true } })).ok()).toBeTruthy();
+  await page.route("**/v1/voice/settings", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const res = await route.fetch();
+    return route.fulfill({ response: res, json: { ...(await res.json()), on: true, available: true } });
+  });
+  await page.route(
+    (u) => u.pathname === "/v1/schools/results/terms/t3/classes/c1/records",
+    (q) =>
+      q.fulfill({
+        json: {
+          term, class_id: "c1", class: "JSS 1A", class_teacher: "Mrs Bello", traits: [], days_open: 62,
+          filled: { students: 2, days: 2, comments: 0, ratings: 0, done: 0, traits: 0, head: 0 },
+          may_edit: true, may_head: true, state: "ready", templates: [], students: [rec("a", "Amina Yusuf", 74.2, ""), rec("b", "Bola Ade", 61.4, "")],
+        },
+      }),
+  );
+  const typed: string[] = [];
+  await page.route("**/v1/voice/type*", (route) => (typed.push(route.request().url()), route.fulfill({ json: { text: "never", seconds: 1 } })));
+  // The class teacher's records, then the head's comments in the app (one page, an entry of its own).
+  await page.goto("/schools/results/t3/c1/records");
+  await expect(page.getByTestId("record-comment")).toBeVisible();
+  // Touched first: the browser skips an entry nobody used when going Back.
+  await page.getByTestId("record-comment").click();
+  await page.evaluate(() => {
+    window.history.pushState(window.history.state, "", "/schools/results/t3/c1/head");
+    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+  });
+  await expect(page.getByTestId("head-comment")).toBeVisible();
+  await page.getByTestId("voice-type-mic").click();
+  const listening = page.getByTestId("voice-type-listening");
+  await expect(listening).toBeVisible();
+
+  // Back: asked; Cancel keeps the page, its address, and the listening.
+  const asked: string[] = [];
+  page.once("dialog", (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  await page.goBack({ waitUntil: "commit" }).catch(() => undefined);
+  await expect.poll(() => asked).toEqual(["Your words are still being written. Leave anyway?"]);
+  await expect(page).toHaveURL(/\/head$/);
+  await expect(listening).toBeVisible();
+  await expect(page.getByTestId("head-next")).toBeDisabled();
+
+  // Back again, and Leave: the records page, the listening let go, nothing sent.
+  page.once("dialog", (d) => {
+    asked.push(d.message());
+    void d.accept();
+  });
+  await page.goBack({ waitUntil: "commit" }).catch(() => undefined);
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(page).toHaveURL(/\/records$/);
+  await expect(page.getByTestId("record-comment")).toBeVisible();
+  await expect(listening).toHaveCount(0);
+  expect(typed).toEqual([]);
 });

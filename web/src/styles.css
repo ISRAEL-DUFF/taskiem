@@ -1400,6 +1400,11 @@ th { background: var(--panel-2); }
 .notice.sign-in-way > svg { flex: none; width: 20px; height: 20px; color: var(--warn); }
 .notice.sign-in-way .grow { flex: 1 1 200px; min-width: 0; }
 .notice.sign-in-way .sub { color: var(--muted); font-size: 0.92em; }
+.notice.you-said { display: flex; gap: 10px; align-items: flex-start; }
+.notice.you-said > svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--info); }
+.notice.you-said .grow { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.notice.you-said .sub { color: var(--muted); font-size: 0.92em; }
+.notice.you-said .toast-close { flex: none; }
 /* Empty states: the icon larger, on the brand's tint. */
 .empty-icon { width: 56px; height: 56px; border-radius: 16px; background: var(--tint); color: var(--tint-text); }
 .empty-icon svg { width: 26px; height: 26px; }
@@ -3188,6 +3193,7 @@ label.field > span.record-count.over { color: var(--danger); }
 .cv-card { margin: 8px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); }
 .cv-card h3 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text); }
 .cv-card-line { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); }
+.cv-card-line.cv-card-changed { color: var(--text); }
 .cv-card-acts { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 2px; }
 .cv-card-acts button.link { min-height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: 600; color: var(--tint-text); text-decoration: none; }
 .cv-card-done { margin: 6px 0 2px; font-size: 13px; font-weight: 600; color: var(--ok); }

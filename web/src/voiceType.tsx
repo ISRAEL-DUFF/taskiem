@@ -5,9 +5,10 @@
 // Take it out. Nothing is kept but the words. Every long box on the pages
 // uses it; chat composers do not (voice={false}).
 
-import { forwardRef, useCallback, useContext, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useCallback, useContext, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type RefObject, type TextareaHTMLAttributes } from "react";
 import { uploadFile } from "./api";
 import { Icon } from "./icons";
+import { useLeaveWarning } from "./lib/leave";
 import { micProblem } from "./lib/partRecorder";
 import { voiceClock } from "./lib/voice";
 import {
@@ -19,7 +20,6 @@ import {
   overWords,
   subscribeVoiceType,
   takeOut,
-  voiceMarks,
   voiceTypeBox,
   voiceTypeOn,
   voiceTypeProblem,
@@ -32,10 +32,65 @@ import { useVoice } from "./voice";
 export type VoiceTextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
   /** false: no typing by voice here (chat composers). */
   voice?: boolean;
+  /** How many characters over its limit the box is (0 within it), each
+   * time that changes: a page's Save waits while it is over. */
+  onOver?: (over: number) => void;
 };
 
 /** This person's own on or off for typing by voice. */
 export const useVoiceTypeOn = () => useSyncExternalStore(subscribeVoiceType, voiceTypeOn, () => true);
+
+/** The boxes listening or writing now, for useVoiceTypeBusy. */
+const busyBoxes = new Set<string>();
+const busyListeners = new Set<() => void>();
+const tellBusy = () => busyListeners.forEach((fn) => fn());
+const onBusyChange = (fn: () => void) => {
+  busyListeners.add(fn);
+  return () => {
+    busyListeners.delete(fn);
+  };
+};
+
+/** A box on the page is listening or writing the words down: its page
+ * keeps Next (and Save, and moving to another box) waiting until the
+ * words are in, so words already said are never lost. */
+export const useVoiceTypeBusy = () => useSyncExternalStore(onBusyChange, () => busyBoxes.size > 0, () => false);
+
+/** Asked before leaving a page while a box listens or writes. */
+export const LEAVE_WORDS = "Your words are still being written. Leave anyway?";
+
+/** Back (or Forward) while a box listens or writes asks first: on Cancel
+ * the page's own address is put back and nothing moves, the box still
+ * listening; on Leave the router goes as asked. Heard before the router's
+ * own popstate listener (added when this module loads, before the app
+ * mounts its router), so the router never sees a Back that was cancelled. */
+let backGuard: { href: string; state: unknown } | null = null;
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "popstate",
+    (e) => {
+      const g = backGuard;
+      if (!g || window.location.href === g.href) return;
+      if (window.confirm(LEAVE_WORDS)) {
+        backGuard = null;
+        return;
+      }
+      e.stopImmediatePropagation();
+      window.history.pushState(g.state, "", g.href);
+    },
+    true,
+  );
+
+function useBackWarning(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const g = { href: window.location.href, state: window.history.state as unknown };
+    backGuard = g;
+    return () => {
+      if (backGuard === g) backGuard = null;
+    };
+  }, [on]);
+}
 
 /** One box listens at a time: starting another stops the first. */
 let listening: (() => void) | null = null;
@@ -50,12 +105,21 @@ class TypeRecorder {
   private ctx: AudioContext | null = null;
   private an: AnalyserNode | null = null;
   private keep = false;
+  /** Stopped (Cancel, Done, the box gone) before or after it started. */
+  private stopped = false;
   constructor(private done: (f: File | null) => void) {}
 
   async start(): Promise<void> {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Stopped while the browser was asking for the microphone: it is let go
+    // at once, and nothing is recorded.
+    if (this.stopped) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.stream = stream;
     const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
-    const r = new MediaRecorder(this.stream, type ? { mimeType: type } : undefined);
+    const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks: Blob[] = [];
     r.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
@@ -75,7 +139,7 @@ class TypeRecorder {
       this.ctx = new AC();
       this.an = this.ctx.createAnalyser();
       this.an.fftSize = 512;
-      this.ctx.createMediaStreamSource(this.stream).connect(this.an);
+      this.ctx.createMediaStreamSource(stream).connect(this.an);
     } catch {
       this.an = null;
     }
@@ -90,8 +154,11 @@ class TypeRecorder {
     return Math.sqrt(sum / buf.length);
   }
 
-  /** Stops: keep hands the recording on, else it is thrown away. */
+  /** Stops: keep hands the recording on, else it is thrown away. Once:
+   * a second stop (the five minutes up, then Done) does nothing. */
   stop(keep: boolean) {
+    if (this.stopped) return;
+    this.stopped = true;
     this.keep = keep;
     if (this.rec && this.rec.state !== "inactive") this.rec.stop();
     else {
@@ -121,8 +188,52 @@ function typeInto(el: HTMLTextAreaElement, value: string) {
 
 type Mode = { at: "idle" } | { at: "listening"; secs: number } | { at: "writing" };
 
+/** Where a box's Save is: its form, else its dialog, else its card. */
+function saveScope(el: HTMLElement): HTMLElement | null {
+  return el.closest("form") ?? el.closest<HTMLElement>('[role="dialog"]') ?? el.closest<HTMLElement>("section, .card");
+}
+
+/** A primary, submit or call-to-action button: what saves (never a box's
+ * own buttons). */
+const SAVES = 'button[type="submit"], input[type="submit"], button.primary, .button.primary, button.tk-cta';
+
+/** While `on`, the box's form does not submit and its Save does nothing
+ * (stopped before the page hears it); `stopped` says why to the person. */
+function useWaitWhile(box: RefObject<HTMLTextAreaElement | null>, on: boolean, stopped: () => void) {
+  const said = useRef(stopped);
+  said.current = stopped;
+  useEffect(() => {
+    const el = box.current;
+    if (!on || !el) return;
+    const scope = saveScope(el);
+    if (!scope) return;
+    const form = el.form;
+    const hold = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      said.current();
+    };
+    const onSubmit = (e: Event) => {
+      if (e.target === form) hold(e);
+    };
+    const onClick = (e: Event) => {
+      const t = e.target instanceof Element ? e.target.closest(SAVES) : null;
+      if (!t || !scope.contains(t) || t.closest(".vt")) return;
+      // A button of another form (form="…") is not this box's Save.
+      if (t instanceof HTMLButtonElement && t.form && form && t.form !== form) return;
+      hold(e);
+    };
+    form?.addEventListener("submit", onSubmit, true);
+    scope.addEventListener("click", onClick, true);
+    return () => {
+      form?.removeEventListener("submit", onSubmit, true);
+      scope.removeEventListener("click", onClick, true);
+    };
+  }, [box, on]);
+}
+
 /** A textarea; a long one has the microphone for typing by voice. */
-export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>(function VoiceTextarea({ voice: allowed = true, className, ...props }, ref) {
+export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>(function VoiceTextarea({ voice: allowed = true, className, onOver, ...props }, ref) {
   const v = useVoice();
   const own = useVoiceTypeOn();
   const labelId = useContext(FieldLabel);
@@ -158,6 +269,33 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
   useEffect(() => {
     box.current?.setCustomValidity(over > 0 ? overWords(over) : "");
   }, [over]);
+  const busy = mode.at !== "idle";
+  // Told to the page, whose Save (or Next) waits.
+  const overTold = useRef(onOver);
+  overTold.current = onOver;
+  useEffect(() => overTold.current?.(over), [over]);
+  // Listening or writing: the page's Next and Save wait (useVoiceTypeBusy),
+  // so words on their way are never thrown away by the box going.
+  useEffect(() => {
+    if (!busy) return;
+    busyBoxes.add(id);
+    tellBusy();
+    return () => {
+      busyBoxes.delete(id);
+      tellBusy();
+    };
+  }, [busy, id]);
+  // Leaving the page while the words are on their way asks first (a link
+  // in the app, closing or reloading the tab), so they are never dropped
+  // without a word.
+  useLeaveWarning(busy, LEAVE_WORDS);
+  useBackWarning(busy);
+  // And whatever the page does: while the box is over its limit, or its
+  // words are still coming, its form's submit and the Save beside it
+  // (a primary or submit button in the same form or dialog) wait.
+  useWaitWhile(box, over > 0 || busy, () => {
+    if (over > 0) box.current?.focus();
+  });
 
   // While listening: the clock, the sound, and five minutes at most.
   const secs = mode.at === "listening" ? mode.secs : 0;
@@ -192,7 +330,9 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
       const el = box.current;
       if (!el) return;
       const [s, e] = cursor.current ?? [el.value.length, el.value.length];
-      const r = insertWords(el.value, s, e, voiceMarks(words));
+      // The server's words as they come: it has made the spoken marks
+      // (engine/voice), and its own punctuation is not touched again.
+      const r = insertWords(el.value, s, e, words);
       typeInto(el, r.value);
       setIns(r.inserted);
       setFlash(true);
@@ -269,13 +409,13 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
     if (!el || next === null || !ins) return;
     typeInto(el, next);
     setIns(null);
+    // What the words replaced is back, selected as it was.
     requestAnimationFrame(() => {
       el.focus();
-      el.setSelectionRange(ins.from, ins.from);
+      el.setSelectionRange(ins.from, ins.from + (ins.replaced?.length ?? 0));
     });
   };
 
-  const busy = mode.at !== "idle";
   const named = props["aria-label"] || props["aria-labelledby"] ? {} : labelId ? { "aria-labelledby": labelId } : {};
   const notes = [over > 0 && `${id}-over`, props["aria-describedby"]].filter(Boolean).join(" ") || undefined;
   const classes = ["vt", shown && "vt-mic-on", busy && "vt-busy", over > 0 && "vt-over", flash && "vt-flash"].filter(Boolean).join(" ");
@@ -314,6 +454,10 @@ export const VoiceTextarea = forwardRef<HTMLTextAreaElement, VoiceTextareaProps>
             className="vt-mic"
             aria-label="Type by voice"
             title="Tap the microphone and say it. “Full stop”, “comma” and “new line” are made the marks."
+            // The box keeps its focus (and its hint) while pressed: else the
+            // hint goes on the press, a centred dialog moves up under the
+            // finger, and the tap lands beside the microphone.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => void start()}
             data-testid="voice-type-mic"
           >

@@ -328,6 +328,11 @@ describe("quiet lines", () => {
     expect(q?.undo).toBeUndefined();
   });
 
+  it("the head's words open the class with what was said (V4 gap 7)", () => {
+    const head = voiceLinesFor([cmd({ id: "h", state: "answered", words: "approve JSS 1 results", answer: { lines: ["2 classes to check first"], see: "school_results", see_query: "class=c1&term=t1" } })], 1)[0];
+    expect(head?.link).toEqual({ to: "/schools/results/t1/c1?said=approve%20JSS%201%20results", text: "Check" });
+  });
+
   it("says each thing of one voice note, and how many more", () => {
     const two = voiceLinesFor(
       [cmd({ id: "a", part: 1, parts: 2 }), cmd({ id: "b", part: 2, parts: 2, part_of: "a", line: "Recorded ₦12,000 spent on diesel" })],

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "../api";
 import {
   changeItSteps,
   doorVoiceSub,
+  draftChanged,
+  makeOrderBody,
   doorVoiceURL,
   isNotice,
   keptDay,
@@ -40,6 +43,28 @@ describe("customers' voice notes (voice V7)", () => {
     expect(voiceSub({ ...v, playable: false, kept_until: null })).toBe("Voice note · not kept");
     expect(voiceSub({ ...v, words: "", state: "reading" })).toBe("Voice note · kept to 6 Jan · being put in words");
     expect(voiceSub({ ...v, words: "", state: "nothing_heard" })).toBe("Voice note · kept to 6 Jan · nothing was heard in it");
+  });
+
+  it("says kept_until as the server sends it, and a recording the customer deleted", () => {
+    const v = { seconds: 6, words: "Send me two jollof", kept_until: "2027-01-06T10:00:00Z", playable: true };
+    // The keeping time moved: the line follows the server, nothing kept here.
+    expect(voiceSub({ ...v, kept_until: "2027-02-05T10:00:00Z" })).toBe("Voice note · kept to 5 Feb");
+    // Swept (null): not kept, whatever playable said before.
+    expect(voiceSub({ ...v, kept_until: null })).toBe("Voice note · not kept");
+    expect(doorVoiceSub({ ...v, kept_until: null })).toBe("");
+    // The customer replied DELETE: the business's thread says so.
+    expect(voiceSub({ ...v, playable: false, kept_until: null, deleted_by: "customer" })).toBe("Voice note · recording deleted by the customer");
+    expect(voiceSub({ ...v, playable: false, kept_until: null, deleted_by: "customer", answered: "₦12,500" })).toBe("Answered at once: ₦12,500 · recording deleted by the customer");
+  });
+
+  it("sends the order's version and reads draft_changed", () => {
+    expect(makeOrderBody({ version: 3 })).toEqual({ version: 3 });
+    expect(makeOrderBody({ version: 0 })).toEqual({ version: 0 });
+    expect(makeOrderBody({})).toEqual({});
+    expect(draftChanged(new ApiError(409, "draft_changed", [], { error: "draft_changed", message: "The order changed: look again." }))).toBe("The order changed: look again.");
+    expect(draftChanged(new ApiError(409, "draft_changed", [], { error: "draft_changed" }))).toMatch(/changed since it was shown/);
+    expect(draftChanged(new ApiError(409, "other", [], { error: "other" }))).toBeNull();
+    expect(draftChanged(new Error("x"))).toBeNull();
   });
 
   it("puts only what helps the person under their own note", () => {

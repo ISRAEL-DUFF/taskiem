@@ -145,13 +145,18 @@ export const voiceFirstOf = (c: Pick<VoiceCommand, "id" | "part_of">) =>
 export const voicePartWords = (c: Pick<VoiceCommand, "part" | "parts">) =>
   (c.parts ?? 1) > 1 ? `${c.part ?? 1} of ${c.parts}` : "";
 
-/** The page an answer is from, opened on what it is about. */
-export function voiceSeePath(see: VoiceAnswer["see"], query = ""): string {
+/** The page an answer is from, opened on what it is about. A class's
+ * results opened by the head's words carry them (said=), so the page
+ * says "You said “…”" (V4, drawing 10). */
+export function voiceSeePath(see: VoiceAnswer["see"], query = "", said = ""): string {
   const q = new URLSearchParams(query);
   switch (see) {
     case "school_debtors": {
-      const cls = q.get("class") ?? q.get("level");
-      return cls ? `/schools/debtors?class=${encodeURIComponent(cls)}` : "/schools/debtors";
+      // class= is a class arm's id; level= a level's name, every arm of it.
+      const cls = q.get("class");
+      if (cls) return `/schools/debtors?class=${encodeURIComponent(cls)}`;
+      const level = q.get("level");
+      return level ? `/schools/debtors?level=${encodeURIComponent(level)}` : "/schools/debtors";
     }
     case "school_student": {
       const id = q.get("id");
@@ -162,7 +167,7 @@ export function voiceSeePath(see: VoiceAnswer["see"], query = ""): string {
     case "school_results": {
       const cls = q.get("class");
       const term = q.get("term");
-      if (cls && term) return `/schools/results/${encodeURIComponent(term)}/${encodeURIComponent(cls)}`;
+      if (cls && term) return `/schools/results/${encodeURIComponent(term)}/${encodeURIComponent(cls)}${said.trim() ? `?said=${encodeURIComponent(said.trim())}` : ""}`;
       const tab = q.get("tab");
       return tab ? `/schools/results?tab=${encodeURIComponent(tab)}` : "/schools/results";
     }
@@ -664,7 +669,7 @@ export function voiceLinesFor(cs: VoiceCommand[], at: number): VoiceLine[] {
         : n.text,
       link: c.answer?.see?.startsWith("school_")
         ? {
-            to: voiceSeePath(c.answer.see, c.answer.see_query),
+            to: voiceSeePath(c.answer.see, c.answer.see_query, c.words),
             text: c.answer.see === "school_results" ? "Check" : "See",
           }
         : { to: `/voice/${c.id}`, text: n.linkText },

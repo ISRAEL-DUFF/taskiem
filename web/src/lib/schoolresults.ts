@@ -264,6 +264,12 @@ export interface SheetUpload {
   /** A reading's own: the reading, and how long it was. */
   reading_id?: string;
   seconds?: number;
+  /** A reading's recording may be played by this viewer (its reader,
+   * or one who manages or approves results): Play only when true. */
+  playable?: boolean;
+  /** Undo may still be done here: the sheets are open, nothing changed
+   * since, and this viewer may change it. */
+  can_undo?: boolean;
   /** A correction's reason. */
   note: string;
   /** An edit's or a score correction's student. */

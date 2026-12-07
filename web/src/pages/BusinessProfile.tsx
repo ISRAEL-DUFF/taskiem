@@ -528,7 +528,7 @@ export function BusinessProfilePage() {
               <button
                 type="button"
                 className="tk-btn primary tk-p-save"
-                disabled={act.busy || !dirty}
+                disabled={act.busy || !dirty || form.about.length > MAX_ABOUT}
                 onClick={save}
                 data-testid="profile-save"
               >

@@ -74,6 +74,11 @@ export interface TradeOrder {
   seller_note?: string;
   /** The buyer asks to cancel it. */
   cancel_asked_at?: string;
+  /** A rider business's held delivery whose "delivered" was said by voice
+   * and waits for the photo (voice V6): Take the photo is offered
+   * whatever its step (picked up or at the door), with the command. */
+  needs_photo?: boolean;
+  needs_photo_command?: string;
   /** Not all came: the buyer's count of each line. */
   short?: number[];
   short_at?: string;

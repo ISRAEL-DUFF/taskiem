@@ -1,6 +1,8 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ApiError, OFFLINE } from "../api";
-import { NO_NETWORK, insertWords, overBy, overWords, setVoiceTypeOn, takeOut, voiceMarks, voiceTypeBox, voiceTypeOn, voiceTypeProblem } from "./voiceType";
+import { NO_NETWORK, insertWords, overBy, overWords, setVoiceTypeOn, takeOut, voiceTypeBox, voiceTypeOn, voiceTypeProblem } from "./voiceType";
 
 describe("which boxes get the microphone", () => {
   it("3 lines or more, or a limit of 200 or more", () => {
@@ -17,16 +19,25 @@ describe("which boxes get the microphone", () => {
   });
 });
 
-describe("spoken marks", () => {
-  it("makes the marks and spaces them", () => {
-    expect(voiceMarks("Amina is careful full stop she helps others comma always")).toBe("Amina is careful. She helps others, always");
-    expect(voiceMarks("is it ready question mark yes exclamation mark")).toBe("Is it ready? Yes!");
-    expect(voiceMarks("three things colon rice new line beans")).toBe("Three things: rice\nBeans");
-    expect(voiceMarks("first full stop new paragraph second period")).toBe("First.\n\nSecond.");
-  });
-  it("keeps the service's own punctuation", () => {
-    expect(voiceMarks("She reads well. Visit taskiem.com at 10:30.")).toBe("She reads well. Visit taskiem.com at 10:30.");
-    expect(voiceMarks("She reads well. full stop")).toBe("She reads well.");
+describe("every long box has the microphone", () => {
+  // Each VoiceTextarea on a page is long (3 lines, or a limit of 200 or
+  // more) unless it says voice={false}: a box for a reason or a comment
+  // without a limit had no microphone (ChatMoney, ChatAlerts, Approvals).
+  it("no box is left short by mistake", () => {
+    const dir = resolve(__dirname, "..", "pages");
+    const short: string[] = [];
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".tsx"))) {
+      const src = readFileSync(resolve(dir, f), "utf8");
+      for (const m of src.matchAll(/<VoiceTextarea\b([\s\S]*?)\/>/g)) {
+        const a = m[1] ?? "";
+        if (a.includes("voice={false}")) continue;
+        const rows = Number(/rows=\{(\d+)\}/.exec(a)?.[1] ?? 2);
+        const max = /maxLength=\{([^}]*)\}/.exec(a)?.[1];
+        const long = rows >= 3 || (max !== undefined && (!/^\d+$/.test(max) || Number(max) >= 200));
+        if (!long) short.push(`${f}:${src.slice(0, m.index).split("\n").length}`);
+      }
+    }
+    expect(short).toEqual([]);
   });
 });
 
@@ -34,7 +45,7 @@ describe("the words in at the cursor", () => {
   it("into an empty box, with a capital", () => {
     const r = insertWords("", 0, 0, "amina is careful.");
     expect(r.value).toBe("Amina is careful.");
-    expect(r.inserted).toEqual({ from: 0, to: 17, text: "Amina is careful." });
+    expect(r.inserted).toEqual({ from: 0, to: 17, text: "Amina is careful.", replaced: "" });
   });
   it("after a sentence, spaced", () => {
     const r = insertWords("A good term.", 12, 12, "she helps others.");
@@ -49,6 +60,16 @@ describe("the words in at the cursor", () => {
   it("replacing a selection", () => {
     const r = insertWords("She is lazy.", 7, 11, "careful");
     expect(r.value).toBe("She is careful.");
+  });
+  it("Take it out puts back the selection the words replaced", () => {
+    const r = insertWords("She is lazy.", 7, 11, "careful");
+    expect(r.inserted.replaced).toBe("lazy");
+    expect(takeOut(r.value, r.inserted)).toBe("She is lazy.");
+  });
+  it("puts the server's words in as they come: no marks made again", () => {
+    // The server made the marks; "period" left in its words is its own.
+    const r = insertWords("", 0, 0, "the school period ends at 2. Bring a colon test");
+    expect(r.value).toBe("The school period ends at 2. Bring a colon test");
   });
   it("Take it out removes exactly what went in, while unchanged", () => {
     const r = insertWords("A good term.", 12, 12, "she helps others.");

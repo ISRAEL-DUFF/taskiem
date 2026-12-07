@@ -5,10 +5,11 @@
 // saves nothing and says what to fix; a good one shows what it will do,
 // then saves when asked. Staff with Results see every class; a teacher
 // sees the classes and subjects they are named for.
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, get, getBlob, post } from "../api";
 import { useAuth } from "../auth";
+import { Icon } from "../icons";
 import { EmptyState, ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { showSchools } from "../lib/schools";
 import { dateLabel } from "../lib/invoices";
@@ -176,7 +177,7 @@ export function SchoolResultsList() {
 
 export function SchoolResultsClass() {
   const { term = "", class: classID = "" } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const only = params.get("subject") ?? "";
   const { me, can } = useAuth();
   const base = `/v1/schools/results/terms/${term}/classes/${classID}`;
@@ -213,7 +214,24 @@ export function SchoolResultsClass() {
       {c.view === "subjects" || c.subjects.some((x) => x.subject_id === only) ? (
         <SubjectView key={only} c={c} only={only} onDownload={setDownload} onUpload={setUpload} onChanged={page.reload} />
       ) : (
-        <ClassView c={c} base={base} full={full} onDownload={setDownload} onUpload={setUpload} onChanged={page.reload} />
+        <ClassView
+          c={c}
+          base={base}
+          full={full}
+          onDownload={setDownload}
+          onUpload={setUpload}
+          onChanged={page.reload}
+          said={
+            <YouSaid
+              said={params.get("said") ?? ""}
+              c={c}
+              onClose={() => {
+                params.delete("said");
+                setParams(params, { replace: true });
+              }}
+            />
+          }
+        />
       )}
       {download !== undefined && <TemplateModal c={c} start={download} onClose={() => setDownload(undefined)} />}
       {upload !== undefined && (
@@ -234,8 +252,26 @@ export function SchoolResultsClass() {
 
 type Open = (sheet: string) => void;
 
+/** The class opened by the head's words (voice V4, drawing 10): what they
+ * said, and that approving is still their tap. */
+function YouSaid({ said, c, onClose }: { said: string; c: ClassResult; onClose: () => void }) {
+  if (!said.trim()) return null;
+  return (
+    <div className="notice you-said" role="status" data-testid="you-said">
+      <Icon name="mic" />
+      <span className="grow">
+        <strong>You said “{said.trim()}”</strong>
+        <span className="sub">{c.state === "ready" ? `Here is ${c.class} to check. Approve it with the button when you are happy.` : `Here is ${c.class}.`}</span>
+      </span>
+      <button type="button" className="toast-close" aria-label="Close" onClick={onClose}>
+        ×
+      </button>
+    </div>
+  );
+}
+
 /** The class's page for those who see the whole class. */
-function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: ClassResult; base: string; full: boolean; onDownload: Open; onUpload: Open; onChanged: () => void }) {
+function ClassView({ c, base, full, onDownload, onUpload, onChanged, said }: { c: ClassResult; base: string; full: boolean; onDownload: Open; onUpload: Open; onChanged: () => void; said?: ReactNode }) {
   const [history, setHistory] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const player = usePlayParts();
@@ -290,6 +326,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
           </>
         }
       />
+      {said}
       <ErrorBox error={act.error} />
       {sentBack && (
         <p className="notice warn" data-testid="sent-back">
@@ -510,7 +547,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
           ) : (
             <Items label="Uploads">
               {c.uploads.map((u) => (
-                <UploadRow key={u.id} u={u} player={player} />
+                <UploadRow key={u.id} u={u} player={player} onChanged={onChanged} />
               ))}
             </Items>
           )}
@@ -768,7 +805,7 @@ function SubjectView({ c, only, onDownload, onUpload, onChanged }: { c: ClassRes
       </section>
       <ScoresInCard c={c} sid={sid} />
       {reads && <ReadAloudCard key={sid} c={c} sid={sid} onUpload={() => onUpload(sid)} onDownload={() => onDownload(sid)} />}
-      <SubjectUploads c={c} sid={sid} />
+      <SubjectUploads c={c} sid={sid} onChanged={onChanged} />
       <section className="card" aria-labelledby="results-students">
         <h2 id="results-students">Students</h2>
         <Items label="Students">

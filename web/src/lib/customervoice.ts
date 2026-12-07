@@ -7,6 +7,7 @@
 // the person's own chats with a business. The phone has the same words
 // (mobile/lib/chat/, mobile/lib/voice/). Pure helpers, tested on their own.
 
+import { ApiError } from "../api";
 import { dayLabel, lagosDay } from "./bookings";
 import { formatPrice } from "./storefront";
 
@@ -16,8 +17,13 @@ export interface MessageVoice {
   /** What was said, in words; empty when it was not put in words (over the
    * month's voice minutes, or voice off). */
   words: string;
-  /** Until when the recording is kept to play back. */
+  /** Until when the recording is kept to play back: the business's
+   * current keeping time, as the server sends it; null once the
+   * recording is gone (deleted, or past keeping). */
   kept_until?: string | null;
+  /** The customer deleted the recording (DELETE on WhatsApp, or Delete in
+   * the app): the business's thread says so. */
+  deleted_by?: "customer" | "";
   /** It can be played: kept, and not yet deleted. */
   playable: boolean;
   /** The answer sent at once ("on its way with Bayo"), or empty. */
@@ -44,6 +50,8 @@ export interface SuggestedOrderLine {
 export interface SuggestedOrder {
   /** The order draft it is: Change it opens it in the order form. */
   draft_id?: string;
+  /** The draft's version shown: Make the order sends it back. */
+  version?: number;
   lines: SuggestedOrderLine[];
   /** Where to, or empty. */
   delivery?: string;
@@ -102,6 +110,17 @@ export function voiceClock(seconds: number): string {
 /** The words a voice note shows: “Is my order ready?”. */
 export const voiceQuote = (words: string) => `“${words.trim()}”`;
 
+/** Make the order's body: the draft's version the card shows. */
+export const makeOrderBody = (o: Pick<SuggestedOrder, "version">) => (o.version != null ? { version: o.version } : {});
+
+/** The server's words when the draft changed since the card was shown
+ * (409 draft_changed), else null. */
+export function draftChanged(e: unknown): string | null {
+  if (!(e instanceof ApiError) || e.status !== 409 || e.body.error !== "draft_changed") return null;
+  const said = typeof e.body.message === "string" ? e.body.message.trim() : "";
+  return said || "This order changed since it was shown: look at it again, then make it.";
+}
+
 /** A day as the note's line says it, in Lagos: "6 Jan". */
 export function keptDay(iso: string): string {
   const d = new Date(iso);
@@ -114,8 +133,11 @@ export function keptDay(iso: string): string {
  * "Voice note · kept to 6 Jan · not put in words: this month's voice
  * minutes are used up", "Voice note · not kept". */
 export function voiceSub(v: MessageVoice): string {
-  if (v.answered) return `Answered at once: ${v.answered}`;
-  const kept = v.playable && v.kept_until ? `kept to ${keptDay(v.kept_until)}` : v.playable ? "kept" : "not kept";
+  const deleted = v.deleted_by === "customer";
+  if (v.answered) return [`Answered at once: ${v.answered}`, deleted ? "recording deleted by the customer" : ""].filter(Boolean).join(" · ");
+  // Kept as the server says now (it moves with the keeping time and is
+  // null once the recording is gone).
+  const kept = deleted ? "recording deleted by the customer" : v.playable && v.kept_until ? `kept to ${keptDay(v.kept_until)}` : "not kept";
   const unworded =
     v.state === "reading"
       ? "being put in words"

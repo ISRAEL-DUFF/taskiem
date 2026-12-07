@@ -5,7 +5,7 @@
 import { lagosTime, whenLabel } from "./bookings";
 import { feeInput, feeKobo } from "./orders";
 import { formatPrice } from "./storefront";
-import type { SaidLine } from "./ridervoice";
+import { stepSaid, type SaidLine } from "./ridervoice";
 
 export type DeliveryStatus =
   | "offered"
@@ -98,8 +98,10 @@ export function currentDelivery(list: Delivery[]): Delivery | undefined {
 /** A held or done delivery's steps so far, oldest first, with their Lagos
  * times; a step the rider said by voice says so (voice V6, drawing 8). */
 export function deliverySteps(d: Delivery): { label: string; at: string }[] {
+  // Delivered with cash said ("delivered, cash received", step cash) is
+  // Delivered said by voice.
   const said = (step: string, label: string) =>
-    (d.said ?? []).some((l) => l.step === step) ? `${label} · said by voice` : label;
+    stepSaid(d.said, step) ? `${label} · said by voice` : label;
   const steps: [string, string | null | undefined][] = [
     [`Offered to ${d.rider}`, d.offered_at],
     ["Accepted", d.accepted_at],

@@ -180,6 +180,7 @@ export function InvoiceView({
           >
             <VoiceTextarea
               rows={2}
+              maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Made by mistake"
@@ -235,7 +236,7 @@ export function InvoiceView({
             <button
               type="button"
               className="tk-cta"
-              disabled={busy || reason.trim() === ""}
+              disabled={busy || reason.trim() === "" || reason.length > 500}
               onClick={() => void cancel()}
             >
               Cancel {x.number}

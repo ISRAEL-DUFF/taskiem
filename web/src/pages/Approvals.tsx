@@ -232,11 +232,11 @@ export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Appro
         </div>
       )}
       <Field label="Comment (optional, audited)">
-        <VoiceTextarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
+        <VoiceTextarea rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>
       {needsCode && passkeysSupported() && (
         <p>
-          <button className="primary" disabled={act.busy} onClick={() => void withPasskey()}>
+          <button className="primary" disabled={act.busy || comment.length > 500} onClick={() => void withPasskey()}>
             Confirm with your passkey
           </button>{" "}
           <span className="hint">
@@ -251,7 +251,7 @@ export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Appro
       )}
       <ErrorBox error={act.error} />
       <div className="decide-actions">
-        <button className={decision === "approved" ? "primary" : "danger"} disabled={act.busy || (needsCode && (passkeyOnly || code.length !== 6))} onClick={() => void submit()}>
+        <button className={decision === "approved" ? "primary" : "danger"} disabled={act.busy || comment.length > 500 || (needsCode && (passkeyOnly || code.length !== 6))} onClick={() => void submit()}>
           Confirm
         </button>
         <button className="quiet" onClick={onClose}>

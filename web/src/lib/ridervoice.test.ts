@@ -12,6 +12,7 @@ import {
   riderStepWord,
   saidStepWords,
   saidSub,
+  stepSaid,
   wrongAsk,
   type SaidLine,
 } from "./ridervoice";
@@ -139,11 +140,14 @@ describe("what was said", () => {
     expect(saidSub(l, "rider")).toBe("11:40 · Ngozi told you are there");
     expect(saidSub({ ...l, step: "delivered" }, "rider")).toBe("11:40 · Ngozi told");
     expect(saidSub({ ...l, wrong_at: at("11:50") }, "rider")).toBe("11:40 · Ngozi told you are there · Wrong one? sent");
-    // The business's side: where it was said, never who was told.
+    // The business's side: where it was said, and who was told (V6-12).
     const biz: SaidLine = { id: "s1", words: "delivered", at: at("11:44"), step: "delivered", by: "Bayo", channel: "app", playable: false };
     expect(saidSub(biz, "business")).toBe("11:44 · by voice");
     expect(saidSub({ ...biz, channel: "whatsapp" }, "business")).toBe("11:44 · by voice on WhatsApp");
     expect(saidSub({ ...biz, wrong_at: at("11:50") }, "business")).toBe("11:44 · by voice · the rider said it was the wrong one");
+    expect(saidSub({ ...biz, told: "Ngozi" }, "business")).toBe("11:44 · by voice · Ngozi told");
+    expect(saidSub({ ...biz, step: "arrived", told: "Ngozi", channel: "whatsapp" }, "business")).toBe("11:44 · by voice on WhatsApp · Ngozi told you are there");
+    expect(saidSub({ ...biz, told: "" }, "business")).toBe("11:44 · by voice");
   });
 
   it("takes the lines beside the order", () => {
@@ -169,6 +173,27 @@ describe("what was said", () => {
     const steps = deliverySteps(d).map((s) => s.label);
     expect(steps).toContain("Delivered · said by voice");
     expect(steps).toContain("Picked up");
+  });
+
+  it("counts Delivered said with cash (step cash) as Delivered said by voice", () => {
+    const d = {
+      id: "x",
+      order_id: "o",
+      reference: "OR-5K2Q",
+      rider_id: "r",
+      rider: "Bayo",
+      status: "delivered",
+      offered_at: at("11:00"),
+      delivered_at: at("11:44"),
+      paid_how: "cash",
+      fee_kobo: 150000,
+      said: [{ words: "delivered, collected 18,500 cash", at: at("11:44"), step: "cash" }],
+    } as Delivery;
+    expect(deliverySteps(d).map((s) => s.label)).toContain("Delivered, paid in cash · said by voice");
+    // A line the server marks delivered counts too; short never does.
+    expect(stepSaid([{ words: "x", at: at("11:44"), step: "other", delivered: true }], "delivered")).toBe(true);
+    expect(stepSaid([{ words: "x", at: at("11:44"), step: "short" }], "delivered")).toBe(false);
+    expect(stepSaid([{ words: "x", at: at("11:44"), step: "cash" }], "arrived")).toBe(false);
   });
 });
 

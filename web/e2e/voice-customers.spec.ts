@@ -216,6 +216,83 @@ test("the business: each voice note with Play and its words, an order in their w
   expect(w.calls.filter((c) => c.path.endsWith("/k2/record_plan"))).toHaveLength(1);
 });
 
+test("Make the order sends the version shown; a changed draft is said and read again; a recording the customer deleted; a reply's time clear of its words", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signUp(page, `Mama Put ${letters()}`);
+  const w = staffWorld();
+  const id = w.ngozi.id;
+  let version = 1;
+  const sent: unknown[] = [];
+  await page.route(
+    (u) => u.pathname.startsWith("/v1/customer-chats") || u.pathname.startsWith("/v1/order-drafts"),
+    async (route) => {
+      const r = route.request();
+      const path = new URL(r.url()).pathname;
+      if (path === `/v1/customer-chats/${id}/messages/n1/make_order`) {
+        const body = r.postDataJSON() as { version?: number };
+        sent.push(body);
+        // The customer said more after the card was drawn: version 2 now.
+        if (body.version !== version) return json(route, { error: "draft_changed", message: "The order changed since you saw it: look at it again." }, 409);
+        return json(route, { order: { reference: "TK-7Q2R" }, told: true });
+      }
+      if (path === `/v1/customer-chats/${id}/messages` && r.method() === "GET") {
+        const messages = [
+          { id: "n1", mine: false, kind: "media", body: "Voice note", read_at: ago(8), created_at: ago(8),
+            voice: { seconds: 6, words: "Send me two jollof", state: "to_business", kept_until: KEPT, playable: true, answered: "" },
+            suggested_order: { draft_id: DRAFT, version, lines: [{ name: "Jollof rice", qty: version === 1 ? 2 : 3, price_kobo: 250_000, product_id: "p1" }], total_kobo: (version === 1 ? 2 : 3) * 250_000, ready: true } },
+          // The customer replied DELETE on WhatsApp: the recording is gone, the words stay.
+          { id: "n5", mine: false, kind: "media", body: "Voice note", read_at: ago(6), created_at: ago(6),
+            voice: { seconds: 4, words: "Bring am quick", state: "to_business", kept_until: null, playable: false, answered: "", deleted_by: "customer" } },
+          { id: "n6", mine: true, kind: "text", body: "Okay", sender_name: "Mama Put", sender: "u1", delivery: "read", read_at: ago(1), created_at: ago(1) },
+        ];
+        return json(route, { messages, more: false });
+      }
+      return w.handle(route);
+    },
+  );
+  await page.goto(`/chat?with=c-${id}`);
+  const pane = page.getByTestId("customer-pane");
+  const card = pane.getByTestId("voice-order");
+  await expect(card).toContainText("2 × Jollof rice");
+  // Drawn at version 1; the customer adds one before staff tap it.
+  version = 2;
+  await card.getByTestId("voice-make-order").click();
+  await expect(card.getByTestId("voice-order-changed")).toHaveText("The order changed since you saw it: look at it again.");
+  // Read again: the card shows what the draft is now, and nothing was made.
+  await expect(card).toContainText("3 × Jollof rice");
+  await expect(card.getByTestId("voice-make-order")).toBeVisible();
+  await card.getByTestId("voice-make-order").click();
+  await expect(card.getByRole("status")).toHaveText("Order TK-7Q2R made");
+  expect(sent).toEqual([{ version: 1 }, { version: 2 }]);
+
+  const deleted = pane.getByTestId("customer-voice").filter({ hasText: "Bring am quick" });
+  await expect(deleted.getByTestId("customer-voice-sub")).toHaveText("Voice note · recording deleted by the customer");
+  await expect(deleted.getByRole("button", { name: /^Play/ })).toHaveCount(0);
+
+  // A one-line reply: its time and ticks sit beside the words, never on them.
+  const reply = pane.getByTestId("customer-message").filter({ hasText: "Okay" });
+  const clear = async () =>
+    reply.evaluate((b) => {
+      const text = b.querySelector(".text");
+      const stamp = b.querySelector(".stamp");
+      if (!text || !stamp) return "missing";
+      // The words' own boxes (not the gap left for the time).
+      const words: DOMRect[] = [];
+      const walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        words.push(...[...range.getClientRects()].filter((r) => r.width > 0));
+      }
+      if (words.length === 0) return "no words";
+      const s = stamp.getBoundingClientRect();
+      const hit = words.find((r) => r.right > s.left + 0.5 && r.left < s.right - 0.5 && r.bottom > s.top + 0.5 && r.top < s.bottom - 0.5);
+      return hit ? `words ${Math.round(hit.left)}–${Math.round(hit.right)} under the time ${Math.round(s.left)}–${Math.round(s.right)}` : "clear";
+    });
+  await expect.poll(clear).toBe("clear");
+  await axeBoth(page, "a changed order, a deleted recording, a short reply", "fix-the-business-thread");
+});
+
 // The person's side drawn from stand-ins, as customer-chat.spec.ts does.
 const PERSON = {
   tenant_id: null,

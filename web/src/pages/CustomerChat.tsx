@@ -20,6 +20,7 @@ import {
   mergeCustomer,
   owesWords,
   phoneWords,
+  stampInline,
   type CustomerChat,
   type CustomerMessage,
 } from "../lib/customerchat";
@@ -787,7 +788,7 @@ export function CustomerPane({
               });
             })()}
             after={
-              <span className={m.card || m.attachment || m.voice || (!m.mine && m.answered) ? "stamp" : "stamp inline"}>
+              <span className={stampInline(m) ? "stamp inline" : "stamp"}>
                 {m.mine && m.sent_as === "template" && (
                   <span
                     className="channel-mark"
@@ -845,10 +846,10 @@ export function CustomerPane({
             {!m.card && !m.voice && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && (
               <span className="text">
                 {m.kind === "media" && !m.attachment ? <em>{m.body}</em> : <LinkedWords text={m.body} />}
-                {/* Room for the time and ticks in the corner of the last line (in a
-                    thread with both lines; the others keep their look, which the
-                    app copies). */}
-                {markLines && !m.card && !m.attachment && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
+                {/* Room for the time and ticks in the corner of the last line,
+                    whenever they sit on it: else a one-line reply's time
+                    covers its last word. */}
+                {stampInline(m) && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
               </span>
             )}
             {!m.mine && !m.local && !m.voice && m.answered && (

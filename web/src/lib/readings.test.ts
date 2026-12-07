@@ -160,10 +160,15 @@ describe("school answers by voice", () => {
   it("opens the page the answer is about", () => {
     expect(voiceSeePath("school_debtors", "class=c1")).toBe("/schools/debtors?class=c1");
     expect(voiceSeePath("school_debtors")).toBe("/schools/debtors");
+    // A level said ("JSS 2") opens every arm of it, never a class id.
+    expect(voiceSeePath("school_debtors", "level=JSS 2")).toBe("/schools/debtors?level=JSS%202");
     expect(voiceSeePath("school_student", "id=s9")).toBe("/schools/students/s9");
     expect(voiceSeePath("school_payments")).toBe("/schools/payments");
     expect(voiceSeePath("school_results", "tab=to_check")).toBe("/schools/results?tab=to_check");
     expect(voiceSeePath("school_results", "class=c1&term=t1")).toBe("/schools/results/t1/c1");
+    // The class opened by the head's words carries them, for "You said “…”".
+    expect(voiceSeePath("school_results", "class=c1&term=t1", "approve JSS 1 results")).toBe("/schools/results/t1/c1?said=approve%20JSS%201%20results");
+    expect(voiceSeePath("school_results", "tab=to_check", "approve JSS 1 results")).toBe("/schools/results?tab=to_check");
     expect(voiceSeeWords("school_results", "class=c1&term=t1")).toBe("Check the class");
   });
   it("says a recording on the school's pages was said at school", () => {

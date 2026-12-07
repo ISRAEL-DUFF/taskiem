@@ -24,15 +24,18 @@ export interface SaidLine {
   /** The business's side: the line, and where it was said ("whatsapp"). */
   id?: string;
   channel?: string;
-  /** The rider's side: the command, who was told, and its quiet line. */
-  command_id?: string;
+  /** Who was told ("" if no one): both sides. */
   told?: string;
+  /** The rider's side: the command and its quiet line. */
+  command_id?: string;
   line?: string;
   playable?: boolean;
   /** Wrong one? may still be sent for it (the rider's side). */
   wrong?: boolean;
   /** Wrong one? was sent. */
   wrong_at?: string;
+  /** The step delivered the order (a cash line said with Delivered). */
+  delivered?: boolean;
 }
 
 /** A rider's step said by voice, on its command (contract A). */
@@ -197,6 +200,7 @@ export function saidSub(l: SaidLine, side: "rider" | "business"): string {
             : l.channel === "telegram"
               ? "by voice on Telegram"
               : "by voice",
+          toldWords(l),
           l.wrong_at ? "the rider said it was the wrong one" : "",
         ]
   )
@@ -210,7 +214,14 @@ export const saidQuote = (l: Pick<SaidLine, "words">) => `“${l.words}”`;
 /** A business's step line with "said by voice" when the rider said it:
  * "delivered 11:44 · said by voice". */
 export function stepSaid(said: SaidLine[] | undefined, step: string): boolean {
-  return (said ?? []).some((l) => l.step === step);
+  return (said ?? []).some((l) => saidStepIs(l, step));
+}
+
+/** Whether a said line is this step: "delivered, cash received" (step
+ * cash, or a line marked delivered) is Delivered said by voice. */
+export function saidStepIs(l: Pick<SaidLine, "step" | "delivered">, step: string): boolean {
+  if (l.step === step) return true;
+  return step === "delivered" && (l.step === "cash" || l.delivered === true);
 }
 
 /** Customer not home (drawing 5): when it was said, and who was told. */
