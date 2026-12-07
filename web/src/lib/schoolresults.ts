@@ -748,6 +748,31 @@ export function saveWords(n: number): string {
   return n === 0 ? "Save" : `Save ${n} change${n === 1 ? "" : "s"}`;
 }
 
+// --- the head's comments, one student at a time (docs/spec/voice.md §31 item 5) ---
+
+/** The student whose box opens first: the first with no comment typed, or none. */
+export function firstToOpen(students: Pick<StudentRecord, "student_id">[], draft: Record<string, string>): string | null {
+  return students.find((s) => (draft[s.student_id] ?? "").trim() === "")?.student_id ?? null;
+}
+
+/** The student after this one in the list shown, or null on the last. */
+export function nextStudent<T extends Pick<StudentRecord, "student_id">>(shown: T[], id: string): T | null {
+  const i = shown.findIndex((s) => s.student_id === id);
+  return i >= 0 ? (shown[i + 1] ?? null) : null;
+}
+
+/** "Next: Chidinma", or "Done" on the last student. */
+export function nextWords(next: Pick<StudentRecord, "name"> | null): string {
+  return next ? `Next: ${next.name.trim().split(/\s+/)[0]}` : "Done";
+}
+
+/** A student's row: the comment typed, or where a blank one comes from (grey). */
+export function headRowLine(s: Pick<StudentRecord, "head_template">, typed: string): { text: string; quiet: boolean } {
+  const t = typed.trim();
+  if (t) return { text: t, quiet: false };
+  return { text: s.head_template ? "from the template when you approve" : "No comment yet", quiet: true };
+}
+
 /** "missed 15 days", when a student missed many (a fifth or more of the days open). */
 export function missedWords(days: number | null | undefined, open: number | null): string {
   if (days == null || open == null || open <= 0) return "";

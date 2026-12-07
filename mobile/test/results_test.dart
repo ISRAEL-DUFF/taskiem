@@ -265,6 +265,63 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('the head’s comments down the class: rows, one box open, Next, Use the template, Save', (t) async {
+    final sent = await open(t, (c) => HeadCommentsPage(auth: c.auth, path: '/v1/schools/results/terms/t1/classes/c1'));
+    final boxes = find.byType(EditableText);
+    String typed() => t.widget<EditableText>(boxes).controller.text;
+    // One box: the first student with no comment typed; the others are rows.
+    expect(boxes, findsOneWidget);
+    expect(find.text('SS 1 Science · 3 students'), findsOneWidget);
+    expect(find.text('Chidinma Okafor · 78.6'), findsOneWidget);
+    expect(find.text('0 / 500'), findsOneWidget);
+    expect(find.text('Amina Yusuf'), findsOneWidget);
+    expect(find.text('Well done.'), findsOneWidget, reason: 'her comment, in her row');
+    expect(find.text('72.4'), findsOneWidget);
+    expect(find.text('from the template when you approve'), findsOneWidget, reason: 'Kelechi’s row');
+    expect(find.text('Use the template'), findsOneWidget);
+    // Typed, then Next: the next student's box, focused; the draft kept in a row.
+    await t.enterText(boxes, 'A fine term.');
+    await t.pump();
+    await t.tap(find.text('Next: Amina'));
+    await t.pump();
+    expect(find.text('Amina Yusuf · 72.4'), findsOneWidget);
+    expect(typed(), 'Well done.');
+    expect(t.widget<EditableText>(boxes).focusNode.hasFocus, isTrue, reason: 'ready to type or say the next one');
+    expect(find.text('Chidinma Okafor'), findsOneWidget);
+    expect(find.text('A fine term.'), findsOneWidget, reason: 'the draft, in her row');
+    // Use the template: Amina's comment cleared, and on to Kelechi.
+    await t.tap(find.text('Use the template'));
+    await t.pump();
+    expect(find.text('Kelechi Umeh · 49.6'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget, reason: 'the last student');
+    expect(find.text('Save 2 changes'), findsOneWidget);
+    // Over 500 (words typed by voice go in whole): Save waits.
+    t.widget<EditableText>(boxes).controller.text = 'A good term. ' * 40;
+    await t.pump();
+    final save = find.ancestor(of: find.text('Save 3 changes'), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.button == true));
+    expect(t.widget<Semantics>(save.first).properties.enabled, isFalse);
+    t.widget<EditableText>(boxes).controller.text = 'Aim higher.';
+    await t.pump();
+    expect(t.widget<Semantics>(save.first).properties.enabled, isTrue);
+    // Done closes the box; tapping a row opens it again, the draft still there.
+    await t.tap(find.text('Done'));
+    await t.pump();
+    expect(boxes, findsNothing);
+    expect(find.text('Aim higher.'), findsOneWidget);
+    await t.tap(find.text('Chidinma Okafor'));
+    await t.pump();
+    expect(typed(), 'A fine term.');
+    await t.tap(find.text('Save 3 changes'));
+    await settle(t);
+    final body = sent.singleWhere((s) => s.path.endsWith('/head-comments')).body! as Map;
+    expect(body['students'], [
+      {'student_id': 'x', 'comment': 'A fine term.'},
+      {'student_id': 'a', 'comment': ''},
+      {'student_id': 'k', 'comment': 'Aim higher.'},
+    ]);
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('a teacher only: their classes, waiting for them', (t) async {
     await open(t, (c) => ResultsPage(auth: c.auth, tab: true), perms: const [], teaches: true);
     // Waiting for you: only the class whose sheet is theirs to bring in.

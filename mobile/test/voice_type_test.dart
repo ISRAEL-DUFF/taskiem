@@ -284,6 +284,39 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('the head’s comments loop: say it, Next, say the next one; Next never starts the microphone', (t) async {
+    final (_, server, _) = await open(t, (c) => HeadCommentsPage(auth: c.auth, path: '/v1/schools/results/terms/t1/classes/c1'));
+    TkField.debugHideCaret = true;
+    addTearDown(() => TkField.debugHideCaret = false);
+    expect(_micKey, findsOneWidget, reason: 'one box open, with the microphone');
+    expect(find.text('Chidinma Okafor · 78.6'), findsOneWidget);
+    server.words = 'An excellent term. Keep reaching higher.';
+    await say(t);
+    expect(find.text('Typed by voice'), findsOneWidget);
+    await t.tap(find.text('Next: Amina'));
+    await _settle(t);
+    // The next box open and ready: focused, not listening.
+    expect(find.text('Amina Yusuf · 72.4'), findsOneWidget);
+    expect(t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
+    expect(find.text('Listening… the words go in when you finish.'), findsNothing);
+    expect(server.typed, hasLength(1), reason: 'nothing recorded by Next');
+    expect(find.text('An excellent term. Keep reaching higher.'), findsOneWidget, reason: 'Chidinma’s row');
+    // The caret's handle (left by the tap in the first box) is the phone's, not the page's.
+    t.state<EditableTextState>(find.byType(EditableText)).hideToolbar();
+    await t.pump();
+    await looks(t, 'head-comments-loop');
+    server.words = 'A good term. Keep it up, Amina.';
+    t.widget<EditableText>(find.byType(EditableText)).controller.clear();
+    await t.pump();
+    await say(t);
+    await t.tap(find.text('Next: Kelechi'));
+    await _settle(t);
+    expect(find.text('Kelechi Umeh · 49.6'), findsOneWidget);
+    expect(find.text('A good term. Keep it up, Amina.'), findsOneWidget);
+    expect(find.text('Save 2 changes'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('failures in words: no network, used up, nothing heard, voice off, the service, the microphone', (t) async {
     final (_, server, _) = await open(t, (c) => _Opener(c: c, x: _student('')));
     server.down = true;

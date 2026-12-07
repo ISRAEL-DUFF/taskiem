@@ -5,6 +5,7 @@
 // for after it, decided by a second person; the families held or not
 // reached.
 
+import 'dart:async' show unawaited;
 import 'dart:convert' show base64Encode;
 
 import 'package:flutter/widgets.dart';
@@ -408,6 +409,17 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
   final _find = TextEditingController();
   bool _busy = false;
 
+  /// The one student whose box is open (docs/spec/voice.md §31 item 5):
+  /// the others are rows. Null: none open.
+  String? _open;
+
+  /// Whether the open box was opened to type in (Next, or a row tapped):
+  /// focused as it is drawn, ready to type or say the next one. The
+  /// microphone never starts by itself.
+  bool _ready = false;
+  bool _opened = false;
+  final _openBox = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -427,7 +439,8 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     try {
       final x = mapOf(await widget.auth.transport.send('GET', '${widget.path}/records'));
       if (!mounted) return;
-      for (final s in maps(x?['students'])) {
+      final all = maps(x?['students']);
+      for (final s in all) {
         final id = str(s['student_id']);
         // A blank stays blank: the template fills it when the class is
         // approved, and shows as the field's hint until then. Typing over
@@ -435,6 +448,13 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
         final text = str(s['head_comment']);
         _was[id] = text;
         (_drafts[id] ??= TextEditingController()..addListener(() => setState(() {}))).text = text;
+      }
+      if (!_opened) {
+        // First: the first student with no comment typed yet.
+        _opened = true;
+        _open = all.where((s) => str(s['head_comment']).trim().isEmpty).map((s) => str(s['student_id'])).firstOrNull;
+      } else if (_open != null && !all.any((s) => str(s['student_id']) == _open)) {
+        _open = null;
       }
       setState(() => (_x = x, _error = null));
     } on Object catch (e) {
@@ -446,6 +466,16 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     for (final e in _drafts.entries)
       if (e.value.text.trim() != (_was[e.key] ?? '').trim()) e.key,
   ];
+
+  /// Opens a student's box (null closes it), focused to type in, and in view.
+  void _show(String? id) {
+    setState(() => (_open = id, _ready = id != null));
+    if (id == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _openBox.currentContext;
+      if (c != null && c.mounted) unawaited(Scrollable.ensureVisible(c, alignment: 0.2, duration: const Duration(milliseconds: 250), curve: Tk.easeOut));
+    });
+  }
 
   Future<void> _save() async {
     final ids = _changed;
@@ -471,12 +501,83 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     }
   }
 
+  /// One student as a row: their comment, or where a blank one comes from.
+  Widget _row(Map<String, dynamic> s, bool may) {
+    final id = str(s['student_id']);
+    final typed = _drafts[id]!.text.trim();
+    final template = str(s['head_template']);
+    return TkListRow(
+      title: str(s['name']),
+      letters: str(s['name']),
+      sub: typed.isNotEmpty ? typed : (template.isNotEmpty ? 'from the template when you approve' : 'No comment yet'),
+      amount: avg(s['average']),
+      onTap: may ? () => _show(id) : null,
+      semanticsLabel: may ? 'Open the head’s comment for ${str(s['name'])}' : null,
+    );
+  }
+
+  /// The open student's box, with Use the template and Next under it.
+  Widget _box(Map<String, dynamic> s, Map<String, dynamic>? next) {
+    final id = str(s['student_id']);
+    final c = _drafts[id]!;
+    final template = str(s['head_template']);
+    final first = str(next?['name']).split(' ').first;
+    return Padding(
+      key: _openBox,
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TkKitField(
+            label: '${str(s['name'])} · ${avg(s['average'])}',
+            count: '${c.text.runes.length} / 500',
+            // The class teacher's comment beside it, as the web; then where a blank comes from.
+            hint: [
+              str(s['comment']).isEmpty ? 'No class teacher’s comment yet' : 'Class teacher: “${str(s['comment'])}”',
+              if (str(s['head_comment']).isEmpty && template.isNotEmpty && c.text.trim().isEmpty) 'from the template when you approve',
+            ].join(' · '),
+            child: TkTextBox(
+              key: ValueKey('head-box-$id'),
+              controller: c,
+              lines: 2,
+              max: 500,
+              size: 15,
+              height: 70,
+              autofocus: _ready,
+              hint: template.isEmpty ? null : template,
+            ),
+          ),
+          Row(
+            children: [
+              if (template.isNotEmpty)
+                TkTextButton(
+                  label: 'Use the template',
+                  semantics: 'Use the template for ${str(s['name'])}',
+                  onTap: () {
+                    // Blank: the template fills it when the class is approved.
+                    c.clear();
+                    _show(next == null ? null : str(next['student_id']));
+                  },
+                ),
+              const Spacer(),
+              TkTextButton(
+                label: next == null ? 'Done' : 'Next: $first',
+                semantics: next == null ? 'Done with the head’s comments' : 'Next: ${str(next['name'])}',
+                onTap: () => _show(next == null ? null : str(next['student_id'])),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final x = _x;
     final all = maps(x?['students']);
     final q = _find.text.trim().toLowerCase();
-    // The search hides fields, never a draft: what was typed stays to save.
+    // The search hides rows, never a draft: what was typed stays to save.
     final students = q.isEmpty ? all : all.where((s) => str(s['name']).toLowerCase().contains(q) || str(s['admission_number']).toLowerCase().contains(q)).toList();
     final may = x?['may_head'] == true && str(x?['state']) != 'approved' && str(x?['state']) != 'published';
     final n = _changed.length;
@@ -485,7 +586,7 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
     return TkPageScreen(
       title: 'Head’s comments',
       backLabel: 'Back to the class',
-      description: 'The head’s comment on each report card, with the class teacher’s under it. A blank one takes the set-up’s comment for the student’s average when you approve (shown in grey); typing over it makes it yours.',
+      description: 'The head’s comment on each report card, one student at a time: say it or type it, then Next. A blank one takes the set-up’s comment for the student’s average when you approve (shown in grey); typing over it makes it yours.',
       foot: may ? TkCta(label: _busy ? 'Saving…' : (n == 0 ? 'Save' : 'Save ${count(n, 'change')}'), onTap: _busy || n == 0 || over ? null : _save) : null,
       children: [
         if (_error != null) resultsError(_error!, _load),
@@ -493,28 +594,14 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
         if (x != null && all.length > 8) TkSearchBox(controller: _find, hint: 'Find a student, by name or admission number', margin: EdgeInsets.zero, onChanged: (_) => setState(() {})),
         if (x != null && students.isEmpty) TkSection(empty: 'No student here by that name or number.', children: const []),
         if (x != null && students.isNotEmpty)
-          TkFormGroup(
-            title: str(x['class']),
+          TkSection(
+            title: '${str(x['class'])} · ${count(all.length, 'student')}',
             children: [
-              for (final s in students)
-                TkKitField(
-                  label: '${str(s['name'])} · ${avg(s['average'])}${kobo(s['position']) > 0 ? ' · ${ordinal(kobo(s['position']))}' : ''}',
-                  count: '${_drafts[str(s['student_id'])]!.text.runes.length} / 500',
-                  // The class teacher's comment beside it, as the web; then where a blank comes from.
-                  hint: [
-                    str(s['comment']).isEmpty ? 'No class teacher’s comment yet' : 'Class teacher: “${str(s['comment'])}”',
-                    if (str(s['head_comment']).isEmpty && str(s['head_template']).isNotEmpty && _drafts[str(s['student_id'])]!.text.trim().isEmpty) 'from the template when you approve',
-                  ].join(' · '),
-                  child: TkTextBox(
-                    controller: _drafts[str(s['student_id'])]!,
-                    lines: 2,
-                    max: 500,
-                    size: 15,
-                    height: 70,
-                    enabled: may,
-                    hint: str(s['head_template']).isEmpty ? null : str(s['head_template']),
-                  ),
-                ),
+              for (var i = 0; i < students.length; i++)
+                if (may && str(students[i]['student_id']) == _open)
+                  _box(students[i], i + 1 < students.length ? students[i + 1] : null)
+                else
+                  _row(students[i], may),
             ],
           ),
       ],

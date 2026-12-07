@@ -258,9 +258,13 @@ class TkTextBox extends StatefulWidget {
     this.enabled = true,
     this.prefix,
     this.voice = true,
+    this.autofocus = false,
   });
   final TextEditingController controller;
   final int lines;
+
+  /// Focused as it is first drawn (the next student's box, opened by Next).
+  final bool autofocus;
 
   /// Quiet before the words ("₦"), as a money box is drawn.
   final String? prefix;
@@ -424,6 +428,7 @@ class _TkTextBoxState extends State<TkTextBox> {
         controller: widget.controller,
         enabled: widget.enabled,
         focusNode: _focus,
+        autofocus: widget.autofocus,
         minLines: widget.lines,
         maxLines: area ? null : 1,
         obscureText: widget.secret && !area,

@@ -1834,11 +1834,24 @@ suggestions:
   sends one.
 - Settings › Voice has a "Typing by voice" section as drawn.
 
+**Head's comments, one student at a time** (drawing 5, built on 7
+December 2026, phone and web).
+- The students are rows: the name, the head's comment (or, in grey,
+  "from the template when you approve"), the average on the right.
+- One student is open at a time as the box, with the microphone: "Name ·
+  average", the count, and the class teacher's comment under it. The
+  first opened is the first student with no comment typed; tapping a row
+  opens it.
+- Under the box: *Use the template* (shown when there is one) clears the
+  student's comment so the template fills it on approve, and moves on;
+  *Next: Chidinma* opens the next student's box, focused. On the last
+  student, *Done* closes the box.
+- Saying it, tapping Next and saying the next one is the whole loop. Next
+  never starts the microphone by itself: it is tapped for each student.
+- What was typed stays across opening and closing, and the search; Save
+  counts the changes and waits while one is over 500.
+
 **Not built yet.**
-- **Head's comments, one student at a time.** Drawing 5's loop, with
-  *Next: Chidinma* and *Use the template* under each box, is not built.
-  The existing Head's comments pages have the microphone in every
-  student's box, a count, and a Save that waits.
 - **Other web pages.** Their Save does not wait when a box is over its
   limit; the server refuses the save instead.
 

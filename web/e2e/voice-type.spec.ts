@@ -180,20 +180,46 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await expect(page.getByTestId("voice-type-mic")).toHaveCount(0);
   voiceOn = true;
 
-  // 5. The head's comments down the class: each student's box has the
-  // microphone, and Save waits while one is over.
+  // 5. The head's comments down the class: students as rows, one open as
+  // its box with the microphone. Say it, Next, say the next one: Next opens
+  // the next box ready (focused) and never starts listening by itself.
   await page.goto("/schools/results/t3/c1/head");
   await expect(page.getByTestId("head-row")).toHaveCount(3);
-  await expect(page.getByTestId("voice-type-mic")).toHaveCount(3);
-  answers.push((route) => route.fulfill({ json: { text: "a good term full stop keep it up comma Bola full stop", seconds: 4 } }));
-  await page.getByTestId("voice-type-mic").nth(1).click();
-  await expect(page.getByTestId("voice-type-listening")).toBeVisible();
-  await page.waitForTimeout(1200);
-  await page.getByTestId("voice-type-listening").getByRole("button", { name: "Done" }).click();
-  const bola = page.getByTestId("head-comment").nth(1);
-  await expect(bola).toHaveValue("A good term. Keep it up, Bola.");
+  await expect(page.getByTestId("head-comment")).toHaveCount(1);
+  await expect(page.getByTestId("voice-type-mic")).toHaveCount(1);
+  await expect(page.getByText("Amina Yusuf · 74.2")).toBeVisible();
+  const answeredBefore = sent.length;
+  await expect(page.getByRole("button", { name: /^Bola Ade/ })).toContainText("from the template when you approve");
+  await expect(page.getByRole("button", { name: /^Bola Ade/ })).toContainText("61.4");
+  await say((route) => route.fulfill({ json: { text: "a good term full stop keep it up comma Amina full stop", seconds: 4 } }));
+  await expect(page.getByLabel("Head's comment for Amina Yusuf")).toHaveValue("A good term. Keep it up, Amina.");
+  await page.getByTestId("head-next").click();
+  const bola = page.getByLabel("Head's comment for Bola Ade");
+  await expect(bola).toBeFocused();
+  await expect(page.getByTestId("voice-type-listening")).toHaveCount(0);
+  expect(sent).toHaveLength(answeredBefore + 1);
+  await expect(page.getByRole("button", { name: /^Amina Yusuf/ })).toContainText("A good term. Keep it up, Amina.");
+  await expect(page.getByTestId("head-next")).toHaveText("Next: Chidinma");
+  await axeBoth(page, "Head's comments down the class");
+  await say((route) => route.fulfill({ json: { text: "a fair term full stop aim higher full stop", seconds: 3 } }));
+  await expect(bola).toHaveValue("A fair term. Aim higher.");
+  await page.getByTestId("head-next").click();
+  await expect(page.getByLabel("Head's comment for Chidinma Okafor")).toBeFocused();
+  await expect(page.getByTestId("head-next")).toHaveText("Done");
+  // Over the limit, by voice: Save waits until it is shortened.
+  await say((route) => route.fulfill({ json: { text: "A careful and steady worker. ".repeat(20), seconds: 40 } }));
+  await expect(page.getByTestId("voice-type-over")).toBeVisible();
+  await expect(page.getByTestId("head-save")).toBeDisabled();
+  // Use the template: the box blank again for the template, and the box closes on the last.
+  await page.getByTestId("head-template").click();
+  await expect(page.getByTestId("head-comment")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Chidinma Okafor/ })).toContainText("from the template when you approve");
+  await expect(page.getByTestId("head-save")).toHaveText("Save 2 changes");
   await expect(page.getByTestId("head-save")).toBeEnabled();
-  await axeBoth(page, "Head's comments typed by voice");
+  // A row tapped opens it again, the draft kept.
+  await page.getByRole("button", { name: /^Bola Ade/ }).click();
+  await expect(bola).toHaveValue("A fair term. Aim higher.");
+  await expect(bola).toBeFocused();
 
   // 9. Settings › Voice: typing by voice, on or off for this person.
   await page.goto("/settings/voice");
@@ -206,9 +232,10 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await section.getByRole("checkbox", { name: "Typing by voice" }).uncheck();
   await page.goto("/schools/results/t3/c1/head");
   await expect(page.getByTestId("head-row")).toHaveCount(3);
+  await expect(page.getByTestId("head-comment")).toHaveCount(1);
   await expect(page.getByTestId("voice-type-mic")).toHaveCount(0);
   await page.goto("/settings/voice");
   await page.getByTestId("voice-type").getByRole("checkbox", { name: "Typing by voice" }).check();
   await page.goto("/schools/results/t3/c1/head");
-  await expect(page.getByTestId("voice-type-mic")).toHaveCount(3);
+  await expect(page.getByTestId("voice-type-mic")).toHaveCount(1);
 });

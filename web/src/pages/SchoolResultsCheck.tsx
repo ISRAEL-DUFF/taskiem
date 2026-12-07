@@ -7,7 +7,7 @@
 // by a correction a second person who approves results agrees to.
 import { PreviewCardLink } from "./SchoolResultsCards";
 import { FamiliesPlanLines } from "./SchoolResultsFamilies";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, get, post, put } from "../api";
 import { useAuth } from "../auth";
@@ -20,6 +20,10 @@ import {
   base64Of,
   changeWords,
   correctionTitle,
+  firstToOpen,
+  headRowLine,
+  nextStudent,
+  nextWords,
   moveWords,
   num,
   ordinal,
@@ -42,6 +46,7 @@ import {
   type StudentTerm,
 } from "../lib/schoolresults";
 import { VoiceTextarea } from "../voiceType";
+import { ChatAvatar } from "./ChatAvatar";
 
 const apiBase = (term: string, cls: string) => `/v1/schools/results/terms/${term}/classes/${cls}`;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -641,6 +646,22 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
   const start = useMemo(() => Object.fromEntries(x.students.map((s) => [s.student_id, s.head_comment])), [x]);
   const [draft, setDraft] = useState<Record<string, string>>(start);
   const [q, setQ] = useState("");
+  // One student open at a time (docs/spec/voice.md §31 item 5): the first
+  // with no comment typed; Next opens the next, ready to type or say it.
+  const [open, setOpen] = useState<string | null>(() => (x.may_head ? firstToOpen(x.students, start) : null));
+  const box = useRef<HTMLTextAreaElement>(null);
+  const ready = useRef(false);
+  const show = (id: string | null) => {
+    ready.current = id != null;
+    setOpen(id);
+  };
+  useEffect(() => {
+    if (!ready.current || !box.current) return;
+    ready.current = false;
+    // Focused, never listening: the microphone starts only when tapped.
+    box.current.focus();
+    box.current.scrollIntoView({ block: "nearest" });
+  }, [open]);
   const act = useAction();
   const changed = x.students.filter((s) => (draft[s.student_id] ?? "").trim() !== (start[s.student_id] ?? "").trim());
   const typed = x.students.filter((s) => (draft[s.student_id] ?? "").trim() !== "").length;
@@ -687,32 +708,79 @@ function HeadEditor({ x, base, back, onSaved }: { x: ClassRecords; base: string;
           <input type="search" className="results-find" aria-label="Find a student" placeholder="Find a student" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <ul className="head-rows" aria-label="Students">
-          {shown.map((s) => {
+          {shown.map((s, i) => {
             const v = draft[s.student_id] ?? "";
-            const blank = v.trim() === "";
-            return (
-              <li key={s.student_id} data-testid="head-row">
-                <div className="head-who">
+            const avg = s.average == null ? "" : s.average.toFixed(1);
+            if (x.may_head && open === s.student_id) {
+              const next = nextStudent(shown, s.student_id);
+              const blank = v.trim() === "";
+              return (
+                <li key={s.student_id} className="head-open" data-testid="head-row" data-open="true">
+                  <label className="head-field">
+                    <span className="head-open-top">
+                      <span className="head-open-name">{[s.name, avg].filter(Boolean).join(" · ")}</span>
+                      <span className={v.length > MAX_COMMENT ? "head-count over" : "head-count"}>
+                        {v.length} / {MAX_COMMENT}
+                      </span>
+                    </span>
+                    <VoiceTextarea
+                      ref={box}
+                      rows={2}
+                      maxLength={MAX_COMMENT}
+                      value={v}
+                      aria-label={`Head's comment for ${s.name}`}
+                      placeholder={s.head_template || "Type the head's comment"}
+                      onChange={(e) => setDraft({ ...draft, [s.student_id]: e.target.value })}
+                      data-testid="head-comment"
+                    />
+                  </label>
+                  <p className="head-teacher hint">
+                    {s.comment ? `Class teacher: “${s.comment}”` : "No class teacher's comment yet"}
+                    {blank && s.head_template && !s.head_comment ? " · from the template when you approve" : ""}
+                  </p>
+                  <div className="head-next">
+                    {s.head_template && (
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label={`Use the template for ${s.name}`}
+                        onClick={() => {
+                          // Blank: the template fills it when the class is approved.
+                          setDraft({ ...draft, [s.student_id]: "" });
+                          show(next?.student_id ?? null);
+                        }}
+                        data-testid="head-template"
+                      >
+                        Use the template
+                      </button>
+                    )}
+                    <button type="button" className="link head-next-go" onClick={() => show(next?.student_id ?? null)} data-testid="head-next">
+                      {nextWords(next)}
+                    </button>
+                  </div>
+                </li>
+              );
+            }
+            const line = headRowLine(s, v);
+            const inner = (
+              <>
+                <ChatAvatar name={s.name} className="head-face" />
+                <span className="head-who">
                   <span className="check-title">{s.name}</span>
-                  <span className="sub">{[s.position ? ordinal(s.position) : "", s.average == null ? "" : pct(s.average)].filter(Boolean).join(" · ")}</span>
-                </div>
-                <p className="head-teacher">
-                  <span className="sr-only">Class teacher's comment: </span>
-                  {s.comment || <span className="hint">No class teacher's comment yet</span>}
-                </p>
-                <label className="head-field">
-                  <span className="sr-only">Head's comment for {s.name}</span>
-                  <VoiceTextarea
-                    rows={2}
-                    maxLength={MAX_COMMENT}
-                    value={v}
-                    disabled={!x.may_head}
-                    placeholder={s.head_template || "Type the head's comment"}
-                    onChange={(e) => setDraft({ ...draft, [s.student_id]: e.target.value })}
-                    data-testid="head-comment"
-                  />
-                  {blank && s.head_template && <span className="head-template">template</span>}
-                </label>
+                  <span className={line.quiet ? "sub head-line quiet" : "sub head-line"}>{line.text}</span>
+                </span>
+                {avg && <span className="head-avg">{avg}</span>}
+              </>
+            );
+            return (
+              <li key={s.student_id} data-testid="head-row" className={i === 0 ? "first" : undefined}>
+                {x.may_head ? (
+                  <button type="button" className="head-pick" onClick={() => show(s.student_id)}>
+                    {inner}
+                  </button>
+                ) : (
+                  <div className="head-pick">{inner}</div>
+                )}
               </li>
             );
           })}
