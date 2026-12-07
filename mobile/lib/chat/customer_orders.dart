@@ -180,8 +180,12 @@ String orderSource(Map<String, dynamic> d) => d['by_reader'] == true ? 'Order fr
 
 /// The orders of one customer's conversation, followed as the thread is.
 class CustomerOrders extends StatefulWidget {
-  const CustomerOrders({super.key, required this.auth, required this.chatId, required this.canSend, this.follow = true, this.maxHeight = double.infinity});
+  const CustomerOrders({super.key, required this.auth, required this.chatId, required this.canSend, this.follow = true, this.maxHeight = double.infinity, this.reload});
   final Auth auth;
+
+  /// Read again when it changes: an order said by voice put in the form
+  /// (Change it, voice V7).
+  final Listenable? reload;
   final String chatId;
 
   /// The customer can be written to (not stopped, not erased).
@@ -212,6 +216,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with Polling {
     super.initState();
     _load();
     if (widget.follow) startPolling(const Duration(seconds: 4), _load);
+    widget.reload?.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    widget.reload?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {

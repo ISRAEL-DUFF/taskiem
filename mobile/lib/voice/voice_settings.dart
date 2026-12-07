@@ -25,6 +25,7 @@ import '../kit/look.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import 'voice_customers.dart' show CustomerVoicePage;
 import 'voice_queue.dart' show voiceSettingsSaved;
 import 'voice_type.dart' show VoiceTyping;
 
@@ -198,6 +199,14 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                 chevron: false,
                 onTap: edit ? _bigFigure : null,
               ),
+              // Customers' and parents' voice notes (V7, §35 drawing 4).
+              if (s['customers'] is Map)
+                TkListRow(
+                  title: 'Customers’ voice notes',
+                  sub: (s['customers'] as Map)['answer_at_once'] == false ? 'Kept to play back · all come to you' : 'Kept to play back · their own questions answered at once',
+                  icon: 'b-chat',
+                  onTap: () => unawaited(tkPush<void>(context, CustomerVoicePage(auth: widget.auth, settings: s)).then((_) => _load())),
+                ),
             ],
           ),
           if (shown)
