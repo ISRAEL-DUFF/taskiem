@@ -10379,6 +10379,56 @@
       "reviewed": true,
       "context": "This month's payroll (P4b-3, api/payroll_runs.go): after Approve with the code"
     },
+    "payroll.stale.approved": {
+      "text": "{period} payroll is already approved.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{period} payroll is already approved, by {by}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{period} payroll is already approved, by {by} in {where}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Lock and pay?",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "{period} payroll is already locked. Payrolla pays everyone on {date}.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "{period} payroll was cancelled, so there is nothing to decide.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "{period} payroll was sent back to be prepared again, so there is nothing to decide yet.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} sent {period} payroll back to be prepared again, so there is nothing to decide yet.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "{period} payroll isn't approved yet: approve it first.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.now": {
+      "text": "{period} payroll is now {state}, so there is nothing to decide.",
+      "reviewed": true,
+      "context": "Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
     "payroll.rejected": {
       "text": "Sent back. Whoever prepared it is told, with your note.",
       "reviewed": true,

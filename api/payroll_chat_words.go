@@ -1083,6 +1083,7 @@ func (s *Server) payrollStepDo(ctx context.Context, c *chat, cp chatPayroll) err
 		return err
 	}
 	s.payrollChatAudit(ctx, c, "payroll.run_"+cp.Do, cp.Run, map[string]any{"via": c.ch.Name()})
+	s.payrollRunMoved(ctx, c.tenant.ID, ownMove(cp.Run, got.Status, cp.Do == "compute", wr))
 	switch {
 	case cp.Do == "cancel":
 		return c.say(ctx, s, c.t("payroll.words.done_cancel", "period", cp.Period))
@@ -1146,6 +1147,7 @@ func (s *Server) payrollChangeDo(ctx context.Context, c *chat, cp chatPayroll) e
 		return err
 	}
 	s.payrollChatAudit(ctx, c, action, cp.Run, detail)
+	s.payrollRunMoved(ctx, c.tenant.ID, ownMove(cp.Run, ch.Run.Status, true, wr))
 	if ch.ComputeError != nil {
 		return c.say(ctx, s, c.t("payroll.refused.compute_error", "reason", strings.TrimRight(strings.TrimSpace(ch.ComputeError.Message), ".")))
 	}

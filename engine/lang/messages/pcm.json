@@ -9036,6 +9036,56 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): after Approve with the code"
     },
+    "payroll.stale.approved": {
+      "text": "{period} salary don already approve.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{by} don already approve {period} salary.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{by} don already approve {period} salary for {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Make we lock am and pay?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "{period} salary don already lock. Payrolla go pay everybody for {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "Dem don cancel {period} salary, so nothing dey to decide.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "Dem don send {period} salary back make dem prepare am again, so nothing dey to decide yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} don send {period} salary back make dem prepare am again, so nothing dey to decide yet.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "{period} salary never approve: approve am first.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.now": {
+      "text": "{period} salary don dey {state} now, so nothing dey to decide.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
     "payroll.rejected": {
       "text": "E don go back. Dem go tell the person wey prepare am, with your note.",
       "reviewed": false,

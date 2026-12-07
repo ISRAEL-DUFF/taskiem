@@ -8774,6 +8774,56 @@
       "reviewed": false,
       "context": "Draft, not reviewed: This month's payroll (P4b-3, api/payroll_runs.go): after Approve with the code"
     },
+    "payroll.stale.approved": {
+      "text": "A ti fọwọ́ sí owó oṣù {period} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{by} ti fọwọ́ sí owó oṣù {period} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{by} ti fọwọ́ sí owó oṣù {period} ní {where} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Ṣé kí a tì í pa kí a sì sanwó?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "A ti tì owó oṣù {period} pa tẹ́lẹ̀. Payrolla yóò san fún gbogbo ènìyàn ní {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "A ti fagilé owó oṣù {period}, nítorí náà kò sí nǹkan láti pinnu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "A ti dá owó oṣù {period} padà láti tún un ṣe, nítorí náà kò sí nǹkan láti pinnu báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} ti dá owó oṣù {period} padà láti tún un ṣe, nítorí náà kò sí nǹkan láti pinnu báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "A kò tíì fọwọ́ sí owó oṣù {period}: kọ́kọ́ fọwọ́ sí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.now": {
+      "text": "Owó oṣù {period} ti di {state} báyìí, nítorí náà kò sí nǹkan láti pinnu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
     "payroll.rejected": {
       "text": "A ti dá a padà. A ó sọ fún ẹni tó pèsè rẹ̀, pẹ̀lú ọ̀rọ̀ rẹ.",
       "reviewed": false,

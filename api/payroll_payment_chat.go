@@ -154,6 +154,15 @@ func payrollaPaymentHeard(ctx context.Context, pool *pgxpool.Pool, log *slog.Log
 	if !ok {
 		return false
 	}
+	// Its paying, paid or partly paid card follows (payroll_cards_live.go).
+	if st := map[string]string{"run.disbursement_started": "DISBURSING", "run.completed": "COMPLETED", "run.partially_completed": "PARTIALLY_COMPLETED"}[ev.Type]; st != "" && ev.RunID != "" {
+		if err := db.InTenantTx(ctx, pool, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+			_, err := payrollRunMovedTx(ctx, tx, e.Tenant, runMove{Run: ev.RunID, Status: st})
+			return err
+		}); err != nil {
+			log.Warn("payrolla: keeping a run's change", "tenant", e.Tenant, "event", ev.Type, "err", err)
+		}
+	}
 	news := payrollNews{Run: ev.RunID, Period: periodWords(ev.Run.PeriodStart, ev.Run.PeriodEnd)}
 	var key string
 	switch ev.Type {
