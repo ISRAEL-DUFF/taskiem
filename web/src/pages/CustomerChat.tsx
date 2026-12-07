@@ -42,6 +42,8 @@ import { CardSheet } from "./CustomerCards";
 import { ChatRow } from "./ChatRow";
 import { ChatStream } from "./ChatStream";
 import { CustomerOrders } from "./CustomerOrders";
+import { OrderInWords, PromiseInWords, ThreadLine, VoiceNoteView } from "./CustomerVoice";
+import { deleteVoiceWords, isNotice, staffVoiceURL, voiceQuote } from "../lib/customervoice";
 import { MentionList, useMentions } from "./Mentions";
 import { useSavedPicks } from "./SavedPicks";
 import { sendSaved } from "./SavedCard";
@@ -387,6 +389,23 @@ export function CustomerPane({
   }, [draftKey, text]);
   const box = useRef<HTMLTextAreaElement>(null);
   useAutoGrow(box, text);
+  // An order said by voice put in the order form (Change it): read it
+  // again, and show it.
+  const [orderForm, setOrderForm] = useState(0);
+  const voiceDrafts = (messages ?? []).flatMap((m) => (m.suggested_order?.draft_id ? [m.suggested_order.draft_id] : []));
+  const showOrderForm = () => {
+    setOrderForm((n) => n + 1);
+    requestAnimationFrame(() => document.querySelector("[data-testid=customer-orders]")?.scrollIntoView({ block: "nearest" }));
+  };
+  // A kept recording deleted, for a customer who asks (the words stay).
+  const deleteRecording = (msg: string) =>
+    void (async () => {
+      if (!(await sure.confirm({ ...deleteVoiceWords, body: "The words stay in the conversation. Nobody can play the recording again." }))) return;
+      await act.run(async () => {
+        await del(staffVoiceURL(id, msg));
+        await pull(false);
+      }, "Recording deleted");
+    })();
 
   // The customer's lines (taskiem-for-everyone §11): WhatsApp, the app, or
   // both. A reply goes on the line chosen, by default where they last wrote.
@@ -717,24 +736,33 @@ export function CustomerPane({
             </>
           )
         }
-        render={(m, { first }) => (
+        render={(m, { first }) => isNotice(m) ? (
+          <ThreadLine testid="voice-notice">{m.body}</ThreadLine>
+        ) : (
           <BubbleShell
             id={m.id}
             mine={m.mine}
             first={first}
             testid="customer-message"
             className={m.card ? "card-bubble" : m.kind === "media" && !m.attachment ? "media-note" : ""}
-            what={(m.card?.title ?? m.body).split("\n")[0]?.slice(0, 60) ?? "message"}
+            what={(m.voice?.words.trim() ? voiceQuote(m.voice.words) : (m.card?.title ?? m.body)).split("\n")[0]?.slice(0, 60) ?? "message"}
             menu={(() => {
               // Copy and Save as… (saved objects S1): the words, or a photo or
               // document as a file thing.
-              const words = !m.card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && m.kind !== "media" ? m.body : "";
+              const words = m.voice ? m.voice.words.trim() : !m.card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && m.kind !== "media" ? m.body : "";
               const file = m.attachment && m.attachment.kind !== "voice" && !m.local ? m.attachment : undefined;
-              if (m.local || (!words && !file)) return undefined;
+              const kept = !m.mine && !m.local && m.voice?.playable;
+              if (m.local || (!words && !file && !kept)) return undefined;
               return (close: () => void) => ({
                 actions: (
                   <>
                     {words && <CopyItem text={words} />}
+                    {kept && (
+                      // For a customer who asks: the words stay.
+                      <PopItem icon="trash" onClick={() => (close(), deleteRecording(m.id))}>
+                        Delete the recording
+                      </PopItem>
+                    )}
                     {canSend && canEdit(m) && <EditItem onClick={() => (close(), startEdit(editTarget(m)))} />}
                     {words && <SaveAsItem text={words} onSave={saveAs.fromWords} close={close} label={file ? "Save the words as…" : "Save as…"} />}
                     {file && (
@@ -759,7 +787,7 @@ export function CustomerPane({
               });
             })()}
             after={
-              <span className={m.card || m.attachment ? "stamp" : "stamp inline"}>
+              <span className={m.card || m.attachment || m.voice || (!m.mine && m.answered) ? "stamp" : "stamp inline"}>
                 {m.mine && m.sent_as === "template" && (
                   <span
                     className="channel-mark"
@@ -803,7 +831,8 @@ export function CustomerPane({
                 }
               />
             )}
-            {m.attachment && (
+            {m.voice && !m.local && <VoiceNoteView v={m.voice} id={m.id} src={staffVoiceURL(id, m.id)} side="business" who={c ? customerTitle(c) : "the customer"} />}
+            {m.attachment && !m.voice && (
               <AppAttachmentView
                 a={m.attachment}
                 src={m.local ? undefined : `/v1/customer-chats/${encodeURIComponent(id)}/files/${encodeURIComponent(m.id)}`}
@@ -813,7 +842,7 @@ export function CustomerPane({
               />
             )}
             {m.preview && !m.local && <LinkCard p={m.preview} src={`/v1/customer-chats/${encodeURIComponent(id)}/previews/${encodeURIComponent(m.id)}`} />}
-            {!m.card && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && (
+            {!m.card && !m.voice && !(m.attachment && ["Photo", "Voice note", "File", m.attachment.name].includes(m.body)) && (
               <span className="text">
                 {m.kind === "media" && !m.attachment ? <em>{m.body}</em> : <LinkedWords text={m.body} />}
                 {/* Room for the time and ticks in the corner of the last line (in a
@@ -822,7 +851,18 @@ export function CustomerPane({
                 {markLines && !m.card && !m.attachment && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
               </span>
             )}
-            {!m.mine && !m.local && !m.card && m.kind === "text" && <PayChip text={m.body} message={m.id} />}
+            {!m.mine && !m.local && !m.voice && m.answered && (
+              <span className="cv-sub answered" data-testid="customer-answered">
+                Answered at once: {m.answered}
+              </span>
+            )}
+            {!m.mine && !m.local && !m.card && !m.voice && m.kind === "text" && <PayChip text={m.body} message={m.id} />}
+            {!m.mine && !m.local && m.suggested_order && (
+              <OrderInWords o={m.suggested_order} chat={id} msg={m.id} canSend={canSend} onMade={() => void pull(false).catch(setPollError)} onForm={showOrderForm} />
+            )}
+            {!m.mine && !m.local && m.suggested_plan && (
+              <PromiseInWords p={m.suggested_plan} chat={id} msg={m.id} canSend={canSend} onRecorded={() => void pull(false).catch(setPollError)} onReply={() => box.current?.focus()} />
+            )}
             {m.mine && m.delivery === "failed" && (
               <span className="customer-failed" role="status">
                 Not delivered{m.failure ? `: ${m.failure}` : "."}
@@ -831,7 +871,7 @@ export function CustomerPane({
           </BubbleShell>
         )}
       />
-      {c && <CustomerOrders chatId={c.id} canSend={canSend} />}
+      {c && <CustomerOrders chatId={c.id} canSend={canSend} reloadKey={orderForm} voiceDrafts={voiceDrafts} />}
       {states.length > 0 && (
         <ul className="customer-line-states" aria-label="This customer's lines" data-testid="customer-line-states">
           {states.map((st) => (

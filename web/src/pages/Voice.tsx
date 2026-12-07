@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { voiceNotice, type CustomerVoiceSettings } from "../lib/customervoice";
 import {
   Link,
   useNavigate,
@@ -1568,6 +1569,7 @@ export function VoiceSettingsPage() {
         big_figure_kobo: next.big_figure_kobo,
         remind_evening: next.remind_evening !== false,
         bring_back: next.bring_back !== false,
+        ...(next.customers ? { customers: { answer_at_once: next.customers.answer_at_once, keep_days: next.customers.keep_days } } : {}),
       });
       setSaved(next);
       voice?.refresh();
@@ -1821,6 +1823,14 @@ export function VoiceSettingsPage() {
               </form>
             )}
           </section>
+          {s.customers && (
+            <CustomersVoice
+              s={s}
+              c={s.customers}
+              disabled={!manages || act.busy}
+              onChange={(c) => void save({ customers: c })}
+            />
+          )}
           {s.month && <MonthSection month={s.month} />}
         </>
       )}
@@ -1867,6 +1877,64 @@ function TypingByVoice({ s }: { s: VoiceSettings }) {
         />
       </Items>
       <p className="hint">Voice off for the business turns this off too.</p>
+    </section>
+  );
+}
+
+/** Settings › Voice › Customers' voice notes (§35, V7, drawing 4): kept
+ * to play back for the business's keeping time, what customers are told
+ * once, their own questions answered at once (on or off), everything else
+ * to staff, and counted in the month's voice minutes. */
+function CustomersVoice({ s, c, disabled, onChange }: { s: VoiceSettings; c: CustomerVoiceSettings; disabled: boolean; onChange: (c: CustomerVoiceSettings) => void }) {
+  const days = c.keep_days || s.keep_days;
+  return (
+    <section aria-labelledby="voice-customers-head" data-testid="voice-customers">
+      <h2 id="voice-customers-head">Customers’ voice notes</h2>
+      <Items label="Customers’ voice notes">
+        <Row
+          icon="clock"
+          title="Kept to play back"
+          sub={<span className="sub">In the customer’s thread, for you to play back. Then the recording is deleted; the words stay.</span>}
+          testid="voice-customers-kept"
+        >
+          <Field label="Keep customers’ voice notes for">
+            <select value={days} disabled={disabled} onChange={(e) => onChange({ ...c, keep_days: Number(e.target.value) })}>
+              <option value={30}>30 days</option>
+              <option value={90}>90 days</option>
+              <option value={365}>A year</option>
+            </select>
+          </Field>
+        </Row>
+        <Row
+          icon="send"
+          title="Customers are told"
+          sub={<span className="sub">Once, the first time: “{voiceNotice("we", days)}”</span>}
+          testid="voice-customers-told"
+        />
+        <Row
+          icon="check"
+          title="Their own questions answered at once"
+          sub={
+            <span className="sub">
+              {s.on
+                ? "What they owe, is my order ready, where is my delivery: from their own records only"
+                : "Off while voice is off for the business"}
+            </span>
+          }
+          testid="voice-customers-answer"
+        >
+          <label className="switch-line">
+            <input type="checkbox" checked={c.answer_at_once} disabled={disabled || !s.on} onChange={(e) => onChange({ ...c, answer_at_once: e.target.checked })} />
+            <span>Answer their own questions at once</span>
+          </label>
+        </Row>
+        <Row icon="members" title="Everything else" sub={<span className="sub">Comes to you, in words, with Play. An order or a promise to pay waits for your tap.</span>} />
+        <Row
+          icon="activity"
+          title="Counted"
+          sub={<span className="sub">In this month’s voice minutes. Over them, a voice note is kept but not put in words.</span>}
+        />
+      </Items>
     </section>
   );
 }

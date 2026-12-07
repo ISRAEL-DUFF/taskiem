@@ -3,6 +3,7 @@
 // words for Taskiem's questions. The phone has
 // the same words (mobile/lib/voice/voice_list.dart, voice_command.dart).
 
+import type { CustomerVoiceSettings } from "./customervoice";
 import type { VoiceDelivery } from "./ridervoice";
 
 export interface VoiceCommand {
@@ -252,6 +253,9 @@ export interface VoiceSettings {
   can_languages?: boolean;
   /** The month's use: only for those who manage the business. */
   month?: VoiceMonth;
+  /** Customers' voice notes (§35, V7): their own questions answered at
+   * once, and the keeping time their notes are kept for. */
+  customers?: CustomerVoiceSettings;
 }
 
 export interface VoiceMonth {

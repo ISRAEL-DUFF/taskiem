@@ -3162,3 +3162,39 @@ label.field > span.record-count.over { color: var(--danger); }
 .rider-said-here { margin: 12px 0; }
 .rider-said-here h3 { margin: 12px 0 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .rider-said-here audio { width: 100%; }
+/* Customers and parents by voice (voice V7, §35, drawings v7-1 and v7-2):
+   a customer's voice note with Play, its words and how long it is kept;
+   the once notice and the person's quiet line; the cards for an order or a
+   promise said in their words. */
+.cv-note { display: flex; flex-direction: column; gap: 2px; min-width: min(240px, 60vw); }
+.cv-play { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.cv-play.gone { color: var(--muted); min-height: 32px; }
+.cv-play.gone svg { width: 18px; height: 18px; }
+.cv-play-button { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin-left: -8px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); box-shadow: none; cursor: pointer; }
+.cv-play-button svg { width: 20px; height: 20px; fill: currentColor; }
+.cv-play-button:focus-visible { box-shadow: var(--ring); }
+.cv-bars { flex: 1; display: flex; align-items: center; gap: 2px; height: 22px; min-width: 60px; }
+.cv-bars span { flex: 1; max-width: 3px; border-radius: 2px; background: var(--muted); opacity: 0.6; }
+.cv-bars span.on { background: var(--tint-text); opacity: 1; }
+.cv-clock { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bubble.mine .cv-clock { color: var(--chat-out-meta); }
+.cv-failed { flex-basis: 100%; font-size: 12px; color: var(--danger); }
+.cv-play:has(.cv-failed) { flex-wrap: wrap; }
+.cv-words { font-size: 14.2px; line-height: 1.38; white-space: pre-wrap; }
+.cv-sub { font-size: 12px; color: var(--muted); }
+.bubble.mine .cv-sub { color: var(--chat-out-meta); }
+.cv-line { align-self: center; max-width: min(90%, 460px); margin: 6px auto; padding: 4px 12px; border-radius: 8px; background: var(--panel); text-align: center; font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.cv-line-sub { font-size: 12px; }
+.cv-card { margin: 8px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); }
+.cv-card h3 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text); }
+.cv-card-line { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); }
+.cv-card-acts { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 2px; }
+.cv-card-acts button.link { min-height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: 600; color: var(--tint-text); text-decoration: none; }
+.cv-card-done { margin: 6px 0 2px; font-size: 13px; font-weight: 600; color: var(--ok); }
+@media (max-width: 860px) { .cv-words { font-size: 16px; } }
+.cv-answer { display: flex; flex-direction: column; gap: 4px; min-width: min(240px, 60vw); padding: 2px 0; }
+.cv-answer-title { font-weight: 600; font-size: 15px; }
+.cv-answer-lines { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--text); }
+.cv-answer-go { align-self: stretch; display: flex; justify-content: center; align-items: center; min-height: 44px; margin-top: 4px; border-top: 1px solid var(--border); font-weight: 600; color: var(--tint-text); text-decoration: none; }
+.cv-answer-go:hover { text-decoration: underline; }
+.cv-sub.answered { display: block; }

@@ -1,4 +1,5 @@
 import type { LinkPreview } from "./linkchat";
+import type { VoiceParts } from "./customervoice";
 // Customers' conversations (docs/spec/chat-five-more-flows.md, phase 1):
 // a customer who writes to the business's own WhatsApp number is a thread
 // in the chat; staff who handle orders answer there, and the answer goes
@@ -47,11 +48,11 @@ export interface CustomerChat {
   reply_line?: "whatsapp" | "app";
 }
 
-export interface CustomerMessage {
+export interface CustomerMessage extends VoiceParts {
   id: string;
   /** From the business. */
   mine: boolean;
-  kind: "text" | "media" | "card";
+  kind: "text" | "media" | "card" | "notice";
   body: string;
   /** The first link's card; its picture at the chat's previews route. */
   preview?: LinkPreview;
