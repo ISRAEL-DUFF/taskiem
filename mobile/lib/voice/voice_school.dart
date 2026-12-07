@@ -23,8 +23,9 @@ import 'voice_command.dart' show VoiceCommandPage;
 import 'voice_queue.dart';
 
 /// The school's page a voice answer opens (`see` school_*, with its
-/// `see_query`), or null when it is not one.
-Widget? voiceSchoolPage(Auth auth, String see, String query) {
+/// `see_query`), or null when it is not one; [said], the words that asked,
+/// over a class opened by them (V4 drawing 10).
+Widget? voiceSchoolPage(Auth auth, String see, String query, {String said = ''}) {
   final Map<String, String> q;
   try {
     q = Uri.splitQueryString(query);
@@ -32,10 +33,10 @@ Widget? voiceSchoolPage(Auth auth, String see, String query) {
     return null;
   }
   return switch (see) {
-    'school_debtors' => DebtorsPage(auth: auth, klass: q['class'] ?? ''),
+    'school_debtors' => DebtorsPage(auth: auth, klass: q['class'] ?? '', level: q['level'] ?? ''),
     'school_student' when (q['id'] ?? '').isNotEmpty => StudentPage(auth: auth, id: q['id']!),
     'school_payments' => PaymentsPage(auth: auth),
-    'school_results' when (q['class'] ?? '').isNotEmpty && (q['term'] ?? '').isNotEmpty => ClassResultsPage(auth: auth, term: q['term']!, cls: q['class']!),
+    'school_results' when (q['class'] ?? '').isNotEmpty && (q['term'] ?? '').isNotEmpty => ClassResultsPage(auth: auth, term: q['term']!, cls: q['class']!, said: said),
     'school_results' => ResultsPage(auth: auth, show: q['tab'] == 'to_check' ? 'check' : 'all'),
     _ => null,
   };

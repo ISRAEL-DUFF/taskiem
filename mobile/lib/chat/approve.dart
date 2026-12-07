@@ -16,6 +16,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
+import '../kit/boxes.dart';
 import '../kit/forms.dart' show RuneLimit;
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -315,7 +316,7 @@ class TkTextBox extends StatefulWidget {
   State<TkTextBox> createState() => _TkTextBoxState();
 }
 
-class _TkTextBoxState extends State<TkTextBox> {
+class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
   final _focus = FocusNode();
   final _stack = GlobalKey();
   VoiceTyper? _typer;
@@ -331,9 +332,39 @@ class _TkTextBoxState extends State<TkTextBox> {
     if (widget.long) _typer = VoiceTyper(widget.controller)..addListener(_voiceChanged);
   }
 
+  /// The boxes of this page or sheet, whose Save waits on this one
+  /// (kit/boxes.dart): any box with a limit, or that types by voice.
+  TkBoxes? _boxes;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final b = widget.max != null || widget.long ? TkBoxes.of(context) : null;
+    if (!identical(b, _boxes)) {
+      _boxes?.remove(this);
+      _boxes = b?..add(this);
+    }
+  }
+
+  @override
+  int get over {
+    final m = widget.max;
+    return m == null ? 0 : max(0, widget.controller.text.runes.length - m);
+  }
+
+  @override
+  bool get busy => (_typer?.phase ?? VoiceTypePhase.idle) != VoiceTypePhase.idle;
+
+  @override
+  Future<void> settle() async => _typer?.settle();
+
   @override
   void didUpdateWidget(TkTextBox old) {
     super.didUpdateWidget(old);
+    if ((old.max != null || old.long) != (widget.max != null || widget.long)) {
+      _boxes?.remove(this);
+      _boxes = widget.max != null || widget.long ? (TkBoxes.of(context)..add(this)) : null;
+    }
     if (!identical(old.controller, widget.controller)) {
       old.controller.removeListener(_typed);
       widget.controller.addListener(_typed);
@@ -350,6 +381,7 @@ class _TkTextBoxState extends State<TkTextBox> {
     final m = widget.max;
     final over = m == null ? 0 : max(0, widget.controller.text.runes.length - m);
     final empty = widget.controller.text.isEmpty;
+    if (over != _over) _boxes?.changed();
     if (over != _over || empty != _empty) setState(() => (_over = over, _empty = empty));
   }
 
@@ -360,6 +392,7 @@ class _TkTextBoxState extends State<TkTextBox> {
     final now = _typer?.phase ?? VoiceTypePhase.idle;
     // The words in: the caret after them, to go on typing.
     if (_phase != VoiceTypePhase.idle && now == VoiceTypePhase.idle && _typer?.typed == true) _focus.requestFocus();
+    if (now != _phase) _boxes?.changed();
     _phase = now;
     setState(() {});
   }
@@ -368,6 +401,7 @@ class _TkTextBoxState extends State<TkTextBox> {
   void dispose() {
     widget.controller.removeListener(_typed);
     VoiceTyping.changes.removeListener(_voiceChanged);
+    _boxes?.remove(this);
     _typer?.dispose();
     _focus.dispose();
     super.dispose();
@@ -410,8 +444,11 @@ class _TkTextBoxState extends State<TkTextBox> {
     final area = widget.lines > 1;
     final v = _typer;
     final listening = v != null && v.phase != VoiceTypePhase.idle;
-    final mic = v != null && widget.enabled && VoiceTyping.usable && !listening;
+    // One box at a time: while another listens or writes, no microphone here.
+    final other = VoiceTyping.active.value;
+    final mic = v != null && widget.enabled && VoiceTyping.usable && !listening && (other == null || identical(other, v));
     final over = widget.max == null ? 0 : max(0, widget.controller.text.runes.length - widget.max!);
+    if (over != _over) _boxes?.changed();
     _over = over;
     _empty = widget.controller.text.isEmpty;
     final mark = v?.mark;

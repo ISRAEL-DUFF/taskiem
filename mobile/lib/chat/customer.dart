@@ -376,8 +376,16 @@ class CustomerData extends ChangeNotifier {
 
   /// Make the order said in a customer's voice note (voice V7): through
   /// the staff's own order path; the message comes back with its order.
-  Future<String> makeOrder(String message) async {
-    final out = await chats.auth.transport.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(message)}/make_order', body: const {});
+  /// [version] is the draft's version the card showed: changed since, the
+  /// server refuses it (`draft_changed`) and the thread is read again.
+  Future<String> makeOrder(String message, {int? version}) async {
+    final Object? out;
+    try {
+      out = await chats.auth.transport.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(message)}/make_order', body: {'version': ?version});
+    } on Object catch (e) {
+      if (voiceDraftChanged(e) != null) await _pull(first: false);
+      rethrow;
+    }
     await _pull(first: false);
     final o = out is Map ? (out['order'] is Map ? out['order'] as Map : out) : const {};
     final ref = o['order_reference'] ?? o['reference'] ?? o['ref'];
@@ -882,7 +890,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       final said = await f();
       if (mounted && said.isNotEmpty) showTkToast(context, said);
     } on Object catch (e) {
-      if (mounted) showTkToast(context, e is ApiError ? e.message : 'Something went wrong. Try again.', error: true);
+      if (mounted) showTkToast(context, voiceDraftChanged(e) ?? (e is ApiError ? e.message : 'Something went wrong. Try again.'), error: true);
     } finally {
       if (mounted) setState(() => _voiceBusy = false);
     }
@@ -912,7 +920,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
             last: last,
             staff: true,
             stamp: stamp,
-            player: voice.playable || m.m.attachment?.kind == 'voice'
+            // Play only while the server says it is kept (`playable`).
+            player: voice.playable
                 ? customerVoicePlayer(id: m.id, mine: false, at: m.m.createdAt, voice: voice, label: 'Voice note from $title', attachment: m.m.attachment, files: d.files, kept: d.voices)
                 : null,
           );
@@ -928,7 +937,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
             order: v.order!,
             busy: _voiceBusy,
             onMake: () => _voiceAct(() async {
-              final ref = await d.makeOrder(m.id);
+              final ref = await d.makeOrder(m.id, version: v.order!.version);
               return ref.isEmpty ? 'Order made' : 'Order made: $ref';
             }),
             onChange: () => _voiceAct(() async {

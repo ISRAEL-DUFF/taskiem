@@ -24,6 +24,7 @@ import 'approve.dart' show TkTextBox;
 import 'stock_page.dart' as stock show feeInput, feeKobo;
 import '../kit/sheet.dart' show TkKitField;
 import 'words.dart' show CardTone, naira;
+import '../kit/boxes.dart' show TkBoxesWait;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -653,12 +654,9 @@ class _OrderCardState extends State<_OrderCard> {
                         padding: const EdgeInsets.only(top: 6),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: TkSmallButton(
-                            label: 'Save',
-                            semantics: 'Save the address and fee',
-                            onPressed: busy || feeKobo < 0
-                                ? null
-                                : () => _change({'op': 'details', 'address': _address.text, 'delivery_kobo': feeKobo}),
+                          child: TkBoxesWait(
+                            onTap: busy || feeKobo < 0 ? null : () => _change({'op': 'details', 'address': _address.text, 'delivery_kobo': feeKobo}),
+                            builder: (go) => TkSmallButton(label: 'Save', semantics: 'Save the address and fee', onPressed: go),
                           ),
                         ),
                       ),

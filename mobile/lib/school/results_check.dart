@@ -15,6 +15,7 @@ import '../app/auth.dart';
 import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show pickOneOf;
 import '../chat/words.dart' show CardTone, naira;
+import '../kit/boxes.dart' show TkBoxes;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
@@ -467,8 +468,13 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
       if (e.value.text.trim() != (_was[e.key] ?? '').trim()) e.key,
   ];
 
-  /// Opens a student's box (null closes it), focused to type in, and in view.
-  void _show(String? id) {
+  /// Opens a student's box (null closes it), focused to type in, and in
+  /// view. A box listening or writing is finished first (Next, a row
+  /// tapped): its words go in its student's comment, never thrown away.
+  Future<void> _show(String? id) async {
+    final boxes = TkBoxes.of(context);
+    if (boxes.busy) await boxes.settle();
+    if (!mounted) return;
     setState(() => (_open = id, _ready = id != null));
     if (id == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -511,7 +517,7 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
       letters: str(s['name']),
       sub: typed.isNotEmpty ? typed : (template.isNotEmpty ? 'from the template when you approve' : 'No comment yet'),
       amount: avg(s['average']),
-      onTap: may ? () => _show(id) : null,
+      onTap: may ? () => unawaited(_show(id)) : null,
       semanticsLabel: may ? 'Open the head’s comment for ${str(s['name'])}' : null,
     );
   }
@@ -553,17 +559,20 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
                 TkTextButton(
                   label: 'Use the template',
                   semantics: 'Use the template for ${str(s['name'])}',
-                  onTap: () {
-                    // Blank: the template fills it when the class is approved.
+                  onTap: () async {
+                    // Blank: the template fills it when the class is
+                    // approved (a box listening finished first, then cleared).
+                    final boxes = TkBoxes.of(context);
+                    if (boxes.busy) await boxes.settle();
                     c.clear();
-                    _show(next == null ? null : str(next['student_id']));
+                    await _show(next == null ? null : str(next['student_id']));
                   },
                 ),
               const Spacer(),
               TkTextButton(
                 label: next == null ? 'Done' : 'Next: $first',
                 semantics: next == null ? 'Done with the head’s comments' : 'Next: ${str(next['name'])}',
-                onTap: () => _show(next == null ? null : str(next['student_id'])),
+                onTap: () => unawaited(_show(next == null ? null : str(next['student_id']))),
               ),
             ],
           ),

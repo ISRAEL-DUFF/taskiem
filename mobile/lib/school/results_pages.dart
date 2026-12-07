@@ -13,6 +13,7 @@ import '../app/auth.dart';
 import '../chat/groups.dart' show askSure, pickAction, pickOneOf;
 import '../chat/words.dart' show CardTone, naira;
 import '../kit/forms.dart' show errorWords;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -216,11 +217,15 @@ class _ResultsPageState extends State<ResultsPage> {
 // --- A class's results ---
 
 class ClassResultsPage extends StatefulWidget {
-  const ClassResultsPage({super.key, required this.auth, required this.term, required this.cls, this.title = '', this.now = DateTime.now, this.recorder});
+  const ClassResultsPage({super.key, required this.auth, required this.term, required this.cls, this.title = '', this.now = DateTime.now, this.recorder, this.said = ''});
   final Auth auth;
   final String term;
   final String cls;
   final String title;
+
+  /// The head's words that opened it ("approve JSS 1 results"), said over
+  /// the class (V4 drawing 10); empty when opened by a tap.
+  final String said;
 
   /// Today, for "read aloud, today 10:44".
   final DateTime Function() now;
@@ -326,8 +331,24 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (c == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
+        if (c != null && widget.said.trim().isNotEmpty) _youSaid(c),
         if (c != null) ...(_mine(c) ? _subjectView(c) : _body(c)),
       ],
+    );
+  }
+
+  /// "You said “approve JSS 1 results”": the class the head's words opened
+  /// (drawing 10). Approving is never done by voice alone: the button is.
+  Widget _youSaid(Map<String, dynamic> c) {
+    final look = TkLook.of(context);
+    final name = str(c['class']);
+    final check = str(c['state']) == 'ready' && c['may_approve'] == true;
+    return TkCallout(
+      leading: TkIcon('b-mic', size: 20, color: look.accent),
+      title: 'You said “${widget.said.trim()}”',
+      sub: check ? 'Here is $name to check. Approve it with the button when you are happy.' : 'Here is $name.',
+      subLines: 3,
+      color: look.chipOn,
     );
   }
 
@@ -437,12 +458,14 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   }
 
   /// Undo after Submit: the assessment put back as it was for those students.
-  Future<void> _undoReading(Reading r) async {
+  Future<void> _undoReading(Reading r) => _undo(r.id, r.assessment);
+
+  Future<void> _undo(String id, String assessment) async {
     _justInGone?.cancel();
     setState(() => _justIn = null);
     try {
-      await _auth.transport.send('POST', '$readingsApi/${Uri.encodeComponent(r.id)}/undo', body: const {});
-      if (mounted) said(context, '${r.assessment} is as it was before');
+      await _auth.transport.send('POST', '$readingsApi/${Uri.encodeComponent(id)}/undo', body: const {});
+      if (mounted) said(context, '$assessment is as it was before');
     } on Object catch (e) {
       if (mounted) said(context, errorWords(e), error: true);
     }
@@ -587,11 +610,25 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     return shown.isEmpty ? 'No score yet' : shown.join(' · ');
   }
 
-  /// One upload on the subject's page: a sheet, or a reading aloud with Play.
+  /// Undo on a reading's upload row, while the server says it may be
+  /// (`can_undo`: the sheets open, nothing changed since): asked first.
+  Future<void> _undoUpload(Map<String, dynamic> u) async {
+    final assessment = str(u['file_name']).split(',').first.trim();
+    final what = assessment.isEmpty ? 'these scores' : assessment;
+    final yes = await askSure(context, title: 'Undo $what?', body: 'The scores read aloud come out: $what goes back to what it was before for those students.', ok: 'Undo');
+    if (!yes || !mounted) return;
+    await _undo(str(u['reading_id']), assessment.isEmpty ? 'It' : assessment);
+  }
+
+  /// One upload on the subject's page: a sheet, or a reading aloud with
+  /// Play (only for those who may hear it: `playable`) and Undo while
+  /// `can_undo`.
   Widget _subjectUpload(Map<String, dynamic> u, List<Map<String, dynamic>> assessments) {
     final voice = str(u['kind']) == 'voice';
     final reading = str(u['reading_id']);
-    final playing = voice && _play.playing == reading;
+    final play = voice && reading.isNotEmpty && u['playable'] == true;
+    final undo = voice && reading.isNotEmpty && u['can_undo'] == true;
+    final playing = play && _play.playing == reading;
     final when = readingWhen(str(u['at']), widget.now());
     return TkListRow(
       title: str(u['file_name']).isNotEmpty ? str(u['file_name']) : uploadTitle(u),
@@ -603,12 +640,13 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
         str(u['by']),
         when,
         if (voice && kobo(u['seconds']) > 0) voiceClock(kobo(u['seconds'])),
-        if (voice) playing ? 'Playing' : 'Play',
+        if (play) playing ? 'Playing' : 'Play',
         if (!voice && str(u['kind']) == 'sheet') uploadChanges(maps(u['changes'])),
         if (str(u['note']).isNotEmpty) '“${str(u['note'])}”',
       ].where((x) => x.isNotEmpty).join(' · '),
-      semanticsLabel: voice ? '${str(u['file_name'])}, ${voiceClock(kobo(u['seconds']))}. ${playing ? 'Stop playing' : 'Play it'}' : null,
-      onTap: voice && reading.isNotEmpty ? () => unawaited(playReading(context, _play, reading)) : null,
+      semanticsLabel: play ? '${str(u['file_name'])}, ${voiceClock(kobo(u['seconds']))}. ${playing ? 'Stop playing' : 'Play it'}' : null,
+      onTap: play ? () => unawaited(playReading(context, _play, reading)) : null,
+      trailing: undo ? TkTextButton(label: 'Undo', semantics: 'Undo ${str(u['file_name'])}', onTap: () => unawaited(_undoUpload(u))) : null,
     );
   }
 

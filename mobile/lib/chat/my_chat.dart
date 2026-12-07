@@ -1166,7 +1166,8 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
             first: first,
             last: last,
             stamp: stamp,
-            player: voice.playable || m.attachment?.kind == 'voice'
+            // Play only while the server says it is kept (`playable`).
+            player: voice.playable
                 ? customerVoicePlayer(id: m.id, mine: true, at: m.createdAt, voice: voice, label: 'Your voice note', attachment: m.attachment, files: d.files, kept: d.voices)
                 : null,
           ),

@@ -14,6 +14,7 @@ import '../app/lock.dart' show stepOut;
 import '../app/auth.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show TkSwitch, TkSwitchRow, errorWords, nairaKobo;
+import '../kit/boxes.dart' show TkBoxesWait;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkPill;
 import '../kit/modal.dart';
@@ -778,10 +779,9 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
               spacing: 8,
               runSpacing: 8,
               children: [
-                TkSmallButton(
-                  label: 'Void invoice',
-                  danger: true,
-                  onPressed: _busy
+                // Waits while the reason is over its limit (typed by voice).
+                TkBoxesWait(
+                  onTap: _busy
                       ? null
                       : () {
                           setState(() => _voidTried = true);
@@ -795,6 +795,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
                             fail: (w) => _voidError = w,
                           );
                         },
+                  builder: (go) => TkSmallButton(label: 'Void invoice', danger: true, onPressed: go),
                 ),
                 TkSmallButton(label: 'Keep it', onPressed: () => setState(() => (_voiding = false, _voidTried = false, _voidError = null))),
               ],
@@ -1849,7 +1850,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              TkButton(label: 'Save draft', enabled: !_busy, onPressed: () => _save(false)),
+              TkBoxesWait(onTap: _busy ? null : () => _save(false), builder: (go) => TkButton(label: 'Save draft', enabled: go != null, onPressed: go)),
               TkButton(label: 'Save and send', primary: true, enabled: !_busy, onPressed: () => _save(true)),
             ],
           ),

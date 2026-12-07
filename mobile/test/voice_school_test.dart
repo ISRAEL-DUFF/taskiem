@@ -70,6 +70,10 @@ class _School {
   bool submitted = false;
   bool undone = false;
 
+  /// The reading's upload row: whether this person may play it, and undo it.
+  bool playable = true;
+  bool canUndo = false;
+
   /// A draft already begun (reopening it).
   void begun() {
     _part(1);
@@ -135,7 +139,7 @@ class _School {
       'uploads': [
         if (submitted)
           {'id': 'u2', 'subject': 'Mathematics', 'subjects': ['Mathematics'], 'file_name': 'CA2, read aloud', 'by': 'Mr Okon', 'at': '2026-12-06T09:44:00Z', 'students': 4,
-            'changes': <Object>[], 'kind': 'voice', 'reading_id': 'r1', 'seconds': 38, 'note': '', 'student': ''},
+            'changes': <Object>[], 'kind': 'voice', 'reading_id': 'r1', 'seconds': 38, 'note': '', 'student': '', 'playable': playable, 'can_undo': canUndo && !undone},
         {'id': 'u1', 'subject': 'Mathematics', 'subjects': ['Mathematics'], 'file_name': 'SS1 Maths.xlsx', 'by': 'Mr Okon', 'at': '2026-12-01T09:00:00Z', 'students': 4,
           'changes': [{'subject': 'Mathematics', 'changed': 4, 'new': true}], 'kind': 'sheet', 'note': '', 'student': ''},
       ],
@@ -315,12 +319,13 @@ void main() {
     out.stop();
   });
 
-  Future<(_School, List<_Mic>)> openSubject(WidgetTester t, {bool begun = false, double width = 390}) async {
+  Future<(_School, List<_Mic>)> openSubject(WidgetTester t, {bool begun = false, double width = 390, void Function(_School s)? before}) async {
     t.view.physicalSize = Size(width, 1600);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final s = _School();
     if (begun) s.begun();
+    before?.call(s);
     final mics = <_Mic>[];
     final auth = Fixture('chats').auth(also: (req) async => await s.answer(req) ?? await resultsServer(req));
     auth.me = Me.fromJson({...auth.me!.toJson(), 'schools': true, 'teaches': true, 'permissions': const <String>[]});
@@ -502,6 +507,33 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  // V4-5: Play only for those the server says may hear it.
+  testWidgets('a reading’s upload row: Play only when playable', (t) async {
+    final (s, _) = await openSubject(t, before: (s) => (s.submitted = true, s.state = 'submitted', s.playable = false));
+    expect(find.text('CA2, read aloud'), findsOneWidget);
+    expect(find.text('Mr Okon · today 10:44 · 0:38'), findsOneWidget, reason: 'no Play');
+    await t.tap(find.text('CA2, read aloud'));
+    await _go(t);
+    expect(s.played, isEmpty);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  // V4 gap 8: Undo on the row while the server says it may be undone.
+  testWidgets('a reading’s upload row: Undo while can_undo, asked first, long after Submit', (t) async {
+    final (s, _) = await openSubject(t, before: (s) => (s.submitted = true, s.state = 'submitted', s.canUndo = true));
+    expect(find.text('Mr Okon · today 10:44 · 0:38 · Play'), findsOneWidget);
+    await looks(t, 'voice-school-subject-undo');
+    await t.tap(find.bySemanticsLabel('Undo CA2, read aloud'));
+    await _go(t);
+    expect(find.text('Undo CA2?'), findsOneWidget);
+    expect(s.sent.where((x) => x.path.endsWith('/r1/undo')), isEmpty, reason: 'asked first');
+    await t.tap(find.text('Undo').last);
+    await _go(t);
+    expect(s.sent.where((x) => x.path.endsWith('/r1/undo')), hasLength(1));
+    expect(find.bySemanticsLabel('Undo CA2, read aloud'), findsNothing, reason: 'undone: the row reads again');
+    await t.pump(const Duration(seconds: 6));
+  });
+
   // --- Voice answers, the held reminder, Needs you, names ---
 
   Map<String, dynamic> cmd(String id, String state, {Map<String, dynamic>? extra}) => {
@@ -566,6 +598,36 @@ void main() {
       await _go(t);
       expect(find.byType(page), findsOneWidget, reason: '$see $query');
     }
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  // V4-2: a level's debtors, every arm of it.
+  testWidgets('a voice answer on a level opens Debtors filtered by the level', (t) async {
+    final sent = await openVoice(t, (a) => VoiceCommandPage(auth: a, command: VoiceCommand(cmd('v1', 'answered', extra: {
+      'words': 'who still owes in JSS 2', 'answer': {'figure': '₦1,240,000', 'lines': ['owed in JSS 2 by 9 students', 'See all 9 in Debtors'], 'see': 'school_debtors', 'see_query': 'level=JSS 2'},
+    })), now: () => _now));
+    await t.tap(find.text('See all 9 in Debtors'));
+    await _go(t);
+    expect(find.byType(DebtorsPage), findsOneWidget);
+    final asked = sent.where((s) => s.path.startsWith('/v1/schools/debtors')).toList();
+    expect(asked, isNotEmpty);
+    expect(Uri.parse(asked.first.path).queryParameters['level'], 'JSS 2');
+    expect(Uri.parse(asked.first.path).queryParameters.containsKey('class'), isFalse);
+    expect(find.text('JSS 2'), findsWidgets, reason: 'the level’s pill, chosen');
+    await looks(t, 'debtors-level');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  // V4 gap 7: the class the head's words opened says what was said.
+  testWidgets('the class opened by the head’s words: You said “…” over it', (t) async {
+    await openVoice(t, (a) => VoiceCommandPage(auth: a, command: VoiceCommand(cmd('v1', 'answered', extra: {
+      'words': 'approve JSS 1 results', 'answer': {'figure': '', 'lines': ['Here is JSS 1A to check'], 'see': 'school_results', 'see_query': 'class=c1&term=t1'},
+    })), now: () => _now));
+    await t.tap(find.byType(TkCta));
+    await _go(t);
+    expect(find.byType(ClassResultsPage), findsOneWidget);
+    expect(find.text('You said “approve JSS 1 results”'), findsOneWidget);
+    await looks(t, 'class-you-said');
     await t.pump(const Duration(seconds: 6));
   });
 

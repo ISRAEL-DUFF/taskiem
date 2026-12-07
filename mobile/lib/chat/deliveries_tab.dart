@@ -45,6 +45,12 @@ String _str(Object? v) => v as String? ?? '';
 /// A delivery held: accepted, picked up or at the door.
 bool deliveryHeld(Map<String, dynamic> o) => const {'accepted', 'dispatched', 'arrived'}.contains(o['status']);
 
+/// "Delivered" said by voice, the photo still to take: the order says so
+/// (`needs_photo`, whatever its status: at the door or only picked up), or,
+/// at the door, a command waiting for it.
+bool deliveryNeedsPhoto(Map<String, dynamic> o, List<VoiceCommand> said) =>
+    o['needs_photo'] == true || (o['status'] == 'arrived' && said.any(voiceNeedsPhoto));
+
 /// Its reference ("TK-Q7R8").
 String deliveryRef(Map<String, dynamic> o) => _str(o['order_reference']).isNotEmpty ? _str(o['order_reference']) : _str(o['reference']);
 
@@ -256,6 +262,14 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
       for (final c in _said)
         if (voiceNeedsPhoto(c)) c,
     ];
+    // Held deliveries the server says wait for a photo (`needs_photo`), whose
+    // command is not among those read.
+    final photoOrders = [
+      for (final o in held)
+        if (o['needs_photo'] == true &&
+            !photos.any((c) => c.j['id'] == o['needs_photo_command'] || c.j['made_id'] == o['id'] || _sameRef(voiceDeliveryOf(c)?.ref ?? '', deliveryRef(o))))
+          o,
+    ];
     final name = _str(widget.auth.me?.tenantName);
     final a = _availability;
     final head = [
@@ -323,6 +337,16 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
               onPressed: o == null ? null : () => unawaited(_open(o, askPhoto: true)),
             );
           }(),
+        for (final o in photoOrders)
+          TkCallout(
+            leading: TkIcon('b-camera', size: 20, color: look.orangeInk),
+            title: '${deliveryRef(o)}: delivered needs a photo',
+            sub: 'Nothing is done until the photo is taken.',
+            color: look.orange,
+            button: 'Take the photo',
+            semantics: 'Take the photo for ${deliveryRef(o)}',
+            onPressed: () => unawaited(_open(o, askPhoto: true)),
+          ),
         if (_orders != null) ...[
           if (_show == 'held') ...[
             TkSection(title: 'Held', inset: 56, empty: 'Nothing held. Offers come here when a business sends one.', children: [for (final o in held) _row(context, o)]),
@@ -398,7 +422,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
-    if (mounted && widget.askPhoto && !_asked && _o != null && _o!['status'] == 'arrived') {
+    if (mounted && widget.askPhoto && !_asked && _o != null && deliveryNeedsPhoto(_o!, _said)) {
       _asked = true;
       await _delivered();
     }
@@ -554,7 +578,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
             color: look.orange,
           ),
         // "delivered" said, the photo still to take (drawing 3).
-        if (status == 'arrived' && _said.any(voiceNeedsPhoto))
+        if (deliveryHeld(o) && deliveryNeedsPhoto(o, _said))
           TkCallout(
             leading: TkIcon('b-camera', size: 20, color: look.orangeInk),
             title: 'Waiting for the photo',

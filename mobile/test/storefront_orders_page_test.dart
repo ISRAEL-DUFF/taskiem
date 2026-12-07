@@ -261,6 +261,38 @@ void main() {
     await expectPressable(t);
   });
 
+  // V6-10 and V6-12: "delivered" said with the cash is a line of step
+  // cash: the delivery is said by voice; who was told is the server's
+  // `told`; a rider's recording is never played here.
+  testWidgets('delivered said with the cash counts as said by voice; told shown; no Play of the rider’s recording', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(status: 'delivered'),
+      deliveries: [
+        {
+          'id': 'D1',
+          'rider': 'Bayo',
+          'status': 'delivered',
+          'fee_kobo': 150000,
+          'offered_at': '2026-11-12T10:00:00Z',
+          'accepted_at': '2026-11-12T10:02:00Z',
+          'picked_up_at': '2026-11-12T10:20:00Z',
+          'arrived_at': '2026-11-12T10:40:00Z',
+          'delivered_at': '2026-11-12T10:44:00Z',
+          'said': [
+            // An old server's command_id and seconds: never read.
+            {'id': 's1', 'words': 'delivered, collected eighteen five cash', 'at': '2026-11-12T10:44:00Z', 'step': 'cash', 'by': 'Bayo', 'channel': 'app', 'told': 'Ngozi', 'playable': true, 'command_id': 'v9', 'seconds': 4},
+          ],
+        },
+      ],
+    );
+    expect(find.text('said by voice · fee ₦1,500'), findsOneWidget);
+    expect(find.text('11:44 · by voice · Ngozi told'), findsOneWidget);
+    expect(find.textContaining('Their voice is kept'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^What was said')), findsNothing);
+  });
+
   testWidgets('a rider on the way: their steps; taken back after yes; a delivered one confirmed', (t) async {
     final r = await serve(
       t,

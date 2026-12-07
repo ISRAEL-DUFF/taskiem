@@ -418,4 +418,23 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await _go(t);
   });
+
+  // V6-9: the order says it waits for the photo (`needs_photo`), whatever
+  // its status: offered when only picked up, and without the command read.
+  testWidgets('needs_photo on the order: Take the photo on the list and the page, even only picked up', (t) async {
+    final l4 = {..._l4, 'needs_photo': true, 'needs_photo_command': 'v9', 'delivery': {...(_l4['delivery'] as Map<String, dynamic>), 'proof_required': true}};
+    final rider = _Rider(orders: [_q7, l4, _a1, _z9], commands: [_delivered]);
+    await open(t, (a) => DeliveriesTab(auth: a, now: () => _now, pickers: const _Camera()), rider: rider);
+    expect(find.text('TK-L4M5: delivered needs a photo'), findsOneWidget);
+    await looks(t, 'deliveries-needs-photo');
+    await t.tap(find.bySemanticsLabel('Take the photo for TK-L4M5'));
+    await _go(t, 10);
+    expect(find.byType(DeliveryPage), findsOneWidget);
+    expect(find.text('Waiting for the photo'), findsOneWidget, reason: 'picked up, not at the door');
+    expect(find.text('Delivered needs a photo'), findsOneWidget, reason: 'opened to take it');
+    await t.tap(find.text('Take the photo').last);
+    await _go(t);
+    expect(rider.sent.single, (method: 'POST', path: '/v1/trade-orders/o2/delivered', body: 'photo'));
+    await t.pump(const Duration(seconds: 6));
+  });
 }

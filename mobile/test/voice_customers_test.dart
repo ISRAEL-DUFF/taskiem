@@ -51,6 +51,8 @@ final _order = {
   ],
   'delivery': 'Akoka',
   'total_kobo': 650000,
+  // Required by the server's SuggestedOrder: the draft's version as shown.
+  'version': 1,
 };
 
 final _plan = {
@@ -222,6 +224,34 @@ void main() {
     await press(t, find.bySemanticsLabel('Reply to them'));
     final box = t.widget<EditableText>(find.byType(EditableText));
     expect(box.focusNode.hasFocus, isTrue);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  // V7-4: Make the order sends the draft's version shown; changed since,
+  // the server's words are said and the thread read again.
+  testWidgets('Make the order sends the version shown; a draft changed since says so and reads the thread again', (t) async {
+    final api = await _staff(t, chat: _customerChat('Ngozi', '+2348035550101'), messages: [
+      _voiceNote('m1', 'Send me two jollof and one chapman to Akoka', seconds: 6, more: {'suggested_order': {..._order, 'version': 3}}),
+    ]);
+    api.routes['POST /v1/customer-chats/$_ngozi/messages/m1/make_order'] = (_) => answer({'error': 'draft_changed', 'message': 'Someone changed this order since: look at it again.'}, 409);
+    final reads = api.sent('GET', '/v1/customer-chats/$_ngozi/messages').length;
+    await press(t, find.text('Make the order'));
+    expect(api.body(api.sent('POST', '/v1/customer-chats/$_ngozi/messages/m1/make_order').single), {'version': 3});
+    expect(find.text('Someone changed this order since: look at it again.'), findsWidgets);
+    expect(api.sent('GET', '/v1/customer-chats/$_ngozi/messages').length, greaterThan(reads), reason: 'read again');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  // V7 gaps: kept as the server says now; the customer's own deletion said.
+  testWidgets('kept as the server sends it: gone is not kept, no Play; deleted by the customer said so', (t) async {
+    await _staff(t, chat: _customerChat('Ngozi', '+2348035550101'), messages: [
+      _voiceNote('m1', 'Abeg call me', seconds: 2, more: {'attachment': {'kind': 'voice', 'size': 4200, 'type': 'audio/ogg', 'name': 'voice.ogg'}}, playable: false),
+      {..._voiceNote('m2', 'Is my order ready?', at: '2026-12-07T10:20:00Z', playable: false), 'voice': {'seconds': 3, 'words': 'Is my order ready?', 'state': 'to_business', 'kept_until': null, 'playable': false, 'answered': '', 'deleted_by': 'customer'}},
+    ]);
+    expect(find.text('Voice note · not kept'), findsOneWidget);
+    expect(find.text('Voice note · recording deleted by the customer'), findsOneWidget);
+    expect(find.byType(VoicePlayer), findsNothing, reason: 'not kept: no Play, even with its own file');
+    await looks(t, 'customer-voice-deleted');
     await t.pump(const Duration(seconds: 5));
   });
 

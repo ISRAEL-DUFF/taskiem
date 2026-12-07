@@ -38,12 +38,16 @@ Future<void> shareCsv(BuildContext context, Auth auth, String path, String name)
 // --- Debtors ---
 
 class DebtorsPage extends StatefulWidget {
-  const DebtorsPage({super.key, required this.auth, this.bucket, this.klass = ''});
+  const DebtorsPage({super.key, required this.auth, this.bucket, this.klass = '', this.level = ''});
   final Auth auth;
   final String? bucket;
 
   /// Opened on one class (a voice answer's `class=` id).
   final String klass;
+
+  /// Opened on a level, every arm of it ("JSS 2": JSS 2A, 2B…; a voice
+  /// answer's `level=`), sent as `level=` (docs/spec/voice.md §29).
+  final String level;
 
   @override
   State<DebtorsPage> createState() => _DebtorsPageState();
@@ -53,6 +57,7 @@ class _DebtorsPageState extends State<DebtorsPage> {
   late String? _bucket = widget.bucket;
   String _has = '';
   late String _class = widget.klass;
+  late String _level = widget.klass.isEmpty ? widget.level : '';
   List<Map<String, dynamic>> _classes = const [];
   Map<String, dynamic>? _r;
   final _chosen = <String>{};
@@ -70,8 +75,12 @@ class _DebtorsPageState extends State<DebtorsPage> {
     _load();
   }
 
+  /// The level's pill (never a class's id).
+  static const _levelPill = ' level';
+
   Map<String, String> get _query => {
     if (_class.isNotEmpty) 'class': _class,
+    if (_class.isEmpty && _level.isNotEmpty) 'level': _level,
     'bucket': ?_bucket,
     if (_has.isNotEmpty) 'has': _has,
   };
@@ -140,16 +149,19 @@ class _DebtorsPageState extends State<DebtorsPage> {
             _load();
           },
         ),
-        if (_classes.isNotEmpty)
+        if (_classes.isNotEmpty || _level.isNotEmpty)
           SchoolPills<String>(
             label: 'Class',
-            choices: [('', 'All classes'), for (final c in _classes) (str(c['id']), str(c['label']))],
-            on: _class,
+            // A level opened by voice: its own pill, chosen, before the arms.
+            choices: [('', 'All classes'), if (_level.isNotEmpty) (_levelPill, _level), for (final c in _classes) (str(c['id']), str(c['label']))],
+            on: _level.isNotEmpty && _class.isEmpty ? _levelPill : _class,
             onPick: (v) {
+              if (v == _levelPill) return;
               setState(() {
-              _class = v;
-              _chosen.clear();
-            });
+                _class = v;
+                _level = '';
+                _chosen.clear();
+              });
               _load();
             },
           ),

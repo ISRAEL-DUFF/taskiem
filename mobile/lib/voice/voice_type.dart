@@ -67,8 +67,12 @@ class VoiceTyping {
   /// Whether a long box shows the microphone now.
   static bool get usable => transport != null && business.value && mine.value;
 
-  /// Told when [usable] may have changed.
-  static final Listenable changes = Listenable.merge([business, mine]);
+  /// The one box listening or writing now (one at a time): the other
+  /// boxes hide their microphones until it is done.
+  static final active = ValueNotifier<VoiceTyper?>(null);
+
+  /// Told when [usable] or [active] may have changed.
+  static final Listenable changes = Listenable.merge([business, mine, active]);
 
   static void _copy() => business.value = _from?.value ?? false;
 
@@ -112,6 +116,7 @@ class VoiceTyping {
     VoiceTyping.business.value = business;
     VoiceTyping.mine.value = mine;
     VoiceTyping.recorder = recorder ?? PhoneRecorder.new;
+    VoiceTyping.active.value = null;
   }
 
   @visibleForTesting
@@ -154,8 +159,9 @@ VoiceTypeProblem voiceTypeProblem(Object e) {
     if (e.status == 503 || code == 'unavailable') return (icon: 'b-mic', title: 'Typing by voice is not here yet', sub: said('No speech service is set up for the business.'));
     if (e.status == 429 || code == 'over_day' || code == 'over_month') return (icon: 'b-gauge', title: 'Voice used up', sub: said('The business’s voice minutes are used up for now.'));
     if (e.status == 422 || code == 'nothing_heard') return (icon: 'b-mic', title: 'Nothing heard', sub: 'Try again closer to the phone.');
-    if (code == 'too_long' || code == 'length_unknown') return (icon: 'b-clock', title: 'Too long', sub: said('Up to five minutes at a time.'));
-    if (e.status == 413 || code == 'too_large') return (icon: 'b-clock', title: 'Too long', sub: said('Up to five minutes at a time.'));
+    if (code == 'length_unknown') return (icon: 'b-mic', title: 'Not read', sub: said('How long the recording is could not be read. Try again.'));
+    if (code == 'too_long') return (icon: 'b-clock', title: 'Too long', sub: said('Up to five minutes at a time.'));
+    if (e.status == 413 || code == 'too_large') return (icon: 'b-clock', title: 'Too big', sub: said('The recording is too big to send. Try a shorter one.'));
     if (e.status == 415 || code == 'not_audio') return (icon: 'b-mic', title: 'Not a recording', sub: said('The phone’s recording could not be read. Try again.'));
     if (e.status == 502 || code == 'no_answer') return (icon: 'b-mic', title: 'Not heard', sub: 'Couldn’t hear it this time: try again.');
     if (m is String && m.trim().isNotEmpty) return (icon: 'b-alert', title: 'Not typed', sub: m);
@@ -183,8 +189,25 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
     _mark = null;
   }
 
-  VoiceTypePhase phase = VoiceTypePhase.idle;
+  VoiceTypePhase _phase = VoiceTypePhase.idle;
+  VoiceTypePhase get phase => _phase;
+
+  /// Listening or writing: this is the one box ([VoiceTyping.active]);
+  /// idle again, no box is.
+  set phase(VoiceTypePhase p) {
+    _phase = p;
+    final a = VoiceTyping.active;
+    if (p != VoiceTypePhase.idle) {
+      if (!identical(a.value, this)) a.value = this;
+    } else if (identical(a.value, this)) {
+      a.value = null;
+    }
+  }
+
   final levels = <double>[];
+
+  /// The sending under way (writing), for [settle].
+  Future<void>? _finishing;
 
   /// Quarter seconds recorded: the clock (a test's time moves it too).
   int _quarters = 0;
@@ -234,6 +257,9 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
   /// The microphone tapped: records, in the box.
   Future<void> start() async {
     if (phase != VoiceTypePhase.idle) return;
+    // One box at a time: another box listening finishes, its words in.
+    final other = VoiceTyping.active.value;
+    if (other != null && !identical(other, this)) unawaited(other.finish());
     problem = null;
     _at = _controller.selection;
     final rec = _rec = VoiceTyping.recorder();
@@ -288,12 +314,14 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
     _tick?.cancel();
     _tick = null;
     WidgetsBinding.instance.removeObserver(this);
+    // Taken at once: the box going away meanwhile (dispose) finds no
+    // recording to throw away, and what was said still goes.
+    final rec = _rec;
+    _rec = null;
     await _levelSub?.cancel();
     await _cut?.cancel();
     _levelSub = null;
     _cut = null;
-    final rec = _rec;
-    _rec = null;
     if (rec == null) return null;
     Uint8List? bytes;
     try {
@@ -305,17 +333,34 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
     return bytes;
   }
 
+  /// Before the page saves or moves on (Next): the listening finished and
+  /// its words in, or the writing under way done. At once when idle.
+  Future<void> settle() async {
+    if (phase == VoiceTypePhase.listening && !_ending) await finish();
+    await _finishing;
+  }
+
   /// Done (or five minutes, or the phone took the microphone): the
   /// recording is sent and its words typed.
-  Future<void> finish() async {
-    if (phase != VoiceTypePhase.listening || _ending) return;
+  Future<void> finish() {
+    if (phase != VoiceTypePhase.listening || _ending) return _finishing ?? Future<void>.value();
     _ending = true;
+    final f = _finishing = _send();
+    return f.whenComplete(() {
+      if (identical(_finishing, f)) _finishing = null;
+    });
+  }
+
+  Future<void> _send() async {
     final secs = max(seconds, 1);
     phase = VoiceTypePhase.writing;
     _changed();
     final bytes = await _stop(keep: true);
-    if (_disposed) return;
     final transport = VoiceTyping.transport;
+    if (_disposed && (bytes == null || bytes.isEmpty || transport == null)) {
+      phase = VoiceTypePhase.idle;
+      return;
+    }
     if (bytes == null || bytes.isEmpty || transport == null) {
       phase = VoiceTypePhase.idle;
       problem = transport == null ? null : (icon: 'b-mic', title: 'Nothing heard', sub: 'Try again closer to the phone.');
@@ -324,16 +369,26 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
     }
     try {
       final res = await transport.sendFile(voiceTypeApi, bytes: bytes, type: 'audio/mp4', limit: Duration(seconds: 90 + secs));
-      if (_disposed) return;
       final words = res is Map ? (res['text'] as String? ?? '') : '';
-      phase = VoiceTypePhase.idle;
+      if (_disposed) {
+        // The box went away while its words were being written (Next): they
+        // still go in its words, which the page keeps.
+        _deliver(words);
+        return;
+      }
+      // The words in before the box is idle again: the box sees them typed
+      // as it goes back (the caret after them).
       if (words.trim().isEmpty) {
         problem = (icon: 'b-mic', title: 'Nothing heard', sub: 'Try again closer to the phone.');
       } else {
         _put(words);
       }
+      phase = VoiceTypePhase.idle;
     } on Object catch (e) {
-      if (_disposed) return;
+      if (_disposed) {
+        phase = VoiceTypePhase.idle;
+        return;
+      }
       phase = VoiceTypePhase.idle;
       problem = voiceTypeProblem(e);
       // Voice off, or no speech service: no microphone until the settings
@@ -359,6 +414,18 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  /// The words into the controller after the box went away: the page's
+  /// controller keeps them, unless the page is gone too.
+  void _deliver(String words) {
+    phase = VoiceTypePhase.idle;
+    if (words.trim().isEmpty) return;
+    try {
+      _controller.value = voiceInsert(_controller.value, words, at: _at).value;
+    } on Object {
+      // The page went away with its box: nothing left to put them in.
+    }
+  }
+
   /// Take it out: the box as it was before, while the words are unchanged.
   void takeOut() {
     final t = _typed;
@@ -382,6 +449,14 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _controller.removeListener(_edited);
+    // Listening: nothing kept (below); writing: its words still go in.
+    // (After the frame: the other boxes draw their microphones again.)
+    if (phase == VoiceTypePhase.listening) {
+      _phase = VoiceTypePhase.idle;
+      scheduleMicrotask(() {
+        if (identical(VoiceTyping.active.value, this)) VoiceTyping.active.value = null;
+      });
+    }
     _markTimer?.cancel();
     _tick?.cancel();
     final rec = _rec;

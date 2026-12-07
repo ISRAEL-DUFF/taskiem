@@ -36,7 +36,6 @@ import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
-import '../voice/voice_player.dart' show VoiceRecording;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -293,16 +292,24 @@ String deliverySub(Map<String, dynamic> d) => [
 
 /// What the rider said by voice about a delivery (V6, docs/spec/voice.md
 /// §33): `said` on the delivery, else on the answer; each its words, when,
-/// the step, who said it and how (`channel`), when the rider said it was
-/// wrong, and whether the business may play it (`playable`: false from
-/// the server for now, the recording being in the rider's business).
+/// the step, who said it and how (`channel`), who was told (`told`), and
+/// when the rider said it was wrong. The business never plays a rider's
+/// recording: it is the rider's business's.
 List<Map<String, dynamic>> riderSaid(Map<String, dynamic>? delivery, Map<String, dynamic>? answer) {
   final own = _maps(delivery?['said']);
   return own.isNotEmpty ? own : _maps(answer?['said']);
 }
 
-/// The delivery's step now was said by voice.
-bool saidByVoice(Map<String, dynamic> d, List<Map<String, dynamic>> said) => said.any((x) => _str(x['step']) == _str(d['status']));
+/// The delivery's step now was said by voice. "Delivered" said with the
+/// cash is a line of step `cash` (or `delivered: true`): it is the
+/// delivery's delivered.
+bool saidByVoice(Map<String, dynamic> d, List<Map<String, dynamic>> said) {
+  final now = _str(d['status']);
+  return said.any((x) {
+    final step = _str(x['step']);
+    return step == now || (now == 'delivered' && (step == 'cash' || x['delivered'] == true));
+  });
+}
 
 /// dispatch.ts offerOutcome: the words after an offer.
 String offerOutcome(Map<String, dynamic> o) => switch (o['status']) {
@@ -1339,7 +1346,6 @@ class OrderDeliveryState extends State<OrderDelivery> {
     ];
     final riderPhone = cur == null ? '' : _str(cur['rider_phone']);
     final said = cur == null ? const <Map<String, dynamic>>[] : riderSaid(cur, v);
-    final play = said.where((x) => x['playable'] == true && _str(x['command_id']).isNotEmpty).lastOrNull;
     final st = cur == null ? null : deliveryStatus(_str(cur['status']));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1442,12 +1448,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
               ],
             ),
           ),
-        // The rider's voice, kept for the keeping time, and what they said
-        // (V6 drawing 8).
-        if (play != null) ...[
-          const SizedBox(height: 6),
-          VoiceRecording(auth: widget.auth, id: _str(play['command_id']), seconds: _int(play['seconds'])),
-        ],
+        // What the rider said, and who was told (V6 drawing 8).
         if (said.isNotEmpty) ...[
           const SizedBox(height: 14),
           TkSection(
@@ -1473,9 +1474,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
             child: Text(
-              play != null
-                  ? 'A rider’s word goes through at once, as their tap does. Their voice is kept to play here for the keeping time.'
-                  : 'A rider’s word goes through at once, as their tap does.',
+              'A rider’s word goes through at once, as their tap does.',
               textAlign: TextAlign.center,
               style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
             ),

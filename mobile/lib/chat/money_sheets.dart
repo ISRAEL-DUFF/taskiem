@@ -21,6 +21,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'product_form.dart' show SaveKey, formKey;
 import 'words.dart' show CardTone, naira;
+import '../kit/boxes.dart' show TkBoxesWait;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -536,7 +537,7 @@ class _InvoiceAddState extends State<InvoiceAdd> {
         ),
         sheetFoot(context, [
           if (widget.onCancel != null) TkGhostButton(label: 'Cancel', onTap: _busy ? null : widget.onCancel),
-          TkGhostButton(label: 'Keep as draft', onTap: _busy || !ready ? null : () => _save(false)),
+          TkBoxesWait(onTap: _busy || !ready ? null : () => _save(false), builder: (go) => TkGhostButton(label: 'Keep as draft', onTap: go)),
           TkCta(label: 'Send it', onTap: _busy || !ready ? null : () => _save(true)),
         ]),
       ],

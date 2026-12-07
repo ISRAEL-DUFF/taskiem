@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show ChatAttachment;
+import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../chat/attachments.dart' show ChatFiles, VoicePlayer;
 import '../chat/door.dart' show doorFileMessage;
@@ -54,13 +55,20 @@ DateTime? _date(Object? v) => v is String && v.isNotEmpty ? DateTime.tryParse(v)
 /// whether the one reading may play it, the answer sent at once, and on
 /// the customer's side the quiet line when it went to the business.
 class VoiceNote {
-  const VoiceNote({required this.seconds, required this.words, this.state = '', this.keptUntil, this.playable = false, this.answered = '', this.quiet = ''});
+  const VoiceNote({required this.seconds, required this.words, this.state = '', this.keptUntil, this.playable = false, this.answered = '', this.quiet = '', this.deletedByCustomer = false});
   final int seconds;
   final String words;
   final String state;
+
+  /// Until when it is kept, as the server says now: it moves with the
+  /// business's keeping time, and is null once the recording is gone.
   final DateTime? keptUntil;
   final bool playable;
   final String answered;
+
+  /// The customer deleted the recording (DELETE on WhatsApp, or Delete in
+  /// the app: `deleted_by: customer`); the words stay.
+  final bool deletedByCustomer;
 
   /// "Sent to Bola Stores: they answer this one themselves." (the
   /// customer's side, only when it went to the business).
@@ -77,8 +85,15 @@ class VoiceNote {
       playable: m['playable'] == true,
       answered: _s(m['answered']).trim(),
       quiet: _s(m['quiet']).trim(),
+      deletedByCustomer: _s(m['deleted_by']) == 'customer',
     );
   }
+
+  /// "kept to 6 Jan" while it can be played, as the server says; else
+  /// "not kept", or "recording deleted by the customer".
+  String get keptWords => deletedByCustomer
+      ? 'recording deleted by the customer'
+      : (playable && keptUntil != null ? 'kept to ${voiceDay(keptUntil!)}' : 'not kept');
 
   /// Still being put in words.
   bool get reading => state == 'reading';
@@ -93,10 +108,14 @@ typedef VoiceOrderLine = ({String name, int qty, int priceKobo, String productId
 /// An order in a customer's words (`suggested_order`), read into an order
 /// draft (`draft_id`): nothing is ordered until staff tap Make the order.
 class VoiceOrder {
-  const VoiceOrder({required this.lines, this.delivery = '', this.totalKobo = 0, this.draftId = '', this.ready = true, this.made = ''});
+  const VoiceOrder({required this.lines, this.delivery = '', this.totalKobo = 0, this.draftId = '', this.ready = true, this.made = '', this.version});
   final List<VoiceOrderLine> lines;
   final String delivery;
   final int totalKobo;
+
+  /// The draft's version as shown: Make the order sends it back, and the
+  /// server refuses it when the draft changed since (`draft_changed`).
+  final int? version;
 
   /// The order draft it was read into (the order form above the box).
   final String draftId;
@@ -122,6 +141,7 @@ class VoiceOrder {
       draftId: _s(m['draft_id']),
       ready: m['ready'] != false,
       made: made == null ? '' : (_s(made['reference']).isEmpty ? 'made' : _s(made['reference'])),
+      version: m['version'] is num ? (m['version'] as num).toInt() : null,
     );
   }
 
@@ -278,6 +298,14 @@ Widget customerVoicePlayer({
   );
 }
 
+/// The server's words when Make the order was refused because the draft
+/// changed since the card was shown (409 `draft_changed`), else null.
+String? voiceDraftChanged(Object e) {
+  if (e is! ApiError || e.status != 409 || (e.body['error'] ?? e.body['code']) != 'draft_changed') return null;
+  final m = e.body['message'];
+  return m is String && m.trim().isNotEmpty ? m.trim() : 'This order changed since it was shown: look at it again, then make it.';
+}
+
 /// The once-only line of a thread (`kind: notice`): "Voice notes you send
 /// are kept 30 days so Mama Put can play them back."
 class ThreadNoticeLine extends StatelessWidget {
@@ -318,11 +346,11 @@ class VoiceNoteBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final meta = mine ? t.chatOutMeta : t.muted;
-    final kept = voice.keptUntil == null ? 'Voice note · not kept' : 'Voice note · kept to ${voiceDay(voice.keptUntil!)}';
+    final kept = 'Voice note · ${voice.keptWords}';
     final foot = !staff
         ? (voice.reading ? 'Putting it in words…' : (voice.state == 'nothing_heard' ? 'Nothing heard' : ''))
         : voice.answered.isNotEmpty
-        ? 'Answered at once: ${voice.answered}'
+        ? ['Answered at once: ${voice.answered}', if (voice.deletedByCustomer) voice.keptWords].join(' · ')
         : voice.reading
         ? '$kept · putting it in words…'
         : voice.state == 'nothing_heard'

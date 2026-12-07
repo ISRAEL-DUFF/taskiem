@@ -1716,6 +1716,27 @@ names as never sent.
 - The reading page's "last heard" row is worked out on the phone and web
   from the parts. The server does not send it.
 
+**Put right after review (7 December 2026).**
+- Debtors by level: `GET /v1/schools/debtors?level=JSS 2` lists every
+  arm of the level (JSS 2A, 2B…). The voice answer's `see_query` stays
+  `level=<name>`.
+- Undo of a reading checks, as Submit does, that the person may still
+  upload the subject's sheet.
+- Upload rows of a reading carry `playable` (true only for its reader,
+  and those who set results up or approve them, while the sound is kept)
+  and `can_undo` (sheets open, no score changed since, the person may
+  still change it). Play and Undo show only when true.
+- Cash read back in the chat says it waits for the approver when the
+  amount, with what was entered for the student without a second person,
+  reaches the limit: as posting weighs it (`CashWaits`).
+
+**Phone, put right after review (7 December 2026).**
+- A voice answer on a level opens Debtors filtered by it (`level=`), the
+  level shown as the chosen pill.
+- An upload row shows Play only when `playable`, and Undo (asked first)
+  while `can_undo`, even long after Submit.
+- The class opened by the head's words says "You said “…”" over it.
+
 **Not built yet.**
 - Spoken corrections inside a reading ("no, Bola eight", "clear Tunde").
   For now a row is changed by tapping it on the check.
@@ -1804,9 +1825,20 @@ suggestions:
 - Nothing is kept: no audio, no voice command, nothing read as an action.
 - The speech service gets the same names prompt as voice commands, and
   the school's words for a school.
-- Spoken marks become marks: full stop or period, comma, question mark,
-  exclamation mark, colon, new line, new paragraph. Spacing is fixed and a
-  capital follows the end of a sentence.
+- Spoken marks become marks: full stop, comma, question mark and
+  exclamation mark always; period, colon, new line (newline) and new
+  paragraph only at the end of a phrase (the founder's decision, V5
+  review 8), so "the school period ends at two" stays words. The end of a
+  phrase: nothing follows; or punctuation (`, . ; : ! ?`); or another
+  spoken mark that is itself a mark (decided from the last backwards); or
+  a word starting with a capital, other than "I", "I'm", "I'll", "I've",
+  "I'd". Digits are not capitals. Spacing is fixed and a capital follows
+  the end of a sentence. The web's own reading of marks follows the same
+  rule.
+- The seconds are counted in the allowance's hold before the words are
+  asked for, so two recordings sent at once cannot both pass the month
+  (V5 review 4); the count is taken back when the speech service gives
+  no answer.
 - The seconds count in the person's day and the business's month (D14),
   as answers do, through a `voice_answers_heard` row. When over either,
   nothing is heard and the answer is a 429 with words to show.
@@ -1828,8 +1860,9 @@ suggestions:
   Take it out* under the box. That line sits under the box, not at the
   foot of the screen, where the keyboard would hide it.
 - Over the limit: the box and its count turn red, and a line says "N
-  over: shorten it to save". Save waits on the class teacher's comment,
-  the class records and Head's comments.
+  over: shorten it to save". On the web, Save waits on the class
+  teacher's comment, the class records and Head's comments; on the
+  phone, on every page (below).
 - Every error is shown in words, using the server's message where it
   sends one.
 - Settings › Voice has a "Typing by voice" section as drawn.
@@ -1850,6 +1883,21 @@ December 2026, phone and web).
   never starts the microphone by itself: it is tapped for each student.
 - What was typed stays across opening and closing, and the search; Save
   counts the changes and waits while one is over 500.
+
+**Phone, put right after review (7 December 2026).**
+- Save waits in the kit, on every screen: a box tells its page's boxes
+  (`TkBoxes`) it is over or listening. `TkCta`, a sheet's button and a
+  primary button wait by themselves; any other Save is wrapped
+  (`TkBoxesWait`). `test/boxes_wait_list_test.dart` walks every long box.
+- Save tapped while a box listens finishes it first: the words go in,
+  then it saves (unless they took it over).
+- One box at a time: starting a microphone finishes any other; the other
+  microphones are hidden while one listens.
+- Head's comments: Next (or a row) while the box listens finishes it
+  first; the words stay with that student. Words still being written when
+  a box goes still go in.
+- Failures: `length_unknown` is "Not read", `too_large` "Too big".
+- No microphone on a thing's name, a scanned code, or a kind's choices.
 
 **Not built yet.**
 - **Other web pages.** Their Save does not wait when a box is over its
@@ -1982,6 +2030,45 @@ cash recorded only when it matches what is due, and WhatsApp riders.
 - The business's order has no Play, as above.
 - On the web, the Deliveries list rows do not show the cash or "said by
   voice", because the list does not carry them. The phone reads them.
+
+**Put right after review (7 December 2026; migration 00925).**
+- Words are a rider's only when a delivery fits them, or when said on a
+  delivery's page or the Deliveries page. Otherwise they are read as
+  anything else: "received 20,000 from Chidi" is money.
+- Which one: a named area, business or customer is matched against every
+  open delivery first. Named but not at a step the word moves from, it is
+  still the one (refused in dispatch's words), never an unnamed one. A
+  first word names a business only when distinctive (not "the", "mama",
+  "my"…, not shared by two). Step words are taken out before matching.
+- The customer's name (first name, or name while held) is matched once
+  the words come back, one letter off as typing is. It is never sent to
+  the speech service. Cash said "from" someone no delivery goes to is not
+  a rider's.
+- Short said where a photo is asked is told to the business at once; the
+  photo then takes the step. Cash said on an order paid already (or paid
+  since) is dropped, so the photo goes through.
+- A photo waited for on an order no longer the rider's (taken back,
+  delivered another way) is closed by the sweep (state `nothing`), and its
+  recording keeps to its own time (`taskiem_voice_photo_stale`,
+  `taskiem_voice_recordings_due`).
+- A *Which one?* answer keeps the cash and short said; only the cash
+  question's answer replaces them.
+- A WhatsApp note for another business's delivery (Taskiem's own number)
+  checks that business's voice, allowance and language, and counts there.
+- A dispatch company's own rider's on my way, not home and short are
+  carried to the business behind it, so that business and its customer
+  are told, as their taps are.
+- Said lines carry `told` (who was told, "" if nobody). Trade orders, the
+  list and one, carry the cash to collect (`cash_kobo`) and `needs_photo`
+  with `needs_photo_command` while a photo is waited for, whatever the
+  status.
+
+**Phone, put right after review (7 December 2026).**
+- Take the photo is offered whenever the order says `needs_photo`, on the
+  Deliveries list and the page, even when only picked up.
+- Delivered said with the cash (step `cash`) counts as said by voice.
+- A said line shows `told`; the rider's recording is not played there.
+- The list's cash comes from `delivery.cash_kobo`.
 
 **Not built yet.**
 - A rider releasing a held delivery themselves.
@@ -2188,6 +2275,14 @@ phone and web parts are built against the same shapes.
 - **Words.** The answers and lines speak of the customer without gender
   ("in their words").
 
+**Phone, put right after review (7 December 2026).**
+- Make the order sends the `version` shown; a 409 `draft_changed` shows
+  its message and reads the thread again.
+- Kept as the server sends it: no `kept_until`, or not `playable`, is
+  "not kept", with no Play.
+- `voice.deleted_by: "customer"` shows "Voice note · recording deleted by
+  the customer".
+
 **Not built yet.**
 
 - **Telegram.** Customers do not write to a business on Telegram today
@@ -2200,9 +2295,59 @@ phone and web parts are built against the same shapes.
   link for the same reason.
 - **"Message the school" from a family page answer.** The page has no free
   message form; an answer about another child says "ask the school".
-- **The person's copy after the sweep.** When a recording passes its time
-  the business's copy goes and its row says so; the person's copy of
-  `voice.kept_until` keeps the date it had (the time is past, which the
-  app shows as gone).
 - **Order reading in the app.** A voice note in the app is answered at
   once and kept, but not read as an order: the app has its own shop.
+
+**Review fixes, as built** (V7 review; migration 00926).
+
+- **An app thread follows its person's number (privacy).** An app
+  thread's `subject_id` was the subject of the person's phone when the
+  thread began; after a number change it stayed on the old number, which
+  can be another customer's, or a school's guardian's, now. Answers at
+  once, the owed total, the customer card, the invoice card, the promise
+  plan, the names prompt and the family match would then read that other
+  person's records. Two fixes: a number change now moves the thread's
+  `subject_id` with its shown number (and 00926 puts right the threads
+  whose number moved before, leaving those marked apart as a phone that
+  changed hands); and every reader of an app thread's records looks them
+  up by the person's current verified number
+  (`taskiem_customer_link_phone`), never by the stored subject. No
+  verified number now: nothing is found by number. Old messages still
+  open, each sealed under its own subject.
+- **Who has it.** An answer about an order out for delivery (accepted,
+  picked up, arrived) adds "With <rider's first name>, who is bringing
+  it." (`customer.answer.with`).
+- **An order before an answer.** On WhatsApp, words that read as an order
+  (the business takes orders and they are shaped as one, or name its
+  products) are read as an order first; a draft found goes to the
+  business with its card and is not answered at once.
+- **Make the order on the draft seen.** `suggested_order` carries the
+  draft's `version`; `make_order` takes `{"version"}` and answers 409
+  `draft_changed` when the draft changed since (without a version, the
+  draft is made as it stands).
+- **Answers off still reads a promise.** With answering at once off, a
+  parent's promise is still shown as `suggested_plan`; nothing is
+  answered.
+- **Typed questions in the app** are read whether or not the thread
+  looked like a question first (the same reader as voice).
+- **The family page's Ask by voice** also needs the school's voice notes
+  switch on, as every other voice of a business's customers does.
+- **Keeping time on the person's copy.** A new customers' keeping time
+  rewrites `voice.kept_until` on the person's copy of each app note still
+  kept; the sweep (and any delete) sets the person's copy to not
+  playable.
+- **DELETE on WhatsApp** (the founder's decision). A customer replying
+  DELETE deletes the recording of their latest voice note still kept in
+  that thread. They are told "Deleted: your voice note of <time> is gone.
+  Its words stay as a message." (`customer.voice.deleted`; English and
+  Pidgin, Yoruba, Hausa and Igbo drafts unreviewed); the word itself is
+  not kept. With nothing kept, DELETE is an ordinary message.
+- **Deleted by the customer.** `customer_said.deleted_by` records who
+  deleted a recording before its time (`customer`, `business`). The
+  staff thread's message and the customer's own copy carry
+  `voice.deleted_by`: "customer" (from WhatsApp or the app), "staff", or
+  "" (kept, or past its time); the thread shows "recording deleted by the
+  customer".
+- **A class's marks said by voice** (V4 review 3): a new keeping time
+  moves `audio_until` of each reading part still kept, from when it was
+  heard.

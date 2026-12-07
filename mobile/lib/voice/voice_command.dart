@@ -443,7 +443,7 @@ class _VoiceCommandPageState extends State<VoiceCommandPage> {
         TkCta(
           label: seeAll ?? voiceSchoolSeeWords(a.see),
           onTap: () {
-            final page = voiceSchoolPage(widget.auth, a.see, a.seeQuery);
+            final page = voiceSchoolPage(widget.auth, a.see, a.seeQuery, said: c.words);
             if (page != null) unawaited(tkPush<void>(context, page));
           },
         ),
