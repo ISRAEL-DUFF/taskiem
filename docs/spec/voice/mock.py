@@ -1,7 +1,8 @@
 # The voice drawings, as HTML in the app's calm look: V1 (docs/spec/voice.md
 # §23, parts 1 to 3), the listening buddy (§26, parts 4 to 6) and V2 (§27,
 # parts 7 and 8) V4, schools (§29, parts 9 to 11) and V5, typing by voice (§31, parts 12
-# and 13) and V6, riders (§33, parts 14 and 15).
+# and 13) V6, riders (§33, parts 14 and 15) and V7,
+# customers and parents (§35, parts 16 and 17).
 # python3 mock.py OUT.html light|dark 1..8, then: node shot.cjs DIR (Playwright; .cjs as the repository is ESM).
 import sys, random, os
 OUT, MODE, PART = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -805,6 +806,103 @@ def r_names():
         + row('lock','Never sent','Matched here, after the words come back, to the deliveries you hold')
         + row('hash','References said as you say them','“Q7R8”, “Q-seven-R-eight”, “the Yaba one”',last=True), bar=None)
 
+# V7: customers and parents by voice (§35)
+def bubble(t, me=False, w='78%'):
+    return f'<div style="display:flex;justify-content:{"flex-end" if me else "flex-start"};padding:3px 12px"><div style="max-width:{w};padding:8px 11px;border-radius:12px;background:{T["chipOn"] if me else T["soft"]};font:15px/1.4 Inter">{t}</div></div>'
+def vnote(secs, words, seed=4):
+    return (f'<div style="display:flex;align-items:center;gap:8px;width:230px">{ic("play",T["text"],18,0)}{wave(22,seed,0,20)}<span style="font:12.5px Inter;color:{T["muted"]}">{secs}</span></div>'
+            f'<div style="font:13.5px Inter;color:{T["muted"]};margin-top:4px">“{words}”</div>')
+def byline(t): return f'<div style="font:12.5px Inter;color:{T["muted"]};margin-top:5px">{t}</div>'
+def card(title, rows, act):
+    r=''.join(f'<div style="display:flex;justify-content:space-between;font:14.5px Inter;padding:3px 0"><span style="color:{T["muted"]}">{a}</span><span>{b}</span></div>' for a,b in rows)
+    return (f'<div style="font:600 15.5px Inter">{title}</div><div style="margin-top:6px">{r}</div>'
+            f'<div style="margin-top:8px;padding-top:8px;border-top:1px solid {T["line"]};text-align:center">{textbtn(act)}</div>')
+def composer():
+    return (f'<div style="position:absolute;left:0;right:0;bottom:0;padding:8px 8px 26px;display:flex;gap:8px;align-items:center;background:{T["bg"]}">'
+            f'<div style="flex:1;min-height:44px;border-radius:22px;background:{T["soft"]};display:flex;align-items:center;padding:0 14px;font:15.5px Inter;color:{T["muted"]}">Message</div>'
+            f'<div style="width:46px;height:46px;border-radius:50%;background:{T["btn"]};display:flex;align-items:center;justify-content:center">{ic("mic",T["btnText"],22,2)}</div></div>')
+def c_ready():
+    return phone(head('Mama Put', hb('more'), sub='Usually answers in an hour')
+        + f'<div style="text-align:center;padding:6px 0;font:12.5px Inter;color:{T["muted"]}">Voice notes you send are kept 30 days so Mama Put can play them back.</div>'
+        + bubble(vnote('0:03','Is my order ready?'), True)
+        + bubble(card('OR-5K2Q · on its way', [('With','Bayo, picked up 11:20'),('To','Akoka, Yaba'),('Total','₦6,500 · paid')], 'Track it') + byline('Answered at once, from your order'))
+        + bubble('Thank you', True, '40%'), bar=None, over=composer())
+def c_owe():
+    return phone(head('Ada Stores', hb('more'), sub='Usually answers in a day')
+        + bubble(vnote('0:02','How much I owe una?',6), True)
+        + bubble(card('You owe Ada Stores ₦12,500', [('INV-0042 · 2 Dec','₦8,000'),('INV-0047 · 5 Dec','₦4,500')], 'Pay ₦12,500') + byline('Answered at once, from your invoices'))
+        + bubble(vnote('0:05','Abeg I go pay Friday',2), True)
+        + bubble('Sent to Ada Stores: they answer this one themselves.' + byline('Not a question about your orders or invoices')), bar=None, over=composer())
+def c_staff():
+    return phone(head('Ngozi', hb('more'), sub='customer · WhatsApp')
+        + bubble(vnote('0:06','Send me two jollof and one chapman to Akoka',9) + byline('Voice note · kept to 6 Jan'))
+        + f'<div style="margin:8px 16px 0;padding:12px 14px;border-radius:14px;background:{T["panel"]}">'
+          f'<div style="font:500 15px Inter">An order in her words</div><div style="font:14px Inter;color:{T["muted"]};margin-top:2px">2 × Jollof rice · 1 × Chapman · delivery to Akoka · ₦6,500</div>'
+          f'<div style="display:flex;gap:22px;margin-top:10px">{textbtn("Make the order")}{textbtn("Change it")}</div></div>'
+        + bubble(vnote('0:03','Is my order ready?',4) + byline('Answered at once: on its way with Bayo'))
+        + note('Nothing a customer says is recorded at once: their order waits for you, as a typed one does.'), bar=None)
+def c_settings():
+    return phone(head('Customers’ voice notes', '')
+        + label('Kept')
+        + row('clock','Kept to play back','30 days, as your own voice notes · in the customer’s thread','30 days')
+        + row('send','Customers are told','Once, the first time: “Voice notes you send are kept 30 days so we can play them back.”',last=True)
+        + label('Answered at once')
+        + row('tick','Their own questions','What they owe, is my order ready, where is my delivery: from their own records','On',T['green'])
+        + row('user','Everything else','Comes to you, in words, with Play',last=True)
+        + label('Counted')
+        + row('gauge','In this month’s voice minutes','Over them, a voice note is kept but not put in words',last=True), bar=None)
+# parents
+def fam_head(sub):
+    return (f'<div style="padding:44px 16px 10px;display:flex;align-items:center;gap:12px"><span style="width:40px;height:40px;border-radius:10px;background:{T["greenSoft"]};display:flex;align-items:center;justify-content:center">{ic("school",T["green"],22,2)}</span>'
+            f'<div><div style="font:600 18px Inter">Greenfield College</div><div style="font:13.5px Inter;color:{T["muted"]}">{sub}</div></div></div>')
+def askbar(t='Ask by voice'):
+    return (f'<div style="margin:12px 16px 0;height:50px;border-radius:999px;border:1.5px solid {T["line"]};display:flex;align-items:center;gap:10px;padding:0 6px 0 16px">'
+            f'<span style="flex:1;font:15px Inter;color:{T["muted"]}">{t}</span>'
+            f'<span style="width:40px;height:40px;border-radius:50%;background:{T["btn"]};display:flex;align-items:center;justify-content:center">{ic("mic",T["btnText"],20,2)}</span></div>')
+def answer(said, big_, sub, act=''):
+    return (f'<div style="margin:12px 16px 0;padding:14px;border-radius:14px;background:{T["greenSoft"]}">'
+            f'<div style="font:13.5px Inter;color:{T["muted"]}">You asked “{said}”</div>'
+            f'<div style="font:600 22px Inter;margin-top:6px">{big_}</div><div style="font:14.5px Inter;color:{T["muted"]};margin-top:4px">{sub}</div>'
+            + (f'<div style="margin-top:10px">{textbtn(act)}</div>' if act else '') + '</div>')
+def p_owe():
+    return phone(fam_head('The Okafor family · Ada, JSS 2A')
+        + chips(['Ada','Tolu'],0)
+        + askbar()
+        + answer('how much I still owe for Ada','₦45,000 still to pay','Ada · first term · due 15 Dec','Pay into Ada’s account')
+        + label('First term fees')
+        + row('doc','Tuition','₦120,000') + row('doc','Bus','₦30,000') + row('tick','Paid','3 Nov · transfer','−₦105,000',T['green'],last=True), bar=None)
+def p_result():
+    return phone(fam_head('The Okafor family · Ada, JSS 2A')
+        + chips(['Ada','Tolu'],0)
+        + askbar()
+        + answer('has Ada result come out','Yes: first term is out','Published 5 Dec · 74.2% average · 3rd of 31','See Ada’s report card')
+        + note('Only Ada’s and Tolu’s: never another child’s.'), bar=None)
+def p_other():
+    return phone(fam_head('The Okafor family · Ada, JSS 2A')
+        + askbar()
+        + f'<div style="margin:12px 16px 0;padding:14px;border-radius:14px;background:{T["panel"]}">'
+          f'<div style="font:13.5px Inter;color:{T["muted"]}">You asked “how much does Chinedu Bello owe”</div>'
+          f'<div style="font:600 18px Inter;margin-top:6px">I can answer about Ada and Tolu</div>'
+          f'<div style="font:14.5px Inter;color:{T["muted"]};margin-top:4px">For anything else, ask the school.</div><div style="margin-top:10px">{textbtn("Message the school")}</div></div>'
+        + label('What you can ask')
+        + row('cash','What you owe','“how much I still owe for Ada”')
+        + row('doc','The result','“has the result come out?”')
+        + row('clock','When fees are due','“when do I pay?”',last=True)
+        + note('Your voice is put in words and not kept.'), bar=None)
+def p_whatsapp():
+    return phone(head('Greenfield College', hb('more'), sub='on WhatsApp · school fees')
+        + bubble(vnote('0:04','Good morning, how much I still owe for Ada?',5), True)
+        + bubble('Ada still owes ₦45,000 for first term, due 15 Dec.<br>Pay into Ada’s account 0123456789 (Wema), or see it all: greenfield.taskiem.ng/s/…' + byline('Answered at once from Ada’s fees'))
+        + bubble(vnote('0:06','I go pay half Friday, the rest next week',8), True)
+        + bubble('Sent to the bursar: they will answer about a plan.'), bar=None)
+def p_bursar():
+    return phone(head('Mrs Okafor', hb('more'), sub='parent of Ada and Tolu · WhatsApp')
+        + bubble(vnote('0:04','Good morning, how much I still owe for Ada?',5) + byline('Answered at once: ₦45,000, due 15 Dec'))
+        + bubble(vnote('0:06','I go pay half Friday, the rest next week',8) + byline('Voice note · kept to 6 Jan'))
+        + f'<div style="margin:8px 16px 0;padding:12px 14px;border-radius:14px;background:{T["panel"]}">'
+          f'<div style="font:500 15px Inter">A promise to pay, in her words</div><div style="font:14px Inter;color:{T["muted"]};margin-top:2px">₦22,500 on Fri 12 Dec · ₦22,500 the week after</div>'
+          f'<div style="display:flex;gap:22px;margin-top:10px">{textbtn("Record the promise")}{textbtn("Reply")}</div></div>', bar=None)
+
 def cap(t, x): return f'<div style="display:flex;flex-direction:column;gap:10px"><div style="font:600 15px Inter;color:{T["text"]}">{t}</div>{x}</div>'
 parts = {
  '1': [('1 · Today: the microphone in the bar', today()), ('2 · Listening (2 still being read)', listening()), ('3 · Results arrive as quiet lines', results()), ('4 · First time', firsttime())],
@@ -821,6 +919,8 @@ parts = {
  '13': [('5 · Head’s comments down the class', c_head()), ('6 · Every long box', l_product()), ('7 · Chats keep the voice note', l_chat()), ('8 · No network', l_off()), ('9 · Settings › Voice', l_settings())],
  '14': [('1 · A rider’s Deliveries: the microphone', r_list()), ('2 · One delivery, what was said', r_one()), ('3 · “delivered” when a photo is needed', r_photo()), ('4 · “delivered”: which one?', r_which())],
  '15': [('5 · “customer not home”', r_nothome()), ('6 · Cash said that is not what is due', r_cash()), ('7 · On WhatsApp, without the app', r_whatsapp()), ('8 · The business’s order', r_business()), ('9 · Names for a rider', r_names())],
+ '16': [('1 · “Is my order ready?”, answered at once', c_ready()), ('2 · “How much I owe?”, and one for the business', c_owe()), ('3 · The business: an order in her words', c_staff()), ('4 · Settings › Customers’ voice notes', c_settings())],
+ '17': [('5 · The family page: ask by voice', p_owe()), ('6 · “Has the result come out?”', p_result()), ('7 · Never another child’s', p_other()), ('8 · A parent on WhatsApp', p_whatsapp()), ('9 · The bursar: a promise in her words', p_bursar())],
  '8': [('4 · A question: the answer in the line', v2_answer_line()), ('5 · The answer, its own page', v2_answer()), ('6 · Asked what you can’t see', v2_not_yours()), ('7 · Names I listen for', v2_names()), ('8 · Settings › Voice', v2_settings())],
 }
 css = f'<style>@font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin.ttf); }} @font-face {{ font-family: Inter; src: url(file://{FONTS}/Inter-latin-ext.ttf); unicode-range: U+0100-024F, U+20A6; }} body {{ margin:0; padding:24px; display:flex; gap:28px; background:{"#050606" if D else "#eceff1"}; align-items:flex-start; width:max-content }}</style>'

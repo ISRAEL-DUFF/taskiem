@@ -1988,3 +1988,77 @@ cash recorded only when it matches what is due, and WhatsApp riders.
 - Telegram voice notes from riders are wired but not tested.
 - The Yoruba, Hausa and Igbo rider words and replies are English drafts,
   marked unreviewed. Pidgin is a real draft.
+
+## 35. V7: customers and parents by voice (drawings for review)
+
+Drawn on 7 December 2026 for the founder's review: nine phone screens,
+light and dark ([`voice/`](voice/): `v7-1`, `v7-2`; drawn by
+`voice/mock.py`, parts 16 and 17). This is §9.4, §12 and D24 drawn. A
+customer's or parent's voice note never records anything at once: it goes
+to the business or school as a typed message does. What is new is that
+their own questions ("is my order ready?", "how much do I owe?", "has the
+result come out?") are answered at once from their own records, and that
+their voice notes are kept to play back (D24). Today a customer's voice
+note is put in words and not kept (`customerVoice`,
+`api/customer_chat.go`).
+
+![Customers: answered at once, one for the business, an order in her words, settings](voice/v7-1-light.png)
+
+1. **"Is my order ready?"**, in the customer's own app or on WhatsApp, is
+   answered at once from their own order: where it is, who has it, what
+   was paid, with *Track it*. A line at the top of the thread says once
+   that voice notes are kept 30 days.
+2. **"How much I owe una?"** is answered from their own invoices with
+   *Pay*. A note that is not a question about their own orders or
+   invoices ("I go pay Friday") goes to the business, and the customer is
+   told so.
+3. **The business** sees each note with Play and the words, and how long
+   it is kept. An order said by voice waits as a card, *An order in her
+   words*, with *Make the order* and *Change it*: nothing is ordered until
+   staff confirm it. Questions answered at once show the answer under them.
+4. **Settings › Customers' voice notes.** Kept 30 days (the business's own
+   keeping time), the notice customers are given, their own questions
+   answered at once (on or off), and counted in the month's voice minutes.
+   Over the minutes a note is kept but not put in words.
+
+![Parents: the family page, the result, never another child's, WhatsApp, the bursar](voice/v7-2-light.png)
+
+5. **The family page** (`/s/<token>`, schools.md §10, no login) has *Ask
+   by voice*. "How much I still owe for Ada" answers ₦45,000, due 15 Dec,
+   with *Pay into Ada's account*.
+6. **"Has the result come out?"** answers from the published results:
+   yes, the average and place, *See Ada's report card*.
+7. **Never another child's.** Asked about a child not on the link, it says
+   what it can answer and offers *Message the school*. A voice asked on the
+   family page is put in words and not kept.
+8. **A parent on WhatsApp** to the school's number gets the same answers,
+   from that family only, with Ada's account and the family page link. A
+   note that is not a question (a plan to pay) goes to the bursar.
+9. **The bursar** sees the notes with Play and the words. A promise to pay
+   in the parent's words is offered as *Record the promise*, which makes
+   the payment plan (schools.md §10) once the bursar taps it.
+
+**Questions for the founder, each with a suggestion.**
+- **Answering at once.** Customers' and parents' questions about their own
+  orders, invoices, fees and results are answered at once from their
+  records, and everything else goes to staff. The alternative is to pass
+  every note to staff in words. *Suggested: answer at once, on by default,
+  with the business able to turn it off.* Most of these questions are
+  what staff answer all day, and the answer only ever uses the asker's own
+  records.
+- **The family page's microphone.** It has no login, so anyone with the
+  link can ask. *Suggested: yes, but only within the link (the children on
+  it, its 72 hours), at most 20 questions a day a link, counted in the
+  school's voice minutes, and the voice not kept.* The page already shows
+  all of this to whoever holds the link; voice adds no reach.
+- **Keeping customers' voice notes.** D24 keeps them for the business's
+  keeping time. *Suggested: 30 days by default, the same as the business's
+  own notes, and the notice said once in the thread ("Voice notes you send
+  are kept 30 days so <business> can play them back") and in the
+  business's customer notice.* A customer may ask for one to be deleted,
+  as for a typed message.
+- **Orders and promises by voice.** An order or a promise to pay said by
+  voice becomes a card for staff, never an order or a plan on its own.
+  *Suggested: yes, staff confirm, as the spec says; the same for Telegram.*
+  The alternative of making the order at once would charge a customer for
+  something a transcript got wrong.
