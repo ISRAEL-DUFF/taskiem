@@ -27,7 +27,7 @@ import (
 func movementFilter(r *http.Request) (moneyreport.Filter, error) {
 	q := r.URL.Query()
 	f := moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status"),
-		Reason: q.Get("reason")}
+		Reason: q.Get("reason"), Sales: q.Get("sales")}
 	if v := q.Get("from"); v != "" {
 		t, err := moneyreport.ParseDay(v)
 		if err != nil {

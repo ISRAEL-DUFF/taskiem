@@ -158,9 +158,9 @@ func (s *Server) moneyExportOf(w http.ResponseWriter, r *http.Request, acct *sta
 	var f moneyreport.Filter
 	if kind == "log" {
 		f = moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status"),
-			Reason: q.Get("reason")}
+			Reason: q.Get("reason"), Sales: q.Get("sales")}
 	} else {
-		for _, k := range []string{"direction", "channel", "matched", "q", "status", "reason"} {
+		for _, k := range []string{"direction", "channel", "matched", "q", "status", "reason", "sales"} {
 			if q.Has(k) {
 				s.fail(w, r, fmt.Errorf("%w: %s is for the log", errBadRequest, k))
 				return
