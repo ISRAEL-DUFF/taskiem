@@ -1578,7 +1578,7 @@ func TestOrdersFromOutside(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		out := map[string]any{}
 		_ = json.NewDecoder(res.Body).Decode(&out)
 		return res.StatusCode, out
