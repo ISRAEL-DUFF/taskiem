@@ -300,6 +300,27 @@ String deliverySub(Map<String, dynamic> d) => [
   if (_int(d['rating']) > 0) 'rated ${d['rating']} of 5',
 ].join(' · ');
 
+/// What the rider said by voice about a delivery (V6, docs/spec/voice.md
+/// §33): `said` on the delivery, else on the answer; each its words, when,
+/// the step, who said it and how (`channel`), who was told (`told`), and
+/// when the rider said it was wrong. The business never plays a rider's
+/// recording: it is the rider's business's.
+List<Map<String, dynamic>> riderSaid(Map<String, dynamic>? delivery, Map<String, dynamic>? answer) {
+  final own = _maps(delivery?['said']);
+  return own.isNotEmpty ? own : _maps(answer?['said']);
+}
+
+/// The delivery's step now was said by voice. "Delivered" said with the
+/// cash is a line of step `cash` (or `delivered: true`): it is the
+/// delivery's delivered.
+bool saidByVoice(Map<String, dynamic> d, List<Map<String, dynamic>> said) {
+  final now = _str(d['status']);
+  return said.any((x) {
+    final step = _str(x['step']);
+    return step == now || (now == 'delivered' && (step == 'cash' || x['delivered'] == true));
+  });
+}
+
 /// dispatch.ts offerOutcome: the words after an offer.
 String offerOutcome(Map<String, dynamic> o) => switch (o['status']) {
   'offered' => 'Offered to ${_str(o['rider']).isEmpty ? 'a rider' : o['rider']}. They have a few minutes to accept.',
@@ -1336,6 +1357,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
       ],
     ];
     final riderPhone = cur == null ? '' : _str(cur['rider_phone']);
+    final said = cur == null ? const <Map<String, dynamic>>[] : riderSaid(cur, v);
     final st = cur == null ? null : deliveryStatus(_str(cur['status']));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1382,6 +1404,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
                               children: [
                                 Text(
                                   [
+                                    if (saidByVoice(cur, said)) 'said by voice',
                                     if (_str(cur['zone']).isNotEmpty) _str(cur['zone']),
                                     if (_int(cur['fee_kobo']) > 0) 'fee ${naira(_int(cur['fee_kobo']))}',
                                     if (_int(cur['rating']) > 0) 'rated ${cur['rating']} of 5',
@@ -1437,6 +1460,38 @@ class OrderDeliveryState extends State<OrderDelivery> {
               ],
             ),
           ),
+        // What the rider said, and who was told (V6 drawing 8).
+        if (said.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          TkSection(
+            title: 'The rider said',
+            inset: 56,
+            children: [
+              for (final x in said)
+                TkListRow(
+                  title: '“${_str(x['words'])}”',
+                  titleLines: 2,
+                  sub: [
+                    lagosTime(_str(x['at'])),
+                    _str(x['channel']) == 'whatsapp' ? 'voice note on WhatsApp' : (_str(x['channel']) == 'telegram' ? 'voice note on Telegram' : 'by voice'),
+                    if (_str(x['told']).isNotEmpty) '${_str(x['told'])} told',
+                    if (_str(x['wrong_at']).isNotEmpty) 'said wrong ${lagosTime(_str(x['wrong_at']))}',
+                  ].join(' · '),
+                  icon: 'b-mic',
+                  square: look.violet,
+                  chevron: false,
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            child: Text(
+              'A rider’s word goes through at once, as their tap does.',
+              textAlign: TextAlign.center,
+              style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
+            ),
+          ),
+        ],
         if (v != null && cur == null)
           Row(
             children: [

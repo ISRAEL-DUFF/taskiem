@@ -98,6 +98,9 @@ func (o *OpenAI) Transcribe(ctx context.Context, a Audio) (Transcript, error) {
 			_ = mw.WriteField("language", a.Language)
 		}
 	}
+	if a.Prompt != "" {
+		_ = mw.WriteField("prompt", a.Prompt)
+	}
 	if err := mw.Close(); err != nil {
 		return Transcript{}, err
 	}

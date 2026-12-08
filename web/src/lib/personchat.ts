@@ -1,4 +1,5 @@
 import type { LinkPreview } from "./linkchat";
+import type { VoiceParts } from "./customervoice";
 import type { FileFacts } from "./chatfiles";
 // A person's chats with businesses (docs/spec/taskiem-for-everyone.md §8,
 // §9, §15): what the person's side of the API answers (GET /v1/me/chats…,
@@ -26,7 +27,7 @@ export interface DeliveryProgress {
  * booking offer), a product, an invoice, a delivery. The same on both
  * sides. */
 export interface AppCard {
-  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved";
+  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer";
   /** A saved thing shared (saved objects S1), as it was when sent. */
   saved?: SavedCard;
   /** An order's reference; an invoice's number. */
@@ -41,8 +42,11 @@ export interface AppCard {
   item_id?: string;
   service_id?: string;
   minutes?: number;
-  /** A pay link's page. */
+  /** A pay link's page; an answer's Track it or Pay. */
   url?: string;
+  /** An answer given at once (voice V7): its lines, and its button's words. */
+  lines?: string[];
+  label?: string;
   /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
   pay_from_wallet?: boolean;
 }
@@ -84,6 +88,8 @@ export interface PersonChat {
   hours?: ChatHours;
   /** Said once, on starting. */
   notice?: string;
+  /** Said once in the thread after the person's first voice note (voice V7). */
+  voice_notice?: string;
   /** One chat only: the business's photo (sizes by width). */
   photo?: { urls?: Record<string, string> };
   /** One chat only: what the business has proved (§15). */
@@ -104,11 +110,11 @@ export interface BusinessTrust {
 }
 
 /** A message of the person's copy. */
-export interface PersonMessage {
+export interface PersonMessage extends VoiceParts {
   id: string;
   /** From the person. */
   mine: boolean;
-  kind: "text" | "media" | "card";
+  kind: "text" | "media" | "card" | "notice";
   body: string;
   /** The first link's card; its picture at the chat's previews route. */
   preview?: LinkPreview;

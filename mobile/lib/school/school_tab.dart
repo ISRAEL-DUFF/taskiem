@@ -17,6 +17,9 @@ import '../kit/modal.dart' show showTkToast;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'school_words.dart';
+import '../voice/voice_command.dart' show VoiceCommandPage;
+import '../voice/voice_queue.dart' show VoiceCommand, voiceApi;
+import '../voice/voice_school.dart';
 import 'students_page.dart';
 import 'school_money.dart';
 import 'school_chasing.dart';
@@ -43,6 +46,11 @@ class _SchoolTabState extends State<SchoolTab> {
   int? _toCheck;
   String? _error;
 
+  /// Needs you (V4): cash this person recorded waiting for approval, and
+  /// reminders said by voice not sent.
+  List<Map<String, dynamic>> _yours = const [];
+  List<VoiceCommand> _held = const [];
+
   Auth get _auth => widget.auth;
 
   @override
@@ -55,11 +63,25 @@ class _SchoolTabState extends State<SchoolTab> {
     try {
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/overview${_auth.reveal()}'));
       int? waiting;
+      var yours = const <Map<String, dynamic>>[];
       try {
         final p = mapOf(await _auth.transport.send('GET', '$schoolApi/payments?status=pending'));
         waiting = maps(p?['postings']).length;
+        // Cash this person recorded (by voice or typed), waiting for a second person.
+        yours = maps(p?['postings']).where((x) => x['yours'] == true).toList();
       } on Object {
         waiting = null;
+      }
+      // Reminders said by voice, held for Send (V4 drawing 1).
+      var held = const <VoiceCommand>[];
+      try {
+        final v = mapOf(await _auth.transport.send('GET', voiceApi, query: const {'tab': 'to_sort'}));
+        held = [
+          for (final c in maps(v?['commands']))
+            if (str(c['state']) == 'held' && voiceIsSchoolReminder(VoiceCommand(c))) VoiceCommand(c),
+        ];
+      } on Object {
+        held = const [];
       }
       // Results waiting for a look (to check, to publish, a correction).
       int? toCheck;
@@ -71,7 +93,7 @@ class _SchoolTabState extends State<SchoolTab> {
           toCheck = null;
         }
       }
-      if (mounted) setState(() => (_ov = mapOf(r?['overview']), _waiting = waiting, _toCheck = toCheck, _error = null));
+      if (mounted) setState(() => (_ov = mapOf(r?['overview']), _waiting = waiting, _toCheck = toCheck, _error = null, _yours = yours, _held = held));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
@@ -171,6 +193,36 @@ class _SchoolTabState extends State<SchoolTab> {
           ],
         ),
       ),
+      if (_yours.isNotEmpty || _held.isNotEmpty)
+        TkSection(
+          title: 'Needs you',
+          inset: 56,
+          children: [
+            if (_yours.isNotEmpty)
+              TkListRow(
+                title: '${_yours.length} cash ${_yours.length == 1 ? 'payment' : 'payments'} waiting',
+                sub: _yours.length == 1
+                    ? '${nameOr(_yours.first)}, ${naira(kobo(_yours.first['amount_kobo']))} · ${str(_yours.first['approver']).isEmpty ? 'a second person' : str(_yours.first['approver'])} approves it'
+                    : 'A second person approves each',
+                icon: 'b-cash',
+                square: look.teal,
+                onTap: () => _go(PaymentsPage(auth: _auth, status: 'pending')),
+              ),
+            if (_held.isNotEmpty)
+              TkListRow(
+                title: '${_held.length} ${_held.length == 1 ? 'reminder' : 'reminders'} not sent',
+                sub: _held.length == 1
+                    ? () {
+                        final r = voiceReminderOf(_held.first);
+                        return [if (r.to.isNotEmpty) r.to[0].toUpperCase() + r.to.substring(1), if (r.children.isNotEmpty) voiceChildrenWords(r.children.length)].join(' · ');
+                      }()
+                    : 'Said by voice, waiting for Send',
+                icon: 'b-send',
+                square: look.orange,
+                onTap: () => _go(_held.length == 1 ? VoiceCommandPage(auth: _auth, command: _held.first) : VoiceRemindersPage(auth: _auth, held: _held)),
+              ),
+          ],
+        ),
       TkHighlights(
         tiles: [
           TkHighlight(label: 'This week', icon: 'b-calendar', color: look.tealInk, value: naira(kobo(o['this_week_kobo'])), line: 'collected since Monday'),

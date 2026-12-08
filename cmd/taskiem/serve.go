@@ -1038,6 +1038,14 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 // schools is the Schools area's record (decision 0046).
 func (e *engine) schools() *schools.Schools {
 	s := &schools.Schools{Pool: e.pool, Vault: e.vault, Invoices: e.invoices, InboxKey: e.schoolInboxKey, CardKey: e.schoolCardKey, Logger: e.log.With("component", "schools")}
+	if e.store != nil {
+		// The school's voice minutes go on each family link, for the
+		// page's Ask by voice (docs/spec/voice.md §36).
+		s.VoiceMinutes = func(ctx context.Context, tenant uuid.UUID) (int, error) {
+			l, err := e.store.LimitsFor(ctx, tenant)
+			return l.VoiceMinutesMonthly, err
+		}
+	}
 	if e.invoices != nil {
 		// Students' account numbers are issued on the same rails as
 		// invoices' payments (the vault's credentials, the egress guard).

@@ -105,6 +105,14 @@ func SetPublicCamera(h http.Header) {
 	h.Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()")
 }
 
+// SetPublicMicrophone lets a public page use the microphone itself: only
+// a school family's page, whose Ask by voice records a question at the
+// parent's tap (docs/spec/voice.md §36). The rest of the public policy is
+// unchanged.
+func SetPublicMicrophone(h http.Header) {
+	h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=(self), payment=(), usb=()")
+}
+
 // PublicEmbedCSP is PublicCSP for a public /embed/ page: framed only by
 // ancestors, the organisation's verified websites (docs/embed-sites.md).
 // With none, nobody may frame it.

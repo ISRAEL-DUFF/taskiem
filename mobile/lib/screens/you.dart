@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../voice/voice_settings.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/applinks.dart';
@@ -70,6 +71,7 @@ import '../chat/composer.dart' show Pickers;
 import '../app/route.dart' show youRouteOf;
 import 'switcher.dart';
 import 'test_code.dart';
+import '../voice/voice_sign_out.dart' show signOutAsking;
 
 /// The words for an error, as the sign-in screens say them.
 String _say(Object e) => switch (e) {
@@ -909,6 +911,14 @@ class YouSettingsScreen extends StatelessWidget {
                   square: look.orange,
                   onTap: () => tkPush<void>(context, YouNotificationsPage(auth: auth, notify: notify)),
                 ),
+                if (auth.me?.gateOnly != true)
+                  TkListRow(
+                    title: 'Voice',
+                    sub: 'Talking to Taskiem, and its recordings',
+                    icon: 'b-mic',
+                    square: look.lime,
+                    onTap: () => tkPush<void>(context, VoiceSettingsPage(auth: auth)),
+                  ),
                 TkListRow(
                   title: 'Privacy',
                   icon: 'b-lock',
@@ -1001,7 +1011,7 @@ class YouSettingsScreen extends StatelessWidget {
             TkSection(
               inset: 56,
               children: [
-                TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: auth.signOut),
+                TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: () => signOutAsking(context, auth)),
                 TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, danger: true, chevron: false, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
               ],
             ),

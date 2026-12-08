@@ -145,6 +145,9 @@ tags:
 - name: E-commerce
   description: "The E-commerce area: the order desk, where each order of a form is given to one sales person to confirm with the buyer (decision 0075)."
   x-taskiem-guide: ecommerce
+- name: Voice
+  description: Voice commands said to Taskiem in the app and on the web, stored first and read in the order said (docs/spec/voice.md).
+  x-taskiem-guide: spec/voice
 - name: Schools
   description: "The Schools area: classes, sessions and terms, students, families, enrollments, importing students and promotion."
   x-taskiem-guide: schools
@@ -5684,6 +5687,355 @@ paths:
                           format: uuid
         default:
           $ref: '#/components/responses/Error'
+  /v1/schools/results/terms/{term}/classes/{class}/readings:
+    post:
+      operationId: openScoreReading
+      tags:
+      - Schools
+      summary: Read a subject's scores aloud
+      description: 'docs/spec/voice.md §29. Opens the person''s draft reading of one assessment of a subject for the class and term, or answers the one open. For whoever may upload that subject''s sheet (its teacher, school.results.manage), people only. 403 not_yours for anyone else; 409 locked when the class''s sheets are closed (approved or published); 400 for a subject the class does not take or an assessment the school does not use; 409 voice_off when voice is off for the business or no speech service is set up.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: term
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: class
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subject_id, assessment]
+              properties:
+                subject_id:
+                  type: string
+                  format: uuid
+                assessment:
+                  type: string
+                  description: The assessment's name, such as CA2 (read without regard to case or spaces).
+      responses:
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}:
+    get:
+      operationId: getScoreReading
+      tags:
+      - Schools
+      summary: A score reading
+      description: 'The reading: for its reader, and those who set up or check results; 404 for anyone else.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The reading
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: discardScoreReading
+      tags:
+      - Schools
+      summary: Discard a draft reading
+      description: 'The draft and its parts'' sound are deleted. 409 not_draft once submitted.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/parts:
+    post:
+      operationId: addScoreReadingPart
+      tags:
+      - Schools
+      summary: Send one part of a reading
+      description: 'A multipart form: `file` (the part: M4A, WebM, Ogg or MP3, 60 seconds and 2 MB at most, its length measured from the file), `seq` (its number, from 1) and `said_at`. Heard and merged before it answers: each name is matched on the server to the class''s register (students'' names are never sent to the speech service; the school''s assessments, classes, subjects and fee names are). The same seq again answers the reading as it is, storing nothing twice. Refused for good (the app lets the part go and says so): 400 (too_long, length_unknown, a seq that is not a number from 1), 413 (too_large), 415 (not_audio). 429 voice_limit over the person''s day or the business''s month (the part is kept on the device and sent again). 409 not_draft once submitted; 409 voice_off. 502 when the speech service did not answer (sent again). Its seconds count in the business''s voice allowance, as an answer by voice does.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, seq]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                seq:
+                  type: integer
+                  minimum: 1
+                  maximum: 500
+                said_at:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: The reading, with the part merged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        '429':
+          description: Over the voice allowance (voice_limit); send it again later
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/parts/{seq}/audio:
+    get:
+      operationId: getScoreReadingAudio
+      tags:
+      - Schools
+      summary: Play one part of a reading
+      description: 'The part''s sound, kept for the business''s voice keeping time; 404 after.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: The part's sound
+          content:
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/rows/{student}:
+    put:
+      operationId: setScoreReadingRow
+      tags:
+      - Schools
+      summary: Type one student's score in a reading
+      description: 'One of value, absent or clear. A typed score settles the student''s over-max doubt. 400 for a value below 0 or over the assessment''s top mark, or a student not in the class. 409 not_draft once submitted.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: student
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                value:
+                  type: number
+                absent:
+                  type: boolean
+                clear:
+                  type: boolean
+      responses:
+        '200':
+          description: The reading
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/doubts/{doubt}:
+    post:
+      operationId: settleScoreReadingDoubt
+      tags:
+      - Schools
+      summary: Settle a doubt in a reading
+      description: 'A name doubt: value is a student''s id (the score goes to them, replacing any they had) or "none" (dropped). An over-max doubt: value is the score as text ("1.2"); 400 when it is over the top mark.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: doubt
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value:
+                  type: string
+      responses:
+        '200':
+          description: The reading
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/submit:
+    post:
+      operationId: submitScoreReading
+      tags:
+      - Schools
+      summary: Put a reading's scores in
+      description: 'Saves only that subject''s assessment, only for the students the reading has a score for (a value or ABS); other students and assessments are untouched. Kept as an upload of kind voice ("CA2, read aloud"), listed in the class''s uploads with reading_id and seconds; tells those who check results when it brings the class''s last subject in. A sheet sent later for the subject replaces it, as sheets do. 409 doubts while any doubt remains, locked when the class''s sheets closed since, empty with no score. Audited (school.results.read_aloud).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The reading, submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/schools/results/readings/{id}/undo:
+    post:
+      operationId: undoScoreReading
+      tags:
+      - Schools
+      summary: Undo a submitted reading
+      description: 'Puts the assessment back as it was before the reading for those students, recorded as an upload of kind edit with the note "Read aloud undone". 409 locked when the class''s sheets closed since; 409 changed when a later upload changed those scores; 403 not_yours when the person may no longer upload the subject''s sheet (as on submit). The class''s upload row says whether it can be undone now (can_undo). Audited (school.results.read_aloud_undone).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The reading, undone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreReading'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/schools/results/classes/{id}/subjects:
     get:
       operationId: getClassSubjects
@@ -7578,6 +7930,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: level
+        in: query
+        description: 'A class name without its arm ("JSS 2"): every arm of it (JSS 2A, 2B…), as the voice answer''s see_query level= opens it.'
+        schema:
+          type: string
+          maxLength: 100
       - name: bucket
         in: query
         schema:
@@ -12513,6 +12871,11 @@ paths:
                 properties:
                   order:
                     $ref: '#/components/schemas/TradeOrder'
+                  said:
+                    type: array
+                    description: "A delivery order's steps said by voice by the rider business (docs/spec/voice.md §33), oldest first, each with its command to play."
+                    items:
+                      $ref: '#/components/schemas/RiderSaidLine'
         default:
           $ref: '#/components/responses/Error'
   /v1/trade-orders/{id}/lines/{line}/item:
@@ -12635,7 +12998,7 @@ paths:
       tags:
       - Links
       summary: Take a step on an order from a linked business
-      description: 'accept, decline, change (with lines), ready, dispatched, delivered (with what was delivered), cancel (our own, or yes to the buyer''s request), keep (no to the buyer''s request to cancel), or agree (the buyer''s count of a short delivery). The buyer''s purchase order follows in the same transaction, and the buyer is told. An invoice to the buyer is raised at acceptance or once the delivery is received, as set for the link (PUT /v1/links/{id}/trade), and becomes its bill. 409 when the order''s status does not allow the step. On a delivery for a linked business (the order carries delivery; the rider is a business on Taskiem), the steps are accept, decline or cant, picked_up, arrived and delivered, which may be sent as a multipart form with a photo field when the business asks for proof: each runs on the business''s delivery as the rider''s WhatsApp button would, the customer told, and both sides'' cards follow.'
+      description: 'accept, decline, change (with lines), ready, dispatched, delivered (with what was delivered), cancel (our own, or yes to the buyer''s request), keep (no to the buyer''s request to cancel), or agree (the buyer''s count of a short delivery). The buyer''s purchase order follows in the same transaction, and the buyer is told. An invoice to the buyer is raised at acceptance or once the delivery is received, as set for the link (PUT /v1/links/{id}/trade), and becomes its bill. 409 when the order''s status does not allow the step. On a delivery for a linked business (the order carries delivery; the rider is a business on Taskiem), the steps are accept, decline or cant, picked_up, arrived, not_home (customer not home: the customer and the business told, the delivery stays at the door) and delivered, which may be sent as a multipart form with a photo field when the business asks for proof (a delivered said by voice that waits for it, state needs_photo, is taken as said: docs/spec/voice.md §33): each runs on the business''s delivery as the rider''s WhatsApp button would, the customer told, and both sides'' cards follow.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -12654,7 +13017,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [accept, decline, cant, change, ready, dispatched, picked_up, arrived, delivered, cancel, keep, agree]
+          enum: [accept, decline, cant, change, ready, dispatched, picked_up, arrived, not_home, delivered, cancel, keep, agree]
       requestBody:
         required: false
         content:
@@ -14385,6 +14748,986 @@ paths:
                 $ref: '#/components/schemas/TaskiemChat'
         default:
           $ref: '#/components/responses/Error'
+  /v1/voice/commands:
+    post:
+      operationId: addVoiceCommand
+      tags:
+      - Voice
+      summary: Send a voice command
+      description: 'docs/spec/voice.md §20. A multipart form: `file` (the recording: M4A, WebM, Ogg or MP3, 60 seconds and 2 MB at most), `id` (a UUID the phone made for it), `said_at` (when it was said: one said offline is said when it was, within a week), `where` (the page it was said on) and `seconds`. Stored first and answered at once with its state, `received`; read after, in the background, in the order said. The same `id` again answers the command as it is now, storing nothing twice; an `id` already another''s is 409 `id_taken`, nothing stored. `tenant_id`, when sent, is the business it was said in: not the session''s, 409 `other_business`, nothing stored (send it when that business is the current one again). The length is measured from the file itself (Ogg, M4A/MP4, WebM, MP3); `seconds` is only a hint, which never counts less. Refused for good, never to be sent again: 400 (longer than 60 seconds, code `too_long`; its length unreadable, code `length_unknown`), 413 (over 2 MB, code `too_large`), 415 (not sound, code `not_audio`); anything else is kept and sent again later. 409 when voice is off for the business. Past the person''s day (300 commands or an hour of speech) or the business''s month (the plan''s `voice_minutes_monthly`), counted in Lagos time, the recording is still kept and answered `unsorted`, with why ("Over this month''s voice: play it and fill it in"), and is not read: it is played and filled in by hand; 200 such a day for a business, then 429 `voice_limit`. A forwarded voice note (WhatsApp) is never recorded at once.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, id]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                id:
+                  type: string
+                  format: uuid
+                said_at:
+                  type: string
+                  format: date-time
+                where:
+                  type: string
+                  maxLength: 40
+                seconds:
+                  type: integer
+                  description: The length as the recorder knew it; a hint only.
+                channel:
+                  type: string
+                  enum: [app, web]
+                tenant_id:
+                  type: string
+                  format: uuid
+                  description: The business it was said in; another than the session's is 409 other_business.
+      responses:
+        '202':
+          description: Stored; read after
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        '400':
+          description: 'Refused for good: longer than 60 seconds (too_long), or its length could not be read (length_unknown)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 'Voice off; said in another business (other_business); the id is another''s (id_taken)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Refused for good, over 2 MB (too_large)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Refused for good, not sound (not_audio)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'Over the allowance, and the day''s 200 kept over it for the business are kept already (voice_limit): send it again tomorrow'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listVoiceCommands
+      tags:
+      - Voice
+      summary: The voice list
+      description: 'Newest first: the person''s own commands, or everyone''s for those who may check the business''s records. `ids` (comma-separated) follows the ones just sent, and also gives one the person may only hear (what made a record of a kind they may see, said alone in its recording) with can_sort and can_undo false; `tab=to_sort` those waiting for someone (held, ready to pay, not sorted yet, waiting for a tap, said twice); `tab=notes` the notes (docs/spec/voice.md §25.2), `about=kind:id` the notes about one customer, product, supplier or staff member, `q` the ones whose words or names have it; `before` and `limit` page; `by` one person''s. With how many wait to be sorted.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: ids
+        in: query
+        schema:
+          type: string
+      - name: tab
+        in: query
+        schema:
+          type: string
+          enum: [to_sort, notes, all]
+      - name: about
+        in: query
+        schema:
+          type: string
+          maxLength: 90
+      - name: from_note
+        in: query
+        description: Only what was made from this note.
+        schema:
+          type: string
+          format: uuid
+      - name: parts_of
+        in: query
+        description: The things said in one recording (docs/spec/voice.md §27), the recording's own command and the others.
+        schema:
+          type: string
+          format: uuid
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: before
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: by
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: made
+        in: query
+        description: The command that made this record (a sale), for whoever can see the record.
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: The commands, and how many wait to be sorted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [commands, to_sort]
+                properties:
+                  commands:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VoiceCommand'
+                  to_sort:
+                    type: integer
+                    description: How many wait that this person may sort.
+                  to_sort_by:
+                    type: object
+                    description: How many wait, by what they wait for (held, ready_to_pay, unsorted, waiting, twice).
+                    additionalProperties:
+                      type: integer
+                  sales_by_voice_today:
+                    type: integer
+                    description: Sales recorded by voice today (in Lagos), not undone.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/type:
+    post:
+      operationId: typeByVoice
+      tags:
+      - Voice
+      summary: Type by voice
+      description: 'docs/spec/voice.md §11, §31 (V5). A long box''s microphone: the body is the recording itself (M4A, WebM, Ogg or MP3; its type read from the file, not the header), five minutes and 8 MB at most, its length read from the file. `lang` is a language hint (en, yo, ha, ig, pcm, or another ISO 639-1 code); without it, the person''s language in their Taskiem chat. Answered with the words heard, the marks said aloud made marks ("full stop" or "period", "comma", "question mark", "exclamation mark", "colon", "new line", "new paragraph"), spacing fixed around them and the speech service''s own punctuation kept. Nothing is kept: the recording is not stored, no voice command is made, nothing is read as an action, and neither the sound nor the words are logged. Its seconds count in the voice allowance (D14) as an answer by voice does, in the person''s day and the business''s month (Settings › Voice). Errors carry the code in `error` (and `code`) and words to show in `message`: 409 `voice_off` (voice is off for the business); 503 `unavailable` (no speech service here); 429 `over_day` or `over_month` (over the allowance: nothing is put in words); 422 `nothing_heard` (its seconds still count); 400 `too_long`, `length_unknown` or `bad_lang`; 413 `too_large`; 415 `not_audio`; 502 `no_answer` (the speech service did not answer: not counted).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: lang
+        in: query
+        required: false
+        schema:
+          type: string
+        description: The language to hear, as a hint (ISO 639-1, or pcm for Nigerian Pidgin).
+      requestBody:
+        required: true
+        content:
+          audio/mp4:
+            schema:
+              type: string
+              format: binary
+          audio/m4a:
+            schema:
+              type: string
+              format: binary
+          audio/x-m4a:
+            schema:
+              type: string
+              format: binary
+          audio/aac:
+            schema:
+              type: string
+              format: binary
+          audio/webm:
+            schema:
+              type: string
+              format: binary
+          audio/ogg:
+            schema:
+              type: string
+              format: binary
+          audio/opus:
+            schema:
+              type: string
+              format: binary
+          audio/mpeg:
+            schema:
+              type: string
+              format: binary
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The words heard, to put in the box at the cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text, seconds]
+                properties:
+                  text:
+                    type: string
+                    description: The words heard, with the marks said made marks.
+                  seconds:
+                    type: integer
+                    minimum: 0
+                    maximum: 300
+                    description: The seconds counted in the voice allowance.
+        '400':
+          description: Too long (too_long), its length unreadable (length_unknown), or lang not a language (bad_lang)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '409':
+          description: Voice is off for the business (voice_off)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '413':
+          description: Over 8 MB (too_large)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '415':
+          description: Not sound (not_audio)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '422':
+          description: Nothing was heard (nothing_heard); its seconds still count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '429':
+          description: Over the person's day (over_day) or the business's month (over_month) of voice; nothing was put in words
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '502':
+          description: The speech service did not answer (no_answer); not counted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        '503':
+          description: No speech service is set up here (unavailable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTypeError'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/recording:
+    get:
+      operationId: getVoiceRecording
+      tags:
+      - Voice
+      summary: Play a voice command
+      description: 'The recording, for whoever may see the command; 410 once it is no longer kept.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteVoiceRecording
+      tags:
+      - Voice
+      summary: Delete a recording
+      description: 'The speaker, or someone who manages the team, deletes the recording; the command and its words stay.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/text:
+    post:
+      operationId: changeVoiceWords
+      tags:
+      - Voice
+      summary: Change the words
+      description: 'The words put right by hand, read again at no new transcription: for one not sorted yet, waiting, held or ready to pay.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [words]
+              properties:
+                words:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/nothing:
+    post:
+      operationId: voiceNothing
+      tags:
+      - Voice
+      summary: Nothing to do
+      description: 'Ends a command that waits: kept in All, nothing made.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/send:
+    post:
+      operationId: sendVoiceCommands
+      tags:
+      - Voice
+      summary: Send all checked
+      description: 'Each held command named is sent in turn, as `…/send` sends one; one that cannot be sent says why and the rest go.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: What became of each
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, sent]
+                properties:
+                  sent:
+                    type: integer
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, sent]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        sent:
+                          type: boolean
+                        error:
+                          type: string
+                        command:
+                          $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/send:
+    post:
+      operationId: sendVoiceCommand
+      tags:
+      - Voice
+      summary: Send a held or waiting command
+      description: 'A held invoice (made at once when said, D12) is sent; any other held or waiting command is made as said, the chat''s Yes said for the person who taps, with their rights: a held message sent, a change that waited for a tap made.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/dont-send:
+    post:
+      operationId: dontSendVoiceCommand
+      tags:
+      - Voice
+      summary: Don''t send
+      description: 'A held command let go: nothing sent.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/seen:
+    post:
+      operationId: seenVoiceCommand
+      tags:
+      - Voice
+      summary: Said twice, looked at
+      description: 'The "said twice?" mark looked at: out of To sort. Only by one who may sort it (can_sort), else 403.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/keep:
+    post:
+      operationId: keepVoiceCommand
+      tags:
+      - Voice
+      summary: Just keep it
+      description: 'What was said kept as a note (docs/spec/voice.md §25.2, §25.3), joined to the customers, products, suppliers and staff it names and dated by the day it is about. From Not sorted yet, Waiting for a tap, Answered or Kept, nothing to do.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/answer:
+    post:
+      operationId: answerVoiceCommand
+      tags:
+      - Voice
+      summary: Answer Taskiem's question
+      description: 'Finishes what was said (docs/spec/voice.md §25.3): the answer is put in the place of what was missing (an amount, a customer) and the whole is read again; a Yes to a question that confirms is said for the person. A tap sends its value, typing its words, Answer by voice a recording as a multipart form (file, and seconds as a hint). From Waiting for you or Waiting for a tap, by one who may sort it; read as who said it, with their rights. An answer by voice is checked before it is heard, measured as a recording is (400, 413, 415 as for one), and its seconds count in the allowance: over the day or the month, 409 (type it instead); too many at once, 429 voice_limit.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value:
+                  type: string
+                  maxLength: 200
+                words:
+                  type: string
+                  maxLength: 1000
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                seconds:
+                  type: integer
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/links:
+    post:
+      operationId: linkVoiceNote
+      tags:
+      - Voice
+      summary: Join a note to a customer or product
+      description: 'A note joined by hand to what it is about (docs/spec/voice.md §25.2), or with `remove` unjoined. Only a note, or something kept with nothing to do (a note once joined), by one who may sort it (can_sort, else 403). A customer''s id is their conversation''s (GET /v1/chat-refs?kind=customer, for one who handles orders) or theirs in the customer book (its id or key, for one who may see the book, invoice.manage); either joins the note by the key the book and the customer''s page use. A product''s id is its catalogue row''s, or a stock item''s (GET /v1/stock, for one who sees the tables). Six names at most a note (409).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, id]
+              properties:
+                kind:
+                  type: string
+                  enum: [customer, product]
+                id:
+                  type: string
+                  maxLength: 80
+                remove:
+                  type: boolean
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/make:
+    post:
+      operationId: makeFromVoiceNote
+      tags:
+      - Voice
+      summary: Make a note into something
+      description: 'A note made into a debt, a task or a reminder (docs/spec/voice.md §25.2): the words, put as that ("Ada owes 5,000 for rice"), are read as if said, as a command of their own that keeps the note it came from (from_note), as who said the note, with their rights (409 when they are no longer in the business). The note stays. 409 for anything but a note or something kept with nothing to do.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [words]
+              properties:
+                words:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '201':
+          description: What the words came to
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/today:
+    get:
+      operationId: voiceToday
+      tags:
+      - Voice
+      summary: Notes for Today
+      description: 'The notes about today (when Bring notes back on their day is on), and on a Monday how many notes were kept last week and what about (docs/spec/voice.md §25.2). Empty when voice is off.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: day
+        in: query
+        description: The person's today, YYYY-MM-DD (within two days of Lagos's); Lagos's by default.
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Today's notes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [back]
+                properties:
+                  back:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VoiceCommand'
+                  last_week:
+                    type: object
+                    required: [notes, about]
+                    properties:
+                      notes:
+                        type: integer
+                      about:
+                        type: object
+                        description: Notes about each kind (customer, product, supplier, staff).
+                        additionalProperties:
+                          type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/names:
+    get:
+      operationId: voiceNames
+      tags:
+      - Voice
+      summary: Names sent with each recording
+      description: "The business's product names and its staff's and riders' first names, sent with each recording so the speech service hears them right (docs/spec/voice.md D16, §27). Customers' and suppliers' names are never sent."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The names
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [products, products_count, people, people_count]
+                properties:
+                  products:
+                    type: array
+                    maxItems: 60
+                    items:
+                      type: string
+                  products_count:
+                    type: integer
+                  people:
+                    type: array
+                    maxItems: 60
+                    items:
+                      type: string
+                  people_count:
+                    type: integer
+                  school_words:
+                    type: array
+                    maxItems: 60
+                    description: "A school's own words sent with each recording: its assessments, classes, subjects and fees (§29). Only for a business with Schools on."
+                    items:
+                      type: string
+                  students_never_sent:
+                    type: boolean
+                    description: "True for a school: its students' and guardians' names are never sent, only matched here."
+                  rider_words:
+                    type: array
+                    maxItems: 60
+                    description: "A rider business's words sent with each recording (§33): the businesses it delivers for, the references and areas it holds, and the step words."
+                    items:
+                      type: string
+                  customers_never_sent:
+                    type: boolean
+                    description: "True for a rider business: its deliveries' customers' names are never sent, only matched to the deliveries held once the words come back."
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}:
+    delete:
+      operationId: deleteVoiceNote
+      tags:
+      - Voice
+      summary: Delete a note
+      description: 'A note (or something kept with nothing to do) deleted, its words, links and recording with it; by the one who said it, or one who manages the business. 409 for a command that did anything else.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/filled:
+    post:
+      operationId: filledVoiceCommand
+      tags:
+      - Voice
+      summary: Filled in by hand
+      description: 'Fill it in done: the record made by hand on its own page, the command out of To sort and kept in All as Recorded ("Filled in by hand"). From Not sorted yet or Waiting for a tap.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/undo:
+    post:
+      operationId: undoVoiceCommand
+      tags:
+      - Voice
+      summary: Undo what a command recorded
+      description: 'The record a command made put back by its own undo: a sale marked undone (its stock back, its takings reversed, a credit sale''s debt voided), money entered reversed, a debt voided, a payment received taken off the debts it paid and reversed, a stock change put back by an adjustment. The command becomes `undone` and keeps its recording. 409 when nothing it made can be undone, or the record was paid, matched, sent or changed since (`can_undo` says beforehand). Audited as `voice.undo`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/commands/{id}/wrong:
+    post:
+      operationId: wrongVoiceStep
+      tags:
+      - Voice
+      summary: Say a rider's step said by voice was the wrong one
+      description: 'A rider''s step said by voice (made_kind delivery_step) goes through at once and has no Undo: the customer was told. Wrong one? tells the business instead ("Bayo says TK-L4M5''s "delivered" was wrong"), as an alert to its owners and on the line its order shows; nothing is undone, the business puts it right. Answers the command with wrong false and its line who was told ("Mama Put was told"). 409 when the command is no rider''s step recorded within the last day, or was said to be wrong already. Needs order.handle.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The command as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCommand'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/voice/settings:
+    get:
+      operationId: getVoiceSettings
+      tags:
+      - Voice
+      summary: Voice settings
+      description: 'On or off (on by default), how long recordings are kept, and the big figure over which a voice record waits for a tap; whether voice can be heard here (available), whether this person may change the languages heard (can_languages), and the month''s figures for one who manages the team.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceSettings'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putVoiceSettings
+      tags:
+      - Voice
+      summary: Change the voice settings
+      description: 'Someone who manages the team: on or off; recordings kept 30, 90 or 365 days (those still kept follow); the big figure in kobo, or null to learn it (ten times the usual sale once there are 30, else ₦100,000). A field left out stays as it is.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: member.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceSettingsChange'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceSettings'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/link-chats/{link}/files:
     post:
       operationId: sendLinkFile
@@ -15848,6 +17191,194 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CustomerMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/messages/{message}/voice:
+    get:
+      operationId: customerVoice
+      tags:
+      - Customers
+      summary: Play a customer's voice note
+      description: The recording as kept (docs/spec/voice.md §36); 410 once deleted or past its keeping time.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: forgetCustomerVoice
+      tags:
+      - Customers
+      summary: Delete a customer's voice note's recording
+      description: As the customer asks; the words stay. Audited.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/messages/{message}/make_order:
+    post:
+      operationId: makeCustomerOrder
+      tags:
+      - Customers
+      summary: Make the order read from a customer's words
+      description: 'Through Confirm (POST /v1/order-drafts/{id}/confirm), at the version sent (suggested_order.version, the draft as shown); made already, the same answer. 404 with no order read from the message; 409 {"error": "draft_changed", "message"} when the draft changed since that version (show the message and reload); 409 when it cannot be made as it stands (Change it).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                version:
+                  type: integer
+                  description: The draft's version as shown (suggested_order.version). Sent by the phone and web; without it the draft is made as it stands now.
+      responses:
+        '200':
+          description: The order made
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [order, told]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/OrderDraft'
+                  told:
+                    type: boolean
+                  told_error:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/messages/{message}/record_plan:
+    post:
+      operationId: recordCustomerPlan
+      tags:
+      - Customers
+      summary: Record a parent's promise to pay as a plan
+      description: 'By a person (not an API key) with school.approve and the thread''s access: the plan requested for the family and approved, as the bursar records one, and the family told. The parts as read unless others are given. 409 once recorded. Audited.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,school.approve'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                parts:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/PlanPart'
+      responses:
+        '200':
+          description: The plan as recorded, and how the family was told
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan]
+                properties:
+                  plan:
+                    $ref: '#/components/schemas/SchoolPlanRequest'
+                  sent:
+                    $ref: '#/components/schemas/SchoolFamilySent'
         default:
           $ref: '#/components/responses/Error'
   /v1/customer-chats/{id}/files/{message}:
@@ -17585,6 +19116,11 @@ paths:
                   customer_saved:
                     type: string
                     description: The business's saved person the customer is (the same phone, else email), by name; empty when none.
+                  said:
+                    type: array
+                    description: "Its riders' steps said by voice (docs/spec/voice.md §33), oldest first: the order shows \"said by voice\" and the lines. Absent when none."
+                    items:
+                      $ref: '#/components/schemas/DeliverySaidLine'
         default:
           $ref: '#/components/responses/Error'
   /v1/storefront/orders/{reference}/save-customer:
@@ -30417,6 +31953,81 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/messages/{message}/voice:
+    get:
+      operationId: myChatVoice
+      tags:
+      - You
+      summary: Play your own voice note
+      description: Your own copy (docs/spec/voice.md §36).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: forgetMyChatVoice
+      tags:
+      - You
+      summary: Delete your voice note's recording
+      description: The business's kept copy and your own; the words stay.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: message
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
         default:
           $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/files/{message}:
@@ -53801,6 +55412,21 @@ components:
                   required:
                     type: boolean
       additionalProperties: false
+    VoiceTypeError:
+      description: A refusal of typing by voice (POST /v1/voice/type).
+      type: object
+      required: [error, code, message]
+      properties:
+        error:
+          type: string
+          enum: [voice_off, unavailable, over_day, over_month, nothing_heard, no_answer, too_large, too_long, not_audio, length_unknown, bad_lang]
+          description: The code, which the apps act on.
+        code:
+          type: string
+          description: The same code, as other errors carry it.
+        message:
+          type: string
+          description: Words to show the person.
     Error:
       type: object
       required:
@@ -56280,6 +57906,9 @@ components:
         yours:
           type: boolean
           description: The caller asked for it, so they cannot decide it
+        approver:
+          type: string
+          description: 'On the approvals inbox: the one person who can decide it, by name, when only one can (never the requester); absent otherwise.'
     SchoolPostingResult:
       type: object
       description: What a posting did, or an approved request made.
@@ -57193,6 +58822,129 @@ components:
           description: Classes approved and not yet published
         may_publish:
           type: boolean
+    ScoreReading:
+      type: object
+      description: One assessment of a subject read aloud (docs/spec/voice.md §29).
+      required: [id, term_id, term, class_id, class, subject_id, subject, assessment, max, state, saved_at, submitted_at, upload_id, by, seconds, parts, rows, next_student_id, doubts, can_submit, scores]
+      properties:
+        id:
+          type: string
+          format: uuid
+        term_id:
+          type: string
+          format: uuid
+        term:
+          type: string
+        class_id:
+          type: string
+          format: uuid
+        class:
+          type: string
+        subject_id:
+          type: string
+          format: uuid
+        subject:
+          type: string
+        assessment:
+          type: string
+        max:
+          type: integer
+        state:
+          type: string
+          enum: [draft, submitted, undone]
+        saved_at:
+          type: string
+          format: date-time
+        submitted_at:
+          type: [string, 'null']
+          format: date-time
+        upload_id:
+          type: [string, 'null']
+          format: uuid
+        by:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        seconds:
+          type: integer
+        parts:
+          type: array
+          items:
+            type: object
+            required: [seq, seconds, heard]
+            properties:
+              seq:
+                type: integer
+              seconds:
+                type: integer
+              heard:
+                type: string
+        rows:
+          type: array
+          description: The class's register in order, each with what the reading has for them.
+          items:
+            type: object
+            required: [student_id, name, value, absent, heard, doubt]
+            properties:
+              student_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              value:
+                type: [number, 'null']
+              absent:
+                type: boolean
+              heard:
+                type: string
+              doubt:
+                type: boolean
+        next_student_id:
+          type: [string, 'null']
+          format: uuid
+        doubts:
+          type: array
+          items:
+            type: object
+            required: [id, kind, student_id, title, sub, choices]
+            properties:
+              id:
+                type: string
+              kind:
+                type: string
+                enum: [over_max, name]
+              student_id:
+                type: [string, 'null']
+                format: uuid
+              title:
+                type: string
+              sub:
+                type: string
+              value:
+                type: [number, 'null']
+                description: A name doubt's score as heard (left out when heard absent)
+              absent:
+                type: boolean
+                description: A name doubt heard absent
+              choices:
+                type: array
+                items:
+                  type: object
+                  required: [label, value]
+                  properties:
+                    label:
+                      type: string
+                    value:
+                      type: string
+        can_submit:
+          type: boolean
+        scores:
+          type: integer
     SubjectChange:
       type: object
       required:
@@ -58248,6 +60000,33 @@ components:
                 type: boolean
               may_upload:
                 type: boolean
+              assessments:
+                type: array
+                description: What each assessment has in (voice V4's Scores in)
+                items:
+                  type: object
+                  required: [name, max, in, of, from, at, reading_id]
+                  properties:
+                    name:
+                      type: string
+                    max:
+                      type: integer
+                    in:
+                      type: integer
+                      description: Students of the class with a score in it (a value or ABS)
+                    of:
+                      type: integer
+                    from:
+                      type: string
+                      enum: ['', sheet, voice, edit, correction]
+                      description: Where the latest came from; empty for none yet
+                    at:
+                      type: [string, 'null']
+                      format: date-time
+                    reading_id:
+                      type: [string, 'null']
+                      format: uuid
+                      description: The viewer's own reading of it still open (a draft)
         uploads:
           type: array
           items:
@@ -58261,6 +60040,8 @@ components:
             - at
             - students
             - changes
+            - playable
+            - can_undo
             properties:
               id:
                 type: string
@@ -58282,13 +60063,26 @@ components:
                 type: integer
               kind:
                 type: string
-                enum: [sheet, edit, correction]
+                enum: [sheet, edit, correction, voice]
               note:
                 type: string
-                description: A correction's reason
+                description: A correction's reason, or "Read aloud undone"
+              reading_id:
+                type: [string, 'null']
+                format: uuid
+                description: A reading read aloud (kind voice, or the edit undoing one)
+              seconds:
+                type: integer
+                description: A reading's length
               student:
                 type: string
                 description: An edit's or a score correction's student
+              playable:
+                type: boolean
+                description: 'A reading''s recording may be played by the viewer (its reader, or those with results.manage or results.approve) and is still kept: show Play only when true (GET /v1/schools/results/readings/{reading_id}/parts/{seq}/audio).'
+              can_undo:
+                type: boolean
+                description: 'The viewer may undo the reading now (POST /v1/schools/results/readings/{reading_id}/undo): its class''s sheets open, none of its scores changed since, the viewer its reader or one who sets results up, still allowed the subject''s sheet.'
               changes:
                 type: array
                 items:
@@ -60869,6 +62663,76 @@ components:
           type: string
           enum: [pending, bank, cash]
           description: How the rider's fee stands once confirmed
+        said:
+          type: array
+          description: The rider's steps said by voice (docs/spec/voice.md §33), oldest first.
+          items:
+            $ref: '#/components/schemas/DeliverySaidLine'
+    DeliverySaidLine:
+      type: object
+      additionalProperties: false
+      description: 'A rider''s step said by voice, as the business''s order shows it ("delivered 11:44 · said by voice"). The words are the rider''s, sealed at rest. The recording of a rider business''s own microphone is kept in that business and is not played here (playable false); a voice note on WhatsApp or Telegram is not kept at all.'
+      required: [id, words, at, step, by, told, channel, playable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        words:
+          type: string
+        at:
+          type: string
+          format: date-time
+        step:
+          type: string
+          enum: [accept, cant, picked_up, on_my_way, arrived, not_home, delivered, cash, short]
+          description: 'What it did: a step (cash: delivered with the cash recorded: show it as delivered), on_my_way (on the way to pick up), not_home (the customer could not be reached), short (less cash than is due, nothing recorded).'
+        by:
+          type: string
+          description: The rider, as the business knows them.
+        told:
+          type: string
+          description: 'Who was told: the customer''s first name, the business, or both ("Bola and Ada Stores", customer not home); "" when nobody was (a dispatch company''s own delivery tells the business behind it instead).'
+        channel:
+          type: string
+          enum: [app, web, whatsapp, telegram]
+        wrong_at:
+          type: string
+          format: date-time
+          description: The rider said it was the wrong one (the business was told; nothing was undone).
+        playable:
+          type: boolean
+    RiderSaidLine:
+      type: object
+      additionalProperties: false
+      description: A step said by voice on the rider business's own delivery order, from its commands.
+      required: [words, at, step, command_id, by, playable, wrong]
+      properties:
+        words:
+          type: string
+        at:
+          type: string
+          format: date-time
+        step:
+          type: string
+        command_id:
+          type: string
+          format: uuid
+          description: The voice command, to play (GET /v1/voice/commands/{id}/recording).
+        by:
+          type: string
+        told:
+          type: string
+        line:
+          type: string
+        playable:
+          type: boolean
+        wrong:
+          type: boolean
+          description: Wrong one? may be sent for it (POST /v1/voice/commands/{command_id}/wrong).
+        wrong_at:
+          type: string
+          format: date-time
+          description: Wrong one? was sent; the business was told.
     DeliveriesOn:
       type: object
       required: ["on", workflow_id]
@@ -61072,6 +62936,12 @@ components:
       type: object
       required: [day, total_kobo, by_how, count, waiting, top, unsold, sales]
       properties:
+        by_voice:
+          type: object
+          description: The sales recorded by voice, by sale id, each its voice command's id.
+          additionalProperties:
+            type: string
+            format: uuid
         day:
           type: string
           format: date
@@ -62536,6 +64406,408 @@ components:
         created_at:
           type: string
           format: date-time
+    VoiceCommand:
+      type: object
+      description: A voice command (docs/spec/voice.md §6, §20).
+      required: [id, said_at, state, words, line, reason, where, seconds, by, can_undo, can_sort, has_recording, twice, twice_seen]
+      properties:
+        id:
+          type: string
+          format: uuid
+        said_at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [received, heard, recorded, held, ready_to_pay, answered, unsorted, waiting, nothing, undone, sent, dont_send, note, sending, needs_photo]
+          description: 'note: kept as a note (docs/spec/voice.md §25.2); nothing: kept, nothing to do; sending: a held one being sent (held again if the sending fails); needs_photo: a rider''s delivered said by voice, waiting for the photo the business asks for (delivery_ref).'
+        words:
+          type: string
+          description: What was heard (or put right by hand); empty until heard.
+        all_words:
+          type: string
+          description: 'One of several things said in one recording (parts > 1): the whole recording''s words, as heard.'
+        line:
+          type: string
+          description: What it came to, in words.
+        reason:
+          type: string
+          description: Why it waits, when it does.
+        where:
+          type: string
+        action:
+          type: string
+          description: The chat action read, as the chat's menus name it.
+        seconds:
+          type: integer
+        by:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        can_undo:
+          type: boolean
+          description: What it recorded can still be undone (POST …/undo), by this person.
+        can_sort:
+          type: boolean
+          description: "This person may answer, send, keep, change or undo it: their own command, or anyone's for those who manage the business. Those who may only check the records see it and play it."
+        has_recording:
+          type: boolean
+        twice:
+          type: boolean
+          description: The same record said within a minute before.
+        twice_seen:
+          type: boolean
+        made_kind:
+          type: string
+          description: 'What it made: sale, money (cash or money spent), debt, debt_payment, stock, payment (ready to pay), invoice (held), school_payment (school fees at the desk: the posting, or the request waiting for a second person), delivery_step (a rider''s step said by voice, on their delivery order, made_id; also on a rider''s question: which one, with no made_id, and cash, with it).'
+        made_id:
+          type: string
+          format: uuid
+        sorted_at:
+          type: string
+          format: date-time
+        about_on:
+          type: string
+          format: date
+          description: The day a note is about ("on Friday"), when it says one.
+        links:
+          type: array
+          description: What a note is about.
+          items:
+            type: object
+            required: [kind, id, name]
+            properties:
+              kind:
+                type: string
+                enum: [customer, product, supplier, staff]
+              id:
+                type: string
+              name:
+                type: string
+        ask:
+          type: string
+          enum: [amount, customer, confirm, again, words, delivery, cash]
+          description: 'What Taskiem asks about one that waits (docs/spec/voice.md §25.3). A rider''s (§33): delivery (which one: a tap each, value its reference, and Neither, value neither), cash (cash said that is not what is due: all of it, short, and Type it, value type: the client opens typing and sends the amount as words). A rider''s delivered where the business asks for a photo is state needs_photo instead, with delivery_ref.'
+        question:
+          type: string
+          description: The question, in a sentence ("How much were the 3 Indomie?").
+        choices:
+          type: array
+          description: Likely answers as taps; each value is POSTed to answer.
+          items:
+            type: object
+            required: [label, value]
+            properties:
+              label:
+                type: string
+              value:
+                type: string
+        from_notes:
+          type: array
+          maxItems: 10
+          description: A question answered from the notes (docs/spec/voice.md §25.2), the notes it answered from, newest first, to play.
+          items:
+            type: string
+            format: uuid
+        from_note:
+          type: string
+          format: uuid
+          description: Made from this note (Make it into something).
+        part:
+          type: integer
+          minimum: 1
+          description: Several things said in one recording (docs/spec/voice.md §27) are each a command; this is the part'th of parts.
+        parts:
+          type: integer
+          minimum: 1
+        part_of:
+          type: string
+          format: uuid
+          description: The recording's own command (part 1), when this is a later part; it shares that recording.
+        reminder:
+          type: object
+          description: 'A school reminder (action school.remind), held for Send or sent: to whom as said, the guardian it reaches when one family is, the students, what they owe and the message as it will go (its fees page link shown as words until sent). Kept sealed with what the command came to.'
+          required: [to, students, owed_kobo, message, families]
+          properties:
+            to:
+              type: string
+            guardian:
+              type: object
+              required: [name, via]
+              properties:
+                name:
+                  type: string
+                via:
+                  type: string
+                  enum: [WhatsApp, Telegram, SMS]
+            students:
+              type: array
+              items:
+                type: object
+                required: [name, class]
+                properties:
+                  name:
+                    type: string
+                  class:
+                    type: string
+            owed_kobo:
+              type: integer
+              format: int64
+            message:
+              type: string
+            families:
+              type: integer
+              description: How many families it goes to; the guardian and message are the first's when several.
+        answer:
+          type: object
+          description: A question's answer (§27), for its page.
+          properties:
+            figure:
+              type: string
+            lines:
+              type: array
+              maxItems: 8
+              items:
+                type: string
+            see:
+              type: string
+              description: The page the answer is from; a school's words open its own pages (§29).
+              enum: [money, stock, orders, owing, bookings, riders, bills, invoices, school_debtors, school_student, school_payments, school_results, delivery]
+            see_query:
+              type: string
+              maxLength: 200
+              description: 'What to open the page on, as a query string: class=<class id> or level=<class name> (school_debtors), id=<student id> (school_student), tab=to_check or class=<class id>&term=<term id> (school_results), ref=<reference> (delivery: a rider''s delivery, by the business''s reference). Absent for the page as it opens.'
+        delivery:
+          type: object
+          description: 'A rider''s step said by voice (docs/spec/voice.md §9.3, §33; made_kind delivery_step, made_id the rider''s delivery order): the delivery it moved, or the one it waits on (ask photo), or, asking about cash, the delivery asked about. Kept sealed with what the command came to.'
+          required: [ref, business, step]
+          properties:
+            ref:
+              type: string
+              description: The business's reference (TK-…).
+            business:
+              type: string
+              description: The business the delivery is for.
+            area:
+              type: string
+            step:
+              type: string
+              enum: [accept, cant, picked_up, on_my_way, arrived, not_home, delivered, short]
+              description: 'What was said: a step, on_my_way (on the way to pick up: the business is told, no step), not_home (the customer and the business told, the delivery stays at the door) or short (less cash than is due: the business told, nothing recorded).'
+            told:
+              type: string
+              description: Who was told (the customer's first name; the business for accept, cant, coming and short).
+            cash_kobo:
+              type: integer
+              format: int64
+              description: Cash said with delivered, recorded with it once the photo is sent.
+            wrong_at:
+              type: string
+              format: date-time
+              description: When Wrong one? told the business.
+        delivery_ref:
+          type: string
+          description: 'State needs_photo: the reference of the delivery whose photo the step waits for (POST /v1/trade-orders/{id}/delivered with the photo, id made_id, takes it as said).'
+        wrong:
+          type: boolean
+          description: 'A rider''s step said by voice, recorded: Wrong one? may be sent (POST …/wrong), for a day. A rider''s step has no Undo (can_undo false): the customer was told at once.'
+    VoiceSettings:
+      type: object
+      required: ['on', keep_days]
+      properties:
+        'on':
+          type: boolean
+        keep_days:
+          type: integer
+          enum: [30, 90, 365]
+        at_once:
+          type: boolean
+          description: Records are made at once; off, every one waits for a tap. True when left out.
+        big_figure_kobo:
+          type: [integer, 'null']
+          format: int64
+        remind_evening:
+          type: boolean
+          description: One line after closing when Taskiem has a question (§25.5). True when left out.
+        bring_back:
+          type: boolean
+          description: Bring notes back on their day (§25.2) - a note about a day shows on Today that morning. True when left out.
+        big_figure_learnt_kobo:
+          type: integer
+          format: int64
+          readOnly: true
+        available:
+          type: boolean
+          readOnly: true
+          description: Voice can be heard here (a speech service is set up). The microphone shows when on and available.
+        can_languages:
+          type: boolean
+          readOnly: true
+          description: This person may change the languages heard (secret.manage, as /v1/languages).
+        month:
+          type: object
+          readOnly: true
+          description: The month's voice (in Lagos time, the seconds the allowance counts), only for one who manages the team.
+          properties:
+            seconds:
+              type: integer
+            commands:
+              type: integer
+            people:
+              type: integer
+            limit_minutes:
+              type: integer
+              description: The plan's voice minutes a month (voice_minutes_monthly); 0 is no limit. Over it, recordings are kept in Not sorted yet to fill in by hand.
+        customers:
+          $ref: '#/components/schemas/VoiceCustomers'
+    VoiceSettingsChange:
+      type: object
+      description: Voice settings to change; a field left out stays as it is.
+      properties:
+        'on':
+          type: boolean
+        keep_days:
+          type: integer
+          enum: [30, 90, 365]
+        at_once:
+          type: boolean
+        big_figure_kobo:
+          type: [integer, 'null']
+          format: int64
+        remind_evening:
+          type: boolean
+        bring_back:
+          type: boolean
+        customers:
+          type: object
+          additionalProperties: false
+          description: Customers' voice notes; a field left out stays as it is.
+          properties:
+            answer_at_once:
+              type: boolean
+            keep_days:
+              type: integer
+              enum: [30, 90, 365]
+    VoiceCustomers:
+      type: object
+      additionalProperties: false
+      required: [answer_at_once, keep_days]
+      description: 'Customers'' and parents'' voice notes (docs/spec/voice.md §36): their own questions (their orders, what they owe, their children''s fees and results) answered at once from their own records (on by default); everything else comes to the business. Their recordings are kept keep_days (30 unless chosen) to play back, and counted in the month.'
+      properties:
+        answer_at_once:
+          type: boolean
+        keep_days:
+          type: integer
+          enum: [30, 90, 365]
+    CustomerVoice:
+      type: object
+      additionalProperties: false
+      required: [seconds, words, state, kept_until, playable, answered]
+      description: 'A customer''s voice note (docs/spec/voice.md §36): kept to play until kept_until (null once deleted or past it), its words ("" while read, when over the month''s voice, or nothing heard), and the answer sent at once. In the customer''s own copy, kept_until is always the business''s current time (it moves when the business changes its keeping time) and playable turns false once the business''s copy is deleted or swept.'
+      properties:
+        seconds:
+          type: integer
+        words:
+          type: string
+        state:
+          type: string
+          enum: [reading, answered, to_business, not_worded, nothing_heard]
+        kept_until:
+          type: [string, 'null']
+          format: date-time
+        playable:
+          type: boolean
+        answered:
+          type: string
+        deleted_by:
+          type: string
+          enum: ['', customer, staff]
+          description: 'Who deleted the recording before its time, on both the staff thread and the customer''s own copy: "customer" (DELETE on WhatsApp, or Delete in their app; shown as "recording deleted by the customer"), "staff" (Delete on the business''s thread); "" when kept or past its time.'
+        quiet:
+          type: string
+          description: 'In the customer''s own app, under a voice note that comes to the business: "Sent to Bola Stores: they answer this one themselves."'
+    SuggestedMade:
+      type: object
+      additionalProperties: false
+      properties:
+        reference:
+          type: string
+        order_status:
+          type: string
+        plan_id:
+          type: [string, 'null']
+          format: uuid
+    SuggestedOrder:
+      type: object
+      additionalProperties: false
+      required: [draft_id, version, lines, delivery, total_kobo, ready]
+      description: An order read from a customer's words, for staff to make with a tap (Make the order) or change; never made on its own.
+      properties:
+        draft_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          description: The draft's version as shown; Make the order sends it back.
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, qty, price_kobo, product_id]
+            properties:
+              name:
+                type: string
+              qty:
+                type: integer
+              price_kobo:
+                type: integer
+              product_id:
+                type: string
+        delivery:
+          type: string
+          description: The delivery area, or "".
+        total_kobo:
+          type: integer
+        ready:
+          type: boolean
+          description: It can be made as it stands; false while a line waits on a question (Change it).
+        made:
+          $ref: '#/components/schemas/SuggestedMade'
+    SuggestedPlan:
+      type: object
+      additionalProperties: false
+      required: [student_id, student_name, owed_kobo, parts]
+      description: A parent's promise to pay, read from their words, for the bursar to record (Record the promise); never recorded on its own.
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        student_name:
+          type: string
+        owed_kobo:
+          type: integer
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanPart'
+        made:
+          $ref: '#/components/schemas/SuggestedMade'
+    PlanPart:
+      type: object
+      additionalProperties: false
+      required: [amount_kobo, 'on']
+      properties:
+        amount_kobo:
+          type: integer
+        'on':
+          type: string
+          format: date
     TaskiemMessage:
       type: object
       additionalProperties: false
@@ -63217,6 +65489,9 @@ components:
       required: [id, business, name, last, last_mine, last_at, unread, muted, archived, blocked, blocked_you, offers, ask_offers]
       description: One of a person's chats with a business, as their own side shows it (taskiem-for-everyone §7, §8).
       properties:
+        voice_notice:
+          type: string
+          description: 'Once the person has sent a voice note: "Voice notes you send are kept 30 days so Bola Stores can play them back." Shown once in the thread (docs/spec/voice.md §36).'
         id:
           type: string
           format: uuid
@@ -63313,6 +65588,8 @@ components:
       additionalProperties: false
       required: [id, mine, kind, body, read_at, created_at]
       properties:
+        voice:
+          $ref: '#/components/schemas/CustomerVoice'
         edited_at:
           type: string
           format: date-time
@@ -63367,7 +65644,15 @@ components:
       properties:
         type:
           type: string
-          enum: [order, pay, booking, product, invoice, delivery, saved]
+          enum: [order, pay, booking, product, invoice, delivery, saved, answer]
+        lines:
+          type: array
+          items:
+            type: string
+          description: An answer's lines under its title (a question answered at once, docs/spec/voice.md §36).
+        label:
+          type: string
+          description: "An answer's button's words for url: Track it, Pay INV-12."
         saved:
           $ref: '#/components/schemas/SavedCard'
         reference:
@@ -65569,6 +67854,10 @@ components:
       additionalProperties: false
       required: [id, name, phone, last, last_mine, last_at, unread, window_open, window_until, stopped, archived]
       properties:
+        voice_notice_at:
+          type: string
+          format: date-time
+          description: When the customer was told, once, that their voice notes are kept (docs/spec/voice.md §36).
         id:
           type: string
           format: uuid
@@ -65671,6 +67960,15 @@ components:
       additionalProperties: false
       required: [id, mine, kind, body, read_at, created_at]
       properties:
+        voice:
+          $ref: '#/components/schemas/CustomerVoice'
+        answered:
+          type: string
+          description: A question answered at once, the answer sent (docs/spec/voice.md §36).
+        suggested_order:
+          $ref: '#/components/schemas/SuggestedOrder'
+        suggested_plan:
+          $ref: '#/components/schemas/SuggestedPlan'
         edited_at:
           type: string
           format: date-time
@@ -66271,6 +68569,13 @@ components:
           description: proposed, drafted by us for the buyer and waiting for its Confirm; arrived, a delivery at the door
         delivery:
           $ref: '#/components/schemas/TradeDelivery'
+        needs_photo:
+          type: boolean
+          description: 'A delivered said by voice waits for the photo the business asks for (docs/spec/voice.md §33), whatever the status: offer Take the photo (POST /v1/trade-orders/{id}/delivered with the photo). Absent when none waits.'
+        needs_photo_command:
+          type: string
+          format: uuid
+          description: The voice command waiting for the photo (state needs_photo).
         change:
           type: array
           items:
@@ -66371,6 +68676,14 @@ components:
         arrived_at:
           type: string
           format: date-time
+        cash_kobo:
+          type: integer
+          format: int64
+          description: The cash to collect at the door while the rider holds it (the list and one).
+        not_home_at:
+          type: string
+          format: date-time
+          description: When the customer was last said not to be home (GET /v1/trade-orders/{id} only).
         customer:
           description: Who it goes to, while the rider holds it (accepted to arrived)
           type: object
@@ -69878,6 +72191,9 @@ components:
         max_pages:
           type: integer
           description: Pages a business makes, drafts counted (10 by default; 0 no limit).
+        voice_minutes_monthly:
+          type: integer
+          description: Minutes of voice commands a business may have read a month (300 by default; 0 no limit). Over it, a recording is kept to sort by hand, never refused.
         form_followups:
           type: integer
           description: Follow-ups of order forms left half-filled per UTC month (200 on the lowest plan; 0 no limit).

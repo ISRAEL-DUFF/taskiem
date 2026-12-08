@@ -14,6 +14,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
+import 'boxes.dart';
 import 'tap_area.dart';
 
 /// Opens a sheet over the screen; the future ends when it closes, with
@@ -590,7 +591,9 @@ class TkKitField extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(child: Text(label, style: tkText(size: 13, weight: 600, color: t.muted))),
-                    Text(count!, style: tkText(size: 12.5, color: t.muted)),
+                    // "538 / 500": over the limit (words typed by voice go in
+                    // whole), the count turns red and Save waits.
+                    Text(count!, style: tkText(size: 12.5, color: countOver(count!) ? t.danger : t.muted)),
                   ],
                 ),
               const SizedBox(height: 6),
@@ -603,6 +606,14 @@ class TkKitField extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Whether a field's count ("538 / 500") is over its limit.
+bool countOver(String count) {
+  final m = RegExp(r'^\s*([\d,]+)\s*/\s*([\d,]+)\s*$').firstMatch(count);
+  if (m == null) return false;
+  final a = int.tryParse(m[1]!.replaceAll(',', '')), b = int.tryParse(m[2]!.replaceAll(',', ''));
+  return a != null && b != null && a > b;
 }
 
 class _MergeIf extends StatelessWidget {
@@ -798,7 +809,7 @@ class TkGhostButton extends StatelessWidget {
 
 /// `.tk-cta`: the sheet's main button (`.tk-cta-danger` red), with an icon.
 class TkCta extends StatelessWidget {
-  const TkCta({super.key, required this.label, this.onTap, this.icon, this.danger = false, this.iconAfter = false});
+  const TkCta({super.key, required this.label, this.onTap, this.icon, this.danger = false, this.iconAfter = false, this.waits = true});
   final String label;
   final VoidCallback? onTap;
   final String? icon;
@@ -807,8 +818,20 @@ class TkCta extends StatelessWidget {
   /// The icon after the words (an arrow), not before.
   final bool iconAfter;
 
+  /// False: a button that saves nothing typed, so it never waits on the
+  /// page's boxes (TkBoxes).
+  final bool waits;
+
   @override
   Widget build(BuildContext context) {
+    // The page's Save waits while a box on it is over its limit, and
+    // finishes a box's listening first (kit/boxes.dart).
+    if (!waits || onTap == null) return _draw(context, onTap);
+    final boxes = TkBoxes.of(context);
+    return ListenableBuilder(listenable: boxes, builder: (context, _) => _draw(context, boxes.honour(onTap)));
+  }
+
+  Widget _draw(BuildContext context, VoidCallback? onTap) {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final (bg, ink) = danger ? (t.danger, t.tkOnPine) : (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF)));

@@ -485,6 +485,9 @@ func (s *Server) waOwesNow(ctx context.Context, c *chat, d *chatDebt) error {
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
 	}
+	if c.made != nil {
+		c.made("debt", x.ID)
+	}
 	if x.Status == "paid" {
 		// Paid from their credit as it was recorded.
 		if err := s.Invoices.Paid(ctx, c.tenant.ID, x); err != nil {
@@ -619,6 +622,7 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 	customer := d.Customer
 	var parts []matching.CountedPart
 	var owed, credit int64
+	var paidEntry uuid.UUID
 	m := s.matcher()
 	err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 		now := time.Now()
@@ -628,6 +632,7 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 		if err != nil {
 			return err
 		}
+		paidEntry = entry
 		if fresh {
 			if err := moneylog.LockEntry(ctx, tx, entry); err != nil {
 				return err
@@ -652,6 +657,9 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 	}
 	if err != nil {
 		return err
+	}
+	if c.made != nil && paidEntry != uuid.Nil {
+		c.made("debt_payment", paidEntry)
 	}
 	if err := m.TellPaid(ctx, c.tenant.ID, parts); err != nil {
 		s.Logger.Warn("chat: telling a payment", "err", err)

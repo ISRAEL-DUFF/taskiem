@@ -73,6 +73,7 @@ import {
   type TextField,
   itemRow,
 } from "../lib/storefront";
+import { VoiceTextarea } from "../voiceType";
 
 /** The organisation's storefront (docs/spec/storefronts.md): a one-page
  * public page with the business card and a catalogue from a data table. */
@@ -673,7 +674,7 @@ function TextInput({
       }
     >
       {multiline ? (
-        <textarea
+        <VoiceTextarea
           value={value}
           rows={4}
           onChange={(e) => onChange(e.target.value)}
@@ -1428,7 +1429,7 @@ function CloseDialog({
             >{`No links. ${message.length}/${LIMITS.closed}`}</span>
           }
         >
-          <textarea
+          <VoiceTextarea
             value={message}
             rows={3}
             onChange={(e) => setMessage(e.target.value)}

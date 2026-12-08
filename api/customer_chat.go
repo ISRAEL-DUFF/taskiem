@@ -18,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/reach"
@@ -306,10 +307,22 @@ func (s *Server) customerInbound(ctx context.Context, wa *whatsapp.Platform, num
 		// put in words first.
 		read := func() {
 			text := kept.text
+			var said uuid.UUID
 			if kept.voice != nil {
-				if text = s.customerVoice(wa, kept.chat, kept.message, kept.subject, kept.voice); text == "" {
+				if text, said = s.customerVoice(wa, kept.chat, kept.message, kept.subject, kept.voice); text == "" {
 					return
 				}
+			}
+			// Their own question answered at once (docs/spec/voice.md
+			// §36); a parent's words are not read as an order; words that
+			// also read as an order are read so first, and answered only
+			// when no order lines are found.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+			done := s.answerCustomer(ctx, customerAsk{tenant: wa.Tenant, chat: kept.chat, message: kept.message, subject: kept.subject,
+				records: kept.subject, line: lineWhatsApp, words: text, said: said, orders: true})
+			cancel()
+			if done {
+				return
 			}
 			s.readCustomerOrder(wa.Tenant, kept.chat, kept.message, text)
 		}
@@ -362,6 +375,12 @@ func (s *Server) customerChatRoutes(r chi.Router) {
 	r.With(orders, s.tenantWide).Patch("/customer-chats/{id}/messages/{message}", s.editCustomerMessage)
 	r.With(orders).Post("/customer-chats/{id}/read", s.readCustomerChat)
 	r.With(orders, s.tenantWide).Put("/customer-chats/{id}", s.putCustomerChat)
+	// A customer's voice notes and what was read from their words
+	// (voice_customers.go).
+	r.With(orders).Get("/customer-chats/{id}/messages/{message}/voice", s.customerVoicePlay)
+	r.With(orders, s.tenantWide).Delete("/customer-chats/{id}/messages/{message}/voice", s.customerVoiceForget)
+	r.With(orders, s.tenantWide).Post("/customer-chats/{id}/messages/{message}/make_order", s.customerMakeOrder)
+	r.With(orders, s.tenantWide, s.need(PermSchoolApprove)).Post("/customer-chats/{id}/messages/{message}/record_plan", s.customerRecordPlan)
 }
 
 type customerChatView struct {
@@ -412,6 +431,9 @@ type customerChatView struct {
 	// The thread's page only: what the customer owes on open invoices.
 	OwesKobo *int64 `json:"owes_kobo,omitempty"`
 	Invoices *int   `json:"open_invoices,omitempty"`
+	// VoiceNoticeAt is when the customer was told, once, that their voice
+	// notes are kept (docs/spec/voice.md §36).
+	VoiceNoticeAt *time.Time `json:"voice_notice_at,omitempty"`
 }
 
 type customerMessageView struct {
@@ -445,6 +467,13 @@ type customerMessageView struct {
 	// Edits how many times; an edit names the count it saw.
 	EditedAt *time.Time `json:"edited_at,omitempty"`
 	Edits    int        `json:"edits"`
+	// A customer's voice note (kept to play, its words, its answer), a
+	// typed question answered at once, and the order or promise to pay
+	// read from their words (docs/spec/voice.md §36).
+	Voice          *customerVoiceView `json:"voice,omitempty"`
+	Answered       string             `json:"answered,omitempty"`
+	SuggestedOrder *suggestedOrder    `json:"suggested_order,omitempty"`
+	SuggestedPlan  *suggestedPlan     `json:"suggested_plan,omitempty"`
 }
 
 // openCustomerText opens a sealed message or number, or "" when its
@@ -681,22 +710,25 @@ func (s *Server) getCustomerChat(w http.ResponseWriter, r *http.Request) {
 		}
 		v = t.view
 		// What they owe, under each line's subject (one phone's, unless
-		// the number changed between them).
+		// the number changed between them): the app line's person's phone
+		// now, never a number they left.
 		var due int64
 		var n int
-		seen := map[string]bool{}
-		for _, row := range []*customerRow{t.app, t.wa} {
-			if row == nil || seen[row.subject] {
-				continue
-			}
-			seen[row.subject] = true
-			d, k, err := owedBy(r.Context(), tx, p.TenantID, row.subject)
+		subjects, err := s.ownSubjects(r.Context(), tx, p.TenantID, t)
+		if err != nil {
+			return err
+		}
+		for _, subject := range subjects {
+			d, k, err := owedBy(r.Context(), tx, p.TenantID, subject)
 			if err != nil {
 				return err
 			}
 			due, n = due+d, n+k
 		}
 		v.OwesKobo, v.Invoices = &due, &n
+		if err := tx.QueryRow(r.Context(), `SELECT max(voice_notice_at) FROM customer_conversations WHERE tenant_id = $1 AND id = ANY ($2)`, p.TenantID, t.ids()).Scan(&v.VoiceNoticeAt); err != nil {
+			return err
+		}
 		return appChatExtrasTx(r.Context(), tx, p.TenantID, &v)
 	})
 	if err != nil {
@@ -768,7 +800,7 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 			x.v.Card = maskCustomerCard(x.v.Mine, x.v.Card)
 			out = append(out, x.v)
 		}
-		return nil
+		return s.customerSaidTx(r.Context(), tx, p.TenantID, out)
 	})
 	if err != nil {
 		s.customerChatFail(w, r, err)
@@ -1461,78 +1493,52 @@ func (s *Server) searchCustomerChats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"chats": chats, "messages": hits})
 }
 
-// customerVoice puts a customer's voice note in words, where the business
-// has voice notes on (Settings, Languages): the recording is fetched and
-// transcribed in memory and not kept; the words replace "Voice note" in the
-// thread, sealed as the message was. "" when it is not put in words (off,
-// too long, a failure): the thread keeps "Voice note".
-func (s *Server) customerVoice(wa *whatsapp.Platform, chat, message uuid.UUID, subject string, media *whatsapp.Media) string {
-	if s.Voice == nil || s.Voice.Provider == nil || voice.Extension(media.MimeType) == "" {
-		return ""
+// customerVoice keeps a customer's voice note and puts it in words,
+// where the business has voice on (docs/spec/voice.md D24, §36): the
+// recording kept for the business's customers' keeping time, the words in
+// the thread ("Voice note: …") and in its row. Over the month's voice
+// minutes it is kept, not put in words. Its words ("" for none) and row.
+func (s *Server) customerVoice(wa *whatsapp.Platform, chat, message uuid.UUID, subject string, m *whatsapp.Media) (string, uuid.UUID) {
+	if s.Voice == nil || s.Voice.Provider == nil || voice.Extension(m.MimeType) == "" {
+		return "", uuid.Nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), voiceTranscribeTimeout+30*time.Second)
 	defer cancel()
 	tc, err := s.tenantChannel(ctx, wa.Tenant)
 	if err != nil || !s.voiceOn(tc) {
-		return ""
+		return "", uuid.Nil
 	}
 	// Transcription costs money and time: a pace per business.
 	if !s.limiter("wa-voice-tenant:"+wa.Tenant.String(), 2*time.Second, 30).Allow() {
-		return ""
+		return "", uuid.Nil
 	}
-	lim := s.Voice.Limits.WithDefaults()
-	info, err := wa.Client.MediaInfo(ctx, media.ID)
+	info, err := wa.Client.MediaInfo(ctx, m.ID)
 	if err != nil {
 		s.Logger.Warn("customer chat: a voice note's file", "tenant", wa.Tenant, "err", err)
-		return ""
+		return "", uuid.Nil
 	}
-	mime := media.MimeType
+	mime := m.MimeType
 	if info.MimeType != "" {
 		mime = info.MimeType
 	}
 	if info.SHA256 == "" {
-		info.SHA256 = media.SHA256
+		info.SHA256 = m.SHA256
 	}
-	data, err := wa.Client.Download(ctx, info, lim.MaxBytes)
+	data, err := wa.Client.Download(ctx, info, max(s.Voice.Limits.WithDefaults().MaxBytes, int64(media.MaxVoiceBytes)))
 	if err != nil {
-		return ""
+		return "", uuid.Nil
 	}
-	audio := voice.Audio{Data: data, MimeType: mime}
+	n := customerNote{tenant: wa.Tenant, chat: chat, message: message, subject: subject, records: subject, channel: lineWhatsApp, data: data, mime: mime}
 	if info, ok := lang.Lookup(tc.Default); ok {
-		audio.Language = info.Speech
+		n.language = info.Speech
 	}
-	if _, err := voice.Check(audio, lim); err != nil {
-		clear(data)
-		return ""
-	}
-	tctx, tcancel := context.WithTimeout(ctx, voiceTranscribeTimeout)
-	got, err := s.Voice.Provider.Transcribe(tctx, audio)
-	tcancel()
-	clear(data) // the recording is not kept
+	text, said, err := s.keepCustomerVoice(ctx, n)
 	if err != nil {
-		if !errors.Is(err, voice.ErrEmpty) {
-			s.Logger.Warn("customer chat: transcribing a voice note", "provider", s.Voice.Provider.Name(), "err", err)
-		}
-		return ""
+		s.Logger.Warn("customer chat: a voice note", "tenant", wa.Tenant, "err", err)
 	}
-	text := strings.TrimSpace(got.Text)
-	if utf8.RuneCountInString(text) > voiceMaxTranscript {
-		text = string([]rune(text)[:voiceMaxTranscript])
+	if text == "" && said != uuid.Nil {
+		// Kept, not put in words (or nothing heard): it comes to the business.
+		s.markSaid(ctx, customerAsk{tenant: wa.Tenant, chat: chat, message: message, subject: subject, records: subject, line: lineWhatsApp, said: said}, "to_business", "", nil)
 	}
-	if text == "" {
-		return ""
-	}
-	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{wa.Tenant}, func(tx pgx.Tx) error {
-		body, err := pii.SealText(ctx, s.Store.PII, tx, wa.Tenant, subject, "other", "Voice note: "+text)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE customer_messages SET body = $3 WHERE tenant_id = $1 AND id = $2 AND conversation_id = $4`, wa.Tenant, message, body, chat)
-		return err
-	})
-	if err != nil {
-		s.Logger.Warn("customer chat: keeping a voice note's words", "tenant", wa.Tenant, "err", err)
-		return ""
-	}
-	return text
+	return text, said
 }

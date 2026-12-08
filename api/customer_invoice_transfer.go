@@ -59,9 +59,10 @@ func (s *Server) customerInvoiceTx(ctx context.Context, tx pgx.Tx, c personChat,
 	if _, err := uuid.Parse(id); err != nil {
 		return invoicing.Invoice{}, errDoorNone
 	}
-	var subject string
-	if err := tx.QueryRow(ctx, `SELECT subject_id FROM customer_conversations WHERE tenant_id = $1 AND person_id = $2 AND line = 'app'`,
-		c.Business, person).Scan(&subject); err != nil {
+	// Theirs by their phone now, never the app thread's subject as made
+	// (a number they left may be another customer's now).
+	subject, err := s.appOwnSubjectTx(ctx, tx, c.Business, &person)
+	if err != nil {
 		return invoicing.Invoice{}, err
 	}
 	x, err := s.Invoices.Get(ctx, tx, c.Business, id)

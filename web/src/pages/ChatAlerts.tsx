@@ -33,6 +33,7 @@ import type { ToolKey } from "../lib/tools";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ErrorBox, useAction } from "../ui";
 import { OrderSheet } from "./ChatBuyer";
+import { VoiceTextarea } from "../voiceType";
 
 // Alerts you can act on (docs/spec/chat-tools.md §6, the Alerts design): the
 // Taskiem conversation ends with what needs the person now, each a card with
@@ -702,8 +703,9 @@ function ApproveSheet({
           </p>
         )}
         <KitField label="A comment (optional, recorded)">
-          <textarea
+          <VoiceTextarea
             rows={2}
+            maxLength={500}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
@@ -748,7 +750,7 @@ function ApproveSheet({
           <button
             type="button"
             className="tk-cta"
-            disabled={act.busy}
+            disabled={act.busy || comment.length > 500}
             onClick={withPasskey}
           >
             <Icon name="fingerprint" />
@@ -759,7 +761,9 @@ function ApproveSheet({
             type="button"
             className={approve ? "tk-cta" : "tk-cta tk-cta-danger"}
             disabled={
-              act.busy || (!!stepUp && (passkeyOnly || code.length !== 6))
+              act.busy ||
+              comment.length > 500 ||
+              (!!stepUp && (passkeyOnly || code.length !== 6))
             }
             onClick={confirm}
           >

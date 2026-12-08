@@ -47,7 +47,7 @@ const lineApp = "app"
 // its state; Pay when due), a pay link, a booking offer (a service), a
 // product, or the business's closed reply.
 type customerCard struct {
-	Type      string `json:"type"` // order | pay | booking | product | invoice | delivery | saved
+	Type      string `json:"type"` // order | pay | booking | product | invoice | delivery | saved | answer
 	Reference string `json:"reference,omitempty"`
 	// InvoiceID is an invoice card's invoice (Reference is its number).
 	InvoiceID string `json:"invoice_id,omitempty"`
@@ -63,6 +63,11 @@ type customerCard struct {
 	Minutes   int               `json:"minutes,omitempty"`
 	// URL is a pay link's page (the order's status page, where it is paid).
 	URL string `json:"url,omitempty"`
+	// An answer's lines under its title, and its button's words for URL
+	// (Track it, Pay INV-12): a question answered at once (§36 of
+	// docs/spec/voice.md).
+	Lines []string `json:"lines,omitempty"`
+	Label string   `json:"label,omitempty"`
 	// PayFromWallet, on the person's side only: an order, pay link or
 	// invoice card the person's Taskiem wallet can pay (opened, not on
 	// hold or closed), shown with its Pay: POST /v1/me/payments {order} or
@@ -601,12 +606,21 @@ func (s *Server) cardFor(ctx context.Context, tenant uuid.UUID, thread string, a
 	var card *customerCard
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Cards go on the app line, whichever line's id names the thread.
-		chat, subject, err := s.customerLineIn(ctx, tx, tenant, thread, lineApp)
+		chat, _, err := s.customerLineIn(ctx, tx, tenant, thread, lineApp)
 		if se := (customerSendErr{}); errors.As(err, &se) {
 			return customerSendErr{http.StatusConflict, "cards go to customers who chat in the Taskiem app; this customer writes on WhatsApp"}
 		}
 		if err != nil {
 			return err
+		}
+		// Theirs by the person's phone now, never the app thread's subject
+		// as made: a number they left may be another customer's now.
+		subject, err := s.appOwnSubjectTx(ctx, tx, tenant, chat.person)
+		if err != nil {
+			return err
+		}
+		if subject == "" {
+			subject = "-" // no number of theirs: nothing is theirs by one
 		}
 		switch ask.Type {
 		case "invoice":

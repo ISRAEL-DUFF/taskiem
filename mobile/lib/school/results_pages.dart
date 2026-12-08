@@ -13,6 +13,7 @@ import '../app/auth.dart';
 import '../chat/groups.dart' show askSure, pickAction, pickOneOf;
 import '../chat/words.dart' show CardTone, naira;
 import '../kit/forms.dart' show errorWords;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -20,6 +21,10 @@ import '../kit/mobile.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, showTkSheet;
 import '../theme/look.dart';
+import '../theme/theme.dart';
+import '../voice/voice_mic.dart' show VoiceRecorder;
+import '../voice/voice_news.dart' show VoiceQuietLine;
+import '../voice/voice_queue.dart' show voiceClock;
 import 'results_check.dart';
 import 'results_parts.dart';
 import 'results_setup.dart';
@@ -29,12 +34,16 @@ import 'school_clearance.dart' show OverrideSheet;
 import 'school_setup.dart' show TermsPage;
 import 'school_tab.dart' show pushSchool, said;
 import 'school_words.dart';
+import 'score_reading.dart';
 
 // --- The term's classes ---
 
 class ResultsPage extends StatefulWidget {
-  const ResultsPage({super.key, required this.auth, this.tab = false});
+  const ResultsPage({super.key, required this.auth, this.tab = false, this.show = 'all'});
   final Auth auth;
+
+  /// Which classes it opens on: all, check (To check), collecting, done.
+  final String show;
 
   /// A teacher's tab (no Back): their classes and subjects only.
   final bool tab;
@@ -47,7 +56,7 @@ class _ResultsPageState extends State<ResultsPage> {
   Map<String, dynamic>? _r;
   String? _error;
   String _term = '';
-  String _show = 'all';
+  late String _show = widget.show;
   bool _busy = false;
 
   Auth get _auth => widget.auth;
@@ -208,11 +217,21 @@ class _ResultsPageState extends State<ResultsPage> {
 // --- A class's results ---
 
 class ClassResultsPage extends StatefulWidget {
-  const ClassResultsPage({super.key, required this.auth, required this.term, required this.cls, this.title = ''});
+  const ClassResultsPage({super.key, required this.auth, required this.term, required this.cls, this.title = '', this.now = DateTime.now, this.recorder, this.said = ''});
   final Auth auth;
   final String term;
   final String cls;
   final String title;
+
+  /// The head's words that opened it ("approve JSS 1 results"), said over
+  /// the class (V4 drawing 10); empty when opened by a tap.
+  final String said;
+
+  /// Today, for "read aloud, today 10:44".
+  final DateTime Function() now;
+
+  /// The microphone for Read the scores (a stand-in in tests).
+  final VoiceRecorder Function()? recorder;
 
   @override
   State<ClassResultsPage> createState() => _ClassResultsPageState();
@@ -228,9 +247,23 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   String? _subject;
   final _find = TextEditingController();
 
+  /// The assessment Read the scores is for, when one was tapped.
+  String? _readFor;
+
+  /// After Submit: the quiet line with Undo (drawing 8).
+  Reading? _justIn;
+  Timer? _justInGone;
+  late final ReadingPlayback _play = ReadingPlayback(widget.auth)..addListener(_playing);
+
+  void _playing() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _find.dispose();
+    _justInGone?.cancel();
+    _play.dispose();
     super.dispose();
   }
 
@@ -241,6 +274,8 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   void initState() {
     super.initState();
     _load();
+    // Parts of a reading left on the phone go now.
+    unawaited(ReadingOutbox.of(_auth).send());
   }
 
   Future<void> _load() async {
@@ -292,12 +327,28 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
           ? 'You teach ${namesLine([for (final s in _mySubjects(c)) str(s['name'])])} in ${str(c['class'])}, so you see ${_mySubjects(c).length == 1 ? 'its' : 'their'} scores only. The class teacher and those who set results up see the whole class.'
           : 'The class’s sheets in or waiting, the students’ worked-out results, and the steps to publish: the head checks and approves, then publishing makes the report cards and tells the families.',
       menu: c == null || _mine(c) ? const [] : _menu(c),
-      foot: c == null ? null : (_mine(c) ? _subjectFoot(c) : _foot(c)),
+      foot: _justIn != null ? _undoLine(_justIn!) : (c == null ? null : (_mine(c) ? _subjectFoot(c) : _foot(c))),
       children: [
         if (_error != null) resultsError(_error!, _load),
         if (c == null && _error == null) const TkLoading(rows: 6, label: 'Loading the class…'),
+        if (c != null && widget.said.trim().isNotEmpty) _youSaid(c),
         if (c != null) ...(_mine(c) ? _subjectView(c) : _body(c)),
       ],
+    );
+  }
+
+  /// "You said “approve JSS 1 results”": the class the head's words opened
+  /// (drawing 10). Approving is never done by voice alone: the button is.
+  Widget _youSaid(Map<String, dynamic> c) {
+    final look = TkLook.of(context);
+    final name = str(c['class']);
+    final check = str(c['state']) == 'ready' && c['may_approve'] == true;
+    return TkCallout(
+      leading: TkIcon('b-mic', size: 20, color: look.accent),
+      title: 'You said “${widget.said.trim()}”',
+      sub: check ? 'Here is $name to check. Approve it with the button when you are happy.' : 'Here is $name.',
+      subLines: 3,
+      color: look.chipOn,
     );
   }
 
@@ -320,24 +371,122 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
     return mine.any((s) => str(s['subject_id']) == _subject) ? _subject! : str(mine.firstOrNull?['subject_id']);
   }
 
-  Widget? _subjectFoot(Map<String, dynamic> c) {
-    final sid = _mySubject(c);
-    if (sid.isEmpty || !_sheetsOpen(c)) return null;
-    final sub = _mySubjects(c).firstWhere((s) => str(s['subject_id']) == sid);
-    if (sub['may_upload'] != true) return null;
-    return TkCta(
-      label: sub['in'] == true ? 'Upload again' : 'Upload its sheet',
-      icon: 'b-upload',
-      onTap: () => uploadSheet(context, _auth, c, subject: sid, onSaved: _load),
-    );
+  /// The subject page's foot: none, its sheet's actions are links beside
+  /// Read the scores (drawing 5).
+  Widget? _subjectFoot(Map<String, dynamic> c) => null;
+
+  /// How many students have a score for assessment [i] of the subject
+  /// (a value, or ABS for the exam missed), and how many were absent.
+  ({int n, int abs}) _scoresIn(List<({Map<String, dynamic> st, Map<String, dynamic>? x})> rows, int i, bool last) {
+    var n = 0, abs = 0;
+    for (final (st: _, :x) in rows) {
+      final scores = (x?['scores'] as List?) ?? const [];
+      if (i < scores.length && scores[i] != null) {
+        n++;
+      } else if (last && x?['missed_exam'] == true) {
+        n++;
+        abs++;
+      }
+    }
+    return (n: n, abs: abs);
   }
 
+  /// This subject's uploads, newest first.
+  List<Map<String, dynamic>> _subjectUploads(Map<String, dynamic> c, String name) => [
+    for (final u in maps(c['uploads']))
+      if (str(u['subject']) == name || strs(u['subjects']).contains(name)) u,
+  ];
+
+  /// The latest reading aloud of [assessment] kept as an upload.
+  Map<String, dynamic>? _readAloud(List<Map<String, dynamic>> ups, String assessment) =>
+      ups.where((u) => str(u['kind']) == 'voice' && str(u['file_name']).startsWith('$assessment,')).firstOrNull;
+
+  /// "4 of 4 · from a sheet, 1 Dec", "4 of 4 · read aloud, today 10:44", "none yet".
+  /// The server's own count for the assessment (`subjects[].assessments`)
+  /// when it sends one; else worked out from the scores and the uploads.
+  String _inLine(({int n, int abs}) k, int of, Map<String, dynamic>? voice, Map<String, dynamic> sub, String assessment) {
+    final told = maps(sub['assessments']).where((a) => str(a['name']) == assessment).firstOrNull;
+    if (told != null) {
+      final n = kobo(told['in']);
+      final draft = str(told['reading_id']).isNotEmpty ? 'your draft read aloud' : '';
+      if (n == 0) return draft.isEmpty ? 'none yet' : 'none yet · $draft';
+      final when = str(told['at']).isEmpty ? '' : ', ${readingWhen(str(told['at']), widget.now())}';
+      final from = switch (str(told['from'])) {
+        'voice' => 'read aloud$when',
+        'sheet' => 'from a sheet$when',
+        '' => '',
+        _ => 'changed$when',
+      };
+      return ['$n of ${kobo(told['of'])}', if (from.isNotEmpty) from, if (draft.isNotEmpty) draft].join(' · ');
+    }
+    if (k.n == 0) return 'none yet';
+    final from = voice != null ? 'read aloud, ${readingWhen(str(voice['at']), widget.now())}' : 'from a sheet${str(sub['at']).isEmpty ? '' : ', ${dayShort(str(sub['at']))}'}';
+    return ['${k.n} of $of', from, if (k.abs > 0) '${k.abs} absent'].join(' · ');
+  }
+
+  /// Read the scores: this person's draft opened (or the open one found);
+  /// one already begun opens to its check (drawings 6 and 7).
+  Future<void> _read(Map<String, dynamic> c, String subject, String assessment) async {
+    Reading r;
+    try {
+      final res = await _auth.transport.send('POST', readingsOpenPath(widget.term, widget.cls), body: {'subject_id': subject, 'assessment': assessment});
+      if (res is! Map || !mounted) return;
+      r = Reading(res.cast<String, dynamic>());
+    } on Object catch (e) {
+      if (mounted) said(context, errorWords(e), error: true);
+      return;
+    }
+    if (r.parts.isEmpty && r.scores == 0 && ReadingOutbox.of(_auth).waitingFor(r.id).isEmpty) {
+      final read = await pushSchool<Reading>(context, ReadingScreen(auth: _auth, reading: r, recorder: widget.recorder));
+      if (!mounted) return;
+      if (read == null) {
+        await _load();
+        return;
+      }
+      r = read;
+    }
+    final out = await pushSchool<Reading>(context, ReadingCheckPage(auth: _auth, reading: r, recorder: widget.recorder));
+    if (!mounted) return;
+    await _load();
+    if (out != null && out.state == 'submitted' && mounted) {
+      _justInGone?.cancel();
+      setState(() => (_justIn = out, _readFor = null));
+      _justInGone = Timer(const Duration(seconds: 10), () {
+        if (mounted) setState(() => _justIn = null);
+      });
+    }
+  }
+
+  /// Undo after Submit: the assessment put back as it was for those students.
+  Future<void> _undoReading(Reading r) => _undo(r.id, r.assessment);
+
+  Future<void> _undo(String id, String assessment) async {
+    _justInGone?.cancel();
+    setState(() => _justIn = null);
+    try {
+      await _auth.transport.send('POST', '$readingsApi/${Uri.encodeComponent(id)}/undo', body: const {});
+      if (mounted) said(context, '$assessment is as it was before');
+    } on Object catch (e) {
+      if (mounted) said(context, errorWords(e), error: true);
+    }
+    await _load();
+  }
+
+  Widget _undoLine(Reading r) => VoiceQuietLine(
+    text: '${r.assessment} in: ${count(r.scores, 'score')}, read aloud',
+    action: 'Undo',
+    onAction: () => unawaited(_undoReading(r)),
+  );
+
   List<Widget> _subjectView(Map<String, dynamic> c) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final mine = _mySubjects(c);
     if (mine.isEmpty) return [TkSection(empty: 'You aren’t named for a subject in ${str(c['class'])} this session.', children: const [])];
     final r = mapOf(c['results']) ?? const <String, dynamic>{};
     final sid = _mySubject(c);
     final sub = mine.firstWhere((s) => str(s['subject_id']) == sid);
+    final name = str(sub['name']);
     final sm = maps(r['subjects']).where((x) => str(x['subject_id']) == sid).firstOrNull;
     final assessments = maps(r['assessments']);
     final rows = [for (final st in maps(r['students'])) (st: st, x: maps(st['subjects']).where((x) => str(x['subject_id']) == sid).firstOrNull)]
@@ -349,25 +498,87 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
         if ((pa > 0) != (pb > 0)) return pa > 0 ? -1 : 1;
         return str(a.st['name']).compareTo(str(b.st['name']));
       });
-    final missed = rows.where((x) => x.x?['missed_exam'] == true).length;
+    final ups = _subjectUploads(c, name);
+    final ins = [for (var i = 0; i < assessments.length; i++) _scoresIn(rows, i, i == assessments.length - 1)];
+    final mayRead = _sheetsOpen(c) && sub['may_upload'] == true;
+    final told = {for (final a in maps(sub['assessments'])) str(a['name']): kobo(a['in'])};
+    final firstNone = [for (var i = 0; i < assessments.length; i++) if ((told[str(assessments[i]['name'])] ?? ins[i].n) == 0) str(assessments[i]['name'])].firstOrNull;
+    final readFor = assessments.any((a) => str(a['name']) == _readFor) ? _readFor : firstNone;
+    final students = rows.length;
     return [
-      ResultsTop(
-        label: '${termLabel(mapOf(c['term']))} · ${str(sub['name'])}',
-        figure: sm?['average'] is num ? '${avg(sm!['average'])} class average' : 'No scores yet',
-        note: [
-          count(kobo(c['students']), 'student'),
-          if (sm != null && kobo(sm['students']) > 0) '${kobo(sm['passed'])} passed · highest ${num2(sm['highest'])}, lowest ${num2(sm['lowest'])}',
-        ].join(' · '),
-        more: sub['in'] == true
-            ? [
-                'Uploaded by ${str(sub['by'])}${str(sub['at']).isEmpty ? '' : ', ${dayShort(str(sub['at']))}'}',
-                missed == 0 ? 'no one missed the exam' : '${count(missed, 'student')} missed the exam',
-              ].join(' · ')
-            : 'Waiting for its sheet',
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${termLabel(mapOf(c['term']))} · $name', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+            if (sm?['average'] is num)
+              Text(
+                '${avg(sm!['average'])} class average · ${kobo(sm['passed'])} passed · highest ${num2(sm['highest'])}, lowest ${num2(sm['lowest'])}',
+                style: tkText(size: 14, lineHeight: 1.35, color: t.muted),
+              ),
+          ],
+        ),
       ),
-      if (_sheetsOpen(c) && sub['may_upload'] == true) ResultsActions([('Download template', 'Download the ${str(sub['name'])} template', () => downloadTemplate(context, _auth, c, only: sid))]),
       if (mine.length > 1)
-        TkChips<String>(label: 'Subject', padding: EdgeInsets.zero, chips: [for (final s in mine) (str(s['subject_id']), str(s['name']))], on: sid, onPick: (v) => setState(() => _subject = v)),
+        TkChips<String>(label: 'Subject', padding: EdgeInsets.zero, chips: [for (final s in mine) (str(s['subject_id']), str(s['name']))], on: sid, onPick: (v) => setState(() => (_subject = v, _readFor = null))),
+      if (assessments.isNotEmpty)
+        TkSection(
+          title: 'Scores in',
+          inset: 56,
+          children: [
+            for (var i = 0; i < assessments.length; i++)
+              TkListRow(
+                title: str(assessments[i]['name']),
+                sub: _inLine(ins[i], students, _readAloud(ups, str(assessments[i]['name'])), sub, str(assessments[i]['name'])),
+                icon: (told[str(assessments[i]['name'])] ?? ins[i].n) > 0 ? 'b-check' : 'b-note',
+                square: look.lime,
+                chevron: false,
+                trailing: Text('out of ${num2(assessments[i]['max'])}', style: tkText(size: 15, color: t.text)),
+                semanticsLabel: mayRead ? '${str(assessments[i]['name'])}: ${_inLine(ins[i], students, _readAloud(ups, str(assessments[i]['name'])), sub, str(assessments[i]['name']))}. Read it aloud' : null,
+                onTap: mayRead ? () => setState(() => _readFor = str(assessments[i]['name'])) : null,
+              ),
+          ],
+        ),
+      if (mayRead) ...[
+        TkSection(
+          title: readFor == null ? 'Read the scores aloud' : 'Read $readFor aloud',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+              child: Text('Down the register: a name, then a score. “Absent” for one who missed it.', style: tkText(size: 14.5, lineHeight: 1.45, color: t.muted)),
+            ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TkCta(
+              label: 'Read the scores',
+              icon: 'b-mic',
+              onTap: () async {
+                var a = readFor;
+                a ??= await pickOneOf(context, title: 'Which to read', icon: 'b-note', value: '', choices: [for (final x in assessments) (str(x['name']), str(x['name']), 'out of ${num2(x['max'])}')]);
+                if (a != null && mounted) await _read(c, sid, a);
+              },
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 24,
+              children: [
+                TkTextButton(label: 'Upload a sheet', semantics: 'Upload the $name sheet', onTap: () => uploadSheet(context, _auth, c, subject: sid, onSaved: _load)),
+                TkTextButton(label: 'Download template', semantics: 'Download the $name template', onTap: () => downloadTemplate(context, _auth, c, only: sid)),
+              ],
+            ),
+          ],
+        ),
+      ],
+      if (ups.isNotEmpty)
+        TkSection(
+          title: 'Uploads',
+          inset: 56,
+          children: [for (final u in ups.take(_allUploads ? ups.length : 6)) _subjectUpload(u, assessments)],
+        ),
       TkSection(
         title: 'Students',
         count: rows.length,
@@ -377,13 +588,66 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
             TkListRow(
               title: str(st['name']),
               letters: str(st['name']),
-              sub: x == null ? 'No score yet' : scoresLine(x, assessments),
+              sub: x == null ? 'No score yet' : _scoresSoFar(x, assessments),
               amount: x == null ? '–' : '${num2(x['total'])} ${x['missed_exam'] == true && x['counted'] != true ? 'ABS' : str(x['grade'])}',
               status: kobo(x?['position']) > 0 ? ordinal(kobo(x!['position'])) : null,
             ),
         ],
       ),
     ];
+  }
+
+  /// "CA1 8 · CA2 8": only the scores in so far (the exam missed, ABS).
+  String _scoresSoFar(Map<String, dynamic> x, List<Map<String, dynamic>> assessments) {
+    final scores = (x['scores'] as List?) ?? const [];
+    final shown = [
+      for (var i = 0; i < assessments.length; i++)
+        if (i < scores.length && scores[i] != null)
+          '${str(assessments[i]['name'])} ${num2(scores[i])}'
+        else if (i == assessments.length - 1 && x['missed_exam'] == true)
+          '${str(assessments[i]['name'])} ABS',
+    ];
+    return shown.isEmpty ? 'No score yet' : shown.join(' · ');
+  }
+
+  /// Undo on a reading's upload row, while the server says it may be
+  /// (`can_undo`: the sheets open, nothing changed since): asked first.
+  Future<void> _undoUpload(Map<String, dynamic> u) async {
+    final assessment = str(u['file_name']).split(',').first.trim();
+    final what = assessment.isEmpty ? 'these scores' : assessment;
+    final yes = await askSure(context, title: 'Undo $what?', body: 'The scores read aloud come out: $what goes back to what it was before for those students.', ok: 'Undo');
+    if (!yes || !mounted) return;
+    await _undo(str(u['reading_id']), assessment.isEmpty ? 'It' : assessment);
+  }
+
+  /// One upload on the subject's page: a sheet, or a reading aloud with
+  /// Play (only for those who may hear it: `playable`) and Undo while
+  /// `can_undo`.
+  Widget _subjectUpload(Map<String, dynamic> u, List<Map<String, dynamic>> assessments) {
+    final voice = str(u['kind']) == 'voice';
+    final reading = str(u['reading_id']);
+    final play = voice && reading.isNotEmpty && u['playable'] == true;
+    final undo = voice && reading.isNotEmpty && u['can_undo'] == true;
+    final playing = play && _play.playing == reading;
+    final when = readingWhen(str(u['at']), widget.now());
+    return TkListRow(
+      title: str(u['file_name']).isNotEmpty ? str(u['file_name']) : uploadTitle(u),
+      icon: voice ? 'b-mic' : (str(u['kind']) == 'sheet' ? 'b-upload' : 'b-note'),
+      square: TkLook.of(context).lime,
+      chevron: false,
+      subLines: 2,
+      sub: [
+        str(u['by']),
+        when,
+        if (voice && kobo(u['seconds']) > 0) voiceClock(kobo(u['seconds'])),
+        if (play) playing ? 'Playing' : 'Play',
+        if (!voice && str(u['kind']) == 'sheet') uploadChanges(maps(u['changes'])),
+        if (str(u['note']).isNotEmpty) '“${str(u['note'])}”',
+      ].where((x) => x.isNotEmpty).join(' · '),
+      semanticsLabel: play ? '${str(u['file_name'])}, ${voiceClock(kobo(u['seconds']))}. ${playing ? 'Stop playing' : 'Play it'}' : null,
+      onTap: play ? () => unawaited(playReading(context, _play, reading)) : null,
+      trailing: undo ? TkTextButton(label: 'Undo', semantics: 'Undo ${str(u['file_name'])}', onTap: () => unawaited(_undoUpload(u))) : null,
+    );
   }
 
   List<(String, VoidCallback)> _menu(Map<String, dynamic> c) {
@@ -808,6 +1072,9 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
       title: 'Uploads',
       children: [
         for (final u in _allUploads ? ups : ups.take(6))
+          if (str(u['kind']) == 'voice')
+            _subjectUpload(u, const [])
+          else
           TkListRow(
             title: uploadTitle(u),
             icon: str(u['kind']) == 'sheet' ? 'b-upload' : 'b-note',

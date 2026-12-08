@@ -896,7 +896,7 @@ class _AddThingSheetState extends State<AddThingSheet> {
             TkKitField(
               label: 'Name',
               hint: 'A generator, a sewing machine, a laptop',
-              child: TkTextBox(controller: _name, max: 200, size: 15, height: 46),
+              child: TkTextBox(controller: _name, max: 200, size: 15, height: 46, voice: false),
             ),
             TkMoneyField(label: 'What it cost', controller: _cost),
             TkKitField(

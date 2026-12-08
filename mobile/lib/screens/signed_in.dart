@@ -30,6 +30,7 @@ import 'switcher.dart' show lockWords, showSwitcher;
 import 'you_fingerprint.dart' show FingerprintScreen;
 import 'you.dart' show ChangeNumberScreen;
 import 'you_pin.dart' show PinScreen;
+import '../voice/voice_sign_out.dart' show signOutAsking;
 
 class SignedInScreen extends StatefulWidget {
   const SignedInScreen({super.key, required this.auth, this.prefs, this.unlocker, this.notify});
@@ -349,7 +350,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
         TkSection(
           inset: 56,
           children: [
-            TkListRow(title: 'Sign out of this phone', icon: 'b-out', square: look.red, onTap: widget.auth.signOut),
+            TkListRow(title: 'Sign out of this phone', icon: 'b-out', square: look.red, onTap: () => signOutAsking(context, widget.auth)),
           ],
         ),
       ],

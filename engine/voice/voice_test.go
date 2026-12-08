@@ -1,6 +1,7 @@
 package voice_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -149,5 +150,82 @@ func TestOpenAITranscribe(t *testing.T) {
 	}
 	if _, err := o.Transcribe(context.Background(), voice.Audio{Data: data, MimeType: "video/mp4"}); !errors.Is(err, voice.ErrUnsupported) {
 		t.Fatalf("video: %v", err)
+	}
+}
+
+// m4aOf is an M4A whose movie header says movie long and whose sound
+// track's media header says track long, both at a 1,000 timescale.
+func m4aOf(movie, track time.Duration) []byte {
+	box := func(typ string, payload []byte) []byte {
+		out := binary.BigEndian.AppendUint32(nil, uint32(8+len(payload)))
+		return append(append(out, typ...), payload...)
+	}
+	header := func(d time.Duration, n int) []byte {
+		b := make([]byte, n)
+		binary.BigEndian.PutUint32(b[12:16], 1000)
+		binary.BigEndian.PutUint32(b[16:20], uint32(d/time.Millisecond))
+		return b
+	}
+	mdia := box("mdia", box("mdhd", header(track, 24)))
+	moov := box("moov", append(box("mvhd", header(movie, 100)), box("trak", mdia)...))
+	return append(append(box("ftyp", []byte("M4A \x00\x00\x02\x00M4A isom")), moov...), box("mdat", bytes.Repeat([]byte{0x21}, 64))...)
+}
+
+func TestMP4Duration(t *testing.T) {
+	d, ok := voice.MP4Duration(m4aOf(12*time.Second, 12500*time.Millisecond))
+	if !ok || d != 12500*time.Millisecond {
+		t.Fatalf("voice.MP4Duration = %v, %v; want the longer header, 12.5s", d, ok)
+	}
+	// A movie header claiming a second over a long track: the track's.
+	if d, _ := voice.MP4Duration(m4aOf(time.Second, 90*time.Second)); d != 90*time.Second {
+		t.Fatalf("voice.MP4Duration = %v; want 90s", d)
+	}
+	if _, ok := voice.MP4Duration([]byte("not an mp4 at all")); ok {
+		t.Fatal("read a length from no header")
+	}
+	lim := voice.Limits{MaxBytes: 1 << 20, MaxDuration: 60 * time.Second}
+	if _, err := voice.Check(voice.Audio{Data: m4aOf(30*time.Second, 30*time.Second), MimeType: "audio/mp4"}, lim); err != nil {
+		t.Fatalf("a 30-second M4A: %v", err)
+	}
+	if _, err := voice.Check(voice.Audio{Data: m4aOf(time.Second, 90*time.Second), MimeType: "audio/mp4"}, lim); !errors.Is(err, voice.ErrTooLong) {
+		t.Fatalf("a 90-second M4A: %v; want voice.ErrTooLong", err)
+	}
+	if _, err := voice.Check(voice.Audio{Data: []byte("ftyp but nothing else"), MimeType: "audio/mp4"}, lim); !errors.Is(err, voice.ErrUnsupported) {
+		t.Fatalf("an M4A with no header: %v; want voice.ErrUnsupported", err)
+	}
+}
+
+// The length of a recording is read from the file, whatever its
+// container: a browser's WebM (no Duration, clusters of unknown size) by
+// its last block; an MP3 by its frames; Ogg and M4A as before. One whose
+// length cannot be read is not measured.
+func TestDuration(t *testing.T) {
+	for _, s := range []int{2, 45, 61, 75} {
+		d, ok := voice.Duration(voice.TestWebM(s, 10), "audio/webm")
+		if !ok || d != time.Duration(s)*time.Second {
+			t.Errorf("webm %ds: %v %v", s, d, ok)
+		}
+	}
+	if d, ok := voice.Duration(voice.TestOgg(7, 0), "audio/ogg"); !ok || d != 7*time.Second {
+		t.Errorf("ogg: %v %v", d, ok)
+	}
+	// MP3: 100 frames of MPEG 1 layer III at 128 kbit/s, 44.1 kHz (417 or
+	// 418 bytes, 1152 samples each): 2.6 seconds.
+	var mp3 []byte
+	for range 100 {
+		f := make([]byte, 417)
+		f[0], f[1], f[2] = 0xFF, 0xFB, 0x90
+		mp3 = append(mp3, f...)
+	}
+	if d, ok := voice.Duration(mp3, "audio/mpeg"); !ok || d < 2600*time.Millisecond || d > 2620*time.Millisecond {
+		t.Errorf("mp3: %v %v", d, ok)
+	}
+	for _, x := range []struct {
+		data []byte
+		mime string
+	}{{[]byte("not a recording"), "audio/webm"}, {[]byte{0x1A, 0x45, 0xDF, 0xA3, 0x80}, "audio/webm"}, {[]byte("xyz"), "audio/mpeg"}, {[]byte("abc"), "audio/wav"}} {
+		if _, ok := voice.Duration(x.data, x.mime); ok {
+			t.Errorf("%q measured", x.data)
+		}
 	}
 }

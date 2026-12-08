@@ -621,7 +621,7 @@ class _SchemaForm extends StatelessWidget {
           hint: read != null && read.text.trim() == typed ? 'Read by the camera: ${aFormat(read.format)}' : (f.hint ?? f.prop['why'] as String?),
           child: Row(
             children: [
-              Expanded(child: TkTextBox(controller: values.boxes[f.name]!, size: 15, height: 46, max: 2000)),
+              Expanded(child: TkTextBox(controller: values.boxes[f.name]!, size: 15, height: 46, max: 2000, voice: false)),
               if (onScan != null) ...[
                 const SizedBox(width: 8),
                 TkSmallButton(label: 'Scan', icon: 'b-qr', semantics: 'Scan ${f.label}', onPressed: busy ? null : () => onScan!(f)),

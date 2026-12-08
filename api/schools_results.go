@@ -93,6 +93,9 @@ func (s *Server) schoolResultsRoutes(r chi.Router) {
 	s.schoolApprovalRoutes(r)
 	// Report cards (R6).
 	s.schoolCardRoutes(r)
+	// Scores read aloud (voice V4, schools_readings.go): the engine checks
+	// who may (as for a subject's sheet).
+	s.schoolReadingRoutes(r)
 }
 
 // resultsViewer is who asks, as the results engine checks them.

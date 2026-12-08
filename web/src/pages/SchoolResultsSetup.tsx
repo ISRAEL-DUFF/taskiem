@@ -26,6 +26,7 @@ import {
   type SchoolTeacher,
   type SetupForm,
 } from "../lib/schoolresults";
+import { VoiceTextarea } from "../voiceType";
 
 export function SchoolResultsSetup() {
   const { me, can } = useAuth();
@@ -211,7 +212,7 @@ function SetupCard({ manage }: { manage: boolean }) {
         <section className="card" aria-labelledby="ratings-heading">
           <h2 id="ratings-heading">Ratings</h2>
           <Field label="What teachers rate, 1 to 5" hint="One per line, such as Punctuality. Leave empty for none.">
-            <textarea rows={4} value={form.ratings} onChange={(e) => set({ ratings: e.target.value })} />
+            <VoiceTextarea rows={4} value={form.ratings} onChange={(e) => set({ ratings: e.target.value })} />
           </Field>
         </section>
       </fieldset>

@@ -86,7 +86,7 @@ type chatSteps struct {
 
 // cards reports whether the conversation draws menus as cards: the
 // Taskiem chat on the web and in the app.
-func (c *chat) cards() bool { return c.ch != nil && c.ch.Name() == "web" }
+func (c *chat) cards() bool { return c.ch != nil && c.ch.Name() == "web" && !isVoice(c) }
 
 // sayMenu shows a menu: a card in the Taskiem chat; elsewhere a numbered
 // list, its numbers kept for the answer.

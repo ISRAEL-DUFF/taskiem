@@ -73,6 +73,7 @@ import { ChatStream } from "./ChatStream";
 import { useConfirm } from "./ConfirmSheet";
 import { MoreRows } from "./MoreRows";
 import { TellMe } from "./PersonChats";
+import { VoiceTextarea } from "../voiceType";
 
 // A chat with a person on You (docs/spec/people-chatting.md §7, §8, §10.1,
 // §11): the messages with their ticks, replies, reactions, stars, forwards,
@@ -1153,7 +1154,7 @@ export function PeopleReportSheet({
             ))}
           </fieldset>
           <KitField label="Tell us more" hint="Optional">
-            <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTextarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
           {!blocked && (
             <label className="switch-line">

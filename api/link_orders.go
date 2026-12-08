@@ -81,11 +81,18 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// A delivery's cash to collect and photo waited for, as on one.
+	if err := s.riderOrdersFill(r.Context(), principalFrom(r.Context()).TenantID, out.Orders); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 type tradeOrderOut struct {
 	Order links.Order `json:"order"`
+	// Said: a delivery's steps said by voice (voice_riders.go).
+	Said []RiderSaidLine `json:"said,omitempty"`
 }
 
 func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
@@ -95,12 +102,31 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 		if out.Order, err = links.GetOrderTx(r.Context(), tx, chi.URLParam(r, "id"), false); err != nil {
 			return err
 		}
+		if out.Order.Delivery != nil && s.Store != nil {
+			if out.Said, err = s.riderSaidTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order.ID); err != nil {
+				return err
+			}
+		}
+		if d := out.Order.Delivery; d != nil {
+			// The customer last said not home: the card it left.
+			if err := tx.QueryRow(r.Context(), `SELECT max(created_at) FROM link_messages WHERE tenant_id = $1 AND kind = 'card'
+				AND card->>'event' = 'not_home' AND card->>'id' = $2`, principalFrom(r.Context()).TenantID, out.Order.ID.String()).Scan(&d.NotHomeAt); err != nil {
+				return err
+			}
+		}
 		// A delivery's customer, for the rider while they hold it.
 		return s.openHeld(r.Context(), tx, principalFrom(r.Context()), &out.Order)
 	}); err != nil {
 		s.fail(w, r, orderErr(err))
 		return
 	}
+	// The cash to collect at the door, and the photo waited for, while held.
+	one := []links.Order{out.Order}
+	if err := s.riderOrdersFill(r.Context(), principalFrom(r.Context()).TenantID, one); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out.Order = one[0]
 	writeJSON(w, http.StatusOK, out)
 }
 

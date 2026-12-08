@@ -4774,7 +4774,7 @@ class ListCustomerChatsResponse {
 }
 
 class CustomerChat {
-  const CustomerChat({required this.archived, this.blocked, required this.id, required this.last, required this.lastAt, required this.lastMine, this.line, this.lines, this.muted, required this.name, this.notice, this.offers, this.openInvoices, this.owesKobo, required this.phone, this.replyLine, required this.stopped, this.typing, required this.unread, required this.windowOpen, this.windowUntil});
+  const CustomerChat({required this.archived, this.blocked, required this.id, required this.last, required this.lastAt, required this.lastMine, this.line, this.lines, this.muted, required this.name, this.notice, this.offers, this.openInvoices, this.owesKobo, required this.phone, this.replyLine, required this.stopped, this.typing, required this.unread, this.voiceNoticeAt, required this.windowOpen, this.windowUntil});
 
   final bool archived;
   /// The business blocked this customer (app).
@@ -4824,6 +4824,9 @@ class CustomerChat {
   /// One app thread only, the customer is typing.
   final bool? typing;
   final int unread;
+  /// When the customer was told, once, that their voice notes are kept
+  /// (docs/spec/voice.md §36).
+  final DateTime? voiceNoticeAt;
   /// A reply goes as words (within 24 hours of the customer's last message, and
   /// not stopped).
   final bool windowOpen;
@@ -4849,6 +4852,7 @@ class CustomerChat {
         stopped: j['stopped'] as bool,
         typing: j['typing'] == null ? null : j['typing'] as bool,
         unread: (j['unread'] as num).toInt(),
+        voiceNoticeAt: j['voice_notice_at'] == null ? null : DateTime.parse(j['voice_notice_at'] as String),
         windowOpen: j['window_open'] as bool,
         windowUntil: j['window_until'],
       );
@@ -4873,6 +4877,7 @@ class CustomerChat {
         'stopped': stopped,
         'typing': ?typing,
         'unread': unread,
+        'voice_notice_at': ?voiceNoticeAt?.toUtc().toIso8601String(),
         'window_open': windowOpen,
         'window_until': ?windowUntil,
       };
@@ -5307,10 +5312,13 @@ class ChatAlertReorder {
 /// (pending, posted at once or after approval, or declined), or a discount, a
 /// discount amendment or a held term invoice waiting for a second person.
 class SchoolPosting {
-  const SchoolPosting({this.admissionNumber, required this.amountKobo, this.class_, this.decidedAt, this.decidedBy, this.decidedEmail, this.decisionReason, required this.details, required this.id, this.invoiceId, this.invoiceNumber, required this.kind, this.name, required this.requestedAt, required this.requestedBy, this.requestedEmail, this.requestedUser, this.result, required this.status, this.studentId, this.termId, this.yours});
+  const SchoolPosting({this.admissionNumber, required this.amountKobo, this.approver, this.class_, this.decidedAt, this.decidedBy, this.decidedEmail, this.decisionReason, required this.details, required this.id, this.invoiceId, this.invoiceNumber, required this.kind, this.name, required this.requestedAt, required this.requestedBy, this.requestedEmail, this.requestedUser, this.result, required this.status, this.studentId, this.termId, this.yours});
 
   final String? admissionNumber;
   final int amountKobo;
+  /// On the approvals inbox: the one person who can decide it, by name, when
+  /// only one can (never the requester); absent otherwise.
+  final String? approver;
   final String? class_;
   final DateTime? decidedAt;
   final String? decidedBy;
@@ -5341,6 +5349,7 @@ class SchoolPosting {
   factory SchoolPosting.fromJson(Map<String, dynamic> j) => SchoolPosting(
         admissionNumber: j['admission_number'] == null ? null : j['admission_number'] as String,
         amountKobo: (j['amount_kobo'] as num).toInt(),
+        approver: j['approver'] == null ? null : j['approver'] as String,
         class_: j['class'] == null ? null : j['class'] as String,
         decidedAt: j['decided_at'] == null ? null : DateTime.parse(j['decided_at'] as String),
         decidedBy: j['decided_by'] == null ? null : j['decided_by'] as String,
@@ -5366,6 +5375,7 @@ class SchoolPosting {
   Map<String, dynamic> toJson() => {
         'admission_number': ?admissionNumber,
         'amount_kobo': amountKobo,
+        'approver': ?approver,
         'class': ?class_,
         'decided_at': ?decidedAt?.toUtc().toIso8601String(),
         'decided_by': ?decidedBy,
@@ -6244,7 +6254,7 @@ class GroupMessageReactionsItem {
 }
 
 class PersonMessage {
-  const PersonMessage({this.attachment, required this.body, this.card, required this.createdAt, this.editedAt, this.edits, required this.id, required this.kind, this.line, required this.mine, this.offer, this.preview, this.readAt, this.senderName, this.warnTransfer});
+  const PersonMessage({this.attachment, required this.body, this.card, required this.createdAt, this.editedAt, this.edits, required this.id, required this.kind, this.line, required this.mine, this.offer, this.preview, this.readAt, this.senderName, this.voice, this.warnTransfer});
 
   final ChatAttachment? attachment;
   final String body;
@@ -6272,6 +6282,7 @@ class PersonMessage {
   final Object? readAt;
   /// Who wrote it on the business's side (a first name), when someone did.
   final String? senderName;
+  final CustomerVoice? voice;
   /// The business's message asks for a transfer to an account (ten digits
   /// standing alone with a banking word): warn that paying is only ever through
   /// Taskiem's pay links (§15).
@@ -6292,6 +6303,7 @@ class PersonMessage {
         preview: j['preview'] == null ? null : LinkPreview.fromJson(j['preview'] as Map<String, dynamic>),
         readAt: j['read_at'],
         senderName: j['sender_name'] == null ? null : j['sender_name'] as String,
+        voice: j['voice'] == null ? null : CustomerVoice.fromJson(j['voice'] as Map<String, dynamic>),
         warnTransfer: j['warn_transfer'] == null ? null : j['warn_transfer'] as bool,
       );
 
@@ -6310,6 +6322,7 @@ class PersonMessage {
         'preview': ?preview?.toJson(),
         'read_at': ?readAt,
         'sender_name': ?senderName,
+        'voice': ?voice?.toJson(),
         'warn_transfer': ?warnTransfer,
       };
 }
@@ -6320,12 +6333,17 @@ class PersonMessage {
 /// pay page in `url` while something is due), or a delivery (the rider's
 /// progress in `delivery`, as it was when sent).
 class CustomerCard {
-  const CustomerCard({this.delivery, this.invoiceId, this.itemId, this.line, this.minutes, this.payFromWallet, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url});
+  const CustomerCard({this.delivery, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.payFromWallet, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url});
 
   final DeliveryProgress? delivery;
   final String? invoiceId;
   final String? itemId;
+  /// An answer's button's words for url: Track it, Pay INV-12.
+  final String? label;
   final String? line;
+  /// An answer's lines under its title (a question answered at once,
+  /// docs/spec/voice.md §36).
+  final List<String>? lines;
   final int? minutes;
   /// On the person's side only, as messages are read: an order, pay link or
   /// invoice card the person's own Taskiem wallet can pay (opened, not on hold
@@ -6348,7 +6366,9 @@ class CustomerCard {
         delivery: j['delivery'] == null ? null : DeliveryProgress.fromJson(j['delivery'] as Map<String, dynamic>),
         invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
+        label: j['label'] == null ? null : j['label'] as String,
         line: j['line'] == null ? null : j['line'] as String,
+        lines: j['lines'] == null ? null : (j['lines'] as List).map((e) => e as String).toList(),
         minutes: j['minutes'] == null ? null : (j['minutes'] as num).toInt(),
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
         reference: j['reference'] == null ? null : j['reference'] as String,
@@ -6365,7 +6385,9 @@ class CustomerCard {
         'delivery': ?delivery?.toJson(),
         'invoice_id': ?invoiceId,
         'item_id': ?itemId,
+        'label': ?label,
         'line': ?line,
+        'lines': ?lines?.map((e) => e).toList(),
         'minutes': ?minutes,
         'pay_from_wallet': ?payFromWallet,
         'reference': ?reference,
@@ -6379,9 +6401,58 @@ class CustomerCard {
       };
 }
 
-class CustomerMessage {
-  const CustomerMessage({this.attachment, required this.body, this.card, required this.createdAt, this.delivery, this.editedAt, this.edits, this.failure, required this.id, required this.kind, this.line, required this.mine, this.offer, this.preview, this.readAt, this.sender, this.senderName, this.sentAs});
+/// A customer's voice note (docs/spec/voice.md §36): kept to play until
+/// kept_until (null once deleted or past it), its words ("" while read, when
+/// over the month's voice, or nothing heard), and the answer sent at once. In
+/// the customer's own copy, kept_until is always the business's current time
+/// (it moves when the business changes its keeping time) and playable turns
+/// false once the business's copy is deleted or swept.
+class CustomerVoice {
+  const CustomerVoice({required this.answered, this.deletedBy, this.keptUntil, required this.playable, this.quiet, required this.seconds, required this.state, required this.words});
 
+  final String answered;
+  /// Who deleted the recording before its time, on both the staff thread and
+  /// the customer's own copy: "customer" (DELETE on WhatsApp, or Delete in
+  /// their app; shown as "recording deleted by the customer"), "staff" (Delete
+  /// on the business's thread); "" when kept or past its time.
+  final String? deletedBy;
+  final Object? keptUntil;
+  final bool playable;
+  /// In the customer's own app, under a voice note that comes to the business:
+  /// "Sent to Bola Stores: they answer this one themselves."
+  final String? quiet;
+  final int seconds;
+  final String state;
+  final String words;
+
+  factory CustomerVoice.fromJson(Map<String, dynamic> j) => CustomerVoice(
+        answered: j['answered'] as String,
+        deletedBy: j['deleted_by'] == null ? null : j['deleted_by'] as String,
+        keptUntil: j['kept_until'],
+        playable: j['playable'] as bool,
+        quiet: j['quiet'] == null ? null : j['quiet'] as String,
+        seconds: (j['seconds'] as num).toInt(),
+        state: j['state'] as String,
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'answered': answered,
+        'deleted_by': ?deletedBy,
+        'kept_until': ?keptUntil,
+        'playable': playable,
+        'quiet': ?quiet,
+        'seconds': seconds,
+        'state': state,
+        'words': words,
+      };
+}
+
+class CustomerMessage {
+  const CustomerMessage({this.answered, this.attachment, required this.body, this.card, required this.createdAt, this.delivery, this.editedAt, this.edits, this.failure, required this.id, required this.kind, this.line, required this.mine, this.offer, this.preview, this.readAt, this.sender, this.senderName, this.sentAs, this.suggestedOrder, this.suggestedPlan, this.voice});
+
+  /// A question answered at once, the answer sent (docs/spec/voice.md §36).
+  final String? answered;
   final ChatAttachment? attachment;
   final String body;
   final CustomerCard? card;
@@ -6411,8 +6482,12 @@ class CustomerMessage {
   final String? sender;
   final String? senderName;
   final String? sentAs;
+  final SuggestedOrder? suggestedOrder;
+  final SuggestedPlan? suggestedPlan;
+  final CustomerVoice? voice;
 
   factory CustomerMessage.fromJson(Map<String, dynamic> j) => CustomerMessage(
+        answered: j['answered'] == null ? null : j['answered'] as String,
         attachment: j['attachment'] == null ? null : ChatAttachment.fromJson(j['attachment'] as Map<String, dynamic>),
         body: j['body'] as String,
         card: j['card'] == null ? null : CustomerCard.fromJson(j['card'] as Map<String, dynamic>),
@@ -6431,9 +6506,13 @@ class CustomerMessage {
         sender: j['sender'] == null ? null : j['sender'] as String,
         senderName: j['sender_name'] == null ? null : j['sender_name'] as String,
         sentAs: j['sent_as'] == null ? null : j['sent_as'] as String,
+        suggestedOrder: j['suggested_order'] == null ? null : SuggestedOrder.fromJson(j['suggested_order'] as Map<String, dynamic>),
+        suggestedPlan: j['suggested_plan'] == null ? null : SuggestedPlan.fromJson(j['suggested_plan'] as Map<String, dynamic>),
+        voice: j['voice'] == null ? null : CustomerVoice.fromJson(j['voice'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
+        'answered': ?answered,
         'attachment': ?attachment?.toJson(),
         'body': body,
         'card': ?card?.toJson(),
@@ -6452,6 +6531,135 @@ class CustomerMessage {
         'sender': ?sender,
         'sender_name': ?senderName,
         'sent_as': ?sentAs,
+        'suggested_order': ?suggestedOrder?.toJson(),
+        'suggested_plan': ?suggestedPlan?.toJson(),
+        'voice': ?voice?.toJson(),
+      };
+}
+
+/// An order read from a customer's words, for staff to make with a tap (Make
+/// the order) or change; never made on its own.
+class SuggestedOrder {
+  const SuggestedOrder({required this.delivery, required this.draftId, required this.lines, this.made, required this.ready, required this.totalKobo, required this.version});
+
+  /// The delivery area, or "".
+  final String delivery;
+  final String draftId;
+  final List<SuggestedOrderLinesItem> lines;
+  final SuggestedMade? made;
+  /// It can be made as it stands; false while a line waits on a question
+  /// (Change it).
+  final bool ready;
+  final int totalKobo;
+  /// The draft's version as shown; Make the order sends it back.
+  final int version;
+
+  factory SuggestedOrder.fromJson(Map<String, dynamic> j) => SuggestedOrder(
+        delivery: j['delivery'] as String,
+        draftId: j['draft_id'] as String,
+        lines: (j['lines'] as List).map((e) => SuggestedOrderLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        made: j['made'] == null ? null : SuggestedMade.fromJson(j['made'] as Map<String, dynamic>),
+        ready: j['ready'] as bool,
+        totalKobo: (j['total_kobo'] as num).toInt(),
+        version: (j['version'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'delivery': delivery,
+        'draft_id': draftId,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'made': ?made?.toJson(),
+        'ready': ready,
+        'total_kobo': totalKobo,
+        'version': version,
+      };
+}
+
+class SuggestedOrderLinesItem {
+  const SuggestedOrderLinesItem({required this.name, required this.priceKobo, required this.productId, required this.qty});
+
+  final String name;
+  final int priceKobo;
+  final String productId;
+  final int qty;
+
+  factory SuggestedOrderLinesItem.fromJson(Map<String, dynamic> j) => SuggestedOrderLinesItem(
+        name: j['name'] as String,
+        priceKobo: (j['price_kobo'] as num).toInt(),
+        productId: j['product_id'] as String,
+        qty: (j['qty'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'price_kobo': priceKobo,
+        'product_id': productId,
+        'qty': qty,
+      };
+}
+
+class SuggestedMade {
+  const SuggestedMade({this.orderStatus, this.planId, this.reference});
+
+  final String? orderStatus;
+  final Object? planId;
+  final String? reference;
+
+  factory SuggestedMade.fromJson(Map<String, dynamic> j) => SuggestedMade(
+        orderStatus: j['order_status'] == null ? null : j['order_status'] as String,
+        planId: j['plan_id'],
+        reference: j['reference'] == null ? null : j['reference'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'order_status': ?orderStatus,
+        'plan_id': ?planId,
+        'reference': ?reference,
+      };
+}
+
+/// A parent's promise to pay, read from their words, for the bursar to record
+/// (Record the promise); never recorded on its own.
+class SuggestedPlan {
+  const SuggestedPlan({this.made, required this.owedKobo, required this.parts, required this.studentId, required this.studentName});
+
+  final SuggestedMade? made;
+  final int owedKobo;
+  final List<PlanPart> parts;
+  final String studentId;
+  final String studentName;
+
+  factory SuggestedPlan.fromJson(Map<String, dynamic> j) => SuggestedPlan(
+        made: j['made'] == null ? null : SuggestedMade.fromJson(j['made'] as Map<String, dynamic>),
+        owedKobo: (j['owed_kobo'] as num).toInt(),
+        parts: (j['parts'] as List).map((e) => PlanPart.fromJson(e as Map<String, dynamic>)).toList(),
+        studentId: j['student_id'] as String,
+        studentName: j['student_name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'made': ?made?.toJson(),
+        'owed_kobo': owedKobo,
+        'parts': parts.map((e) => e.toJson()).toList(),
+        'student_id': studentId,
+        'student_name': studentName,
+      };
+}
+
+class PlanPart {
+  const PlanPart({required this.amountKobo, required this.on});
+
+  final int amountKobo;
+  final String on;
+
+  factory PlanPart.fromJson(Map<String, dynamic> j) => PlanPart(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        on: j['on'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'on': on,
       };
 }
 
@@ -7353,7 +7561,7 @@ class ListMyChatsResponse {
 /// One of a person's chats with a business, as their own side shows it
 /// (taskiem-for-everyone §7, §8).
 class PersonChat {
-  const PersonChat({required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified});
+  const PersonChat({required this.archived, required this.askOffers, required this.blocked, required this.blockedYou, required this.business, this.hours, required this.id, required this.last, required this.lastAt, required this.lastMine, this.lines, required this.muted, required this.name, this.notice, required this.offers, this.offersRefused, this.photo, this.typing, required this.unread, this.verified, this.voiceNotice});
 
   final bool archived;
   /// Ask it now (once, at the first chat or order). False once answered, once
@@ -7395,6 +7603,10 @@ class PersonChat {
   /// phone, a check of the business, a payment provider connected (it is paid
   /// through Taskiem's pay links), and whole months on Taskiem.
   final PersonChatVerified? verified;
+  /// Once the person has sent a voice note: "Voice notes you send are kept 30
+  /// days so Bola Stores can play them back." Shown once in the thread
+  /// (docs/spec/voice.md §36).
+  final String? voiceNotice;
 
   factory PersonChat.fromJson(Map<String, dynamic> j) => PersonChat(
         archived: j['archived'] as bool,
@@ -7417,6 +7629,7 @@ class PersonChat {
         typing: j['typing'] == null ? null : j['typing'] as bool,
         unread: (j['unread'] as num).toInt(),
         verified: j['verified'] == null ? null : PersonChatVerified.fromJson(j['verified'] as Map<String, dynamic>),
+        voiceNotice: j['voice_notice'] == null ? null : j['voice_notice'] as String,
       );
 
   Map<String, dynamic> toJson() => {
@@ -7440,6 +7653,7 @@ class PersonChat {
         'typing': ?typing,
         'unread': unread,
         'verified': ?verified?.toJson(),
+        'voice_notice': ?voiceNotice,
       };
 }
 

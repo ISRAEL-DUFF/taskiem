@@ -3,7 +3,7 @@
 // their message, with its questions; staff answer them, change it, ask the
 // customer, and confirm it. Nothing goes to the customer until a person
 // taps Ask them or Confirm.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { naira } from "../lib/billing";
@@ -32,8 +32,16 @@ import { ErrorBox, useAction, useLoad } from "../ui";
 export function CustomerOrders({
   chatId,
   canSend,
+  reloadKey = 0,
+  voiceDrafts = [],
 }: {
   chatId: string;
+  /** Changed when the form was filled or opened from elsewhere (Change it
+   * on an order said by voice): read again, and opened. */
+  reloadKey?: number;
+  /** Orders read from a voice note: their card starts folded, so it does
+   * not cover the thread; the note's own card offers Make the order. */
+  voiceDrafts?: string[];
   /** The customer can be written to (not stopped, not erased). */
   canSend: boolean;
 }) {
@@ -48,7 +56,7 @@ export function CustomerOrders({
       get<OrdersOfChat>(
         `/v1/customer-chats/${encodeURIComponent(chatId)}/orders`,
       ),
-    [chatId, tick],
+    [chatId, tick, reloadKey],
   );
   const act = useAction();
   const [told, setTold] = useState<{ id: string; error: string }>();
@@ -65,6 +73,8 @@ export function CustomerOrders({
         <OrderCard
           key={working.id}
           d={working}
+          startFolded={voiceDrafts.includes(working.id)}
+          openKey={reloadKey}
           data={data}
           canSend={canSend}
           onChanged={reload}
@@ -170,15 +180,32 @@ function OrderCard({
   canSend,
   onChanged,
   onTold,
+  startFolded = false,
+  openKey = 0,
 }: {
   d: OrderDraft;
+  startFolded?: boolean;
+  openKey?: number;
   data: OrdersOfChat;
   canSend: boolean;
   onChanged: () => void;
   onTold: (id: string, error?: string) => void;
 }) {
   const act = useAction();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!startFolded);
+  // Folded once it is known to come from a voice note (the thread may load
+  // after the orders), unless someone opened it; Change it opens it.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (startFolded && !touched.current) setOpen(false);
+  }, [startFolded]);
+  const opened = useRef(openKey);
+  useEffect(() => {
+    if (openKey === opened.current) return;
+    opened.current = openKey;
+    touched.current = true;
+    setOpen(true);
+  }, [openKey]);
   const ids = useId();
   const pill = orderPill(d);
   const base = `/v1/order-drafts/${encodeURIComponent(d.id)}`;
@@ -234,7 +261,10 @@ function OrderCard({
           className="icon-button small customer-order-fold"
           aria-expanded={open}
           aria-controls={`${ids}-body`}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            touched.current = true;
+            setOpen((o) => !o);
+          }}
         >
           <Icon name="chevron" />
           <span className="sr-only">

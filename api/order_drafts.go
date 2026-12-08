@@ -1191,13 +1191,21 @@ func (s *Server) memberFirstName(ctx context.Context, p *Principal) string {
 // sent the order, its total and how to pay. A send that fails leaves the
 // order confirmed; tell sends it again.
 func (s *Server) confirmOrderDraft(w http.ResponseWriter, r *http.Request) {
-	p := principalFrom(r.Context())
-	ctx := r.Context()
 	var req versioned
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.confirmDraft(w, r, chi.URLParam(r, "id"), req.Version, false)
+}
+
+// confirmDraft places draft id at version, as Confirm does: from the
+// draft's card, or from Make the order on a customer's words (V7).
+// fromWords answers a draft changed since version as Make the order
+// does: 409 {"error": "draft_changed", "message"}.
+func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string, version int, fromWords bool) {
+	p := principalFrom(r.Context())
+	ctx := r.Context()
 	if s.Orders == nil {
 		writeErr(w, http.StatusServiceUnavailable, "orders are not set up on this server")
 		return
@@ -1211,13 +1219,13 @@ func (s *Server) confirmOrderDraft(w http.ResponseWriter, r *http.Request) {
 	var ord storefront.Order
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		var err error
-		if d, err = s.draftTx(ctx, tx, p.TenantID, chi.URLParam(r, "id"), true); err != nil {
+		if d, err = s.draftTx(ctx, tx, p.TenantID, id, true); err != nil {
 			return err
 		}
 		if d.status == "confirmed" {
 			return nil // confirmed already: told below as before
 		}
-		if req.Version != d.version {
+		if version != d.version {
 			return errDraftChanged
 		}
 		// The catalogue's prices and stock as they are now.
@@ -1285,6 +1293,10 @@ func (s *Server) confirmOrderDraft(w http.ResponseWriter, r *http.Request) {
 		d.order, d.reference, d.orderStatus = &ord.ID, ord.Reference, ord.Status
 		return s.saveDraftTx(ctx, tx, &d, p.Actor())
 	})
+	if fromWords && errors.Is(err, errDraftChanged) {
+		draftChanged(w)
+		return
+	}
 	if err != nil {
 		s.orderDraftFail(w, r, err)
 		return

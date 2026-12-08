@@ -5,6 +5,7 @@
 import { lagosTime, whenLabel } from "./bookings";
 import { feeInput, feeKobo } from "./orders";
 import { formatPrice } from "./storefront";
+import { stepSaid, type SaidLine } from "./ridervoice";
 
 export type DeliveryStatus =
   | "offered"
@@ -50,6 +51,9 @@ export interface Delivery {
   confirmed_at?: string;
   fee_paid?: "pending" | "bank" | "cash";
   zone?: string;
+  /** The steps the rider said by voice (voice V6, §33): the words, when,
+   * which step and the command, to Play it while it is kept. */
+  said?: SaidLine[];
 }
 
 /** The deliveries an order had, and why it cannot be offered now ("" when it can). */
@@ -93,19 +97,27 @@ export function currentDelivery(list: Delivery[]): Delivery | undefined {
   );
 }
 
-/** A held or done delivery's steps so far, oldest first, with their Lagos times. */
+/** A held or done delivery's steps so far, oldest first, with their Lagos
+ * times; a step the rider said by voice says so (voice V6, drawing 8). */
 export function deliverySteps(d: Delivery): { label: string; at: string }[] {
+  // Delivered with cash said ("delivered, cash received", step cash) is
+  // Delivered said by voice.
+  const said = (step: string, label: string) =>
+    stepSaid(d.said, step) ? `${label} · said by voice` : label;
   const steps: [string, string | null | undefined][] = [
     [`Offered to ${d.rider}`, d.offered_at],
     ["Accepted", d.accepted_at],
-    ["Picked up", d.picked_up_at],
-    ["At the door", d.arrived_at],
+    [said("picked_up", "Picked up"), d.picked_up_at],
+    [said("arrived", "At the door"), d.arrived_at],
     [
-      d.paid_how === "cash"
-        ? "Delivered, paid in cash"
-        : d.paid_how === "transfer"
-          ? "Delivered, paid by transfer at the door"
-          : "Delivered",
+      said(
+        "delivered",
+        d.paid_how === "cash"
+          ? "Delivered, paid in cash"
+          : d.paid_how === "transfer"
+            ? "Delivered, paid by transfer at the door"
+            : "Delivered",
+      ),
       d.delivered_at,
     ],
     [

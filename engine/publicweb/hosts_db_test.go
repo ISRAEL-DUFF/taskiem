@@ -194,6 +194,8 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		"taskiem_public_school_family(bytea)": true, "taskiem_public_school_family_students(bytea)": true, "taskiem_public_school_family_invoices(bytea)": true,
 		"taskiem_public_school_family_receipts(bytea)": true, "taskiem_public_school_family_requests(bytea)": true,
 		"taskiem_public_school_family_ask(bytea,text,uuid,bytea,bytea)": true,
+		// The family page's questions (docs/spec/voice.md §36): checked and counted, 20 a day, voice in the school's minutes.
+		"taskiem_public_school_family_voice(bytea,text,integer,boolean)": true,
 		// Business links: a business's link code, printed on its invoice's page (decision 0061).
 		"taskiem_public_link_code(uuid)": true,
 		// A customer's page (decision 0060, R5): their open lines with nothing personal, and paying towards the total.
