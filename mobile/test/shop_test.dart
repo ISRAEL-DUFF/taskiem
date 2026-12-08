@@ -118,7 +118,7 @@ void main() {
     final api = shopApi();
     await openShopScreen(t, api);
     await press(t, find.bySemanticsLabel('Jollof rice & chicken, From ₦3,000'));
-    expect(find.text('RICE · MAMA’S KITCHEN'), findsOneWidget);
+    expect(find.text('Rice · Mama’s Kitchen'), findsOneWidget);
     expect(find.text('Smoky party jollof with a quarter chicken, plantain and coleslaw.'), findsOneWidget);
     expect(find.text('Small · ₦3,000'), findsOneWidget);
     expect(find.text('Big · ₦6,000'), findsOneWidget, reason: 'sold out, shown quiet');

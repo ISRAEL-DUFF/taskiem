@@ -2579,11 +2579,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "Fagilé ìfiṣúra {ref}: {service}, {when}? A ó fi ọ̀rọ̀ ránṣẹ́ sí oníbàárà.",
+      "text": "Fagilé ìfiṣúra {ref} ti {name}: {service}, {when}? A ó fi ọ̀rọ̀ ránṣẹ́ sí oníbàárà.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "Gbé ìfiṣúra {ref} ({service}) láti {from} sí {to}? A ó fi ọ̀rọ̀ ránṣẹ́ sí oníbàárà.",
+      "text": "Gbé ìfiṣúra {ref} ti {name} ({service}) láti {from} sí {to}? A ó fi ọ̀rọ̀ ránṣẹ́ sí oníbàárà.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {
@@ -5108,6 +5108,86 @@
       "text": "*{name}* kò ní iye owó. Fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i pẹ̀lú iye owó, bíi *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "A ń ka *{name}* ní {base}. {base} mélòó ni {unit} kan? Fi ránṣẹ́ bíi *1 {unit} of {name} is 40 {base}*, lẹ́yìn náà fi àṣẹ náà ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "A kò tíì ń ka wọ́n, nítorí náà wọn kò sí nínú àṣẹ náà: {names}. Láti bẹ̀rẹ̀ sí ka ọ̀kan, fi *add 10 {first}* ránṣẹ́, lẹ́yìn náà paṣẹ rẹ̀.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "Ó yé mi: {unit} kan ti *{name}* jẹ́ {base} {per}. Láti ìsinsìnyí, títà àti àṣẹ {name} ní {unit} yóò kà bẹ́ẹ̀.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "A ń ka *{name}* ní {unit}. Sọ iye {unit} tí ọ̀kan jẹ́, bíi *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.unit.no_unit": {
+      "text": "*{name}* kò ní ẹ̀yà, nítorí náà a ń kà á ní ọ̀kọ̀ọ̀kan. Sọ iye pieces tí ó wà nínú {unit} kan, bíi *1 {unit} of {name} is 40 pieces*, tàbí kọ́kọ́ fún {name} ní ẹ̀yà rẹ̀ lójú ìwé Stock.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "A ń ka *{name}* ní {base}, dozen kan sì jẹ́ pieces 12, kì í ṣe {base} 12. Tún un fi ránṣẹ́ ní {base}, bíi *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "*{name}* mélòó? Tún ọ̀dà náà fi ránṣẹ́ pẹ̀lú iye, bíi *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "A ń ka *{name}* ní {base}. {base} mélòó ni {unit} kan? Fi ránṣẹ́ bíi *1 {unit} of {name} is 40 {base}*, lẹ́yìn náà fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.unit.unknown": {
+      "text": "À ń ka *{name}* ní {base}. {base} mélòó ni {unit} kan? Fi ránṣẹ́ báyìí: *1 {unit} of {name} is 40 {base}*, lẹ́yìn náà fi ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "*{name}* mélòó ló wà nínú {unit} kan? Fi ránṣẹ́ báyìí: *1 {unit} of {name} is 40 pieces*, lẹ́yìn náà fi ránṣẹ́ lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Iye owó ni èyí, kì í ṣe iye tó wà nínú {unit}. Láti sọ iye, fi ránṣẹ́ báyìí: *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "Ó ti parí: àwọn àṣẹ tó sọ *{words}* yóò tún bá orúkọ àwọn ọjà rẹ mu.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_forgot": {
+      "text": "Ó ti parí: àwọn àdírẹ́sì ní *{place}* yóò tún gba agbègbè ìfijíṣẹ́ wọn láti orúkọ àwọn agbègbè rẹ.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_none": {
+      "text": "Kò sí agbègbè ìfijíṣẹ́ tí a tọ́jú fún *{place}*, nítorí náà kò sí nǹkan láti gbàgbé.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "Kò sí ọjà tí a tọ́jú fún *{words}*, nítorí náà kò sí nǹkan láti gbàgbé.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "A kà á báyìí: {list}.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted": {
+      "text": "Kò sí lára àwọn ọjà rẹ síbẹ̀: {names}. A ti kọ owó náà sílẹ̀; a kò ka ọjà fún un.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* kò sí lára àwọn ọjà rẹ síbẹ̀, nítorí náà kò ní iye owó. Fi títà náà ránṣẹ́ lẹ́ẹ̀kan sí i pẹ̀lú iye owó, bíi *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "Láti fi *{name}* kún àwọn ọjà rẹ ní {price}, fi *add product {name} {price}* ránṣẹ́.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "Láti fi *{name}* kún àwọn ọjà rẹ, fi *add product {name}* àti iye owó rẹ̀ ránṣẹ́, bíi *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "Ṣé o ta {items} ní {amount}, {how}?",
       "reviewed": false
@@ -5134,6 +5214,10 @@
     },
     "wa.sale.credit_owes": {
       "text": "{name} yóò jẹ {total} lápapọ̀.",
+      "reviewed": false
+    },
+    "wa.sale.credit_who": {
+      "text": "Àwìn fún ta ni? Fi ránṣẹ́: *sold {said} on credit to* àti orúkọ wọn.",
       "reviewed": false
     },
     "wa.sale.credit_new": {
@@ -8153,6 +8237,10 @@
       "text": "Àpapọ̀",
       "reviewed": false
     },
+    "customer.chat_not_sold": {
+      "text": "Ẹ má bínú, a kò ta: {items}.",
+      "reviewed": false
+    },
     "customer.chat_pay_link": {
       "text": "Sanwó nípa transfer sí báǹkì níbí: {link}",
       "reviewed": false
@@ -8380,6 +8468,10 @@
     },
     "wa.pay.confirm_app": {
       "text": "Kò sí ohun tí a tíì fi ránṣẹ́. Láti sanwó, ẹ fìdí rẹ̀ múlẹ̀ pẹ̀lú passkey yín nínú Taskiem, lábẹ́ Pay.",
+      "reviewed": false
+    },
+    "wa.pay.confirm_tap": {
+      "text": "Kò sí ohun tí a tíì fi ránṣẹ́. Tẹ̀ ẹ́ láti wò ó kí ẹ sì sanwó: {link}",
       "reviewed": false
     },
     "wa.pay.list.how": {
@@ -9280,6 +9372,96 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Account changes by chat (api/payroll_chat_words.go): more than one change, and no name or a name of two people"
     },
+    "payroll.change.title_done": {
+      "text": "Àwọn àyípadà àkáǹtì:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
+    },
+    "payroll.change.this_person": {
+      "text": "Ẹni yìí",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
+    },
+    "payroll.change.done.approved_by_in": {
+      "text": "{name}: {by} fọwọ́ sí i ní {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.approved_by": {
+      "text": "{name}: {by} fọwọ́ sí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
+    },
+    "payroll.change.done.approved": {
+      "text": "{name}: a ti fọwọ́ sí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
+    },
+    "payroll.change.done.rejected_by_in": {
+      "text": "{name}: {by} kọ̀ ọ́ ní {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.rejected_by": {
+      "text": "{name}: {by} kọ̀ ọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
+    },
+    "payroll.change.done.rejected": {
+      "text": "{name}: a ti kọ̀ ọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
+    },
+    "payroll.change.done.replaced": {
+      "text": "{name}: ìbéèrè tuntun ti rọ́pò rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
+    "payroll.change.done.gone": {
+      "text": "Àyípadà àkáǹtì kan tí a béèrè tẹ́lẹ̀ kò dúró mọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
+    },
+    "payroll.change.stale.approved_by_in": {
+      "text": "{by} ti fọwọ́ sí àkáǹtì tuntun {name} ní {where} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.approved_by": {
+      "text": "{by} ti fọwọ́ sí àkáǹtì tuntun {name} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
+    },
+    "payroll.change.stale.approved": {
+      "text": "A ti fọwọ́ sí àkáǹtì tuntun {name} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
+    },
+    "payroll.change.stale.rejected_by_in": {
+      "text": "{by} ti kọ àkáǹtì tuntun {name} ní {where} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.rejected_by": {
+      "text": "{by} ti kọ àkáǹtì tuntun {name} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
+    },
+    "payroll.change.stale.rejected": {
+      "text": "A ti kọ àkáǹtì tuntun {name} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "Ìbéèrè tuntun ti rọ́pò ìbéèrè àkọ́kọ́ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
+    },
+    "payroll.change.stale.gone": {
+      "text": "Àyípadà àkáǹtì yìí kò dúró mọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
+    },
     "payroll.staff.add_form": {
       "text": "Fi {name} kún owó oṣù nínú fọ́ọ̀mù yìí, pẹ̀lú owó rẹ̀ àti àkọọ́lẹ̀ báǹkì rẹ̀. Orúkọ báǹkì fún àkọọ́lẹ̀ náà yóò hàn kí o tó fi pamọ́: {url}",
       "reviewed": false,
@@ -9454,6 +9636,903 @@
       "text": "Èwo: {names}? Tún sọ ọ́ pẹ̀lú orúkọ rẹ̀ ní kíkún.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "wa.page.how": {
+      "text": "Kọ ọ́ báyìí: *sell Ear cleaner on a page*, pẹ̀lú àwọn àpò tí o bá fẹ́: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*. Ọjà náà gbọ́dọ̀ wà nínú àkójọ rẹ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page without a product, or with packages that could not be read"
+    },
+    "wa.page.not_understood": {
+      "text": "Kò yé mi *{bit}*. Kọ àwọn àpò lẹ́yìn orúkọ ọjà náà, ọ̀kọ̀ọ̀kan bí iye mélòó fún iye owó wo: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: words after the product's name that are not packages; {bit} is the words not understood, as typed"
+    },
+    "wa.page.orders_off": {
+      "text": "Ojú-ìwé tó ń tà ń gba àṣẹ: tan Orders nínú Settings ná, kí o tún gbìyànjú.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page while the Orders part is off"
+    },
+    "wa.page.no_item": {
+      "text": "Kò sí ọjà tí orúkọ rẹ̀ ń jẹ́ *{name}* nínú àkójọ rẹ. Fi kún un ná: *add product {name} 25000*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: no product of that name"
+    },
+    "wa.page.which": {
+      "text": "Ọjà ju ẹyọ kan lọ ló ní orúkọ yẹn: {items}. Kọ orúkọ rẹ̀ ní kíkún.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: the name matched several products"
+    },
+    "wa.page.no_price": {
+      "text": "*{name}* kò ní iye nínú àkójọ rẹ. Fún un ní iye ná: *price {name} 25000*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: the product has no price"
+    },
+    "wa.page.exists": {
+      "text": "*{name}* ti ní ojú-ìwé tirẹ̀ tẹ́lẹ̀: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: a One product page sells it already"
+    },
+    "wa.page.bad_packages": {
+      "text": "A kò lè lo àwọn àpò yẹn: {reason} Kọ ọ̀kọ̀ọ̀kan bí iye mélòó fún iye owó wo, bíi *1 for 25000, 2 for 45000*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: the packages typed were refused (more than six, a number twice, a price too small)"
+    },
+    "wa.page.confirm": {
+      "text": "Ṣé kí n ṣe ojú-ìwé fún *{name}*?\nYóò fi àwọn fọ́tò àti ọ̀rọ̀ rẹ̀ hàn, ìlérí rẹ, àti *Order now* pẹ̀lú {packages}, a ó gbé e dé, a ó sì sanwó ní ẹnu ọ̀nà.\nÀdírẹ́sì rẹ̀: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: confirming; packages are like \"1 item · ₦25,000; 2 items · ₦45,000\""
+    },
+    "wa.page.warning": {
+      "text": "Àkíyèsí: {warning}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: a package dearer per item than the product's own price, or under a quarter of it (a warning, not a refusal)"
+    },
+    "wa.page.not_made": {
+      "text": "A kò ṣe ojú-ìwé náà: {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page refused after yes"
+    },
+    "wa.page.made_off": {
+      "text": "Mo ti ṣe ojú-ìwé fún *{name}*. Yóò wà ní pípa títí a ó fi ṣètò àwọn àṣẹ rẹ̀:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: made, but the order workflow waits for an approval; the approval's words follow"
+    },
+    "wa.page.made_unpublished": {
+      "text": "Mo ti ṣe ojú-ìwé fún *{name}*, mo sì ti tàn án.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
+    },
+    "wa.page.made": {
+      "text": "Ojú-ìwé rẹ fún *{name}* ti tàn: {link}\nYí ìlérí rẹ̀, àwọn àmì rẹ̀ àti àwọn àpò rẹ̀ padà ní Fronts nínú web app.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: made and live"
+    },
+    "wa.page.pay_at_door": {
+      "text": "Àwọn olùrà ń sanwó ní ẹnu ọ̀nà, ní owó ọwọ́ tàbí nípa fífi ránṣẹ́. Láti gba owó lórí ayélujára pẹ̀lú, so Paystack pọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: made, with no online payments connected"
+    },
+    "form.followup.consent": {
+      "text": "Tí o bá kúrò kí o tó fi èyí ránṣẹ́, a lè fi ìfiránṣẹ́ kan ránṣẹ́ sí ọ nípa ọjà yìí, nípasẹ̀ àtẹ̀jíṣẹ́ tàbí ímeèlì, pẹ̀lú ìjápọ̀ láti parí rẹ̀. O lè dá àwọn ìfiránṣẹ́ wọ̀nyí dúró láti ìjápọ̀ náà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Public host, under the phone and email of an order form that follows up a form left half-filled (forms-that-sell §6.2); Taskiem's words, the owner cannot change them"
+    },
+    "form.followup.sms": {
+      "text": "O bẹ̀rẹ̀ ọjà {what} ṣùgbọ́n o kò parí rẹ̀. Parí rẹ̀ níbí: {link} (o lè dá àwọn ìfiránṣẹ́ dúró níbẹ̀)",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a buyer who typed their phone into an order form and left (forms-that-sell §6.3); starts with the business's name; {what} is the product and package, {link} the restore link; at most three SMS parts"
+    },
+    "form.followup.email_subject": {
+      "text": "Ọjà rẹ pẹ̀lú {business}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Subject of the email to a buyer who typed their email into an order form and left (forms-that-sell §6.3)"
+    },
+    "form.followup.email": {
+      "text": "O bẹ̀rẹ̀ ọjà {what} pẹ̀lú {business} ṣùgbọ́n o kò parí rẹ̀.\n\nParí rẹ̀ níbí: {link}\n\nOhun tí o yàn ṣì wà; ìwọ yóò tún kọ àwọn àlàyé rẹ. Kí o má baà gba irú ìfiránṣẹ́ yìí mọ́, ṣí ìjápọ̀ náà kí o yan Stop these messages.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Email to a buyer who typed their email into an order form and left (forms-that-sell §6.3); {what} is the product and package, {link} the restore link"
+    },
+    "form.followup.consent_whatsapp": {
+      "text": "Tí o bá kúrò kí o tó fi èyí ránṣẹ́, a lè fi ìfiránṣẹ́ kan ránṣẹ́ sí ọ nípa ọjà tí o fẹ́ rà yìí, lórí WhatsApp tàbí nípa àtẹ̀jíṣẹ́ tàbí ímeèlì, pẹ̀lú ìjápọ̀ láti parí rẹ̀. Lórí WhatsApp, fèsì STOP láti dá àwọn ìfiránṣẹ́ wọ̀nyí dúró; bí bẹ́ẹ̀ kọ́, dá wọn dúró láti ìjápọ̀ yẹn.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Public host, under the phone and email of an order form that follows up a form left half-filled, where the follow-up may go on WhatsApp from the business's own number (forms-that-sell §6.2, L4); Taskiem's words, the owner cannot change them; STOP stays in English"
+    },
+    "form.followup.whatsapp_optin": {
+      "text": "Fi ìfiránṣẹ́ yẹn ránṣẹ́ lórí WhatsApp dípò (fèsì STOP níbẹ̀ láti dá a dúró)",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Public host, a tick box under the consent line of an order form whose WhatsApp follow-up is a marketing template: only a buyer who ticks it is followed up on WhatsApp (forms-that-sell L4); STOP stays in English"
+    },
+    "form.followup.stopped": {
+      "text": "O kò ní rí irú ìfiránṣẹ́ yìí gbà láti ọ̀dọ̀ {business} mọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: WhatsApp, from the business's own number: answer to STOP, or the Stop button, from someone the business followed up after they left an order form (forms-that-sell §6.5, L4)"
+    },
+    "wa.followups.on": {
+      "text": "A ti tan ìtẹ̀lé fún *{form}*. Ẹni tí ó bá kọ fóònù tàbí ímeèlì rẹ̀ tí ó sì kúrò láì ra yóò gba ìfiránṣẹ́ kan lẹ́yìn ìṣẹ́jú {wait}, nípa àtẹ̀jíṣẹ́, ímeèlì tàbí WhatsApp, pẹ̀lú ìjápọ̀ láti parí ọjà náà. Fọ́ọ̀mù náà ti sọ bẹ́ẹ̀ lábẹ́ àlàyé wọn báyìí. Sọ *follow-ups off* láti dá a dúró.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups on, done"
+    },
+    "wa.followups.off": {
+      "text": "A ti pa ìtẹ̀lé fún *{form}*. Kò tún pa ohunkóhun mọ́ nípa ẹni tí ó kúrò láì ra mọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups off, done"
+    },
+    "wa.followups.already_on": {
+      "text": "Ìtẹ̀lé ti wà ní títàn tẹ́lẹ̀ fún *{form}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups on, on already"
+    },
+    "wa.followups.already_off": {
+      "text": "Ìtẹ̀lé ti wà ní pípa tẹ́lẹ̀ fún *{form}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups off, off already"
+    },
+    "wa.followups.which": {
+      "text": "Fọ́ọ̀mù ọjà wo: {names}? Sọ *follow-ups {how} for* àti orúkọ rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): more than one order form, which one"
+    },
+    "wa.followups.none": {
+      "text": "Ojú-ìwé rẹ kò tíì ní fọ́ọ̀mù ọjà. Sọ *turn on orders* ná.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): no order form to follow up"
+    },
+    "wa.smart.main": {
+      "text": "(èyí tó ṣe pàtàkì)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Kò sí nǹkan nínú rẹ̀ síbẹ̀.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} ní ju ọ̀kan lọ nínú wọn. Ẹ sọ èwo: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} kò ní àkáǹtì tí a fi pamọ́. Ẹ fi àlàyé àkáǹtì ránṣẹ́, tàbí ẹ sanwó sí nọ́ńbà àkáǹtì dípò.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} kò ní nọ́ńbà fóònù tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} kò ní àdírẹ́sì tí a fi pamọ́. Ibo ló yẹ kí ó lọ?",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} kò ní ènìyàn tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "Ẹ ti ní @{name}. Ṣé kí a fi èyí náà pamọ́ kí a sì kó wọn jọ sábẹ́ @{name}?\n\n{card}\n\nYóò lọ sínú {where}. Ọ̀kọ̀ọ̀kan yóò tún ní orúkọ tirẹ̀.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "A ti kó wọn jọ sábẹ́ @{name}: {parts}. Ẹ tẹ @{name} láti rí wọn; \"send 20k to @{name}\" yóò sanwó sí àkáǹtì rẹ̀ tó ṣe pàtàkì.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "Láti kó wọn jọ, ẹ dárúkọ ohun méjì tàbí jù bẹ́ẹ̀ lọ àti orúkọ fún àkójọ náà, bí \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "Mi ò rí gbogbo wọn láàrin àwọn ohun tí ẹ fi pamọ́. Ẹ tẹ @ láti rí wọn.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} ti jẹ́ àkójọ tẹ́lẹ̀. Àkójọ kan kò lè gbé àkójọ mìíràn.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} kì í ṣe àkójọ àwọn ohun tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "A ti tú @{name} ká. Àwọn apá rẹ̀ wà síbẹ̀: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "Ó ti parí. Ẹ tẹ @{name} láti rí i.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Kò sí nǹkan mìíràn nínú @{name}, nítorí náà ó ti lọ. Àwọn apá rẹ̀ wà síbẹ̀.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "@{part} nìkan ló kù nínú @{name}. Ṣé kí a dá orúkọ @{name} padà fún un?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} tún ti di @{name}.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} yóò wà bí ó ti wà.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Àkáǹtì wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà, báńkì tàbí àwọn nọ́ńbà tó gbẹ̀yìn.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Fóònù wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà, nẹ́tíwọ̀ọ̀kì tàbí àwọn nọ́ńbà tó gbẹ̀yìn.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Àdírẹ́sì wo fún @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà tàbí orúkọ rẹ̀.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Èwo nínú àwọn àlàyé @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Èwo nínú @{name}?\n{list}\n\nẸ fèsì pẹ̀lú nọ́ńbà.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "àkáǹtì",
+      "reviewed": false
+    },
+    "wa.smart.kind_phone": {
+      "text": "fóònù",
+      "reviewed": false
+    },
+    "wa.smart.kind_place": {
+      "text": "àdírẹ́sì",
+      "reviewed": false
+    },
+    "wa.smart.main_offer": {
+      "text": "Ẹ ti yan {label} fún @{name} lẹ́ẹ̀mejì. Ṣé kí ó di {what} pàtàkì @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} ni èyí pàtàkì @{name} báyìí.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "A fi sílẹ̀ bí ó ti wà.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Ẹni tó ń ṣàkóso àwọn ohun tí ilé-iṣẹ́ fi pamọ́ nìkan ló lè yí ìyẹn padà.",
+      "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "Gbogbo wọn",
+      "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "Àtìmí {amount}",
+      "reviewed": false
+    },
+    "wa.airtime.data": {
+      "text": "Dátà {size}",
+      "reviewed": false
+    },
+    "wa.airtime.would": {
+      "text": "{what} sí {who}: {network} {number}.",
+      "reviewed": false
+    },
+    "wa.airtime.network_guess": {
+      "text": "Nọ́ńbà náà dàbí {network} láti àwọn nọ́ńbà àkọ́kọ́ rẹ̀; àwọn nọ́ńbà máa ń yí nẹ́tíwọ̀ọ̀kì padà, nítorí náà ẹ ṣàyẹ̀wò kí ẹ tó rà.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Àtìmí àti dátà kò tíì sí lórí Taskiem: a kò ra nǹkankan.",
+      "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} kò ní àkáǹtì iná mànàmáná tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} kò ní àkáǹtì TV tí a fi pamọ́.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Iná mànàmáná àti TV kò tíì sí lórí Taskiem: a kò ra nǹkankan.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "Ó ti ṣetán láti ra {what} fún {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Orúkọ tó wà lórí rẹ̀: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Àdírẹ́sì: {address}",
+      "reviewed": false
+    },
+    "wa.bill.again": {
+      "text": "A ti ra ohun kan náà fún nọ́ńbà yìí ní ọjọ́ kan sẹ́yìn: ṣàyẹ̀wò pé a kò rà á lẹ́ẹ̀mejì.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Tún sọ ọ́ pẹ̀lú èyí tí o yàn.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "Èló ni {what}? Tún sọ ọ́ pẹ̀lú iye owó náà.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "A ti ra {what} fún {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Token rẹ: {token} ({units}).",
+      "reviewed": false
+    },
+    "wa.bill.result.failed": {
+      "text": "A kò rà á: {what} fún {who}. {reason} Owó náà ti padà sínú àpò rẹ.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "Olùtajà ti dá {what} fún {who} padà: owó náà ti padà sínú àpò rẹ.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "A kò rà á: a kọ {what} fún {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "Ó ti ṣetán láti ra {what} fún {biller} {number}.",
+      "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Ti iṣẹ́ òwò ni ìyẹn. Ẹ tẹ Start something láti ní ọ̀kan.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something yóò ṣe òwò tiyín fún yín, pẹ̀lú ìjíròrò tirẹ̀: {link}",
+      "reviewed": false
+    },
+    "you.chat.start_no_link": {
+      "text": "Start something yóò ṣe òwò tiyín fún yín, pẹ̀lú ìjíròrò tirẹ̀: ẹ wá Start something nínú àkójọ Taskiem.",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Àwọn ọjà tí ẹ béèrè wà lábẹ́ Orders, ní You: ọ̀kọ̀ọ̀kan sọ ibi tó dé.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Ẹ kọ́kọ́ ṣí àpò owó Taskiem yín: Wallet, ní You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Nọ́mbà àkáǹtì àpò owó yín kò tíì ṣetán: ẹ ṣí Wallet, ní You, kí ẹ tẹ Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "A ti dá àpamọ́wọ́ Taskiem yín dúró: ẹ kò lè sanwó tàbí ra nǹkan láti inú rẹ̀ báyìí. Ẹ kọ̀wé sí ìrànlọ́wọ́ Taskiem láti mọ ìdí.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "A ti pa àpamọ́wọ́ Taskiem yín dé: ẹ kò lè sanwó tàbí ra nǹkan láti inú rẹ̀.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Nọ́mbà àkáǹtì àpò owó Taskiem yín:\nNọ́mbà àkáǹtì: {account}\nBáńkì: {bank}\nOrúkọ àkáǹtì: {name}\nẸnikẹ́ni lè fi owó ránṣẹ́ sí yín sínú rẹ̀.",
+      "reviewed": false
+    },
+    "you.pay.wallet_not_paid": {
+      "text": "A kò lè sanwó sí àpamọ́wọ́ Taskiem wọn báyìí: owó kankan kò jáde nínú àpamọ́wọ́ yín. Ẹ gbìyànjú lẹ́ẹ̀kan sí i.",
+      "reviewed": false
+    },
+    "you.pays.share_line": {
+      "text": "Mo ti san {amount} láti inú àpamọ́wọ́ Taskiem mi.",
+      "reviewed": false
+    },
+    "you.pay.unknown": {
+      "text": "A kò tíì lè sọ bóyá {amount} ti dé ọ̀dọ̀ {to}. Taskiem ń ṣàyẹ̀wò pẹ̀lú báńkì; a ń kà á mọ́ ààlà òní títí di ìgbà náà.",
+      "reviewed": false
+    },
+    "you.pay.push_title": {
+      "text": "Ìsanwó",
+      "reviewed": false
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
+    },
+    "you.pays.not_found": {
+      "text": "Kò sí irú nǹkan bẹ́ẹ̀ tí ẹ ó sanwó fún.",
+      "reviewed": false
+    },
+    "you.pays.one": {
+      "text": "Ẹ san nǹkan kan: order, ìwé owó tàbí káàdì ìpín.",
+      "reviewed": false
+    },
+    "you.pays.closed": {
+      "text": "A ti pa order yìí dé.",
+      "reviewed": false
+    },
+    "you.pays.paid": {
+      "text": "A ti san èyí tán: kò sí ohun tó kù láti san.",
+      "reviewed": false
+    },
+    "you.pays.paid_wallet": {
+      "text": "A ti san èyí láti inú àpamọ́wọ́ Taskiem kan: yóò fi hàn pé a ti san án ní kété tí wọ́n bá kà á.",
+      "reviewed": false
+    },
+    "you.pays.busy": {
+      "text": "Ìsanwó èyí láti inú àpamọ́wọ́ Taskiem ń lọ lọ́wọ́, tàbí ó ń dúró kí báńkì yẹ̀ ẹ́ wò. Ẹ dúró kí ó parí kí ẹ tó sanwó.",
+      "reviewed": false
+    },
+    "you.pays.no_account": {
+      "text": "Wọn kò ní àpamọ́wọ́ Taskiem tàbí nọ́ńbà àkáǹtì tí ẹ lè san sí láti inú àpamọ́wọ́ yín. Ẹ sanwó ní ojú-ìwé ìsanwó wọn dípò.",
+      "reviewed": false
+    },
+    "you.pays.own_share": {
+      "text": "Káàdì ìpín tiyín ni èyí: àwọn yòókù ni yóò san án.",
+      "reviewed": false
+    },
+    "you.pays.other_share": {
+      "text": "Ìpín yìí jẹ́ ti ẹlòmíràn nínú ẹgbẹ́ náà.",
+      "reviewed": false
+    },
+    "you.pays.shares_order": {
+      "text": "Olúkúlùkù ń san ìpín tirẹ̀ nínú order yìí: ẹ sanwó láti inú agbọ̀n nínú ìjíròrò tàbí ẹgbẹ́ yín.",
+      "reviewed": false
+    },
+    "you.pays.new_price": {
+      "text": "Order yìí ń dúró kí ẹ fọwọ́ sí iye owó tuntun. Ẹ bi wọ́n nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "you.pays.outside": {
+      "text": "Wọ́n ń gba owó èyí ní ìta app. Ẹ bi wọ́n bí ẹ ó ṣe sanwó.",
+      "reviewed": false
+    },
+    "you.pays.after_accept": {
+      "text": "Ẹ ó sanwó ní kété tí wọ́n bá gba order yín. Wọn yóò sọ fún yín nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "you.pays.later": {
+      "text": "Kò sí ohun tí a ń béèrè lórí order yìí báyìí: wọn yóò sọ ìgbà tí èyí tó kù bá tó.",
+      "reviewed": false
+    },
+    "you.pays.other_currency": {
+      "text": "Ìwé owó yìí wà ní {currency}: àpamọ́wọ́ yín ń san naira nìkan. Ẹ sanwó ní ojú-ìwé ìwé owó náà.",
+      "reviewed": false
+    },
+    "you.pays.void": {
+      "text": "A ti fagilé ìwé owó yìí: kò sí ohun tí a ó san.",
+      "reviewed": false
+    },
+    "you.pays.which_share": {
+      "text": "Ẹ sọ káàdì ìpín tí ẹ fẹ́ san: ìjíròrò tàbí ẹgbẹ́ rẹ̀, àti káàdì náà.",
+      "reviewed": false
+    },
+    "you.pays.not_a_share": {
+      "text": "Káàdì ìpín nìkan ni a ń san lọ́nà yìí.",
+      "reviewed": false
+    },
+    "you.pays.you_blocked": {
+      "text": "Ẹ ti dí wọn lọ́nà. Ẹ ṣí wọn sílẹ̀ láti san ìpín wọn.",
+      "reviewed": false
+    },
+    "you.pays.not_accepted": {
+      "text": "Ẹ gba ìbéèrè ìfiránṣẹ́ wọn kí ẹ tó san owó fún wọn.",
+      "reviewed": false
+    },
+    "you.pays.no_way": {
+      "text": "Wọn kò ní àpamọ́wọ́ Taskiem tàbí àkáǹtì báńkì tí ẹ lè san sí láti inú tiyín. Ẹ san owó fún wọn láti inú app báńkì yín pẹ̀lú àkáǹtì tó wà lórí káàdì náà.",
+      "reviewed": false
+    },
+    "you.pays.cannot_pay": {
+      "text": "A kò lè san owó fún wọn láti inú àpamọ́wọ́ yín báyìí. Ẹ san owó fún wọn lọ́nà mìíràn.",
+      "reviewed": false
+    },
+    "you.pays.bank_new": {
+      "text": "Wọ́n ṣẹ̀ṣẹ̀ yí àkáǹtì báńkì wọn padà: ẹ san owó fún wọn lọ́nà mìíràn, tàbí ẹ gbìyànjú lẹ́ẹ̀kan sí i lẹ́yìn {time}.",
+      "reviewed": false
+    },
+    "you.pays.amount_changed": {
+      "text": "{amount} ni báyìí: ẹ wò ó lẹ́ẹ̀kan sí i kí ẹ tó sanwó.",
+      "reviewed": false
+    },
+    "you.pays.gone": {
+      "text": "Èyí kì í ṣe tiyín láti san mọ́: a kò fi nǹkan kan ránṣẹ́.",
+      "reviewed": false
+    },
+    "you.pays.expired": {
+      "text": "Nọ́ńbà àkáǹtì fún èyí ti parí: ẹ tún bẹ̀rẹ̀ láti san án.",
+      "reviewed": false
+    },
+    "you.pays.changed_amount": {
+      "text": "{amount} ni báyìí, kì í ṣe {was}: a kò fi nǹkan kan ránṣẹ́. Ẹ tún bẹ̀rẹ̀ láti san án.",
+      "reviewed": false
+    },
+    "you.pays.changed_where": {
+      "text": "Ibi tí a ti ń san án ti yípadà láti ìgbà tí ẹ wò ó: a kò fi nǹkan kan ránṣẹ́. Ẹ tún bẹ̀rẹ̀ láti san án.",
+      "reviewed": false
+    },
+    "you.pays.no_share_from": {
+      "text": "Kò sí káàdì ìpín láti ọ̀dọ̀ {name} tó ń dúró kí ẹ san án.",
+      "reviewed": false
+    },
+    "you.pays.no_share": {
+      "text": "Kò sí káàdì ìpín tó ń dúró kí ẹ san án.",
+      "reviewed": false
+    },
+    "you.pays.which_order": {
+      "text": "Ẹ sọ order wo: nọ́ńbà rẹ̀, bíi \"pay order 7KQ2\".",
+      "reviewed": false
+    },
+    "you.pays.no_order": {
+      "text": "Kò sí ọ̀kan nínú àwọn order yín tó jẹ́ {reference}.",
+      "reviewed": false
+    },
+    "you.pays.many_orders": {
+      "text": "Ó ju order kan lọ nínú tiyín tó parí pẹ̀lú {reference}: ẹ sọ nọ́ńbà rẹ̀ lódindi, bíi \"pay order {example}\".",
+      "reviewed": false
+    },
+    "you.pays.slow_down": {
+      "text": "Ìgbìyànjú ti pọ̀ jù. Ẹ dúró díẹ̀ kí ẹ tún gbìyànjú.",
+      "reviewed": false
+    },
+    "you.pays.door_blocked": {
+      "text": "Iṣẹ́ òwò yìí kò gba ìfiránṣẹ́ láti ọ̀dọ̀ yín.",
+      "reviewed": false
+    },
+    "you.pays.area_off": {
+      "text": "Iṣẹ́ òwò yìí ti pa èyí fún báyìí. Ẹ bi wọ́n nínú ìjíròrò.",
+      "reviewed": false
+    },
+    "you.pays.earlier": {
+      "text": "A fi nọ́ńbà yín ṣe order yìí kí ó tó wà lórí àkáǹtì yín, nítorí náà a kò lè san án níbí. Ẹ bá iṣẹ́ òwò náà sọ̀rọ̀ nípa rẹ̀.",
+      "reviewed": false
+    },
+    "you.pays.not_failed": {
+      "text": "Ìsanwó tí kò dé ọ̀dọ̀ wọn nìkan ni a ń tún gbìyànjú.",
+      "reviewed": false
+    },
+    "you.pays.share_back": {
+      "text": "Báńkì dá {amount} tí mo san láti inú àpamọ́wọ́ Taskiem mi padà: a kò tíì san ìpín yìí.",
+      "reviewed": false
+    },
+    "wa.pay.result.add_to": {
+      "text": "Ṣé kí a fi àkáǹtì yìí kún @{name}? Yóò jẹ́ @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "A ti fi kún un: @{name} ní àkáǹtì yìí báyìí, gẹ́gẹ́ bí @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "Ó dáa. A kò ní béèrè rẹ̀ mọ́ fún àkáǹtì yìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "A kò fi ìyẹn lọ̀ mọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "payroll.stale.approved": {
+      "text": "A ti fọwọ́ sí owó oṣù {period} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{by} ti fọwọ́ sí owó oṣù {period} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{by} ti fọwọ́ sí owó oṣù {period} ní {where} tẹ́lẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "Ṣé kí a tì í pa kí a sì sanwó?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "A ti tì owó oṣù {period} pa tẹ́lẹ̀. Payrolla yóò san fún gbogbo ènìyàn ní {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "A ti fagilé owó oṣù {period}, nítorí náà kò sí nǹkan láti pinnu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "A ti dá owó oṣù {period} padà láti tún un ṣe, nítorí náà kò sí nǹkan láti pinnu báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} ti dá owó oṣù {period} padà láti tún un ṣe, nítorí náà kò sí nǹkan láti pinnu báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "A kò tíì fọwọ́ sí owó oṣù {period}: kọ́kọ́ fọwọ́ sí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.changed": {
+      "text": "Owó oṣù {period} ti yí padà láti ìgbà iṣẹ́ yẹn. Òun nìyí báyìí:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
+    "payroll.stale.now": {
+      "text": "Owó oṣù {period} ti di {state} báyìí, nítorí náà kò sí nǹkan láti pinnu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Tẹ ẹ́ síbí láti fọwọ́ sí owó oṣù {period}: {amount} fún {people}. Ó ṣiṣẹ́ lẹ́ẹ̀kan, fún ìṣẹ́jú 5.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
+    },
+    "payroll.staff.add_title": {
+      "text": "Fi {name} kún owó oṣù",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
+    },
+    "payroll.staff.add_cta": {
+      "text": "Fi kún owó oṣù",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
+    },
+    "payroll.staff.add_flow": {
+      "text": "Fi {name} kún owó oṣù nínú fọ́ọ̀mù yìí: owó oṣù rẹ̀, lẹ́yìn náà àkáǹtì báńkì rẹ̀. Orúkọ tí báńkì ní fún àkáǹtì náà yóò hàn kí o tó fi pamọ́. Tẹ *{cta}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Fi {name} kún owó oṣù nínú fọ́ọ̀mù yìí, pẹ̀lú owó oṣù rẹ̀ àti àkáǹtì báńkì rẹ̀. Orúkọ tí báńkì ní fún àkáǹtì náà yóò hàn kí o tó fi pamọ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "A ti fi {name} kún un — {bank} {last4}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "A ti fi {name} kún owó oṣù.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
+    "payroll.words.ask_remove_bonus": {
+      "text": "Ṣé kí n yọ ẹ̀bùn {amount} ti {name} ({reason}) kúrò nínú owó oṣù {period}? Owó tó ń gbé lọ sílé báyìí jẹ́ {net}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "Ṣé kí n yọ àyọkúrò {amount} ({reason}) kúrò nínú owó {name} fún owó oṣù {period}? Owó tó ń gbé lọ sílé báyìí jẹ́ {net}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} ní ju ẹyọ kan lọ nínú owó oṣù {period}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. Ẹ̀bùn {amount}, fún {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. Àyọkúrò {amount}, fún {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Èwo? Sọ nọ́mbà rẹ̀, tàbí iye rẹ̀ bíi: the 50k one.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_more": {
+      "text": "Àti {count} míràn tí a kò kọ síbí: yọ wọ́n kúrò ní ojú-ìwé owó oṣù: {url}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} kò ní ẹ̀bùn tàbí àyọkúrò nínú owó oṣù {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} kò ní ẹ̀bùn nínú owó oṣù {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} kò ní àyọkúrò nínú owó oṣù {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "Ẹ̀bùn tàbí àyọkúrò yẹn kò sí nínú owó oṣù mọ́. Kò sí ohun tó yí padà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "Ó ti parí. A ti yọ ọ́: {name} yóò gbé {net} lọ sílé lóṣù yìí báyìí (ó jẹ́ {before} tẹ́lẹ̀).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "Ṣé kí Payrolla ṣírò owó oṣù {period} lẹ́ẹ̀kan sí i? Yóò ṣírò owó gbogbo ènìyàn bí ó ṣe rí báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "Ó ti parí. Owó oṣù {period} yóò san {people} {amount} báyìí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "Ṣé kí n fagilé owó oṣù {period} ({people}, {amount})? A kò lè dá a padà: láti san ẹnikẹ́ni fún {period}, o máa tún un ṣe láti ìbẹ̀rẹ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "A ti fagilé e. A kò ní san owó oṣù {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "Ènìyàn nìkan ló lè fagilé owó oṣù tí a ti fọwọ́ sí, nínú Payrolla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "Kò sí owó oṣù {period} láti fagilé.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "Kò sí owó oṣù láti fagilé.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "Mi ò mọ oṣù tí \"{month}\" jẹ́. Sọ ọ́ báyìí: cancel november payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "Ọ̀rọ̀ díẹ̀ fún statement báǹkì wọn? Fi skip ránṣẹ́ bí kò bá sí.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "Àkáǹtì {name} nìyí ({bank} {account}). Láti sanwó, fi iye àti ohun tí ó jẹ́ fún ránṣẹ́, bíi 5k for stock. Láti tọ́jú rẹ̀ sí Saved, fi save {save} ránṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "Kì í ṣe ti ìwé owó",
+      "reviewed": false
+    },
+    "wa.explain.ask": {
+      "text": "Kí ni {amount} tí ó wọlé ní {when}?",
+      "reviewed": false
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Owó ọ̀gá",
+      "reviewed": false
+    },
+    "wa.explain.reason.loan": {
+      "text": "Owó yá",
+      "reviewed": false
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Láti àkáǹtì wa",
+      "reviewed": false
+    },
+    "wa.explain.reason.sale": {
+      "text": "Títà láìsí ìwé",
+      "reviewed": false
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Kì í ṣe tiwa",
+      "reviewed": false
+    },
+    "wa.explain.other": {
+      "text": "Òmíràn…",
+      "reviewed": false
+    },
+    "wa.explain.words_ask": {
+      "text": "Kí ni ó jẹ́? Sọ ọ́ ní ọ̀rọ̀ díẹ̀, bí *POS settlement* (kò ju lẹ́tà 60 lọ).",
+      "reviewed": false
+    },
+    "wa.explain.words_long": {
+      "text": "Ó ju lẹ́tà 60 lọ. Sọ ọ́ ní ọ̀rọ̀ díẹ̀.",
+      "reviewed": false
+    },
+    "wa.explain.done": {
+      "text": "Mo ti sàmì sí i gẹ́gẹ́ bí {what}. O lè yí i padà lójú ìwé ìdúnàádúrà náà.",
+      "reviewed": false
+    },
+    "wa.explain.done_link": {
+      "text": "Mo ti sàmì sí i gẹ́gẹ́ bí {what}. O lè yí i padà lójú ìwé ìdúnàádúrà náà: {link}",
+      "reviewed": false
+    },
+    "wa.explain.said.owner_money": {
+      "text": "owó ọ̀gá",
+      "reviewed": false
+    },
+    "wa.explain.said.loan": {
+      "text": "owó yá",
+      "reviewed": false
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "owó láti àkáǹtì wa",
+      "reviewed": false
+    },
+    "wa.explain.said.sale": {
+      "text": "títà láìsí ìwé owó",
+      "reviewed": false
+    },
+    "wa.explain.said.not_ours": {
+      "text": "kì í ṣe tiwa, a ó dá a padà",
+      "reviewed": false
+    },
+    "wa.explain.said.other": {
+      "text": "owó mìíràn tí ó wọlé: {words}",
+      "reviewed": false
+    },
+    "wa.explain.confirm": {
+      "text": "Ṣé kí n sàmì sí {amount} tí ó wọlé ní {when} gẹ́gẹ́ bí {what}?",
+      "reviewed": false
+    },
+    "wa.explain.reminder": {
+      "text": "Fèsì *bẹ́ẹ̀ni* láti sàmì sí i tàbí *rárá* láti fi sílẹ̀.",
+      "reviewed": false
+    },
+    "wa.explain.left": {
+      "text": "Mo fi sílẹ̀ bí ó ṣe wà.",
+      "reviewed": false
+    },
+    "wa.explain.refused": {
+      "text": "Mi ò lè sàmì sí i: {reason}",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "Ṣé kí n kọ {amount} owó tí ó wọlé: {what}, gẹ́gẹ́ bí {said}?",
+      "reviewed": false
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "Mo ti kọ ọ́. {amount} wọlé, gẹ́gẹ́ bí {said}.",
+      "reviewed": false
+    },
+    "money.daily.not_explained": {
+      "text": "Ìsanwó {n}, {amount}, tí a kò tíì ṣàlàyé.",
+      "reviewed": false
+    },
+    "money.daily.not_explained_one": {
+      "text": "Ìsanwó 1, {amount}, tí a kò tíì ṣàlàyé.",
+      "reviewed": false
+    },
+    "money.daily.to_match": {
+      "text": "Sọ ohun tí ó jẹ́ ní To match: {link}",
+      "reviewed": false
+    },
+    "money.daily.explained_head": {
+      "text": "Ohun tí àwọn òṣìṣẹ́ rẹ sọ láti àkópọ̀ tó kọjá:",
+      "reviewed": false
+    },
+    "money.daily.explained": {
+      "text": "{name} sọ pé {amount} jẹ́ {what}.",
+      "reviewed": false
     }
   }
 }

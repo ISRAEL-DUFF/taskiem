@@ -16,6 +16,7 @@ import 'approve.dart' show TkTextBox;
 import 'my_chat.dart' show sayFailure;
 import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem;
 import 'saved_picks.dart' show SavedPicks;
+import 'saved_smart.dart' show SavedGroupOffer, offerGroup;
 
 /// The letters that come apart into a plain letter and its accents
 /// (Latin-1, Latin Extended A and B and Additional: "Ọ" of Ọlá, "ẹ" of
@@ -85,14 +86,26 @@ bool _endsOffer(ApiError e) => e.status == 409 && const {'not_a_customer', 'noth
 /// Saves with [name] ('' for the server's own), and when the name is taken
 /// asks for another in a sheet and saves with it; when none could be made,
 /// asks for one in the same sheet, empty. Null when put away. Other
-/// failures are thrown.
-Future<SavedObject?> saveOrAskName(BuildContext context, {required String name, required Future<SavedObject> Function(String? name) save}) async {
+/// failures are thrown. With [group] (what is saved with POST /v1/saved,
+/// and the body it sends), a name taken offers first to group the two
+/// under it (Smartos); Choose another name goes on to the name's sheet.
+Future<SavedObject?> saveOrAskName(
+  BuildContext context, {
+  required String name,
+  required Future<SavedObject> Function(String? name) save,
+  ({SavedApi api, SavedObjectIn Function(String name) body})? group,
+}) async {
   var needed = false;
   try {
     return await save(name.isEmpty ? null : name);
   } on ApiError catch (e) {
     needed = nameNeeded(e);
     if (!e.has('name_taken') && !needed) rethrow;
+    final offer = SavedGroupOffer.of(e);
+    if (group != null && offer != null && context.mounted) {
+      final r = await offerGroup(context, group.api, group.body(name), offer);
+      if (r != null) return r.saved;
+    }
   }
   if (!context.mounted) return null;
   ApiError? ended;
@@ -104,8 +117,11 @@ Future<SavedObject?> saveOrAskName(BuildContext context, {required String name, 
 /// The business's saved things, POST /v1/saved: one place, its line cut to
 /// what a place holds.
 Future<SavedObject> savePlace(Auth auth, {required String name, required String title, required String address, String phone = ''}) async =>
-    (await SavedApi(auth, false).add(SavedObjectIn(name: name, title: title, kind: 'place', details: {'line': placeLineFor(address), if (phone.isNotEmpty) 'phone': phone})))
-        .saved;
+    (await SavedApi(auth, false).add(placeBody(name: name, title: title, address: address, phone: phone))).saved;
+
+/// A place as POST /v1/saved takes it, its line cut to what a place holds.
+SavedObjectIn placeBody({required String name, required String title, required String address, String phone = ''}) =>
+    SavedObjectIn(name: name, title: title, kind: 'place', details: {'line': placeLineFor(address), if (phone.isNotEmpty) 'phone': phone});
 
 /// Something was saved: the forms' Saved buttons and the chats' pickers
 /// read their lists again.

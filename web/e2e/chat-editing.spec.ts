@@ -64,6 +64,19 @@ async function editFromMenu(page: Page, words: string) {
   await bubble.hover();
   await bubble.getByRole("button", { name: /^More for/ }).click();
   await bubble.getByTestId("chat-more").getByRole("button", { name: "Edit" }).click();
+  const box = page.getByTestId("chat-pane").getByLabel("Message");
+  await expect(box).toHaveValue(words);
+  await expect(box).toBeFocused();
+  await editBegun(page);
+}
+
+/** An edit puts its words in the box, then a frame later focuses it with
+ *  the cursor at the end (ChatComposer's startEdit). Typing before that
+ *  frame had the cursor moved mid-fill and the new words added to the old
+ *  ("Rice is 45,000 a bagRice is 44,000 a bag", CI). A frame asked for now
+ *  runs after the one the page asked for, so this waits it out. */
+async function editBegun(page: Page) {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 }
 
 test("Edit from the menu, Enter saves, Escape cancels, the up arrow, and Edited on both sides", async ({ browser }) => {
@@ -94,6 +107,8 @@ test("Edit from the menu, Enter saves, Escape cancels, the up arrow, and Edited 
   // The up arrow in the empty box edits our last message; Enter saves.
   await box.press("ArrowUp");
   await expect(strip).toBeVisible();
+  await expect(box).toHaveValue("Rice is 45,000 a bag");
+  await editBegun(seller);
   await box.fill("Rice is 44,000 a bag");
   await box.press("Enter");
   await expect(strip).toHaveCount(0);

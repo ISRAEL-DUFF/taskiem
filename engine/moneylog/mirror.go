@@ -138,7 +138,11 @@ func (m *Mirror) Tick(ctx context.Context) error {
 const MatchesTable = "money_matches"
 
 // MatchColumns are money_matches' columns: one row per match and per
-// undoing of one, never changed.
+// undoing of one, never changed. What money in was said to be when not
+// for an invoice is a row too, its target reason:<reason> (owner_money,
+// loan, own_transfer, sale, not_ours, other; Other's words and the note
+// in reasons), and money to send back, sent back, another
+// (sent_back:<the payout's entry>, or sent_back:by hand).
 var MatchColumns = []datatables.Column{
 	{Name: "match_id", Title: "Match", Type: "text", Required: true},
 	{Name: "entry_id", Title: "Money log entry", Type: "text"},
@@ -149,6 +153,12 @@ var MatchColumns = []datatables.Column{
 	{Name: "reasons", Title: "Why", Type: "text"},
 	{Name: "undoes", Title: "Undoes match", Type: "text"},
 	{Name: "matched_at", Title: "When", Type: "datetime", Required: true},
+}
+
+// SentBackRowID is the money_matches row of money to send back, sent
+// back: derived from its explanation's id.
+func SentBackRowID(explanation uuid.UUID) uuid.UUID {
+	return uuid.NewSHA1(explanation, []byte("sent back"))
 }
 
 // Matches copies up to 200 of a tenant's waiting matches to
@@ -173,6 +183,8 @@ func (m *Mirror) Matches(ctx context.Context, tenant uuid.UUID) error {
 		row   map[string]any
 		when  time.Time
 		table string
+		// explanation is the explanation a sent-back row is of.
+		explanation uuid.UUID
 	}
 	var list []match
 	err := db.InTenantTx(ctx, m.Log.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -184,7 +196,20 @@ func (m *Mirror) Matches(ctx context.Context, tenant uuid.UUID) error {
 				UNION ALL
 				SELECT p.id, p.entry_id, 'order:' || o.reference, p.amount_kobo, p.how, p.by, p.reasons, p.undoes, p.created_at, 'storefront_order_payments'
 				FROM storefront_order_payments p JOIN storefront_orders o ON o.id = p.order_id
-				WHERE p.tenant_id = $1 AND p.mirrored_at IS NULL) m
+				WHERE p.tenant_id = $1 AND p.mirrored_at IS NULL
+				UNION ALL
+				-- What money in was said to be when not for an invoice
+				-- (reason:<reason>), with Other's words, the note and, for
+				-- what Taskiem recognised on its own, why.
+				SELECT x.id, x.entry_id, 'reason:' || x.reason, x.amount_kobo, x.how, x.by,
+					to_jsonb(array_remove(ARRAY[NULLIF(x.words, ''), NULLIF(x.note, ''), NULLIF(x.why, '')], NULL)), x.undoes, x.created_at, 'money_entry_reasons'
+				FROM money_entry_reasons x WHERE x.tenant_id = $1 AND x.mirrored_at IS NULL
+				UNION ALL
+				-- Money to send back, sent back: a row of its own, after the
+				-- explanation's (its id derived from the explanation's).
+				SELECT x.id, x.entry_id, 'sent_back:' || COALESCE(x.sent_back_entry::text, 'by hand'), x.amount_kobo, x.how, x.sent_back_by,
+					to_jsonb(array_remove(ARRAY[x.sent_back_note], NULL)), NULL, x.sent_back_at, 'money_entry_reasons_sent_back'
+				FROM money_entry_reasons x WHERE x.tenant_id = $1 AND x.mirrored_at IS NOT NULL AND x.sent_back_at IS NOT NULL AND x.sent_back_mirrored_at IS NULL) m
 			ORDER BY created_at, id LIMIT 200`, tenant)
 		if err != nil {
 			return err
@@ -198,6 +223,10 @@ func (m *Mirror) Matches(ctx context.Context, tenant uuid.UUID) error {
 			if err := r.Scan(&x.id, &entry, &target, &amount, &how, &by, &reasons, &undoes, &x.when, &x.table); err != nil {
 				return x, err
 			}
+			explanation := x.id
+			if x.table == "money_entry_reasons_sent_back" {
+				x.id = SentBackRowID(x.id)
+			}
 			x.row = map[string]any{"match_id": x.id.String(), "target": target, "amount_kobo": amount, "how": how, "by": by,
 				"matched_at": x.when.UTC().Format(time.RFC3339Nano)}
 			if entry != nil {
@@ -209,6 +238,7 @@ func (m *Mirror) Matches(ctx context.Context, tenant uuid.UUID) error {
 			if len(reasons) > 0 {
 				x.row["reasons"] = strings.Join(reasons, "; ")
 			}
+			x.explanation = explanation
 			return x, nil
 		})
 		return err
@@ -228,11 +258,16 @@ func (m *Mirror) Matches(ctx context.Context, tenant uuid.UUID) error {
 			}
 		}
 		if err := db.InTenantTx(ctx, m.Log.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-			q := `UPDATE customer_invoice_payments SET mirrored_at = now() WHERE tenant_id = $1 AND id = $2 AND mirrored_at IS NULL`
-			if x.table == "storefront_order_payments" {
+			q, id := `UPDATE customer_invoice_payments SET mirrored_at = now() WHERE tenant_id = $1 AND id = $2 AND mirrored_at IS NULL`, x.id
+			switch x.table {
+			case "storefront_order_payments":
 				q = `UPDATE storefront_order_payments SET mirrored_at = now() WHERE tenant_id = $1 AND id = $2 AND mirrored_at IS NULL`
+			case "money_entry_reasons":
+				q = `UPDATE money_entry_reasons SET mirrored_at = now() WHERE tenant_id = $1 AND id = $2 AND mirrored_at IS NULL`
+			case "money_entry_reasons_sent_back":
+				q, id = `UPDATE money_entry_reasons SET sent_back_mirrored_at = now() WHERE tenant_id = $1 AND id = $2 AND sent_back_mirrored_at IS NULL`, x.explanation
 			}
-			_, err := tx.Exec(ctx, q, tenant, x.id)
+			_, err := tx.Exec(ctx, q, tenant, id)
 			return err
 		}); err != nil {
 			return err

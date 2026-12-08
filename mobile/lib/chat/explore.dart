@@ -622,7 +622,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     if (sub != null) TextSpan(text: ' · $sub', style: tkText(size: 14, weight: 500, color: t.muted)),
                   ],
                 ),
-                style: tkText(size: 18, weight: 800, letterSpacing: -0.18, color: t.text),
+                style: tkText(size: 18, weight: 700, letterSpacing: -0.18, color: t.text),
               ),
             ),
           ),
@@ -883,7 +883,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       padding: const EdgeInsets.fromLTRB(2, 2, 0, 0),
                       child: Semantics(
                         header: true,
-                        child: Text('Find a business', style: tkDisplay(size: 30, lineHeight: 1.2, letterSpacing: -1.1, color: t.text)),
+                        child: Text('Find a business', style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -1.1, color: t.text)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -929,11 +929,7 @@ class _SearchBox extends StatelessWidget {
       child: Container(
         height: 46,
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: t.panel,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: const [BoxShadow(color: Color(0x140E1A14), offset: Offset(0, 1), blurRadius: 2)],
-        ),
+        decoration: tkFieldBox(context),
         child: Row(
           children: [
             TkIcon('search', size: 18, color: t.muted),
@@ -949,7 +945,7 @@ class _SearchBox extends StatelessWidget {
                   style: tkText(size: 16, color: t.text),
                   decoration: InputDecoration.collapsed(
                     hintText: 'A name, what they sell, or an area',
-                    hintStyle: tkText(size: 16, color: t.muted.withValues(alpha: t.muted.a * 0.72)),
+                    hintStyle: tkFieldHint(context, tkText(size: 16)),
                   ),
                 ),
               ),
@@ -1182,7 +1178,7 @@ class _Card extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(color: TkLook.of(context).card, width: 2),
                                 ),
-                                child: Text('${c.links}+', style: tkText(size: 10, weight: 800, color: TkLook.of(context).lime)),
+                                child: Text('${c.links}+', style: tkText(size: 10, weight: 700, color: TkLook.of(context).lime)),
                               ),
                             ),
                           ),
@@ -1283,7 +1279,7 @@ class _Cover extends StatelessWidget {
                     child: ExcludeSemantics(
                       child: Text(
                         c.name.isEmpty ? '?' : c.name.characters.first.toUpperCase(),
-                        style: tkText(size: 40, weight: 800, color: dark ? t.brandDark : t.brand),
+                        style: tkText(size: 30, weight: 700, color: dark ? t.brandDark : t.brand),
                       ),
                     ),
                   ),

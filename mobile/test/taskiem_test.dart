@@ -23,6 +23,8 @@ import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 Map<String, dynamic> _msg(String id, String text, {bool inbound = false, String at = '2026-11-11T13:21:00Z', List<Map<String, dynamic>>? buttons, String channel = 'web'}) => {
@@ -480,6 +482,104 @@ void main() {
     expect(find.text('This is coming to the app soon.'), findsNothing);
     expect(find.byType(MatchSheet), findsOneWidget);
     expect(find.text('Match ₦37,500'), findsOneWidget);
+  });
+
+  // Money in that is not for an invoice, phase 3 (docs/spec/money-in-not-
+  // for-an-invoice.md, "As built: phase 3"): a payment card that carries its
+  // reply has Not for an invoice under Match it; pressed, the reply goes to
+  // the Taskiem chat, as a reply button's does, and the reasons come back
+  // as its buttons.
+  group('Not for an invoice on a payment card', () {
+    const card = 'A payment of ₦37,500 is not matched yet';
+    const signed = 'mx1.a-signed-reply';
+    const reasons = ["Owner's money", 'A loan', 'Our own account', 'Sale, no invoice', 'Not ours: send back', 'Other…'];
+    final said = <Map<String, dynamic>>[];
+
+    Future<List<String>> payment(WidgetTester t, {bool carries = true}) async {
+      said.clear();
+      final asked = await screen(
+        t,
+        also: (req, f) async {
+          if (req.method == 'GET' && req.url.path == '/v1/chat-alerts') {
+            final j = f.json('/v1/chat-alerts');
+            return json({
+              ...j,
+              'alerts': [
+                for (final a in (j['alerts'] as List).cast<Map<String, dynamic>>())
+                  a['kind'] == 'unmatched' && carries ? {...a, 'not_for_invoice': signed} : a,
+              ],
+            });
+          }
+          if (req.method == 'POST' && req.url.path == '/v1/taskiem-chat') {
+            said.add(jsonDecode(req.body) as Map<String, dynamic>);
+            return json({
+              'messages': [
+                _msg('nfi-1', 'Not for an invoice', inbound: true, at: '2026-11-11T13:30:00Z'),
+                _msg('nfi-2', 'What was the ₦37,500 that came in on 11 Nov 12:40?', at: '2026-11-11T13:30:01Z', buttons: [
+                  for (final (i, r) in reasons.indexed) {'id': 'mx1.r$i', 'title': r},
+                ]),
+              ],
+            });
+          }
+          return null;
+        },
+      );
+      return asked;
+    }
+
+    testWidgets('shown under Match it; pressed, it sends the reply and the reasons come as buttons', (t) async {
+      await payment(t);
+      final nfi = find.bySemanticsLabel('Not for an invoice: $card');
+      expect(nfi, findsOneWidget);
+      expect(find.bySemanticsLabel('Match it: $card'), findsOneWidget, reason: 'beside the card’s own step');
+      await Scrollable.ensureVisible(t.element(nfi), alignment: 0.5);
+      await t.pumpAndSettle();
+      await looks(t, 'taskiem-payment-card');
+      await expectPressable(t);
+      await t.tap(nfi);
+      await settle(t);
+      expect(said, [
+        {'text': 'Not for an invoice', 'reply': signed},
+      ]);
+      await t.pumpAndSettle();
+      final asked = find.textContaining('What was the ₦37,500', findRichText: true);
+      await Scrollable.ensureVisible(t.element(asked.first), alignment: 0.3);
+      await t.pumpAndSettle();
+      expect(asked, findsWidgets);
+      for (final r in reasons) {
+        expect(find.bySemanticsLabel(r), findsOneWidget, reason: '$r as a button');
+      }
+      // A reason pressed: its own reply, as any button's.
+      await t.tap(find.bySemanticsLabel('A loan'));
+      await settle(t);
+      expect(said.last, {'text': 'A loan', 'reply': 'mx1.r1'});
+    });
+
+    testWidgets('large text on a small phone: nothing cut off, each button a finger’s room', (t) async {
+      await payment(t);
+      t.view.physicalSize = const Size(360, 640);
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await t.pumpAndSettle();
+      final nfi = find.bySemanticsLabel('Not for an invoice: $card');
+      await Scrollable.ensureVisible(t.element(nfi), alignment: 0.5);
+      await t.pumpAndSettle();
+      await expectPressable(t);
+    });
+
+    testWidgets('not on a card without its reply', (t) async {
+      await payment(t, carries: false);
+      expect(find.bySemanticsLabel('Match it: $card'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Not for an invoice')), findsNothing);
+    });
+
+    test('only for those who may match money, only on a payment card', () {
+      final a = ChatAlert.fromJson({'key': 'unmatched:e1', 'kind': 'unmatched', 'at': '2026-11-11T13:00:00Z', 'title': card, 'line': '', 'not_for_invoice': signed});
+      expect(notForInvoiceReply(a, (_) => true), signed);
+      expect(notForInvoiceReply(a, (p) => p != 'invoice.manage'), isNull);
+      expect(notForInvoiceReply(ChatAlert.fromJson({...a.toJson(), 'kind': 'overdue'}), (_) => true), isNull);
+      expect(notForInvoiceReply(ChatAlert.fromJson({...a.toJson()}..remove('not_for_invoice')), (_) => true), isNull);
+    });
   });
 
   testWidgets('Availability changed: the tile, and the diary line it leaves, read again', (t) async {

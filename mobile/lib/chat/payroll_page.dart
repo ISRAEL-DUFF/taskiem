@@ -28,6 +28,7 @@ import '../theme/theme.dart';
 import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure, pickOneOf;
 import 'invoices_page.dart' show shortDay;
+import 'live.dart' show ChatLive;
 import 'payroll_run.dart' show PayrollRunPage, PayrollThisMonth;
 
 export 'payroll_run.dart' show PayrollRunPage;
@@ -45,7 +46,8 @@ Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).p
 bool maySeePayroll(Auth auth) => auth.me?.personal != true && auth.can('payroll.read');
 
 /// Opens Payroll.
-Future<void> openPayroll(BuildContext context, Auth auth, {String backLabel = 'Back'}) => _push(context, PayrollPage(auth: auth, backLabel: backLabel));
+Future<void> openPayroll(BuildContext context, Auth auth, {String backLabel = 'Back', ChatLive? live}) =>
+    _push(context, PayrollPage(auth: auth, backLabel: backLabel, live: live));
 
 /// A run's status in plain words, with its pill's tone.
 ({String words, CardTone tone}) payrollStatus(String status) => switch (status) {
@@ -113,9 +115,12 @@ Widget payrollRefusal(BuildContext context, Object e, String otherwise) {
 // --- Payroll: the runs ---
 
 class PayrollPage extends StatefulWidget {
-  const PayrollPage({super.key, required this.auth, this.backLabel = 'Back'});
+  const PayrollPage({super.key, required this.auth, this.backLabel = 'Back', this.live});
   final Auth auth;
   final String backLabel;
+
+  /// The chat's live stream, for Account changes.
+  final ChatLive? live;
 
   @override
   State<PayrollPage> createState() => _PayrollPageState();
@@ -172,7 +177,7 @@ class _PayrollPageState extends State<PayrollPage> {
       sub: sub,
       subLines: 2,
       titleLines: 1,
-      amount: naira(r.totalNetKobo),
+      amountKobo: r.totalNetKobo,
       status: s.words,
       statusTone: s.tone,
       waiting: r.awaitingApproval,
@@ -198,7 +203,7 @@ class _PayrollPageState extends State<PayrollPage> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(naira(r.totalNetKobo), style: tkFigure(context, size: 38)),
+            child: Text(naira(r.totalNetKobo), style: tkFigure(context, size: 30)),
           ),
           const SizedBox(height: 2),
           Text(
@@ -293,7 +298,7 @@ class _PayrollPageState extends State<PayrollPage> {
                 subLines: 1,
                 icon: 'b-bank',
                 square: look.orange,
-                onTap: () => unawaited(openPayrollChanges(context, _auth)),
+                onTap: () => unawaited(openPayrollChanges(context, _auth, live: widget.live)),
               ),
               TkListRow(
                 title: 'My pay',

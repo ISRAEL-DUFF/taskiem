@@ -100,19 +100,16 @@ TextStyle tkText({
   );
 }
 
-/// Headings and figures on the pages away from the chat: Inter Tight, a
-/// narrower cut of Inter (docs/spec/mobile-app-look.md, Direction B), set
-/// tight; letters it lacks fall back to Inter.
-TextStyle tkDisplay({required double size, double weight = 700, double lineHeight = 1.12, double? letterSpacing, Color? color}) => TextStyle(
-  fontFamily: 'InterTight',
-  fontFamilyFallback: const ['Inter', ...tkFallback],
-  fontSize: size,
-  fontWeight: _weight(weight),
-  height: lineHeight,
-  leadingDistribution: TextLeadingDistribution.even,
-  letterSpacing: letterSpacing ?? -size * 0.035,
+/// Headings and figures on the pages away from the chat. The calm look
+/// (docs/spec/mobile-app-look.md, "Type") sets them in Inter, as the rest:
+/// semibold, not heavy, and a little tight when large. (Direction B's Inter
+/// Tight is gone.) Weights above 600 are for figures (money) alone.
+TextStyle tkDisplay({required double size, double weight = 600, double lineHeight = 1.2, double? letterSpacing, Color? color}) => tkText(
+  size: size,
+  weight: weight,
+  lineHeight: lineHeight,
+  letterSpacing: letterSpacing == null ? (size >= 20 ? -size * 0.012 : 0) : letterSpacing.clamp(-size * 0.015, 0.4),
   color: color,
-  decoration: TextDecoration.none,
 );
 
 FontWeight _weight(double w) {

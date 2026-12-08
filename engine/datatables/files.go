@@ -74,6 +74,21 @@ func ReadFile(kind string, data []byte, maxRows int) (header []string, rows [][]
 	return ReadRecords(recs)
 }
 
+// ReadRawFile reads a CSV or a workbook's first sheet as it is: every row
+// in its place (a row Excel left out is an empty one), cells untrimmed, no
+// header taken. For files whose header is not the first row, such as a
+// school's score sheet (engine/schools/sheets.go), which says row numbers
+// as the file has them.
+func ReadRawFile(kind string, data []byte, maxRows int) ([][]string, error) {
+	switch kind {
+	case "csv":
+		return readCSVRecords(data, maxRows)
+	case "xlsx":
+		return readXLSX(data, maxRows)
+	}
+	return nil, fmt.Errorf("%w: only CSV and Excel (.xlsx) files are read", ErrFile)
+}
+
 // ReadRecords reads records, the first the header, as ReadFile does: a
 // Google Sheet's values read once, or a file's.
 func ReadRecords(recs [][]string) (header []string, rows [][]string, err error) {

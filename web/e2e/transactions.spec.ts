@@ -55,7 +55,22 @@ test("every payment in and out, filtered, searched and opened", async ({ page })
   await expect(page.getByTestId("tx-totals")).toContainText("₦3,456 out");
   await expect(page.getByTestId("tx-totals")).toContainText("2 transactions");
   await expect(page.getByTestId("tx-totals")).toContainText("Filtered");
-  await expect(page.getByTestId("tx-csv").getByRole("link", { name: "Download the period" })).toHaveAttribute("href", /\/v1\/money\/exports\/log\?from=/);
+  // The downloads hold what the filters show: the till's two lines.
+  const csv = page.getByTestId("tx-csv").getByRole("link", { name: "CSV spreadsheet" });
+  await expect(csv).toHaveAttribute("href", new RegExp(`/v1/money/exports/log\\?from=.*channel=${till}`));
+  const got = await page.request.get((await csv.getAttribute("href")) ?? "");
+  expect(got.status()).toBe(200);
+  expect((await got.text()).trim().split("\n")).toHaveLength(3);
+  const pdf = page.getByTestId("tx-csv").getByRole("link", { name: "PDF statement" });
+  await expect(pdf).toHaveAttribute("href", /format=pdf/);
+  const statement = await page.request.get((await pdf.getAttribute("href")) ?? "");
+  expect(statement.headers()["content-type"]).toBe("application/pdf");
+  // A status: neither of the two is pending.
+  await page.getByRole("combobox", { name: "Status" }).selectOption("pending");
+  await expect(page).toHaveURL(/status=pending/);
+  await expect(rows).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Status" }).selectOption("");
+  await expect(rows).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await axeBoth(page, "/money/transactions");
 

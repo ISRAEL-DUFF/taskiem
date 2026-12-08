@@ -250,13 +250,13 @@ void main() {
     expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
     expect(api.sent('POST', '/v1/payments/name-check').last, {'account_number': '0123456789', 'bank_codes': ['058']});
-    expect(find.text('The bank says CHIDI OKEKE'), findsOneWidget);
-    expect(find.text('The photo says Chidi Okafor; the bank says CHIDI OKEKE.'), findsOneWidget);
+    expect(find.bySemanticsLabel('The bank says CHIDI OKEKE'), findsOneWidget);
+    // The photo's other name: said on Confirm.
     await snap(t, 'photo-pay-filled');
-    await t.ensureVisible(find.text('a delivery'));
-    await t.tap(find.text('a delivery'));
+    await t.ensureVisible(find.text('Delivery'));
+    await t.tap(find.text('Delivery'));
     await settle(t);
-    await t.tap(find.text('Next'));
+    await t.tap(find.text('Continue'));
     await settle(t);
     expect(api.sent('POST', '/v1/payments').single, {
       'account_number': '0123456789',
@@ -398,7 +398,7 @@ void main() {
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
-    expect(find.text('The bank says CHIDI OKAFOR'), findsOneWidget);
+    expect(find.bySemanticsLabel('The bank says CHIDI OKAFOR'), findsOneWidget);
     // Opened filled in: not offered again.
     expect(find.bySemanticsLabel(RegExp('^Fill this in from a photo')), findsNothing);
     await snap(t, 'photo-chat-pay');

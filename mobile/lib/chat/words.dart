@@ -5,6 +5,7 @@
 // web's own (words.g.dart, generated).
 
 import 'dart:convert';
+import 'dart:ui' show PlatformDispatcher;
 
 import '../api/api.g.dart';
 import 'words.g.dart';
@@ -63,6 +64,21 @@ String listTime(DateTime d, DateTime now) {
   final label = dayLabel(d, now);
   return label == 'Today' ? clock(d) : label;
 }
+
+/// A chat row's time, as WhatsApp's list: today's clock, "Yesterday", the
+/// weekday in the past week, then the short date in the phone's own order
+/// (11/20/26 where the month comes first, 20/11/26 elsewhere), so a long
+/// name keeps its room.
+String chatTime(DateTime d, DateTime now, {bool? monthFirst}) {
+  final l = d.toLocal();
+  if (_daysBetween(l, now.toLocal()) < 7) return listTime(d, now);
+  final mf = monthFirst ?? _monthFirst.contains(PlatformDispatcher.instance.locale.countryCode);
+  final yy = _pad(l.year % 100);
+  return mf ? '${l.month}/${l.day}/$yy' : '${l.day}/${l.month}/$yy';
+}
+
+/// Where a short date puts the month first.
+const _monthFirst = {'US', 'PH', 'PR', 'GU', 'AS', 'VI', 'UM', 'MP', 'MH', 'FM', 'PW', 'BZ', 'CA'};
 
 // --- messages (web/src/lib/linkchat.ts) ---
 
@@ -227,6 +243,26 @@ String naira(int kobo) {
   final whole = (abs ~/ 100).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
   final frac = abs % 100;
   return '${neg ? '-' : ''}₦$whole${frac != 0 ? '.${frac.toString().padLeft(2, '0')}' : ''}';
+}
+
+/// A summary's figure short, when the whole one does not fit
+/// (docs/spec/mobile-app-look.md, "Large figures"): three significant
+/// figures, cut, never rounded up across a unit ("₦2.48bn", "₦450m",
+/// "₦12.4m", "₦999k"); under ₦1,000 the figure as it is. Never for a
+/// record (a payment, an invoice): those are always whole ([naira]).
+String nairaShort(int kobo) {
+  final neg = kobo < 0;
+  final n = kobo.abs() ~/ 100;
+  for (final (unit, size) in const [('bn', 1000000000), ('m', 1000000), ('k', 1000)]) {
+    if (n < size) continue;
+    final v = n / size;
+    final d = v < 10 ? 2 : (v < 100 ? 1 : 0);
+    final scale = d == 2 ? 100 : (d == 1 ? 10 : 1);
+    var t = ((n * scale) ~/ size / scale).toStringAsFixed(d);
+    if (t.contains('.')) t = t.replaceFirst(RegExp(r'\.?0+$'), '');
+    return '${neg ? '-' : ''}₦$t$unit';
+  }
+  return naira(kobo.sign * n * 100);
 }
 
 // --- cards (web/src/lib/cardframe.ts, linkchat.ts) ---

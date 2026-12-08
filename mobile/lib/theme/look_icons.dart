@@ -12,6 +12,9 @@ const tkLookIcons = <String, String>{
   'b-list': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
   'b-bank': 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18',
   'b-bolt': 'M13 3L5 14h6l-1 7 8-11h-6z',
+  // Bills: a TV with its aerial, and data (the signal's waves).
+  'b-tv': 'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM8 3.5l4 4 4-4',
+  'b-data': 'M3 9.5Q12 2 21 9.5M6 13Q12 8 18 13M9 16.5Q12 14 15 16.5M12 20v.5',
   'b-truck': 'M3 6h11v10H3zM14 9h4l3 3v4h-7M8.6 18a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0zM18.6 18a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z',
   'b-chat': 'M5 5h14v10H10l-5 4z',
   'b-home': 'M4 11l8-7 8 7v8.5H4z',
@@ -20,6 +23,10 @@ const tkLookIcons = <String, String>{
   'b-refund': 'M9 14l-5-5 5-5M4 9h11a5 5 0 0 1 0 10h-3',
   // Transactions: money going both ways (the web's "transactions").
   'b-swap': 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
+  // Money in and money out, as a bank's list draws them: an arrow down
+  // into the account, and one up out of it.
+  'b-money-in': 'M17 7L7 17M7 9v8h8',
+  'b-money-out': 'M7 17L17 7M9 7h8v8',
   'b-check': 'M5 12.5l4.5 4.5L19 7',
   'b-cart': 'M3 5h3l2 11h10l2-8H7M11 20a1 1 0 1 1-2 0a1 1 0 1 1 2 0zM18 20a1 1 0 1 1-2 0a1 1 0 1 1 2 0z',
   'b-card': 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18',
@@ -45,6 +52,10 @@ const tkLookIcons = <String, String>{
   'b-clock': 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM12 7.5V12l3 2',
   'b-camera': 'M4 8h3l2-2.5h6L17 8h3v11H4zM15.4 13a3.4 3.4 0 1 1-6.8 0a3.4 3.4 0 1 1 6.8 0z',
   'b-eye': 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM14.6 12a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0z',
+  // The eye shut: a balance hidden (the Wallet).
+  'b-eye-off': 'M3.5 3.5l17 17M10.4 6a9.7 9.7 0 0 1 1.6-.1c6 0 9.5 6.1 9.5 6.1a16 16 0 0 1-2.9 3.5M6.7 6.9C4 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.3-1.1M9.9 10.2a2.6 2.6 0 0 0 3.8 3.6',
+  // A statement taken: down into a tray.
+  'b-download': 'M12 4v11M7 10l5 5 5-5M5 15v4h14v-4',
   'b-note': 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h6M10 16h6',
   'b-calendar': 'M6.5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18V8a2.5 2.5 0 0 1 2.5-2.5zM4 10h16M8.5 3.5v4M15.5 3.5v4',
   'b-mail': 'M4 6h16v12H4zM4 7l8 6 8-6',

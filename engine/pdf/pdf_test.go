@@ -140,3 +140,33 @@ func TestNumAndStrings(t *testing.T) {
 		t.Errorf("utf-16 %q", got)
 	}
 }
+
+// Yoruba and Igbo names print as typed: each letter has its glyph, a
+// letter and its mark typed apart print as the one letter, and nothing
+// becomes a question mark.
+func TestNigerianLetters(t *testing.T) {
+	reg, bld, err := Fonts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []*Font{reg, bld} {
+		for _, r := range "ẸẹỌọṢṣŃńǸǹÀàÉéÈèÍíÌìÓóÒòÚúÙùŊŋƐɛƆɔ₦̣́̀" {
+			if !f.Has(r) {
+				t.Errorf("no glyph for %q (%U)", r, r)
+			}
+		}
+	}
+	d, err := New("names")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := d.glyphs("?", false)
+	for _, name := range []string{"Adébáyọ̀ Ọlá", "Ṣadé Ìkẹ́", "Ngozi Ọ́kọ̀nkwọ́", "Ẹniọlá", "Chinẹdụ"} {
+		if g := d.glyphs(name, false); strings.Contains(g, q) {
+			t.Errorf("%s: a character prints as a question mark", name)
+		}
+	}
+	if d.Width("Ọla", 10, false) != d.Width("Ọla", 10, false) {
+		t.Error("a letter and its mark typed apart are not as wide as the letter")
+	}
+}

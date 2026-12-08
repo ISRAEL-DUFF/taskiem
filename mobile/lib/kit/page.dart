@@ -2,18 +2,19 @@
 // Price lists, invoices…), in the app's own look: the head with Back, the
 // title and its buttons; its parts as titled panels; the pine summary.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart' show RefreshIndicator;
 import 'package:flutter/widgets.dart';
 
-import '../chat/thread.dart' show ChatHeadBar;
+import '../chat/thread.dart' show ChatHeadBar, showHeadMenu;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'mobile.dart' show TkEnter, TkHeadButton;
 import 'modal.dart' show showTkModal;
-import 'tap_area.dart';
 
 /// A page as a screen, in the app's own look (mobile.dart): the head
 /// (Back, the title, its buttons; on a tab the title large), and its parts
@@ -31,17 +32,31 @@ class TkPageScreen extends StatelessWidget {
     this.back = true,
     this.under,
     this.titleSize,
+    this.menu = const [],
+    this.foot,
+    this.onBack,
   });
+
+  /// The page's quieter actions, under ⋮ with About this page (calm, as
+  /// WhatsApp's head): words and what each does.
+  final List<(String, VoidCallback)> menu;
   final String title;
 
-  /// Direction B's head (docs/spec/mobile-app-look.md): Back as a link with
-  /// the page it goes back to ("‹ Money", from [backLabel] "Back to Money"),
-  /// the buttons at its end, and the title under them at this size (30 for
-  /// a list, 22 for one document). Null: the head of before, all on a row.
+  /// Kept for the pages that set it; the calm head (docs/spec/mobile-app-look.md)
+  /// is one row at every size, as WhatsApp's: the back arrow, the title at
+  /// 20, its buttons. A tab's title (no Back) is 22.
   final double? titleSize;
 
   /// Stays under the head as the page scrolls (chips to filter by).
   final Widget? under;
+
+  /// Stays at the bottom as the page scrolls: the page's main button (a
+  /// bank app's Continue, Pay).
+  final Widget? foot;
+
+  /// The back arrow's own step (a page with steps of its own); the route
+  /// is popped when null.
+  final VoidCallback? onBack;
 
   /// False for a page that is a tab of its own (the Money tab): no Back.
   final bool back;
@@ -64,12 +79,12 @@ class TkPageScreen extends StatelessWidget {
     // typed in it (a page is a few cards, not a long list).
     Widget list = SingleChildScrollView(
       physics: onRefresh == null ? const BouncingScrollPhysics() : const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 28 + pad.bottom),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, foot == null ? 28 + pad.bottom : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(height: 14),
+            if (i > 0) const SizedBox(height: 18),
             TkEnter(index: i, child: children[i]),
           ],
         ],
@@ -82,13 +97,14 @@ class TkPageScreen extends StatelessWidget {
         child: ColoredBox(
         color: TkLook.of(context).ground,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (titleSize != null) _bigHead(context, pad) else Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(back ? 6 : 20, 8 + pad.top, 12, back ? 6 : 4),
               child: Row(
                 children: [
                   if (back) ...[
-                    ChatHeadBar.iconButton(backLabel, TkIcon('back', size: 22, color: t.text), () => Navigator.of(context).maybePop()),
+                    ChatHeadBar.iconButton(backLabel, TkIcon('back', size: 22, color: t.text), onBack ?? () => Navigator.of(context).maybePop()),
                     const SizedBox(width: 4),
                   ],
                   Expanded(
@@ -98,112 +114,48 @@ class TkPageScreen extends StatelessWidget {
                         title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: tkDisplay(size: back ? 20 : 30, lineHeight: 1.2, letterSpacing: back ? -0.4 : -1.1, color: t.text),
+                        style: tkDisplay(size: back ? 20 : 22, color: t.text),
                       ),
                     ),
                   ),
-                  if (description != null)
-                    TkHeadButton(
-                      icon: 'info',
-                      label: 'About this page',
-                      onTap: () => showTkModal<void>(
-                        context,
-                        title: title,
-                        builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+                  if (description != null || menu.isNotEmpty)
+                    Builder(
+                      builder: (context) => TkHeadButton(
+                        icon: 'b-more',
+                        label: 'More',
+                        onTap: () {
+                          final box = context.findRenderObject()! as RenderBox;
+                          unawaited(showHeadMenu(context, at: box.localToGlobal(Offset.zero) & box.size, items: [
+                            ...menu,
+                            if (description != null)
+                              (
+                                'About this page',
+                                () => showTkModal<void>(
+                                  context,
+                                  title: title,
+                                  builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
+                                ),
+                              ),
+                          ]));
+                        },
                       ),
                     ),
-                  if (action != null) ...[const SizedBox(width: 6), Flexible(child: action!)],
+                  // Its own width, up to two fifths of the head: the title keeps
+                  // the rest (it used to share it half and half).
+                  if (action != null) ...[
+                    const SizedBox(width: 6),
+                    ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4), child: action!),
+                  ],
                 ],
               ),
             ),
             ?under,
             Expanded(child: list),
+            if (foot != null) Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + pad.bottom), child: foot),
           ],
         ),
       ),
       )
-    );
-  }
-
-  Widget _bigHead(BuildContext context, EdgeInsets pad) {
-    final t = TkTheme.tokens(context);
-    final ink = TkLook.of(context).on;
-    final words = backLabel.startsWith('Back to ') ? backLabel.substring(8) : (backLabel == 'Back' ? 'Back' : '');
-    return Padding(
-      padding: EdgeInsets.fromLTRB(back ? 4 : 20, 6 + pad.top, 12, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (back)
-                TapArea(
-                  child: Semantics(
-                    button: true,
-                    label: backLabel,
-                    excludeSemantics: true,
-                    onTap: () => Navigator.of(context).maybePop(),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(context).maybePop(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TkIcon('back', size: 24, stroke: 2, color: ink),
-                            if (words.isNotEmpty)
-                              ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
-                                child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15.5, weight: 500, color: ink)),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              // At the head's end, together, 8 apart (as drawn): the page's
-              // about, then its own buttons.
-              const SizedBox(width: 6),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (description != null)
-                        TkHeadButton(
-                          icon: 'info',
-                          label: 'About this page',
-                          onTap: () => showTkModal<void>(
-                            context,
-                            title: title,
-                            builder: (context) => Text(description!, style: tkText(size: 15, lineHeight: 1.45, color: TkTheme.tokens(context).text)),
-                          ),
-                        ),
-                      if (description != null && action != null) const SizedBox(width: 8),
-                      if (action != null) Flexible(child: action!),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(back ? 12 : 0, 2, 0, 0),
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: tkDisplay(size: titleSize!, lineHeight: 1.15, letterSpacing: -titleSize! * (titleSize! >= 26 ? 0.0367 : 0.0273), color: t.text),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -234,7 +186,7 @@ class TkPageCard extends StatelessWidget {
                   Expanded(
                     child: Semantics(
                       header: true,
-                      child: Text(title!, style: tkDisplay(size: 20, lineHeight: 1.3, letterSpacing: -0.4, color: t.text)),
+                      child: Text(title!, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
                     ),
                   ),
                   ?trailing,
@@ -242,7 +194,8 @@ class TkPageCard extends StatelessWidget {
               ),
             ),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            // Calm: flat, its words in line with the labels and rows around it.
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
             decoration: BoxDecoration(
               color: TkLook.of(context).card,
               borderRadius: BorderRadius.circular(20),
@@ -299,7 +252,7 @@ class TkHero extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            Text(amount, style: tkText(size: 36, weight: 700, lineHeight: 1.15, letterSpacing: -1, color: white)),
+            Text(amount, style: tkText(size: 30, weight: 700, lineHeight: 1.15, letterSpacing: -0.4, color: white)),
             if (sub != null) ...[const SizedBox(height: 4), Text(sub!, style: tkText(size: 13.5, color: soft))],
             if (action != null) ...[const SizedBox(height: 14), action!],
           ],

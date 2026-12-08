@@ -205,7 +205,7 @@ class _ThingsPageState extends State<ThingsPage> {
               children: [
                 TkEyebrow('What we still have', color: look.violetInk, icon: 'b-hash', trailing: thingsCount(_count)),
                 const SizedBox(height: 6),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_total, style: tkFigure(context, size: 40))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(_total, style: tkFigure(context, size: 30))),
                 Text('at what they cost', style: tkText(size: 13, color: t.muted)),
                 if (_total > 0 && _groups.length > 1) ...[
                   const SizedBox(height: 12),
@@ -485,7 +485,7 @@ class _ThingPageState extends State<ThingPage> {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(x.costKobo == null ? 'Not known' : naira(x.costKobo!), maxLines: 1, style: tkFigure(context, size: 40)),
+                  child: Text(x.costKobo == null ? 'Not known' : naira(x.costKobo!), maxLines: 1, style: tkFigure(context, size: 30)),
                 ),
                 Text(
                   [

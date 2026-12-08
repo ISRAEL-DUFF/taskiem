@@ -16,7 +16,8 @@ export type AlertKind =
   | "deal"
   | "order_draft"
   | "customer_waiting"
-  | "page";
+  | "page"
+  | "left";
 
 export interface ChatAlert {
   key: string;
@@ -43,6 +44,10 @@ export interface ChatAlert {
   who?: string;
   /** A Confirm card's proof of delivery (device fields §6). */
   proof?: AlertProof;
+  /** A payment card's Not for an invoice, for those who match money: the
+   * reply that, sent to the Taskiem chat, offers what the money was
+   * (money-in-not-for-an-invoice, as built: phase 3). */
+  not_for_invoice?: string;
 }
 
 /** A delivery's proof: the pin at its masked point (about 100 m), the
@@ -108,6 +113,7 @@ export const ALERT_LOOK: Record<
   order_draft: { icon: "chat", tone: "lime" },
   customer_waiting: { icon: "chat", tone: "warn" },
   page: { icon: "dashboard", tone: "warn" },
+  left: { icon: "orders", tone: "warn" },
 };
 
 /** "Reorder 20 from Bayo Rice Mills". */
@@ -134,3 +140,17 @@ export function ago(iso: string, now = Date.now()): string {
 /** The cards in their order, without those just dealt with here. */
 export const shownAlerts = (all: ChatAlert[] | undefined, gone: Set<string>) =>
   (all ?? []).filter((a) => !gone.has(a.key));
+
+/** The words of a payment card's second action, sent as the Taskiem
+ * chat's own words beside its reply. */
+export const NOT_FOR_INVOICE = "Not for an invoice";
+
+/** A payment card's Not for an invoice: its reply, only on a payment card
+ * that carries one and for someone who may match money. */
+export function notForInvoiceReply(
+  a: ChatAlert,
+  can: (what: string) => boolean,
+): string | undefined {
+  if (a.kind !== "unmatched" || !a.not_for_invoice) return undefined;
+  return can("invoice.manage") ? a.not_for_invoice : undefined;
+}

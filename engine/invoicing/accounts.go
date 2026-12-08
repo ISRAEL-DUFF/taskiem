@@ -165,7 +165,7 @@ func (s *Invoices) IssueFor(ctx context.Context, tenant, invoice uuid.UUID, kind
 		if hour >= MaxPerHour || total >= MaxPerInvoice {
 			return ErrLimit
 		}
-		if rail, err = s.Rails.Resolve(ctx, tenant, x.Connection); err != nil {
+		if rail, err = PayRail(ctx, s.Rails, tenant, x.Connection, kind); err != nil {
 			return err
 		}
 		if kind == "transfer" && rail.Transfer == nil || kind == "link" && !rail.Link {
@@ -298,7 +298,7 @@ func (s *Invoices) IssueForOrder(ctx context.Context, tenant, order uuid.UUID, t
 		if hour >= MaxPerHour || len(list) >= MaxPerInvoice {
 			return ErrLimit
 		}
-		if rail, err = s.Rails.Resolve(ctx, tenant, t.Connection); err != nil {
+		if rail, err = PayRail(ctx, s.Rails, tenant, t.Connection, "transfer"); err != nil {
 			return err
 		}
 		if rail.Transfer == nil {

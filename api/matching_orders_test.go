@@ -199,7 +199,7 @@ func TestWhatsAppMatchingOrder(t *testing.T) {
 		}
 	}
 	if q == nil || !strings.Contains(q.Text, "Is this for storefront order "+ref+", ₦3,000 to pay?") || !strings.Contains(q.Text, "the reference mentions "+ref) ||
-		strings.Contains(q.Text, "Bola") || len(q.Buttons) != 2 {
+		strings.Contains(q.Text, "Bola") || len(q.Buttons) != 3 {
 		t.Fatalf("question %+v", q)
 	}
 	got := w.send(t, on, whatsapptest.ButtonReply(q.Buttons[0].ID, "x"))

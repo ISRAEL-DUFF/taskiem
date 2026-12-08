@@ -11,6 +11,7 @@ import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/menu.dart' show SelectionBar, SelectionHead;
+import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
 import 'package:taskiem/chat/thread.dart' show ThreadView, ThreadViewState;
 import 'package:taskiem/theme/theme.dart';
 
@@ -37,11 +38,6 @@ Future<void> loadFonts() async {
       ..addFont(Future.value(ByteData.sublistView(File('assets/fonts/${e.value}').readAsBytesSync())));
     await loader.load();
   }
-  final tight = FontLoader('InterTight');
-  for (final w in const [500, 600, 700]) {
-    tight.addFont(Future.value(ByteData.sublistView(File('assets/fonts/InterTight-$w.ttf').readAsBytesSync())));
-  }
-  await tight.load();
 }
 
 /// A parity fixture (`test/parity/fixtures/NAME`, recorded from the demo
@@ -156,4 +152,14 @@ Future<void> seeInThread(WidgetTester t, Finder f) async {
   // Once it is built, its whole self in sight.
   if (f.evaluate().isNotEmpty) await t.ensureVisible(f.first);
   await t.pump();
+}
+
+
+/// Types [digits] on the PIN sheet's own pad (pin_pad.dart), a tap a key,
+/// as a person does; the last digit sends it.
+Future<void> typePin(WidgetTester t, String digits) async {
+  for (final d in digits.split('')) {
+    await t.tap(find.descendant(of: find.byType(PinPadSheet), matching: find.bySemanticsLabel(d)).first);
+    await t.pump();
+  }
 }

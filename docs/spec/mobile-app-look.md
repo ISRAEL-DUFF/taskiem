@@ -7,18 +7,179 @@ width buttons, cards of long wrapped lines) is hard for a business to read.
 The chat still matches the web chat (mobile-app.md §9); these pages do the
 same jobs, with the same server calls, in a phone's layout.
 
+## The look: calm, as WhatsApp's (December 2026)
+
+Settled with the founder on 1 December 2026, from the before/after drawings
+of the chats list, You, Settings and Today, and done on every page away
+from the chat by 2 December: every page looks as calm as WhatsApp's. This
+section is the look. The sections further down keep what each area holds,
+in what order and how it behaves; where one of them still names an older
+look (Direction B's cards, coloured squares, gradients, capitals over a
+figure, Inter Tight, titles of 30), this section is what is built.
+
+**Colours** (`lib/theme/look.dart`):
+
+| | Light | Dark |
+| --- | --- | --- |
+| Page and "cards" (one colour: no card sets rows apart) | `#FFFFFF` | `#0B0D0C` |
+| Hairline between rows | `#E9EDEF` | `#1F2622` |
+| `soft`: a field, the search pill, a chip, a shortcut's square, a note | `#F0F2F5` | `#1F2622` |
+| `icon`: a row's line icon, the head's icons | `#54656F` | `#AEBAC1` |
+| `chipOn` / `chipOnInk`: the chosen chip, the open tab's pill | `#D8FDD2` / `#0D3B2E` | `#1D3A2D` / `#C8F169` |
+
+One accent: the green (pine in the light, lime in the dark). Lime, teal,
+orange, blue and violet are for charts and a status word, not for icons,
+squares or cards. Red is only for danger (a leak, a failure, Delete).
+
+**Type**: Inter only (Inter Tight is gone).
+
+| What | Size |
+| --- | --- |
+| A tab's title | 22, semibold |
+| A page's title (in the head, after the back arrow) | 20, semibold |
+| A row's title | 16.5, regular |
+| A row's line under it | 14, grey |
+| A section's or a form group's label | 13.5, grey, medium |
+| Times, small notes | 12.5, grey |
+| A big money figure (`tkFigure`, the pine card) | 28–30, bold, only where it is the page's point |
+| Buttons | 15, medium |
+
+**The kit, calm:**
+
+- `TkScreen`, `TkPageScreen`: the head is one row on the page's colour: the
+  back arrow, the title, plain grey icons (`TkHeadButton`; only `primary`
+  keeps its pine round). `titleSize` no longer makes a second, large title.
+- `TkSection`, `TkFormGroup`: a small grey label, the rows or fields flat on
+  the page; fields on `soft`.
+- `TkListRow`: a place to go (`square:`) is a 23 px grey line icon, no
+  coloured square; a thing with an icon, or a person's letters, sits on a
+  grey round, as WhatsApp's empty photo; the hairline starts under the words.
+- `TkSquare`: the grey line icon alone (red stays red).
+- `TkCallout`: a quiet `soft` note (red stays red).
+- `TkChips`, `TkChipRow`: pills apart, the chosen one `chipOn`.
+- `TkSearchBox`: a 44 px `soft` pill.
+- Fields (7 December 2026, the founder): every field is drawn as the Chats
+  search box: a `soft` fill, no outline, and nothing on focus but the caret
+  (no ring, no deeper fill, no border); the hint muted. Each keeps its own
+  height, corners and size; an error is red words under it, never a red
+  outline. A box chosen, not typed (a bank, a date), has the same fill. One
+  helper draws them all (`tkFieldBox`, `tkFieldHint` in `kit/kit.dart`);
+  `test/calm_test.dart` fails on a ring or focus colour on a field.
+- `TkTiles`: no card; the icon on a 52 px `soft` square, its word under it.
+- The bottom bar: the open tab's icon on a `chipOn` pill.
+
+### Simple pages (3 December 2026)
+
+Drawn and agreed with the founder on Money and Stock, then the rule for
+every business page: **nothing that a page shows is left out**; only how it
+is shown is simpler.
+
+- The page's one figure on top, left as everything else, its label and what
+  it is on one line, its notes on one line under it.
+- Every other figure is a row (`TkListRow`), its figure at the end: no
+  floating pairs of figures, no tiles. What needs the person goes first,
+  under **Needs a look**.
+- One filled button on a page (`TkCta`: Record a sale). Every other action
+  is green words (`TkTextButton`: Say, Order them, Count the shelf), at a
+  row's end or a section label's.
+- A state is words, not a pill: grey when all is well (Successful, Paid),
+  orange or red only when there is something to do (Low, Pending, Missing,
+  Overdue, Failed).
+- No chevrons on rows, as WhatsApp's.
+- A line under a row says no more than its name does not ("Cost ₦8,500 ·
+  low at 10", not "Sold as Indomie" under Indomie).
+
+### Large figures (3 December 2026)
+
+A money app shows billions; agreed with the founder:
+
+- **The page's top figure** is whole, kobo and all, on one line; it shrinks
+  to fit, never cut.
+- **A summary** (a period's total, a label's spend, a channel's money in, a
+  row on Today, stock at cost): `TkListRow(amountKobo:, summary: true)`.
+  Whole when it fits; when it does not, short (`nairaShort`: three figures,
+  cut, never rounded up across a unit: ₦2.48bn, ₦450m, ₦12.4m, ₦999k), and
+  then **every summary in its section** is short, so figures side by side
+  read alike. The exact figure is a tap away and in what a screen reader
+  says.
+- **A record** (a payment, a transaction, an invoice, a bill, a sale, a
+  payslip line, what someone owes): `TkListRow(amountKobo:)`. **Always
+  whole, never short, never cut.** The words beside it give way; when it
+  would leave them less than about half the row, it goes under them, whole
+  (and at the largest text, if wider than the row, it shrinks to fit).
+- Short forms elsewhere only on chart axes and keys.
+- `test/big_figures_test.dart` checks it on a 340 px phone at the usual and
+  the largest text; `test/calm_test.dart` fails on a money figure cut with "…".
+
+### Money pages (4 December 2026)
+
+Taskiem is also a bank app, as OPay's and Moniepoint's; the founder asked
+that the Wallet, Transactions, one transaction and Money read as one. Drawn
+and agreed, calm still:
+
+- **The wallet** (`TkBalanceCard`): one pine card, no shadow, the balance
+  the hero with its eye, the ledger line, the account with a Copy pill and
+  Share. The round actions sit **under** the card on the page: the first
+  (Add money) lime and filled, the others a green tint with a green icon.
+- **A money row** (`txRow`, built on `TkMoneyRow`): a round tinted icon
+  (green for money in, grey for out), who or what, "time · kind · where",
+  the signed amount (money in green once it has settled), and the state in
+  coloured words only when it is not plain success (Pending orange, Failed
+  red, Reversed grey, To match orange). No chevrons, no pills.
+- **Transactions**: the search, All / Money in / Money out chips, money in
+  and out on one soft panel split in two (`txInOut`), "Net … · N
+  transactions" and what is pending under it, then the rows in **one
+  run**: no Today / Yesterday headings (the founder's call), each row
+  says its own day and time.
+- **One transaction, a receipt**: a round mark (tick, clock, cross), "Money
+  in · <what>", the amount large and signed, its state, the date; the
+  details on a soft panel; Show who paid in words; what it paid for; what
+  happened; **Share receipt** (`TkCta`) and Copy reference in words.
+- **Money**: the net whole, money in and out on two soft panels
+  (`txInOut(apart: true)`), the small chart, Needs a look, Where it came
+  from, **Recent** (the period's last three `txRow`s, All transactions for
+  the rest), then Go to, In this period, Spending, By channel, Settings.
+  Nothing it showed before is gone.
+
+### Calm: the four drawn screens (phase 1)
+
+- **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
+  on `TkPineCard`, the page's one green card (pine in both themes, white
+  words, lime line); four shortcuts and **More** (`MenuCard(shortcuts:
+  true, tiles: 4)`: 52 px grey squares, the rest of the topics behind
+  More); Needs you as rows with Approve; **Today** as rows (Orders, Best
+  hour, Jobs this week, Wallet, Transactions), each its figure at the end;
+  then Activity, Finish setting up, Running for you.
+- **Chats lists** (`chat/chats.dart`, You's in `screens/you.dart`): "Chats"
+  at 22; the grey search pill ("Search"); chips as pills; rows as
+  WhatsApp's: 48 px faces 12 from the edge, the words 12 after them (a
+  face with no photo its initials on its own colour, below), the time
+  today, Yesterday, the weekday, then the short date in the phone's order
+  (11/20/26; `chatTime`), never the long date; the head and the search
+  fixed under the phone's bar, the pills and the chats scrolling beneath
+  (founder, 2 December 2026),
+  the name 17 medium, the line 15 grey, the time and the unread count in
+  one green (`unreadGreen`, lime in the dark), what needs you in the same
+  green (no orange); **Asks to link** one row (the hand, who asks, how
+  many) opening its own page with Accept, Decline and ⋯; section names as
+  small grey labels ("Customers · 1 waiting").
+- **Settings** (`YouSettingsScreen`): you as WhatsApp's profile row (the
+  64 px face, the name, the phone, Add a photo as a green link, the QR at
+  the end); rows with one short line or none; Sign out and Delete your
+  account in red (`TkListRow(danger: true)`).
+
 ## The kit (`lib/kit/mobile.dart`)
 
 | Part | What it is |
 | --- | --- |
-| `TkScreen` | The head: Back (or nothing on a tab), the title (large on a tab), icon buttons at its end; what stays under the head (chips); the parts, rising in one after another. No description paragraph |
-| `TkHeadButton` | A round icon button in the head (Download on Money) |
-| `TkChips` | Chips across, scrolling sideways, one on (Money's period); a few short ones only: a long list of choices is Filters |
+| `TkScreen` | The head on the page's colour: the back arrow (or nothing on a tab), the title (22 on a tab, 20 on a page), plain grey icon buttons at its end; what stays under the head (chips); the parts, rising in one after another. No description paragraph |
+| `TkHeadButton` | A plain grey icon in the head (Download on Money); `primary` keeps a pine round (New) |
+| `TkChips` | Pills across, scrolling sideways, the one on tinted green (Money's period); a few short ones only: a long list of choices is Filters |
 | `TkFilterBar`, `pickFilters` | Filters (`lib/kit/filters.dart`): the Filters button with how many are on, the ones chosen as chips with ✕ under it, and Clear; the sheet of every choice as rows with an icon and a tick, several at once, Clear all and the main button |
-| `TkSummary` | The pine card: a label, the figure large and counting up, the figures beside it, a line under them |
-| `TkSection` | A title, an amber count of what waits, "See all ›", and its rows on a rounded panel |
-| `TkListRow` | One row: a round tile (initials or an icon, an amber dot when it waits), a title and a line under it, each on one line, the amount and its status at the end |
-| `TkTiles` | Tiles three across for the pages behind a screen, a count on one where something waits |
+| `TkSummary` | The pine card: a label, the figure (30) counting up, the figures beside it, a line under them |
+| `TkSection` | A small grey label, an amber count of what waits, "See all", and its rows flat on the page, a hairline under the words |
+| `TkListRow` | One row: a grey line icon (a place to go) or a grey round (initials or an icon, an amber dot when it waits), the title (16.5) and a grey line under it (14), the amount and its status at the end; `danger:` red |
+| `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
 
 ## Motion
@@ -47,6 +208,10 @@ In the app and the web chat alike (13 November 2026, the founder):
 
 ## Direction B: Today, Money and Orders
 
+> History: the look before calm (15 November to 1 December 2026). What
+> each page holds and how it behaves still stands; its colours, squares,
+> gradients and type are replaced by "The look" at the top.
+
 Chosen with the founder, 15 November 2026, from three directions drawn as
 mockups (a glowing money header, rings, a wallet of passes): the calm of
 Apple's Health and Fitness pages. Two changes asked on the rings version:
@@ -65,47 +230,48 @@ for words that keeps 4.5:1 on a card.
 | Page | Head | Top card |
 | --- | --- | --- |
 | Today | The greeting, the date and the business; the person's initials | Money in today counting up, its line through the day over a dashed usual day (the same weekday, the last four weeks, averaged hour by hour from `/v1/money/summary`), and how far ahead or behind that is at the same time of day. With no history, today's line alone. A shop without Money draws its paid orders |
-| Money | "Money" small, the period's chips; then the kept figure as the page's headline, set against an earlier stretch (a day against the same weekday a week before, this week and this month against last week's and last month's same days, last month against the month before, chosen dates against as many days before them) | Money in rising and money out dropping from one line, a pair a day (or an hour), on one scale; pressed, a pair's figures |
+| Money | "Money" small, the period's chips; then the net (money in less money out; "Kept" until 1 December 2026: "Net today", "Net in November") as the page's headline, set against an earlier stretch (a day against the same weekday a week before, this week and this month against last week's and last month's same days, last month against the month before, chosen dates against as many days before them) | Money in rising and money out dropping from one line, a pair a day (or an hour), on one scale; pressed, a pair's figures |
 | Orders | "Orders" large; chips for All, Customers, Businesses, Suppliers when the person sees more than one | The open orders to the business in three stages, New, Getting ready, On the way (orders to suppliers: To answer, Sent, Coming), and the order that has waited longest, with Open |
 
 The parts (`lib/kit/look.dart`):
 
 | Part | What it is |
 | --- | --- |
-| `TkTopCard` | The card a page opens with; in the dark a faint lime light at its top left |
-| `TkEyebrow` | A small label in capitals in an accent's colour, its icon, words at its end |
+| `TkTopCard` | The part a page opens with: flat on the page (calm); `TkPineCard` for the one green card (Today's money in) |
+| `TkEyebrow` | The small grey label over a figure (calm: sentence case; red for a leak or a failure; its accent only on the pine card), its icon, words at its end |
 | `TkHighlight`, `TkHighlights` | A tile with an eyebrow, a figure, a line and an optional chart; two across, a wide one on its own row |
 | `TkDayLine`, `TkChartKey` | A day's running total against a usual day's, and the key under a chart |
 | `TkFlow` | Stages side by side with their counts and a dot for each order |
 | `TkTrend` | Up, down or about the same, an arrow before the words |
 | `TkSplitBar` | A whole in shares, one bar and its key |
-| `TkFace` | Initials on a warm gradient |
+| `TkFace` | Initials on their own colour, as WhatsApp's empty photo: a pale ground and a deep ink (light), a deep ground and a light ink (dark), chosen by the name so a person keeps it (`tkFaceTint`, `tkFaceTintsLight`/`Dark` in `lib/theme/look.dart`; the first three WhatsApp's teal, peach and tan) |
 
 `TkScreen` takes a `head` in the title's place (Today) and a `compact` title
-(Money); `TkListRow` takes a `square` colour, its icon white on a rounded
-square, for lists of places to go.
+(Money); `TkListRow` takes `square:` for a place to go, drawn (calm) as a
+grey line icon with no square.
 
 ### Matched to the mockup
 
 Asked by the founder after the first build, 15 November 2026: the details
 of the mockup, on every page away from the chat, not only these three.
 
-- **Type.** Titles, section titles and figures in **Inter Tight** (bundled
-  from Google Fonts, 500, 600 and 700; `tkDisplay` in `theme.dart`), set
-  tight; the rest stays Inter.
-- **Surfaces.** A ground of #F2F3F0 (light) or black (dark), cards white or
-  #1A1B1A on it **with no border**, a faint hairline between rows.
-- **Spacing.** 14 px between a page's parts; section titles 20 px.
-- **Rows.** A place to go has its icon white on a 30 px square of an
-  accent; a person or a business has their letters white on a 40 px
-  gradient, the same name always the same colour. A status is in its
-  stage's accent (an order: new orange, getting ready teal, on the way
-  blue). "See all" in the muted colour.
-- **Icons.** The mockup's own ("b-…", `theme/look_icons.dart`), a stroke of 2.
-- **Switches.** Periods and kinds as a phone's segmented switch: a soft
-  track, the one chosen on a card; wider than the screen, it scrolls.
-- **The bottom bar.** As a phone's own: the ground's colour and a hairline,
-  no pill, the open tab's icon and word in pine (lime in the dark).
+Calm (1 December 2026) replaced these; as built now:
+
+- **Type.** Inter only (`tkDisplay` is Inter semibold); titles 20–22,
+  figures 30 at most.
+- **Surfaces.** The page and its "cards" one colour (white, or #0B0D0C in
+  the dark); a hairline under the words sets rows apart.
+- **Spacing.** 18 px between a page's parts; section names small grey
+  labels.
+- **Rows.** A place to go has its grey line icon; a person or a business
+  their letters on a grey round. A status keeps its stage's accent in its
+  pill. "See all" in the accent.
+- **Icons.** The mockup's own ("b-…", `theme/look_icons.dart`).
+- **Switches.** Periods and kinds as pills apart, the chosen one tinted
+  green; wider than the screen, they scroll.
+- **The bottom bar.** Chats, Today, Wallet (Money until 1 December
+  2026), Orders. The page's colour and a hairline; the open tab's icon on
+  a green pill.
 - **Tiles.** Today has the day's sales by hour, its best hour picked out;
   Orders the next booking and the busiest hour.
 
@@ -116,13 +282,115 @@ day's figures and "See the figures" for a screen reader; Orders has no
 "Delivered" stage (a customer's order keeps no time it was delivered) and
 no search or + in its head (the tab has neither yet).
 
+### The wallet and transactions
+
+Asked by the founder, 1 December 2026: the transactions page was "hidden
+from plain sight" and did not look or behave "like a fintech transactions
+listing page"; the wallet's balance was "difficult to view" and its
+account details "relegated to the bottom of the page". Both are now drawn
+as a phone bank (OPay, Moniepoint, Kuda) draws them, in the app's own
+look.
+
+**The wallet's card** (`TkBalanceCard`, `kit/balance.dart`), on pine in
+both themes, white words, lime for what can be pressed:
+
+```
+┌──────────────────────────────────────────┐
+│ 🏛 TASKIEM WALLET                         │
+│ Available balance  👁                     │  ← the eye hides it (₦ ••••••),
+│ ₦125,340.50                               │    remembered on this phone
+│ Ledger ₦129,840.50 · Updated 09:58        │  ← the ledger only when it differs
+│ ┌──────────────────────────────────────┐ │
+│ │ Wema Bank · Ada's Kitchen            │ │
+│ │ 9900 000 001               (⧉) (⇪)   │ │  ← Copy, Share ("Bank, number, name")
+│ └──────────────────────────────────────┘ │
+│   (+)        (➤)        (▣)        (⤓)    │  ← lime circles, pine icons
+│ Add money    Send      Money     Statement│  ← Money: the Money page
+└──────────────────────────────────────────┘
+```
+
+Send is dimmed for someone without `money.pay`. With large text the
+actions wrap and Copy and Share go under the number. A business with no
+wallet sees, in its place, a top card: "Open a Taskiem wallet" with
+**Open a wallet** and **I have an account** (an owner where this Taskiem
+offers it), "No wallet yet" with **Connect an account** (not offered), or
+who to ask (anyone else). A business paid through another account
+(Paystack…) sees that account's balance, when it says one, on the card.
+
+**The Wallet is the bottom bar's tab** (the founder, 1 December 2026), in
+Money's old place: Chats, Today, **Wallet** (the bank icon), Orders (or
+School). It is the tab's home, with no Back: **Wallet** large; the card;
+**Recent transactions** (the last eight of the wallet, as Transactions
+draws them) with See all, the way to Transactions; **Your wallet**:
+Withdraw to your bank and Automatic transfers (both set on the web),
+Statement. Nothing of a period's figures: those are on Money. With no
+wallet, the offer of one (above) in the card's place, then Recent
+transactions. Someone with `table.read` and no `invoice.read` finds the
+tab a **Go to** of Things we have only, as Money was. **Add money** is a
+sheet: the bank, number and name as lines, "It arrives in a minute or
+two" as a teal callout, **Copy** and **Share details**. Today's **Wallet**
+button brings the tab to the front; Search finds it ("balance"), pushed.
+
+**Money** is pushed from the card's **Money** button ("‹ Money", Back to
+Wallet): the period's chips (now in the page, not pinned under the head)
+and the period's figures as before (the **Net** headline with "Money in −
+money out" small under it, the comparison, In and out, Leaks, To match,
+Where it came from), Go to, Settings, In this period, Spending by label,
+By channel, Riders; the head's download. No wallet card and no
+Transactions row: both are the Wallet's. Today's money card, a tool's or
+a menu's Money, Search ("money", "invoices", "net") and a link to
+`/money`, `/invoices` or `/bills` open it (a link over the Wallet tab).
+
+**Transactions** (`chat/transactions_page.dart`):
+
+```
+‹ Money                         (i) [⤓ Export]
+Transactions
+┌ 🔍 Name, reference or amount ────────────┐   ← stays in view
+[≡ Filters ②]                          Clear
+(This month ✕) (Taskiem wallet ✕)
+┌MONEY IN──┐┌MONEY OUT─┐┌NET───────┐
+│+₦217,345 ││−₦3,456   ││+₦213,889 │
+│Successful││₦375 fees ││7 transact│
+└──────────┘└──────────┘└──────────┘
+Today                               +₦37,345   ← the day's net
+┌───────────────────────────────────────────┐
+│ [↙] Bola Ade                    +₦25,000  │   ← money in in the lime's ink
+│     09:00 · Payment · Taskiem w…  Successful│
+│ [↗] Chidi Okafor                −₦45,000  │
+│     07:10 · Paid out · …            Pending │
+└───────────────────────────────────────────┘
+```
+
+The arrow's square is teal for money in, orange for out; an amber dot on
+it when matching left it for a person ("To match" in the line). The pill
+is the money's status: Successful (lime), Pending (orange), Failed (red),
+Reversed (grey). It opens on all time and loads more as it is scrolled.
+**Filters** opens a sheet: Date as wrapping pills (`TkChoiceChips`: All
+time, Today, This week, This month, Last month) and From and To pickers
+(a date picked makes the range its own), Type and Status as pills,
+Account as rows with ticks, Matched as pills; **Clear all** and
+**Apply**. **Export** opens a sheet: the period as pills, the filters on
+as a line, PDF statement or CSV spreadsheet as rows with ticks, **Share
+the statement** (or **Share the CSV**). Nothing found says the filters
+("Last month · Cash") with **Clear filters**.
+
+**One transaction**: on its top card the arrow in a soft circle, "Money
+in", the amount large, the status pill, the date and time; Details with
+the reference first, **Copy reference** and **Share receipt**; What it
+paid for and What happened as before.
+
+**Today** has **Wallet** and **Transactions** as two buttons under its
+money card; **Search** finds both ("balance", "transactions") under
+Pages.
+
 ### Invoices and bills
 
 Drawn and agreed with the founder, 15 November 2026, in the same look.
 
-- **The head of a pushed page** (`TkPageScreen`'s `titleSize`): Back as a
-  link naming the page it goes back to ("‹ Money"), the buttons at its
-  end, the title large under them (30 for a list, 22 for one document).
+- **The head of a pushed page** (calm): one row, the back arrow, the title
+  at 20, the buttons at its end (`titleSize` is kept but no longer draws a
+  second, large title).
 - **Invoices.** The filters, the owed ones first (All, Sent, Part-paid,
   Overdue, Paid, Draft, Recorded, Notebook debts, Void). On All, a top card
   of what customers still owe, split into not due yet and overdue, and the
@@ -246,7 +514,7 @@ orders to suppliers leave the Stock screen for one of their own, Supplies.
   opening `pickOneOf` of the suppliers with Not said first. Add something
   we have pre-selects the label suggested by its name, with "Suggested from
   its name" under the field until one is picked. Someone with `table.read`
-  and no `invoice.read` finds the Money tab a **Go to** of Things we have
+  and no `invoice.read` finds the Wallet tab (and Money) a **Go to** of Things we have
   only, with a muted line that the money is for those who manage it. The
   Stock page has a section **Kept, not counted** with a Things we have row.
   On an order's question, Add to stock into a stock item counted in another
@@ -776,7 +1044,59 @@ Left different on purpose:
 
 ### Paying a person
 
-Built 21 November 2026 in the same look, from the plan (no drawing yet).
+**Send money, as a bank app's (the founder, 2 December 2026).** Never a
+sheet: its own pages (`openPay`, `chat/pay_sheet.dart`).
+
+1. **Send money:** what it is paid from and its balance on one line, with
+   Add money (the wallet's own number under it). Then From a photo, who (a
+   saved @name, or the account number and the bank), and **the bank's name
+   for the account right under the bank, alone, in the accent with a small
+   tick**, as soon as both are in. No box: a bank with no such account
+   says so in red under it. Then the amount, **Narration (optional)** (on
+   their bank statement and in the records; `note`), then **Label
+   (optional)**: Bill, Wages, Delivery, Refund, Stock bought, Other.
+   **Nothing is chosen for them**, a rider's or a staff member's either;
+   one tapped again is let go. Continue is fixed at the bottom
+   (`TkPageScreen(foot:)`).
+2. **Choose a bank** (`PayBankPage`): a page, **its search fixed under the
+   head** (`TkPageScreen(under:)`) while the banks scroll; the likely banks
+   for the number first, each with the bank's name for it checked as the
+   page opens (an owner's), then All banks.
+3. **Confirm:** "You are sending", the amount large, the face, name and
+   where; the details (amount, fee, balance after, narration, label) on
+   the soft colour; what to look at first as one coloured line each (a
+   first payment, a changed account, the message's other name, the same
+   payment again); After paying. **No PIN here**: Pay ₦… at the bottom.
+4. **Pay tapped:** the PIN's sheet slides in (`askPin`,
+   `chat/pin_pad.dart`): Enter your PIN, what it pays and to whom, four
+   dots, the app's own pad (never the phone's keyboard); the fourth digit
+   sends it; a wrong PIN shakes and empties the dots with the tries left;
+   the fingerprint key on the pad, Use passkey instead, Forgot PIN?. With
+   this phone's fingerprint on, Pay brings the phone's own prompt instead.
+   `PayConfirm.pinPad` makes every place a payment is confirmed ask so.
+5. **Sent:** once the bank has it (on its way, or paid) the success look
+   (7 December 2026, the founder: a clock read as if it had not gone
+   through): the green tick on its round, "Transfer successful", the
+   amount, to whom, the narration, the details with Status "Successful";
+   Share receipt once paid, Put it in the chat, Done. If the bank fails it
+   later, the transactions and the notification say so. Sent for the
+   owner's OK keeps its clock and "Sent for the owner's OK"; refused or
+   failed its cross. A purchase on its way is "Bought" with the tick,
+   except a prepaid meter's, which keeps "Sent to" its company and the
+   clock until its token comes. A payment opened later shows its status as
+   it is.
+
+**Withdraw** (`chat/withdraw.dart`): the Wallet card's round button (in
+Statement's place; Statement is the page's row). The saved account at the
+top (Change, owners), the amount with All of it, Continue; Confirm, then
+the PIN's sheet (**the server checks it**: `POST
+/v1/receive-money/withdraw {pin}`, or a passkey or code); then "Waiting for
+an owner's OK" (two owners' over the business's amount). **The withdrawal
+account** and **Automatic transfers** (Off, every week, above an amount;
+keep in the wallet) are owners' pages on the phone, never "on the web".
+
+Built 21 November 2026 in the same look, from the plan (no drawing yet);
+the parts above replace the sheet, the top card and the callouts below.
 
 - **The Pay sheet** is the chat's form for the action, with its own
   kinds: a saved account as @name chips under its box, an account number
@@ -837,13 +1157,14 @@ Built 21 November 2026 in the same look, from the payments flow's part 1
 
 A school's people get the school on the phone as it was drawn (drawn first, then built to the drawing, each screen compared at 340 px in light and dark). Nothing here is new on the server except the three chat additions at the end; every screen reads and sends what the web's Schools pages do (`docs/spec/schools.md`).
 
-- **Where it lives.** With schools on and `school.read`, **School** takes Orders' place in the bottom bar (Chats, Today, Money, School). The school's orders open from Today's Orders tile; anyone without `school.read` keeps Orders. A gate session (`gateOnly`) opens on the gate screen and nothing else.
+- **Where it lives.** With schools on and `school.read`, **School** takes Orders' place in the bottom bar (Chats, Today, Wallet, School). The school's orders open from Today's Orders tile; anyone without `school.read` keeps Orders. A gate session (`gateOnly`) opens on the gate screen and nothing else.
 - **The School tab** (`lib/school/school_tab.dart`): the term on its eyebrow, the gate button; collected of expected with its bar, still owed and due by today; this week, owed, matched, cleared, how parents paid; owing by how late (each bucket opens Debtors on it), owing the most, the day's close (and the close page, each item with Fix it to where it is fixed), and Go to.
 - **Students** (`students_page.dart`): search, class pills, status chips, Import and Add. **One student**: what is still to pay with the term's invoice, Record cash, Remind, A promise, Receipts; their account number (Copy, Send to the family); the family, with the family page link sent (the page itself stays on the web); the term's fees, optional items and discounts; chasing (plans, promises, reminders); clearance; claims; class history. Names are masked unless the person may reveal (`pii.reveal`), and then revealed and audited, as on the web.
 - **Money at the desk** (`school_money.dart`): Record a payment (an Idempotency-Key; at or above the owner's amount it waits for a second person, said before posting); Payments and cash (All, Waiting, Posted, Declined), each waiting one the person may decide opening Approve; Receipts, each PDF handed to the phone.
 - **Chasing** (`school_chasing.dart`): Debtors by how late, with filters and classes; ticked families (up to 50) get the reminder their lateness calls for; promises (the next school days, or another day) and payment plans asked for (approved on the family's instalments, declined with a note). Debtors and Clearance share the server's CSV as a file.
 - **Clearance and the gate** (`school_clearance.dart`): the list by the rule with overrides (a reason and an end) and Withdraw; the gate finds a child by name and says CLEARED or SEE THE BURSAR in full colour, never an amount (an answer carrying one is not shown).
 - **Setup** (`school_setup.dart`): classes and terms (start a term, the current term's fees and invoices, promotion), a class's fees, invoicing a term (the plan, then confirmed with its hash), importing students from a CSV, account numbers, school settings (the owner's). The school's wallet is set up on the web only.
+- **Results** (`results_pages.dart`, `results_check.dart`, `results_sheets.dart`, `results_setup.dart`; school-results R9): the term's classes (published so far on top, chips, Needs a look, Publish N approved classes), a class (its state as the figure; the actions as green words; corrections, families, cards, students, subjects, records, uploads; one button at the foot), a student (the average on top; subjects, session, record, cards, family), records and the head's comments one student at a time, a sheet's check (the problems, or what saving changes, then Save) and the set-up. A teacher without the school's pages has Results as a tab. A sheet comes from Files or WhatsApp (Taskiem in Android's Share menu; Upload as a results sheet on a sheet in a chat).
 
 ### The school in the chats
 
@@ -866,3 +1187,4 @@ Three server additions, built with the screens:
 9. Find a business, signing in and a forgotten password: done (above).
 10. Signing up, the sheets and the two chats: done (above).
 11. The school: the School tab, students, money at the desk, chasing, clearance and the gate, setup, and the school in the chats. **Done; waiting for the founder's word.**
+12. School results (R9): the term, a class, a student, records, the head's comments, a sheet's check, a shared sheet, corrections, families, the set-up. **Done, as drawn and agreed on 4 December.**

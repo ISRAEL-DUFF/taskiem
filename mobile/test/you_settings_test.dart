@@ -66,7 +66,8 @@ void main() {
       return answer({}, 204);
     };
     await settings(t, api);
-    expect(find.text('Only you see your photo. Businesses never do.'), findsOneWidget);
+    // Calm: said to a screen reader with the photo's link, not a line under it.
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.hint == 'Only you see your photo. Businesses never do.'), findsOneWidget);
     await press(t, find.text('Add a photo'));
     final put = api.sent('PUT', '/v1/me/photo').single;
     expect(put.headers['content-type'], startsWith('multipart/form-data'));
@@ -84,10 +85,11 @@ void main() {
     phone(t);
     final api = you();
     var refuse = false;
-    api.routes['GET /v1/me/notifications'] = (_) => {'messages': true, 'updates': true, 'offers': true, 'people': true, 'requests': true, 'groups': true};
+    api.routes['GET /v1/me/notifications'] = (_) => {'messages': true, 'updates': true, 'offers': true, 'people': true, 'requests': true, 'groups': true, 'money': true};
     api.routes['PUT /v1/me/notifications'] = (r) {
       if (refuse) return answer({'error': 'Something went wrong. Try again.'}, 500);
-      return {'messages': true, 'updates': true, 'offers': api.body(r)['offers'] ?? true, 'people': api.body(r)['people'] ?? true, 'requests': true, 'groups': true};
+      return {'messages': true, 'updates': true, 'offers': api.body(r)['offers'] ?? true, 'people': api.body(r)['people'] ?? true, 'requests': true, 'groups': true,
+        'money': api.body(r)['money'] ?? true};
     };
     await settings(t, api);
     await press(t, find.text('Notifications'));
@@ -104,6 +106,10 @@ void main() {
     expect(find.text('Message requests'), findsOneWidget);
     await press(t, find.bySemanticsLabel('Messages from people').last);
     expect(api.body(api.sent('PUT', '/v1/me/notifications').last), {'people': false});
+    // Money into the person's own wallet (personal-money.md).
+    expect(find.text('When money comes into your Taskiem wallet'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Money coming in').last);
+    expect(api.body(api.sent('PUT', '/v1/me/notifications').last), {'money': false});
     await drain(t);
   });
 

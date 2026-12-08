@@ -55,7 +55,7 @@ func (s *Server) waPayForward(ctx context.Context, c *chat) (bool, error) {
 	}
 	switch {
 	case c.in.Forwarded && has:
-		return true, s.payAskFor(ctx, c, reading)
+		return true, s.payAskWith(ctx, c, reading, "wa.pay.fwd.ask")
 	case c.in.Quoted != "" && payReplyWords.MatchString(text):
 		quoted := strings.TrimSpace(c.in.QuotedText)
 		if quoted == "" {
@@ -67,7 +67,7 @@ func (s *Server) waPayForward(ctx context.Context, c *chat) (bool, error) {
 			// "pay" to a plan's reminder): the words go on, as "pay" does.
 			return false, nil
 		}
-		return true, s.payAskFor(ctx, c, r)
+		return true, s.payAskWith(ctx, c, r, "wa.pay.fwd.ask")
 	}
 	return false, nil
 }
@@ -124,10 +124,12 @@ func (s *Server) payQuote(ctx context.Context, c *chat, channel string) string {
 	return out
 }
 
-// payAskFor checks the account's name with the bank and asks how much and
-// what for, as Pay an account number asks (a saved account's @name for
-// staff, who pay saved accounts only).
-func (s *Server) payAskFor(ctx context.Context, c *chat, reading saved.Reading) error {
+// payAskWith checks the account's name with the bank and asks how much
+// and what for, as Pay an account number asks (a saved account's @name
+// for staff, who pay saved accounts only), in the words of ask: a
+// forwarded message's (wa.pay.fwd.ask), or account details sent alone
+// (wa.pay.pasted.ask), which offer to keep the account too.
+func (s *Server) payAskWith(ctx context.Context, c *chat, reading saved.Reading, ask string) error {
 	number := reading.Details["account_number"]
 	owner := slices.Contains(c.p.Roles, "owner")
 	tenant := c.tenant.ID
@@ -201,17 +203,29 @@ func (s *Server) payAskFor(ctx context.Context, c *chat, reading saved.Reading) 
 	if res != nil {
 		name = res.AccountName
 	}
+	saveAs := pastedSaveName(name)
 	if name == "" {
 		name = saved.Masked(number)
 	}
-	return s.payStepsWith(ctx, c, a, map[string]string{"number": number, "bank": bank},
-		c.t("wa.pay.fwd.ask", "name", whatsapp.SafeText(name), "bank", whatsapp.SafeText(bank), "account", "••"+saved.Last4(number)))
+	if saveAs == "" {
+		saveAs = "payee"
+	}
+	words := c.t(ask, "name", whatsapp.SafeText(name), "bank", whatsapp.SafeText(bank), "account", "••"+saved.Last4(number), "save", saveAs)
+	st := &chatSteps{Action: a.ID, Values: map[string]string{"number": number, "bank": bank}}
+	if ask == "wa.pay.pasted.ask" {
+		st.Paste, st.SaveAs = true, saveAs
+	}
+	return s.payStepsOf(ctx, c, st, words)
 }
 
 // payStepsWith starts an action's questions with values given, the first
 // one asked in the words given ("… how much, and for what?").
 func (s *Server) payStepsWith(ctx context.Context, c *chat, a chatAction, given map[string]string, ask string) error {
-	st := &chatSteps{Action: a.ID, Values: given}
+	return s.payStepsOf(ctx, c, &chatSteps{Action: a.ID, Values: given}, ask)
+}
+
+// payStepsOf starts the questions st waits on, the first asked in ask.
+func (s *Server) payStepsOf(ctx context.Context, c *chat, st *chatSteps, ask string) error {
 	if err := s.saveSession(ctx, c, stateCollecting, chatData{Steps: st}, waPendingTTL); err != nil {
 		return err
 	}

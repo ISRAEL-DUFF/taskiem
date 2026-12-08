@@ -43,7 +43,7 @@ actions:
         needs_ok:      { type: string, description: "Why the owner's OK will be asked: limit, changed, or both; empty when none" }
   check:
     title: Check a payment before it is paid
-    description: For Taskiem's own pay-person workflow only, before it pays. Holds the run to its payment, refusing it unless the payment was sent with this very run, the run's input is the payment's own (amount, bank, account, route and wallet, whether the owner's OK was needed), and it was approved by whom it must be (the person who confirmed it within their limit; else an owner, not acting for one and not the payer).
+    description: For Taskiem's own pay-person and buy-bill workflows only, before they pay. Holds the run to its payment, refusing it unless the payment was sent with this very run, the run's input is the payment's own (amount, bank, account, route and wallet, whether the owner's OK was needed), and it was approved by whom it must be (the person who confirmed it within their limit; else an owner, not acting for one and not the payer).
     class: idempotent_write
     idempotency:
       field: idempotency_key
@@ -62,6 +62,7 @@ actions:
         needs_ok:       { type: boolean }
         route:          { type: string, enum: [bank, wallet], description: "How the run pays it: bank (the default) or wallet" }
         wallet_id:      { type: string, description: The Taskiem wallet paid, for wallet to wallet }
+        product_code:   { type: string, description: "A bill's plan or bouquet, for the buy-bill workflow (bank_code is then the biller, account_number the phone, meter or smartcard)" }
     output:
       type: object
       properties:
@@ -71,7 +72,7 @@ actions:
       - { field: account_number, category: account_number }
   finish:
     title: Record a payment's outcome
-    description: For Taskiem's own pay-person workflow only (the run the payment was sent with; any other is refused). Records how a payment ended (paid, failed, rejected when not approved, or unknown when the money went and the bank never said); the same outcome twice changes nothing.
+    description: For Taskiem's own pay-person and buy-bill workflows only (the run the payment was sent with; any other is refused). Records how a payment ended (paid, failed, rejected when not approved, or unknown when the money went and the bank never said); the same outcome twice changes nothing.
     class: idempotent_write
     idempotency:
       field: idempotency_key
@@ -90,6 +91,8 @@ actions:
         fee_kobo:     { type: integer }
         reason:       { type: string }
         route:        { type: string, enum: [bank, wallet], description: "How it went: a bank transfer (the default), or Taskiem wallet to Taskiem wallet" }
+        token:        { type: string, description: "A bill bought (the buy-bill workflow): a prepaid meter's token, kept sealed on the purchase" }
+        units:        { type: string, description: "A bill bought: what the token buys (45.2 kWh)" }
     output:
       type: object
       properties:
@@ -97,3 +100,4 @@ actions:
         status:     { type: string }
     pii:
       - { field: account_name, category: name }
+      - { field: token, category: other }

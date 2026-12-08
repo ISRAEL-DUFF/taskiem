@@ -367,6 +367,20 @@ func FromEvent(channel, event string, fields map[string]any) (Entry, bool) {
 	case "payout.settled":
 		e.Direction, e.Kind, e.Status, e.Reference = "out", "payout", "settled", str(fields, "payout_id")
 		e.OccurredAt = when(fields, "settled_at")
+	case "bill_payment.completed":
+		// A bill paid (airtime, data, electricity, TV; docs/spec/bills-airtime.md):
+		// money out as a payout is, keyed by the rail's payment, so the
+		// purchase it is (payments.payout_ref) says what it was for. Its
+		// fee is the purchase's own line, written when it ends.
+		e.Direction, e.Kind, e.Status, e.Reference = "out", "payout", "settled", str(fields, "payout_id")
+		e.Event = "payout.settled"
+		e.OccurredAt = when(fields, "settled_at")
+	case "bill_payment.failed", "bill_payment.reversed":
+		e.Direction, e.Kind, e.Reference = "out", "payout", str(fields, "payout_id")
+		e.Status = map[string]string{"bill_payment.failed": "failed", "bill_payment.reversed": "reversed"}[event]
+		e.Event = "payout." + e.Status
+		e.Note = clip(str(fields, "reason"), 300)
+		e.FeeKobo = kobo(fields, "fee_kobo")
 	case "payout.failed", "payout.reversed":
 		e.Direction, e.Kind, e.Reference = "out", "payout", str(fields, "payout_id")
 		e.Status = strings.TrimPrefix(event, "payout.")
@@ -472,6 +486,26 @@ func FromPayout(channel string, input, output map[string]any) (Entry, bool) {
 	noteNegative(&e, negativeNote(input, "amount_kobo"))
 	noteNegative(&e, negativeNote(output, "fee_kobo"))
 	return e, true
+}
+
+// WalletTransferRef is the reference of the money in that a Taskiem
+// wallet paid wallet to wallet has in its holder's money log: its
+// transfer's id at iswallet, as transfer:<id>.
+func WalletTransferRef(transferID string) string { return "transfer:" + transferID }
+
+// WalletTransferIn is that line (written by the api's sweep of
+// wallet_transfers_in): money in, settled, from the payer by name and by
+// their wallet's own account number (payerAccount, sealed as any payer's
+// account: what a refund back to them would be paid to), keyed by
+// WalletTransferRef. iswallet's own events for a transfer
+// (wallet.transfer.completed, and a wallet.credit.posted it may send for
+// one) are not mapped to entries (connectors/iswallet/manifest.yaml, held
+// by its test): a mapping added later must make its entry with this, so
+// the same transfer has the same key and is in the log once.
+func WalletTransferIn(channel, transferID string, amount int64, payer, payerAccount string, at *time.Time) Entry {
+	return Entry{Channel: channel, Direction: "in", Kind: "account_credit", AmountKobo: &amount, Status: "settled",
+		Reference: WalletTransferRef(transferID), Source: "step", PayerName: payer, PayerAccount: payerAccount, OccurredAt: at,
+		Description: clip("From "+payer+", Taskiem wallet to Taskiem wallet", 300)}
 }
 
 var posStatus = map[string]string{"approved": "settled", "declined": "failed", "reversed": "reversed", "pending": "pending"}

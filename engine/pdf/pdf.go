@@ -14,10 +14,13 @@ import (
 	"compress/zlib"
 	_ "embed"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 //go:embed fonts/receipt-sans-regular.ttf
@@ -30,6 +33,8 @@ var boldTTF []byte
 const (
 	A5Width  = 419.53
 	A5Height = 595.28
+	A4Width  = 595.28
+	A4Height = 841.89
 )
 
 var (
@@ -60,16 +65,23 @@ type Doc struct {
 	cur                   *bytes.Buffer
 	used                  [2]map[uint16]bool // glyphs used, per font
 	reg, bld              *Font
+	images                []*pdfImage
 	err                   error
 }
 
 // New starts a document of A5 pages, with its first page open.
 func New(title string) (*Doc, error) {
+	return NewSized(title, A5Width, A5Height)
+}
+
+// NewSized starts a document of pages w by h points (A4Width and
+// A4Height for A4), with its first page open.
+func NewSized(title string, w, h float64) (*Doc, error) {
 	reg, bld, err := Fonts()
 	if err != nil {
 		return nil, err
 	}
-	d := &Doc{PageWidth: A5Width, PageHeight: A5Height, Title: title, Created: time.Now(), reg: reg, bld: bld}
+	d := &Doc{PageWidth: w, PageHeight: h, Title: title, Created: time.Now(), reg: reg, bld: bld}
 	d.used[0], d.used[1] = map[uint16]bool{}, map[uint16]bool{}
 	d.NewPage()
 	return d, nil
@@ -91,7 +103,7 @@ func (d *Doc) font(bold bool) (*Font, int) {
 // Width is a string's width at size, in points.
 func (d *Doc) Width(s string, size float64, bold bool) float64 {
 	f, _ := d.font(bold)
-	return f.Width(s, size)
+	return f.Width(norm.NFC.String(s), size)
 }
 
 // Text draws s with its baseline at y, starting at x.
@@ -99,19 +111,73 @@ func (d *Doc) Text(x, y, size float64, s string, bold bool) {
 	if s == "" {
 		return
 	}
+	_, i := d.font(bold)
+	// A character the font lacks is shown as a question mark rather than
+	// lost (glyphs).
+	fmt.Fprintf(d.cur, "BT /F%d %s Tf %s %s Td <%s> Tj ET\n", i+1, num(size), num(x), num(d.PageHeight-y), d.glyphs(s, bold))
+}
+
+// glyphs is s as the font's glyph ids in hex, marking them used.
+func (d *Doc) glyphs(s string, bold bool) string {
 	f, i := d.font(bold)
 	var hex strings.Builder
-	for _, r := range s {
+	// Letters and their marks typed apart (e and a dot below) are drawn
+	// as one where the font has the letter (ẹ); a mark left over sits on
+	// the letter before it, having no width of its own.
+	for _, r := range norm.NFC.String(s) {
 		g := f.Glyph(r)
 		if g == 0 && r != ' ' {
-			// A character the font lacks: shown as a question mark rather
-			// than lost.
 			g = f.Glyph('?')
 		}
 		d.used[i][g] = true
 		fmt.Fprintf(&hex, "%04X", g)
 	}
-	fmt.Fprintf(d.cur, "BT /F%d %s Tf %s %s Td <%s> Tj ET\n", i+1, num(size), num(x), num(d.PageHeight-y), hex.String())
+	return hex.String()
+}
+
+// TextAngle draws s turned deg degrees anticlockwise about its start, at
+// x, y (a mark across a page, such as PREVIEW).
+func (d *Doc) TextAngle(x, y, size float64, s string, bold bool, deg float64) {
+	if s == "" {
+		return
+	}
+	_, i := d.font(bold)
+	c, sn := math.Cos(deg*math.Pi/180), math.Sin(deg*math.Pi/180)
+	fmt.Fprintf(d.cur, "BT /F%d %s Tf %s %s %s %s %s %s Tm <%s> Tj ET\n", i+1, num(size), num4(c), num4(sn), num4(-sn), num4(c), num(x), num(d.PageHeight-y), d.glyphs(s, bold))
+}
+
+func num4(v float64) string {
+	s := strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.4f", v), "0"), ".")
+	if s == "" || s == "-" || s == "-0" {
+		return "0"
+	}
+	return s
+}
+
+// Color sets the fill and stroke colour to "#rrggbb" (black when it does
+// not read).
+func (d *Doc) Color(hex string) {
+	r, g, b := rgbOf(hex)
+	fmt.Fprintf(d.cur, "%s %s %s rg %s %s %s RG\n", num4(r), num4(g), num4(b), num4(r), num4(g), num4(b))
+}
+
+// Tint sets the fill colour to "#rrggbb" mixed with white: share 1 is the
+// colour, 0 white (a light band behind a table's head).
+func (d *Doc) Tint(hex string, share float64) {
+	r, g, b := rgbOf(hex)
+	mix := func(c float64) float64 { return 1 - share*(1-c) }
+	fmt.Fprintf(d.cur, "%s %s %s rg\n", num4(mix(r)), num4(mix(g)), num4(mix(b)))
+}
+
+func rgbOf(hex string) (float64, float64, float64) {
+	var r, g, b int
+	if len(hex) != 7 || hex[0] != '#' {
+		return 0, 0, 0
+	}
+	if _, err := fmt.Sscanf(hex[1:], "%02x%02x%02x", &r, &g, &b); err != nil {
+		return 0, 0, 0
+	}
+	return float64(r) / 255, float64(g) / 255, float64(b) / 255
 }
 
 // TextRight draws s ending at xRight.
@@ -215,6 +281,18 @@ func (d *Doc) Bytes() ([]byte, error) {
 		pageIDs = append(pageIDs, objs[len(objs)-1].page)
 	}
 	fonts := [2]int{w.reserve(), w.reserve()}
+	var xobjects []string
+	for i, im := range d.images {
+		im.id = w.reserve()
+		if im.alpha != nil {
+			im.mask = w.reserve()
+		}
+		xobjects = append(xobjects, fmt.Sprintf("/Im%d %d 0 R", i+1, im.id))
+	}
+	xo := ""
+	if len(xobjects) > 0 {
+		xo = " /XObject << " + strings.Join(xobjects, " ") + " >>"
+	}
 	info := w.reserve()
 	w.set(catalog, fmt.Sprintf("<< /Type /Catalog /Pages %d 0 R >>", pages))
 	var kids []string
@@ -223,9 +301,12 @@ func (d *Doc) Bytes() ([]byte, error) {
 	}
 	w.set(pages, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(pageIDs)))
 	for i, o := range objs {
-		w.set(o.page, fmt.Sprintf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R >>",
-			pages, num(d.PageWidth), num(d.PageHeight), fonts[0], fonts[1], o.content))
+		w.set(o.page, fmt.Sprintf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> /Contents %d 0 R >>",
+			pages, num(d.PageWidth), num(d.PageHeight), fonts[0], fonts[1], xo, o.content))
 		w.setStream(o.content, "", d.pages[i].Bytes())
+	}
+	for _, im := range d.images {
+		im.write(w)
 	}
 	for i, f := range []*Font{d.reg, d.bld} {
 		if err := d.writeFont(w, fonts[i], f, d.used[i], i == 1); err != nil {

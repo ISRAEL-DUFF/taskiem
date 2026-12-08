@@ -13,6 +13,7 @@ import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 void main() {
@@ -78,6 +79,7 @@ void main() {
   testWidgets('a list’s items: one added, a lower price for more', (t) async {
     final sent = await open(t);
     expect(find.text('1 item · shared with Rivers Foods'), findsOneWidget);
+    await looks(t, 'price-lists');
     await t.tap(find.bySemanticsLabel(RegExp('^Items of Trade')));
     await settle(t);
     await t.tap(find.text('Beans (bag)'));

@@ -103,7 +103,8 @@ func (s *Server) savedChoices(ctx context.Context, c *chat, kind string) []strin
 			q := `SELECT name FROM saved_objects WHERE ` + where
 			args := []any{owner}
 			if want != "" {
-				q += ` AND kind = $2`
+				// A Smarto with a part of the kind is offered too.
+				q += ` AND (kind = $2 OR kind = 'smart' AND EXISTS (SELECT 1 FROM saved_parts p WHERE p.smart_id = saved_objects.id AND p.part_kind = $2))`
 				args = append(args, want)
 			}
 			rows, err := tx.Query(ctx, q+` ORDER BY updated_at DESC LIMIT 5`, args...)

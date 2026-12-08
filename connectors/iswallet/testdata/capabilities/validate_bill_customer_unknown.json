@@ -1,0 +1,27 @@
+{
+  "capability": "validate_bill_customer",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "dstv",
+    "customer": "7000000000"
+  },
+  "exchanges": [
+    {
+      "name": "validate_unknown",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/validate",
+        "body": { "biller_id": "dstv", "customer": "7000000000" }
+      },
+      "response": {
+        "status": 422,
+        "body": { "error": { "code": "INVALID_CUSTOMER", "message": "no such smartcard", "request_id": "req_1" } }
+      }
+    }
+  ],
+  "expect": {
+    "valid": false
+  }
+}

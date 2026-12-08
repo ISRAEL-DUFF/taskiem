@@ -26,6 +26,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/remote"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
@@ -723,6 +724,18 @@ func (s *Server) erase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scrubbed += watched
+	// A student's report cards keep their public check's view, which the
+	// code on the paper card opens, and a family copy: they go too.
+	var cards int
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		cards, err = schools.ForgetCards(r.Context(), tx, subjects)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	scrubbed += cards
 	if len(erased) == 0 && scrubbed == 0 {
 		s.fail(w, r, fmt.Errorf("%w: no such subject, or already erased", secrets.ErrNotFound))
 		return

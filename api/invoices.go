@@ -47,6 +47,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
 	s.matchingRoutes(r)
+	s.moneyExplainRoutes(r)
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
 	s.moneyLabelRoutes(r)
@@ -426,6 +427,8 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.runExploreScores(ctx)
 	// The queued pushes (push.go), to browsers and the app.
 	go s.RunPush(ctx)
+	// Money in on You, told on the person's devices (you_money_push.go).
+	go s.runMoneyInPushes(ctx)
 	// Approvals waiting, in the bell (whatsapp_approvals.go).
 	go s.RunApprovalBell(ctx)
 	// Payroll's morning check of Payrolla's wallet (payroll_payment_chat.go).

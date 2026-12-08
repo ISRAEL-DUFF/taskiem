@@ -129,42 +129,37 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
     final look = TkLook.of(context);
     final n = _maps(l['items']).length;
     final links = ((l['links'] as List?) ?? const []).whereType<String>().toList();
-    return Container(
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-      padding: const EdgeInsets.fromLTRB(0, 2, 12, 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: TkListRow(
-              title: l['name'] as String? ?? '',
-              sub: '$n item${n == 1 ? '' : 's'} · ${links.isEmpty ? 'not shared' : 'shared with ${links.map(_nameOf).join(', ')}'}',
-              icon: 'tag',
-              square: look.blue,
-              semanticsLabel: 'Items of ${l['name']}',
-              onTap: () => _sheet((_) => _ListItems(auth: widget.auth, list: l)),
-            ),
+    // Calm: a row flat on the page, Share and More as plain grey icons.
+    return Row(
+      children: [
+        Expanded(
+          child: TkListRow(
+            title: l['name'] as String? ?? '',
+            sub: '$n item${n == 1 ? '' : 's'} · ${links.isEmpty ? 'not shared' : 'shared with ${links.map(_nameOf).join(', ')}'}',
+            icon: 'tag',
+            square: look.blue,
+            semanticsLabel: 'Items of ${l['name']}',
+            onTap: () => _sheet((_) => _ListItems(auth: widget.auth, list: l)),
           ),
-          TkHeadButton(icon: 'b-share', label: 'Share ${l['name']}', onCard: true, onTap: () => _sheet((_) => _Share(auth: widget.auth, list: l, links: _active))),
-          const SizedBox(width: 8),
-          TkHeadButton(
-            icon: 'b-more',
-            label: 'More for ${l['name']}',
-            onCard: true,
-            onTap: () async {
-              final pick = await showTkModalChoices(context, title: l['name'] as String? ?? 'This list', choices: const [('delete', 'Delete')]);
-              if (pick != 'delete' || !mounted) return;
-              final yes = await showTkConfirm(
-                context,
-                title: 'Delete ${l['name']}?',
-                body: 'The businesses it is shared with no longer see it. Open orders keep their prices.',
-                ok: 'Delete',
-                danger: true,
-              );
-              if (yes) await _run(() async => _t.send('DELETE', '/v1/price-lists/${l['id']}'), 'Deleted');
-            },
-          ),
-        ],
-      ),
+        ),
+        TkHeadButton(icon: 'b-share', label: 'Share ${l['name']}', onTap: () => _sheet((_) => _Share(auth: widget.auth, list: l, links: _active))),
+        TkHeadButton(
+          icon: 'b-more',
+          label: 'More for ${l['name']}',
+          onTap: () async {
+            final pick = await showTkModalChoices(context, title: l['name'] as String? ?? 'This list', choices: const [('delete', 'Delete')]);
+            if (pick != 'delete' || !mounted) return;
+            final yes = await showTkConfirm(
+              context,
+              title: 'Delete ${l['name']}?',
+              body: 'The businesses it is shared with no longer see it. Open orders keep their prices.',
+              ok: 'Delete',
+              danger: true,
+            );
+            if (yes) await _run(() async => _t.send('DELETE', '/v1/price-lists/${l['id']}'), 'Deleted');
+          },
+        ),
+      ],
     );
   }
 
@@ -193,11 +188,9 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
                 ],
               ),
             ),
-          TkSection(title: 'Your price lists', children: const []),
+          TkSection(title: 'Your price lists', inset: 56, children: [for (final l in lists) _listCard(t, l)]),
           if (lists.isEmpty)
-            Text('No price lists yet. Make one, add items from your stock, and share it with the businesses that buy from you.', style: tkHint(t))
-          else
-            for (final l in lists) _listCard(t, l),
+            Text('No price lists yet. Make one, add items from your stock, and share it with the businesses that buy from you.', style: tkHint(t)),
           Row(
             children: [
               Expanded(
@@ -230,10 +223,11 @@ class _PriceListsPageState extends State<PriceListsPage> with Polling {
                       title: _nameOf(id),
                       letters: _nameOf(id),
                       sub: l['name'] as String? ?? '',
-                      trailing: TkSmallButton(
+                      chevron: false,
+                      trailing: TkTextButton(
                         label: 'Their prices',
                         semantics: 'Their prices for ${_nameOf(id)}',
-                        onPressed: () => _modal('${_nameOf(id)}’s prices', (_) => _LinkPrices(auth: widget.auth, link: id, name: _nameOf(id))),
+                        onTap: () => _modal('${_nameOf(id)}’s prices', (_) => _LinkPrices(auth: widget.auth, link: id, name: _nameOf(id))),
                       ),
                     ),
               ],
@@ -791,10 +785,10 @@ class _OffersState extends State<_Offers> {
               ),
             ),
             const SizedBox(width: 8),
-            TkSmallButton(
+            // The page's one filled button is Make; this is green words.
+            TkTextButton(
               label: 'Save',
-              primary: true,
-              onPressed: _busy || _view == null || bad || v == _saved
+              onTap: _busy || _view == null || bad || v == _saved
                   ? null
                   : () async {
                       setState(() => (_busy = true, _error = null));

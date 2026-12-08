@@ -324,7 +324,7 @@ func chatIntentOn(on areas.State, in lang.Intent) bool {
 	case lang.IntentInvoice, lang.IntentExpense, lang.IntentCashIn, lang.IntentCashOut, lang.IntentOwes, lang.IntentPaid:
 		return on.On(areas.Money)
 	case lang.IntentMakePage, lang.IntentMyPage, lang.IntentOpenShop, lang.IntentCloseShop, lang.IntentQR, lang.IntentReady, lang.IntentDelivered,
-		lang.IntentFronts, lang.IntentAddFront, lang.IntentFrontOn, lang.IntentFrontOff:
+		lang.IntentFronts, lang.IntentAddFront, lang.IntentFrontOn, lang.IntentFrontOff, lang.IntentSellOnPage:
 		return on.On(areas.Storefront)
 	case lang.IntentOrders:
 		return on.On(areas.Orders)
@@ -372,12 +372,13 @@ func (s *Server) templatesOfAreasOn(ctx context.Context, tenant uuid.UUID, list 
 // followKindTx keeps what the tenant is in step with its areas
 // (taskiem-for-everyone §18.2): any area on makes a workflows workspace a
 // business; every area off makes a business a workflows workspace. Nothing
-// else changes, and the change is audited.
+// else changes, and the change is audited. A person's money space stays
+// personal whatever its areas.
 func followKindTx(r *http.Request, tx pgx.Tx, tenant uuid.UUID, st areas.State) error {
 	kind := areas.TenantKind(st)
 	var was string
 	err := tx.QueryRow(r.Context(), `UPDATE tenants t SET kind = $2 FROM (SELECT kind FROM tenants WHERE id = $1 FOR UPDATE) old
-		WHERE t.id = $1 AND t.kind <> $2 RETURNING old.kind`, tenant, kind).Scan(&was)
+		WHERE t.id = $1 AND t.kind <> $2 AND t.kind <> 'personal' RETURNING old.kind`, tenant, kind).Scan(&was)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

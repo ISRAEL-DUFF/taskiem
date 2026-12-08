@@ -3,10 +3,10 @@
 // belongs to, and the screen over it, if any.
 
 /// What opens over the tab.
-enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, pages }
+enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
-enum YouPage { chats, chat, newChat, orders, order, discover, business, person, requests, request, standing, group, groupInvites }
+enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites }
 
 /// A page of You: [id] is the chat (a business's, or a person's, a
 /// request's: people-chatting §7), the business (an order's, a profile's,
@@ -79,6 +79,10 @@ YouRoute? _youRouteOf(String path) {
     case 'settings':
       if (parts.length == 3 && parts[2] == 'standing') return r(YouPage.standing);
       return r(YouPage.chats);
+    // The person's own wallet (personal-money.md: money in, a withdrawal
+    // or a payment ended is pushed with /you/wallet).
+    case 'wallet':
+      return parts.length == 2 ? r(YouPage.wallet) : null;
     case 'orders':
       if (parts.length == 2) return r(YouPage.orders);
       if (parts.length != 4) return null;
@@ -101,8 +105,12 @@ YouRoute? _youRouteOf(String path) {
   return (name: uri.path, filters: filtersOf(uri.queryParameters['filters']));
 }
 
-/// The tabs: Chats, Today, Money, Orders.
-const tabChats = 0, tabToday = 1, tabMoney = 2, tabOrders = 3;
+/// The tabs: Chats, Today, Wallet, Orders.
+const tabChats = 0, tabToday = 1, tabWallet = 2, tabOrders = 3;
+
+/// The Wallet tab, in Money's old place (1 December 2026): what a link to
+/// Money, its invoices, bills, payments or payroll opens under.
+const tabMoney = tabWallet;
 
 typedef AppRoute = ({int tab, RouteScreen screen, String id});
 
@@ -147,13 +155,19 @@ AppRoute routeOf(String path) {
   }
   // Payroll (Payrolla's runs), and one run (/payroll/runs/{run}): over
   // Money; id '' for the list. Staff in Payrolla opens the list too.
-  final payroll = RegExp(r'^/payroll(?:/runs/([^/]+)|/staff|/settings)?$').firstMatch(p);
+  final payroll = RegExp(r'^/payroll(?:/runs/([^/]+)|/staff)?$').firstMatch(p);
   if (payroll != null) {
     try {
       return (tab: tabMoney, screen: RouteScreen.payroll, id: payroll[1] == null ? '' : Uri.decodeComponent(payroll[1]!));
     } on FormatException {
       return (tab: tabMoney, screen: RouteScreen.payroll, id: '');
     }
+  }
+  // Payroll's other pages (Team, Account changes, settings, tax and
+  // pension, My pay, a payslip of one's own): over Money, the path the id,
+  // opened as payroll_links.dart says.
+  if (RegExp(r'^/payroll/(team|account-changes|settings|schedules|me|me/payslips/[^/]+)/?$').hasMatch(p)) {
+    return (tab: tabMoney, screen: RouteScreen.payrollPage, id: p);
   }
   // Pages (decision 0072): the list, and one page by its short name, over
   // Today; id '' for the list. A page's editor is the web's.
@@ -187,6 +201,7 @@ AppRoute routeOf(String path) {
   if (p.startsWith('/trade-orders') || p.startsWith('/storefront/orders') || p.startsWith('/purchases')) {
     return (tab: tabOrders, screen: RouteScreen.none, id: '');
   }
-  if (p.startsWith('/bills') || p.startsWith('/invoices') || p.startsWith('/money')) return (tab: tabMoney, screen: RouteScreen.none, id: '');
+  // Money (its figures, invoices and bills) is pushed over the Wallet tab.
+  if (p.startsWith('/bills') || p.startsWith('/invoices') || p.startsWith('/money')) return (tab: tabWallet, screen: RouteScreen.money, id: '');
   return (tab: tabToday, screen: RouteScreen.none, id: '');
 }

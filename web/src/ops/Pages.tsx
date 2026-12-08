@@ -326,7 +326,7 @@ export function Tenants() {
                 <td>
                   <Link to={`/ops/tenants/${t.id}`}>{t.name}</Link>
                   <div className="hint">
-                    {t.id}
+                    {tenantKind(t.kind)} · {t.id}
                     {t.parent_id ? ` · sub-tenant of ${t.parent_id}` : ""}
                   </div>
                 </td>
@@ -354,6 +354,18 @@ export function Tenants() {
   );
 }
 
+/** What a tenant is, in an operator's words. */
+export function tenantKind(kind: string | undefined): string {
+  switch (kind) {
+    case "personal":
+      return "Personal wallet";
+    case "workflows":
+      return "Workflows";
+    default:
+      return "Business";
+  }
+}
+
 export function Tenant() {
   const { id = "" } = useParams();
   const { data, error } = useLoad(
@@ -374,11 +386,19 @@ export function Tenant() {
         <dd>
           <code>{data.tenant.id}</code>
         </dd>
+        <dt>Kind</dt>
+        <dd>{tenantKind(data.tenant.kind)}</dd>
         <dt>Status</dt>
         <dd>{data.tenant.status}</dd>
         <dt>Worker pool</dt>
         <dd>{data.tenant.pool}</dd>
       </dl>
+      {data.tenant.kind === "personal" && (
+        <p className="hint">
+          A person's own wallet on You, not a business: suspending it holds their money (no withdrawals, no deposits told, their wallet pages refuse) until
+          it is resumed.
+        </p>
+      )}
       <h2>Parts of Taskiem it uses</h2>
       <p className="hint">Read-only. The business's owner turns these on and off (What your business uses).</p>
       <dl className="kv">

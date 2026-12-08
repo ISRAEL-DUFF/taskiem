@@ -23,7 +23,10 @@ import (
 const CategoryBankCharges = "bank charges"
 
 // purposeCategory is a payment's purpose as the money log's category.
-var purposeCategory = map[string]string{"bill": "bill", "wages": "wages", "delivery": "delivery", "refund": "refund", "stock": "stock bought"}
+var purposeCategory = map[string]string{"bill": "bill", "wages": "wages", "delivery": "delivery", "refund": "refund", "stock": "stock bought",
+	// Bought from Taskiem (docs/spec/bills-airtime.md 5): airtime and data,
+	// electricity, TV.
+	"airtime": "airtime", "utilities": "utilities", "subscriptions": "subscriptions"}
 
 // PurposeCategory is the category of a payment for purpose ("other" with
 // a word is that word).

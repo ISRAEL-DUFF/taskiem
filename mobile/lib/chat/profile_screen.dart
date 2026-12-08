@@ -338,7 +338,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _found(t, dark),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: Semantics(header: true, child: Text('Your card', style: tkDisplay(size: 20, letterSpacing: -0.4, color: t.text))),
+            child: Semantics(header: true, child: Text('Your card', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted))),
           ),
           _form(t, dark, d),
           _photos(t, dark, d),
@@ -411,9 +411,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 : Container(
                                     width: 64,
                                     height: 64,
-                                    color: t.tkLimeSoft,
+                                    // Grey, as WhatsApp's empty photo.
+                                    color: TkLook.of(context).soft,
                                     alignment: Alignment.center,
-                                    child: Text(letter, style: tkText(size: 20, weight: 800, color: dark ? t.brandDark : t.brand)),
+                                    child: Text(letter, style: tkText(size: 20, weight: 600, color: t.muted)),
                                   ),
                           ),
                           if (_manage)
@@ -429,7 +430,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   border: Border.all(color: t.panel, width: 2),
                                 ),
                                 alignment: Alignment.center,
-                                child: TkIcon(logo != null ? 'pencil' : 'plus', size: 12, color: t.brandDark),
+                                child: TkIcon(logo != null ? 'pencil' : 'plus', size: 12, color: t.tkOnPine),
                               ),
                             ),
                         ],
@@ -443,7 +444,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Logo', style: tkText(size: 15, weight: 700, color: t.text)),
+                    Text('Logo', style: tkText(size: 16.5, color: t.text)),
                     Text(logo != null ? 'Shown on your card and in chats' : 'A letter shows until you add one', style: tkText(size: 13, color: t.muted)),
                     if (_manage && logo != null) TkLink(label: 'Remove logo', onTap: _busy ? null : _dropLogo),
                   ],
@@ -510,7 +511,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: Semantics(
                     container: true,
                     header: true,
-                    child: Text('Photos', style: tkText(size: 17, weight: 800, color: t.text)),
+                    child: Text('Photos', style: tkText(size: 13.5, weight: 500, color: t.muted)),
                   ),
                 ),
                 Semantics(
@@ -646,7 +647,7 @@ class _Field extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 50),
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: lines > 1 ? 12 : 0),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(14)),
+            decoration: tkFieldBox(context),
             child: Material(
               type: MaterialType.transparency,
               child: TextField(
@@ -716,7 +717,6 @@ class _ProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final line = [tagline, area].where((s) => s.isNotEmpty).join(' · ');
     final more = photos.length - 2;
     Widget tile(int i, double radius, {Widget? over}) => ClipRRect(
@@ -743,7 +743,7 @@ class _ProfileCard extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
-              child: Text('HOW OTHER BUSINESSES SEE YOU', style: tkText(size: 11.5, weight: 700, letterSpacing: 0.4, color: TkLook.of(context).tealInk)),
+              child: Text('How other businesses see you', style: tkText(size: 13.5, weight: 500, color: t.muted)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
@@ -755,9 +755,9 @@ class _ProfileCard extends StatelessWidget {
                         : Container(
                             width: 48,
                             height: 48,
-                            color: t.tkLimeSoft,
+                            color: TkLook.of(context).soft,
                             alignment: Alignment.center,
-                            child: Text(profileLetter(name), style: tkText(size: 18, weight: 800, color: dark ? t.brandDark : t.brand)),
+                            child: Text(profileLetter(name), style: tkText(size: 18, weight: 600, color: t.muted)),
                           ),
                   ),
                   const SizedBox(width: 12),
@@ -765,20 +765,15 @@ class _ProfileCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(name.isEmpty ? 'Your business' : name, style: tkText(size: 16, weight: 700, color: t.text)),
+                        Text(name.isEmpty ? 'Your business' : name, style: tkText(size: 16.5, weight: 500, color: t.text)),
                         Text(line.isEmpty ? 'A line about what you do' : line, style: tkText(size: 13, color: t.muted)),
                       ],
                     ),
                   ),
                   const SizedBox(width: 12),
+                  // Connect as they see it: green words, as a row's action.
                   ExcludeSemantics(
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, borderRadius: BorderRadius.circular(999)),
-                      child: Text('Connect', style: tkText(size: 13, weight: 700, color: dark ? t.brandDarkText : t.tkOnPine)),
-                    ),
+                    child: Text('Connect', style: tkText(size: 15, weight: 600, color: TkLook.of(context).accent)),
                   ),
                 ],
               ),
@@ -984,8 +979,8 @@ class _PhotoTileState extends State<_PhotoTile> {
                     top: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: t.brandDark, borderRadius: BorderRadius.circular(999)),
-                      child: Text('First', style: tkText(size: 11, weight: 700, color: t.brandDarkText)),
+                      decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(999)),
+                      child: Text('First', style: tkText(size: 11.5, weight: 600, color: t.text)),
                     ),
                   ),
                 if (refused)

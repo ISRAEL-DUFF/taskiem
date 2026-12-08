@@ -16,6 +16,8 @@ import {
 import {
   ago,
   ALERT_LOOK,
+  NOT_FOR_INVOICE,
+  notForInvoiceReply,
   pinLink,
   proofWords,
   reorderWords,
@@ -130,12 +132,16 @@ export function AlertCards({
   onReload,
   onDiary,
   openTool,
+  onReply,
 }: {
   alerts: ChatAlert[] | undefined;
   onReload: () => void;
   /** Something changed: what is newer in the conversation is pulled. */
   onDiary: () => void;
   openTool: Open;
+  /** A card's choice sent to the Taskiem chat as a button's would be:
+   * the answer comes in the conversation. */
+  onReply?: (reply: string, text: string) => void;
 }) {
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
@@ -233,6 +239,7 @@ export function AlertCards({
                   onDone={() => done(a)}
                   onSheet={(kind, from) => setSheet({ kind, a, from })}
                   openTool={openTool}
+                  onReply={onReply}
                 />
               )}
             </li>
@@ -251,11 +258,13 @@ function AlertCard({
   onDone,
   onSheet,
   openTool,
+  onReply,
 }: {
   a: ChatAlert;
   onDone: () => void;
   onSheet: (kind: "order" | "rider" | "match", from: DOMRect) => void;
   openTool: Open;
+  onReply?: (reply: string, text: string) => void;
 }) {
   const { can } = useAuth();
   const nav = useNavigate();
@@ -364,6 +373,12 @@ function AlertCard({
         return can("invoice.manage")
           ? { words: "Match it", go: () => onSheet("match", from()) }
           : undefined;
+      case "left":
+        // People who left an order form today (forms that sell §6.6).
+        return {
+          words: "See who left",
+          go: () => nav(`/storefront/left/${encodeURIComponent(a.id ?? "")}`),
+        };
       case "page":
         // A page's figure above zero (pages §9): the page itself.
         return {
@@ -374,6 +389,9 @@ function AlertCard({
         return undefined;
     }
   })();
+  // A payment that pays no invoice: what it was, asked in the conversation
+  // (the reasons come back as its buttons).
+  const notForInvoice = notForInvoiceReply(a, can);
   const named = <span className="sr-only">: {a.title}</span>;
   return (
     <article
@@ -402,6 +420,17 @@ function AlertCard({
             onClick={step.go}
           >
             {step.words}
+            {named}
+          </button>
+        )}
+        {notForInvoice && onReply && (
+          <button
+            type="button"
+            className="tk-alert-soft"
+            disabled={act.busy}
+            onClick={() => onReply(notForInvoice, NOT_FOR_INVOICE)}
+          >
+            {NOT_FOR_INVOICE}
             {named}
           </button>
         )}

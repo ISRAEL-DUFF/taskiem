@@ -33,6 +33,8 @@ import 'money_page.dart' show MoneyPage, hourWords, lagosDate;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
 import 'pages_page.dart' show pinnedPageRows;
 import 'team_pages.dart' show StaffPage, TasksPage;
+import 'transactions_page.dart' show MoneyTransactionsPage;
+import 'wallet_page.dart' show WalletPage;
 import 'words.dart' show naira;
 import 'form_request.dart' show FormRequestScreen, sendKeptFormAnswers;
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkScreen, TkSection, tkInitials;
@@ -250,8 +252,12 @@ String usualWords(({int kobo, bool? up}) v, DateTime now) {
 }
 
 class TodayTab extends StatefulWidget {
-  const TodayTab({super.key, required this.auth, this.now, this.onSearch});
+  const TodayTab({super.key, required this.auth, this.now, this.onSearch, this.onWallet});
   final Auth auth;
+
+  /// The Wallet tab brought to the front (the home's bar); without it the
+  /// Wallet is pushed over Today.
+  final VoidCallback? onWallet;
 
   /// Search everywhere (menus-everywhere.md §6): its button in the head.
   final VoidCallback? onSearch;
@@ -469,6 +475,13 @@ class _TodayTabState extends State<TodayTab> with Polling {
     );
   }
 
+  /// The Wallet: its tab, else pushed over Today.
+  void _wallet() {
+    final tab = widget.onWallet;
+    if (tab != null) return tab();
+    unawaited(_go(WalletPage(auth: _auth, backLabel: 'Back to Today', now: widget.now)));
+  }
+
   Future<void> _go(Widget page) async {
     await Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
     await _load();
@@ -532,18 +545,19 @@ class _TodayTabState extends State<TodayTab> with Polling {
       final line = day != null ? hourTotals(_maps(day['buckets'])) : paidHourTotals(orders!, now);
       final usual = day != null ? _usual : null;
       final vs = versusUsual(kobo, usual, hour);
-      top = TkTopCard(
+      // Calm: the page's one green card (docs/spec/mobile-app-look.md).
+      top = TkPineCard(
         semanticsLabel: day != null ? 'Money in today. Open Money' : 'Money in today. Open orders',
-        onTap: () => _go(day != null ? MoneyPage(auth: _auth, now: widget.now) : StorefrontOrdersPage(auth: _auth, now: widget.now)),
+        onTap: () => _go(day != null ? MoneyPage(auth: _auth, backLabel: 'Back to Today', now: widget.now) : StorefrontOrdersPage(auth: _auth, now: widget.now)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TkEyebrow('Money in today', color: look.limeInk, icon: 'b-money', trailing: 'Now $clock'),
+            TkEyebrow('Money in today', color: t.brandDark, icon: 'b-money', trailing: 'Now $clock'),
             const SizedBox(height: 6),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: TkCountUp(kobo, style: tkFigure(context, size: 42)),
+              child: TkCountUp(kobo, style: tkFigure(context, size: 30, color: const Color(0xFFFFFFFF))),
             ),
             if (vs != null) ...[const SizedBox(height: 6), TkTrend(usualWords(vs, now), up: vs.up)],
             const SizedBox(height: 12),
@@ -556,8 +570,8 @@ class _TodayTabState extends State<TodayTab> with Polling {
             const SizedBox(height: 8),
             TkChartKey(
               items: [
-                (words: 'Today', color: look.lime, dashed: false),
-                if (usual != null) (words: 'A usual $weekday, last 4 weeks', color: t.muted, dashed: true),
+                (words: 'Today', color: tkLookOnPine.lime, dashed: false),
+                if (usual != null) (words: 'A usual $weekday, last 4 weeks', color: const Color(0xBDFFFFFF), dashed: true),
               ],
             ),
           ],
@@ -568,62 +582,72 @@ class _TodayTabState extends State<TodayTab> with Polling {
     // Money in hour by hour today, the best hour picked out.
     final dayTotals = day == null ? null : hourTotals(_maps(day['buckets']));
     final perHour = dayTotals == null ? null : [for (var h = 0; h < 24; h++) dayTotals[h + 1] - dayTotals[h]];
-    TkHighlight? byHour;
+    int? best;
     if (perHour != null && perHour.any((x) => x > 0)) {
       final first = perHour.indexWhere((x) => x > 0), last = perHour.lastIndexWhere((x) => x > 0);
-      final from = math.min(8, first), to = math.max(19, math.max(last, _lagos(now).hour));
-      var best = first;
+      best = first;
       for (var h = first; h <= last; h++) {
-        if (perHour[h] > perHour[best]) best = h;
+        if (perHour[h] > perHour[best!]) best = h;
       }
-      byHour = TkHighlight(
-        wide: true,
-        beside: true,
-        label: 'Sales by hour',
-        icon: 'b-bars',
-        color: look.limeInk,
-        trailing: payments == 1 ? '1 payment' : '$payments payments',
-        value: naira(perHour[best].round()),
-        line: 'best hour, ${hourWords(best)}',
-        semanticsLabel: 'Best hour today: ${hourWords(best)}, ${naira(perHour[best].round())}',
-        chart: TkMiniBars(values: perHour.sublist(from, math.min(24, to + 1)), color: look.lime, picked: best - from),
-      );
     }
 
-    final tiles = <TkHighlight>[
-      ?byHour,
+    // Today's counts as rows (calm, docs/spec/mobile-app-look.md): no
+    // tiles; each its line and its figure at the end.
+    final todayRows = <Widget>[
       if (counts != null)
-        TkHighlight(
-          label: 'Orders today',
+        TkListRow(
+          title: 'Orders',
+          sub: counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'None waiting for you',
           icon: 'b-box',
-          color: look.tealInk,
-          value: '${counts.count}',
-          line: counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'None waiting for you',
+          square: look.teal,
+          amount: '${counts.count}',
           semanticsLabel: 'Orders today: ${counts.count}, ${counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'none waiting for you'}',
           onTap: () => _go(StorefrontOrdersPage(auth: _auth, now: widget.now)),
         ),
+      if (best != null)
+        TkListRow(
+          title: 'Best hour, ${hourWords(best)}',
+          sub: payments == 1 ? '1 payment today' : '$payments payments today',
+          icon: 'b-bars',
+          square: look.lime,
+          amountKobo: perHour![best].round(),
+          semanticsLabel: 'Best hour today: ${hourWords(best)}, ${naira(perHour[best].round())}',
+        ),
       if (week != null)
-        TkHighlight(
-          label: 'Jobs this week',
-          icon: 'b-bolt',
-          color: _int(week['failed']) > 0 ? look.orangeInk : look.blueInk,
-          value: '${_int(week['total'])}',
-          line: _int(week['failed']) > 0
+        TkListRow(
+          title: 'Jobs this week',
+          sub: _int(week['failed']) > 0
               ? (_int(week['failed']) == 1 ? '1 needs a look' : '${_int(week['failed'])} need a look')
               : (_int(week['total']) > 0 ? 'All went well' : 'Nothing yet'),
+          icon: 'b-bolt',
+          square: _int(week['failed']) > 0 ? look.red : look.blue,
+          amount: '${_int(week['total'])}',
           semanticsLabel: 'Jobs done this week: ${_int(week['total'])}',
           onTap: () => _web('/runs'),
         ),
       if (_workflows != null && counts == null)
-        TkHighlight(
-          label: 'Working for you',
+        TkListRow(
+          title: 'Working for you',
+          sub: live.length == 1 ? 'workflow is live' : 'workflows are live',
           icon: 'b-flow',
-          color: look.limeInk,
-          value: '${live.length}',
-          line: live.length == 1 ? 'workflow is live' : 'workflows are live',
+          square: look.lime,
+          amount: '${live.length}',
           semanticsLabel: 'Working for you: ${live.length} live',
           onTap: () => _web('/workflows'),
         ),
+      // The wallet and its transactions, one press from Today (founder,
+      // 1 December 2026), for those who see the money.
+      if (day != null && _auth.can('invoice.read')) ...[
+        TkListRow(title: 'Wallet', sub: 'Your balance and account', icon: 'b-bank', square: look.lime, semanticsLabel: 'Open the wallet', onTap: _wallet),
+        TkListRow(
+          title: 'Transactions',
+          sub: 'Money in and out',
+          icon: 'b-swap',
+          square: look.lime,
+          semanticsLabel: 'Open transactions',
+          onTap: () => _go(MoneyTransactionsPage(auth: _auth, backLabel: 'Back to Today', now: widget.now)),
+        ),
+      ],
     ];
 
     return TkScreen(
@@ -640,7 +664,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   '${greeting(now)}${first.isNotEmpty ? ', $first' : ''}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: tkDisplay(size: 27, lineHeight: 1.1, letterSpacing: -1, color: t.text),
+                  style: tkDisplay(size: 22, lineHeight: 1.2, color: t.text),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -660,18 +684,18 @@ class _TodayTabState extends State<TodayTab> with Polling {
         // No way to sign in on a new phone yet (sign_in_way.dart): until one is added.
         if (needsSignInWay(_auth)) SignInWayCallout(auth: _auth, backLabel: 'Back to Today'),
         ?top,
-        if (tiles.isNotEmpty) TkHighlights(tiles: tiles),
         // What would you like to do? (menus-everywhere.md §5): the topics
         // used most, two rows of tiles; a tile's rows in a sheet, done
         // through the Taskiem chat.
-        const TkSection(title: 'What would you like to do?'),
+        // Calm: four shortcuts and More (docs/spec/mobile-app-look.md).
         MenuCard(
           key: const ValueKey('today-menu'),
           auth: _auth,
           menu: const MenuMessage(),
           open: true,
           head: false,
-          tiles: 7,
+          tiles: 4,
+          shortcuts: true,
           onTopic: (topic) {
             unawaited(_topicSheet(topic));
             return true;
@@ -746,6 +770,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
               }(),
           ],
         ),
+        if (todayRows.isNotEmpty) TkSection(title: 'Today', inset: 56, children: todayRows),
         if (_runsOK)
           TkSection(
             title: 'Activity',

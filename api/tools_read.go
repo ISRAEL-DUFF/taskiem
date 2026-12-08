@@ -299,12 +299,23 @@ func (s *Server) readToolWords(ctx context.Context, tenant uuid.UUID, p *Princip
 	if info.Tag == "" {
 		info, _ = lang.Lookup(lang.EN)
 	}
-	release, err := s.reserveAI(ctx, tenant, "tool_values", understand.ValuesRequest(words, tool, info, 0).Estimate(), chatAIReservation)
+	// The words leave with their long numbers masked (an account number, a
+	// phone), as every chat message the model reads; the values come back
+	// unmasked, and one holding a placeholder not the mask's is asked.
+	masked := maskForModel(words)
+	release, err := s.reserveAI(ctx, tenant, "tool_values", understand.ValuesRequest(masked.Text, tool, info, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return nil
 	}
 	defer release()
-	vals, resp, err := (&understand.Helper{Provider: model}).Values(ctx, words, tool, info)
+	vals, resp, err := (&understand.Helper{Provider: model}).Values(ctx, masked.Text, tool, info)
+	for k, v := range vals {
+		if u, all := masked.Unmasked(v); all {
+			vals[k] = u
+		} else {
+			delete(vals, k)
+		}
+	}
 	outcome, errText := "valid", ""
 	switch {
 	case errors.Is(err, understand.ErrUnusable):
@@ -477,6 +488,22 @@ func (s *Server) savedToolValue(ctx context.Context, tenant uuid.UUID, p *Princi
 		x, err = scanSaved(tx.QueryRow(ctx, `SELECT `+savedCols+` FROM saved_objects WHERE `+where+` AND name = $2`, owner, name))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
+		}
+		if err == nil && x.Kind == saved.KindSmart {
+			// A Smarto gives the part the input needs: a phone, an
+			// address, else the person.
+			w := strings.ToLower(f.Name + " " + f.Title)
+			need := saved.NeedPerson
+			switch {
+			case strings.Contains(w, "phone") || strings.Contains(w, "number") || strings.Contains(w, "whatsapp"):
+				need = saved.NeedPhone
+			case strings.Contains(w, "address") || strings.Contains(w, "place") || strings.Contains(w, "location"):
+				need = saved.NeedPlace
+			}
+			x, err = smartPartTx(ctx, tx, o, x, need, "")
+			if _, ok := smartWords(err); ok {
+				return nil
+			}
 		}
 		found = err == nil
 		return err

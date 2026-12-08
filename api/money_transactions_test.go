@@ -2,7 +2,9 @@ package api_test
 
 import (
 	"context"
+	"encoding/csv"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -69,16 +71,70 @@ func TestMoneyTransactionsAPI(t *testing.T) {
 		"who":         {url.Values{"q": {"bisi"}}, 1},
 		"amount":      {url.Values{"q": {"25,000"}}, 1},
 		"last year":   {url.Values{"from": {"2025-01-01"}, "to": {"2025-01-31"}}, 0},
+		"reversed":    {url.Values{"status": {"reversed"}}, 1},
+		"successful":  {url.Values{"status": {"settled"}}, 3},
+		"pending":     {url.Values{"status": {"pending"}}, 0},
+		"out, rev":    {url.Values{"status": {"reversed"}, "direction": {"out"}}, 1},
 	} {
 		r := get(viewer, c.q)
 		if n := len(r["entries"].([]any)); n != c.want || r["totals"].(map[string]any)["count"] != float64(c.want) {
 			t.Errorf("%s: %d rows, totals %v; want %d", name, n, r["totals"], c.want)
 		}
 	}
-	for _, bad := range []string{"direction=up", "matched=maybe", "from=yesterday", "to=2026-13-01", "from=2026-10-02&to=2026-10-01", "cursor=nonsense"} {
+	for _, bad := range []string{"direction=up", "matched=maybe", "status=done", "from=yesterday", "to=2026-13-01", "from=2026-10-02&to=2026-10-01", "cursor=nonsense"} {
 		viewer.must(400, "GET", "/v1/money/entries?movements=true&"+bad, nil)
 	}
 	viewer.must(400, "GET", "/v1/money/entries?direction=in", nil)
+	viewer.must(400, "GET", "/v1/money/entries?status=settled", nil)
+
+	// The export takes the page's filters: the CSV holds only what the
+	// list shows, and the statement (a PDF) too; both audited.
+	csvRows := func(q string) [][]string {
+		t.Helper()
+		status, hdr, body := viewer.rawGet(t, "/v1/money/exports/log"+q)
+		if status != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/csv") {
+			t.Fatalf("log%s: %d %s", q, status, body)
+		}
+		recs, err := csv.NewReader(strings.NewReader(body)).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return recs[1:]
+	}
+	for q, want := range map[string]int{
+		"":                                      4,
+		"?direction=out":                        2,
+		"?direction=in&channel=paystack%2Fmain": 1,
+		"?status=reversed":                      1,
+		"?matched=no":                           2,
+		"?q=bisi":                               1,
+		"?q=25%2C000":                           1,
+		"?q=nothing-like-it":                    0,
+	} {
+		if got := csvRows(q); len(got) != want {
+			t.Errorf("log%s: %d lines, want %d: %v", q, len(got), want, got)
+		}
+	}
+	if got := csvRows("?q=bisi"); got[0][10] != "Cash from Bisi" {
+		t.Errorf("the line searched: %v", got)
+	}
+	status, hdr, body := viewer.rawGet(t, "/v1/money/exports/log?format=pdf&direction=in")
+	if status != 200 || hdr.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(body, "%PDF-") || !strings.Contains(hdr.Get("Content-Disposition"), "statement-") {
+		t.Fatalf("statement %d %v %.40q", status, hdr, body)
+	}
+	for _, bad := range []string{"log?status=done", "log?format=xls", "invoices?format=pdf", "invoices?direction=in", "journal?q=x"} {
+		if s, _, _ := viewer.rawGet(t, "/v1/money/exports/"+bad); s != 400 {
+			t.Errorf("%s: %d", bad, s)
+		}
+	}
+	var audited int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'money.export' AND detail->>'format' = 'pdf'
+		AND detail->'filtered'->>'direction' = 'in' AND NOT (detail::text LIKE '%bisi%')`, tenant).Scan(&audited); err != nil || audited != 1 {
+		t.Errorf("the statement audited: %d %v", audited, err)
+	}
+	if s, _, _ := builder.rawGet(t, "/v1/money/exports/log?format=pdf"); s != 403 {
+		t.Errorf("a builder's statement: %d", s)
+	}
 
 	// Paging: one at a time; later pages carry no totals.
 	page := get(viewer, url.Values{"limit": {"1"}})

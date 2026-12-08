@@ -496,15 +496,15 @@ class _CodeBoxesState extends State<CodeBoxes> {
                 for (var i = 0; i < widget.length; i++) ...[
                   if (i > 0) const SizedBox(width: 8),
                   Expanded(
+                    // Every box drawn as a field (tkFieldBox): no ring on
+                    // the one typed in next, only its caret.
                     child: Container(
                       height: 54,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: focused && i == text.length.clamp(0, widget.length - 1) ? t.fieldFocus : t.field,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: focused && i == text.length.clamp(0, widget.length - 1) ? t.ring : const [],
-                      ),
-                      child: Text(i < text.length ? (widget.obscure ? '•' : text[i]) : '', style: tkDisplay(size: 22, color: t.text)),
+                      decoration: tkFieldBox(context, radius: 12),
+                      child: focused && i == text.length && !TkField.debugHideCaret
+                          ? Container(width: 2, height: 26, color: t.text)
+                          : Text(i < text.length ? (widget.obscure ? '•' : text[i]) : '', style: tkDisplay(size: 22, color: t.text)),
                     ),
                   ),
                 ],
@@ -566,7 +566,7 @@ class AuthCard extends StatelessWidget {
           child: TkAppLook(
             child: TkTheme.recolour(
               context,
-              (x) => x.copyWith(field: look.ground, panel: look.card),
+              (x) => x.copyWith(field: look.soft, panel: look.card),
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
             ),
           ),
@@ -591,7 +591,7 @@ class AuthTitle extends StatelessWidget {
       padding: EdgeInsets.only(bottom: bottom),
       child: Semantics(
         header: true,
-        child: Text(text, style: tkDisplay(size: 24, lineHeight: 1.2, letterSpacing: -0.6, color: TkTheme.tokens(context).text)),
+        child: Text(text, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: TkTheme.tokens(context).text)),
       ),
     );
   }
@@ -625,7 +625,7 @@ class AuthSide extends StatelessWidget {
               child: const TkTaskiemMark(size: 22, color: Color(0xFF0D3B2E)),
             ),
             const SizedBox(height: 8),
-            Semantics(header: true, child: Text('Taskiem', style: tkDisplay(size: 26, letterSpacing: -0.6, color: white))),
+            Semantics(header: true, child: Text('Taskiem', style: tkDisplay(size: 22, letterSpacing: -0.6, color: white))),
             const SizedBox(height: 6),
             ConstrainedBox(
               // `max-width: 30ch`: thirty of the font's zeros.

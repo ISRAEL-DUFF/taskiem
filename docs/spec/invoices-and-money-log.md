@@ -154,7 +154,7 @@ A platform record like a storefront order, in Taskiem's database, listed and exp
 | `status` | §5.2 |
 | `token` | For the invoice page; 24 random bytes, kept as a hash |
 | `accounts[]` | Every one-time account issued for it (§6) |
-| `connection` | The rail connection that takes its payments |
+| `connection` | The rail connection that takes its payments; when none of that name can, the business's one connection that can (such as Taskiem's wallet), and with several none is chosen |
 | `fee_paid_by` | `business` or `customer`, from the business's invoice settings unless set on the invoice (§6.5) |
 
 ### 5.2 Statuses

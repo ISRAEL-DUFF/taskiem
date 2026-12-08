@@ -82,9 +82,15 @@ jobs:
           args=(-mode chat -provider anthropic -skip-without-key -out chat-eval.json -markdown chat-eval.md)
           if [ -n "$MODEL" ]; then args+=(-model "$MODEL"); fi
           go run ./tools/aieval "${args[@]}"
+      - name: Understanding suite with the real model
+        if: always() && steps.key.outputs.present == 'true'
+        run: |
+          args=(-mode understanding -provider anthropic -skip-without-key -out understanding-eval.json -markdown understanding-eval.md)
+          if [ -n "$MODEL" ]; then args+=(-model "$MODEL"); fi
+          go run ./tools/aieval "${args[@]}"
       - name: Summary
         if: always() && steps.key.outputs.present == 'true'
-        run: cat builder-eval.md repair-eval.md chat-eval.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        run: cat builder-eval.md repair-eval.md chat-eval.md understanding-eval.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && steps.key.outputs.present == 'true'
         with:
@@ -96,4 +102,6 @@ jobs:
             repair-eval.md
             chat-eval.json
             chat-eval.md
+            understanding-eval.json
+            understanding-eval.md
           if-no-files-found: ignore

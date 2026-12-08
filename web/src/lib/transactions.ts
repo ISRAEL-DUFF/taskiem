@@ -4,6 +4,8 @@
 // (GET /v1/money/entries/{id}). Pure helpers, tested on their own.
 
 import { channelWords, dateLabel, naira, otherMoney } from "./invoices";
+import { youMoneyOn } from "./youMoney";
+import { REASONS, type MoneyExplanation } from "./moneyIn";
 import { lagosDate, periodFor, periodProblem, periodWords, type Period, type PeriodChoice } from "./money";
 
 /** One row of the list: a movement of money, its latest status. */
@@ -25,6 +27,8 @@ export interface Movement {
   left_kobo?: number;
   towards?: string;
   to_match: boolean;
+  /** What it was said to be when not for an invoice ("A loan: From Mama Bisi"). */
+  what_it_was?: string;
   currency?: string;
   statuses?: number;
 }
@@ -59,6 +63,8 @@ export interface MovementAnswer {
   payer?: string;
   payer_account?: string;
   revealed: boolean;
+  /** What its money was said to be when not for an invoice, undone ones too. */
+  explanations?: MoneyExplanation[] | null;
 }
 
 // --- the filters, kept in the page's address ---
@@ -85,30 +91,62 @@ export const MATCHED = [
   { value: "", label: "Matched or not" },
   { value: "yes", label: "Matched" },
   { value: "no", label: "Not matched" },
+  { value: "explained", label: "Not for an invoice" },
 ] as const;
+
+/** The reason filter, with Not for an invoice. */
+export const REASON_FILTERS: { value: string; label: string }[] = [{ value: "", label: "Any reason" }, ...REASONS.map((r) => ({ value: r.reason, label: r.label }))];
+
+export const STATUSES = [
+  { value: "", label: "Any status" },
+  { value: "settled", label: "Successful" },
+  { value: "pending", label: "Pending" },
+  { value: "failed", label: "Failed" },
+  { value: "reversed", label: "Reversed" },
+] as const;
+
+export type TxStatusFilter = "" | "settled" | "pending" | "failed" | "reversed";
 
 export interface TxFilter {
   period: TxPeriod;
   from: string;
   to: string;
   direction: "" | "in" | "out";
+  status: TxStatusFilter;
   channel: string;
-  matched: "" | "yes" | "no";
+  matched: "" | "yes" | "no" | "explained";
+  /** With Not for an invoice: the reason ("loan"). */
+  reason?: string;
+  /** Every sale (sales=all): counter sales, card and cash takings, sales with no invoice. */
+  sales?: "all";
   q: string;
 }
+
+/** The Sales filter. */
+export const SALES = [
+  { value: "", label: "Sales or not" },
+  { value: "all", label: "Every sale" },
+] as const;
+
+/** What Every sale shows, in words. */
+export const SALES_WORDS = "Every sale: counter sales, card and cash takings, and money marked as a sale with no invoice.";
 
 /** The filters in the page's address; This month unless it says. */
 export function txFilter(p: URLSearchParams): TxFilter {
   const period = TX_PERIODS.some((c) => c.value === p.get("period")) ? (p.get("period") as TxPeriod) : "month";
   const dir = p.get("direction");
   const m = p.get("matched");
+  const st = p.get("status");
   return {
     period,
     from: p.get("from") ?? "",
     to: p.get("to") ?? "",
     direction: dir === "in" || dir === "out" ? dir : "",
+    status: STATUSES.some((x) => x.value && x.value === st) ? (st as TxStatusFilter) : "",
     channel: p.get("channel") ?? "",
-    matched: m === "yes" || m === "no" ? m : "",
+    matched: m === "yes" || m === "no" || m === "explained" ? m : "",
+    ...(m === "explained" && REASONS.some((x) => x.reason === p.get("reason")) ? { reason: p.get("reason") ?? "" } : {}),
+    ...(p.get("sales") === "all" ? { sales: "all" as const } : {}),
     q: p.get("q") ?? "",
   };
 }
@@ -122,8 +160,11 @@ export function txParams(f: TxFilter): Record<string, string> {
     out.to = f.to;
   }
   if (f.direction) out.direction = f.direction;
+  if (f.status) out.status = f.status;
   if (f.channel) out.channel = f.channel;
   if (f.matched) out.matched = f.matched;
+  if (f.matched === "explained" && f.reason) out.reason = f.reason;
+  if (f.sales) out.sales = f.sales;
   if (f.q.trim()) out.q = f.q;
   return out;
 }
@@ -153,10 +194,32 @@ export function txPath(f: TxFilter, cursor?: string, now = new Date()): string {
   if (f.direction) q.set("direction", f.direction);
   if (f.channel) q.set("channel", f.channel);
   if (f.matched) q.set("matched", f.matched);
+  if (f.matched === "explained" && f.reason) q.set("reason", f.reason);
+  if (f.sales) q.set("sales", f.sales);
+  if (f.status) q.set("status", f.status);
   if (f.q.trim()) q.set("q", f.q.trim());
   if (cursor) q.set("cursor", cursor);
   return `${TX_PATH}?${q}`;
 }
+
+/** The download of what the list shows (GET /v1/money/exports/log with
+ * the same filters): a CSV, or a PDF statement. */
+export function txExportPath(f: TxFilter, p: Period, format: "csv" | "pdf"): string {
+  const q = new URLSearchParams({ from: p.from, to: p.to });
+  if (f.direction) q.set("direction", f.direction);
+  if (f.channel) q.set("channel", f.channel);
+  if (f.matched) q.set("matched", f.matched);
+  if (f.matched === "explained" && f.reason) q.set("reason", f.reason);
+  if (f.sales) q.set("sales", f.sales);
+  if (f.status) q.set("status", f.status);
+  if (f.q.trim()) q.set("q", f.q.trim());
+  if (format === "pdf") q.set("format", "pdf");
+  return `/v1/money/exports/log?${q}`;
+}
+
+/** The file a download is kept as. */
+export const txExportName = (p: Period, format: "csv" | "pdf") =>
+  format === "pdf" ? `statement-${p.from}-to-${p.to}.pdf` : `transactions-${p.from}-to-${p.to}.csv`;
 
 /** One movement's address; reveal shows who paid in full. */
 export const txEntryPath = (id: string, reveal = false) => `${TX_PATH}/${encodeURIComponent(id)}${reveal ? "?reveal=true" : ""}`;
@@ -178,7 +241,7 @@ export function transactionsLink(choice: PeriodChoice, p: Period): string {
 }
 
 /** Whether any filter but the period is set. */
-export const narrowed = (f: TxFilter) => !!(f.direction || f.channel || f.matched || f.q.trim());
+export const narrowed = (f: TxFilter) => !!(f.direction || f.status || f.channel || f.matched || f.sales || f.q.trim());
 
 // --- words ---
 
@@ -232,14 +295,16 @@ export function shownReference(ref?: string | null): string {
 export function txSub(m: Movement): string {
   const kind = m.description || m.vendor ? kindWords(m.kind) : "";
   const ref = shownReference(m.reference);
-  const parts = [kind, whereWords(m.channel), ref && ref !== m.description ? ref : "", m.towards ?? ""].filter(Boolean);
+  // Matched in part and explained for the rest: the rest's words too.
+  const said = m.towards && m.what_it_was ? m.what_it_was : "";
+  const parts = [kind, whereWords(m.channel), ref && ref !== m.description ? ref : "", m.towards ?? "", said].filter(Boolean);
   return [...new Set(parts)].join(" · ");
 }
 
 export type TxTone = "ok" | "warn" | "danger" | "info" | "muted";
 
 /** A movement's status in a word or two, and its tone. */
-export function txStatus(m: Pick<Movement, "status" | "to_match" | "towards" | "direction" | "currency">): { label: string; tone: TxTone } {
+export function txStatus(m: Pick<Movement, "status" | "to_match" | "towards" | "direction" | "currency"> & { what_it_was?: string }): { label: string; tone: TxTone } {
   switch (m.status) {
     case "failed":
       return { label: "Failed", tone: "danger" };
@@ -250,7 +315,10 @@ export function txStatus(m: Pick<Movement, "status" | "to_match" | "towards" | "
   }
   if (m.to_match) return { label: "To match", tone: "warn" };
   if (m.towards) return { label: "Matched", tone: "ok" };
-  if (m.direction === "in" && !m.currency) return { label: "Not matched", tone: "muted" };
+  // Not for an invoice: what it was, where To match stood.
+  if (m.what_it_was) return { label: m.what_it_was, tone: "info" };
+  // On You there is nothing to match money to (personal-money.md §7).
+  if (m.direction === "in" && !m.currency && !youMoneyOn()) return { label: "Not matched", tone: "muted" };
   return { label: m.direction === "in" ? "Received" : "Paid", tone: "ok" };
 }
 

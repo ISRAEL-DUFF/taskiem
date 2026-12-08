@@ -1,0 +1,230 @@
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { createConnection } from "node:net";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+import { axe, describe } from "./a11y";
+import { confirmEmail } from "./confirm";
+
+// Buying airtime, data, electricity and TV (docs/spec/bills-airtime.md),
+// against the real server and the stand-in iswallet (tools/fakeiswallet)
+// on the port serve.sh points Taskiem's own iswallet test client at
+// (TASKIEM_ISWALLET_TEST_URL, 127.0.0.1:12829): a business turns on
+// Receive money (its Taskiem wallet at the stand-in), adds a passkey, and
+// buys from the Pay sheet's "Airtime, data and bills" and from the chat's
+// words, each confirmed with the passkey and paid by the buy-bill
+// workflow. receive-money.spec.ts stands in on the same port, so this spec
+// waits for the port to be free before it starts. Phone width, axe in
+// both themes. Set BILLS_SHOTS to a folder to keep screenshots.
+test.use({ bypassCSP: true, baseURL: "http://localhost:18080", viewport: { width: 360, height: 780 } });
+
+// One worker for the file: the stand-in holds the port for all its tests.
+test.describe.configure({ mode: "serial" });
+
+const port = 12829;
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const shots = process.env.BILLS_SHOTS;
+let fake: ChildProcess | undefined;
+
+const busy = (p: number) =>
+  new Promise<boolean>((ok) => {
+    const c = createConnection({ port: p, host: "127.0.0.1" });
+    c.once("connect", () => {
+      c.destroy();
+      ok(true);
+    });
+    c.once("error", () => ok(false));
+  });
+
+test.beforeAll(async () => {
+  test.setTimeout(240_000);
+  for (let i = 0; i < 180 && (await busy(port)); i++) await new Promise((r) => setTimeout(r, 1000));
+  if (await busy(port)) throw new Error(`port ${port} is still taken`);
+  // Built, then run itself (not `go run`, whose child outlives a kill).
+  execFileSync("go", ["build", "-o", "bin/fakeiswallet", "./tools/fakeiswallet"], { cwd: root, stdio: "ignore" });
+  fake = spawn(`${root}/bin/fakeiswallet`, ["-addr", `127.0.0.1:${port}`], { cwd: root, stdio: "ignore" });
+  for (let i = 0; i < 200; i++) {
+    if (await busy(port)) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error("the stand-in iswallet did not start");
+});
+
+test.afterAll(() => {
+  fake?.kill("SIGTERM");
+});
+
+// The app is light unless the reader picks a theme (src/theme.ts): follow
+// the device, so the emulated dark scheme shows the dark theme.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      if (!localStorage.getItem("taskiem-theme")) localStorage.setItem("taskiem-theme", "system");
+    } catch {
+      // no storage: light
+    }
+  });
+});
+
+const H = { "X-Taskiem-Request": "1" };
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+
+async function shot(page: Page, name: string) {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    // A theme just switched fades its buttons' colours for a moment.
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${shots}/${name}-${scheme}.png` });
+  }
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+}
+
+async function axeBoth(page: Page, where: string) {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const vs = await axe(page);
+    expect(vs, describe(`${where} (${scheme})`, vs)).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+}
+
+/** A business of its own, signed in; with its Taskiem wallet at the
+ * stand-in and a passkey to confirm with, unless `bare`. */
+async function business(page: Page, bare = false) {
+  const email = `${letters()}-${Math.random().toString(36).slice(2, 8)}@bills-buy.test`;
+  const r = await page.request.post("/v1/signup", {
+    headers: H,
+    data: { tenant: `Bayo Stores ${letters()}`, email, name: "Bayo", password: "correct horse battery" },
+  });
+  expect(r.status(), await r.text()).toBe(201);
+  if (bare) return;
+  confirmEmail(email);
+  const on = await page.request.post("/v1/settings/receive-money", { headers: H, data: { business_email: "owner@bills-buy.test", bvn: "22212345678" } });
+  expect(on.status(), await on.text()).toBe(201);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  await page.goto("/account");
+  await page.getByLabel("Name for this passkey").fill("Phone");
+  await page.getByLabel("Your password, to add or remove a passkey").fill("correct horse battery");
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page.getByTestId("passkey").filter({ hasText: "Phone" })).toBeVisible();
+}
+
+async function openBills(page: Page) {
+  await page.goto("/payments");
+  await page.getByTestId("pay-bills").click();
+  const sheet = page.getByTestId("bill-sheet");
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+test("MTN airtime from the Pay sheet, to bought", async ({ page }) => {
+  test.setTimeout(150_000);
+  await business(page);
+  const sheet = await openBills(page);
+  await expect(sheet.getByRole("list", { name: "What to buy" })).toContainText("Electricity");
+  await axeBoth(page, "the bills sheet");
+  await shot(page, "1-bills-entry");
+
+  await sheet.getByTestId("bill-kind-airtime").click();
+  await sheet.getByRole("group", { name: "Which network?" }).getByRole("button", { name: "MTN" }).click();
+  await sheet.getByTestId("bill-number").fill("0803 123 4567");
+  await sheet.getByTestId("bill-amount").fill("500");
+  await expect(sheet.getByTestId("bill-prepare")).toHaveText("Check and buy ₦500");
+  await axeBoth(page, "airtime's form");
+  await shot(page, "2-airtime-form");
+  await sheet.getByTestId("bill-prepare").click();
+
+  const check = sheet.getByTestId("pay-check");
+  await expect(check.getByTestId("bill-what")).toHaveText("₦500 MTN airtime");
+  await expect(check.getByTestId("bill-customer")).toContainText("Phone number ••4567");
+  await expect(sheet).not.toContainText("08031234567");
+  await axeBoth(page, "airtime to confirm");
+  await sheet.getByTestId("pay-confirm").click();
+  const sent = sheet.getByTestId("pay-sent");
+  await expect(sent).toContainText("Bought", { timeout: 30_000 });
+
+  await page.keyboard.press("Escape");
+  await page.goto("/payments");
+  await expect(page.getByTestId("payment").first()).toContainText("₦500 MTN airtime");
+});
+
+test("electricity: the meter's name before it is prepared, the meter's code after", async ({ page }) => {
+  test.setTimeout(150_000);
+  await business(page);
+  const sheet = await openBills(page);
+  await sheet.getByTestId("bill-kind-electricity").click();
+  await sheet.getByRole("group", { name: "Which electricity company?" }).getByRole("button", { name: "Ikeja Electric" }).click();
+  await sheet.getByTestId("bill-number").fill("45012345678");
+  const found = sheet.getByTestId("bill-found");
+  await expect(found.getByTestId("bill-found-name")).toHaveText("ADEYEMI STORES");
+  await expect(found).toContainText("12 Allen Avenue, Ikeja");
+  await expect(found).toContainText("Prepaid meter");
+  await sheet.getByTestId("bill-amount").fill("10k");
+  await axeBoth(page, "electricity's form with the meter's name");
+  await shot(page, "3-meter-name");
+
+  await sheet.getByTestId("bill-prepare").click();
+  const check = sheet.getByTestId("pay-check");
+  await expect(check.getByTestId("pay-name")).toHaveText("ADEYEMI STORES");
+  await expect(check.getByTestId("bill-address")).toHaveText("12 Allen Avenue, Ikeja");
+  await expect(check.getByTestId("bill-what")).toHaveText("₦10,000 Ikeja Electric prepaid");
+  await shot(page, "4-electricity-to-confirm");
+  await sheet.getByTestId("pay-confirm").click();
+
+  const code = sheet.getByTestId("bill-token-digits");
+  await expect(code).toHaveText(/^\d{4}( \d{4}){4}$/, { timeout: 30_000 });
+  await expect(sheet.getByTestId("bill-token-units")).toContainText("kWh");
+  await axeBoth(page, "electricity bought");
+  await shot(page, "5-meter-code-sheet");
+
+  const digits = (await code.textContent()) ?? "";
+  await sheet.getByRole("link", { name: "See the payment" }).click();
+  await expect(page.getByTestId("payment-status")).toHaveText("Paid");
+  await expect(page.getByTestId("bill-token-digits")).toHaveText(digits);
+  await expect(page.getByTestId("payment-hero")).toContainText("Bought");
+  await axeBoth(page, "the purchase's page");
+  await shot(page, "6-meter-code-page");
+});
+
+test("the chat's card for buy 1GB data for @adeyemi", async ({ page }) => {
+  test.setTimeout(150_000);
+  await business(page);
+  const saved = await page.request.post("/v1/saved", { headers: H, data: { kind: "person", name: "adeyemi", title: "Adeyemi", details: { phone: "08031234567" } } });
+  expect(saved.status(), await saved.text()).toBe(201);
+  const said = await page.request.post("/v1/taskiem-chat", { headers: H, data: { text: "buy 1GB data for @adeyemi" } });
+  expect(said.status(), await said.text()).toBe(200);
+
+  await page.goto("/chat?with=taskiem");
+  const card = page.getByTestId("pay-ready-card").last();
+  await expect(card).toContainText("Ready to buy");
+  await expect(card.getByTestId("pay-ready-what")).toHaveText("MTN 1GB data, 7 days");
+  await expect(card).toContainText("Phone number ••4567");
+  await axeBoth(page, "the chat's card");
+  await shot(page, "7-chat-card");
+
+  await card.getByTestId("pay-ready-go").click();
+  await expect(page.getByTestId("payment-hero")).toContainText("₦1,000");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Buy MTN 1GB data, 7 days");
+  await page.getByTestId("payment-confirm").click();
+  // Confirmed (the page shows what confirming answered), then bought.
+  await expect(page.getByTestId("payment-status")).not.toHaveText("To confirm", { timeout: 20_000 });
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByTestId("payment-status")).toHaveText("Paid", { timeout: 2_000 });
+  }).toPass({ timeout: 40_000 });
+});
+
+test("a business with nothing that sells bills is told so", async ({ page }) => {
+  await business(page, true);
+  const sheet = await openBills(page);
+  await sheet.getByTestId("bill-kind-tv").click();
+  await expect(sheet.getByTestId("bill-no-provider")).toContainText("Bills aren't set up for this business yet");
+  await axeBoth(page, "no bills");
+});

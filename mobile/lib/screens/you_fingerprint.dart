@@ -22,16 +22,17 @@ import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/kit.dart' show TkLink, TkSmallButton;
+import '../kit/kit.dart' show TkLink, TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, TkLines, showTkSheet;
+import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'sign_in.dart' show CodeBoxes;
+import 'test_code.dart';
 import 'you_pin.dart' show PinScreen, pinDigits, whatWentWrong;
 
 /// The PIN's length, as the PIN screen's (you_pin.dart).
@@ -73,6 +74,9 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
   final _code = TextEditingController();
   final _totp = TextEditingController();
   bool _sent = false;
+
+  /// How the code went, and in staging's test mode the code itself.
+  String? _sentVia, _testCode;
   bool _busy = false;
   String? _error;
 
@@ -113,8 +117,8 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
   Future<void> _sendCode() async {
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.api.fingerprintCode(body: const FingerprintCodeRequest());
-      if (mounted) setState(() => _sent = true);
+      final r = await widget.auth.api.fingerprintCode(body: const FingerprintCodeRequest());
+      if (mounted) setState(() => (_sent = true, _sentVia = r.sentVia, _testCode = r.testCode));
     } on Object catch (e) {
       if (mounted) setState(() => _error = _say(e));
     }
@@ -207,6 +211,7 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
             ),
           ],
         ),
+      if (_way == 'code' && _sent && _testCode != null) TestCodeCallout(code: _testCode!, onFill: _busy ? null : () => setState(() => _code.text = _testCode!)),
       if (_way == 'code')
         TkFormGroup(
           title: 'Confirm it is you',
@@ -214,6 +219,7 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
             if (_sent)
               TkKitField(
                 label: 'The code sent to your phone',
+                hint: testModeVia(_sentVia) ? '${sentToWords(_sentVia, 'your phone')}. It works for 10 minutes.' : null,
                 field: false,
                 child: CodeBoxes(key: const ValueKey('fingerprint-code'), controller: _code),
               )
@@ -384,14 +390,13 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
             ),
           ],
         ),
-        TkFormGroup(
+        // Each figure a row, its figure at the end.
+        TkSection(
           title: 'What it pays',
           children: [
-            TkLines([
-              ('A payment', 'Up to ${naira(me.oneKobo)}'),
-              ('A day', 'Up to ${naira(me.dayKobo)}'),
-              ('Left today', naira(me.leftTodayKobo)),
-            ]),
+            TkListRow(title: 'A payment', sub: 'Up to', icon: 'b-money-out', square: look.orange, amountKobo: me.oneKobo, summary: true, chevron: false),
+            TkListRow(title: 'A day', sub: 'Up to', icon: 'b-calendar', square: look.blue, amountKobo: me.dayKobo, summary: true, chevron: false),
+            TkListRow(title: 'Left today', icon: 'b-clock', square: look.teal, amountKobo: me.leftTodayKobo, summary: true, chevron: false),
           ],
         ),
         TkSection(
@@ -410,7 +415,8 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
                 icon: 'b-device',
                 square: look.teal,
                 chevron: false,
-                trailing: TkSmallButton(label: 'Remove', danger: true, semantics: 'Remove ${d.name}', onPressed: _busy ? null : () => _remove(d)),
+                // In words: Remove asks before it removes.
+                trailing: TkTextButton(danger: true, label: 'Remove', semantics: 'Remove ${d.name}', onTap: _busy ? null : () => _remove(d)),
               ),
           ],
         ),

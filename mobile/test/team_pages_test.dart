@@ -400,7 +400,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('where we pay them: linked; Pay opens the Pay sheet to the staff member, for wages; not an owner: no Link', (t) async {
+  testWidgets('where we pay them: linked; Pay opens Send money to the staff member, no label chosen; not an owner: no Link', (t) async {
     final (:sent, keys: _) = await openPerson(t, account: linkedAccount, owner: false);
     await t.drag(find.byType(Scrollable).first, const Offset(0, -2000));
     await settle(t);
@@ -413,11 +413,12 @@ void main() {
     await snap(t, 'staff-pay-sheet');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^How much')), matching: find.byType(EditableText)), '20000');
     await settle(t);
-    await t.tap(find.text('Next'));
+    await t.tap(find.text('Continue'));
     await settle(t);
     final body = jsonDecode(sent.firstWhere((s) => s.startsWith('POST /v1/payments ')).substring('POST /v1/payments '.length)) as Map<String, dynamic>;
     expect(body['staff_id'], 'U2');
-    expect(body['purpose'], 'wages');
+    // Labels start empty (the founder, 2 December 2026).
+    expect(body['purpose'], 'other');
     expect(body['amount_kobo'], 2000000);
     await t.pump(const Duration(seconds: 5));
   });

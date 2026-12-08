@@ -100,6 +100,20 @@ With no phone and no passkey: *Add your phone first*. The PIN page shows
 `••••`, when it was set, *Up to ₦100,000 a payment*, and a lock; the old
 PIN's removal is said. The Pay sheet's pad has four boxes.
 
+**The app's order (2 December 2026).** On the phone, a payment is confirmed
+with the fingerprint first, then the PIN, and only then the passkey
+([chat-pay-people.md](chat-pay-people.md#how-a-payment-is-confirmed-in-the-app-2-december-2026)):
+the Pay page asks the server with no proof as it opens, and when `pin` is
+offered the PIN is the way, whether or not the phone has a passkey; its pad
+slides in on its own sheet when Pay is tapped (the founder, 2 December
+2026), never before. **Withdrawals take the PIN too** (2 December 2026):
+`POST /v1/receive-money/withdraw` takes `pin` (or a passkey or code for
+`receive_money.withdraw`), and wrong ones count with every other PIN try.
+A PIN that cannot pay (`no_pin`, `pin_locked`, over its limit, a changed
+account, the owner's OK) is said in one line before the passkey is asked
+for: the server's no-proof answer now carries `pin_why` and `pin_words`.
+The web keeps the passkey first.
+
 **Tests.** Go with the database: `TestMePin` (no way to prove, a code
 asked for and typed, a wrong one, one from sign-in refused, used once, a
 passkey, the audit's `via`, removal, `renew`), `TestPayByPin` and its

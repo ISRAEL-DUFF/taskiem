@@ -1,0 +1,42 @@
+{
+  "capability": "pay_bill",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "dstv",
+    "customer": "7027123456",
+    "amount_kobo": 1900000,
+    "product_code": "dstv-compact",
+    "source": "6f1e"
+  },
+  "keys": {
+    "pay_bill": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+  },
+  "exchanges": [
+    {
+      "name": "bill_pending",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/payments",
+        "body": {
+          "wallet_id": "6f1e",
+          "biller_id": "dstv",
+          "customer": "7027123456",
+          "amount_kobo": 1900000,
+          "product_code": "dstv-compact",
+          "reference": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": { "id": "bp_2", "reference": "tsk_ab12cd34ef56gh78ij90kl12mn34op56", "wallet_id": "6f1e", "status": "pending", "amount_kobo": 1900000, "fee_kobo": 0 }
+      }
+    }
+  ],
+  "expect": {
+    "payout_id": "bp_2",
+    "status": "pending",
+    "fee_kobo": 0
+  }
+}

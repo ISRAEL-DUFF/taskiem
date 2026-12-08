@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/schools"
 )
 
 // Permissions (spec 13.3): engine/access holds them and the built-in
@@ -143,6 +144,13 @@ type Principal struct {
 	Invitee                   bool
 	inviteeEmail, inviteeName string
 	viaCookie                 bool
+	// you marks the person acting as the owner of their own money space,
+	// on You (money_space.go asYou): never a business, whatever it reaches.
+	you bool
+	// youHeld is a money space's state when it is not active, "on_hold"
+	// or "closed": only You's Taskiem chat is reached then, its money
+	// answered with how the wallet stands (you_chat.go).
+	youHeld string
 	// Agent is set when a field agent acts in a business through a session
 	// (agents.go): TenantID is the business, UserID the agent's user, who
 	// is not a member; the permissions are agentPermissions.
@@ -673,6 +681,15 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		}
 		// The Schools area, when the business turned it on (schools.go).
 		out["schools"] = s.schoolsOn(r.Context(), tx, p.TenantID)
+		// A teacher named in the results set-up, who sees Results with no
+		// permission of their own (docs/spec/school-results.md 11).
+		if on, _ := out["schools"].(bool); on && p.UserID != uuid.Nil {
+			teaches, err := schools.Teaches(r.Context(), tx, p.TenantID, p.UserID)
+			if err != nil {
+				return err
+			}
+			out["teaches"] = teaches
+		}
 		// Which parts of Taskiem the business uses (areas.go).
 		st, err := areas.Load(r.Context(), tx, p.TenantID)
 		if err != nil {

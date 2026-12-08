@@ -192,7 +192,7 @@ class _ChatLinkPageState extends State<ChatLinkPage> {
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
                   child: Semantics(label: 'Words to paste: ${l.words}', excludeSemantics: true, child: Text(l.words, style: tkText(size: 14, lineHeight: 1.4, color: t.text))),
                 ),
                 const SizedBox(height: 14),

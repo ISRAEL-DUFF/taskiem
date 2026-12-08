@@ -425,7 +425,7 @@ class _BookSheetState extends State<BookSheet> with CloseSoon {
     child: Semantics(
       header: true,
       label: words,
-      child: ExcludeSemantics(child: Text(words.toUpperCase(), style: tkText(size: 11.5, weight: 700, letterSpacing: 0.6, color: t.muted))),
+      child: ExcludeSemantics(child: Text(words, style: tkText(size: 13, weight: 500, color: t.muted))),
     ),
   );
 }

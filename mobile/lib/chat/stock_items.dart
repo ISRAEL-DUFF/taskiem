@@ -50,7 +50,17 @@ String stockItemFacts(StockItemRow r) => [
 ].join(' · ');
 
 /// A row's line under its name: what it is sold as, then its facts.
-String stockItemSub(StockItemRow r) => [soldAsLine(r), if (stockItemFacts(r).isNotEmpty) stockItemFacts(r)].join(' · ');
+/// Calm: what the name already says is not said again ("Sold as Indomie"
+/// under Indomie, a size's own product under the size).
+String stockItemSub(StockItemRow r) {
+  final others = r.groupOf.isNotEmpty
+      ? const <String>[]
+      : [for (final x in r.soldAs) if (soldAsName(x).toLowerCase() != r.name.toLowerCase()) soldAsName(x)];
+  final first = r.soldAs.isEmpty ? 'Not sold' : (others.isEmpty ? null : 'Sold as ${others.join(', ')}');
+  final facts = stockItemFacts(r);
+  final line = [?first, if (facts.isNotEmpty) facts].join(' · ');
+  return line.isEmpty ? 'Sold' : (first == null ? '${line[0].toUpperCase()}${line.substring(1)}' : line);
+}
 
 /// The Stock page's filter.
 enum StockShow { all, sold, notSold }

@@ -34,6 +34,7 @@ import {
   type SweepMode,
 } from "../lib/receiveMoney";
 import { plainly } from "./SchoolAccountParts";
+import { useStepUp } from "../stepup";
 import { Icon } from "../icons";
 import { Copy } from "./Forms";
 import { SavedFill } from "./SavedFill";
@@ -646,11 +647,15 @@ function Withdraw() {
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [run, setRun] = useState<string | null>(null);
   const act = useAction();
+  // A person confirms a withdrawal: a passkey or authenticator code here
+  // (the phone uses the PIN).
+  const step = useStepUp();
   const check = amount
     ? withdrawAmount(amount, balance.data?.available_kobo)
     : {};
   return (
     <div data-testid="withdraw">
+      {step.modal}
       <Field
         label="Amount to withdraw (₦)"
         hint={
@@ -679,11 +684,13 @@ function Withdraw() {
           disabled={act.busy || !check.kobo}
           onClick={() =>
             void act.run(async () => {
-              const out = await plainly(
-                postOnce<{ run_id: string }>(
-                  "/v1/receive-money/withdraw",
-                  key,
-                  { amount_kobo: check.kobo },
+              const out = await step.request("withdraw", (proof) =>
+                plainly(
+                  postOnce<{ run_id: string }>(
+                    "/v1/receive-money/withdraw",
+                    key,
+                    { amount_kobo: check.kobo, ...proof },
+                  ),
                 ),
               );
               setRun(out.run_id);

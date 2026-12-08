@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/attachments.dart' show handOffFile;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/money_page.dart';
+import 'package:taskiem/chat/wallet_page.dart' show WalletPage;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -97,7 +98,7 @@ void main() {
     );
   });
 
-  test('what a period is set against, and the money kept against it', () {
+  test('what a period is set against, and the net against it', () {
     String at(String choice, [Period custom = (from: '', to: '')]) {
       final c = comparedWith(choice, periodFor(choice, _now, custom))!;
       return '${c.period.from} ${c.period.to} ${c.words}';
@@ -112,15 +113,15 @@ void main() {
     expect(comparedWith('month', periodFor('month', DateTime.utc(2026, 3, 31, 12)))!.period, (from: '2026-02-01', to: '2026-02-28'), reason: 'a shorter month: to its end');
     expect(comparedWith('custom', (from: '2026-11-05', to: '2026-11-01')), isNull);
     Map<String, dynamic> kept(int inK, int outK) => {'in_settled_kobo': inK, 'out_settled_kobo': outK};
-    expect(keptAgainst(kept(5000000, 1000000), kept(2000000, 500000), 'October, same days'), (words: '₦25,000 more than October, same days', up: true));
-    expect(keptAgainst(kept(1000000, 0), kept(3000000, 0), 'last Thursday'), (words: '₦20,000 less than last Thursday', up: false));
-    expect(keptAgainst(kept(1000000, 0), kept(1005000, 0), 'last Thursday'), (words: 'About the same as last Thursday', up: null));
-    expect(keptAgainst(kept(1000000, 0), kept(0, 0), 'last Thursday'), isNull, reason: 'nothing moved then');
-    expect(keptAgainst(kept(1000000, 0), null, 'last Thursday'), isNull);
-    expect(keptWords('month', periodFor('month', _now)), 'Kept in November');
-    expect(keptWords('last_month', periodFor('last_month', _now)), 'Kept in October');
-    expect(keptWords('week', periodFor('week', _now)), 'Kept this week');
-    expect(keptWords('custom', (from: '2026-11-03', to: '2026-11-05')), startsWith('Kept · '));
+    expect(netAgainst(kept(5000000, 1000000), kept(2000000, 500000), 'October, same days'), (words: '₦25,000 more than October, same days', up: true));
+    expect(netAgainst(kept(1000000, 0), kept(3000000, 0), 'last Thursday'), (words: '₦20,000 less than last Thursday', up: false));
+    expect(netAgainst(kept(1000000, 0), kept(1005000, 0), 'last Thursday'), (words: 'About the same as last Thursday', up: null));
+    expect(netAgainst(kept(1000000, 0), kept(0, 0), 'last Thursday'), isNull, reason: 'nothing moved then');
+    expect(netAgainst(kept(1000000, 0), null, 'last Thursday'), isNull);
+    expect(netWords('month', periodFor('month', _now)), 'Net in November');
+    expect(netWords('last_month', periodFor('last_month', _now)), 'Net in October');
+    expect(netWords('week', periodFor('week', _now)), 'Net this week');
+    expect(netWords('custom', (from: '2026-11-03', to: '2026-11-05')), startsWith('Net · '));
   });
 
   test('leaks, statements, entries and fees in words', () {
@@ -167,6 +168,17 @@ void main() {
             return switch (p) {
               '/v1/money/summary' => ok(_summary),
               '/v1/money/spending' => ok(spending),
+              '/v1/money/entries' => ok({
+                'entries': [
+                  // Recent on Money: the period's last few movements.
+                  if (req.url.queryParameters['movements'] == 'true') ...[
+                    {'id': 'M1', 'movement': 'M1', 'kind': 'payment', 'direction': 'in', 'amount_kobo': 2500000, 'status': 'settled', 'channel': 'paystack/main', 'when': '2026-11-12T08:00:00Z', 'to_match': false, 'statuses': 1},
+                    {'id': 'M2', 'movement': 'M2', 'kind': 'expense', 'direction': 'out', 'amount_kobo': 345600, 'status': 'settled', 'channel': 'cash', 'when': '2026-11-11T15:00:00Z', 'description': 'Diesel', 'to_match': false, 'statuses': 1},
+                  ],
+                ],
+                'totals': {'count': 0, 'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'other_currencies': 0},
+                'channels': [],
+              }),
               '/v1/money/unmatched' => ok({
                 'payments': [
                   {'entry_id': 'E1', 'amount_kobo': 300000},
@@ -174,12 +186,17 @@ void main() {
               }),
               '/v1/settings/receive-money' => ok(
                 provider != null
-                    ? {'on': false, 'available': true, 'plan': true, 'default_owner_type': 'client_end_business'}
+                    ? {'on': false, 'available': provider['wallet']?['available'] ?? true, 'plan': true, 'default_owner_type': 'client_end_business', 'two_approvers_above_kobo': 0}
                     : {
                         'on': true,
+                        'available': true,
+                        'plan': true,
+                        'default_owner_type': 'client_end_business',
+                        'two_approvers_above_kobo': 0,
                         'account': {'account_number': '9900000001', 'bank_name': 'Wema Bank', 'account_name': 'Ada’s Kitchen'},
                       },
               ),
+              '/v1/receive-money/balance' => ok({'available_kobo': 12534050, 'ledger_kobo': 12534050, 'currency': 'NGN', 'at': '2026-11-12T10:58:00Z'}),
               '/v1/saved/provider' => provider == null ? null : ok(provider),
               '/v1/money/exports/log' => http.Response('date,amount\n', 200, headers: {'content-type': 'text/csv'}),
               '/v1/money/leaks' => ok({
@@ -219,7 +236,7 @@ void main() {
     return sent;
   }
 
-  testWidgets('the overview: today’s figures, a bar pressed, a period chosen, a CSV shared', (t) async {
+  testWidgets('the overview, over the Wallet: today’s figures, a bar pressed, a period chosen, a CSV shared', (t) async {
     final shared = <String>[];
     final was = handOffFile;
     handOffFile = (Uint8List bytes, String name, String type, Rect? from) async => shared.add('$name $type ${utf8.decode(bytes)}');
@@ -230,10 +247,14 @@ void main() {
     await looks(t, 'money');
     expect(sent.where((s) => s.startsWith('GET /v1/money/summary')).first, 'GET /v1/money/summary from=2026-11-12&to=2026-11-12');
     expect(find.text('₦50,000'), findsWidgets);
-    expect(find.text('₦1,000 more coming in'), findsOneWidget);
-    expect(find.text('₦38,000'), findsOneWidget, reason: 'kept');
-    expect(find.text('About the same as last Thursday'), findsOneWidget, reason: 'the same figures came back for 5 November');
-    expect(find.text('9900 000 001'), findsOneWidget);
+    expect(find.textContaining('₦1,000 more coming in'), findsOneWidget, reason: 'with the comparison, on one grey line');
+    expect(find.text('₦38,000'), findsOneWidget, reason: 'the net');
+    expect(find.text('Net today · money in less money out'), findsOneWidget, reason: 'once "Kept today"; what it is said with it, on one line (calm)');
+    expect(find.bySemanticsLabel('Back to Wallet'), findsOneWidget, reason: 'pushed from the Wallet’s Money button');
+    expect(find.textContaining('About the same as last Thursday'), findsOneWidget, reason: 'the same figures came back for 5 November');
+    expect(find.text('9900 000 001'), findsNothing, reason: 'the wallet’s card is on the Wallet');
+    expect(find.text('₦125,340.50'), findsNothing);
+    expect(find.text('Transactions'), findsNothing, reason: 'the Wallet’s See all');
     expect(find.text('1 payment not matched'), findsOneWidget);
     expect(find.text('Fees taken'), findsOneWidget);
     expect(find.text('₦750'), findsOneWidget);
@@ -242,15 +263,18 @@ void main() {
     expect(find.text('owes ₦3,000'), findsOneWidget);
     expect(sent, contains('GET /v1/money/spending from=2026-11-12&to=2026-11-12'));
     // The last bar that has begun is shown; another pressed.
-    expect(find.text('11 am to noon  In ₦20,000 · Out ₦0'), findsOneWidget);
+    expect(find.text('11 am to noon: in ₦20,000 · out ₦0'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^9 am to 10 am')));
     await t.pump();
-    expect(find.text('9 am to 10 am  In ₦0 · Out ₦0'), findsOneWidget);
+    expect(find.text('9 am to 10 am: in ₦0 · out ₦0'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('This week'));
     await settle(t);
     expect(sent, contains('GET /v1/money/summary from=2026-11-09&to=2026-11-12'));
     expect(sent, contains('GET /v1/money/summary from=2026-11-02&to=2026-11-05'), reason: 'set against last week, same days');
-    await t.tap(find.bySemanticsLabel('Download as a spreadsheet'));
+    // Under ⋮ (calm, as WhatsApp's head).
+    await t.tap(find.bySemanticsLabel('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Download as a spreadsheet'));
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel(RegExp('^Download money log')));
     await settle(t);
@@ -413,9 +437,8 @@ void main() {
     expect(from.controller.text, '2026-11-01', reason: 'this month’s first day, not 1 October');
   });
 
-  testWidgets('M8 fixes 26, 27, 28: the account card says where withdrawals are; names used before offered; the tab has no Back', (t) async {
+  testWidgets('M8 fixes 27, 28: names used before offered; the tab has no Back', (t) async {
     await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now, tab: true));
-    expect(find.text('Your balance and withdrawals are on the web, under Settings, Payments.'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing);
     await open(t, (c) => MoneyEntriesPage(auth: c.auth, now: () => _now));
     expect(find.text('Used before:'), findsOneWidget);
@@ -424,46 +447,40 @@ void main() {
     expect(find.text('paystack/main'), findsWidgets);
   });
 
-  testWidgets('Get paid: an owner with no payments account opens a Taskiem wallet, or connects one on the web', (t) async {
+  testWidgets('no wallet: the Wallet tab offers an owner a Taskiem wallet at the top, or an account on the web', (t) async {
     const providers = [
       {'id': 'paystack', 'name': 'Paystack'},
       {'id': 'flutterwave', 'name': 'Flutterwave'},
     ];
-    // The wallet offered: Receive money with Taskiem opens its sheet.
-    await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {
+    // The wallet offered: Open a wallet opens its sheet.
+    await open(t, (c) => WalletPage(auth: c.auth, now: () => _now, tab: true), provider: {
       'connected': null,
       'owner': true,
       'wallet': {'available': true, 'plan': true},
       'providers': providers,
     });
-    expect(find.text('Get paid'), findsOneWidget);
-    expect(find.text('I already have an account'), findsOneWidget);
-    expect(find.text('Paystack, Flutterwave, on the web'), findsOneWidget);
-    await looks(t, 'money-get-paid');
-    await t.ensureVisible(find.text('Receive money with Taskiem'));
-    await t.tap(find.text('Receive money with Taskiem'));
+    expect(find.text('Open a Taskiem wallet'), findsOneWidget);
+    expect(find.bySemanticsLabel('I already have an account: Paystack, Flutterwave, on the web'), findsOneWidget);
+    await looks(t, 'wallet-no-wallet');
+    await t.tap(find.text('Open a wallet'));
     await settle(t);
     expect(find.text('Open a Taskiem wallet'), findsWidgets, reason: 'the wallet sheet opens');
 
     // Not offered on this Taskiem: connecting an account is the only way.
-    await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {
+    await open(t, (c) => WalletPage(auth: c.auth, now: () => _now, tab: true), provider: {
       'connected': null,
       'owner': true,
       'wallet': {'available': false, 'plan': true},
       'providers': providers,
     });
-    expect(find.text('Get paid'), findsOneWidget);
-    expect(find.text('Receive money with Taskiem'), findsNothing);
-    expect(find.text('Connect a payments account'), findsOneWidget);
+    expect(find.text('No wallet yet'), findsOneWidget);
+    expect(find.text('Open a wallet'), findsNothing);
+    expect(find.text('Connect an account'), findsOneWidget);
 
-    // A business with a payments account, or someone not an owner: nothing.
-    await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {
-      'connected': {'channel': 'paystack/main', 'name': 'Paystack', 'wallet': false},
-      'owner': true,
-    });
-    expect(find.text('Get paid'), findsNothing);
-    await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), provider: {'connected': null, 'owner': false});
-    expect(find.text('Get paid'), findsNothing);
+    // Someone not an owner: who to ask, no buttons.
+    await open(t, (c) => WalletPage(auth: c.auth, now: () => _now, tab: true), provider: {'connected': null, 'owner': false});
+    expect(find.textContaining('Ask an owner'), findsOneWidget);
+    expect(find.text('Connect an account'), findsNothing);
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
@@ -474,6 +491,15 @@ void main() {
         also: (req) async => switch (req.url.path) {
           '/v1/money/summary' => ok(_summary),
           '/v1/money/unmatched' => ok({'payments': []}),
+          '/v1/settings/receive-money' => ok({
+            'on': true,
+            'available': true,
+            'plan': true,
+            'default_owner_type': 'client_end_business',
+            'two_approvers_above_kobo': 0,
+            'account': {'account_number': '9900000001', 'bank_name': 'Wema Bank', 'account_name': 'Ada’s Kitchen'},
+          }),
+          '/v1/receive-money/balance' => ok({'available_kobo': 12534050, 'ledger_kobo': 12984050, 'currency': 'NGN', 'at': '2026-11-12T10:58:00Z'}),
           '/v1/money/leaks' => ok({
             'leaks': [
               {'id': 'K1', 'kind': 'overdue', 'amount_kobo': 50000, 'detail': 'overdue', 'status': 'open', 'opened_at': '2026-11-10T09:00:00Z'},

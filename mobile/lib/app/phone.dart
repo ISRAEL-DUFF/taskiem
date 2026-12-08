@@ -75,10 +75,17 @@ String showPhone(String e164) {
   return m == null ? e164 : '+234 ${m[1]} ${m[2]} ${m[3]}';
 }
 
-/// Where the code went, in a sentence.
+/// Where the code went, in a sentence. Staging's test mode
+/// (docs/messages.md) puts it in the person's Taskiem chat
+/// (`taskiem_chat`), or answers it (`test`, shown by TestCodeCallout).
 String sentWords(String via, String phone) {
   final to = showPhone(phone);
-  return via == 'sms' ? 'We sent a 6-digit code by SMS to $to.' : 'We sent a 6-digit code to WhatsApp on $to.';
+  return switch (via) {
+    'sms' => 'We sent a 6-digit code by SMS to $to.',
+    'taskiem_chat' => 'We sent your code to your Taskiem chat. Open it on a phone or computer where you’re signed in.',
+    'test' => 'We didn’t text $to: this is a test server.',
+    _ => 'We sent a 6-digit code to WhatsApp on $to.',
+  };
 }
 
 /// Seconds as "0:45", for when a new code can be asked for.

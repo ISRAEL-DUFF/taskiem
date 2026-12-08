@@ -214,7 +214,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
               child: SignaturePad(key: _pad, strokes: _strokes),
             ),
             if (!_strokes.isEmpty)
-              Align(alignment: Alignment.centerRight, child: TkSmallButton(label: 'Clear', semantics: 'Clear the signature', onPressed: _strokes.clear)),
+              Align(alignment: Alignment.centerRight, child: TkTextButton(label: 'Clear', semantics: 'Clear the signature', onTap: _strokes.clear)),
           ],
         ),
         if (widget.askName)

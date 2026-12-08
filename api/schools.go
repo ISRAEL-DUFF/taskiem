@@ -109,12 +109,18 @@ func (s *Server) schoolRoutes(r chi.Router) {
 	s.schoolChasingRoutes(r)   // debtors, reminders, promises, plan standing (schools_chasing.go)
 	s.schoolClearanceRoutes(r) // clearance, overrides (schools_clearance.go)
 	s.schoolOverviewRoutes(r)  // the overview and the daily close (schools_overview.go)
+	s.schoolResultsRoutes(r)   // results: set-up, subjects and teachers (schools_results.go)
 	s.gateScreenRoutes(r)      // the gate's two routes, under /v1/gate (schools_clearance.go)
 	r.With(manage, s.tenantWide).Delete("/schools/families/{id}/guardians/{guardian}", s.removeSchoolGuardian)
 }
 
 func (s *Server) schoolsSvc() *schools.Schools {
-	return &schools.Schools{Pool: s.Store.Pool, Vault: s.Vault, Invoices: s.Invoices, Rails: s.accountRails(), InboxKey: s.SchoolInboxKey, Logger: s.Logger}
+	out := &schools.Schools{Pool: s.Store.Pool, Vault: s.Vault, Invoices: s.Invoices, Rails: s.accountRails(), InboxKey: s.SchoolInboxKey, Logger: s.Logger}
+	if s.Media != nil {
+		// Report cards show the school's logo (cardpdf.go).
+		out.Logo = s.Media.GetImage
+	}
+	return out
 }
 
 // accountRails are AccountRails, else the invoices' rails when they can
@@ -139,6 +145,10 @@ func schoolErr(err error) error {
 		return fmt.Errorf("%w: %s", errConflict, schools.Plain(err))
 	case errors.Is(err, schools.ErrNotFound):
 		return pgx.ErrNoRows
+	case errors.Is(err, schools.ErrPeopleOnly):
+		return fmt.Errorf("%w: %s", errForbidden, "results are approved and corrections decided by people, not API keys")
+	case errors.Is(err, schools.ErrNotYours):
+		return fmt.Errorf("%w: %s", errForbidden, "only those who set up results, or the class's own teachers, may do this")
 	}
 	return err
 }
@@ -591,7 +601,7 @@ func (s *Server) addSchoolSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func termAudit(t schools.Term) map[string]any {
-	return map[string]any{"term": t.Name, "session": t.Session, "starts_on": t.StartsOn, "ends_on": t.EndsOn, "fees_due_on": t.FeesDueOn}
+	return map[string]any{"term": t.Name, "session": t.Session, "starts_on": t.StartsOn, "ends_on": t.EndsOn, "fees_due_on": t.FeesDueOn, "ends_session": t.LastOfSession}
 }
 
 func (s *Server) addSchoolTerm(w http.ResponseWriter, r *http.Request) {

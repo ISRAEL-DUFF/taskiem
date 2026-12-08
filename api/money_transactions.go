@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 	"github.com/israel-duff/taskiem/engine/pii"
 )
@@ -21,10 +22,12 @@ import (
 
 // movementFilter reads the Transactions page's filters: direction (in,
 // out), channel, from and to (Lagos days, to inclusive), matched (yes,
-// no) and q (words or an amount).
+// no), status (settled, pending, failed, reversed) and q (words or an
+// amount).
 func movementFilter(r *http.Request) (moneyreport.Filter, error) {
 	q := r.URL.Query()
-	f := moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q")}
+	f := moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status"),
+		Reason: q.Get("reason"), Sales: q.Get("sales")}
 	if v := q.Get("from"); v != "" {
 		t, err := moneyreport.ParseDay(v)
 		if err != nil {
@@ -119,6 +122,7 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 	tenant := principalFrom(r.Context()).TenantID
 	var d moneyreport.Detail
 	var payer, account string
+	var explained []matching.Explanation
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var found bool
 		if d, found, err = moneyreport.MovementOf(r.Context(), tx, tenant, id); err != nil {
@@ -126,6 +130,10 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 		}
 		if !found {
 			return pgx.ErrNoRows
+		}
+		// What it was, when someone said it was not for an invoice.
+		if explained, err = matching.ExplanationsOf(r.Context(), tx, tenant, d.MovementID); err != nil {
+			return err
 		}
 		if d.Payer == nil || s.Store.PII == nil {
 			return nil
@@ -152,7 +160,7 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 	if !reveal {
 		payer, account = maskName(payer), maskAccount(account)
 	}
-	out := map[string]any{"entry": d, "revealed": reveal}
+	out := map[string]any{"entry": d, "explanations": explained, "revealed": reveal}
 	if payer != "" {
 		out["payer"] = payer
 	}

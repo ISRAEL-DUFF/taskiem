@@ -1,0 +1,58 @@
+{
+  "capability": "pay_bill",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "biller_id": "ikeja-electric",
+    "customer": "45012345678",
+    "amount_kobo": 1000000,
+    "meter_type": "prepaid",
+    "source": "6f1e"
+  },
+  "keys": {
+    "pay_bill": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+  },
+  "exchanges": [
+    {
+      "name": "bill_paid",
+      "request": {
+        "method": "POST",
+        "path": "/v1/bills/payments",
+        "headers": {
+          "Authorization": "Bearer isw_test_key",
+          "Idempotency-Key": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+        },
+        "body": {
+          "wallet_id": "6f1e",
+          "biller_id": "ikeja-electric",
+          "customer": "45012345678",
+          "amount_kobo": 1000000,
+          "meter_type": "prepaid",
+          "reference": "tsk_ab12cd34ef56gh78ij90kl12mn34op56"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": { "X-Request-ID": "req_bill_1" },
+        "body": {
+          "id": "bp_1",
+          "reference": "tsk_ab12cd34ef56gh78ij90kl12mn34op56",
+          "wallet_id": "6f1e",
+          "status": "successful",
+          "amount_kobo": 1000000,
+          "fee_kobo": 10000,
+          "token": "1234-5678-9012-3456-7890",
+          "units": "45.2 kWh"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "payout_id": "bp_1",
+    "status": "settled",
+    "fee_kobo": 10000,
+    "token": "1234-5678-9012-3456-7890",
+    "units": "45.2 kWh"
+  }
+}

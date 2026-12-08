@@ -19,9 +19,11 @@ A leak is money a business may be losing: money that came in and belongs to noth
 
 Stock leaks are valued at the item's cost price when it moved (else its last known one; ₦0, in units only, when it never had one), and stay open until closed: they are about something that happened, not a balance that can come right.
 
-POS sales and cash are takings, not money owed, so they are never "money in with nothing to match". Statement lines are not checked for duplicates: the same line uploaded twice is kept once, and lines without a reference (bank charges) repeat by nature.
+POS sales and cash are takings, not money owed, so they are never "money in with nothing to match".
 
-Each leak is opened once for what it is about (the payment or the invoice) and shows its amount in naira and a sentence saying what Taskiem saw, such as "₦7,777 came in on paystack/main on 23 Oct 2026 and matches no invoice". While a leak is open, its amount follows what changes (a part payment of an overdue invoice lowers it).
+Money in is a leak only when it **could be owed** ([money in that is not for an invoice](spec/money-in-not-for-an-invoice.md), §5): after a day, with something left that nothing counts and nobody explained, and Taskiem suggested an open invoice or order for it, an open invoice or order sent or placed before it came is due for exactly what is left (or, taking part payments, more), the payer paid before for a customer who still owes, or matching held it (a credit naming a customer's account with the wrong number or reference). Its sentence says which: "₦25,000 came in on paystack/main on 03 Dec 2026 and matches no invoice yet. It could be for INV-0104 (the same amount is due)." Other money that nobody explained is **Not explained yet**: listed in To match and counted on the Money page, never a leak. Statement lines are not checked for duplicates: the same line uploaded twice is kept once, and lines without a reference (bank charges) repeat by nature.
+
+Each leak is opened once for what it is about (the payment or the invoice) and shows its amount in naira and a sentence saying what Taskiem saw, such as "₦7,777 came in on paystack/main on 23 Oct 2026 and matches no invoice yet. It could be for INV-0104 (Taskiem suggested it)." While a leak is open, its amount follows what changes (a part payment of an overdue invoice lowers it).
 
 ## Closing a leak
 
@@ -29,11 +31,11 @@ People with `invoice.manage` can give a leak to a member, and close it as:
 
 - **Recovered**, with the amount got back: it counts towards the total recovered;
 - **Written off**: the money is not coming back;
-- **Not a leak**: Taskiem was wrong, for instance a payment that was never for an invoice.
+- **Not a leak**: Taskiem was wrong, for instance a payment that was never for an invoice. For money in, the person can also say what it was (the owner's money, a loan, …): the money then leaves To match too. Without a reason ("I don't know yet") it stays there.
 
 A note can say why. A closed leak cannot be changed.
 
-A leak whose cause goes away before anyone closes it closes itself as **resolved**: the money is matched to an invoice, the overdue or overpaid invoice is put right. Money paid after an invoice was voided stays a leak until a person closes it (refunded and recovered, or not a leak).
+A leak whose cause goes away before anyone closes it closes itself as **resolved**: the money is matched to an invoice, someone said what it was ("Said it was the owner's money", closed by them), the overdue or overpaid invoice is put right, or money in no longer looks owed ("No longer looks owed": what it could be for was paid or closed, or it was a leak under the rule before December 2026). Money paid after an invoice was voided stays a leak until a person closes it (refunded and recovered, or not a leak).
 
 ## Agreed fees
 
