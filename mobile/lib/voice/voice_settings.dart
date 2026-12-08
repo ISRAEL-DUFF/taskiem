@@ -26,6 +26,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import 'voice_customers.dart' show CustomerVoicePage;
+import 'voice_list.dart' show VoiceTab, voiceOpenList;
 import 'voice_queue.dart' show voiceSettingsSaved;
 import 'voice_type.dart' show VoiceTyping;
 
@@ -190,6 +191,9 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
             title: 'Recordings',
             inset: 56,
             children: [
+              // What was said so far, and what each came to (the Voice list).
+              if (voiceOpenList != null)
+                TkListRow(title: 'Your recordings', sub: 'What you said, and what each came to', icon: 'b-mic', onTap: () => voiceOpenList!(VoiceTab.all)),
               TkListRow(title: 'Keep recordings', sub: 'The words stay with the record', icon: 'b-clock', amount: keep == 365 ? 'A year' : '$keep days', chevron: false, onTap: edit ? _keep : null),
               TkListRow(
                 title: 'A big figure waits',

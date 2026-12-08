@@ -321,6 +321,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
     _load();
     startPolling(const Duration(seconds: 30), _load);
     widget.voiceQueue?.addListener(_voiceChanged);
+    widget.voiceQueue?.mic.addListener(_voiceChanged);
   }
 
   void _voiceChanged() {
@@ -330,6 +331,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
   @override
   void dispose() {
     widget.voiceQueue?.removeListener(_voiceChanged);
+    widget.voiceQueue?.mic.removeListener(_voiceChanged);
     super.dispose();
   }
 
@@ -668,6 +670,16 @@ class _TodayTabState extends State<TodayTab> with Polling {
           amount: '${live.length}',
           semanticsLabel: 'Working for you: ${live.length} live',
           onTap: () => _web('/workflows'),
+        ),
+      // Always a way to what was said (founder, 8 December 2026).
+      if (widget.onVoice != null && widget.voiceQueue?.mic.value == true)
+        TkListRow(
+          title: 'Voice',
+          sub: 'What you said, and what each came to',
+          icon: 'b-mic',
+          square: look.lime,
+          semanticsLabel: 'Voice: what you said, and what each came to. Open it',
+          onTap: () => widget.onVoice!(VoiceTab.all),
         ),
       if (_int(_voice?['sales_by_voice_today']) > 0)
         TkListRow(

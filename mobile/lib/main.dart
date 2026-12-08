@@ -462,6 +462,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Settings › Voice opens the list of what was said (Your recordings).
+    voiceOpenList = _voiceList;
     // Notifications on this phone: started for this session's business; a
     // tapped one opens its page; one that comes with the app in front is a
     // toast; asked once after signing in.
@@ -805,6 +807,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (voiceOpenList == _voiceList) voiceOpenList = null;
     widget.notify?.removeListener(_notified);
     widget.links?.removeListener(_linked);
     widget.shortcuts?.removeListener(_shortcut);
@@ -864,7 +867,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // The microphone in the middle of the bar (D19), and what each
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
-      above: VoiceNewsLines(queue: _voice, onAction: _voiceNews),
+      above: VoiceNewsLines(queue: _voice, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and
