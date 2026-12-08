@@ -227,7 +227,7 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
               TkListRow(title: 'Add an email', sub: 'We send a link to confirm it', icon: 'b-mail', square: look.teal, onTap: _busy ? null : () => setState(() => _way = _Way.email)),
               TkListRow(title: 'Set a password', sub: '12 characters or more', icon: 'b-lock', square: look.blue, onTap: _busy ? null : () => setState(() => _way = _Way.password)),
               if (_passkey)
-                TkListRow(title: 'Add a passkey', sub: 'This phone’s fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _addPasskey),
+                TkListRow(title: 'Add a passkey', sub: 'Fingerprint, face or screen lock', icon: 'b-key', square: look.lime, onTap: _busy ? null : _addPasskey),
             ],
           ),
         ],

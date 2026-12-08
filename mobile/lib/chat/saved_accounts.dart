@@ -666,7 +666,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                   square: look.violet,
                   onTap: _manage ? () => _kindRow(k) : null,
                 ),
-              if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'Make a kind', sub: 'A car, a generator, a tenant: with the fields you need', icon: 'b-plus', square: look.violet, onTap: _editKind),
+              if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'Make a kind', sub: 'A car, a generator, a tenant', icon: 'b-plus', square: look.violet, onTap: _editKind),
             ],
           ),
         if (p?.connected != null) SettingsNote('Names are checked with the bank through ${p!.connected!.wallet ? 'your Taskiem wallet' : p.connected!.name}.'),
