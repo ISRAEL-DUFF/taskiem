@@ -2069,6 +2069,14 @@
       "text": "Taa: ibuga {deliveries}, nhọpụta oge {bookings}.",
       "reviewed": false
     },
+    "money.daily.desk": {
+      "text": "Tebụl ọda: ọda {orders} batara, e kwadoro {confirmed}, e bugara {delivered}.",
+      "reviewed": false
+    },
+    "money.daily.desk_made": {
+      "text": "Ha wetara uru {amount}.",
+      "reviewed": false
+    },
     "money.daily.card": {
       "text": "Kaadị ụtụtụ gị, ahịrị ọ bụla na-emeghe ngwá ọrụ ya: {link}",
       "reviewed": false

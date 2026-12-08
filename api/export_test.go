@@ -129,3 +129,8 @@ func (s *Server) VoiceFinish(ctx context.Context, tenant, user, id, claim uuid.U
 func (s *Server) VoiceCloseNames(ctx context.Context, tenant, user uuid.UUID, name string) []VoiceChoice {
 	return s.voiceCloseNames(ctx, voiceJob{tenant: tenant, user: user}, name)
 }
+
+// DeskDailyLine is the order desk's line in the morning's summary (E5).
+func (s *Server) DeskDailyLine(ctx context.Context, tenant uuid.UUID, day time.Time) string {
+	return s.deskDailyLine(ctx, lang.EN, tenant, day)
+}

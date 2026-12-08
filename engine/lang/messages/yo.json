@@ -2070,6 +2070,14 @@
       "text": "Lónìí: ẹrù {deliveries} láti fi jíṣẹ́, ìpàdé {bookings}.",
       "reviewed": false
     },
+    "money.daily.desk": {
+      "text": "Tábìlì ọjà: ọjà {orders} wọlé, a fìdí {confirmed} múlẹ̀, a jíṣẹ́ {delivered}.",
+      "reviewed": false
+    },
+    "money.daily.desk_made": {
+      "text": "Wọ́n mú èrè {amount} wá.",
+      "reviewed": false
+    },
     "money.daily.card": {
       "text": "Káàdì òwúrọ̀ rẹ, ìlà kọ̀ọ̀kan ń ṣí irinṣẹ́ rẹ̀: {link}",
       "reviewed": false

@@ -2234,6 +2234,16 @@
       "reviewed": true,
       "context": "The morning summary on the chat apps"
     },
+    "money.daily.desk": {
+      "text": "Order desk: {orders} orders came, {confirmed} confirmed, {delivered} delivered.",
+      "reviewed": true,
+      "context": "The morning summary on the chat apps: what the order desk did yesterday"
+    },
+    "money.daily.desk_made": {
+      "text": "They made {amount}.",
+      "reviewed": true,
+      "context": "The morning summary on the chat apps: what yesterday's delivered orders made, after the order desk's line"
+    },
     "money.daily.card": {
       "text": "Your morning card, each line opening its tool: {link}",
       "reviewed": true,

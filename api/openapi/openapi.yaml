@@ -23471,6 +23471,529 @@ paths:
                     format: int64
         default:
           $ref: '#/components/responses/Error'
+  /v1/desk/profit:
+    get:
+      operationId: getDeskProfit
+      tags:
+      - E-commerce
+      summary: What the desk made
+      description: For the last 7, 30 or 90 days. The orders that came, were confirmed and were delivered in the period, and for those delivered what buyers paid less the goods at cost, the riders' fees, what was entered as spent on sources and the sales people's commission; in total and by product, sales person, state, agent and source. Without invoice.read the costs and what was made are zero and costs is false.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      parameters:
+      - name: days
+        in: query
+        description: The period, back from now. 30 when left out.
+        schema:
+          type: integer
+          enum: [7, 30, 90]
+      responses:
+        '200':
+          description: The figures
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profit, costs]
+                properties:
+                  costs:
+                    type: boolean
+                    description: Whether costs and what was made are included.
+                  profit:
+                    type: object
+                    required: [from, to, total, products, people, states, agents, sources, no_cost]
+                    properties:
+                      from:
+                        type: string
+                        format: date-time
+                      to:
+                        type: string
+                        format: date-time
+                      total:
+                        $ref: '#/components/schemas/DeskProfitFigures'
+                      products:
+                        type: array
+                        description: By product. key is the product.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      people:
+                        type: array
+                        description: By sales person. key is the user; an empty key is orders nobody held.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      states:
+                        type: array
+                        description: By the delivery area the buyer chose.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      agents:
+                        type: array
+                        description: By the rider who delivered. Orders and confirmed are not counted here.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      sources:
+                        type: array
+                        description: By the word the buyer came with. An empty key is orders with none.
+                        items:
+                          $ref: '#/components/schemas/DeskProfitRow'
+                      no_cost:
+                        type: integer
+                        description: Delivered orders that took goods whose cost price stock does not know; their goods count as nothing.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/profit/mine:
+    get:
+      operationId: getDeskProfitMine
+      tags:
+      - E-commerce
+      summary: A sales person's own figures
+      description: The caller's orders, confirmed and delivered in the period, and the commission they earned.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.work|desk.manage
+      parameters:
+      - name: days
+        in: query
+        description: The period, back from now. 30 when left out.
+        schema:
+          type: integer
+          enum: [7, 30, 90]
+      responses:
+        '200':
+          description: Their figures
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, mine]
+                properties:
+                  from:
+                    type: string
+                    format: date-time
+                  to:
+                    type: string
+                    format: date-time
+                  mine:
+                    type: object
+                    required: [orders, confirmed, delivered, commission_kobo]
+                    properties:
+                      orders:
+                        type: integer
+                      confirmed:
+                        type: integer
+                      delivered:
+                        type: integer
+                      commission_kobo:
+                        type: integer
+                        format: int64
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/commission:
+    get:
+      operationId: getDeskCommission
+      tags:
+      - E-commerce
+      summary: The commission rules
+      description: What sales people earn for each order delivered and paid, and the people a rule can be for.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules, people]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, kind, value]
+                      properties:
+                        user_id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: Who the rule is for. null is everyone without a rule of their own.
+                        kind:
+                          type: string
+                          enum: [amount, percent]
+                        value:
+                          type: integer
+                          format: int64
+                          description: Kobo for an amount. Hundredths of a percent of what the buyer paid for a percent (250 is 2.5%).
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        open:
+                          type: integer
+                        in:
+                          type: boolean
+                        away:
+                          type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setDeskCommission
+      tags:
+      - E-commerce
+      summary: Set the commission rules
+      description: Replaces the rules. At most one for everyone (user_id null) and one for each person; a person's own rule wins. Commission is earned only on an order delivered and paid. Needs invoice.read as well. Audited (desk.commission_set).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,invoice.read
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rules]
+              properties:
+                rules:
+                  type: array
+                  items:
+                      type: object
+                      required: [user_id, kind, value]
+                      properties:
+                        user_id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: Who the rule is for. null is everyone without a rule of their own.
+                        kind:
+                          type: string
+                          enum: [amount, percent]
+                        value:
+                          type: integer
+                          format: int64
+                          description: Kobo for an amount. Hundredths of a percent of what the buyer paid for a percent (250 is 2.5%).
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, kind, value]
+                      properties:
+                        user_id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: Who the rule is for. null is everyone without a rule of their own.
+                        kind:
+                          type: string
+                          enum: [amount, percent]
+                        value:
+                          type: integer
+                          format: int64
+                          description: Kobo for an amount. Hundredths of a percent of what the buyer paid for a percent (250 is 2.5%).
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/sources:
+    get:
+      operationId: listDeskSources
+      tags:
+      - E-commerce
+      summary: Where buyers come from
+      description: The business's sources, what it entered as spent on them in the last 90 days (empty without invoice.read), and the addresses of its order forms; a source's link is an address with ?src=<word>.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: Sources, spending and addresses
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources, spend, links]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      required: [word, name, marketer, created_at]
+                      properties:
+                        word:
+                          type: string
+                          description: The word a link carries, as ?src=<word>.
+                        name:
+                          type: string
+                        marketer:
+                          type: boolean
+                          description: A person paid by what they bring.
+                        created_at:
+                          type: string
+                          format: date-time
+                  spend:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, word, day, whole_month, amount_kobo, entered_by]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        word:
+                          type: string
+                        day:
+                          type: string
+                          format: date
+                        whole_month:
+                          type: boolean
+                          description: The amount is for the whole month day begins.
+                        amount_kobo:
+                          type: integer
+                          format: int64
+                        entered_by:
+                          type: string
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      required: [label, url]
+                      properties:
+                        label:
+                          type: string
+                        url:
+                          type: string
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: setDeskSource
+      tags:
+      - E-commerce
+      summary: Name a source
+      description: Makes a source, or renames one whose word is given. The word is made from the name when none is given ("Facebook Dec" is facebook-dec). Audited (desk.source_set).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                word:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9_-]{0,39}$'
+                marketer:
+                  type: boolean
+      responses:
+        '200':
+          description: The source
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source]
+                properties:
+                  source:
+                    type: object
+                    required: [word, name, marketer, created_at]
+                    properties:
+                      word:
+                        type: string
+                        description: The word a link carries, as ?src=<word>.
+                      name:
+                        type: string
+                      marketer:
+                        type: boolean
+                        description: A person paid by what they bring.
+                      created_at:
+                        type: string
+                        format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/sources/{word}:
+    delete:
+      operationId: removeDeskSource
+      tags:
+      - E-commerce
+      summary: Take a source away
+      description: Its name and what was entered as spent on it are forgotten. Orders keep the word they came with. Audited (desk.source_removed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: word
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '204':
+          description: Gone
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/sources/{word}/spend:
+    post:
+      operationId: addDeskSpend
+      tags:
+      - E-commerce
+      summary: Enter what was spent on a source
+      description: For a day, or with whole_month for the month the day is in (a period then counts the month's amount by the share of its days in it). Said again for the same day, the amount is replaced. Needs invoice.read as well. Audited (desk.spend_entered).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,invoice.read
+      x-taskiem-all-environments: true
+      parameters:
+      - name: word
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [day, amount_kobo]
+              properties:
+                day:
+                  type: string
+                  format: date
+                whole_month:
+                  type: boolean
+                amount_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 1
+      responses:
+        '200':
+          description: Entered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [spend]
+                properties:
+                  spend:
+                    type: object
+                    required: [id, word, day, whole_month, amount_kobo, entered_by]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      word:
+                        type: string
+                      day:
+                        type: string
+                        format: date
+                      whole_month:
+                        type: boolean
+                        description: The amount is for the whole month day begins.
+                      amount_kobo:
+                        type: integer
+                        format: int64
+                      entered_by:
+                        type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/sources/spend/{id}:
+    delete:
+      operationId: removeDeskSpend
+      tags:
+      - E-commerce
+      summary: Take back an entry of spending
+      description: Needs invoice.read as well. Audited (desk.spend_removed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,invoice.read
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '204':
+          description: Gone
+        default:
+          $ref: '#/components/responses/Error'
   /v1/desk/people:
     get:
       operationId: listDeskPeople
@@ -54747,6 +55270,92 @@ components:
               request:
                 $ref: '#/components/schemas/SchoolPosting'
   schemas:
+    DeskProfitFigures:
+      type: object
+      required: [orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo]
+      properties:
+        orders:
+          type: integer
+          description: Orders that came to the desk in the period.
+        confirmed:
+          type: integer
+          description: Orders answered Confirmed in the period.
+        delivered:
+          type: integer
+          description: Orders delivered in the period.
+        units:
+          type: integer
+          format: int64
+          description: How many of a product the delivered orders took (a product row).
+        sales_kobo:
+          type: integer
+          format: int64
+          description: What buyers paid for the orders delivered. Nothing for one delivered and not paid.
+        goods_kobo:
+          type: integer
+          format: int64
+          description: The goods delivered, at cost.
+        delivery_kobo:
+          type: integer
+          format: int64
+          description: Riders fees for the orders delivered.
+        adverts_kobo:
+          type: integer
+          format: int64
+          description: What the business entered as spent on sources.
+        commission_kobo:
+          type: integer
+          format: int64
+          description: What sales people earned, on orders delivered and paid.
+        made_kobo:
+          type: integer
+          format: int64
+          description: Sales less the rest.
+    DeskProfitRow:
+      type: object
+      required: [key, name, orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        orders:
+          type: integer
+          description: Orders that came to the desk in the period.
+        confirmed:
+          type: integer
+          description: Orders answered Confirmed in the period.
+        delivered:
+          type: integer
+          description: Orders delivered in the period.
+        units:
+          type: integer
+          format: int64
+          description: How many of a product the delivered orders took (a product row).
+        sales_kobo:
+          type: integer
+          format: int64
+          description: What buyers paid for the orders delivered. Nothing for one delivered and not paid.
+        goods_kobo:
+          type: integer
+          format: int64
+          description: The goods delivered, at cost.
+        delivery_kobo:
+          type: integer
+          format: int64
+          description: Riders fees for the orders delivered.
+        adverts_kobo:
+          type: integer
+          format: int64
+          description: What the business entered as spent on sources.
+        commission_kobo:
+          type: integer
+          format: int64
+          description: What sales people earned, on orders delivered and paid.
+        made_kobo:
+          type: integer
+          format: int64
+          description: Sales less the rest.
     DaySales:
       type: object
       required: [day, label, kobo]

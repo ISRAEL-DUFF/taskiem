@@ -155,6 +155,10 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 	if line := s.todayDailyLine(ctx, l, it.Tenant, period.AddDate(0, 0, 1)); line != "" {
 		text += "\n\n" + line
 	}
+	// What the order desk did that day and what it made (e-commerce E5).
+	if line := s.deskDailyLine(ctx, l, it.Tenant, period); line != "" {
+		text += "\n\n" + line
+	}
 	// Each rider's day (dispatch D4), before the link.
 	if len(riderDays) > 0 {
 		text += "\n\n" + tr(l, "money.daily.riders")

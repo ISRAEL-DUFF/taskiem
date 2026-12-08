@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -1091,4 +1092,220 @@ func TestAgentsRemittance(t *testing.T) {
 		}
 	}
 	ada.must(400, "GET", "/v1/desk/agents/"+rider+"/statement?days=5", nil)
+}
+
+// TestDeskProfit (e-commerce E5): each figure of the Profit page against a
+// fixed set of orders; commission only for an order delivered and paid; a
+// sales person sees their own figures and nothing else; cost and profit
+// only for those who may see the business's money; the morning's line.
+func TestDeskProfit(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	ops := &ridersconn.Late{}
+	ops.Set(w.srv.Riders)
+	ops.SetDispatch(w.srv.Dispatch)
+	for _, c := range []*connector.Connector{sfconn.New(w.orders), ridersconn.New(ops), deskconn.New(&desk.Desk{Pool: w.env.DB.App})} {
+		if err := w.env.Registry.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Accepted orders take their goods from stock, as the server has it.
+	w.orders.Moves = &stock.Stock{Pool: w.env.DB.App}
+	verifyPhone(t, w.world, ada, "phone", "business")
+	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
+	ada.must(200, "POST", "/v1/desk/forms", map[string]any{"replace": true})
+	bisi := addMember(t, w.world, ada, "bisi", "sales")
+	bisiID := bisi.must(200, "GET", "/v1/me", nil)["user"].(map[string]any)["id"].(string)
+
+	// Thirty of what the form sells, each costing ₦1,000.
+	item := uuid.New()
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO stock_items (id, tenant_id, name, unit, cost_kobo, created_by) VALUES ($1, $2, 'Jollof rice', 'pack', 100000, 'test')`, item, w.biz); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO product_stock (tenant_id, product_id, stock_item_id, uses) VALUES ($1, '1', $2, 1)`, w.biz, item); err != nil {
+			return err
+		}
+		n := int64(30)
+		_, err := stock.RecordTx(ctx, tx, w.biz, stock.Move{ItemID: item.String(), Item: "Jollof rice", Reason: stock.Received, Delta: &n, Actor: "test", Key: "first"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const musa = "+2348031110001"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	rider := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}, "fee_kobo": 100000})["rider"].(map[string]any)["id"].(string)
+
+	// A source with a word made from its name, and what was spent on it today.
+	src := ada.must(200, "POST", "/v1/desk/sources", map[string]any{"name": "Facebook Dec"})["source"].(map[string]any)
+	if src["word"] != "facebook-dec" || src["name"] != "Facebook Dec" {
+		t.Fatalf("the source: %v", src)
+	}
+	ada.must(400, "POST", "/v1/desk/sources", map[string]any{"name": "???"})
+	today := time.Now().In(lagosTZ(t)).Format("2006-01-02")
+	ada.must(404, "POST", "/v1/desk/sources/nobody/spend", map[string]any{"day": today, "amount_kobo": 100})
+	ada.must(400, "POST", "/v1/desk/sources/facebook-dec/spend", map[string]any{"day": today, "amount_kobo": 0})
+	ada.must(200, "POST", "/v1/desk/sources/facebook-dec/spend", map[string]any{"day": today, "amount_kobo": 990000})
+	// Said again for the day, it replaces.
+	ada.must(200, "POST", "/v1/desk/sources/facebook-dec/spend", map[string]any{"day": today, "amount_kobo": 150000})
+	if v := ada.must(200, "GET", "/v1/desk/sources", nil); len(v["sources"].([]any)) != 1 || len(v["spend"].([]any)) != 1 || v["spend"].([]any)[0].(map[string]any)["amount_kobo"] != float64(150000) {
+		t.Fatalf("sources: %v", v)
+	}
+
+	// Everyone earns five percent of what the buyer paid.
+	ada.must(400, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{{"user_id": nil, "kind": "percent", "value": 10001}}})
+	ada.must(400, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{{"user_id": uuid.NewString(), "kind": "amount", "value": 100}}})
+	ada.must(200, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{{"user_id": nil, "kind": "percent", "value": 500}}})
+
+	deliver := func(ref string, last string) {
+		t.Helper()
+		ds := ada.must(200, "GET", "/v1/storefront/orders/"+ref+"/deliveries", nil)["deliveries"].([]any)
+		if len(ds) == 0 {
+			t.Fatalf("%s was not offered", ref)
+		}
+		id := uuid.MustParse(ds[len(ds)-1].(map[string]any)["id"].(string))
+		for _, a := range []string{dispatch.Accept, dispatch.PickedUp, last} {
+			if _, err := w.srv.Dispatch.Press(ctx, w.biz, id, a); err != nil {
+				t.Fatalf("%s: %v", a, err)
+			}
+		}
+	}
+	answer := func(ref, a string) {
+		t.Helper()
+		w.env.Drain(t)
+		body := map[string]any{"answer": a}
+		if a == "cancelled" {
+			body["reason"] = "changed_mind"
+		}
+		bisi.must(200, "POST", "/v1/desk/orders/"+ref+"/answer", body)
+		w.env.Drain(t)
+	}
+	// From the source: one delivered and paid in cash, one confirmed and
+	// still out, one cancelled.
+	w.source = "facebook-dec"
+	paid := w.submit(t, "on_delivery")
+	answer(paid, "confirmed")
+	deliver(paid, dispatch.Cash)
+	answer(w.submit(t, "on_delivery"), "confirmed")
+	answer(w.submit(t, "on_delivery"), "cancelled")
+	// From nowhere: delivered, and nothing paid for it.
+	w.source = ""
+	free := w.submit(t, "none")
+	answer(free, "confirmed")
+	deliver(free, dispatch.Arrived)
+	ds := ada.must(200, "GET", "/v1/storefront/orders/"+free+"/deliveries", nil)["deliveries"].([]any)
+	if _, err := w.srv.Dispatch.Press(ctx, w.biz, uuid.MustParse(ds[len(ds)-1].(map[string]any)["id"].(string)), dispatch.Delivered); err != nil {
+		t.Fatal(err)
+	}
+
+	figures := func(m map[string]any, keys ...string) []float64 {
+		out := make([]float64, len(keys))
+		for i, k := range keys {
+			out[i], _ = m[k].(float64)
+		}
+		return out
+	}
+	all := []string{"orders", "confirmed", "delivered", "sales_kobo", "goods_kobo", "delivery_kobo", "adverts_kobo", "commission_kobo", "made_kobo"}
+	same := func(what string, m map[string]any, want ...float64) {
+		t.Helper()
+		if got := figures(m, all...); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: %v, want %v (%v)", what, got, want, m)
+		}
+	}
+	byKey := func(rows any, key string) map[string]any {
+		t.Helper()
+		for _, r := range rows.([]any) {
+			if r.(map[string]any)["key"] == key {
+				return r.(map[string]any)
+			}
+		}
+		t.Fatalf("no row %q in %v", key, rows)
+		return nil
+	}
+	v := ada.must(200, "GET", "/v1/desk/profit?days=7", nil)
+	p := v["profit"].(map[string]any)
+	if v["costs"] != true || p["no_cost"] != float64(0) {
+		t.Fatalf("costs: %v %v", v["costs"], p["no_cost"])
+	}
+	// Sales ₦6,500 (one paid). Goods 2 × 2 × ₦1,000. Delivery 2 × ₦1,000.
+	// Adverts ₦1,500. Commission 5% of ₦6,500. Made is what is left.
+	same("the total", p["total"].(map[string]any), 4, 3, 2, 650000, 400000, 200000, 150000, 32500, -132500)
+	product := byKey(p["products"], "1")
+	same("the product", product, 4, 3, 2, 500000, 400000, 0, 0, 0, 100000)
+	if product["name"] != "Jollof rice" || product["units"] != float64(4) {
+		t.Fatalf("the product: %v", product)
+	}
+	person := byKey(p["people"], bisiID)
+	same("Bisi", person, 4, 3, 2, 650000, 400000, 200000, 0, 32500, 17500)
+	if person["name"] == "" {
+		t.Fatalf("Bisi has no name: %v", person)
+	}
+	same("Lekki", byKey(p["states"], "Lekki"), 4, 3, 2, 650000, 400000, 200000, 0, 32500, 17500)
+	agent := byKey(p["agents"], rider)
+	same("Musa", agent, 0, 0, 2, 650000, 400000, 200000, 0, 32500, 17500)
+	if agent["name"] != "Musa Bello" {
+		t.Fatalf("the agent: %v", agent)
+	}
+	fb := byKey(p["sources"], "facebook-dec")
+	same("the source", fb, 3, 2, 1, 650000, 200000, 100000, 150000, 32500, 167500)
+	if fb["name"] != "Facebook Dec" {
+		t.Fatalf("the source: %v", fb)
+	}
+	same("no source", byKey(p["sources"], ""), 1, 1, 1, 0, 200000, 100000, 0, 0, -300000)
+
+	// A rule of Bisi's own: ₦500 an order delivered and paid, so once.
+	ada.must(200, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{
+		{"user_id": nil, "kind": "percent", "value": 500}, {"user_id": bisiID, "kind": "amount", "value": 50000}}})
+	if rules := ada.must(200, "GET", "/v1/desk/commission", nil); len(rules["rules"].([]any)) != 2 || len(rules["people"].([]any)) != 1 {
+		t.Fatalf("rules: %v", rules)
+	}
+	p = ada.must(200, "GET", "/v1/desk/profit?days=7", nil)["profit"].(map[string]any)
+	if got := p["total"].(map[string]any)["commission_kobo"]; got != float64(50000) {
+		t.Fatalf("an amount, once: %v", got)
+	}
+
+	// Bisi sees her own figures, and not the page.
+	bisi.must(403, "GET", "/v1/desk/profit", nil)
+	bisi.must(403, "GET", "/v1/desk/sources", nil)
+	bisi.must(403, "GET", "/v1/desk/commission", nil)
+	if mine := bisi.must(200, "GET", "/v1/desk/profit/mine?days=7", nil)["mine"].(map[string]any); mine["orders"] != float64(4) || mine["confirmed"] != float64(3) ||
+		mine["delivered"] != float64(2) || mine["commission_kobo"] != float64(50000) || len(mine) != 4 {
+		t.Fatalf("Bisi's own: %v", mine)
+	}
+
+	// A manager of the desk who may not see the business's money: the
+	// counts and the sales, no costs, and no setting what people earn.
+	ada.must(201, "PUT", "/v1/roles/desk_lead", map[string]any{"permissions": []string{"desk.work", "desk.manage"}})
+	chidi := addMember(t, w.world, ada, "chidi", "desk_lead")
+	cv := chidi.must(200, "GET", "/v1/desk/profit?days=7", nil)
+	if cv["costs"] != false {
+		t.Fatalf("costs for one who may not see money: %v", cv["costs"])
+	}
+	same("without costs", cv["profit"].(map[string]any)["total"].(map[string]any), 4, 3, 2, 650000, 0, 0, 0, 0, 0)
+	chidi.must(403, "PUT", "/v1/desk/commission", map[string]any{"rules": []map[string]any{}})
+	chidi.must(403, "POST", "/v1/desk/sources/facebook-dec/spend", map[string]any{"day": today, "amount_kobo": 100})
+	if len(chidi.must(200, "GET", "/v1/desk/sources", nil)["spend"].([]any)) != 0 {
+		t.Fatal("spending shown to one who may not see money")
+	}
+
+	// The morning's line, for the day.
+	line := w.srv.DeskDailyLine(ctx, w.biz, time.Now().In(lagosTZ(t)))
+	if !strings.HasPrefix(line, "Order desk: 4 orders came, 3 confirmed, 2 delivered. They made ") {
+		t.Fatalf("the morning's line: %q", line)
+	}
+	if got := w.srv.DeskDailyLine(ctx, w.biz, time.Now().In(lagosTZ(t)).AddDate(0, 0, -3)); got != "" {
+		t.Fatalf("a day with nothing: %q", got)
+	}
+
+	// A source taken away: its spending goes, its orders keep their word.
+	spend := ada.must(200, "GET", "/v1/desk/sources", nil)["spend"].([]any)[0].(map[string]any)["id"].(string)
+	ada.must(204, "DELETE", "/v1/desk/sources/spend/"+spend, nil)
+	ada.must(404, "DELETE", "/v1/desk/sources/spend/"+spend, nil)
+	ada.must(204, "DELETE", "/v1/desk/sources/facebook-dec", nil)
+	p = ada.must(200, "GET", "/v1/desk/profit?days=7", nil)["profit"].(map[string]any)
+	if fb := byKey(p["sources"], "facebook-dec"); fb["adverts_kobo"] != float64(0) || fb["orders"] != float64(3) || fb["name"] != "facebook-dec" {
+		t.Fatalf("after the source went: %v", fb)
+	}
 }

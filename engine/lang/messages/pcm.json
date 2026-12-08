@@ -2155,6 +2155,14 @@
       "reviewed": false,
       "same": true
     },
+    "money.daily.desk": {
+      "text": "Order desk: {orders} order enter, {confirmed} don confirm, {delivered} don deliver.",
+      "reviewed": false
+    },
+    "money.daily.desk_made": {
+      "text": "Dem bring {amount} gain.",
+      "reviewed": false
+    },
     "money.daily.card": {
       "text": "Your morning card, each line go open im tool: {link}",
       "reviewed": false
