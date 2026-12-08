@@ -966,3 +966,35 @@ body{font-size:16.5px}
 .phero h1 em,.hero h1 em{font-style:normal;color:var(--lime)}
 /* inner pages on narrow screens: the words first, the picture under them */
 @media (max-width:1020px){.phero .hero-panel{grid-template-columns:minmax(0,1fr)}.phero .pvis{order:9}}
+
+/* ===== new features: voice, paying and bills, Taskiem for you ===== */
+.voice-sec{padding-top:clamp(56px,8vw,120px)}
+.pay-sec{padding-top:0}
+.m.vmsg{display:flex;align-items:center;gap:8px;min-width:190px;white-space:normal}
+.m.vmsg time{display:none}
+.vplay{width:0;height:0;border-left:10px solid currentColor;border-top:6px solid transparent;border-bottom:6px solid transparent;opacity:.85}
+.vw{flex:1;height:22px;display:flex;align-items:center;gap:2px}
+.vw i{flex:1;height:var(--h);border-radius:2px;background:currentColor;opacity:.7}
+.m.vmsg.pop .vw i{animation:vwb .9s ease-in-out 2}
+@keyframes vwb{50%{transform:scaleY(.4)}}
+.vs{font-family:var(--f-mono);font-size:11px;opacity:.8}
+.pc .vplay,.pc .vw{color:#0d3b2e}
+.vcomp .vmic{position:relative;background:#c8f169}
+.vcomp .vmic::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid #c8f169;animation:ripple 1.8s ease-out infinite}
+.youband{padding-bottom:0}
+.yb-card{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+.yb-say{display:flex;flex-wrap:wrap;gap:8px}
+.yb-say code{font-family:var(--f-mono);font-size:13px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff}
+.wal{width:min(340px,100%);margin:0 auto;padding:22px;border-radius:28px;background:#fff;color:#13261f;box-shadow:0 40px 70px -40px rgba(0,0,0,.7);transform:rotate(-2deg)}
+.wal-k{font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#5b6b64}
+.wal-bal{display:block;margin-top:6px;font-size:38px;letter-spacing:-.04em;color:#0d3b2e}
+.wal-acct{display:block;margin-top:4px;font-size:13px;color:#43544c}
+.wal-acct b{font-family:var(--f-mono);color:#0d3b2e}
+.wal-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px}
+.wal-btns span{text-align:center;padding:9px 4px;border-radius:12px;background:#f1f4ef;font-weight:800;font-size:13px}
+.wal-btns .y{background:#0d3b2e;color:#c8f169}
+.wal-tx{margin-top:14px;display:grid;gap:8px}
+.wal-tx li{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding-top:8px;border-top:1px solid #eef1ec}
+.wal-tx b{font-family:var(--f-mono);font-size:12.5px}
+.wal-tx b.in{color:#0d6b45}
+@media (max-width:860px){.yb-card{grid-template-columns:minmax(0,1fr)}.yb-vis{order:2}.pay-sec .trade-copy{order:0!important}}
