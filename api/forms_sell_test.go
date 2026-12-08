@@ -221,6 +221,13 @@ func TestFormThatSellsEndToEnd(t *testing.T) {
 		"notice": "Do not order if you are not ready to receive it in 2 to 4 days."}})
 	w.publishPage(t)
 
+	// No website proven yet: the code comes with no site it shows on.
+	if code := ada.must(200, "GET", "/v1/storefront/embed?action="+actionID, nil); fmt.Sprint(code["sites"]) != "[]" {
+		t.Fatalf("no sites yet: %v", code["sites"])
+	}
+	if forms := ada.must(200, "GET", "/v1/forms", nil); fmt.Sprint(forms["sites"]) != "[]" {
+		t.Fatalf("forms, no sites yet: %v", forms["sites"])
+	}
 	// On the seller's website: proven, and the code for this one form.
 	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO embed_sites (id, tenant_id, origin, method, token, verified_at, created_by)
 		VALUES (gen_random_uuid(), $1, $2, 'dns', 'taskiem-site-verify=abcdefghijklmnopqrstuvwxyz012345', now(), 'user:ada')`, w.biz, sellSite); err != nil {
@@ -231,6 +238,9 @@ func TestFormThatSellsEndToEnd(t *testing.T) {
 	if code["embed_url"] != frame || !strings.Contains(code["frame"].(string), `src="`+frame+`"`) || !strings.Contains(code["script"].(string), `"storefront:height"`) ||
 		!strings.Contains(code["script"].(string), `e.origin==="https://`+sellStoreAt+`"`) || !strings.Contains(code["plain"].(string), frame) {
 		t.Fatalf("the code: %v", code)
+	}
+	if fmt.Sprint(code["sites"]) != "["+sellSite+"]" || fmt.Sprint(ada.must(200, "GET", "/v1/forms", nil)["sites"]) != "["+sellSite+"]" {
+		t.Fatalf("the sites it shows on: %v", code["sites"])
 	}
 
 	// The buyer opens it in the frame on the website.
