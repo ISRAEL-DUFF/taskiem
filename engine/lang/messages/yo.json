@@ -2122,6 +2122,34 @@
       "text": "{business} ti gba {reference} padà: o kò nílò láti fi jíṣẹ́ mọ́.",
       "reviewed": false
     },
+    "rider.statement.head": {
+      "text": "Ọjọ́ {days} tó kọjá rẹ:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "O fi {delivered} jíṣẹ́. Owó tí o gbà: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "O pa mọ́ gẹ́gẹ́ bí owó iṣẹ́ rẹ: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "O dá padà: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Èyí tó kù láti dá padà: {owed}, fún ọjà {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "O kò jẹ gbèsè kankan. A dúpẹ́.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Ọjà tó wà lọ́wọ́ rẹ: {units}.",
+      "reviewed": false
+    },
     "rider.stock_sent": {
       "text": "{business} ti fi {quantity} × {item} ránṣẹ́ sí ọ láti mú dání kí o sì máa fi jíṣẹ́. Tẹ Ó ti dé nígbà tí gbogbo rẹ̀ bá dé ọwọ́ rẹ.",
       "reviewed": false

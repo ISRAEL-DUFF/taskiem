@@ -18,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/phoneindex"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
@@ -973,4 +974,120 @@ func TestAgentsStock(t *testing.T) {
 	if out := ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{}); out["status"] != "no_rider" {
 		t.Fatalf("nobody holds enough: %v", out)
 	}
+}
+
+// TestAgentsRemittance (e-commerce E4): a rider who keeps their fee from
+// the cash owes each order's cash less the fee; one transfer in the
+// business's money log is offered for what they owe and, confirmed once,
+// clears five orders; their statement then says nothing is owed; fees
+// kept are not paid again.
+func TestAgentsRemittance(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	verifyPhone(t, w.world, ada, "phone", "business")
+	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
+	const musa = "+2348031110001"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	rider := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}, "fee_kobo": 100000})["rider"].(map[string]any)["id"].(string)
+	agent := func() map[string]any {
+		t.Helper()
+		for _, a := range ada.must(200, "GET", "/v1/desk/agents", nil)["agents"].([]any) {
+			if a.(map[string]any)["id"] == rider {
+				return a.(map[string]any)
+			}
+		}
+		t.Fatal("no such agent")
+		return nil
+	}
+	statement := func() (map[string]any, []any) {
+		t.Helper()
+		v := ada.must(200, "GET", "/v1/desk/agents/"+rider+"/statement?days=7", nil)
+		return v["statement"].(map[string]any), v["transfers"].([]any)
+	}
+	deliver := func() {
+		t.Helper()
+		ref := w.order(t, "on_delivery")
+		offered := ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{})
+		id := uuid.MustParse(offered["delivery"].(map[string]any)["id"].(string))
+		for _, a := range []string{dispatch.Accept, dispatch.PickedUp, dispatch.Cash} {
+			if _, err := w.srv.Dispatch.Press(ctx, w.biz, id, a); err != nil {
+				t.Fatalf("%s: %v", a, err)
+			}
+		}
+	}
+
+	// Without the setting, the whole cash is owed and the fee is due.
+	deliver()
+	if a := agent(); a["keeps_fee"] != false || a["owed_kobo"] != float64(650000) {
+		t.Fatalf("the whole cash owed: %v", a)
+	}
+	ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 650000, "how": "cash"})
+	ada.must(400, "PATCH", "/v1/desk/agents/"+rider, map[string]any{})
+	ada.must(404, "PATCH", "/v1/desk/agents/"+uuid.NewString(), map[string]any{"keeps_fee": true})
+	ada.must(200, "PATCH", "/v1/desk/agents/"+rider, map[string]any{"keeps_fee": true})
+
+	// Five orders of ₦6,500 each, his fee ₦1,000: he owes ₦5,500 an order.
+	for range 5 {
+		deliver()
+	}
+	if a := agent(); a["keeps_fee"] != true || a["owed_kobo"] != float64(5*550000) {
+		t.Fatalf("net of fees: %v", a)
+	}
+	st, offered := statement()
+	if st["delivered"] != float64(6) || st["collected_kobo"] != float64(6*650000) || st["kept_kobo"] != float64(5*100000) || st["fees_due_kobo"] != float64(100000) ||
+		st["sent_back_kobo"] != float64(650000) || st["owed_kobo"] != float64(5*550000) || st["owed_orders"] != float64(5) || st["keeps_fee"] != true || len(offered) != 0 {
+		t.Fatalf("statement: %v %v", st, offered)
+	}
+	// The fees he kept are not due again: only the first delivery's.
+	if lines := ada.must(200, "GET", "/v1/riders/pay", nil)["lines"].([]any); len(lines) != 1 || lines[0].(map[string]any)["fees_kobo"] != float64(100000) {
+		t.Fatalf("fees due: %v", lines)
+	}
+
+	// His one transfer for the five, and another that is too much.
+	mlog := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	in := func(ref string, kobo int64) string {
+		t.Helper()
+		id, _, err := mlog.Record(ctx, w.biz, moneylog.Entry{Direction: "in", Kind: "payment", Status: "settled", Channel: "bank/main", Reference: ref,
+			AmountKobo: &kobo, Source: "entered", Description: "Transfer from MUSA BELLO", EnteredBy: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id.String()
+	}
+	in("TRF-BIG", 9000000)
+	his := in("TRF-MUSA", 5*550000)
+	_, offered = statement()
+	if len(offered) != 1 || offered[0].(map[string]any)["entry_id"] != his || offered[0].(map[string]any)["exact"] != true {
+		t.Fatalf("offered: %v", offered)
+	}
+	bisi := addMember(t, w.world, ada, "bisi", "sales")
+	bisi.must(403, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"entry_id": his})
+	out := ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"entry_id": his})
+	if out["owed_kobo"] != float64(0) || out["counted_kobo"] != float64(5*550000) {
+		t.Fatalf("one transfer for five orders: %v", out)
+	}
+	// Counted once: the same transfer again counts nothing.
+	ada.must(400, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"entry_id": his})
+	st, offered = statement()
+	if st["owed_kobo"] != float64(0) || st["owed_orders"] != float64(0) || st["sent_back_kobo"] != float64(650000+5*550000) || len(offered) != 0 {
+		t.Fatalf("nothing owed: %v %v", st, offered)
+	}
+	var settled int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM rider_remittances WHERE tenant_id = $1 AND settled_at IS NOT NULL`, w.biz).Scan(&settled); err != nil || settled != 6 {
+		t.Fatalf("%d orders cleared: %v", settled, err)
+	}
+
+	// The statement goes to his chat, and says nothing is owed.
+	if sent := ada.must(200, "POST", "/v1/desk/agents/"+rider+"/statement/send?days=7", nil); sent["sent"] != true {
+		t.Fatalf("sent: %v", sent)
+	}
+	said := w.graph.Last(t, musa).Text
+	for _, want := range []string{"Your last 7 days:", "Delivered 6. Cash you collected: ₦39,000.", "Kept as your fees: ₦5,000.", "Sent back: ₦34,000.", "You owe nothing. Thank you."} {
+		if !strings.Contains(said, want) {
+			t.Fatalf("the statement in chat lacks %q: %s", want, said)
+		}
+	}
+	ada.must(400, "GET", "/v1/desk/agents/"+rider+"/statement?days=5", nil)
 }

@@ -2121,6 +2121,34 @@
       "text": "{business} ewerela {reference} azụ: ị dịghị mkpa ibuga ya.",
       "reviewed": false
     },
+    "rider.statement.head": {
+      "text": "Ụbọchị {days} gara aga gị:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "I bugara {delivered}. Ego i natara: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "I debere dị ka ụgwọ ọrụ gị: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "I zighachiri: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Nke fọdụrụ izighachi: {owed}, maka ọda {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "Ị jighị ụgwọ ọ bụla. Daalụ.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Ngwaahịa dị gị n'aka: {units}.",
+      "reviewed": false
+    },
     "rider.stock_sent": {
       "text": "{business} ezitela gị {quantity} × {item} ka i jide ma na-ebuga site na ya. Pịa Ọ bịarutela mgbe ha niile ruru gị aka.",
       "reviewed": false

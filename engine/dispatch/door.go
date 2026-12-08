@@ -79,14 +79,21 @@ func (d *Dispatch) cashTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x De
 	if err != nil {
 		return c, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE deliveries SET paid_how = 'cash' WHERE id = $1`, x.ID); err != nil {
+	// A rider who keeps their fee from the cash owes the rest (ecommerce
+	// §8): the fee kept is not owed back, and not paid again in a payout.
+	var kept int64
+	if err := tx.QueryRow(ctx, `UPDATE deliveries d SET paid_how = 'cash',
+			fee_kept_kobo = CASE WHEN r.keeps_fee THEN LEAST(d.fee_kobo, $2::bigint) ELSE 0 END
+		FROM riders r WHERE d.id = $1 AND r.id = d.rider_id RETURNING d.fee_kept_kobo`, x.ID, amount).Scan(&kept); err != nil {
 		return c, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO rider_remittances (id, tenant_id, rider_id, delivery_id, amount_kobo) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (delivery_id) DO NOTHING`, uuid.Must(uuid.NewV7()), tenant, x.RiderID, x.ID, amount); err != nil {
-		return c, err
+	if owes := amount - kept; owes > 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO rider_remittances (id, tenant_id, rider_id, delivery_id, amount_kobo) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (delivery_id) DO NOTHING`, uuid.Must(uuid.NewV7()), tenant, x.RiderID, x.ID, owes); err != nil {
+			return c, err
+		}
 	}
-	return c, audit(ctx, tx, tenant, "dispatch.cash_received", ord.Reference, map[string]any{"rider": x.RiderID, "amount_kobo": amount})
+	return c, audit(ctx, tx, tenant, "dispatch.cash_received", ord.Reference, map[string]any{"rider": x.RiderID, "amount_kobo": amount, "fee_kept_kobo": kept})
 }
 
 // OrderPaid hears of an order a payment moved to paid (storefront's

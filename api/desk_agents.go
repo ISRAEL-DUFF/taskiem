@@ -8,16 +8,19 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/riders"
 	"github.com/israel-duff/taskiem/engine/riderstock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -54,6 +57,10 @@ type agentRow struct {
 	Zones    []string             `json:"zones"`
 	Active   bool                 `json:"active"`
 	Holdings []riderstock.Holding `json:"holdings"`
+	// KeepsFee: they keep their fee from the cash and send back the rest.
+	KeepsFee bool `json:"keeps_fee"`
+	// OwedKobo is the cash they took and have not sent back.
+	OwedKobo int64 `json:"owed_kobo"`
 }
 
 // agentItem is a stock item that can be sent, with what is on the shelf.
@@ -90,8 +97,28 @@ func (s *Server) listDeskAgents(w http.ResponseWriter, r *http.Request) {
 		for _, h := range holds {
 			by[h.RiderID] = append(by[h.RiderID], h)
 		}
+		money := map[uuid.UUID]agentRow{}
+		mrows, err := tx.Query(r.Context(), `SELECT r.id, r.keeps_fee,
+				COALESCE((SELECT sum(m.amount_kobo - m.paid_kobo) FROM rider_remittances m WHERE m.tenant_id = r.tenant_id AND m.rider_id = r.id AND m.settled_at IS NULL), 0)
+			FROM riders r WHERE r.tenant_id = $1`, p.TenantID)
+		if err != nil {
+			return err
+		}
+		for mrows.Next() {
+			var id uuid.UUID
+			var m agentRow
+			if err := mrows.Scan(&id, &m.KeepsFee, &m.OwedKobo); err != nil {
+				mrows.Close()
+				return err
+			}
+			money[id] = m
+		}
+		mrows.Close()
+		if err := mrows.Err(); err != nil {
+			return err
+		}
 		for _, x := range list {
-			row := agentRow{ID: x.ID, Name: x.Name, Zones: x.Zones, Active: x.Active, Holdings: by[x.ID]}
+			row := agentRow{ID: x.ID, Name: x.Name, Zones: x.Zones, Active: x.Active, Holdings: by[x.ID], KeepsFee: money[x.ID].KeepsFee, OwedKobo: money[x.ID].OwedKobo}
 			if row.Holdings == nil {
 				row.Holdings = []riderstock.Holding{}
 			}
@@ -356,4 +383,232 @@ func (s *Server) riderStockPress(ctx context.Context, ch chatChannel, channel, a
 		return true, s.waSay(ctx, ch, addr, "", tr(l, "rider.stock_arrived", "quantity", strconv.FormatInt(out.Quantity, 10), "item", out.Item))
 	}
 	return true, s.waSay(ctx, ch, addr, "", tr(l, "rider.stock_asked", "business", business))
+}
+
+// agentPeriod reads ?days= (7, 30 or 90; 30 when absent) as [from, to).
+func (s *Server) agentPeriod(r *http.Request) (from, to time.Time, err error) {
+	days := 30
+	if v := r.URL.Query().Get("days"); v != "" {
+		if days, err = strconv.Atoi(v); err != nil || (days != 7 && days != 30 && days != 90) {
+			return from, to, fmt.Errorf("%w: days is 7, 30 or 90", errBadRequest)
+		}
+	}
+	to = s.deskNow()
+	return to.AddDate(0, 0, -days), to, nil
+}
+
+func agentErr(err error) error {
+	switch {
+	case errors.Is(err, riders.ErrNoRider):
+		return pgx.ErrNoRows
+	case errors.Is(err, dispatch.ErrInvalid):
+		return fmt.Errorf("%w: %s", errBadRequest, dispatchWords(err))
+	}
+	return err
+}
+
+// agentStatement is GET /v1/desk/agents/{rider}/statement?days=: what a
+// rider delivered, collected, kept and sent back in the period, what
+// they owe and hold now, and the money in the business's records that may
+// be their transfer.
+func (s *Server) agentStatement(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	rider, err := uuid.Parse(chi.URLParam(r, "rider"))
+	if err != nil || s.Dispatch == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	from, to, err := s.agentPeriod(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var st dispatch.Statement
+	var transfers []dispatch.Transfer
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if st, err = s.Dispatch.StatementTx(r.Context(), tx, p.TenantID, rider, from, to); err != nil {
+			return err
+		}
+		transfers, err = s.Dispatch.TransfersForTx(r.Context(), tx, p.TenantID, rider)
+		return err
+	}); err != nil {
+		s.fail(w, r, agentErr(err))
+		return
+	}
+	if transfers == nil {
+		transfers = []dispatch.Transfer{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"statement": st, "transfers": transfers})
+}
+
+// patchAgent is PATCH /v1/desk/agents/{rider}: {"keeps_fee"} says whether
+// the rider keeps their fee from the cash they take, from now on.
+func (s *Server) patchAgent(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	rider, err := uuid.Parse(chi.URLParam(r, "rider"))
+	if err != nil || s.Dispatch == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var in struct {
+		KeepsFee *bool `json:"keeps_fee"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.KeepsFee == nil {
+		s.fail(w, r, fmt.Errorf("%w: say keeps_fee", errBadRequest))
+		return
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := s.Dispatch.SetKeepsFeeTx(r.Context(), tx, p.TenantID, rider, *in.KeepsFee, p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.agent_keeps_fee", rider.String(), map[string]any{"keeps_fee": *in.KeepsFee})
+	}); err != nil {
+		s.fail(w, r, agentErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"keeps_fee": *in.KeepsFee})
+}
+
+// remitAgent is POST /v1/desk/agents/{rider}/remit: money a rider sent
+// back, counted against the orders they owe for, oldest first.
+// {"entry_id"} counts a transfer already in the money log, all that is
+// left of it, for as many orders as it covers; {"amount_kobo", "how":
+// "cash"} records cash handed in.
+func (s *Server) remitAgent(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	rider, err := uuid.Parse(chi.URLParam(r, "rider"))
+	if err != nil || s.Dispatch == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var in struct {
+		Entry      *uuid.UUID `json:"entry_id"`
+		AmountKobo int64      `json:"amount_kobo"`
+		How        string     `json:"how"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var left, counted int64
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if _, err := s.Riders.GetTx(r.Context(), tx, p.TenantID, rider); err != nil {
+			return err
+		}
+		var err error
+		if in.Entry != nil {
+			left, counted, err = s.Dispatch.RemitEntryTx(r.Context(), tx, p.TenantID, rider, *in.Entry, p.Actor())
+		} else {
+			counted = in.AmountKobo
+			left, err = s.Dispatch.RemitTx(r.Context(), tx, p.TenantID, rider, in.AmountKobo, in.How, nil, p.Actor())
+		}
+		if err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.agent_remitted", rider.String(), map[string]any{"counted_kobo": counted, "entry": in.Entry, "owed_kobo": left})
+	}); err != nil {
+		s.fail(w, r, agentErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"owed_kobo": left, "counted_kobo": counted})
+}
+
+// sendAgentStatement is POST /v1/desk/agents/{rider}/statement/send?days=:
+// the statement sent to the rider in their chat. sent is false when they
+// are on no chat app.
+func (s *Server) sendAgentStatement(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	rider, err := uuid.Parse(chi.URLParam(r, "rider"))
+	if err != nil || s.Dispatch == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	from, to, err := s.agentPeriod(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var st dispatch.Statement
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if st, err = s.Dispatch.StatementTx(r.Context(), tx, p.TenantID, rider, from, to); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.agent_statement_sent", rider.String(), nil)
+	}); err != nil {
+		s.fail(w, r, agentErr(err))
+		return
+	}
+	sent := s.riderSay(r.Context(), p.TenantID, rider, "your statement", func(l lang.Tag) string { return statementWords(l, st) })
+	writeJSON(w, http.StatusOK, map[string]any{"sent": sent})
+}
+
+// statementWords is a rider's statement as their chat shows it.
+func statementWords(l lang.Tag, st dispatch.Statement) string {
+	days := strconv.Itoa(int(st.To.Sub(st.From).Hours()/24 + 0.5))
+	lines := []string{
+		tr(l, "rider.statement.head", "days", days),
+		tr(l, "rider.statement.delivered", "delivered", strconv.Itoa(st.Delivered), "collected", storefront.FormatNaira(st.CollectedKobo)),
+	}
+	if st.KeptKobo > 0 {
+		lines = append(lines, tr(l, "rider.statement.kept", "kept", storefront.FormatNaira(st.KeptKobo)))
+	}
+	lines = append(lines, tr(l, "rider.statement.sent", "sent", storefront.FormatNaira(st.SentBackKobo)))
+	if st.OwedKobo > 0 {
+		lines = append(lines, tr(l, "rider.statement.owed", "owed", storefront.FormatNaira(st.OwedKobo), "orders", strconv.Itoa(st.OwedOrders)))
+	} else {
+		lines = append(lines, tr(l, "rider.statement.clear"))
+	}
+	if st.StockUnits > 0 {
+		lines = append(lines, tr(l, "rider.statement.stock", "units", strconv.FormatInt(st.StockUnits, 10)))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// riderSay sends a rider a message from the business on the chat app they
+// tapped in on; false when they are on none, or it could not be sent.
+func (s *Server) riderSay(ctx context.Context, tenant, rider uuid.UUID, about string, words func(lang.Tag) string) bool {
+	if s.Riders == nil || s.Dispatch == nil || !s.Reach.Ready() {
+		return false
+	}
+	var channel, addr, business string
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		x, err := s.Riders.GetTx(ctx, tx, tenant, rider)
+		if err != nil {
+			return err
+		}
+		t, ok, err := s.Riders.Book.FindTx(ctx, tx, tenant, uuid.Nil, x.Phone, s.Dispatch.Chat)
+		if err != nil || !ok || t.Contact == uuid.Nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&business); err != nil {
+			return err
+		}
+		channel = t.Channel
+		addr, err = s.Reach.AddressTx(ctx, tx, tenant, t)
+		return err
+	})
+	if err != nil || addr == "" {
+		if err != nil {
+			s.Logger.Warn("desk: a message to a rider", "tenant", tenant, "err", err)
+		}
+		return false
+	}
+	ch, err := s.chatChannelFor(ctx, channel, tenant)
+	if err != nil {
+		return false
+	}
+	text := words(s.chooseLang(ctx, tenant, addr, "").Tag)
+	tpl := whatsapp.TplUpdate
+	if _, err := ch.Send(ctx, addr, whatsapp.Message{Tenant: tenant, Text: ch.Prefix(business) + text,
+		Template: &tpl, Vars: map[string]string{"tenant": business, "about": about, "message": oneLine(text)}}); err != nil {
+		s.Logger.Warn("desk: a message to a rider", "tenant", tenant, "err", err)
+		return false
+	}
+	return true
 }

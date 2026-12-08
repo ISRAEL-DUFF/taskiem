@@ -2122,6 +2122,34 @@
       "text": "{business} ya karɓe {reference}: ba sai ka kai ba.",
       "reviewed": false
     },
+    "rider.statement.head": {
+      "text": "Kwanakinka {days} na ƙarshe:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "An kai {delivered}. Kuɗin da ka karɓa: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "Ka riƙe a matsayin kuɗin aikinka: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "Ka mayar: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Sauran da za ka mayar: {owed}, na oda {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "Ba ka bin komai. Mun gode.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Kayan da ke hannunka: {units}.",
+      "reviewed": false
+    },
     "rider.stock_sent": {
       "text": "{business} ya aiko maka {quantity} × {item} don ka riƙe ka kuma kai daga ciki. Danna Ya iso idan duka ya zo hannunka.",
       "reviewed": false

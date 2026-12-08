@@ -21382,8 +21382,15 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, name, zones, active, holdings]
+                      required: [id, name, zones, active, holdings, keeps_fee, owed_kobo]
                       properties:
+                        keeps_fee:
+                          type: boolean
+                          description: They take their delivery fee out of the cash they collect, and send back the rest.
+                        owed_kobo:
+                          type: integer
+                          format: int64
+                          description: Cash they collected and have not yet sent back.
                         id:
                           type: string
                           format: uuid
@@ -21648,6 +21655,284 @@ paths:
                   lost:
                     type: integer
                     description: How many were missing.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}:
+    patch:
+      operationId: updateDeskAgent
+      tags:
+      - E-commerce
+      summary: Set whether a rider keeps their fee from the cash
+      description: A rider who keeps their fee takes it out of the cash they collect at each delivery from then on, and owes the rest; the fee is then not paid to them again. Deliveries already made are not changed. Audited (desk.agent_changed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keeps_fee]
+              properties:
+                keeps_fee:
+                  type: boolean
+      responses:
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keeps_fee]
+                properties:
+                  keeps_fee:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/statement:
+    get:
+      operationId: getDeskAgentStatement
+      tags:
+      - E-commerce
+      summary: A rider's statement
+      description: What a rider delivered and collected over a period, the fees they kept, what they sent back, what they still owe now and the stock they hold; and the transfers in the money log that could be theirs - money in by transfer in the last fortnight, not yet counted for anything and no more than they owe, the one for just what they owe first.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: days
+        in: query
+        description: The period, back from now. 30 when left out.
+        schema:
+          type: integer
+          enum: [7, 30, 90]
+      responses:
+        '200':
+          description: The statement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [statement, transfers]
+                properties:
+                  statement:
+                    type: object
+                    required: [rider_id, rider, from, to, keeps_fee, delivered, failed, collected_kobo, kept_kobo, fees_due_kobo, sent_back_kobo, netted_kobo, owed_kobo, owed_orders, owed_since, stock_units, stock_value_kobo]
+                    properties:
+                      rider_id:
+                        type: string
+                        format: uuid
+                      rider:
+                        type: string
+                      from:
+                        type: string
+                        format: date-time
+                      to:
+                        type: string
+                        format: date-time
+                      keeps_fee:
+                        type: boolean
+                      delivered:
+                        type: integer
+                      failed:
+                        type: integer
+                        description: Deliveries that could not be made.
+                      collected_kobo:
+                        type: integer
+                        format: int64
+                        description: Cash collected at the door in the period.
+                      kept_kobo:
+                        type: integer
+                        format: int64
+                        description: Fees kept out of that cash.
+                      fees_due_kobo:
+                        type: integer
+                        format: int64
+                        description: Fees earned in the period and not kept from cash.
+                      sent_back_kobo:
+                        type: integer
+                        format: int64
+                        description: Cash sent back or handed in, in the period.
+                      netted_kobo:
+                        type: integer
+                        format: int64
+                        description: Cash set against their pay, in the period.
+                      owed_kobo:
+                        type: integer
+                        format: int64
+                        description: What they owe now, whatever the period.
+                      owed_orders:
+                        type: integer
+                        description: How many orders that is for.
+                      owed_since:
+                        type: [string, 'null']
+                        format: date-time
+                        description: When the oldest of them was delivered.
+                      stock_units:
+                        type: integer
+                        format: int64
+                        description: Units of stock they hold now.
+                      stock_value_kobo:
+                        type: integer
+                        format: int64
+                        description: What that stock sells for.
+                  transfers:
+                    type: array
+                    items:
+                      type: object
+                      required: [entry_id, amount_kobo, left_kobo, description, at, exact]
+                      properties:
+                        entry_id:
+                          type: string
+                          format: uuid
+                        amount_kobo:
+                          type: integer
+                          format: int64
+                        left_kobo:
+                          type: integer
+                          format: int64
+                          description: What of it is not yet counted for anything.
+                        description:
+                          type: string
+                        at:
+                          type: string
+                          format: date-time
+                        exact:
+                          type: boolean
+                          description: What is left of it is just what the rider owes.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/statement/send:
+    post:
+      operationId: sendDeskAgentStatement
+      tags:
+      - E-commerce
+      summary: Send a rider their statement in chat
+      description: The statement for the period, in the rider's language, to the chat app they are on. sent is false when they are on none. Audited (desk.agent_statement_sent).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: days
+        in: query
+        description: The period, back from now. 30 when left out.
+        schema:
+          type: integer
+          enum: [7, 30, 90]
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '200':
+          description: Whether it went
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent]
+                properties:
+                  sent:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/agents/{rider}/remit:
+    post:
+      operationId: remitDeskAgent
+      tags:
+      - E-commerce
+      summary: Count money a rider sent back
+      description: Counts money against the orders a rider owes for, oldest first. With entry_id, all that is left of a transfer already in the money log, for as many orders as it covers - one transfer for many orders; it is then used up. With amount_kobo and how "cash", cash handed in. 400 when it is more than they owe, or the transfer has nothing left. Audited (desk.agent_remitted).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: rider
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                entry_id:
+                  type: string
+                  format: uuid
+                amount_kobo:
+                  type: integer
+                  format: int64
+                how:
+                  type: string
+                  enum: [cash, transfer]
+      responses:
+        '200':
+          description: Counted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [owed_kobo, counted_kobo]
+                properties:
+                  owed_kobo:
+                    type: integer
+                    format: int64
+                    description: What they still owe.
+                  counted_kobo:
+                    type: integer
+                    format: int64
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/people:

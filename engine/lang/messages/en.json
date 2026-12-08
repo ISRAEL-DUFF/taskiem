@@ -2299,6 +2299,41 @@
       "reviewed": true,
       "context": "The owner took the order back"
     },
+    "rider.statement.head": {
+      "text": "Your last {days} days:",
+      "reviewed": true,
+      "context": "The first line of a rider's statement from a business; figures follow, one a line"
+    },
+    "rider.statement.delivered": {
+      "text": "Delivered {delivered}. Cash you collected: {collected}.",
+      "reviewed": true,
+      "context": "A rider's statement: deliveries done and cash taken at the door"
+    },
+    "rider.statement.kept": {
+      "text": "Kept as your fees: {kept}.",
+      "reviewed": true,
+      "context": "A rider's statement: fees they kept from the cash"
+    },
+    "rider.statement.sent": {
+      "text": "Sent back: {sent}.",
+      "reviewed": true,
+      "context": "A rider's statement: money they sent or handed back"
+    },
+    "rider.statement.owed": {
+      "text": "Still to send back: {owed}, for {orders} orders.",
+      "reviewed": true,
+      "context": "A rider's statement: what they still owe, and for how many orders"
+    },
+    "rider.statement.clear": {
+      "text": "You owe nothing. Thank you.",
+      "reviewed": true,
+      "context": "A rider's statement: nothing is owed"
+    },
+    "rider.statement.stock": {
+      "text": "Stock with you: {units}.",
+      "reviewed": true,
+      "context": "A rider's statement: how many of the business's goods they hold"
+    },
     "rider.stock_sent": {
       "text": "{business} has sent you {quantity} × {item} to hold and deliver from. Tap It arrived when it is all with you.",
       "reviewed": true,

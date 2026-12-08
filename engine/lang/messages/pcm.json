@@ -2208,6 +2208,34 @@
       "text": "{business} don collect {reference} back: you no need deliver am again.",
       "reviewed": false
     },
+    "rider.statement.head": {
+      "text": "Your last {days} days be dis:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "You deliver {delivered}. Cash wey you collect: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "Wetin you keep as your fee: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "Wetin you send back: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Wetin remain to send back: {owed}, for {orders} orders.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "You no owe anything. Thank you.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Stock wey dey your hand: {units}.",
+      "reviewed": false
+    },
     "rider.stock_sent": {
       "text": "{business} don send you {quantity} × {item} to hold and dey deliver from. Tap E don reach when all of am reach your hand.",
       "reviewed": false
