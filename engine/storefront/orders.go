@@ -208,12 +208,16 @@ type Order struct {
 	PaidInShares bool `json:"paid_in_shares,omitempty"`
 	// Source is the word on the link the buyer came by (?src=, e-commerce
 	// §11): the seller's own, never a tracker's.
-	Source      string `json:"source,omitempty"`
-	subject     string
-	storefront  uuid.UUID
-	action      uuid.UUID
-	paymentRef  string
-	customerEnv map[string]any
+	Source string `json:"source,omitempty"`
+	// DiscountCode is the code the order used and DiscountKobo what came
+	// off for it; TotalKobo is after it.
+	DiscountKobo int64  `json:"discount_kobo,omitempty"`
+	DiscountCode string `json:"discount_code,omitempty"`
+	subject      string
+	storefront   uuid.UUID
+	action       uuid.UUID
+	paymentRef   string
+	customerEnv  map[string]any
 }
 
 // CustomerID is the order's customer as matching knows customers
@@ -233,7 +237,8 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  WHEN EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.order_id = storefront_orders.id AND p.undoes IS NULL
 	    AND p.by NOT LIKE 'system:paystack/%' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'other'
 	  WHEN payment_ref IS NOT NULL THEN 'card'
-	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, COALESCE(storefront_orders.source, '')`
+	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, COALESCE(storefront_orders.source, ''),
+	storefront_orders.discount_kobo, COALESCE(storefront_orders.discount_code, '')`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -241,7 +246,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 	err := r.Scan(&x.ID, &x.Reference, &x.Kind, &x.Status, &x.customerEnv, &x.subject, &basket, &x.TotalKobo, &x.Fulfilment, &x.Payment, &x.PaymentURL,
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
-		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source)
+		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source, &x.DiscountKobo, &x.DiscountCode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -505,6 +510,12 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 		// does not answer: never every package line gone.
 		pf, only, err = o.publishedForm(ctx, x)
 	}
+	if err == nil && sub.DiscountCode != "" {
+		err = db.InTenantTx(ctx, o.Pool, []uuid.UUID{x.tenant}, func(tx pgx.Tx) (err error) {
+			pf.Discount, err = DiscountTx(ctx, tx, x.tenant, sub.DiscountCode)
+			return err
+		})
+	}
 	if err != nil {
 		if o.now().Sub(sub.Submitted) < PriceCheckGrace {
 			return PriceChange{}, false, "", fmt.Errorf("price check: %w", err)
@@ -515,7 +526,8 @@ func (o *Orders) checkPrices(ctx context.Context, x inboxRow, sub Submission, op
 	// A row the form's basket does not name is gone, as a row the table
 	// lost is: the form never offered it.
 	for id, it := range live {
-		if !OnForm(it, only) {
+		// The form's extra is offered beside its basket, not in it.
+		if !OnForm(it, only) && (pf.Extra == nil || pf.Extra.Item != id) {
 			delete(live, id)
 		}
 	}
@@ -545,6 +557,7 @@ func (o *Orders) publishedForm(ctx context.Context, x inboxRow) (PackagesField, 
 			for _, a := range f.Actions {
 				if a.ID != nil && *a.ID == *x.action {
 					pf, _ = FormPackages(a.Form)
+					pf.Extra = a.Extra
 					only = BasketItems(a.Form)
 				}
 			}
@@ -740,6 +753,15 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	}
 	if src := CleanSource(sub.Source); src != "" {
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET source = $3 WHERE tenant_id = $1 AND id = $2`, x.tenant, id, src); err != nil {
+			return Order{}, err
+		}
+	}
+	// The code the order used and what came off; a code tied to a source
+	// names it for an order that came with none (ecommerce §9.2).
+	if code := CleanCode(sub.DiscountCode); code != "" && sub.DiscountKobo > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders o SET discount_code = $3, discount_kobo = $4,
+				source = COALESCE(o.source, (SELECT c.source FROM discount_codes c WHERE c.tenant_id = o.tenant_id AND c.code = $3))
+			WHERE o.tenant_id = $1 AND o.id = $2`, x.tenant, id, code, sub.DiscountKobo); err != nil {
 			return Order{}, err
 		}
 	}

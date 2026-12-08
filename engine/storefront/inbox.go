@@ -77,6 +77,11 @@ type Submission struct {
 	// (ShareLink), never by a full-price page of its own, and waiting
 	// ShareTTL for them.
 	InShares bool `json:"in_shares,omitempty"`
+	// DiscountCode is the code the buyer gave and DiscountKobo what the
+	// public page took off TotalKobo for it (ecommerce §9.2). The core
+	// asks the code again when it takes the order in.
+	DiscountCode string `json:"discount_code,omitempty"`
+	DiscountKobo int64  `json:"discount_kobo,omitempty"`
 }
 
 // Booked is the slot a booking holds: Until is the end plus the service's
@@ -142,6 +147,9 @@ type Line struct {
 	// package add up to PackageKobo.
 	PackageQty  int   `json:"package_qty,omitempty"`
 	PackageKobo int64 `json:"package_kobo,omitempty"`
+	// Extra marks the form's extra (ecommerce §9.1): priced from the
+	// published form's offer, never from the table.
+	Extra bool `json:"extra,omitempty"`
 }
 
 // SealSubmission encrypts a submission for the inbox, bound to its

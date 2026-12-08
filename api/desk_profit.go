@@ -35,6 +35,9 @@ func (s *Server) deskProfitRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Delete("/desk/sources/{word}", s.removeDeskSource)
 	r.With(manage, s.need(PermInvoiceRead), s.tenantWide).Post("/desk/sources/{word}/spend", s.addDeskSpend)
 	r.With(manage, s.need(PermInvoiceRead), s.tenantWide).Delete("/desk/sources/spend/{id}", s.removeDeskSpend)
+	r.With(manage).Get("/desk/codes", s.listDeskCodes)
+	r.With(manage, s.tenantWide).Post("/desk/codes", s.setDeskCode)
+	r.With(manage, s.tenantWide).Delete("/desk/codes/{code}", s.removeDeskCode)
 }
 
 // deskNamesTx fills the names the desk does not keep: the people's, and
@@ -411,4 +414,62 @@ func (s *Server) deskDailyLine(ctx context.Context, l lang.Tag, tenant uuid.UUID
 		line += " " + tr(l, "money.daily.desk_made", "amount", storefront.FormatNaira(t.MadeKobo))
 	}
 	return line
+}
+
+// listDeskCodes is GET /v1/desk/codes: the business's discount codes with
+// how many orders used each.
+func (s *Server) listDeskCodes(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var codes []desk.Code
+	if err := s.tx(r, func(tx pgx.Tx) (err error) {
+		codes, err = desk.CodesTx(r.Context(), tx, p.TenantID)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if codes == nil {
+		codes = []desk.Code{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"codes": codes})
+}
+
+// setDeskCode is POST /v1/desk/codes: a code made, or the one of that
+// word changed. An order form asks for a code once it is set to take
+// them (the form's options).
+func (s *Server) setDeskCode(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	in := desk.Code{Active: true}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var out desk.Code
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if out, err = desk.SetCodeTx(r.Context(), tx, p.TenantID, in, p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.code_set", out.Code, map[string]any{"kind": out.Kind, "value": out.Value, "active": out.Active})
+	}); err != nil {
+		s.fail(w, r, deskErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"code": out})
+}
+
+// removeDeskCode is DELETE /v1/desk/codes/{code}.
+func (s *Server) removeDeskCode(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	code := chi.URLParam(r, "code")
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := desk.RemoveCodeTx(r.Context(), tx, p.TenantID, code); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.code_removed", code, nil)
+	}); err != nil {
+		s.fail(w, r, deskErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

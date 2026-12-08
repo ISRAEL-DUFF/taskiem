@@ -164,6 +164,9 @@ type Server struct {
 	Booking     BookingStatus
 	Change      Change
 	PriceChange PriceChange
+	// Discount asks whether a buyer's code may be used (ecommerce §9.2);
+	// nil: no form takes a code.
+	Discount Discount
 
 	// Hosted forms (S7, docs/spec/forms.md). FormHost is the form host's
 	// name (forms.<first public domain>, or TASKIEM_PUBLIC_FORM_HOST):

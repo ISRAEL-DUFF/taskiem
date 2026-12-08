@@ -39,6 +39,9 @@ type PriceChange struct {
 	TotalKobo   int64    `json:"total_kobo"`
 	DepositKobo int64    `json:"deposit_kobo,omitempty"`
 	Gone        []string `json:"gone,omitempty"`
+	// DiscountKobo is what the order's code takes off at these prices
+	// (TotalKobo is after it).
+	DiscountKobo int64 `json:"discount_kobo,omitempty"`
 }
 
 // PriceCheckGrace is how long a submission waits for the table to answer
@@ -119,6 +122,24 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 			pc.TotalKobo += n.LineKobo
 			continue
 		}
+		if l.Extra {
+			// The form's extra, at the price the form publishes now; gone
+			// when the form no longer offers it.
+			x := published.Extra
+			if x == nil || x.Item != l.ID {
+				pc.Gone = append(pc.Gone, l.Name)
+				changed = true
+				continue
+			}
+			n := l
+			n.Quantity, n.PriceKobo, n.LineKobo = 1, x.PriceKobo, x.PriceKobo
+			if n.PriceKobo != l.PriceKobo {
+				changed = true
+			}
+			pc.Basket = append(pc.Basket, n)
+			pc.TotalKobo += n.LineKobo
+			continue
+		}
 		n := l
 		add, ok := it.rechoose(l.Options)
 		if !ok {
@@ -133,6 +154,18 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 		}
 		pc.Basket = append(pc.Basket, n)
 		pc.TotalKobo += n.LineKobo
+	}
+	// The order's code, asked again: what it takes off the goods now. A
+	// code that can no longer be used takes nothing off, and the buyer is
+	// asked, as for a price that moved.
+	if sub.DiscountCode != "" {
+		if published.Discount != nil {
+			pc.DiscountKobo = published.Discount.Off(pc.Basket)
+		}
+		if pc.DiscountKobo != sub.DiscountKobo {
+			changed = true
+		}
+		pc.TotalKobo -= pc.DiscountKobo
 	}
 	if len(pc.Basket) > 0 {
 		pc.TotalKobo += sub.DeliveryKobo

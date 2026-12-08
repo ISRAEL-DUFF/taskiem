@@ -429,8 +429,11 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		e := o.now().Add(PaymentTTL)
 		expires = &e
 	}
+	// What the order's code takes off at the new prices; a code that takes
+	// nothing off is no longer the order's.
 	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET basket = $3, total_kobo = $4, deposit_kobo = $5, price_change = NULL, status = $6, expires_at = $7,
-		updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, raw, pc.TotalKobo, deposit, status, expires); err != nil {
+		discount_kobo = $8::bigint, discount_code = CASE WHEN $8::bigint > 0 THEN discount_code END,
+		updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, raw, pc.TotalKobo, deposit, status, expires, pc.DiscountKobo); err != nil {
 		return err
 	}
 	if ord.Kind == "booking" {

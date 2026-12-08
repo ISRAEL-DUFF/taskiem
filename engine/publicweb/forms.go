@@ -153,7 +153,14 @@ type formData struct {
 	One      *oneView
 	Packages *packagesView
 	pkgField storefront.PackagesField
-	Notice   string
+	// More on the form (ecommerce §9): the extra offered under the
+	// packages, the code a buyer typed, and what paying on delivery pays
+	// when ordering.
+	Extra      *extraView
+	Codes      bool
+	Code       string
+	Commitment string
+	Notice     string
 	// Embed and Origins: a frame on the business's verified websites,
 	// which is told the page's height and, once sent, the action and the
 	// reference (storefront:height, storefront:submitted).
@@ -461,6 +468,10 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 		if storefront.HasWidget(form, "packages") {
 			f.Packages, f.pkgField = packagesFieldView(form, storefront.WithSizes(p.Items))
 		}
+		if f.Packages != nil {
+			f.Extra = extraOfferView(act.Extra, p.Items)
+		}
+		f.Codes = act.Codes
 		// One product, pre-chosen at the top (§5.3), with Secure checkout
 		// where it is paid through the payment page.
 		if one := storefront.OneItem(form); one != "" {
@@ -570,6 +581,17 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request, site Site, p
 		s.showForm(w, r, http.StatusUnprocessableEntity, f, v.Get(tokenField))
 		return
 	}
+	// The buyer's code comes off before anything is asked for the order.
+	if msg, err := s.useCode(r.Context(), site.ID, &f, &sub); err != nil {
+		s.Logger.Error("public: a discount code could not be checked", "err", err)
+		f.Error = "Your code could not be checked just now. Please send again."
+		s.showForm(w, r, http.StatusServiceUnavailable, f, v.Get(tokenField))
+		return
+	} else if msg != "" {
+		f.Error = msg
+		s.showForm(w, r, http.StatusUnprocessableEntity, f, v.Get(tokenField))
+		return
+	}
 	idem := claims.IdempotencyKey()
 	sub.StatusKey = s.statusKey(idem)
 	if sub.Payment != "on_delivery" {
@@ -672,6 +694,12 @@ func (f *formData) keep(v url.Values) {
 		q.show(v)
 	}
 	f.Packages.choose(v)
+	if f.Extra != nil {
+		f.Extra.Checked = !f.Extra.Short && v.Get(extraField) == "1"
+	}
+	if f.Codes {
+		f.Code = strings.TrimSpace(v.Get(codeField))
+	}
 	f.keepBasket(v)
 }
 
@@ -788,6 +816,9 @@ func (f *formData) check(v url.Values, items []storefront.Item) (sub storefront.
 		}
 		if f.Packages != nil {
 			if msg := f.packageLines(v, items, &sub); msg != "" {
+				return sub, msg
+			}
+			if msg := f.extraLine(v, items, &sub); msg != "" {
 				return sub, msg
 			}
 		} else if msg := f.basket(v, items, &sub); msg != "" {

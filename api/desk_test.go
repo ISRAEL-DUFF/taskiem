@@ -1309,3 +1309,82 @@ func TestDeskProfit(t *testing.T) {
 		t.Fatalf("after the source went: %v", fb)
 	}
 }
+
+// TestDeskCodes (e-commerce E6): a business's discount codes; an order
+// that used one keeps the code and what came off, and is counted under
+// the code's source; a code used up, switched off or past its day is no
+// longer offered to the public page, and an order that did not go ahead
+// gives its use back.
+func TestDeskCodes(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
+	bisi := addMember(t, w.world, ada, "bisi", "sales")
+	bisi.must(403, "GET", "/v1/desk/codes", nil)
+	ada.must(200, "POST", "/v1/desk/sources", map[string]any{"name": "Tunde"})
+
+	for _, bad := range []map[string]any{
+		{"code": "a b", "kind": "percent", "value": 1000},
+		{"code": "SAVE10", "kind": "half", "value": 1000},
+		{"code": "SAVE10", "kind": "percent", "value": 10001},
+		{"code": "SAVE10", "kind": "amount", "value": 0},
+		{"code": "SAVE10", "kind": "percent", "value": 1000, "last_day": "soon"},
+		{"code": "SAVE10", "kind": "percent", "value": 1000, "max_uses": 0},
+		{"code": "SAVE10", "kind": "percent", "value": 1000, "source": "nobody"},
+	} {
+		ada.must(400, "POST", "/v1/desk/codes", bad)
+	}
+	made := ada.must(200, "POST", "/v1/desk/codes", map[string]any{"code": " save10 ", "kind": "percent", "value": 1000, "max_uses": 1, "source": "tunde"})["code"].(map[string]any)
+	if made["code"] != "SAVE10" || made["active"] != true || made["uses"] != float64(0) || made["max_uses"] != float64(1) || made["source"] != "tunde" {
+		t.Fatalf("the code: %v", made)
+	}
+	usable := func(code string) bool {
+		t.Helper()
+		var n int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM taskiem_public_discount($1, $2)`, w.sf.ID, code).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
+	if !usable("save10") || usable("NOPE") {
+		t.Fatal("what the public page is told")
+	}
+
+	// An order that used it: ₦500 off ₦5,000 of goods, the fee untouched.
+	w.code, w.off = "SAVE10", 50000
+	ref := w.order(t, "on_delivery")
+	ord := ada.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["order"].(map[string]any)
+	if ord["total_kobo"] != float64(600000) || ord["discount_kobo"] != float64(50000) || ord["discount_code"] != "SAVE10" || ord["source"] != "tunde" {
+		t.Fatalf("the order: %v", ord)
+	}
+	codes := ada.must(200, "GET", "/v1/desk/codes", nil)["codes"].([]any)
+	if len(codes) != 1 || codes[0].(map[string]any)["uses"] != float64(1) {
+		t.Fatalf("codes: %v", codes)
+	}
+	// Used up: the page is no longer offered it.
+	if usable("SAVE10") {
+		t.Fatal("a code used up is still offered")
+	}
+	// The order does not go ahead: its use comes back.
+	if _, err := w.orders.Decide(ctx, w.biz, ref, "decline", "The buyer changed their mind", "user:ada"); err != nil {
+		t.Fatal(err)
+	}
+	if !usable("SAVE10") {
+		t.Fatal("a cancelled order still uses the code up")
+	}
+	// Switched off, then past its last day.
+	ada.must(200, "POST", "/v1/desk/codes", map[string]any{"code": "SAVE10", "kind": "percent", "value": 1000, "active": false})
+	if usable("SAVE10") {
+		t.Fatal("a code switched off is still offered")
+	}
+	ada.must(200, "POST", "/v1/desk/codes", map[string]any{"code": "SAVE10", "kind": "percent", "value": 1000, "last_day": "2020-01-31"})
+	if usable("SAVE10") {
+		t.Fatal("a code past its last day is still offered")
+	}
+	ada.must(204, "DELETE", "/v1/desk/codes/SAVE10", nil)
+	ada.must(404, "DELETE", "/v1/desk/codes/SAVE10", nil)
+	// The order keeps what came off.
+	if ord := ada.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["order"].(map[string]any); ord["discount_kobo"] != float64(50000) {
+		t.Fatalf("after the code went: %v", ord)
+	}
+}

@@ -23994,6 +23994,194 @@ paths:
           description: Gone
         default:
           $ref: '#/components/responses/Error'
+  /v1/desk/codes:
+    get:
+      operationId: listDeskCodes
+      tags:
+      - E-commerce
+      summary: The business's discount codes
+      description: Each code with how many orders that went ahead used it. An order form asks for a code once its options say it takes them.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [codes]
+                properties:
+                  codes:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, kind, value, items, last_day, max_uses, source, active, uses, created_at]
+                      properties:
+                        code:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [amount, percent]
+                        value:
+                          type: integer
+                          format: int64
+                          description: Kobo for an amount. Hundredths of a percent for a percent (1000 is 10%). Off the goods the code is for, never the delivery fee.
+                        items:
+                          type: array
+                          description: The products it is for. None is every product.
+                          items:
+                            type: string
+                        last_day:
+                          type: [string, 'null']
+                          format: date
+                        max_uses:
+                          type: [integer, 'null']
+                          description: How many orders may use it. Orders that did not go ahead are not counted.
+                        source:
+                          type: string
+                          description: The source an order using it is counted under, when the order came with none.
+                        active:
+                          type: boolean
+                        uses:
+                          type: integer
+                        created_at:
+                          type: string
+                          format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: setDeskCode
+      tags:
+      - E-commerce
+      summary: Make or change a discount code
+      description: A code is 3 to 20 letters and numbers, kept in capitals. Sent again with the same word, it is changed. Audited (desk.code_set).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, kind, value]
+              properties:
+                code:
+                  type: string
+                kind:
+                  type: string
+                  enum: [amount, percent]
+                value:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                items:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                last_day:
+                  type: [string, 'null']
+                  format: date
+                max_uses:
+                  type: [integer, 'null']
+                  minimum: 1
+                source:
+                  type: string
+                active:
+                  type: boolean
+                  description: true when left out.
+      responses:
+        '200':
+          description: The code
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code:
+                    type: object
+                    required: [code, kind, value, items, last_day, max_uses, source, active, uses, created_at]
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                        enum: [amount, percent]
+                      value:
+                        type: integer
+                        format: int64
+                        description: Kobo for an amount. Hundredths of a percent for a percent (1000 is 10%). Off the goods the code is for, never the delivery fee.
+                      items:
+                        type: array
+                        description: The products it is for. None is every product.
+                        items:
+                          type: string
+                      last_day:
+                        type: [string, 'null']
+                        format: date
+                      max_uses:
+                        type: [integer, 'null']
+                        description: How many orders may use it. Orders that did not go ahead are not counted.
+                      source:
+                        type: string
+                        description: The source an order using it is counted under, when the order came with none.
+                      active:
+                        type: boolean
+                      uses:
+                        type: integer
+                      created_at:
+                        type: string
+                        format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/codes/{code}:
+    delete:
+      operationId: removeDeskCode
+      tags:
+      - E-commerce
+      summary: Take a discount code away
+      description: Orders that used it keep what came off. Audited (desk.code_removed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '204':
+          description: Gone
+        default:
+          $ref: '#/components/responses/Error'
   /v1/desk/people:
     get:
       operationId: listDeskPeople
@@ -63072,6 +63260,29 @@ components:
       type: object
       additionalProperties: false
       properties:
+        extra:
+          type: object
+          description: One more product an order form offers as a tick box under its packages, at a price of its own (e-commerce). Priced by the server from the published form.
+          required: [item, price_kobo]
+          properties:
+            item:
+              type: string
+              description: The row of the form's list the extra is.
+            price_kobo:
+              type: integer
+              format: int64
+              minimum: 100
+            label:
+              type: string
+              maxLength: 60
+        codes:
+          type: boolean
+          description: The order form asks "Have a code?" and takes a discount code of the business's off the goods (e-commerce).
+        commitment_kobo:
+          type: integer
+          format: int64
+          minimum: 0
+          description: What a buyer who pays on delivery pays when ordering, the rest at the door (e-commerce). 0 for none; needs pay_on_delivery.
         connection:
           type: string
           description: The Paystack connection payments use (default main)
@@ -71680,6 +71891,13 @@ components:
       type: object
       required: [id, reference, kind, status, customer, basket, total_kobo, payment, created_at]
       properties:
+        discount_kobo:
+          type: integer
+          format: int64
+          description: What the order's discount code took off; total_kobo is after it.
+        discount_code:
+          type: string
+          description: The discount code the order used.
         source:
           type: string
           description: The source word of the link the buyer came by (?src= on the seller's own link), when there was one.

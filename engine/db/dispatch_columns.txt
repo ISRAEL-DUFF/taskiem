@@ -1931,3 +1931,12 @@ tenant_channel_settings.voice_notes
 voice_answers_heard.heard_at
 voice_answers_heard.seconds
 voice_answers_heard.tenant_id
+discount_codes.tenant_id
+discount_codes.code
+discount_codes.kind
+discount_codes.value
+discount_codes.items
+discount_codes.last_day
+discount_codes.max_uses
+discount_codes.active
+storefront_orders.discount_code
