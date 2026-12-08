@@ -22,6 +22,7 @@ var (
 	spokenUnits = map[string]int64{"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
 		"nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
 		"seventeen": 17, "eighteen": 18, "nineteen": 19}
+	//nolint:misspell // "fourty" is how speech is often written down
 	spokenTens = map[string]int64{"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
 		"eighty": 80, "ninety": 90}
 	spokenScales = map[string]int64{"thousand": 1e3, "million": 1e6, "billion": 1e9}
@@ -282,7 +283,7 @@ func spokenAmount(lower func(int) string, between func(int, bool) bool, i, n int
 			}
 		}
 		// Two numbers side by side ("two five") are not one.
-		if seen && group%100 != 0 && !(group%10 == 0 && v < 10 && group%100 >= 20) {
+		if seen && group%100 != 0 && (group%10 != 0 || v >= 10 || group%100 < 20) {
 			break
 		}
 		if v >= 20 && seen && group%100 != 0 {

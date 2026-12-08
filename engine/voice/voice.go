@@ -151,12 +151,13 @@ func MP4Duration(data []byte) (time.Duration, bool) {
 			size := uint64(binary.BigEndian.Uint32(b[:4]))
 			typ := string(b[4:8])
 			head := uint64(8)
-			if size == 1 {
+			switch size {
+			case 1:
 				if len(b) < 16 {
 					return
 				}
 				size, head = binary.BigEndian.Uint64(b[8:16]), 16
-			} else if size == 0 {
+			case 0:
 				size = uint64(len(b))
 			}
 			if size < head || size > uint64(len(b)) {
@@ -207,7 +208,8 @@ func mp4HeaderDuration(b []byte) (time.Duration, bool) {
 	if secs > uint64(24*time.Hour/time.Second) {
 		return 24 * time.Hour, true
 	}
-	return time.Duration(secs)*time.Second + time.Duration(dur%uint64(scale))*time.Second/time.Duration(scale), true
+	frac := time.Duration(dur % uint64(scale)) //nolint:gosec // below scale, a uint32
+	return time.Duration(secs)*time.Second + frac*time.Second/time.Duration(scale), true
 }
 
 // OggDuration reads an Ogg stream's length from its last page's granule

@@ -130,9 +130,9 @@ type customerNote struct {
 	// number's, in the app the person's phone now (appOwnSubjectTx); ""
 	// for none. subject is what the note's words are sealed under.
 	records string
-	person                *uuid.UUID
-	data                  []byte
-	mime                  string
+	person  *uuid.UUID
+	data    []byte
+	mime    string
 	// path is the business's copy already kept (the app's), else "".
 	path, ptype string
 	language    string
@@ -392,7 +392,7 @@ var (
 // invoices), or "" for anything else; and whether it is in Pidgin.
 func readCustomerAsk(words string) (string, bool) {
 	t := " " + strings.Join(strings.FieldsFunc(strings.ToLower(words), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '\'')
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '\''
 	}), " ") + " "
 	pidgin := has(t, askPidgin)
 	switch {

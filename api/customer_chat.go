@@ -317,7 +317,7 @@ func (s *Server) customerInbound(ctx context.Context, wa *whatsapp.Platform, num
 			// §36); a parent's words are not read as an order; words that
 			// also read as an order are read so first, and answered only
 			// when no order lines are found.
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 			done := s.answerCustomer(ctx, customerAsk{tenant: wa.Tenant, chat: kept.chat, message: kept.message, subject: kept.subject,
 				records: kept.subject, line: lineWhatsApp, words: text, said: said, orders: true})
 			cancel()
