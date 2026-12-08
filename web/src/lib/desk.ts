@@ -1,3 +1,4 @@
+import type { FormMore } from "./deskMore";
 // The order desk (docs/ecommerce.md): the words for an order's answer,
 // and who holds it. The server decides who sees what; this is only words.
 
@@ -58,7 +59,7 @@ export interface DeskPerson {
 }
 
 /** An order form and whether its orders go to the desk. */
-export interface DeskForm {
+export interface DeskForm extends FormMore {
   action_id: string | null;
   front: string;
   label: string;

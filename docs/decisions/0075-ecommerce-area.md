@@ -66,6 +66,12 @@ The founder asked on 6 December 2026 for an e-commerce area as Schools is an are
 - Commission rules, earned only on orders delivered and paid.
 - Sources with a link each, and what was spent on them entered by hand; the desk's line in the morning's summary.
 
+## What E6 builds
+
+- On an order form: one extra under its packages, discount codes, and a commitment fee paid when ordering by buyers who pay on delivery.
+- Orders from other tools onto the desk: a signed webhook (WooCommerce, or a plain shape) and a CSV file.
+- Left for later: the offer on the status page after ordering, and a commitment fee for held orders only.
+
 ## Consequences
 
 - An order form on the desk depends on a sales person being there to answer: an unopened order passes on, an unanswered one lapses after three days, and a manager sees every waiting order and may answer or give it to someone else.

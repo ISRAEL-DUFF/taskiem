@@ -5,6 +5,8 @@ import { useAuth } from "../auth";
 import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView } from "../lib/desk";
 import { del } from "../api";
 import { mineWords, type MyFigures } from "../lib/profit";
+import { moreWords } from "../lib/deskMore";
+import { DeskCodes, DeskInbound, FormMoreSheet } from "./DeskMore";
 import { Telegram, WhatsApp } from "./Account";
 import { naira } from "../lib/invoices";
 import { toast } from "../toast";
@@ -336,6 +338,7 @@ function DeskForms() {
   const people = useLoad(() => get<{ people: DeskPerson[] }>("/v1/desk/people"), []);
   const act = useAction();
   const [asking, setAsking] = useState<{ form: DeskForm; workflow: string } | null>(null);
+  const [more, setMore] = useState<DeskForm | null>(null);
   const use = (f: DeskForm, replace: boolean) =>
     act.run(async () => {
       try {
@@ -375,8 +378,16 @@ function DeskForms() {
               testid={`desk-form-${f.action_id ?? "home"}`}
               attrs={{ "data-on": String(f.on_desk) }}
               side={<span className={f.on_desk ? "badge sf-status ok" : "badge sf-status muted"}>{f.on_desk ? "On the desk" : "Not on the desk"}</span>}
-              sub={<span className="sub">{f.label}</span>}
+              sub={
+                <>
+                  <span className="sub">{f.label}</span>
+                  {moreWords(f) && <span className="sub">{moreWords(f)}</span>}
+                </>
+              }
             >
+              <button type="button" className="small" aria-label={`More on this form: ${f.front || "Your shop"}`} onClick={() => setMore(f)}>
+                More on this form
+              </button>
               {!f.on_desk && (
                 <button type="button" className="small" disabled={act.busy} onClick={() => void use(f, false)}>
                   Use the order desk
@@ -402,6 +413,17 @@ function DeskForms() {
           </div>
         </Modal>
       )}
+      {more && (
+        <FormMoreSheet
+          form={more}
+          onClose={() => setMore(null)}
+          onDone={() => {
+            setMore(null);
+            forms.reload();
+          }}
+        />
+      )}
+      {list && list.length > 0 && <DeskInbound forms={list} />}
     </section>
   );
 }
@@ -460,6 +482,7 @@ export function DeskPage() {
       {!can("desk.manage") && <DeskMine />}
       <DeskScreen />
       {can("storefront.manage") && can("desk.manage") && <DeskForms />}
+      {can("desk.manage") && <DeskCodes />}
       {can("desk.manage") && <DeskBlockedList />}
     </>
   );

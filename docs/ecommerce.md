@@ -100,6 +100,29 @@ Cost, profit, commission rules and spending are for people who may see your busi
 
 **In the morning's summary** the desk has a line: the orders that came, were confirmed and were delivered yesterday, and what they made.
 
+## More on an order form
+
+On the **Desk**, each order form has **More on this form**:
+
+- **An extra.** One more product offered as a tick box under the form's packages, at a price you set for it there ("Add the carrying case for ₦3,000"). Ticked, it is a line of the order, priced by Taskiem from your published form, and taken from stock as any line is. A form offers one.
+- **Discount codes.** Tick **Ask buyers for a discount code** and the form shows **Have a code?**. You make codes under **Discount codes** on the Desk: a word, a percent or an amount off, a last day and how many orders may use it. A code comes off the goods, never the delivery fee. One that is unknown, off, past its day or used up is refused when the form is sent, and the buyer keeps what they typed. An order that did not go ahead gives its use back. A code can be tied to one of your sources, so a marketer's code counts their orders.
+- **A commitment fee.** For a form whose buyers may pay at the door: an amount a buyer who chooses to pay on delivery pays when ordering. The order waits for it, reaches your desk once it is paid, and the rider takes the rest at the door. It is off unless you set it, because it lowers how many people order, and it needs a business that may take payment when ordering.
+
+Saving publishes your page again, so buyers see the change at once.
+
+## Orders from other tools
+
+If you sell on WooCommerce, or keep orders in a sheet, send them to your desk. Such an order is kept as the other tool has it: its items and prices are the other tool's and are not checked against your catalogue, so it moves no stock here. It joins one of your order forms and follows it: onto the desk, to a sales person, then to a rider.
+
+**A link for a tool.** Under **Orders from other tools**, **Add a link for a tool** gives you an address and a secret, shown once.
+
+- *WooCommerce:* in WooCommerce open **Settings → Advanced → Webhooks**, add a webhook with the topic **Order created**, paste the address as the **Delivery URL** and the secret as the **Secret**. Taskiem takes orders that are *processing*, *on hold* or *completed*; one still waiting for an online payment is left until it is paid. An order WooCommerce says is paid is kept as paid; any other is paid on delivery.
+- *Another tool:* `POST` the address with JSON `{"ref", "name", "phone", "address", "area", "note", "paid", "delivery_kobo", "lines": [{"name", "quantity", "price_kobo"}]}` and the header `X-Taskiem-Signature: sha256=<hex>`, the body's HMAC-SHA256 made with the secret.
+
+A delivery is trusted by its signature alone. The same order sent twice is one order.
+
+**A file.** **Bring in a file** takes a CSV, one order a row, up to 500 rows. Its first row names the columns: `name`, `phone`, `item`, `quantity` and `price` are needed; `address`, `area`, `delivery`, `paid` (yes or no), `ref` and `note` may be given. Prices are in naira. Rows that cannot be read are listed with why, and the rest go ahead. The same file again brings nothing in twice.
+
 ## Orders held before a person's time is spent
 
 An order is never refused for these; it is marked, and shown below the others.
@@ -138,8 +161,8 @@ Add `?src=` and a short word to an order form's link, a different word for each 
 
 ## The API
 
-`/v1/desk/*` in the [API reference](sdk.md): the orders, one order with its buyer, the answer, giving an order, the people, the forms, and under `/v1/desk/agents` riders' stock, statements and money sent back; `/v1/desk/profit`, `/v1/desk/commission` and `/v1/desk/sources` for what the desk made. `GET /v1/me` says `sales_only` for a sales person's session.
+`/v1/desk/*` in the [API reference](sdk.md): the orders, one order with its buyer, the answer, giving an order, the people, the forms, and under `/v1/desk/agents` riders' stock, statements and money sent back; `/v1/desk/profit`, `/v1/desk/commission` and `/v1/desk/sources` for what the desk made; `/v1/desk/codes`, `/v1/desk/forms/more`, `/v1/desk/inbound`, `/v1/desk/orders/import` and the address another tool sends to, `/v1/in/orders/{id}`. `GET /v1/me` says `sales_only` for a sales person's session.
 
 ## Not yet
 
-Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, asking a rider to count their own stock in chat, sending stock by a chat command, a rider's statement sent on a day you choose, paying a rider for a delivery that could not be made, adding commission to a month's payroll, a QR code for a source's link, and Profit in the phone app are not built yet. More on the form (an extra, discount codes, a commitment fee) and orders from other tools are the plan's last phase.
+Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, asking a rider to count their own stock in chat, sending stock by a chat command, a rider's statement sent on a day you choose, paying a rider for a delivery that could not be made, adding commission to a month's payroll, a QR code for a source's link, and Profit in the phone app are not built yet. An offer of one more thing on the status page after ordering, a commitment fee asked only of held orders, choosing the products a code is for on the web (the API takes them), and matching another tool's items to your stock are not built yet.

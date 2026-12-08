@@ -94,13 +94,59 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await form.getByRole("button", { name: "Use the order desk" }).click();
   await expect(form).toHaveAttribute("data-on", "true");
   await check(page, "the desk with a form on it");
-  // Profit: nothing yet; a source with its word, what was spent on it, and
+  // More on the desk (E6): a discount code, a form that takes codes, and
+  // orders from another tool by a link and by a file.
+  await page.getByRole("button", { name: "Add a code" }).click();
+  const addCode = page.getByRole("dialog", { name: "Add a discount code" });
+  await addCode.getByLabel("The code").fill("a b");
+  await expect(addCode.getByText("A code is 3 to 20 letters and numbers, with no spaces.")).toBeVisible();
+  await addCode.getByLabel("The code").fill("save10");
+  await addCode.getByLabel("Percent off").fill("10");
+  await check(page, "adding a discount code");
+  await addCode.getByRole("button", { name: "Add", exact: true }).click();
+  const codeRow = page.getByTestId("desk-code");
+  await expect(codeRow).toContainText("SAVE10");
+  await expect(codeRow).toContainText("10% off · Used 0 times");
+  await codeRow.getByRole("button", { name: "Switch off SAVE10" }).click();
+  await expect(codeRow).toContainText("Off");
+  await codeRow.getByRole("button", { name: "Switch on SAVE10" }).click();
+  await expect(codeRow.locator(".badge")).toHaveText("On");
+  await form.getByRole("button", { name: /^More on this form/ }).click();
+  const moreSheet = page.getByRole("dialog", { name: /^More on / });
+  await expect(moreSheet.getByLabel("The extra product")).toBeVisible();
+  await moreSheet.getByLabel("Ask buyers for a discount code").check();
+  await check(page, "more on an order form");
+  await moreSheet.getByRole("button", { name: "Save" }).click();
+  await expect(form).toContainText("Takes codes");
+  await page.getByRole("button", { name: "Add a link for a tool" }).click();
+  const addHook = page.getByRole("dialog", { name: "Add a link for a tool" });
+  await addHook.getByLabel("Name").fill("My shop");
+  await check(page, "adding a link for another tool");
+  await addHook.getByRole("button", { name: "Add", exact: true }).click();
+  const ready = page.getByRole("dialog", { name: "Your link is ready" });
+  await expect(ready.getByTestId("desk-hook-secret")).toHaveValue(/^tsk_in_/);
+  await expect(ready.getByLabel("Link")).toHaveValue(/\/v1\/in\/orders\//);
+  await check(page, "a new link for another tool");
+  await ready.getByRole("button", { name: "I have copied it" }).click();
+  await expect(page.getByTestId("desk-hook")).toContainText("WooCommerce · No order yet");
+  await page.getByLabel("Bring in a file").setInputFiles({
+    name: "orders.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Name,Phone,Address,Area,Item,Quantity,Price,Ref\nNgozi Eze,0805 111 2222,7 Allen Avenue,Ikeja,Ear cleaner,2,22500,F-1\nBad Row,nope,1 Nowhere,Yaba,Ear cleaner,1,25000,F-2\n"),
+  });
+  const brought = page.getByTestId("desk-import");
+  await expect(brought).toContainText("1 order brought in · 1 could not be read");
+  await expect(brought).toContainText("Row 3:");
+  await check(page, "a file of orders brought in");
+
+  // Profit: one order and nothing delivered yet; a source with its word, what was spent on it, and
   // what sales people earn.
   await page.goto("/desk/profit");
   await expect(page.getByRole("heading", { level: 1, name: "Profit" })).toBeVisible();
-  await expect(page.getByText("No order reached your desk in this period.")).toBeVisible();
+  // The one order so far is the one the file brought in.
+  await expect(page.getByTestId("profit-counts")).toContainText("1 order · 0 confirmed · 0 delivered");
   await expect(page.getByTestId("profit-total")).toContainText("Made");
-  await check(page, "profit with nothing yet");
+  await check(page, "profit with nothing delivered yet");
   await page.getByRole("button", { name: "Add a source" }).click();
   const addSource = page.getByRole("dialog", { name: "Add a source" });
   await addSource.getByLabel("Name").fill("Facebook Dec");
@@ -304,7 +350,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   expect(refused.status()).toBe(403);
   expect(((await refused.json()) as { sales_only?: boolean }).sales_only).toBe(true);
   // The source word of the buyer's link is on the order.
-  await expect.poll(() => sql(`SELECT source FROM storefront_orders WHERE tenant_id = '${tenant}'`)).toBe("ig-ad1");
+  await expect.poll(() => sql(`SELECT source FROM storefront_orders WHERE tenant_id = '${tenant}' AND outside_ref IS NULL`)).toBe("ig-ad1");
 
   // An order given to this person. This test server has no product table,
   // so it takes no shop order in (api/desk_test.go runs the whole chain);

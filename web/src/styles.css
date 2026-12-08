@@ -1199,6 +1199,10 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .profit-rule { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0 0 12px; display: grid; gap: 8px; min-width: 0; }
 .profit-rule legend { font-weight: 600; padding: 0 4px; }
 .desk-mine { color: var(--muted); margin: 0 0 12px; }
+.desk-outside-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+.desk-file { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.desk-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.desk-file:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 .desk-block-form { display: grid; gap: 8px; justify-items: start; margin-top: 12px; }
 .desk-chat { margin-top: 28px; }
 .desk-chat summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
