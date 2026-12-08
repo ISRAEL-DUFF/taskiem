@@ -50,6 +50,17 @@
   /* Money in and out in charts: told apart by colour-blind readers too (checked on both grounds). */
   --chart-in: #1f8060;
   --chart-out: #c9822f;
+  /* The phone networks' own colours, on their marks (NetworkMark) only.
+     Like the charts', brand colours are allowed here and nowhere else;
+     the same in both themes, each with words that read on it. */
+  --net-mtn: #ffcc00;
+  --net-mtn-text: #1a1a1a;
+  --net-airtel: #e40000;
+  --net-airtel-text: #ffffff;
+  --net-glo: #50b651;
+  --net-glo-text: #0e1a14;
+  --net-9mobile: #006b3f;
+  --net-9mobile-text: #ffffff;
   /* Behind a QR code: white in both themes, so a camera can read it. */
   --qr-ground: #ffffff;
   --radius: 16px;
@@ -2662,6 +2673,36 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .bill-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .bill-kind { width: 100%; text-align: left; background: none; border: 0; box-shadow: none; cursor: pointer; font: inherit; min-height: 64px; }
 .bill-kind .go { width: 18px; height: 18px; flex: none; color: var(--muted); }
+/* The familiar flows: network marks, quick amounts, plans, a bouquet to renew. */
+.net-mark { display: inline-grid; place-items: center; flex: none; border-radius: 999px; overflow: hidden; object-fit: cover; background: var(--panel-2); color: var(--text); font-size: 11px; font-weight: 800; letter-spacing: -0.01em; line-height: 1; }
+.net-mark > span { max-width: 90%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.net-mark[data-network="mtn"] { background: var(--net-mtn); color: var(--net-mtn-text); }
+.net-mark[data-network="airtel"] { background: var(--net-airtel); color: var(--net-airtel-text); }
+.net-mark[data-network="glo"] { background: var(--net-glo); color: var(--net-glo-text); }
+.net-mark[data-network="9mobile"] { background: var(--net-9mobile); color: var(--net-9mobile-text); font-size: 9.5px; }
+.bill-nets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.bill-net { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 84px; padding: 10px 4px 8px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; cursor: pointer; }
+.bill-net[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: var(--ring); }
+.bill-net-name { font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bill-flow > * { flex-shrink: 0; }
+.bill-picks { padding-top: 0; overflow: visible; flex-wrap: wrap; }
+.bill-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bill-amounts button { min-height: 40px; padding: 0 6px; border-radius: 999px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.bill-amounts button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.bill-plans { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.bill-plan { width: 100%; display: grid; gap: 2px; justify-items: start; text-align: left; min-height: 88px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; cursor: pointer; }
+.bill-plan[aria-pressed="true"], .bill-bouquet[aria-pressed="true"], .bill-renew[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: var(--ring); }
+.bill-plan-size { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.bill-plan-days { font-size: 13px; color: var(--muted); }
+.bill-plan-price { font-weight: 700; font-variant-numeric: tabular-nums; }
+.bill-plan .bill-plan-price { margin-top: 4px; }
+.bill-renew { width: 100%; display: grid; gap: 2px; justify-items: start; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1.5px solid var(--accent); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; cursor: pointer; }
+.bill-renew-words { font-size: 16px; font-weight: 700; }
+.bill-renew-sub { font-size: 13px; font-weight: 400; color: var(--muted); }
+.bill-others { font-size: 13px; color: var(--muted); }
+.bill-bouquets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bill-bouquet { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.bill-bouquet-name { min-width: 0; overflow-wrap: anywhere; }
 .bill-found { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
 .bill-code { display: grid; gap: 8px; margin: 0 0 12px; padding: 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border-strong); min-width: 0; }
 .pay-chat-card .bill-code, .pay-sent .bill-code { margin: 4px 0; width: 100%; box-sizing: border-box; }

@@ -70,6 +70,7 @@ const OWNER_FILES = [
   "pages/PaySheet.tsx",
   // Buying airtime, data, electricity and TV (bills-airtime.md).
   "pages/BillBuy.tsx",
+  "pages/NetworkMark.tsx",
   "pages/BillCard.tsx",
   "pages/PayDiary.tsx",
   "lib/billbuy.ts",

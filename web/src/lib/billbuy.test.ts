@@ -3,6 +3,17 @@ import { ApiError } from "../api";
 import {
   billsNotAvailable,
   billAmountProblem,
+  billerForNumber,
+  billerNamed,
+  currentProductOf,
+  groupPlans,
+  networkKey,
+  ownNumber,
+  planDays,
+  planGroup,
+  planSize,
+  quickAmounts,
+  savedNumber,
   billBody,
   billDigits,
   billOutcome,
@@ -109,5 +120,95 @@ describe("the form", () => {
     expect(billsNotAvailable("data")).toBe("Data plans aren't available just now. Try again later.");
     expect(billsNotAvailable("electricity")).toBe("Electricity isn't available just now. Try again later.");
     expect(billsNotAvailable("tv")).toBe("TV subscriptions aren't available just now. Try again later.");
+  });
+});
+
+describe("the familiar flows", () => {
+  const net = (id: string, short: string, prefixes?: string[]) => ({ ...mtn, id, name: `${short} Airtime`, short_name: short, prefixes });
+  const nets = [net("mtn", "MTN", ["0803", "0806", "0703", "07025"]), net("airtel", "Airtel", ["0802", "0808", "0701"]), net("glo", "Glo", ["0805", "0705"]), net("9mobile", "9mobile", ["0809", "0817"])];
+
+  it("picks the network from the number's first four digits", () => {
+    expect(billerForNumber(nets, "0803")?.id).toBe("mtn");
+    expect(billerForNumber(nets, "0802 123 4567")?.id).toBe("airtel");
+    expect(billerForNumber(nets, "+234 805 111")?.id).toBe("glo");
+    expect(billerForNumber(nets, "2348091234567")?.id).toBe("9mobile");
+    expect(billerForNumber(nets, "080")).toBeUndefined();
+    expect(billerForNumber(nets, "0999 123 4567")).toBeUndefined();
+    expect(billerForNumber(nets, "abcd")).toBeUndefined();
+    // The longest prefix that fits.
+    expect(billerForNumber([net("x", "X", ["0702"]), ...nets], "07025 123456")?.id).toBe("mtn");
+  });
+
+  it("guesses nothing when the billers carry no prefixes", () => {
+    expect(billerForNumber([net("mtn", "MTN"), net("glo", "Glo", [])], "0803 123 4567")).toBeUndefined();
+    expect(billerForNumber(undefined, "0803 123 4567")).toBeUndefined();
+  });
+
+  it("knows a network's mark from its biller", () => {
+    expect(nets.map((b) => networkKey(b))).toEqual(["mtn", "airtel", "glo", "9mobile"]);
+    expect(networkKey({ id: "etisalat-data", name: "Etisalat Data", short_name: "Etisalat" })).toBe("9mobile");
+    expect(networkKey({ id: "smile", name: "Smile", short_name: "Smile" })).toBeNull();
+    expect(networkKey({ id: "globalcom-x", name: "Global", short_name: "Global" })).toBeNull();
+  });
+
+  it("groups plans by how long they last", () => {
+    expect([undefined, 0, 1, 2, 7, 8, 30, 31, 90].map(planGroup)).toEqual(["other", "other", "daily", "weekly", "weekly", "monthly", "monthly", "monthly", "other"]);
+    const plans = [
+      { code: "c", name: "10GB, 30 days", amount_kobo: 500_000, validity_days: 30 },
+      { code: "a", name: "500MB, 1 day", amount_kobo: 35_000, validity_days: 1 },
+      { code: "b", name: "2GB, 30 days", amount_kobo: 200_000, validity_days: 30 },
+      { code: "d", name: "Night plan", amount_kobo: 10_000 },
+    ];
+    expect(groupPlans(plans).map((g) => [g.title, g.plans.map((p) => p.code)])).toEqual([
+      ["Daily", ["a"]],
+      ["Monthly", ["b", "c"]],
+      ["Other", ["d"]],
+    ]);
+    expect(planSize("2GB, 30 days")).toBe("2GB");
+    expect(planDays({ name: "2GB, 30 days", validity_days: 30 })).toBe("30 days");
+    expect(planDays({ name: "500MB, 1 day", validity_days: 1 })).toBe("1 day");
+    expect(planDays({ name: "1GB, 7 days" })).toBe("7 days");
+    expect(planDays({ name: "Night plan" })).toBe("");
+  });
+
+  it("offers quick amounts only within the biller's range", () => {
+    expect(quickAmounts("airtime").map((k) => k / 100)).toEqual([100, 200, 500, 1_000, 2_000, 5_000]);
+    expect(quickAmounts("airtime", { min_amount_kobo: 15_000, max_amount_kobo: 200_000 }).map((k) => k / 100)).toEqual([200, 500, 1_000, 2_000]);
+    expect(quickAmounts("electricity", { min_amount_kobo: 100_000, max_amount_kobo: 50_000_000 }).map((k) => k / 100)).toEqual([1_000, 2_000, 5_000, 10_000, 20_000]);
+    expect(quickAmounts("electricity", { min_amount_kobo: 300_000, max_amount_kobo: 0 }).map((k) => k / 100)).toEqual([5_000, 10_000, 20_000]);
+    expect(quickAmounts("data")).toEqual([]);
+    expect(quickAmounts("tv")).toEqual([]);
+  });
+
+  it("finds the bouquet a smartcard is on, by code or name", () => {
+    const bouquets = [
+      { code: "dstv-padi", name: "DStv Padi" },
+      { code: "dstv-compact", name: "DStv Compact" },
+      { code: "dstv-compact-plus", name: "DStv Compact Plus" },
+    ];
+    expect(currentProductOf(bouquets, "dstv-padi")?.name).toBe("DStv Padi");
+    expect(currentProductOf(bouquets, "DStv Compact")?.code).toBe("dstv-compact");
+    expect(currentProductOf(bouquets, "Compact")?.code).toBe("dstv-compact");
+    expect(currentProductOf(bouquets, "Compact Plus")?.code).toBe("dstv-compact-plus");
+    expect(currentProductOf(bouquets, "Box Office")).toBeUndefined();
+    expect(currentProductOf(bouquets, undefined)).toBeUndefined();
+  });
+
+  it("fills a number from the person's phone and saved things", () => {
+    expect(ownNumber("+2348031234567")).toBe("08031234567");
+    expect(ownNumber(null)).toBe("");
+    expect(savedNumber({ details: { phone: "0803 123 4567" } })).toBe("08031234567");
+    expect(savedNumber({ details: { number: "45012345678" } })).toBe("45012345678");
+    expect(savedNumber({ details: { number: "••5678" } })).toBe("");
+    expect(savedNumber({ details: null })).toBe("");
+    const tv = [
+      { name: "DStv", short_name: "DStv" },
+      { name: "GOtv", short_name: "GOtv" },
+    ];
+    expect(billerNamed(tv, "DSTV")?.short_name).toBe("DStv");
+    expect(billerNamed([{ name: "Ikeja Electric", short_name: "IKEDC" }], "Ikeja Electric")?.short_name).toBe("IKEDC");
+    expect(billerNamed(nets, "MTN Nigeria")?.id).toBe("mtn");
+    expect(billerNamed(tv, "Showmax")).toBeUndefined();
+    expect(billerNamed(tv, "")).toBeUndefined();
   });
 });

@@ -196,6 +196,62 @@ against the server.
   ("Airtime isn't available just now. Try again later."), with no picker
   and Continue off.
 
+### As built: the familiar flows (web)
+
+The founder (8 December 2026): "bills payment doesn't have the same flow
+as other banking or fintech applications." So each kind on the web's
+"Airtime, data and bills" (`web/src/pages/BillBuy.tsx`; opened from
+Payments' Pay sheet, the Wallet and You's wallet, as before) follows the
+flow people know from Nigerian bank and fintech apps. The calls, the
+request bodies (`billBody`), confirming and step-up, the refusals
+(`no_provider`, `which_biller`, `which_product`, a list that comes back
+empty) and You's `/v1/me/` addresses are unchanged; the button is now
+"Continue · ₦…".
+
+- **Network marks** (`NetworkMark.tsx`): a round mark with the network's
+  short name, in its own colour (MTN `#FFCC00` with dark words, Airtel
+  `#E40000`, Glo `#50B651` with dark words, 9mobile `#006B3F`), the colours
+  only as `--net-*` variables in `styles.css`, the one place brand colours
+  are allowed, as the charts' are. It shows `/networks/<mtn|airtel|glo|9mobile>.png`
+  from `web/public/networks/` when that file is there and draws the mark
+  when it is not (an `onError` fallback, remembered for the visit). It is
+  never an imitation of a network's logo.
+- **Airtime**: the phone number first, with "My number" (the account's
+  own phone, when it has one) and the saved phones. Its first four digits
+  pick the network by the billers' `prefixes` (the longest that fits),
+  shown pressed with "From the number" under the marks. A tap on another
+  network replaces it until the number's start shows another network.
+  Without `prefixes` nothing is guessed: the person taps the network, or
+  leaves it to the server as before. Then the quick amounts as pills
+  (₦100, ₦200, ₦500, ₦1,000, ₦2,000, ₦5,000, only those within the
+  network's range) under the amount box.
+- **Data**: the same number and network, then the network's plans in tabs
+  by `validity_days`: Daily (1 day or less), Weekly (2 to 7), Monthly (8 to
+  31), Other (longer, or not said). Each plan is a card with its size, how
+  long it lasts and its price; empty tabs are left out.
+- **Electricity**: the company, prepaid or postpaid, the meter number
+  (typed or Saved), checked as before with the name and address shown
+  (and prepaid or postpaid taken from the meter), then quick amounts
+  (₦1,000, ₦2,000, ₦5,000, ₦10,000, ₦20,000 within range) under the box.
+- **TV**: the provider, the smartcard (typed or Saved), checked with the
+  name and the bouquet it is on now, then "Renew <bouquet> · ₦…" first
+  when that bouquet is one of the provider's (by its code or name), and
+  "Or another bouquet" with the rest.
+- **Saved**: a saved phone, meter or TV account fills the number, and the
+  provider it names (a saved account's `provider`, as "Ikeja Electric" or
+  "DSTV") picks the network, company or TV provider; a phone with no
+  provider named takes its network from its digits. The purchase is still
+  sent for the saved thing (`payee: "@name"`), so it stays linked to it; a
+  saved meter or smartcard is checked by its number before Continue.
+- **Words and sums** live in `web/src/lib/billbuy.ts` (`billerForNumber`,
+  `networkKey`, `groupPlans`, `planDays`, `quickAmounts`,
+  `currentProductOf`, `savedNumber`, `billerNamed`), unit-tested in
+  `billbuy.test.ts`; `web/e2e/bills-buy.spec.ts` buys airtime (0803 picks
+  MTN, Airtel chosen instead and sent, a quick amount), data (a saved phone
+  fills the number and network, a monthly plan), electricity and TV (Renew
+  the current bouquet) against the stand-in, with axe in both themes at
+  360 px.
+
 ## Settled with the founder (5 December 2026)
 
 - **Staff buy within their limits only.** A purchase for a number, meter or

@@ -124,7 +124,7 @@ async function openBills(page: Page) {
   return sheet;
 }
 
-test("MTN airtime from the Pay sheet, to bought", async ({ page }) => {
+test("airtime: the number picks MTN, Airtel chosen instead, a quick amount, to bought", async ({ page }) => {
   test.setTimeout(150_000);
   await business(page);
   const sheet = await openBills(page);
@@ -133,16 +133,34 @@ test("MTN airtime from the Pay sheet, to bought", async ({ page }) => {
   await shot(page, "1-bills-entry");
 
   await sheet.getByTestId("bill-kind-airtime").click();
-  await sheet.getByRole("group", { name: "Which network?" }).getByRole("button", { name: "MTN" }).click();
+  const nets = sheet.getByRole("group", { name: "Which network?" });
+  // The number first; its first four digits pick the network.
+  await sheet.getByTestId("bill-number").fill("0803");
+  await expect(nets.getByRole("button", { name: "MTN" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByTestId("bill-network-from-number")).toHaveText("From the number");
   await sheet.getByTestId("bill-number").fill("0803 123 4567");
-  await sheet.getByTestId("bill-amount").fill("500");
-  await expect(sheet.getByTestId("bill-prepare")).toHaveText("Check and buy ₦500");
+  await expect(nets.getByRole("button", { name: "MTN" })).toHaveAttribute("aria-pressed", "true");
+  // Quick amounts within the network's range.
+  const quick = sheet.getByRole("group", { name: "Quick amounts" });
+  await expect(quick.getByRole("button")).toHaveText(["₦100", "₦200", "₦500", "₦1,000", "₦2,000", "₦5,000"]);
+  await quick.getByRole("button", { name: "₦500" }).click();
+  await expect(sheet.getByTestId("bill-amount")).toHaveValue("500");
+  await expect(sheet.getByTestId("bill-prepare")).toHaveText("Continue · ₦500");
   await axeBoth(page, "airtime's form");
   await shot(page, "2-airtime-form");
+
+  // Changed by hand: Airtel's biller is what is sent.
+  await nets.getByRole("button", { name: "Airtel" }).click();
+  await expect(nets.getByRole("button", { name: "Airtel" })).toHaveAttribute("aria-pressed", "true");
+  await expect(nets.getByRole("button", { name: "MTN" })).toHaveAttribute("aria-pressed", "false");
+  await expect(sheet.getByTestId("bill-network-from-number")).toHaveCount(0);
+  const asked = page.waitForRequest((r) => r.url().endsWith("/v1/bills/purchases") && r.method() === "POST");
   await sheet.getByTestId("bill-prepare").click();
+  const body = (await asked).postDataJSON() as Record<string, unknown>;
+  expect(body).toMatchObject({ category: "airtime", biller_id: "airtel", customer: "08031234567", amount_kobo: 50_000 });
 
   const check = sheet.getByTestId("pay-check");
-  await expect(check.getByTestId("bill-what")).toHaveText("₦500 MTN airtime");
+  await expect(check.getByTestId("bill-what")).toHaveText("₦500 Airtel airtime");
   await expect(check.getByTestId("bill-customer")).toContainText("Phone number ••4567");
   await expect(sheet).not.toContainText("08031234567");
   await axeBoth(page, "airtime to confirm");
@@ -152,7 +170,69 @@ test("MTN airtime from the Pay sheet, to bought", async ({ page }) => {
 
   await page.keyboard.press("Escape");
   await page.goto("/payments");
-  await expect(page.getByTestId("payment").first()).toContainText("₦500 MTN airtime");
+  await expect(page.getByTestId("payment").first()).toContainText("₦500 Airtel airtime");
+});
+
+test("data: a saved phone fills the number and network, a monthly plan bought", async ({ page }) => {
+  test.setTimeout(150_000);
+  await business(page);
+  const saved = await page.request.post("/v1/saved", { headers: H, data: { kind: "person", name: "adeyemi", title: "Adeyemi", details: { phone: "08031234567" } } });
+  expect(saved.status(), await saved.text()).toBe(201);
+  const sheet = await openBills(page);
+  await sheet.getByTestId("bill-kind-data").click();
+  await sheet.getByTestId("bill-saved").getByRole("button", { name: "Saved: Adeyemi" }).click();
+  await expect(sheet.getByTestId("bill-number")).toHaveValue("08031234567");
+  const nets = sheet.getByRole("group", { name: "Which network?" });
+  await expect(nets.getByRole("button", { name: "MTN" })).toHaveAttribute("aria-pressed", "true");
+
+  // Plans by how long they last.
+  const groups = sheet.getByRole("group", { name: "How long it lasts" });
+  await expect(groups.getByRole("button")).toHaveText(["Daily", "Weekly", "Monthly"]);
+  await groups.getByRole("button", { name: "Monthly" }).click();
+  const plans = sheet.getByRole("list", { name: "Which plan?" });
+  await expect(plans.getByTestId("bill-plan")).toHaveCount(2);
+  await plans.getByRole("button", { name: /^2GB/ }).click();
+  await expect(plans.getByRole("button", { name: /^2GB/ })).toContainText("30 days");
+  await expect(sheet.getByTestId("bill-prepare")).toHaveText("Continue · ₦2,000");
+  await axeBoth(page, "data's plans");
+  await shot(page, "3-data-plans");
+
+  const asked = page.waitForRequest((r) => r.url().endsWith("/v1/bills/purchases") && r.method() === "POST");
+  await sheet.getByTestId("bill-prepare").click();
+  const body = (await asked).postDataJSON() as Record<string, unknown>;
+  expect(body).toMatchObject({ category: "data", payee: "@adeyemi" });
+  expect(String(body.product_code)).toMatch(/2gb/);
+  const check = sheet.getByTestId("pay-check");
+  await expect(check.getByTestId("bill-what")).toHaveText("MTN 2GB data, 30 days");
+  await sheet.getByTestId("pay-confirm").click();
+  await expect(sheet.getByTestId("pay-sent")).toContainText("Bought", { timeout: 30_000 });
+});
+
+test("TV: the smartcard checked, its bouquet renewed first", async ({ page }) => {
+  test.setTimeout(150_000);
+  await business(page);
+  const sheet = await openBills(page);
+  await sheet.getByTestId("bill-kind-tv").click();
+  await sheet.getByRole("group", { name: "Which TV provider?" }).getByRole("button", { name: "DStv" }).click();
+  await sheet.getByTestId("bill-number").fill("7027123456");
+  const found = sheet.getByTestId("bill-found");
+  await expect(found.getByTestId("bill-found-name")).toHaveText("ADA OBI");
+  await expect(found.getByTestId("bill-found-bouquet")).toHaveText("On DStv Padi now");
+  const renew = sheet.getByTestId("bill-renew");
+  await expect(renew).toContainText("Renew DStv Padi · ₦4,400");
+  await expect(sheet.getByRole("list", { name: "Which bouquet?" })).not.toContainText("DStv Padi");
+  await renew.click();
+  await expect(renew).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByTestId("bill-prepare")).toHaveText("Continue · ₦4,400");
+  await axeBoth(page, "TV's renew");
+  await shot(page, "4-tv-renew");
+
+  await sheet.getByTestId("bill-prepare").click();
+  const check = sheet.getByTestId("pay-check");
+  await expect(check.getByTestId("pay-name")).toHaveText("ADA OBI");
+  await expect(check.getByTestId("bill-what")).toHaveText("DStv Padi");
+  await sheet.getByTestId("pay-confirm").click();
+  await expect(sheet.getByTestId("pay-sent")).toContainText("Bought", { timeout: 30_000 });
 });
 
 test("electricity: the meter's name before it is prepared, the meter's code after", async ({ page }) => {
@@ -166,23 +246,28 @@ test("electricity: the meter's name before it is prepared, the meter's code afte
   await expect(found.getByTestId("bill-found-name")).toHaveText("ADEYEMI STORES");
   await expect(found).toContainText("12 Allen Avenue, Ikeja");
   await expect(found).toContainText("Prepaid meter");
-  await sheet.getByTestId("bill-amount").fill("10k");
+  // The meter said prepaid: chosen for it.
+  await expect(sheet.getByRole("group", { name: "Prepaid or postpaid?" }).getByRole("button", { name: "Prepaid" })).toHaveAttribute("aria-pressed", "true");
+  const quick = sheet.getByRole("group", { name: "Quick amounts" });
+  await expect(quick.getByRole("button")).toHaveText(["₦1,000", "₦2,000", "₦5,000", "₦10,000", "₦20,000"]);
+  await quick.getByRole("button", { name: "₦10,000" }).click();
+  await expect(sheet.getByTestId("bill-prepare")).toHaveText("Continue · ₦10,000");
   await axeBoth(page, "electricity's form with the meter's name");
-  await shot(page, "3-meter-name");
+  await shot(page, "5-meter-name");
 
   await sheet.getByTestId("bill-prepare").click();
   const check = sheet.getByTestId("pay-check");
   await expect(check.getByTestId("pay-name")).toHaveText("ADEYEMI STORES");
   await expect(check.getByTestId("bill-address")).toHaveText("12 Allen Avenue, Ikeja");
   await expect(check.getByTestId("bill-what")).toHaveText("₦10,000 Ikeja Electric prepaid");
-  await shot(page, "4-electricity-to-confirm");
+  await shot(page, "6-electricity-to-confirm");
   await sheet.getByTestId("pay-confirm").click();
 
   const code = sheet.getByTestId("bill-token-digits");
   await expect(code).toHaveText(/^\d{4}( \d{4}){4}$/, { timeout: 30_000 });
   await expect(sheet.getByTestId("bill-token-units")).toContainText("kWh");
   await axeBoth(page, "electricity bought");
-  await shot(page, "5-meter-code-sheet");
+  await shot(page, "7-meter-code-sheet");
 
   const digits = (await code.textContent()) ?? "";
   await sheet.getByRole("link", { name: "See the payment" }).click();
@@ -190,7 +275,7 @@ test("electricity: the meter's name before it is prepared, the meter's code afte
   await expect(page.getByTestId("bill-token-digits")).toHaveText(digits);
   await expect(page.getByTestId("payment-hero")).toContainText("Bought");
   await axeBoth(page, "the purchase's page");
-  await shot(page, "6-meter-code-page");
+  await shot(page, "8-meter-code-page");
 });
 
 test("the chat's card for buy 1GB data for @adeyemi", async ({ page }) => {
@@ -207,7 +292,7 @@ test("the chat's card for buy 1GB data for @adeyemi", async ({ page }) => {
   await expect(card.getByTestId("pay-ready-what")).toHaveText("MTN 1GB data, 7 days");
   await expect(card).toContainText("Phone number ••4567");
   await axeBoth(page, "the chat's card");
-  await shot(page, "7-chat-card");
+  await shot(page, "9-chat-card");
 
   await card.getByTestId("pay-ready-go").click();
   await expect(page.getByTestId("payment-hero")).toContainText("₦1,000");
@@ -242,5 +327,5 @@ test("a kind with nothing to buy just now is said so, not shown blank", async ({
   await expect(sheet.getByTestId("bill-number")).toHaveCount(0);
   await expect(sheet.getByTestId("bill-prepare")).toBeDisabled();
   await axeBoth(page, "nothing to buy just now");
-  await shot(page, "8-not-available");
+  await shot(page, "10-not-available");
 });
