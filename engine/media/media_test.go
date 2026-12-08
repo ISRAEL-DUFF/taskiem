@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -83,6 +84,23 @@ func (f *fakeFiles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		bucket := strings.TrimSuffix(strings.TrimPrefix(p, "/buckets/"), "/object")
+		// As Xenibase sniffs an MP4: audio only when branded as audio.
+		if len(body) >= 12 && string(body[4:8]) == "ftyp" {
+			sniffed := "video/mp4"
+			if b := string(body[8:12]); b == "M4A " || b == "M4B " || b == "M4P " {
+				sniffed = "audio/mp4"
+			}
+			if declared := r.Header.Get("Content-Type"); declared != sniffed {
+				w.WriteHeader(400)
+				_ = json.NewEncoder(w).Encode(map[string]string{"code": "mime_mismatch", "message": "invalid: mime_mismatch: the file is declared " + declared + " but its contents are " + sniffed})
+				return
+			}
+		}
+		if b, ok := f.buckets[bucket]; ok && len(b.AllowedMIMETypes) > 0 && !slices.Contains(b.AllowedMIMETypes, r.Header.Get("Content-Type")) {
+			w.WriteHeader(415)
+			_ = json.NewEncoder(w).Encode(map[string]string{"code": "mime_not_allowed", "message": "the bucket does not allow it"})
+			return
+		}
 		f.objects[bucket+"/"+r.URL.Query().Get("path")] = r.Header.Get("Content-Type")
 		if f.data == nil {
 			f.data = map[string][]byte{}
@@ -304,6 +322,24 @@ func TestChatFiles(t *testing.T) {
 	}
 	if stored := f.data[PrivateBucket+"/"+got.Path]; len(stored) != len(voice) || strings.Contains(string(stored), "secret") {
 		t.Fatalf("stored with its tags: %d bytes", len(stored))
+	}
+	// A phone's recording: AAC in an MP4 branded isom, which the storage
+	// reads as video/mp4 and refuses as audio/mp4. Stored as it reads it,
+	// and audio to Taskiem; one branded M4A stays audio/mp4 both ways.
+	for _, c := range []struct{ brand, stored string }{{"isom", "video/mp4"}, {"mp42", "video/mp4"}, {"M4A ", "audio/mp4"}} {
+		rec := mp4Of(false)
+		copy(rec[8:12], c.brand)
+		got, err := s.PutChatFile(ctx, tenant, rec)
+		if err != nil || got.Type != "audio/mp4" || !strings.HasSuffix(got.Path, ".m4a") {
+			t.Fatalf("a recording branded %q: %+v %v", c.brand, got, err)
+		}
+		if f.objects[PrivateBucket+"/"+got.Path] != c.stored {
+			t.Fatalf("a recording branded %q declared %q, want %q", c.brand, f.objects[PrivateBucket+"/"+got.Path], c.stored)
+		}
+		// Read back, its type comes from its bytes (GetFile): audio.
+		if back := voiceType(f.data[PrivateBucket+"/"+got.Path]); back != "audio/mp4" {
+			t.Fatalf("a recording branded %q reads back as %q", c.brand, back)
+		}
 	}
 	if _, err := s.PutChatFile(ctx, tenant, webmOf(true)); !errors.Is(err, ErrFile) {
 		t.Fatalf("a video: %v", err)
