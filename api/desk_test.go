@@ -201,15 +201,16 @@ func TestDeskAtWork(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Ten in the morning in Lagos, on a day of its own.
-	now := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	// Ten in the morning in Lagos, on a Tuesday years ahead, so the real
+	// date never reaches it.
+	now := time.Date(2031, 12, 9, 9, 0, 0, 0, time.UTC)
 	w.srv.BriefingClock = func() time.Time { return now }
 	// The desk stamps an order with the database's clock; the test's clock
 	// is days ahead of it, so what was just stamped is moved to the test's.
 	stamp := func() {
 		t.Helper()
-		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET given_at = CASE WHEN given_at < '2026-12-08' THEN $2 ELSE given_at END,
-			waiting_since = CASE WHEN waiting_since < '2026-12-08' THEN $2 ELSE waiting_since END WHERE tenant_id = $1`, w.biz, now); err != nil {
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET given_at = CASE WHEN given_at < '2031-12-01' THEN $2 ELSE given_at END,
+			waiting_since = CASE WHEN waiting_since < '2031-12-01' THEN $2 ELSE waiting_since END WHERE tenant_id = $1`, w.biz, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -367,10 +368,10 @@ func TestDeskAtWork(t *testing.T) {
 	// Chika, through the API: the same four answers.
 	mine := held(chika, "")
 	chika.must(400, "POST", "/v1/desk/orders/"+mine[0]+"/answer", map[string]any{"answer": "not_now"})
-	chika.must(400, "POST", "/v1/desk/orders/"+mine[0]+"/answer", map[string]any{"answer": "not_now", "day": "2026-12-08"})
+	chika.must(400, "POST", "/v1/desk/orders/"+mine[0]+"/answer", map[string]any{"answer": "not_now", "day": "2031-12-09"})
 	chika.must(400, "POST", "/v1/desk/orders/"+mine[0]+"/answer", map[string]any{"answer": "not_now", "day": "2027-03-01"})
-	kept := chika.must(200, "POST", "/v1/desk/orders/"+mine[0]+"/answer", map[string]any{"answer": "not_now", "day": "2026-12-11"})["order"].(map[string]any)
-	if kept["state"] != "new" || kept["call_why"] != "not_now" || kept["call_at"] != "2026-12-11T07:00:00Z" {
+	kept := chika.must(200, "POST", "/v1/desk/orders/"+mine[0]+"/answer", map[string]any{"answer": "not_now", "day": "2031-12-12"})["order"].(map[string]any)
+	if kept["state"] != "new" || kept["call_why"] != "not_now" || kept["call_at"] != "2031-12-12T07:00:00Z" {
 		t.Fatalf("kept: %v", kept)
 	}
 	if out := chika.must(200, "POST", "/v1/desk/orders/"+mine[1]+"/answer", map[string]any{"answer": "not_reached"}); out["lapsed"] != false || out["order"].(map[string]any)["attempts"] != float64(1) {
@@ -385,7 +386,7 @@ func TestDeskAtWork(t *testing.T) {
 
 	// The next morning both come back: the one kept for the day, and the
 	// one not reached three times.
-	now = time.Date(2026, 12, 9, 7, 5, 0, 0, time.UTC)
+	now = time.Date(2031, 12, 10, 7, 5, 0, 0, time.UTC)
 	before = len(w.graph.Sent(bisiWA))
 	tick()
 	if n := len(w.graph.Sent(bisiWA)) - before; n != 2 {
@@ -405,7 +406,7 @@ func TestDeskAtWork(t *testing.T) {
 	// Two new orders, one each, that nobody opens: each passes to the
 	// other once thirty minutes are gone in the working day, the manager
 	// is told, and with only two on the desk they do not pass back.
-	now = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+	now = time.Date(2031, 12, 10, 9, 0, 0, 0, time.UTC)
 	holder := func(ref string) string {
 		t.Helper()
 		h, _ := ada.must(200, "GET", "/v1/desk/orders/"+ref, nil)["order"].(map[string]any)["holder_id"].(string)
@@ -439,7 +440,7 @@ func TestDeskAtWork(t *testing.T) {
 	night := w.submit(t, "none")
 	w.env.Drain(t)
 	nightWith := holder(night)
-	now = time.Date(2026, 12, 9, 22, 0, 0, 0, time.UTC)
+	now = time.Date(2031, 12, 10, 22, 0, 0, 0, time.UTC)
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE desk_orders SET given_at = $2 WHERE reference = $1`, night, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
