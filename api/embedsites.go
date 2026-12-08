@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -165,4 +166,20 @@ func (s *Server) removeEmbedSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// verifiedSites are the organisation's websites proven theirs, the only
+// ones its embed code shows on (taskiem_public_embed_origins reads the
+// same). A screen offering the code says so when there are none, rather
+// than hand out code every website refuses.
+func verifiedSites(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT origin FROM embed_sites WHERE tenant_id = $1 AND verified_at IS NOT NULL ORDER BY origin`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if out == nil {
+		out = []string{}
+	}
+	return out, err
 }

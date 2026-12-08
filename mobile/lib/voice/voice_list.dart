@@ -30,6 +30,10 @@ import 'voice_queue.dart';
 
 enum VoiceTab { toSort, notes, all, phone }
 
+/// Opens the Voice list over the app (set by the app's tabs, main.dart):
+/// for pages that have no queue of their own, as Settings › Voice.
+void Function(VoiceTab tab)? voiceOpenList;
+
 /// What a state is called in the list.
 String voiceStateWords(VoiceCommand c) => switch (c.state) {
   'recorded' => 'Recorded',
@@ -241,8 +245,11 @@ class _VoiceListPageState extends State<VoiceListPage> {
     final now = widget.now();
     final q = widget.queue;
     final phone = [
-      for (final v in q.waiting.reversed) VoiceCommand({'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'state': 'on_phone', 'seconds': v.json['seconds']}),
+      for (final v in q.waiting.reversed)
+        VoiceCommand({'id': v.id, 'said_at': v.at.toUtc().toIso8601String(), 'state': 'on_phone', 'seconds': v.json['seconds'], 'reason': ?q.whyNotSent(v.id)}),
     ];
+    // The server answered and did not take them: its words, not the network.
+    final refused = phone.any((c) => c.reason.isNotEmpty);
     final rows = _tab == VoiceTab.phone ? phone : (_list ?? const <VoiceCommand>[]);
     final held = [
       for (final c in rows)
@@ -281,8 +288,10 @@ class _VoiceListPageState extends State<VoiceListPage> {
         if (_tab == VoiceTab.phone && phone.isNotEmpty) ...[
           TkCallout(
             leading: TkIcon('b-cloud-off', size: 20, color: TkLook.of(context).orangeInk),
-            title: q.auth.transport.offline.value ? 'No network' : 'Not sent yet',
-            sub: '${phone.length == 1 ? '1 voice note is' : '${phone.length} voice notes are'} safe on this phone. They are sent by themselves when the network is back, and recorded at the time you said them.',
+            title: q.auth.transport.offline.value ? 'No network' : (refused ? 'Taskiem did not take them yet' : 'Not sent yet'),
+            sub: refused
+                ? '${phone.length == 1 ? '1 voice note is' : '${phone.length} voice notes are'} safe on this phone. Each says why below; they are tried again by themselves, and recorded at the time you said them.'
+                : '${phone.length == 1 ? '1 voice note is' : '${phone.length} voice notes are'} safe on this phone. They are sent by themselves when the network is back, and recorded at the time you said them.',
             subLines: 4,
             color: TkLook.of(context).soft,
           ),

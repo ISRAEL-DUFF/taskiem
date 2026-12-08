@@ -67,6 +67,25 @@
 .dsteps span{font-size:12.5px;font-weight:700;padding:6px 10px;border-radius:999px;background:var(--ground);border:1px solid var(--line);color:var(--muted);animation:ds 6s infinite;animation-delay:calc(var(--k) * 1.3s)}
 @keyframes ds{0%,3%{background:var(--ground);color:var(--muted)}8%,90%{background:var(--pine);color:var(--lime)}100%{background:var(--ground)}}
 @media (prefers-reduced-motion: reduce){.route .bike{offset-distance:60%}}
+
+/* forms that sell */
+.ffrm{position:relative;max-width:420px;margin:0 auto;padding:20px;border-radius:24px;background:#fff;color:#13261f;border:1px solid #e3e9e3;box-shadow:0 30px 60px -36px rgba(13,59,46,.55);display:grid;gap:10px;font-size:13.5px}
+.ff-url{font-family:var(--f-mono);font-size:11.5px;color:#5b6b64;padding:6px 10px;border-radius:8px;background:#f1f4ef}
+.ff-t{font-size:17px}
+.ff-pk{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ff-pk span{position:relative;display:flex;flex-direction:column;gap:2px;padding:10px 8px;border-radius:12px;border:1.5px solid #d9e2d9;font-size:12px;text-align:center}
+.ff-pk span b{font-size:14px}
+.ff-pk span.on{border-color:#0d3b2e;background:#f1f6ef;animation:pk 6s infinite}
+.ff-pk em{font-style:normal;font-size:10px;font-weight:800;color:#0d6b45}
+@keyframes pk{0%,10%{box-shadow:0 0 0 0 rgba(200,241,105,0)}16%{box-shadow:0 0 0 5px rgba(200,241,105,.7)}30%,100%{box-shadow:0 0 0 0 rgba(200,241,105,0)}}
+.ff-f{display:grid;gap:4px}
+.ff-f label{font-size:11px;font-weight:700;color:#5b6b64}
+.ff-in{min-height:36px;display:flex;align-items:center;padding:0 10px;border-radius:10px;border:1px solid #d9e2d9;font-family:var(--f-mono);font-size:13px}
+.ff-tot{display:flex;justify-content:space-between;font-size:15px}
+.ff-go{text-align:center;padding:11px;border-radius:12px;background:#0d3b2e;color:#c8f169;font-weight:800}
+.ff-left{position:absolute;left:12px;right:12px;bottom:-18px;padding:10px 12px;border-radius:12px;background:#ffb45c;color:#0d3b2e;font-weight:800;font-size:12.5px;text-align:center;box-shadow:0 14px 24px -14px rgba(0,0,0,.4);animation:ffl 7s var(--spring) infinite}
+@keyframes ffl{0%,50%{opacity:0;transform:translateY(10px) scale(.95)}56%,92%{opacity:1;transform:none}100%{opacity:0}}
+@media (prefers-reduced-motion: reduce){.ff-left{animation:none}}
 </style>
 {{HEADER}}
 <main>
@@ -202,6 +221,27 @@
       </div>
     </section>
 
+    <section class="frow flip" id="forms" data-reveal>
+      <div class="fcopy">
+        <p class="label">Forms that sell</p>
+        <h2 class="h2">An order form on your own website.</h2>
+        <p>Put your products in a form on your site: one product or a few, or bundle prices like "1 for ₦25,000, 2 for ₦45,000". Taskiem works out the total and the delivery fee, and each form sent is a real order, paid now or on delivery.</p>
+        <ul><li>Someone typed their number and left? Taskiem follows up once, by text, email or WhatsApp, with their choice kept.</li><li>See how many left, and how many came back.</li></ul>
+      </div>
+      <div class="fvis" aria-hidden="true">
+        <div class="ffrm">
+          <div class="ff-url">glowskin.ng/order</div>
+          <b class="ff-t">Glow Serum · order now</b>
+          <div class="ff-pk"><span>1 bottle<b>₦25,000</b></span><span class="on">2 bottles<b>₦45,000</b><em>Save ₦5,000</em></span><span>3 bottles<b>₦65,000</b></span></div>
+          <div class="ff-f"><label>Phone</label><span class="ff-in" id="ffphone"></span></div>
+          <div class="ff-f"><label>Delivery area</label><span class="ff-in">Lekki · ₦3,500</span></div>
+          <div class="ff-tot"><span>Total</span><b>₦48,500</b></div>
+          <span class="ff-go">Order · pay on delivery</span>
+          <div class="ff-left" id="ffleft">Left before sending · followed up by text in 1 hour</div>
+        </div>
+      </div>
+    </section>
+
     <section class="sec">
       <div class="sec-head"><p class="label">The details</p><h2 class="h2">Quick to open. Easy to keep up to date.</h2></div>
       <ul class="facts" data-reveal>
@@ -246,5 +286,15 @@
       await wait(2600);
     }
   })();
+})();
+
+(() => {
+  // the form: a phone number is typed, then the buyer leaves
+  const el = document.getElementById('ffphone');
+  if (!el) return;
+  const num = '0803 211 4417';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = num; return; }
+  let i = 0;
+  setInterval(() => { i = (i + 1) % 40; el.textContent = num.slice(0, Math.min(i, num.length)); }, 170);
 })();
 </script>

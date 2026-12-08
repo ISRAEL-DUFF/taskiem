@@ -966,3 +966,68 @@ body{font-size:16.5px}
 .phero h1 em,.hero h1 em{font-style:normal;color:var(--lime)}
 /* inner pages on narrow screens: the words first, the picture under them */
 @media (max-width:1020px){.phero .hero-panel{grid-template-columns:minmax(0,1fr)}.phero .pvis{order:9}}
+
+/* ===== new features: voice, paying and bills, Taskiem for you ===== */
+.voice-sec{padding-top:clamp(56px,8vw,120px)}
+.pay-sec{padding-top:0}
+.m.vmsg{display:flex;align-items:center;gap:8px;min-width:190px;white-space:normal}
+.m.vmsg time{display:none}
+.vplay{width:0;height:0;border-left:10px solid currentColor;border-top:6px solid transparent;border-bottom:6px solid transparent;opacity:.85}
+.vw{flex:1;height:22px;display:flex;align-items:center;gap:2px}
+.vw i{flex:1;height:var(--h);border-radius:2px;background:currentColor;opacity:.7}
+.m.vmsg.pop .vw i{animation:vwb .9s ease-in-out 2}
+@keyframes vwb{50%{transform:scaleY(.4)}}
+.vs{font-family:var(--f-mono);font-size:11px;opacity:.8}
+.pc .vplay,.pc .vw{color:#0d3b2e}
+.vcomp .vmic{position:relative;background:#c8f169}
+.vcomp .vmic::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid #c8f169;animation:ripple 1.8s ease-out infinite}
+.youband{padding-bottom:0}
+.yb-card{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+.yb-say{display:flex;flex-wrap:wrap;gap:8px}
+.yb-say code{font-family:var(--f-mono);font-size:13px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff}
+.wal{width:min(340px,100%);margin:0 auto;padding:22px;border-radius:28px;background:#fff;color:#13261f;box-shadow:0 40px 70px -40px rgba(0,0,0,.7);transform:rotate(-2deg)}
+.wal-k{font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#5b6b64}
+.wal-bal{display:block;margin-top:6px;font-size:38px;letter-spacing:-.04em;color:#0d3b2e}
+.wal-acct{display:block;margin-top:4px;font-size:13px;color:#43544c}
+.wal-acct b{font-family:var(--f-mono);color:#0d3b2e}
+.wal-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px}
+.wal-btns span{text-align:center;padding:9px 4px;border-radius:12px;background:#f1f4ef;font-weight:800;font-size:13px}
+.wal-btns .y{background:#0d3b2e;color:#c8f169}
+.wal-tx{margin-top:14px;display:grid;gap:8px}
+.wal-tx li{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding-top:8px;border-top:1px solid #eef1ec}
+.wal-tx b{font-family:var(--f-mono);font-size:12.5px}
+.wal-tx b.in{color:#0d6b45}
+@media (max-width:860px){.yb-card{grid-template-columns:minmax(0,1fr)}.yb-vis{order:2}.pay-sec .trade-copy{order:0!important}}
+
+/* voice under every job: a said command shows the words heard */
+.m.vmsg.said{flex-wrap:wrap;row-gap:4px}
+.m.vmsg .heard{flex-basis:100%;font-size:12px;font-style:italic;line-height:1.35;opacity:.92}
+.m.vmsg .heard::before{content:"Heard: ";font-style:normal;font-family:var(--f-mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+.compose i.cmic,.vcomp i.vmic{display:grid;place-items:center;color:#0d3b2e;background:#c8f169}
+.compose i.cmic svg,.vcomp i.vmic svg{width:17px;height:17px}
+.ccomp .cwave{display:none;flex:1;height:18px;align-items:center;gap:3px}
+.ccomp .cwave i{width:3px;height:30%;border-radius:2px;background:#0d3b2e;animation:cwv .6s ease-in-out infinite alternate}
+.ccomp .cwave i:nth-child(2n){animation-delay:.15s}.ccomp .cwave i:nth-child(3n){animation-delay:.3s}
+@keyframes cwv{to{height:100%}}
+.ccomp.listen{background:#c8f169}
+.ccomp.listen .ctype{color:#0d3b2e;flex:none}
+.ccomp.listen .cwave{display:flex}
+.ccomp.listen .tbtn{opacity:.4}
+.ccomp.listen i.cmic{background:#0d3b2e;color:#c8f169;box-shadow:0 0 0 0 rgba(13,59,46,.4);animation:cmic 1s ease-out infinite}
+@keyframes cmic{to{box-shadow:0 0 0 10px rgba(13,59,46,0)}}
+/* the core hears: a wave goes out across all nine jobs */
+.owave{position:absolute;left:50%;top:50%;width:100%;aspect-ratio:1;border-radius:50%;border:2px solid #c8f169;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none}
+.ocore.hear .owave{animation:owave 1.3s ease-out}
+@keyframes owave{0%{opacity:.9;transform:translate(-50%,-50%) scale(.6)}100%{opacity:0;transform:translate(-50%,-50%) scale(3.4)}}
+.onode.heard .oi{box-shadow:0 0 0 4px rgba(200,241,105,.55);transition:box-shadow .2s}
+/* the app's bottom bar, the microphone in the middle */
+.saybar{display:flex;align-items:center;justify-content:space-around;gap:6px;max-width:360px;margin:6px auto 0;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(200,241,105,.22);font-size:12.5px;color:rgba(241,244,239,.7)}
+.sbmic{width:44px;height:44px;margin-block:-14px;border-radius:50%;display:grid;place-items:center;background:#c8f169;color:#0d3b2e;box-shadow:0 8px 20px -8px rgba(200,241,105,.7);transition:transform .2s}
+.sbmic svg{width:20px;height:20px}
+.sbmic.on{transform:scale(1.12);animation:cmicl 1s ease-out infinite}
+@keyframes cmicl{0%{box-shadow:0 0 0 0 rgba(200,241,105,.6)}100%{box-shadow:0 0 0 14px rgba(200,241,105,0)}}
+.saycap{max-width:360px;margin:12px auto 0;text-align:center;font-size:13.5px;color:rgba(241,244,239,.72)}
+.saycap b{color:#c8f169;font-weight:700}
+@media (prefers-reduced-motion: reduce){.ocore.hear .owave,.sbmic.on,.ccomp.listen i.cmic,.ccomp .cwave i{animation:none}}
+.ccomp.listen .ctype{direction:ltr}
+.saybar .sbmic{margin-inline:6px}

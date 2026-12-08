@@ -275,9 +275,24 @@ sorted by someone allowed to send or pay them.
   Obi", "unpaid this week") and the list is filtered.
 - **Every long text box** (comments, descriptions, notes, a message): a
   microphone in the box, for typing by voice (§11).
-- **Holding the microphone** records while held and stops when let go
-  (as a voice note in a chat); a tap records until Done. Both are taught
-  once, the first time.
+- **The bar's microphone records only while held** (founder, 8 December
+  2026): let go, it is sent; slid left, it is thrown away; a pause while
+  held does not end it. A tap records nothing (a pocket or a passing thumb
+  never starts one) and says "Hold the microphone to talk, let go to
+  send". Held, the page dims and the microphone stays lit over it: it
+  grows with the website's spring and a lime ring comes round inside its
+  edge (the channel switch on the website's first page, `.ch`); recording,
+  the ring fills with the minute and a soft halo breathes with the voice;
+  a small card above it says what it hears, the clock, "Slide left to
+  cancel" and "Let go to send". A screen reader's tap opens the sheet that
+  records until Done, as holding is hard there. The first-time note says
+  to hold. Long boxes (§11) and answers to a question keep their own tap.
+- **What was said is always a tap away**: Today's **Voice** row (while
+  voice is on), "Waiting to send" or "being read" over the bar (which also
+  tries to send at once), and Settings › Voice › **Your recordings** open
+  the voice list. A recording the server did not take says why there, in
+  the server's words; one sent is counted as "being read" for 10 minutes
+  at most (the server sorts one it could not finish within 3).
 
 **On the web**, the microphone sits in the side bar's foot, on every page,
 and in long boxes; the browser asks for the microphone once.

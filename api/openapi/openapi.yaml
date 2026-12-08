@@ -22928,12 +22928,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [forms]
+                required: [forms, sites]
                 properties:
                   forms:
                     type: array
                     items:
                       $ref: '#/components/schemas/Form'
+                  sites:
+                    type: array
+                    description: The organisation's verified websites, the only ones a form's embed code shows on (docs/embed-sites.md); empty until one is proven
+                    items:
+                      type: string
         default:
           $ref: '#/components/responses/Error'
   /v1/forms/{id}:
@@ -61270,8 +61275,13 @@ components:
           description: The owner's words; drawn from the quantity and price when none (2 items · ₦45,000)
     ActionEmbed:
       type: object
-      required: [action_id, label, 'on', url, embed_url, frame, script, plain]
+      required: [sites, action_id, label, 'on', url, embed_url, frame, script, plain]
       properties:
+        sites:
+          type: array
+          description: The organisation's verified websites, the only ones the code shows on (docs/embed-sites.md); empty until one is proven
+          items:
+            type: string
         action_id:
           type: string
           format: uuid
