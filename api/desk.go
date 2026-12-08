@@ -128,6 +128,7 @@ func (s *Server) deskRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/desk/agents/{rider}/statement/send", s.sendAgentStatement)
 	r.With(manage, s.tenantWide).Post("/desk/agents/{rider}/remit", s.remitAgent)
 	s.deskProfitRoutes(r)
+	s.deskInboundRoutes(r)
 	r.With(manage).Get("/desk/people", s.listDeskPeople)
 	r.With(s.need(PermStorefrontManage)).Get("/desk/forms", s.listDeskForms)
 	r.With(s.need(PermStorefrontManage), s.need(PermWorkflowEdit), s.need(PermWorkflowPublish), s.tenantWide).Post("/desk/forms", s.useDesk)

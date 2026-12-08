@@ -24182,6 +24182,287 @@ paths:
           description: Gone
         default:
           $ref: '#/components/responses/Error'
+  /v1/desk/inbound:
+    get:
+      operationId: listDeskInbound
+      tags:
+      - E-commerce
+      summary: The webhooks other tools send orders to
+      description: Each webhook with its address, the form its orders join and how many it brought. Never a secret.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      responses:
+        '200':
+          description: The webhooks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hooks]
+                properties:
+                  hooks:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, kind, action_id, url, created_at, last_at, orders]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        kind:
+                          type: string
+                          enum: [woocommerce, plain]
+                        action_id:
+                          type: [string, 'null']
+                          format: uuid
+                          description: The order form its orders join; null is the home page's.
+                        url:
+                          type: string
+                          description: The address to give the other tool.
+                        created_at:
+                          type: string
+                          format: date-time
+                        last_at:
+                          type: [string, 'null']
+                          format: date-time
+                          description: When it last took a delivery.
+                        orders:
+                          type: integer
+                          description: How many orders it brought.
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addDeskInbound
+      tags:
+      - E-commerce
+      summary: Make a webhook for another tool's orders
+      description: Answers the webhook's address and its signing secret, shown this once. kind woocommerce takes WooCommerce's order webhooks (signed in X-WC-Webhook-Signature); plain takes Taskiem's own JSON shape (signed in X-Taskiem-Signature). Up to 10 a business. Audited (desk.inbound_added).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                kind:
+                  type: string
+                  enum: [woocommerce, plain]
+                action_id:
+                  type: [string, 'null']
+                  format: uuid
+      responses:
+        '201':
+          description: The webhook and its secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hook, secret]
+                properties:
+                  secret:
+                    type: string
+                    description: The signing secret. It is not shown again.
+                  hook:
+                    type: object
+                    required: [id, name, kind, action_id, url, created_at, last_at, orders]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      kind:
+                        type: string
+                        enum: [woocommerce, plain]
+                      action_id:
+                        type: [string, 'null']
+                        format: uuid
+                        description: The order form its orders join; null is the home page's.
+                      url:
+                        type: string
+                        description: The address to give the other tool.
+                      created_at:
+                        type: string
+                        format: date-time
+                      last_at:
+                        type: [string, 'null']
+                        format: date-time
+                        description: When it last took a delivery.
+                      orders:
+                        type: integer
+                        description: How many orders it brought.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/inbound/{id}:
+    delete:
+      operationId: removeDeskInbound
+      tags:
+      - E-commerce
+      summary: Remove a webhook
+      description: Its address stops taking orders. Orders it brought stay. Audited (desk.inbound_removed).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      responses:
+        '204':
+          description: Gone
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/desk/orders/import:
+    post:
+      operationId: importDeskOrders
+      tags:
+      - E-commerce
+      summary: Bring a file of orders onto the desk
+      description: |
+        A CSV file, one order a row, up to 500 rows and 1 MB. The first row names the columns: name, phone, item, quantity and
+        price are needed; address, area, delivery, paid (yes or no), ref and note may be given. Price and delivery are in naira.
+        A row brought in before (by its ref, or the same row again) is not brought in twice. Rows that cannot be read are
+        answered with why, and the others go ahead. Audited (desk.orders_imported).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: action_id
+        in: query
+        description: The order form the orders join; the home page's when left out.
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: What was brought in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imported, already, problems]
+                properties:
+                  imported:
+                    type: integer
+                  already:
+                    type: integer
+                    description: Rows that were brought in before.
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required: [row, problem]
+                      properties:
+                        row:
+                          type: integer
+                          description: The row in the file, the column names being row 1.
+                        problem:
+                          type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/in/orders/{id}:
+    post:
+      operationId: inboundOrder
+      tags:
+      - E-commerce
+      summary: An order from another tool, by a signed webhook
+      description: |
+        Where another tool sends an order: the address a webhook made under /v1/desk/inbound gives. No session: the delivery
+        is trusted by its signature, the HMAC-SHA256 of the body made with the webhook's secret. A woocommerce webhook reads it
+        from X-WC-Webhook-Signature (base64), as WooCommerce sends it, and takes orders that are processing, on-hold or
+        completed. A plain webhook reads X-Taskiem-Signature: sha256=<hex> and takes
+        {"ref", "name", "phone", "email", "address", "area", "note", "paid", "delivery_kobo", "lines": [{"name", "quantity", "price_kobo", "id"}]}.
+        The order is written as the other tool has it, joins the webhook's order form and reaches the desk; sent again with
+        the same ref it is the same order (new is false). 401 for a signature that does not match, 404 for an address that
+        is nobody's or a business with E-commerce off, 400 for an order that cannot be read.
+      security: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Taken, or left with the reason
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [taken]
+                properties:
+                  taken:
+                    type: boolean
+                  new:
+                    type: boolean
+                  reference:
+                    type: string
+                  why:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/desk/people:
     get:
       operationId: listDeskPeople

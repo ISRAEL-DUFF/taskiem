@@ -1941,3 +1941,5 @@ discount_codes.max_uses
 discount_codes.active
 storefront_orders.discount_code
 storefront_orders.commitment_kobo
+desk_inbound.id
+desk_inbound.tenant_id

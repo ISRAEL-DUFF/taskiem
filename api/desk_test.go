@@ -3,7 +3,13 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -1524,4 +1530,169 @@ func (p *commitPay) Verify(context.Context, uuid.UUID, string, string) (string, 
 }
 func (p *commitPay) Refund(context.Context, uuid.UUID, string, string, string) (string, error) {
 	return "pending", nil
+}
+
+// TestOrdersFromOutside (e-commerce E6): a WooCommerce order sent to a
+// business's webhook reaches its desk, once however often it is sent, and
+// only with the webhook's signature; a file of orders is brought in, the
+// rows that cannot be read said.
+func TestOrdersFromOutside(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	ops := &ridersconn.Late{}
+	ops.Set(w.srv.Riders)
+	ops.SetDispatch(w.srv.Dispatch)
+	for _, c := range []*connector.Connector{sfconn.New(w.orders), ridersconn.New(ops), deskconn.New(&desk.Desk{Pool: w.env.DB.App})} {
+		if err := w.env.Registry.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.srv.PhoneIndex = &phoneindex.Index{Pool: w.env.DB.App, Key: bytes.Repeat([]byte{9}, 32), Vault: w.env.Vault}
+	w.orders.PhoneIndex = w.srv.PhoneIndex
+	verifyPhone(t, w.world, ada, "phone", "business")
+	// Off, there is nothing to give a webhook to.
+	ada.must(404, "POST", "/v1/desk/inbound", map[string]any{"name": "My shop", "kind": "woocommerce"})
+	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
+	ada.must(200, "POST", "/v1/desk/forms", map[string]any{"replace": true})
+	bisi := addMember(t, w.world, ada, "bisi", "sales")
+	bisi.must(403, "GET", "/v1/desk/inbound", nil)
+	ada.must(400, "POST", "/v1/desk/inbound", map[string]any{"name": "My shop", "kind": "shopify"})
+	ada.must(409, "POST", "/v1/desk/inbound", map[string]any{"name": "My shop", "kind": "woocommerce", "action_id": uuid.NewString()})
+	made := ada.must(201, "POST", "/v1/desk/inbound", map[string]any{"name": "My shop", "kind": "woocommerce"})
+	hook, secret := made["hook"].(map[string]any), made["secret"].(string)
+	if !strings.HasPrefix(secret, "tsk_in_") || !strings.Contains(hook["url"].(string), "/v1/in/orders/"+hook["id"].(string)) {
+		t.Fatalf("the webhook: %v", made)
+	}
+	// The list never shows a secret.
+	if list := fmt.Sprint(ada.must(200, "GET", "/v1/desk/inbound", nil)); strings.Contains(list, secret) || !strings.Contains(list, "My shop") {
+		t.Fatalf("the list: %s", list)
+	}
+	send := func(path string, body []byte, hdr ...string) (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", w.base+path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		for i := 0; i+1 < len(hdr); i += 2 {
+			req.Header.Set(hdr[i], hdr[i+1])
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		out := map[string]any{}
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	wooSign := func(body []byte, secret string) string {
+		m := hmac.New(sha256.New, []byte(secret))
+		m.Write(body)
+		return base64.StdEncoding.EncodeToString(m.Sum(nil))
+	}
+	path := "/v1/in/orders/" + hook["id"].(string)
+	woo := func(id int, status string) []byte {
+		return []byte(fmt.Sprintf(`{"id": %d, "number": "%d", "status": %q, "currency": "NGN", "total": "46500.00", "shipping_total": "1500.00",
+			"payment_method": "cod", "date_paid": null, "customer_note": "Call before you come",
+			"billing": {"first_name": "Bola", "last_name": "Ade", "phone": "0803 123 4567", "email": "bola@example.com", "address_1": "12 Admiralty Way", "city": "Lekki", "state": "LA"},
+			"shipping": {"first_name": "", "last_name": "", "address_1": "", "city": "", "state": ""},
+			"line_items": [{"name": "Smart Ear Cleaner", "quantity": 2, "total": "45000.00", "sku": "EAR-1", "product_id": 77}]}`, id, id, status))
+	}
+	body := woo(1001, "processing")
+	// No signature, a wrong one, and an address that is nobody's.
+	if st, _ := send(path, body); st != 401 {
+		t.Fatalf("no signature: %d", st)
+	}
+	if st, _ := send(path, body, "X-WC-Webhook-Signature", wooSign(body, "tsk_in_wrong")); st != 401 {
+		t.Fatalf("a wrong signature: %d", st)
+	}
+	if st, _ := send("/v1/in/orders/"+uuid.NewString(), body, "X-WC-Webhook-Signature", wooSign(body, secret)); st != 404 {
+		t.Fatalf("nobody's address: %d", st)
+	}
+	// WooCommerce's check of a new webhook's address.
+	if st, out := send(path, []byte("webhook_id=7"), "Content-Type", "application/x-www-form-urlencoded"); st != 200 || out["taken"] != false {
+		t.Fatalf("the check: %d %v", st, out)
+	}
+	// An order still waiting for its online payment is left.
+	pending := woo(1000, "pending")
+	if st, out := send(path, pending, "X-WC-Webhook-Signature", wooSign(pending, secret)); st != 200 || out["taken"] != false {
+		t.Fatalf("a pending order: %d %v", st, out)
+	}
+	// Signed: the order, once, on the desk with Bisi.
+	st, out := send(path, body, "X-WC-Webhook-Signature", wooSign(body, secret))
+	if st != 200 || out["taken"] != true || out["new"] != true {
+		t.Fatalf("the order: %d %v", st, out)
+	}
+	ref := out["reference"].(string)
+	w.env.Drain(t)
+	if st, again := send(path, body, "X-WC-Webhook-Signature", wooSign(body, secret)); st != 200 || again["new"] != false || again["reference"] != ref {
+		t.Fatalf("sent again: %d %v", st, again)
+	}
+	ord := ada.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["order"].(map[string]any)
+	line := ord["basket"].([]any)[0].(map[string]any)
+	if ord["total_kobo"] != float64(4650000) || ord["payment"] != "on_delivery" || ord["zone"] != "Lekki" || ord["source"] != "woocommerce" || ord["delivery_kobo"] != float64(150000) ||
+		line["name"] != "Smart Ear Cleaner" || line["quantity"] != float64(2) || line["line_kobo"] != float64(4500000) {
+		t.Fatalf("the order as kept: %v", ord)
+	}
+	mine := bisi.must(200, "GET", "/v1/desk/orders", nil)["orders"].([]any)
+	if len(mine) != 1 || mine[0].(map[string]any)["reference"] != ref {
+		t.Fatalf("on the desk: %v", mine)
+	}
+	if got := bisi.must(200, "GET", "/v1/desk/orders/"+ref, nil); got["buyer"].(map[string]any)["phone"] != "+2348031234567" {
+		t.Fatalf("the buyer: %v", got["buyer"])
+	}
+	if hooks := ada.must(200, "GET", "/v1/desk/inbound", nil)["hooks"].([]any); hooks[0].(map[string]any)["orders"] != float64(1) || hooks[0].(map[string]any)["last_at"] == nil {
+		t.Fatalf("the webhook after: %v", hooks)
+	}
+
+	// The plain shape, signed with sha256=<hex>.
+	plain := ada.must(201, "POST", "/v1/desk/inbound", map[string]any{"name": "My sheet", "kind": "plain"})
+	pbody := []byte(`{"ref": "S-9", "name": "Chidi Obi", "phone": "08039990000", "address": "4 Akoka Road", "area": "Yaba", "paid": true,
+		"delivery_kobo": 100000, "lines": [{"name": "Ear cleaner", "quantity": 1, "price_kobo": 2500000}]}`)
+	m := hmac.New(sha256.New, []byte(plain["secret"].(string)))
+	m.Write(pbody)
+	ppath := "/v1/in/orders/" + plain["hook"].(map[string]any)["id"].(string)
+	st, out = send(ppath, pbody, "X-Taskiem-Signature", "sha256="+hex.EncodeToString(m.Sum(nil)))
+	if st != 200 || out["new"] != true {
+		t.Fatalf("the plain shape: %d %v", st, out)
+	}
+	if o := ada.must(200, "GET", "/v1/storefront/orders/"+out["reference"].(string), nil)["order"].(map[string]any); o["payment"] != "none" || o["paid_at"] == nil || o["total_kobo"] != float64(2600000) {
+		t.Fatalf("paid outside: %v", o)
+	}
+	// An order with no phone is refused, in words.
+	bad := []byte(`{"ref": "S-10", "name": "No Phone", "phone": "", "lines": [{"name": "Ear cleaner", "quantity": 1, "price_kobo": 2500000}]}`)
+	m = hmac.New(sha256.New, []byte(plain["secret"].(string)))
+	m.Write(bad)
+	if st, out := send(ppath, bad, "X-Taskiem-Signature", "sha256="+hex.EncodeToString(m.Sum(nil))); st != 400 || !strings.Contains(fmt.Sprint(out["error"]), "phone") {
+		t.Fatalf("no phone: %d %v", st, out)
+	}
+
+	// A file: two good rows, one that cannot be read; again, nothing twice.
+	file := "Name,Phone,Address,Area,Item,Quantity,Price,Delivery,Paid,Ref\n" +
+		"Ngozi Eze,0805 111 2222,7 Allen Avenue,Ikeja,Ear cleaner,2,\"22,500\",1500,no,F-1\n" +
+		"Tunde Ojo,08052223333,9 Bode Thomas,Surulere,Ear cleaner,1,25000,,yes,\n" +
+		"Bad Row,not a phone,1 Nowhere,Yaba,Ear cleaner,1,25000,,,F-3\n"
+	st, got := ada.rawPost(t, "/v1/desk/orders/import", "text/csv", []byte(file))
+	if st != 200 || got["imported"] != float64(2) || got["already"] != float64(0) || len(got["problems"].([]any)) != 1 ||
+		got["problems"].([]any)[0].(map[string]any)["row"] != float64(4) {
+		t.Fatalf("the file: %d %v", st, got)
+	}
+	w.env.Drain(t)
+	if st, got := ada.rawPost(t, "/v1/desk/orders/import", "text/csv", []byte(file)); st != 200 || got["imported"] != float64(0) || got["already"] != float64(2) {
+		t.Fatalf("the file again: %d %v", st, got)
+	}
+	if st, _ := ada.rawPost(t, "/v1/desk/orders/import", "text/csv", []byte("Name,Phone\nA,B\n")); st != 400 {
+		t.Fatalf("a file without its columns: %d", st)
+	}
+	if n := len(bisi.must(200, "GET", "/v1/desk/orders", nil)["orders"].([]any)); n != 4 {
+		t.Fatalf("%d orders on the desk, want 4", n)
+	}
+	var fromFile int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM storefront_orders WHERE tenant_id = $1 AND outside_source = 'file' AND total_kobo IN (4650000, 2500000)`, w.biz).Scan(&fromFile); err != nil || fromFile != 2 {
+		t.Fatalf("orders from the file: %d %v", fromFile, err)
+	}
+
+	// Removed, the address takes nothing.
+	ada.must(204, "DELETE", "/v1/desk/inbound/"+hook["id"].(string), nil)
+	if st, _ := send(path, body, "X-WC-Webhook-Signature", wooSign(body, secret)); st != 404 {
+		t.Fatalf("a removed webhook: %d", st)
+	}
 }

@@ -567,3 +567,4 @@ taskiem_voice_to_tell()	@ISRAEL-DUFF (voice)	Across tenants, for the evening not
 taskiem_school_reading_audio_due()	@ISRAEL-DUFF (voice)	Across tenants, for the keeping sweep: the ids and storage paths of score readings' parts past their keeping time, no words (01260)
 taskiem_customer_voice_due()	@ISRAEL-DUFF (voice)	Across tenants, for the keeping sweep: the ids and storage paths of customers' voice notes past their keeping time, no words (01280)
 taskiem_voice_photo_stale()	@ISRAEL-DUFF (voice)	Across tenants, for the voice sweep: the ids of riders' delivered said by voice that wait for a photo on an order no longer theirs, no words (01290)
+taskiem_desk_inbound_tenant(uuid)	@ISRAEL-DUFF (e-commerce; to review)	The active business a desk webhook's address belongs to, for a delivery that comes with no session: its id only; the delivery's signature is then checked in that business's scope (01390)

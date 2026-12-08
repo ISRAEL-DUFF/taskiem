@@ -592,8 +592,16 @@ func productsOf(lines []profitLine) []profitLine {
 	var out []profitLine
 	at := map[string]int{}
 	for _, l := range lines {
-		if l.ID == "" || l.Quantity <= 0 {
+		if l.Quantity <= 0 {
 			continue
+		}
+		// A line that names no product (an order from another tool) is
+		// counted under its name.
+		if l.ID == "" {
+			if l.Name == "" {
+				continue
+			}
+			l.ID = "~" + l.Name
 		}
 		if i, ok := at[l.ID]; ok {
 			out[i].Quantity += l.Quantity

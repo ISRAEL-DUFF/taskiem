@@ -501,6 +501,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/signup", s.signup) // self-serve signup (onboarding.go)
 		}
 		r.Post("/billing/webhooks/{provider}", s.billingWebhook) // payment providers (billing.go)
+		r.Post("/in/orders/{id}", s.inboundOrder)                // orders from other tools, by a signed webhook (desk_inbound.go)
 		r.Route("/status/admin", s.statusAdminRoutes)            // operators' incidents (status.go)
 		r.Route("/ops", s.opsRoutes)                             // the operator console: its own sessions (ops.go)
 		// End users of embed apps: their own tokens, CORS (embed.go).
