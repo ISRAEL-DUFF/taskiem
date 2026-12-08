@@ -335,10 +335,14 @@ class _LinksScreenState extends State<LinksScreen> {
       if (l.state == 'not_accepted') ('cancel', 'Take off the list', () => _answer(l, 'cancel', 'Request withdrawn')),
       if (l.state == 'blocked') ('unblock', 'Unblock', () => _answer(l, 'unblock', 'Unblocked')),
     ];
+    final when = l.state == 'active' && l.answeredAt != null ? 'Linked ${whenWords(l.answeredAt!, _d.now())}' : 'Asked ${whenWords(l.requestedAt, _d.now())}';
     final row = TkListRow(
       title: l.name,
       letters: l.name,
-      sub: '${roleLine(l.role)} · ${l.state == 'active' && l.answeredAt != null ? 'Linked ${whenWords(l.answeredAt!, _d.now())}' : 'Asked ${whenWords(l.requestedAt, _d.now())}'}',
+      // When: on the line, or at the row's end over a state (Asks to
+      // link) so the line fits and the name stays whole.
+      sub: l.state == 'active' ? '${roleLine(l.role)} · $when' : roleLine(l.role),
+      amountSub: l.state == 'active' ? null : when,
       status: l.state == 'active' ? null : st?.label,
       statusAccent: accent,
       onTap: manage && more.isNotEmpty ? () => _more(l.name, more) : null,

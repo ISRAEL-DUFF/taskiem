@@ -130,7 +130,7 @@ String? scheduleWords(String cron) {
   if (hour == null) return null;
   final time = '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
   if (f[2] == '*' && f[4] == '*') return 'Every day at $time';
-  if (f[2] == '*' && f[4] == '1-5') return 'Every weekday (Monday to Friday) at $time';
+  if (f[2] == '*' && f[4] == '1-5') return 'Every weekday at $time';
   if (f[2] == '*') {
     final w = n(f[4], 0, 7);
     return w == null ? null : 'Every ${_days[w % 7]} at $time';
@@ -741,7 +741,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
           final n = w == null ? 0 : ((w['recent'] as List?) ?? const []).whereType<num>().fold<num>(0, (a, b) => a + b).toInt();
           return TkListRow(
             title: 'Running for you',
-            sub: w == null ? 'Nothing yet' : '${_str(w['name'])} · ${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)}',
+            sub: w == null ? 'Nothing yet' : '${_str(w['name'])}\n${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)}',
+            // Its name, then when it runs (a schedule) on a line of its own.
+            subLines: 2,
             icon: 'b-flow',
             square: look.teal,
             amount: '${live.length}',

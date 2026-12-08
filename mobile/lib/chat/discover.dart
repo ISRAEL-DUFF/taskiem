@@ -330,6 +330,8 @@ class _DiscoverTabState extends State<DiscoverTab> {
                   title: r.name,
                   // The category, area and how far; the hours' line under it.
                   sub: [resultLine(r), if (r.line.isNotEmpty) hoursAfterMark(r.line, r.openNow)].join('\n'),
+                  // Its hours (a schedule) on a line of their own.
+                  subLines: 2,
                   face: BusinessFace(name: r.name, urls: r.photo, size: 40),
                   // Open or closed only with hours: none, no mark.
                   status: r.line.isEmpty ? null : openNowWords(r.openNow),

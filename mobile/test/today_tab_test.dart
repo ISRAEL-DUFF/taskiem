@@ -78,7 +78,7 @@ void main() {
     expect(moneyToday(orders, _now), (kobo: 500000, count: 1));
     expect(ordersToday(orders, _now), (count: 1, waiting: 1));
     expect(runWords('needs_reconciliation'), 'needs checking');
-    expect(scheduleWords('0 9 * * 1-5'), 'Every weekday (Monday to Friday) at 09:00');
+    expect(scheduleWords('0 9 * * 1-5'), 'Every weekday at 09:00');
     expect(scheduleWords('30 10 * * 5'), 'Every Friday at 10:30');
     expect(scheduleWords('0 * * * *'), 'Every hour, on the hour');
     expect(
@@ -326,7 +326,7 @@ void main() {
     expect(find.text('Chase overdue invoices'), findsOneWidget);
     expect(find.text('Next: invite a teammate'), findsOneWidget, reason: 'set-up as one row, its next step');
     expect(find.textContaining('WhatsApp or Telegram'), findsNothing, reason: 'done');
-    expect(find.text('Morning reminder · Every weekday (Monday to Friday) at 09:00'), findsOneWidget);
+    expect(find.text('Morning reminder\nEvery weekday at 09:00'), findsOneWidget);
     expect(find.text('ran 2 times'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing, reason: 'a tab of its own');
 

@@ -712,8 +712,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Use your voice'), findsOneWidget);
     expect(find.text('90 days'), findsOneWidget);
-    expect(find.text('Learnt'), findsOneWidget);
-    expect(find.textContaining('now ₦25,000'), findsOneWidget);
+    expect(find.text('Learnt · ten times your usual sale'), findsOneWidget);
+    expect(find.text('₦25,000'), findsOneWidget);
     expect(find.text('58'), findsOneWidget, reason: '3,470 seconds: 58 minutes');
     expect(find.text('612 voice notes · 4 people'), findsOneWidget);
     expect(find.text('Remind me in the evening'), findsOneWidget);
@@ -1091,7 +1091,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Bring notes back on their day'));
-    expect(find.text('A note about a day shows on Today that morning'), findsOneWidget);
+    expect(find.text('Shows on Today that morning'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
