@@ -481,8 +481,10 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
           final linked = _str(p['link_id']).isNotEmpty;
           return TkListRow(
             title: _str(p['supplier']),
-            sub: [_str(p['reference']), if (seller.isNotEmpty) seller else linesWords(_maps(p['lines']))].where((x) => x.isNotEmpty).join(' · '),
+            // Premium: the reference under the amount, one short line.
+            sub: seller.isNotEmpty ? seller : linesWords(_maps(p['lines'])),
             amountKobo: _int(p['total_kobo']),
+            amountSub: _str(p['reference']).isEmpty ? null : _str(p['reference']),
             status: st.label,
             statusTone: st.tone,
             statusAccent: _accent(context, buyStage(p)),

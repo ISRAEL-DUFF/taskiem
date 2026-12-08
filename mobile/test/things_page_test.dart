@@ -94,8 +94,10 @@ void main() {
     expect(find.text('Things we have'), findsWidgets);
     expect(find.text('at what they cost'), findsOneWidget);
     expect(find.text('Sewing machine'), findsOneWidget);
-    expect(find.text('Machines · Singer Ltd · 3 Nov 2026'), findsOneWidget);
-    expect(find.text('Not labelled · 2 Sep 2026'), findsOneWidget);
+    expect(find.text('Machines · Singer Ltd'), findsOneWidget);
+    expect(find.text('3 Nov 2026'), findsOneWidget, reason: 'the day under the cost');
+    expect(find.text('Not labelled'), findsOneWidget);
+    expect(find.text('2 Sep 2026'), findsOneWidget, reason: 'the day at the row’s end');
     expect(find.text('Old freezer'), findsNothing);
     await looks(t, 'things');
     await t.tap(find.bySemanticsLabel('By label'));
@@ -259,7 +261,7 @@ void main() {
     final sent = await open(t, (a) => SpendingPage(auth: a, now: () => DateTime.utc(2026, 11, 22, 12)));
     expect(sent, contains('GET /v1/money/spending?month=2026-11'));
     expect(find.text('₦1,210,000'), findsOneWidget, reason: 'profit, Bought to keep left out');
-    expect(find.text('on Things we have, left out of profit'), findsOneWidget);
+    expect(find.text('on Things we have, not in profit'), findsOneWidget);
     expect(find.text('Machines'), findsOneWidget);
     expect(find.text('Not labelled'), findsOneWidget);
     expect(find.text('₦300,000 to sell or make with'), findsOneWidget);

@@ -184,10 +184,12 @@ void main() {
     expect(find.text('Held · 2'), findsOneWidget);
     expect(find.text('Done today · 2'), findsOneWidget);
     expect(find.text('TK-Q7R8 · Mama Put'), findsOneWidget);
-    expect(find.text('to Yaba · at the door 11:40 · cash ₦18,500'), findsOneWidget);
+    expect(find.text('to Yaba · at the door 11:40'), findsOneWidget);
+    expect(find.text('cash ₦18,500'), findsOneWidget, reason: 'the cash to collect at the row’s end');
     expect(find.text('At the door'), findsOneWidget);
     expect(find.text('to Lekki · picked up 11:52'), findsOneWidget);
-    expect(find.text('to Ajah · delivered 11:44 · said by voice'), findsOneWidget);
+    expect(find.text('to Ajah · delivered 11:44'), findsOneWidget);
+    expect(find.text('said by voice'), findsOneWidget, reason: 'under the amount');
     expect(find.text('to Lekki · delivered 10:20'), findsOneWidget, reason: 'tapped, not said');
     expect(find.textContaining('Say what happened'), findsOneWidget);
     await looks(t, 'deliveries-rider');
@@ -229,7 +231,7 @@ void main() {
     expect(find.text('08031234567 · 4 Akoka Road, Yaba · by the blue gate'), findsOneWidget);
     expect(find.text('₦18,500 to collect'), findsOneWidget);
     expect(find.text('“I’m at the door”'), findsOneWidget);
-    expect(find.text('11:40 · Ngozi told you are there'), findsOneWidget);
+    expect(find.text('11:40 · Ngozi told'), findsOneWidget);
     expect(find.text('Customer not home'), findsOneWidget);
     expect(find.text('Can’t deliver'), findsNothing); // the server's Can't answers an offer only
     await looks(t, 'delivery-rider');

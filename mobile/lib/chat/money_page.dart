@@ -143,6 +143,18 @@ String riderDayLine(Map<String, dynamic> r) => [
   if (r['rating'] is num) 'rated ${(r['rating'] as num).toStringAsFixed(1)}',
 ].join(' · ');
 
+/// A rider's day on Money's row, less its count (premium: the count sits
+/// at the row's end): paid at the door by transfer and in cash, handed
+/// in, the fees, the rating ("₦8,500 by transfer · ₦3,000 cash · fees
+/// ₦4,000 · ★ 4.5").
+String riderMoneyLine(Map<String, dynamic> r) => [
+  if (_int(r['door_transfer_kobo']) > 0) '${naira(_int(r['door_transfer_kobo']))} by transfer',
+  if (_int(r['cash_kobo']) > 0) '${naira(_int(r['cash_kobo']))} cash',
+  if (_int(r['remitted_kobo']) > 0) '${naira(_int(r['remitted_kobo']))} handed in',
+  if (_int(r['fees_kobo']) > 0) 'fees ${naira(_int(r['fees_kobo']))}',
+  if (r['rating'] is num) '★ ${(r['rating'] as num).toStringAsFixed(1)}',
+].join(' · ');
+
 /// money.ts collectedForLine.
 String collectedForLine(Map<String, dynamic> s) => [
   for (final b in _maps(s['collected_for']))
@@ -674,7 +686,11 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               for (final r in riders)
                 TkListRow(
                   title: _str(r['rider']),
-                  sub: riderDayLine(r),
+                  // Premium: the count at the end, the money figures the
+                  // line itself (two lines at most, never cut).
+                  sub: riderMoneyLine(r),
+                  subLines: 2,
+                  amountSub: '${_int(r['delivered'])} delivered',
                   status: _int(r['owed_kobo']) > 0 ? 'owes ${naira(_int(r['owed_kobo']))}' : null,
                   statusTone: CardTone.warn,
                 ),

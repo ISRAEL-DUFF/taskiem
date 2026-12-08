@@ -213,9 +213,9 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
     final sub = [
       if (_str(d['drop_area']).isNotEmpty) 'to ${_str(d['drop_area'])}',
       if (status != 'received') deliveryWhere(o),
-      if (byVoice) 'said by voice',
-      if (deliveryHeld(o) && cash > 0) 'cash ${naira(cash)}',
     ].join(' · ');
+    // Premium: said by voice, or the cash to collect, at the row's end.
+    final end = byVoice ? 'said by voice' : (deliveryHeld(o) && cash > 0 ? 'cash ${naira(cash)}' : null);
     final (String? words, ({Color fill, Color ink})? accent) = switch (status) {
       'received' => ('Offered', (fill: look.orange, ink: look.orangeInk)),
       'accepted' => ('Accepted', null),
@@ -232,6 +232,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
       status: words,
       statusAccent: accent,
       amountKobo: status == 'delivered' ? _int(o['total_kobo']) : null,
+      amountSub: end,
       onTap: () => unawaited(_open(o)),
     );
   }
@@ -665,8 +666,12 @@ class _DeliveryPageState extends State<DeliveryPage> {
                   final dv = voiceDeliveryOf(x);
                   final told = dv?.told ?? '';
                   final who = switch (dv?.step) {
-                    'arrived' when told.isNotEmpty => '$told told you are there',
-                    'not_home' => [if (told.isNotEmpty) '$told told', if (_str(o['buyer_name']).isNotEmpty) '${_str(o['buyer_name'])} told'].join(' · '),
+                    // Premium: what was said is the title; who was told
+                    // the line ("Ngozi told", "Ngozi, Mama Put told").
+                    'not_home' => () {
+                      final all = [if (told.isNotEmpty) told, if (_str(o['buyer_name']).isNotEmpty) _str(o['buyer_name'])];
+                      return all.isEmpty ? '' : '${all.join(', ')} told';
+                    }(),
                     _ when told.isNotEmpty => '$told told',
                     _ => 'by voice',
                   };

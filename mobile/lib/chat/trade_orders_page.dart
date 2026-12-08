@@ -226,8 +226,10 @@ class _TradeOrdersPageState extends State<TradeOrdersPage> with Polling {
               for (final o in orders)
                 TkListRow(
                   title: _str(o['buyer_name']),
-                  sub: '${_str(o['reference'])} · ${linesWords(_maps(o['lines']), _parents)}',
+                  // Premium: the reference under the amount, the items the line.
+                  sub: linesWords(_maps(o['lines']), _parents),
                   amountKobo: _int(o['total_kobo']),
+                  amountSub: _str(o['reference']),
                   status: tradeStatus(_str(o['status'])).label,
                   statusTone: tradeStatus(_str(o['status'])).tone,
                   waiting: tradeStatus(_str(o['status'])).tone == CardTone.warn,

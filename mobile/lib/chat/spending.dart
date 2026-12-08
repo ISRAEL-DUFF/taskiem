@@ -223,7 +223,7 @@ class _SpendingPageState extends State<SpendingPage> {
                 icon: 'b-hash',
                 color: look.violetInk,
                 value: naira(s.boughtToKeepKobo),
-                line: 'on Things we have, left out of profit',
+                line: 'on Things we have, not in profit',
               ),
             ],
           ),
