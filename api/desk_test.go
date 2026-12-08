@@ -3,8 +3,10 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/phoneindex"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp/whatsapptest"
 )
 
@@ -1318,6 +1321,7 @@ func TestDeskProfit(t *testing.T) {
 func TestDeskCodes(t *testing.T) {
 	w, ada := newDispatchWorld(t, "Ada Stores")
 	ctx := context.Background()
+	verifyPhone(t, w.world, ada, "phone", "business")
 	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
 	bisi := addMember(t, w.world, ada, "bisi", "sales")
 	bisi.must(403, "GET", "/v1/desk/codes", nil)
@@ -1383,8 +1387,141 @@ func TestDeskCodes(t *testing.T) {
 	}
 	ada.must(204, "DELETE", "/v1/desk/codes/SAVE10", nil)
 	ada.must(404, "DELETE", "/v1/desk/codes/SAVE10", nil)
+
+	w.srv.PublicHosts = []string{"shops.test"} // the page is published again
+	// More on the form: its extra and whether it takes codes are set from
+	// the desk, the form's other settings left as they are. A commitment
+	// needs buyers who may pay at the door.
+	ada.must(400, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": nil, "commitment_kobo": 100000})
+	ada.must(400, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": nil, "extra": map[string]any{"item": "1", "price_kobo": 5}})
+	ada.must(409, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": uuid.NewString(), "codes": true})
+	bisi.must(403, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": nil, "codes": true})
+	more := ada.must(200, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": nil, "codes": true,
+		"extra": map[string]any{"item": "1", "price_kobo": 300000, "label": "Add one more"}})["forms"].([]any)[0].(map[string]any)
+	if more["codes"] != true || more["extra"].(map[string]any)["price_kobo"] != float64(300000) || more["commitment_kobo"] != float64(0) {
+		t.Fatalf("more on the form: %v", more)
+	}
+	if got := ada.must(200, "GET", "/v1/desk/forms", nil)["forms"].([]any)[0].(map[string]any); got["codes"] != true || got["label"] != more["label"] {
+		t.Fatalf("the form after: %v", got)
+	}
+	cleared := ada.must(200, "PUT", "/v1/desk/forms/more", map[string]any{"action_id": nil})["forms"].([]any)[0].(map[string]any)
+	if cleared["codes"] != false || cleared["extra"] != nil {
+		t.Fatalf("cleared: %v", cleared)
+	}
 	// The order keeps what came off.
 	if ord := ada.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["order"].(map[string]any); ord["discount_kobo"] != float64(50000) {
 		t.Fatalf("after the code went: %v", ord)
 	}
+}
+
+// TestOrderCommitment (e-commerce E6): a form that asks a commitment of
+// buyers who pay on delivery. The order waits for it, goes ahead once it
+// is paid, still unpaid; the rider takes the rest at the door, and owes
+// that and no more.
+func TestOrderCommitment(t *testing.T) {
+	w, ada := newDispatchWorld(t, "Ada Stores")
+	ctx := context.Background()
+	verifyPhone(t, w.world, ada, "phone", "business")
+	ada.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"ecommerce": true}})
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_actions SET options = options || '{"pay_on_delivery": true, "commitment_kobo": 100000}'::jsonb
+		WHERE tenant_id = $1 AND kind = 'order' AND builtin`, w.biz); err != nil {
+		t.Fatal(err)
+	}
+	const musa = "+2348031110001"
+	path := strings.TrimPrefix(ada.must(200, "GET", "/v1/riders", nil)["tap_in_url"].(string), "https://"+reachFormHost)
+	loc, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	w.whatsapp(t, musa, loc.Query().Get("text"))
+	rider := ada.must(201, "POST", "/v1/riders", map[string]any{"name": "Musa Bello", "phone": musa, "zones": []string{"Lekki"}, "fee_kobo": 100000})["rider"].(map[string]any)["id"].(string)
+	order := func(ref string) map[string]any {
+		t.Helper()
+		return ada.must(200, "GET", "/v1/storefront/orders/"+ref, nil)["order"].(map[string]any)
+	}
+	mlog := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	n := 0
+	pay := func(ref string, kobo int64) {
+		t.Helper()
+		n++
+		entry, _, err := mlog.Record(ctx, w.biz, moneylog.Entry{Direction: "in", Kind: "payment", Status: "settled", Channel: "bank/main", Reference: fmt.Sprintf("TRF-%d", n),
+			AmountKobo: &kobo, Source: "entered", Description: "Transfer from BOLA ADE", EnteredBy: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c storefront.Counted
+		if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{w.biz}, func(tx pgx.Tx) (err error) {
+			c, err = w.orders.CountPayment(ctx, tx, w.biz, ref, storefront.PaymentIn{EntryID: &entry, AmountKobo: kobo, How: "manual", By: "user:ada", Reasons: []string{"seen in the bank"}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.orders.Paid(ctx, w.biz, c); err != nil {
+			t.Fatal(err)
+		}
+		w.env.Drain(t)
+	}
+
+	// Ordered to pay on delivery: it waits for ₦1,000 of its ₦6,500, and
+	// the payment page is made for that part.
+	page := &commitPay{}
+	w.orders.Payments = page
+	ref := w.submit(t, "on_delivery")
+	w.env.Drain(t)
+	if len(page.asked) != 1 || page.asked[0] != 100000 {
+		t.Fatalf("what the payment page charges: %v", page.asked)
+	}
+	if o := order(ref); o["status"] != "awaiting_payment" || o["payment"] != "on_delivery" || o["commitment_kobo"] != float64(100000) || o["run_id"] != nil {
+		t.Fatalf("waiting for its commitment: %v", o)
+	}
+	// Part of it: still waiting.
+	pay(ref, 40000)
+	if o := order(ref); o["status"] != "awaiting_payment" || o["paid_kobo"] != float64(40000) {
+		t.Fatalf("part of the commitment: %v", o)
+	}
+	// The rest of it: the order goes ahead, not yet paid.
+	pay(ref, 60000)
+	o := order(ref)
+	if o["status"] != "received" || o["paid_at"] != nil || o["paid_kobo"] != float64(100000) || o["run_id"] == nil {
+		t.Fatalf("committed: %v", o)
+	}
+	if _, err := w.orders.Decide(ctx, w.biz, ref, "accept", "", "user:ada"); err != nil {
+		t.Fatal(err)
+	}
+	offered := ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{})
+	id := uuid.MustParse(offered["delivery"].(map[string]any)["id"].(string))
+	for _, a := range []string{dispatch.Accept, dispatch.PickedUp, dispatch.Cash} {
+		if _, err := w.srv.Dispatch.Press(ctx, w.biz, id, a); err != nil {
+			t.Fatalf("%s: %v", a, err)
+		}
+	}
+	// The rider took the rest, ₦5,500, and owes that.
+	if o := order(ref); o["paid_at"] == nil || o["paid_kobo"] != float64(650000) {
+		t.Fatalf("paid at the door: %v", o)
+	}
+	owes := float64(-1)
+	for _, a := range ada.must(200, "GET", "/v1/desk/agents", nil)["agents"].([]any) {
+		if x := a.(map[string]any); x["id"] == rider {
+			owes = x["owed_kobo"].(float64)
+		}
+	}
+	if owes != 550000 {
+		t.Fatalf("what the rider owes: %v", owes)
+	}
+
+	// An order not paid at the door asks no commitment.
+	if o := order(w.submit(t, "none")); o["status"] != "received" || o["commitment_kobo"] != nil {
+		t.Fatalf("not paid at the door: %v", o)
+	}
+}
+
+// commitPay is a payment provider that keeps what each page was made for.
+type commitPay struct{ asked []int64 }
+
+func (p *commitPay) Create(_ context.Context, _ uuid.UUID, _ string, r storefront.PaymentRequest) (string, string, error) {
+	p.asked = append(p.asked, r.AmountKobo)
+	return "https://pay.test/page", "pay-" + strconv.Itoa(len(p.asked)), nil
+}
+func (p *commitPay) Verify(context.Context, uuid.UUID, string, string) (string, int64, error) {
+	return "pending", 0, nil
+}
+func (p *commitPay) Refund(context.Context, uuid.UUID, string, string, string) (string, error) {
+	return "pending", nil
 }

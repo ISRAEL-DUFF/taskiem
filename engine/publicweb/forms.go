@@ -472,6 +472,9 @@ func formView(p StorefrontPage, act storefront.PublicAction, site Site, embed bo
 			f.Extra = extraOfferView(act.Extra, p.Items)
 		}
 		f.Codes = act.Codes
+		if act.PayOnDelivery && act.CommitmentKobo >= storefront.MinDepositKobo {
+			f.Commitment = storefront.FormatNaira(act.CommitmentKobo)
+		}
 		// One product, pre-chosen at the top (§5.3), with Secure checkout
 		// where it is paid through the payment page.
 		if one := storefront.OneItem(form); one != "" {

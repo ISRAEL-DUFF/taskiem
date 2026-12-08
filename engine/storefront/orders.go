@@ -213,11 +213,14 @@ type Order struct {
 	// off for it; TotalKobo is after it.
 	DiscountKobo int64  `json:"discount_kobo,omitempty"`
 	DiscountCode string `json:"discount_code,omitempty"`
-	subject      string
-	storefront   uuid.UUID
-	action       uuid.UUID
-	paymentRef   string
-	customerEnv  map[string]any
+	// CommitmentKobo is the part of an order paid at the door that is paid
+	// when ordering (ecommerce §9.3); nil for none.
+	CommitmentKobo *int64 `json:"commitment_kobo,omitempty"`
+	subject        string
+	storefront     uuid.UUID
+	action         uuid.UUID
+	paymentRef     string
+	customerEnv    map[string]any
 }
 
 // CustomerID is the order's customer as matching knows customers
@@ -238,7 +241,7 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	    AND p.by NOT LIKE 'system:paystack/%' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'other'
 	  WHEN payment_ref IS NOT NULL THEN 'card'
 	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, COALESCE(storefront_orders.source, ''),
-	storefront_orders.discount_kobo, COALESCE(storefront_orders.discount_code, '')`
+	storefront_orders.discount_kobo, COALESCE(storefront_orders.discount_code, ''), storefront_orders.commitment_kobo`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -246,7 +249,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 	err := r.Scan(&x.ID, &x.Reference, &x.Kind, &x.Status, &x.customerEnv, &x.subject, &basket, &x.TotalKobo, &x.Fulfilment, &x.Payment, &x.PaymentURL,
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
-		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source, &x.DiscountKobo, &x.DiscountCode)
+		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source, &x.DiscountKobo, &x.DiscountCode, &x.CommitmentKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -655,6 +658,24 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 		}
 		expires = &e
 	}
+	// A commitment (ecommerce §9.3): an order paid at the door pays a part
+	// when ordering, by the form's own setting, never the submission's.
+	// The order waits for it as one paid when ordering does.
+	var commitment *int64
+	if payment == "on_delivery" && sub.Kind == "order" {
+		var c int64
+		err := tx.QueryRow(ctx, `SELECT COALESCE((a.options->>'commitment_kobo')::bigint, 0) FROM storefront_actions a
+			WHERE a.storefront_id = $1 AND `+actionOf("$2", "$3"), x.storefront, x.action, x.kind).Scan(&c)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Order{}, err
+		}
+		if c >= MinDepositKobo && c < sub.TotalKobo {
+			commitment = &c
+			status = "awaiting_payment"
+			e := o.now().Add(PaymentTTL)
+			expires = &e
+		}
+	}
 	var change []byte
 	switch {
 	case changed && (len(pc.Gone) > 0 && (sub.Booking != nil || sub.Hire != nil || len(pc.Basket) == 0)):
@@ -753,6 +774,11 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	}
 	if src := CleanSource(sub.Source); src != "" {
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET source = $3 WHERE tenant_id = $1 AND id = $2`, x.tenant, id, src); err != nil {
+			return Order{}, err
+		}
+	}
+	if commitment != nil {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET commitment_kobo = $3 WHERE tenant_id = $1 AND id = $2`, x.tenant, id, *commitment); err != nil {
 			return Order{}, err
 		}
 	}
@@ -865,6 +891,15 @@ func (o *Orders) payerEmail(c Customer, reference string) string {
 	return "orders+" + strings.ToLower(strings.ReplaceAll(reference, "-", "")) + "@" + o.PreviewDomain
 }
 
+// payNowKobo is what an order's payment page charges: its commitment
+// while it waits for one, else its deposit or total.
+func (x Order) payNowKobo() int64 {
+	if x.Committing() {
+		return x.AskedKobo()
+	}
+	return x.Payable()
+}
+
 func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order, c Customer, statusKey, slug, connection string) error {
 	name, card := paystackConnection(connection)
 	if !card {
@@ -875,7 +910,7 @@ func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order,
 	if o.Payments == nil {
 		return errors.New("storefront: no payment provider is configured")
 	}
-	url, ref, err := o.Payments.Create(ctx, tenant, name, PaymentRequest{Reference: paymentKey(ord.ID), AmountKobo: ord.Payable(),
+	url, ref, err := o.Payments.Create(ctx, tenant, name, PaymentRequest{Reference: paymentKey(ord.ID), AmountKobo: ord.payNowKobo(),
 		Email: o.payerEmail(c, ord.Reference), CallbackURL: o.statusURL(slug, ord.Reference, statusKey),
 		Metadata: map[string]any{"storefront_reference": ord.Reference}})
 	if err != nil {
@@ -948,10 +983,28 @@ func (x Order) AskedKobo() int64 {
 	switch {
 	case x.PayToKobo != nil:
 		return max(*x.PayToKobo-x.PaidKobo, 0)
+	case x.Committing():
+		return max(*x.CommitmentKobo-x.PaidKobo, 0)
 	case x.PaidAt == nil:
 		return max(x.Payable()-x.PaidKobo, 0)
 	}
 	return 0
+}
+
+// Committing is whether the order waits for its commitment: the part of
+// an order paid at the door that is paid when ordering (ecommerce §9.3).
+func (x Order) Committing() bool {
+	return x.CommitmentKobo != nil && x.PaidAt == nil && x.Status == "awaiting_payment" && x.PaidKobo < *x.CommitmentKobo
+}
+
+// DoorKobo is what is taken at the door for an order paid on delivery:
+// what it costs less what was paid before (a commitment); 0 when the
+// order is not paid at the door or is paid.
+func (x Order) DoorKobo() int64 {
+	if x.Payment != "on_delivery" || x.PaidAt != nil {
+		return 0
+	}
+	return max(x.Payable()-x.PaidKobo, 0)
 }
 
 // PaymentState is unpaid, part_paid or paid, from what was paid against
@@ -1160,7 +1213,7 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 		// Orders waiting for their first payment, and later steps (fronts
 		// F5) paid by card: a step asks its own amount and never expires.
 		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, COALESCE(o.payment_ref, ''), COALESCE(a.options->>'connection', ''),
-				CASE WHEN o.pay_to_kobo IS NOT NULL THEN o.pay_step_kobo ELSE COALESCE(o.deposit_kobo, o.total_kobo) END,
+				CASE WHEN o.pay_to_kobo IS NOT NULL THEN o.pay_step_kobo ELSE COALESCE(o.commitment_kobo, o.deposit_kobo, o.total_kobo) END,
 				CASE WHEN o.pay_to_kobo IS NULL THEN o.expires_at END, o.status, o.kind, o.run_id
 			FROM storefront_orders o LEFT JOIN storefront_actions a ON a.id = o.action_id
 			WHERE o.tenant_id = $1 AND (o.status = 'awaiting_payment' AND o.pay_to_kobo IS NULL OR o.pay_to_kobo IS NOT NULL AND o.payment_ref IS NOT NULL)
@@ -1577,7 +1630,7 @@ func (o *Orders) PaymentLink(ctx context.Context, tenant uuid.UUID, reference st
 	if o.Payments == nil {
 		return nil, errors.New("storefront: no payment provider is configured")
 	}
-	url, ref, err := o.Payments.Create(ctx, tenant, name, PaymentRequest{Reference: paymentKey(ord.ID), AmountKobo: ord.Payable(),
+	url, ref, err := o.Payments.Create(ctx, tenant, name, PaymentRequest{Reference: paymentKey(ord.ID), AmountKobo: ord.payNowKobo(),
 		Email: o.payerEmail(ord.Customer, reference), CallbackURL: "https://" + slug + "." + o.PreviewDomain + "/",
 		Metadata: map[string]any{"storefront_reference": reference}})
 	if err != nil {

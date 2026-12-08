@@ -274,7 +274,7 @@ func (d *Dispatch) sayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Del
 	}
 	unpaid := ord.Payment == "on_delivery" && ord.PaidAt == nil
 	if unpaid {
-		out.DueKobo = ord.Payable()
+		out.DueKobo = ord.DoorKobo()
 	}
 	atDoor := x.Status == "arrived" || x.Status == "picked_up"
 	var said *Said
@@ -736,7 +736,7 @@ func (d *Dispatch) RiderDue(ctx context.Context, rider uuid.UUID, orderRef strin
 			return err
 		}
 		if ord.Payment == "on_delivery" && ord.PaidAt == nil && x.PaidHow != "cash" {
-			due = ord.Payable()
+			due = ord.DoorKobo()
 		}
 		return links.ReturnTx(ctx, tx, rider)
 	})

@@ -24294,6 +24294,69 @@ paths:
                 $ref: '#/components/schemas/DeskForm'
         default:
           $ref: '#/components/responses/Error'
+  /v1/desk/forms/more:
+    put:
+      operationId: putDeskFormMore
+      tags:
+      - E-commerce
+      summary: Set more on an order form
+      description: |
+        The one extra an order form offers under its packages, whether it asks for a discount code, and what a buyer who
+        pays on delivery pays when ordering (a commitment fee, the rest at the door). What is left out is cleared. The
+        form's other settings stay as they are, and a published page is published again. A commitment fee needs a form whose
+        buyers may pay at the door, and a business that may take payment when ordering. Audited (desk.form_more).
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: desk.manage,storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action_id:
+                  type: [string, 'null']
+                  format: uuid
+                  description: A page's order form; null or absent for the home page's.
+                extra:
+                  type: [object, 'null']
+                  required: [item, price_kobo]
+                  properties:
+                    item:
+                      type: string
+                    price_kobo:
+                      type: integer
+                      format: int64
+                      minimum: 100
+                    label:
+                      type: string
+                      maxLength: 60
+                codes:
+                  type: boolean
+                commitment_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+      responses:
+        '200':
+          description: The business's order forms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forms]
+                properties:
+                  forms:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeskForm'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/dispatch/settings:
     get:
       operationId: getDispatchSettings
@@ -58515,6 +58578,31 @@ components:
       type: object
       required: [action_id, front, label, on_desk, workflow_id]
       properties:
+        front_id:
+          type: [string, 'null']
+          format: uuid
+          description: The page whose items the form's extra is chosen from.
+        extra:
+          type: [object, 'null']
+          description: The one extra the form offers under its packages.
+          properties:
+            item:
+              type: string
+            price_kobo:
+              type: integer
+              format: int64
+            label:
+              type: string
+        codes:
+          type: boolean
+          description: The form asks for a discount code.
+        commitment_kobo:
+          type: integer
+          format: int64
+          description: What a buyer paying on delivery pays when ordering; 0 for none.
+        pay_on_delivery:
+          type: boolean
+          description: Buyers may pay at the door, which a commitment fee needs.
         action_id:
           type:
           - string
@@ -71898,6 +71986,10 @@ components:
         discount_code:
           type: string
           description: The discount code the order used.
+        commitment_kobo:
+          type: [integer, 'null']
+          format: int64
+          description: The part of an order paid at the door that is paid when ordering (a commitment fee). The order waits as awaiting_payment for it, then goes ahead unpaid; the rest is taken at the door.
         source:
           type: string
           description: The source word of the link the buyer came by (?src= on the seller's own link), when there was one.

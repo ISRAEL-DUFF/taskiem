@@ -52,6 +52,9 @@ type Counted struct {
 	PaymentID uuid.UUID
 	// Became is true when this payment moved the order to paid.
 	Became bool
+	// Committed is true when this payment reached the order's commitment
+	// (ecommerce §9.3): the order goes ahead, still to be paid at the door.
+	Committed bool
 	// Step is true when this payment completed a later step (a balance, an
 	// instalment) on an order paid before (fronts F5): its run is told,
 	// with the step's number in the signal's key.
@@ -207,6 +210,20 @@ func (o *Orders) payOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *C
 	if ord.PaidInShares && ord.PaidKobo+p.AmountKobo > ord.Payable() {
 		return nil, fmt.Errorf("%w: %s has %s left to pay", ErrDecision, ord.Reference, FormatNaira(max(ord.Payable()-ord.PaidKobo, 0)))
 	}
+	// A commitment (ecommerce §9.3): reaching it, an order paid at the door
+	// goes ahead still unpaid, and the rest is taken at the door. Paid in
+	// full here instead, it is paid as any order is, below.
+	if ord.Committing() && ord.PaidKobo+p.AmountKobo >= *ord.CommitmentKobo && ord.PaidKobo+p.AmountKobo < ord.Payable() {
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'received', expires_at = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+			tenant, ord.ID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE storefront_claims SET expires_at = NULL WHERE reference = $1`, ord.Reference); err != nil {
+			return nil, err
+		}
+		c.Committed, c.wake, c.start = true, true, true
+		return nil, audit(ctx, tx, tenant, "storefront.order_committed", ord.Reference, map[string]any{"commitment_kobo": *ord.CommitmentKobo, "how": p.How, "by": p.By})
+	}
 	// Less than the deposit or the total: a part, counted; the order waits
 	// for the rest.
 	if ord.PaidKobo+p.AmountKobo < ord.Payable() {
@@ -272,7 +289,7 @@ func (o *Orders) Paid(ctx context.Context, tenant uuid.UUID, c Counted) error {
 		}
 		return nil
 	}
-	if !c.Became && !c.Step || !c.wake {
+	if !c.Became && !c.Step && !c.Committed || !c.wake {
 		return nil
 	}
 	if c.start {

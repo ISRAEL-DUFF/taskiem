@@ -131,6 +131,7 @@ func (s *Server) deskRoutes(r chi.Router) {
 	r.With(manage).Get("/desk/people", s.listDeskPeople)
 	r.With(s.need(PermStorefrontManage)).Get("/desk/forms", s.listDeskForms)
 	r.With(s.need(PermStorefrontManage), s.need(PermWorkflowEdit), s.need(PermWorkflowPublish), s.tenantWide).Post("/desk/forms", s.useDesk)
+	r.With(manage, s.need(PermStorefrontManage), s.tenantWide).Put("/desk/forms/more", s.putDeskFormMore)
 }
 
 func deskErr(err error) error {
@@ -323,6 +324,14 @@ type deskForm struct {
 	OnDesk   bool       `json:"on_desk"`
 	// Workflow is the workflow the form starts now, when it has one.
 	WorkflowID *uuid.UUID `json:"workflow_id"`
+	// More on the form (E6): the front whose items an extra is chosen
+	// from, the extra it offers, whether it takes codes, and what paying
+	// on delivery pays when ordering (which needs PayOnDelivery).
+	FrontID        *uuid.UUID             `json:"front_id"`
+	Extra          *storefront.ExtraOffer `json:"extra"`
+	Codes          bool                   `json:"codes"`
+	CommitmentKobo int64                  `json:"commitment_kobo"`
+	PayOnDelivery  bool                   `json:"pay_on_delivery"`
 }
 
 // deskFormsTx lists the business's order forms.
@@ -339,7 +348,7 @@ func deskFormsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]deskForm, 
 		if a.Kind != "order" {
 			continue
 		}
-		f := deskForm{Label: a.Label}
+		f := deskForm{Label: a.Label, Extra: a.Options.Extra, Codes: a.Options.Codes, CommitmentKobo: a.Options.CommitmentKobo, PayOnDelivery: a.Options.PayOnDelivery}
 		var tpl string
 		if a.Builtin {
 			f.WorkflowID, tpl, _, err = orderWorkflowNamedTx(ctx, tx)
@@ -353,9 +362,11 @@ func deskFormsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]deskForm, 
 			return nil, err
 		}
 		if f.ActionID != nil {
-			if err := tx.QueryRow(ctx, `SELECT f.name FROM storefront_actions a JOIN storefront_fronts f ON f.id = a.front_id WHERE a.id = $1`, *f.ActionID).Scan(&f.Front); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT f.name, f.id FROM storefront_actions a JOIN storefront_fronts f ON f.id = a.front_id WHERE a.id = $1`, *f.ActionID).Scan(&f.Front, &f.FrontID); err != nil {
 				return nil, err
 			}
+		} else if err := tx.QueryRow(ctx, `SELECT id FROM storefront_fronts WHERE tenant_id = $1 AND slug = '' LIMIT 1`, tenant).Scan(&f.FrontID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
 		}
 		f.OnDesk = tpl == deskTemplate
 		out = append(out, f)
@@ -615,4 +626,87 @@ func (s *Server) unblockDeskPhone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// putDeskFormMore is PUT /v1/desk/forms/more {"action_id", "extra",
+// "codes", "commitment_kobo"}: more on an order form (docs/ecommerce.md):
+// the one extra it offers under its packages, whether it asks for a
+// discount code, and what a buyer paying on delivery pays when ordering.
+// The form's other settings are left as they are; a published page is
+// published again so buyers see it.
+func (s *Server) putDeskFormMore(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in struct {
+		ActionID       *uuid.UUID             `json:"action_id"`
+		Extra          *storefront.ExtraOffer `json:"extra"`
+		Codes          bool                   `json:"codes"`
+		CommitmentKobo int64                  `json:"commitment_kobo"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var forms []deskForm
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if on, err := areas.Enabled(r.Context(), tx, p.TenantID, areas.Ecommerce); err != nil {
+			return err
+		} else if !on {
+			return areas.ErrOff
+		}
+		actions, err := storefront.Actions(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return storefrontErr(err)
+		}
+		var was *storefront.Action
+		for i, a := range actions {
+			if a.Kind != "order" {
+				continue
+			}
+			if in.ActionID == nil && a.Builtin || in.ActionID != nil && a.ID != nil && *a.ID == *in.ActionID {
+				was = &actions[i]
+			}
+		}
+		if was == nil {
+			return fmt.Errorf("%w: that is not an order form of yours", errConflict)
+		}
+		if in.CommitmentKobo > 0 {
+			if !was.Options.PayOnDelivery {
+				return fmt.Errorf("%w: a commitment fee is for a form whose buyers may pay at the door; turn that on for the form first", errBadRequest)
+			}
+			// It takes money when ordering: a verified business on a plan
+			// with that, as payment when ordering is.
+			v, err := verificationOf(r.Context(), tx, p.TenantID)
+			if err != nil {
+				return err
+			}
+			if err := s.payOnOrderAllowed(r.Context(), p.TenantID, v); err != nil {
+				return storefrontErr(err)
+			}
+		}
+		next := storefront.Action{Kind: was.Kind, Enabled: was.Enabled, Label: was.Label, Payment: was.Payment, Options: was.Options}
+		if !was.Builtin {
+			next.ID, next.Kind = was.ID, ""
+		}
+		next.Options.Extra, next.Options.Codes, next.Options.CommitmentKobo = in.Extra, in.Codes, in.CommitmentKobo
+		if _, err := storefront.SaveAction(r.Context(), tx, p.TenantID, next); err != nil {
+			return storefrontErr(err)
+		}
+		sf, err := storefront.Get(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return storefrontErr(err)
+		}
+		if sf.PublishedVersion > 0 {
+			if _, err := s.publishGated(r.Context(), tx, p.TenantID, p.Actor()); err != nil {
+				return storefrontErr(err)
+			}
+		}
+		if forms, err = deskFormsTx(r.Context(), tx, p.TenantID); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "desk.form_more", was.Label, map[string]any{"extra": in.Extra != nil, "codes": in.Codes, "commitment_kobo": in.CommitmentKobo})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"forms": forms})
 }

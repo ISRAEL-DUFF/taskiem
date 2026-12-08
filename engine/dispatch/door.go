@@ -63,7 +63,12 @@ var lagos = func() *time.Location {
 // cashTx records cash received at the door: a cash receipt in the money
 // log, counted to the order (paid), and what the rider owes for it.
 func (d *Dispatch) cashTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Delivery, ord storefront.Order) (storefront.Counted, error) {
+	// What is left to take: an order that paid a commitment when ordering
+	// owes the rest at the door (ecommerce §9.3).
 	amount := ord.Payable()
+	if ord.Payment == "on_delivery" {
+		amount = ord.DoorKobo()
+	}
 	in := storefront.PaymentIn{AmountKobo: amount, How: "manual", By: "rider:" + x.RiderID.String(),
 		Reasons: []string{"cash received at the door by the rider"}}
 	if d.MoneyLog != nil {

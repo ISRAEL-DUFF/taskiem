@@ -164,7 +164,8 @@ its packages, the warning line, and a frame's messages to its website. */}}
 </fieldset>{{end}}{{end}}
 
 {{define "sfnotice"}}{{if and .Codes (ne .Step "bag")}}<div class="field sell-code"><label for="f-code">Have a code? <span class="hint">Optional</span></label><input id="f-code" name="code" type="text" value="{{.Code}}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
-{{end}}{{with .Notice}}<p class="sell-notice" role="note">{{.}}</p>{{end}}{{end}}
+{{end}}{{with .Commitment}}{{if ne $.Step "bag"}}<p class="hint sell-commit" role="note">If you choose to pay on delivery, you pay {{.}} now to confirm your order and the rest when it arrives.</p>
+{{end}}{{end}}{{with .Notice}}<p class="sell-notice" role="note">{{.}}</p>{{end}}{{end}}
 
 {{define "sfembed"}}{{if .Embed}}<script src="{{asset "form-embed.js"}}" defer></script>
 <div hidden data-embed data-kind="storefront" data-origins="{{.Origins}}"></div>{{end}}{{end}}
