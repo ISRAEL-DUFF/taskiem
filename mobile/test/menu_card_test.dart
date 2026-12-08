@@ -362,6 +362,25 @@ void main() {
     await settle(t);
     await t.pump(const Duration(milliseconds: 600));
     expect(said, hasLength(1), reason: 'nothing was sent as words');
+
+    // Airtime, data and bills, after the pay forms (moved off the Pay page,
+    // 8 December 2026): the four kinds, nothing sent as words.
+    await t.enterText(find.byType(EditableText), 'pay bayo');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Send'));
+    await settle(t);
+    await t.ensureVisible(find.text('Airtime, data and bills').last);
+    await settle(t);
+    await t.tap(find.text('Airtime, data and bills').last);
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 600));
+    for (final k in ['Airtime', 'Data', 'Electricity', 'TV']) {
+      expect(find.text(k), findsOneWidget, reason: k);
+    }
+    expect(said, hasLength(2), reason: 'only "pay bayo" again was sent as words');
+    await t.tapAt(const Offset(195, 40));
+    await settle(t);
+    await t.pump(const Duration(milliseconds: 600));
   });
   testWidgets('Pay › Payroll (page /payroll) opens the Payroll screen, back to Taskiem', (t) async {
     t.view.physicalSize = const Size(390, 844);

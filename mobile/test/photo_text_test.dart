@@ -229,11 +229,14 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.text('Read on this phone, not sent.'), findsOneWidget);
+    // A grey camera in the head; that the photo stays on the phone is
+    // said on the sheet it opens.
+    expect(find.text('Read on this phone, not sent.'), findsNothing);
+    expect(find.text('From a photo'), findsNothing);
     await snap(t, 'photo-pay-sheet');
     // Nothing asked of the phone until it is tapped.
     expect(picked, isEmpty);
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     expect(find.text('Take a photo'), findsOneWidget);
     expect(find.text('Read on this phone. The photo is not sent.'), findsOneWidget);
@@ -284,7 +287,7 @@ void main() {
     );
     await settle(t);
     await snap(t, 'photo-pay-sheet-dark');
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     await t.tap(find.text('Take a photo'));
     await t.pump();
@@ -300,7 +303,7 @@ void main() {
     // A photo with no words at all is not sent.
     reader.words = '  ';
     await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     await t.tap(find.text('Take a photo'));
     await t.pump();
@@ -400,7 +403,7 @@ void main() {
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
     expect(find.bySemanticsLabel('The bank says CHIDI OKAFOR'), findsOneWidget);
     // Opened filled in: not offered again.
-    expect(find.bySemanticsLabel(RegExp('^Fill this in from a photo')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Fill from a photo')), findsNothing);
     await snap(t, 'photo-chat-pay');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
@@ -452,7 +455,7 @@ void main() {
       ),
       drive: settle,
     );
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     expect(find.text('Choose from your photos'), findsOneWidget);
     await expectPressable(t);

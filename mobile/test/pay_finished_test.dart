@@ -1,5 +1,5 @@
 // Paying one person, finished (docs/spec/build-plan-gaps.md H7): the Pay
-// sheet's balance and Add money, the fee and the balance after before
+// sheet's balance under How much?, the fee and the balance after before
 // paying, Send them a receipt and Save as a beneficiary, the receipt and
 // Try again on a payment's sheet, a payment's diary line in the chat, a
 // batch's fees and by how much the balance is short, and Pay it back on a
@@ -145,7 +145,7 @@ void main() {
     addTearDown(t.view.reset);
   }
 
-  testWidgets('an account typed: the balance and Add money, the fee before paying, Send them a receipt, saved as a beneficiary', (t) async {
+  testWidgets('an account typed: the balance under How much?, the fee before paying, Send them a receipt, saved as a beneficiary', (t) async {
     phone(t, height: 1100);
     final was = passkeys;
     passkeys = FakePasskeys();
@@ -194,13 +194,22 @@ void main() {
       ),
     );
     await settle(t);
-    // What people are paid from, and Add money: the wallet's own number.
-    expect(find.bySemanticsLabel(RegExp(r'^Balance ₦100,000, in ')), findsOneWidget);
-    await t.tap(find.text('Add money'));
-    await settle(t);
-    expect(find.text('1100110011'), findsOneWidget);
+    // Light at the top (the founder, 8 December 2026): the form first, the
+    // balance a quiet line under How much?; Add money and bills are the
+    // Wallet's.
+    expect(find.text('Balance ₦100,000'), findsOneWidget);
+    expect(find.text('Add money'), findsNothing);
+    expect(find.text('Airtime, data and bills'), findsNothing);
+    expect(find.textContaining('From your Taskiem wallet', findRichText: true), findsNothing);
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
+    // More than the balance: said there.
+    await t.enterText(boxes.at(1), '150k');
+    await settle(t);
+    expect(find.text('More than the balance of ₦100,000'), findsOneWidget);
     await t.enterText(boxes.at(1), '45k');
+    await settle(t);
+    expect(find.text('More than the balance of ₦100,000'), findsNothing);
+    expect(find.text('Balance ₦100,000'), findsOneWidget);
     await t.ensureVisible(find.text('Delivery'));
     await t.tap(find.text('Delivery'));
     await settle(t);

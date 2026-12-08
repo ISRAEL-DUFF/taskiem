@@ -209,7 +209,7 @@ void main() {
   }
 
   Future<void> fromPhoto(WidgetTester t) async {
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     await t.tap(find.text('Choose from your photos'));
     await settle(t);
@@ -367,7 +367,7 @@ void main() {
     api.routes['POST /v1/payments/read'] = (_) => {'found': false};
     await t.pumpWidget(paySheet(api));
     await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     await t.tap(find.text('Take a photo'));
     await t.pump();
@@ -385,7 +385,7 @@ void main() {
     staff.routes['POST /v1/payments/read'] = (_) => {'found': false};
     await t.pumpWidget(paySheet(staff));
     await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     await t.tap(find.text('Take a photo'));
     await t.pump();

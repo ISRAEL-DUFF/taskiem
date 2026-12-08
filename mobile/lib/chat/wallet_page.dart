@@ -3,10 +3,11 @@
 // fintech app"): the business's Taskiem wallet as a phone bank shows an
 // account. At the top its balance card (what is available, large, with an
 // eye that hides it on this phone; the ledger when it differs; when it was
-// read), the wallet's own account number with Copy and Share, and four
+// read), the wallet's own account number with Copy and Share, and five
 // actions: Add money (the number, to transfer to), Send (the Pay sheet),
-// Money (the Money page: invoices, bills, statements, fees…) and Statement
-// (a PDF or CSV). Under it the last few transactions with See all, and the
+// Bills (airtime, data, electricity and TV), Money (the Money page:
+// invoices, bills, statements, fees…) and Withdraw or Statement (a PDF or
+// CSV). Under it the last few transactions with See all, and the
 // wallet's settings (withdrawals, automatic transfers) on the web. A
 // business with no wallet is offered one (Open a Taskiem wallet) or an
 // account it already has. Since 1 December 2026 (the founder) this is the
@@ -35,6 +36,7 @@ import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart' show TkLines, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'bills.dart' show buyBills;
 import 'chat_link_page.dart' show shareWords;
 import 'money_page.dart' show openMoney;
 import 'pay_chip.dart' show payFormsOf;
@@ -256,6 +258,18 @@ class _WalletCardState extends State<WalletCard> {
         onTap: auth.can('money.pay')
             ? () async {
                 if (await walletSend(context, auth)) widget.onChanged?.call();
+              }
+            : null,
+      ),
+      // Airtime, data and bills (the founder, 8 December 2026: moved here
+      // from Send's page), as You's wallet has it; for those who may pay.
+      (
+        icon: 'b-bolt',
+        label: 'Bills',
+        semantics: auth.can('money.pay') ? 'Airtime, data and bills' : 'Airtime, data and bills: only for those who may pay people',
+        onTap: auth.can('money.pay')
+            ? () async {
+                if (await buyBills(context, auth) != null) widget.onChanged?.call();
               }
             : null,
       ),

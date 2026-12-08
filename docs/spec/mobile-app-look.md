@@ -1047,17 +1047,25 @@ Left different on purpose:
 **Send money, as a bank app's (the founder, 2 December 2026).** Never a
 sheet: its own pages (`openPay`, `chat/pay_sheet.dart`).
 
-1. **Send money:** what it is paid from and its balance on one line, with
-   Add money (the wallet's own number under it). Then From a photo, who (a
-   saved @name, or the account number and the bank), and **the bank's name
+1. **Send money** (Pay an account number, Pay someone, You's Send: one
+   page, `PaySheet`), **light at the top** (the founder, 8 December 2026):
+   the head holds a grey camera, Fill from a photo (on a page opened empty;
+   its sheet says the photo is read on this phone and not sent), and the
+   page starts with the form: who (a saved @name, or the account number
+   and the bank), and **the bank's name
    for the account right under the bank, alone, in the accent with a small
    tick**, as soon as both are in. No box: a bank with no such account
-   says so in red under it. Then the amount, **Narration (optional)** (on
+   says so in red under it. Then the amount, with **"Balance ₦…"** under
+   it in the field's quiet hint where the balance is known ("More than the
+   balance of ₦…" in red when the amount is more), **Narration (optional)** (on
    their bank statement and in the records; `note`), then **Label
    (optional)**: Bill, Wages, Delivery, Refund, Stock bought, Other.
    **Nothing is chosen for them**, a rider's or a staff member's either;
    one tapped again is let go. Continue is fixed at the bottom
-   (`TkPageScreen(foot:)`).
+   (`TkPageScreen(foot:)`). No balance line, no Add money and no Airtime,
+   data and bills on it: Add money is the Wallet's, and bills are the
+   Wallet card's **Bills** (beside Send) and a row in the Taskiem chat's
+   Pay menu.
 2. **Choose a bank** (`PayBankPage`): a page, **its search fixed under the
    head** (`TkPageScreen(under:)`) while the banks scroll; the likely banks
    for the number first, each with the bank's name for it checked as the
