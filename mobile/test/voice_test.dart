@@ -1959,8 +1959,15 @@ void main() {
       expect(find.bySemanticsLabel('What was said, 1:00'), findsOneWidget, reason: 'a minute, not 0:60');
       for (final n in [1, 2]) {
         await t.tap(find.bySemanticsLabel('What was said, 1:00'));
-        for (var i = 0; i < 6; i++) {
-          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        // The recording is fetched and written to a file (real work,
+        // outside the test's clock): real time until the player is asked
+        // for, not a fixed number of pumps a slow machine can outrun.
+        for (var i = 0; i < 200 && players < n; i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+          await t.pump();
+        }
+        for (var i = 0; i < 4; i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
           await t.pump();
         }
         expect(players, n, reason: 'each tap starts afresh');
