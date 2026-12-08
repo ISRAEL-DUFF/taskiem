@@ -262,7 +262,8 @@ void main() {
     expect(find.text('on Things we have, left out of profit'), findsOneWidget);
     expect(find.text('Machines'), findsOneWidget);
     expect(find.text('Not labelled'), findsOneWidget);
-    expect(find.text('₦300,000 to sell or make with · 3 entries'), findsOneWidget);
+    expect(find.text('₦300,000 to sell or make with'), findsOneWidget);
+    expect(find.text('3 entries'), findsOneWidget, reason: 'under the amount');
     await looks(t, 'spending');
     await t.tap(find.bySemanticsLabel('October'));
     await settle(t);

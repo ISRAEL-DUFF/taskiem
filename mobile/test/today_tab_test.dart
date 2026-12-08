@@ -317,17 +317,22 @@ void main() {
     expect(find.text('1 waiting for you'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Jobs done this week: 12')), findsOneWidget);
     expect(find.text('1 needs a look'), findsOneWidget);
-    expect(find.text('Pay Bayo Rice Mills ₦156,000'), findsOneWidget);
+    expect(find.text('Pay Bayo Rice Mills'), findsOneWidget);
+    expect(find.text('₦156,000 · asked 11:30'), findsOneWidget, reason: 'the amount on its line, the title whole');
     expect(find.text('3'), findsOneWidget, reason: 'needs you: an approval, a payment to match, an order');
     expect(find.text('Match ₦7,000'), findsOneWidget);
     expect(find.text('Order from Tunde'), findsOneWidget);
-    expect(find.text('Chase overdue invoices failed'), findsOneWidget);
-    expect(find.text('Invite a teammate'), findsOneWidget);
-    expect(find.text('Link WhatsApp or Telegram'), findsNothing, reason: 'done');
-    expect(find.textContaining('Every weekday (Monday to Friday) at 09:00 · ran 2 times in 2 weeks'), findsOneWidget);
+    expect(find.text('1 failed'), findsOneWidget, reason: 'activity as a tile');
+    expect(find.text('Chase overdue invoices'), findsOneWidget);
+    expect(find.text('Next: invite a teammate'), findsOneWidget, reason: 'set-up as one row, its next step');
+    expect(find.textContaining('WhatsApp or Telegram'), findsNothing, reason: 'done');
+    expect(find.text('Morning reminder · Every weekday (Monday to Friday) at 09:00'), findsOneWidget);
+    expect(find.text('ran 2 times'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing, reason: 'a tab of its own');
 
-    await t.tap(find.text('Chase overdue invoices failed'));
+    await t.ensureVisible(find.text('Chase overdue invoices'));
+    await t.pump();
+    await t.tap(find.text('Chase overdue invoices'));
     await t.pump();
     expect(opened.last, '/runs/RN1');
     await t.tap(find.bySemanticsLabel('Approve Pay Bayo Rice Mills'));

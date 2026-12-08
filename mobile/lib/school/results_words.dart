@@ -349,53 +349,36 @@ const maxSheetBytes = 2 << 20;
 /// subject most of the class failed.
 typedef StandOut = ({String title, String sub, String amount, bool todo, bool danger, bool head});
 
-List<StandOut> standOuts(Map<String, dynamic> r, Map<String, dynamic>? records) {
+/// What stands out as a class is checked: problems only, one fact a line
+/// (a subject most failed, an exam missed, a student failing most). The
+/// comments and attendance are their own section; a subject's average is
+/// on its row, a student's place on theirs.
+List<StandOut> standOuts(Map<String, dynamic> r) {
   final out = <StandOut>[];
   for (final x in maps(r['subjects'])) {
     final n = kobo(x['students']);
     final failed = n - kobo(x['passed']);
     if (n > 0 && failed * 2 > n) {
-      out.add((title: str(x['name']), sub: '$failed of $n failed · class average ${avg(x['average'])} · pass mark ${kobo(r['pass_mark'])}', amount: '', todo: true, danger: true, head: false));
+      out.add((title: str(x['name']), sub: '$failed of $n failed · pass mark ${kobo(r['pass_mark'])}', amount: '', todo: true, danger: true, head: false));
     }
   }
   for (final st in maps(r['students'])) {
     final missed = strs(st['missed_exam']);
-    if (missed.isNotEmpty) out.add((title: str(st['name']), sub: 'Missed the ${namesLine(missed)} exam · marked ABS', amount: '', todo: true, danger: false, head: false));
+    if (missed.isNotEmpty) out.add((title: str(st['name']), sub: 'Missed the ${namesLine(missed)} exam', amount: 'ABS', todo: true, danger: false, head: false));
   }
   for (final st in maps(r['students'])) {
     final counted = kobo(st['counted']);
     final failed = counted - kobo(st['passed']);
     if (counted >= 2 && failed * 2 > counted) {
-      final place = kobo(st['position']);
       out.add((
         title: str(st['name']),
-        sub: ['Failed $failed of $counted subjects', if (st['average'] is num) '${avg(st['average'])} average', if (place > 0) ordinal(place)].join(' · '),
-        amount: '',
+        sub: 'Failed $failed of $counted subjects',
+        amount: st['average'] is num ? avg(st['average']) : '',
         todo: true,
         danger: false,
         head: false,
       ));
     }
-  }
-  if (records != null) {
-    final n = kobo(records['students']);
-    out.add((
-      title: 'Class teacher’s comments',
-      sub: ['Days present ${kobo(records['days'])} of $n', if (kobo(records['traits']) > 0) 'ratings ${kobo(records['ratings'])} of $n'].join(' · '),
-      amount: '${kobo(records['comments'])} of $n',
-      todo: kobo(records['comments']) != n,
-      danger: false,
-      head: false,
-    ));
-    final left = n - kobo(records['head']);
-    out.add((
-      title: 'Head’s comments',
-      sub: left == 0 ? 'Every student has one' : 'The other $left take your templates when you approve',
-      amount: '${kobo(records['head'])} of $n',
-      todo: false,
-      danger: false,
-      head: true,
-    ));
   }
   return out;
 }

@@ -53,8 +53,16 @@ Widget _labelRow(BuildContext context, MoneySpendingLabelsItem l) {
     title: none ? 'Not labelled' : l.name,
     letters: none ? null : l.name,
     icon: none ? 'b-hash' : null,
-    sub: spendingLine(l),
+    // Premium: what of it was bought, under the name; how many entries
+    // under the amount (one fact a line).
+    sub: [
+      if (l.boughtToSellKobo > 0) '${naira(l.boughtToSellKobo)} to sell or make with',
+      if (l.boughtToKeepKobo > 0) '${naira(l.boughtToKeepKobo)} to keep',
+      if (l.runningCostsKobo > 0 && (l.boughtToSellKobo > 0 || l.boughtToKeepKobo > 0)) '${naira(l.runningCostsKobo)} running',
+    ].join(' · '),
+    subLines: 2,
     amountKobo: l.kobo,
+    amountSub: l.entries == 1 ? '1 entry' : '${l.entries} entries',
     summary: true,
     semanticsLabel: '${none ? 'Not labelled' : l.name}: ${naira(l.kobo)}, ${spendingLine(l)}',
   );

@@ -255,10 +255,10 @@ void main() {
     expect(find.text('9900 000 001'), findsNothing, reason: 'the wallet’s card is on the Wallet');
     expect(find.text('₦125,340.50'), findsNothing);
     expect(find.text('Transactions'), findsNothing, reason: 'the Wallet’s See all');
-    expect(find.text('1 payment not matched'), findsOneWidget);
+    expect(find.text('1 payment'), findsOneWidget);
     expect(find.text('Fees taken'), findsOneWidget);
     expect(find.text('₦750'), findsOneWidget);
-    expect(find.textContaining('1.50% of the money they were taken on'), findsOneWidget);
+    expect(find.text('at 1.50%'), findsOneWidget);
     expect(find.textContaining('4 delivered · ₦8,500 paid at the door'), findsOneWidget);
     expect(find.text('owes ₦3,000'), findsOneWidget);
     expect(sent, contains('GET /v1/money/spending from=2026-11-12&to=2026-11-12'));

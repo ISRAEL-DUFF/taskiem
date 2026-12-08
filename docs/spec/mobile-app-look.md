@@ -76,8 +76,8 @@ is shown is simpler.
 
 - The page's one figure on top, left as everything else, its label and what
   it is on one line, its notes on one line under it.
-- Every other figure is a row (`TkListRow`), its figure at the end: no
-  floating pairs of figures, no tiles. What needs the person goes first,
+- Every other figure is a row (`TkListRow`), its figure at the end, or,
+  where figures belong together, tiles ("Premium", below). What needs the person goes first,
   under **Needs a look**.
 - One filled button on a page (`TkCta`: Record a sale). Every other action
   is green words (`TkTextButton`: Say, Order them, Count the shelf), at a
@@ -141,15 +141,52 @@ and agreed, calm still:
   the rest), then Go to, In this period, Spending, By channel, Settings.
   Nothing it showed before is gone.
 
+### Premium: fewer words (8 December 2026)
+
+The founder: the pages felt dense with text, not yet premium. Drawn on
+Today, Money, School and a class's results and agreed ("build it as
+drawn"); the rule for every page, and where it differs from "Simple pages"
+above, this wins. **Nothing a page shows is left out**: only fewer words
+around it.
+
+- **One short line under a row**, two or three facts joined by "·",
+  **never cut with "…"** (`TkListRow`'s `subLines` is 1 by default; the
+  screenshot tests list a cut line, `test/looks.dart`). What does not fit
+  goes at the row's end, under its figure (`amountSub:` "1st" under 78.6, "3 entries"
+  under ₦300,000, "ran 2 times" under 1); an action the row's tap does
+  sits there in the accent (`amountSubColor:` Fill in, Write, Upload).
+- **No explaining lines.** A row whose line only says what its name
+  already does ("What customers owe you" under Invoices) has none; a
+  page's paragraph goes under ⋮, About this page.
+- **Headings that read as headings**: a section's name at 17, semibold, in
+  the words' colour (`TkSection`), its count beside it in grey, See all
+  in the accent. Rows: the name 16 medium, the line 13.5 grey, every icon
+  on a 40 px grey round.
+- **Figures that belong together are tiles** (`TkStatTiles`): soft
+  rounded tiles, two across (three when there are three), each its small
+  label, the figure (red when it is owed or failed) and one short line;
+  a tile that opens a page is pressed as a row is. Today's "Today",
+  Money's "In this period", School's figures (Still owed, Due by today,
+  This week, Cleared, Matched by itself, the day's close), a class's Top,
+  Lowest and Subjects in.
+- **Places to go are an icon grid** (`TkTiles`) when they need no line:
+  Money's Go to. Rows with a count stay rows (School's Go to).
+- **A chart's heading is a section heading** (Where it came from, How
+  parents paid), its key under the bar.
+- **Problems only under "What stands out"**: what is done goes to its own
+  section (a class's comments and attendance).
+- The drawings, before and after, light and dark: `docs/spec/premium/`.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
   on `TkPineCard`, the page's one green card (pine in both themes, white
   words, lime line); four shortcuts and **More** (`MenuCard(shortcuts:
   true, tiles: 4)`: 52 px grey squares, the rest of the topics behind
-  More); Needs you as rows with Approve; **Today** as rows (Orders, Best
-  hour, Jobs this week, Wallet, Transactions), each its figure at the end;
-  then Activity, Finish setting up, Running for you.
+  More); Needs you as rows with Approve; **Today** as tiles (Orders, Best
+  hour, Jobs this week, Activity, Sales by voice; "Premium" above), then
+  **More** as rows (Voice, Wallet, Transactions, Finish setting up,
+  Running for you).
 - **Chats lists** (`chat/chats.dart`, You's in `screens/you.dart`): "Chats"
   at 22; the grey search pill ("Search"); chips as pills; rows as
   WhatsApp's: 48 px faces 12 from the edge, the words 12 after them (a
