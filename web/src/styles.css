@@ -1990,6 +1990,12 @@ button.chat-avatar { border: 0; padding: 0; cursor: pointer; }
 .bubble .stamp-gap.mine { width: 74px; }
 .bubble .stamp-gap.edited { width: 96px; }
 .bubble .stamp-gap.mine.edited { width: 118px; }
+/* A customer's thread: the stamp's own width and 6px, so a last line with
+   room for the time beside it keeps it there, as the app does. */
+.bubble .stamp-gap.tight { width: 32px; }
+.bubble .stamp-gap.tight.mine { width: 52px; }
+.bubble .stamp-gap.tight.edited { width: 66px; }
+.bubble .stamp-gap.tight.mine.edited { width: 86px; }
 .bubble .stamp .edited { font-style: italic; }
 .composer-editing { align-items: flex-start; }
 .composer-editing .quote strong { display: block; color: var(--accent); font-weight: 600; }

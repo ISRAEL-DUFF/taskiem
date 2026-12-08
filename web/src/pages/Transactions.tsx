@@ -497,7 +497,8 @@ export function MoneyTransaction() {
               </Items>
             </section>
           )}
-          <VoiceOrigin made={m.movement} />
+          {/* Voice commands are a business's: none made a person's own. */}
+          {!you && <VoiceOrigin made={m.movement} />}
         </>
       )}
     </>

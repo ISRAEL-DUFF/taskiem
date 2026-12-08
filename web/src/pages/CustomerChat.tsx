@@ -849,7 +849,7 @@ export function CustomerPane({
                 {/* Room for the time and ticks in the corner of the last line,
                     whenever they sit on it: else a one-line reply's time
                     covers its last word. */}
-                {stampInline(m) && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
+                {stampInline(m) && <span className={`stamp-gap tight${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
               </span>
             )}
             {!m.mine && !m.local && !m.voice && m.answered && (
