@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -21,7 +22,7 @@ import 'package:taskiem/chat/sale_page.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
-import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceRecorder;
+import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder;
 import 'package:taskiem/voice/voice_player.dart' show VoiceRecording;
 import 'package:taskiem/voice/voice_sign_out.dart' show signOutAsking;
 import 'package:taskiem/app/store.dart' show LocalStore;
@@ -1559,8 +1560,7 @@ void main() {
         ),
       ),
     );
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    await _readerTap(t, find.bySemanticsLabel('Talk to Taskiem'));
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text(voiceFullWords), findsOneWidget);
     expect(find.text('Listening…'), findsNothing);
@@ -1572,33 +1572,64 @@ void main() {
     q.dispose();
   });
 
-  testWidgets('the microphone: held, it records until let go; a tap still records until Done', (t) async {
+  testWidgets('the microphone: held, it records until let go; a tap only says to hold; a screen reader still records until Done', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
     s.down = true;
+    final mic = _LoudMic();
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
         home: Align(
           alignment: Alignment.bottomCenter,
-          child: VoiceMicButton(queue: q, where: () => 'today', recorder: _Mic.new),
+          child: VoiceMicButton(queue: q, where: () => 'today', recorder: () => mic),
         ),
       ),
     );
+    // A tap: nothing recorded, the hint.
+    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Listening…'), findsNothing, reason: 'a tap never records');
+    expect(find.text('Hold the microphone to talk, let go to send'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    // Held: listening, the face grown with its ring.
     final g = await t.startGesture(t.getCenter(find.bySemanticsLabel('Talk to Taskiem')));
     await t.pump(const Duration(milliseconds: 700));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Listening…'), findsOneWidget);
     expect(find.text('Let go to send'), findsOneWidget);
-    await t.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Slide left to cancel'), findsOneWidget);
+    expect(t.widgetList<VoiceMicFace>(find.byType(VoiceMicFace)).any((f) => f.recording && f.grow > 0.9), isTrue, reason: 'lit and grown over the dimmed page');
+    // Loud, then a long pause: held, a pause does not end it.
+    mic.levels.add(0.9);
+    await t.pump(const Duration(milliseconds: 300));
+    mic.levels.add(0.0);
+    await t.pump(const Duration(milliseconds: 2600));
+    mic.levels.add(0.0);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Listening…'), findsOneWidget, reason: 'still held: still listening');
+    expect(t.widgetList<VoiceMicFace>(find.byType(VoiceMicFace)).any((f) => f.progress > 0), isTrue, reason: 'the ring fills with the minute');
     await g.up();
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(find.text('Listening…'), findsNothing, reason: 'let go: ended');
     expect(q.waitingCount, 1, reason: 'kept');
-    // A tap: records until Done.
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    // Held, then slid left: thrown away.
+    final g2 = await t.startGesture(t.getCenter(find.bySemanticsLabel('Talk to Taskiem')));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Listening…'), findsOneWidget);
+    await g2.moveBy(const Offset(-120, 0));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Listening…'), findsNothing, reason: 'slid away: ended');
+    await g2.up();
+    await t.pumpAndSettle();
+    expect(q.waitingCount, 1, reason: 'nothing kept');
+    // A screen reader's tap: records until Done.
+    await _readerTap(t, find.bySemanticsLabel('Talk to Taskiem'));
+    await t.pump(const Duration(milliseconds: 600));
+    mic.levels.add(0.9);
     await t.pump(const Duration(milliseconds: 1200));
     expect(find.text('Stops by itself when you stop talking'), findsOneWidget);
     await t.tap(find.text('Done'));
@@ -1622,8 +1653,7 @@ void main() {
       ),
     );
     await t.pumpWidget(app(() => cut));
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    await _readerTap(t, find.bySemanticsLabel('Talk to Taskiem'));
     await t.pump(const Duration(milliseconds: 1500));
     expect(find.text('Listening…'), findsOneWidget);
     cut.cuts.add(null);
@@ -1633,8 +1663,7 @@ void main() {
     expect(q.waitingCount, 1, reason: 'what was said is kept');
     // The app goes to the background while listening.
     await t.pumpWidget(app(_Mic.new));
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    await _readerTap(t, find.bySemanticsLabel('Talk to Taskiem'));
     await t.pump(const Duration(milliseconds: 1500));
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -1646,8 +1675,7 @@ void main() {
     expect(q.waitingCount, 2);
     // The microphone busy with something else.
     await t.pumpWidget(app(_BusyMic.new));
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    await _readerTap(t, find.bySemanticsLabel('Talk to Taskiem'));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('The microphone is busy'), findsOneWidget);
     expect(find.textContaining('Allow it'), findsNothing);
@@ -2069,4 +2097,21 @@ class _HeldList {
     }
   }
   final ids = <String>[];
+}
+
+/// A screen reader's tap (its double tap): the semantics action, not a
+/// finger, as TalkBack and VoiceOver send it.
+Future<void> _readerTap(WidgetTester t, Finder f) async {
+  final node = t.getSemantics(f);
+  node.owner!.performAction(node.id, SemanticsAction.tap);
+  // The sheet comes up over the next frames.
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 16));
+}
+
+/// A microphone whose loudness the test sets.
+class _LoudMic extends _Mic {
+  final levels = StreamController<double>.broadcast();
+  @override
+  Stream<double> get level => levels.stream;
 }
