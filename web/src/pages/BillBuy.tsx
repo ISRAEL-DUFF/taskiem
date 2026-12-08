@@ -23,6 +23,7 @@ import {
   billDigits,
   billKindTitle,
   billerQuestion,
+  billsNotAvailable,
   customerProblem,
   customerWords,
   nameLabel,
@@ -343,6 +344,10 @@ function BillForm({
   const amountKobo = byProduct ? product?.amount_kobo : payAmountKobo(amount);
   const buyWords = amountKobo && !Number.isNaN(amountKobo) ? `Check and buy ${naira(amountKobo)}` : "Check and buy";
 
+  // Nothing to buy just now (the list came back empty): said in words,
+  // with nothing to pick and the button off.
+  const none = billers?.length === 0;
+
   return (
     <Sheet title={title} from={rect} onClose={onClose} onBack={onBack} crumb="Airtime, data and bills" testid="bill-sheet">
       {noProvider(loadError) ? (
@@ -351,6 +356,19 @@ function BillForm({
             {NO_BILLS}
           </div>
         </div>
+      ) : none ? (
+        <>
+          <div className="tk-form-body">
+            <div className="pay-warn warn" role="note" data-testid="bill-not-available">
+              {billsNotAvailable(category)}
+            </div>
+          </div>
+          <div className="tk-sheet-foot">
+            <button type="button" className="tk-cta" disabled data-testid="bill-prepare">
+              Check and buy
+            </button>
+          </div>
+        </>
       ) : (
         <form
           className="tk-form"

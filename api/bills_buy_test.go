@@ -382,6 +382,23 @@ func TestBuyTVAndTheOutcomes(t *testing.T) {
 		t.Fatalf("TV billers: %v", l)
 	}
 	owner.must(400, "GET", "/v1/bills/billers?category=gas", nil)
+	// A biller with no amount to sell (neither a minimum nor a maximum,
+	// no fixed-price plans) is not offered.
+	w.sv.AddBiller(iswallettest.Biller{ID: "startimes", Name: "StarTimes", Category: "tv", CustomerField: "smartcard_number"})
+	if l := owner.must(200, "GET", "/v1/bills/billers?category=tv", nil)["billers"].([]any); len(l) != 2 {
+		t.Fatalf("TV billers with one that sells nothing: %v", l)
+	}
+	// An iswallet whose answer cannot be read (its fields named otherwise):
+	// an empty list, never rows with no name (docs/integrations/iswallet.md,
+	// Bills).
+	w.sv.RenameBillFields(map[string]string{"id": "biller_id", "name": "display_name"})
+	if l, ok := owner.must(200, "GET", "/v1/bills/billers?category=airtime", nil)["billers"].([]any); !ok || len(l) != 0 {
+		t.Fatalf("billers that cannot be read: %v", l)
+	}
+	if got, id := w.say(t, owner, "recharge N500 MTN airtime to 08031234567"); id != "" || !strings.Contains(got, "Airtime isn't available just now. Try again later.") {
+		t.Fatalf("airtime asked for in words: %q %q", got, id)
+	}
+	w.sv.RenameBillFields(nil)
 	if l := owner.must(200, "GET", "/v1/bills/billers/gotv/products", nil)["products"].([]any); len(l) != 5 {
 		t.Fatalf("bouquets: %v", l)
 	}

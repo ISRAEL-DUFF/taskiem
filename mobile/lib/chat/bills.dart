@@ -43,6 +43,14 @@ const billKinds = [
   ('tv', 'TV', 'b-tv', 'DStv, GOtv and others'),
 ];
 
+/// A kind with nothing to buy just now, in words: its list came back empty.
+String billsNotAvailable(String category) => switch (category) {
+  'data' => "Data plans aren't available just now. Try again later.",
+  'electricity' => "Electricity isn't available just now. Try again later.",
+  'tv' => "TV subscriptions aren't available just now. Try again later.",
+  _ => "Airtime isn't available just now. Try again later.",
+};
+
 /// A kind's icon.
 String billIcon(String category) => billKinds.where((k) => k.$1 == category).firstOrNull?.$3 ?? 'b-receipt';
 
@@ -648,12 +656,22 @@ class _BuyBillPageState extends State<BuyBillPage> {
     final look = TkLook.of(context);
     final problem = _problem;
     final ready = !_notSetUp && _loadError == null;
+    // Nothing to buy just now: the list came back empty (or could not be
+    // read, docs/integrations/iswallet.md, Bills). Said in words, with
+    // nothing to pick and the button off.
+    final none = ready && (_billers?.isEmpty ?? false);
     return TkPageScreen(
       title: _kindWords,
       backLabel: 'Back',
-      foot: ready ? TkCta(label: _busy ? 'Checking…' : 'Continue', onTap: _busy || problem != null ? null : _prepare) : null,
+      foot: ready ? TkCta(label: _busy ? 'Checking…' : 'Continue', onTap: none || _busy || problem != null ? null : _prepare) : null,
       children: [
-        if (_notSetUp)
+        if (none)
+          TkCallout(
+            leading: TkSquare(billIcon(_cat), color: look.teal),
+            title: billsNotAvailable(_cat),
+            color: look.teal,
+          )
+        else if (_notSetUp)
           TkCallout(
             leading: TkSquare(billIcon(_cat), color: look.teal),
             title: billsNotSetUp,

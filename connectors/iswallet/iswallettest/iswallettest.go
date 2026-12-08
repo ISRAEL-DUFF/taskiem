@@ -138,6 +138,7 @@ type Server struct {
 	outflows  map[string]*Outflow
 	transfers map[string]*Transfer
 	refuseOut string
+	renamed   map[string]string
 }
 
 // Outflow is one bank payout as the stand-in keeps it.
@@ -283,6 +284,44 @@ func (s *Server) balanceLocked(wallet string) int64 {
 		return b
 	}
 	return s.DefaultBalance
+}
+
+// AddBiller adds a biller to those the stand-in sells.
+func (s *Server) AddBiller(b Biller) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.billers = append(s.billers, b)
+}
+
+// RenameBillFields makes the billers and products answer their fields
+// under other names (old name -> new name), as an iswallet whose bills
+// API answers in another shape would; nil puts the names back.
+func (s *Server) RenameBillFields(names map[string]string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.renamed = names
+}
+
+// renameFields is list as JSON objects with the fields renamed.
+func (s *Server) renameFields(list any) any {
+	if s.renamed == nil {
+		return list
+	}
+	raw, _ := json.Marshal(list)
+	var objs []map[string]any
+	_ = json.Unmarshal(raw, &objs)
+	out := make([]map[string]any, 0, len(objs))
+	for _, o := range objs {
+		m := map[string]any{}
+		for k, v := range o {
+			if n, ok := s.renamed[k]; ok {
+				k = n
+			}
+			m[k] = v
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // Down takes a biller off (BILLER_UNAVAILABLE) or puts it back.
@@ -482,7 +521,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				list = append(list, b)
 			}
 		}
-		reply(http.StatusOK, map[string]any{"billers": list})
+		reply(http.StatusOK, map[string]any{"billers": s.renameFields(list)})
 	case r.Method == http.MethodGet && len(seg) == 5 && seg[1] == "bills" && seg[2] == "billers" && seg[4] == "products":
 		b, ok := s.biller(seg[3])
 		if !ok {
@@ -493,7 +532,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if list == nil {
 			list = []Product{}
 		}
-		reply(http.StatusOK, map[string]any{"products": list})
+		reply(http.StatusOK, map[string]any{"products": s.renameFields(list)})
 	case r.Method == http.MethodPost && path == "/v1/bills/validate":
 		s.validate(body, reply, refuse)
 	case r.Method == http.MethodPost && path == "/v1/bills/payments":

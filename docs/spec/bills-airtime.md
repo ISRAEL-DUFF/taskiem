@@ -72,6 +72,15 @@ Refusals Taskiem tells apart: `INVALID_CUSTOMER`, `BILLER_UNAVAILABLE`,
 `PRODUCT_UNAVAILABLE`, `AMOUNT_OUT_OF_RANGE`, `INSUFFICIENT_FUNDS`,
 `LIMIT_EXCEEDED`, `DUPLICATE_REFERENCE` (the same key with another body).
 
+When iswallet's answer cannot be read (a biller with no `id` or `name`, a
+product with no `code` or `name`, as it would be if iswallet names its fields
+otherwise), those are left out and the connector logs, once per call, how
+many and the field names the first came with, never its values. A biller
+with neither a minimum nor a maximum that is not fixed-price is left out by
+the server too. A list left empty this way says so: "Airtime isn't available
+just now. Try again later." (data, electricity and TV in their own words),
+with no picker and the buy button off, in the app and on the web.
+
 What Taskiem relies on (and asks iswallet to confirm): one payment per
 `Idempotency-Key` for at least 24 hours, and `GET /v1/requests/{key}` after;
 a `pending` always ends in an event; a failed payment's money is back in the
@@ -168,13 +177,17 @@ against the server.
 - **Confirm** (`PaymentSheet`): "You are buying", the amount, what, the
   name found; nothing to tell or save after paying; once paid the token
   first. A purchase on its way is asked after until it ends.
-- **The Pay sheet**: Airtime, data and bills (the four kinds), then the
+- **Airtime, data and bills** (the Wallet card's Bills, You's wallet's
+  Bills, and a row after the pay forms in the Taskiem chat's Pay menu;
+  since 8 December 2026 no longer on Send's page): the four kinds, then the
   biller, the plan or bouquet, prepaid or postpaid, the number (typed, or
   Saved: a phone, a meter, a TV account), the amount where it is not fixed;
   a meter or smartcard is checked (`POST /v1/bills/validate`) and its name
   shown before Continue. `no_provider` says "Bills aren't set up for this
   business yet"; `which_biller` and `which_product` are asked with their
-  options and bought again.
+  options and bought again. A kind whose list comes back empty says so
+  ("Airtime isn't available just now. Try again later."), with no picker
+  and Continue off.
 
 ## Settled with the founder (5 December 2026)
 

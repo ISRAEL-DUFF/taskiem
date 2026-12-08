@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import {
+  billsNotAvailable,
   billAmountProblem,
   billBody,
   billDigits,
@@ -102,5 +103,11 @@ describe("the form", () => {
     expect(whichOf(which)).toEqual({ code: "which_biller", billers: [mtn], message: "Which network?" });
     expect(whichOf(new ApiError(400, "x", [], { code: "amount" }))).toBeNull();
     expect(noProvider(new ApiError(409, "x", [], { code: "no_provider" }))).toBe(true);
+  });
+  it("says a kind with nothing to buy just now in its own words", () => {
+    expect(billsNotAvailable("airtime")).toBe("Airtime isn't available just now. Try again later.");
+    expect(billsNotAvailable("data")).toBe("Data plans aren't available just now. Try again later.");
+    expect(billsNotAvailable("electricity")).toBe("Electricity isn't available just now. Try again later.");
+    expect(billsNotAvailable("tv")).toBe("TV subscriptions aren't available just now. Try again later.");
   });
 });

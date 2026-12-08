@@ -1,9 +1,11 @@
 // Airtime, data, electricity and TV (docs/spec/bills-airtime.md): the
 // chat's pay card for each kind (what is bought, for whom, the name found
 // large, the meter's address, the fee); a prepaid meter's token in groups
-// of four with Copy; buying from the Pay sheet (airtime, and electricity
-// with the meter checked before Continue), the purchase's body checked; and
-// the server's no_provider, which_biller and which_product answers.
+// of four with Copy; buying from Airtime, data and bills (the Wallet's
+// Bills: airtime, and electricity with the meter checked before Continue),
+// the purchase's body checked; a kind with nothing to buy just now said in
+// words; and the server's no_provider, which_biller and which_product
+// answers.
 // Pictured light and dark.
 
 import 'dart:convert';
@@ -21,6 +23,7 @@ import 'package:taskiem/chat/bills.dart';
 import 'package:taskiem/chat/pay_diary.dart' show PayReadyCard;
 import 'package:taskiem/chat/pay_sheet.dart';
 import 'package:taskiem/kit/kit.dart' show TkField;
+import 'package:taskiem/kit/sheet.dart' show TkCta, TkPickBox;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -156,23 +159,6 @@ final _bouquets = [
   {'code': 'dstv-compact', 'name': 'DStv Compact', 'amount_kobo': 1900000, 'validity_days': 30},
 ];
 
-/// The Send money form, by account number (as the wallet's Send opens it).
-final _sendMoney = ChatAction.fromJson({
-  'id': 'pay.account',
-  'title': 'Send money',
-  'line': 'To any bank account',
-  'icon': 'money',
-  'does': 'asks',
-  'opens': 'form',
-  'tool': 'pay',
-  'confirm': 'passkey',
-  'fields': [
-    {'key': 'number', 'label': 'Account number', 'kind': 'account'},
-    {'key': 'bank', 'label': 'Bank', 'kind': 'bank'},
-    {'key': 'amount', 'label': 'Amount', 'kind': 'money'},
-  ],
-});
-
 /// A stand-in server: answers by "METHOD /path", every request kept.
 class _Api {
   final calls = <http.Request>[];
@@ -276,9 +262,10 @@ void main() {
     await settle(t);
   }
 
-  /// The Send money page, opened as the wallet's Send opens it.
-  Future<void> sendMoney(WidgetTester t, _Api api) async {
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => openPay<Object>(c, (_) => PaySheet(auth: api.auth(), action: _sendMoney, from: 'tools')))));
+  /// Airtime, data and bills, opened as the Wallet's Bills opens it: the
+  /// four kinds.
+  Future<void> buy(WidgetTester t, _Api api) async {
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => buyBills(c, api.auth()))));
     await settle(t);
   }
 
@@ -376,22 +363,19 @@ void main() {
     await drain(t);
   });
 
-  testWidgets('the Pay sheet: Airtime, data and bills; airtime bought for a number typed', (t) async {
+  testWidgets('Airtime, data and bills: airtime bought for a number typed', (t) async {
     phone(t);
     final api = _Api();
     api.routes['GET /v1/bills/billers'] = (r) => {'billers': _networks};
     api.routes['POST /v1/bills/purchases'] = (_) => _json({'payment': airtime('b6')}, 201);
-    await sendMoney(t, api);
-    expect(find.text('Airtime, data and bills'), findsOneWidget);
-    await snap(t, 'pay-bills-entry');
-    await looks(t, 'pay-bills-entry');
+    await buy(t, api);
 
     // The four kinds, each with its own icon.
-    await press(t, find.text('Airtime, data and bills'));
     for (final k in ['Airtime', 'Data', 'Electricity', 'TV']) {
       expect(find.text(k), findsOneWidget);
     }
     await snap(t, 'bills-kinds');
+    await looks(t, 'bills-kinds');
     await press(t, find.text('Airtime'));
     expect(api.calls.single.url.queryParameters['category'], 'airtime');
     await press(t, find.bySemanticsLabel('Which network?'));
@@ -422,8 +406,7 @@ void main() {
       return {'valid': true, 'customer_name': 'ADEYEMI STORES', 'address': '12 Allen Avenue, Ikeja', 'meter_type': 'prepaid', 'min_amount_kobo': 100000};
     };
     api.routes['POST /v1/bills/purchases'] = (_) => _json({'payment': light('b7')}, 201);
-    await sendMoney(t, api);
-    await press(t, find.text('Airtime, data and bills'));
+    await buy(t, api);
     await press(t, find.text('Electricity'));
     await press(t, find.bySemanticsLabel('Which electricity company?'));
     await press(t, find.text('Ikeja Electric'));
@@ -491,6 +474,37 @@ void main() {
     expect(find.text('Continue'), findsNothing);
     await snap(t, 'bills-not-set-up');
   });
+
+  // An answer from iswallet that could not be read comes back as no
+  // billers at all (docs/integrations/iswallet.md, Bills): said in words,
+  // no picker of nothing, the button off.
+  for (final (cat, words) in [
+    ('airtime', "Airtime isn't available just now. Try again later."),
+    ('data', "Data plans aren't available just now. Try again later."),
+    ('electricity', "Electricity isn't available just now. Try again later."),
+    ('tv', "TV subscriptions aren't available just now. Try again later."),
+  ]) {
+    testWidgets('no billers: $cat not available just now', (t) async {
+      phone(t);
+      final api = _Api();
+      api.routes['GET /v1/bills/billers'] = (_) => {'billers': <Object>[]};
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => openPay<Object>(c, (_) => BuyBillPage(auth: api.auth(), category: cat)))));
+      await settle(t);
+      expect(find.text(words), findsOneWidget);
+      expect(find.byType(TkPickBox), findsNothing);
+      expect(find.text('Choose'), findsNothing);
+      expect(boxes(), findsNothing);
+      final cta = t.widget<TkCta>(find.ancestor(of: find.text('Continue'), matching: find.byType(TkCta)));
+      expect(cta.onTap, isNull);
+      await press(t, find.text('Continue'));
+      expect(api.sent('POST', '/v1/bills/purchases'), isEmpty);
+      if (cat == 'airtime') {
+        await snap(t, 'bills-not-available');
+        await looks(t, 'bills-not-available');
+      }
+      await drain(t);
+    });
+  }
 
   testWidgets('which_biller: airtime with no network said, the network asked and chosen', (t) async {
     phone(t);

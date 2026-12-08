@@ -228,3 +228,19 @@ test("a business with nothing that sells bills is told so", async ({ page }) => 
   await expect(sheet.getByTestId("bill-no-provider")).toContainText("Bills aren't set up for this business yet");
   await axeBoth(page, "no bills");
 });
+
+// iswallet's answer could not be read, so the list came back empty
+// (docs/integrations/iswallet.md, Bills): said in words, nothing to pick,
+// the button off.
+test("a kind with nothing to buy just now is said so, not shown blank", async ({ page }) => {
+  await business(page, true);
+  await page.route("**/v1/bills/billers?category=airtime", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ billers: [] }) }));
+  const sheet = await openBills(page);
+  await sheet.getByTestId("bill-kind-airtime").click();
+  await expect(sheet.getByTestId("bill-not-available")).toHaveText("Airtime isn't available just now. Try again later.");
+  await expect(sheet.getByTestId("bill-billers")).toHaveCount(0);
+  await expect(sheet.getByTestId("bill-number")).toHaveCount(0);
+  await expect(sheet.getByTestId("bill-prepare")).toBeDisabled();
+  await axeBoth(page, "nothing to buy just now");
+  await shot(page, "8-not-available");
+});

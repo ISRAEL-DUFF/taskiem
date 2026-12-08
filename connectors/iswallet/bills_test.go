@@ -1,8 +1,10 @@
 package iswallet
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -158,5 +160,47 @@ func TestBillsAgainstTheStandIn(t *testing.T) {
 	fresh.Attempt, fresh.KeyFirstSent = 2, now.Add(-25*time.Hour)
 	if got, err := w.do("pay_bill", map[string]any{"wallet_id": "w_1", "biller_id": "mtn", "customer": "08031234567", "amount_kobo": 50_000}, fresh); err != nil || got["status"] != "successful" {
 		t.Fatalf("a key iswallet never had: %v %v", got, err)
+	}
+}
+
+// An iswallet whose bills answer comes in another shape (fields renamed):
+// nothing is offered blank. The billers and products that cannot be read
+// are left out, and one warning says how many and the field names the
+// first came with, never its values (docs/integrations/iswallet.md, Bills).
+func TestBillsAnswerInAnotherShape(t *testing.T) {
+	w := newBills(t)
+	w.s.RenameBillFields(map[string]string{"id": "biller_code", "name": "biller_name", "code": "product_code", "short_name": "label"})
+	var buf bytes.Buffer
+	req := connector.Request{Logger: slog.New(slog.NewTextHandler(&buf, nil))}
+	billers, err := w.do("list_billers", map[string]any{"category": "airtime"}, req)
+	if err != nil || len(billers["billers"].([]any)) != 0 {
+		t.Fatalf("billers in another shape: %v %v", billers, err)
+	}
+	line := buf.String()
+	if strings.Count(line, "\n") != 1 || !strings.Contains(line, "level=WARN") || !strings.Contains(line, "left_out=4") ||
+		!strings.Contains(line, "fields=\"[biller_code biller_name category customer_field fixed_price label max_amount_kobo min_amount_kobo]\"") {
+		t.Errorf("the log line: %q", line)
+	}
+	for _, v := range []string{"MTN", "Airtime", "phone", "5000"} {
+		if strings.Contains(line, v) {
+			t.Errorf("the log line holds a value (%s): %q", v, line)
+		}
+	}
+
+	buf.Reset()
+	products, err := w.do("list_bill_products", map[string]any{"biller_id": "dstv"}, req)
+	if err != nil || len(products["products"].([]any)) != 0 {
+		t.Fatalf("products in another shape: %v %v", products, err)
+	}
+	if line := buf.String(); strings.Count(line, "\n") != 1 || !strings.Contains(line, "left_out=6") ||
+		!strings.Contains(line, "fields=\"[amount_kobo biller_name product_code validity_days]\"") || strings.Contains(line, "Padi") {
+		t.Errorf("the products' log line: %q", line)
+	}
+
+	// Read as expected again: everything, and nothing logged.
+	w.s.RenameBillFields(nil)
+	buf.Reset()
+	if billers, err := w.do("list_billers", map[string]any{"category": "airtime"}, req); err != nil || len(billers["billers"].([]any)) != 4 || buf.Len() != 0 {
+		t.Fatalf("billers as expected: %v %v %q", billers, err, buf.String())
 	}
 }

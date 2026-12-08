@@ -229,6 +229,17 @@ export function billBody(f: BillForm, from: "tools" | "chat" = "tools", where?: 
 /** The plain words for a refusal the sheet says itself: no bills set up. */
 export const NO_BILLS = "Bills aren't set up for this business yet. Turn on Receive money with Taskiem, then buy from your wallet.";
 
+/** A kind with nothing to buy just now: its list came back empty (or
+ * iswallet's answer could not be read, docs/integrations/iswallet.md). */
+export function billsNotAvailable(c: BillCategory): string {
+  return {
+    airtime: "Airtime isn't available just now. Try again later.",
+    data: "Data plans aren't available just now. Try again later.",
+    electricity: "Electricity isn't available just now. Try again later.",
+    tv: "TV subscriptions aren't available just now. Try again later.",
+  }[c];
+}
+
 /** Whether an error is the business having nothing that sells bills. */
 export const noProvider = (e: unknown) => e instanceof ApiError && e.status === 409 && e.body.code === "no_provider";
 
