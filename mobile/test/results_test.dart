@@ -327,7 +327,7 @@ void main() {
     // Waiting for you: only the class whose sheet is theirs to bring in.
     expect(find.text('Waiting for you'), findsOneWidget);
     expect(find.text('Your sheet'), findsOneWidget);
-    expect(find.text('30 students · your Mathematics waiting'), findsOneWidget);
+    expect(find.text('Your Mathematics waiting'), findsOneWidget);
     expect(find.text('Results set-up'), findsNothing);
   });
 

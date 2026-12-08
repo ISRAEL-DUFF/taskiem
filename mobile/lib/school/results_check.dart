@@ -516,6 +516,8 @@ class _HeadCommentsPageState extends State<HeadCommentsPage> {
       title: str(s['name']),
       letters: str(s['name']),
       sub: typed.isNotEmpty ? typed : (template.isNotEmpty ? 'from the template when you approve' : 'No comment yet'),
+      // The comment written is the line itself.
+      subLines: typed.isNotEmpty ? 2 : 1,
       amount: avg(s['average']),
       onTap: may ? () => unawaited(_show(id)) : null,
       semanticsLabel: may ? 'Open the head’s comment for ${str(s['name'])}' : null,

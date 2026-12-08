@@ -203,10 +203,14 @@ class _ResultsPageState extends State<ResultsPage> {
     final s = classState(c);
     final yours = strs(c['yours']);
     final mine = _teacher && yours.isNotEmpty;
+    final line = mine ? 'Your ${namesLine(yours)} waiting' : classLine(c);
     return TkListRow(
       title: str(c['class']),
       letters: str(c['class']),
-      sub: mine ? '${count(kobo(c['students']), 'student')} · your ${namesLine(yours)} waiting' : classLine(c),
+      sub: line,
+      // A list of subjects waiting is the line itself: two lines for it.
+      subLines: mine || strs(c['waiting']).isNotEmpty ? 2 : 1,
+      amountSub: count(kobo(c['students']), 'student'),
       status: mine ? 'Your sheet' : s.words,
       statusTone: mine || (s.todo && !_teacher) ? CardTone.warn : CardTone.plain,
       onTap: () => _open(c),
@@ -401,7 +405,8 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
   Map<String, dynamic>? _readAloud(List<Map<String, dynamic>> ups, String assessment) =>
       ups.where((u) => str(u['kind']) == 'voice' && str(u['file_name']).startsWith('$assessment,')).firstOrNull;
 
-  /// "4 of 4 · from a sheet, 1 Dec", "4 of 4 · read aloud, today 10:44", "none yet".
+  /// "4 of 4 · from a sheet, 1 Dec", "4 of 4 · read aloud, today 10:44", "none yet";
+  /// worked out here, "4 of 4 · sheet, 1 Dec · 1 absent".
   /// The server's own count for the assessment (`subjects[].assessments`)
   /// when it sends one; else worked out from the scores and the uploads.
   String _inLine(({int n, int abs}) k, int of, Map<String, dynamic>? voice, Map<String, dynamic> sub, String assessment) {
@@ -420,7 +425,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
       return ['$n of ${kobo(told['of'])}', if (from.isNotEmpty) from, if (draft.isNotEmpty) draft].join(' · ');
     }
     if (k.n == 0) return 'none yet';
-    final from = voice != null ? 'read aloud, ${readingWhen(str(voice['at']), widget.now())}' : 'from a sheet${str(sub['at']).isEmpty ? '' : ', ${dayShort(str(sub['at']))}'}';
+    final from = voice != null ? 'read aloud, ${readingWhen(str(voice['at']), widget.now())}' : 'sheet${str(sub['at']).isEmpty ? '' : ', ${dayShort(str(sub['at']))}'}';
     return ['${k.n} of $of', from, if (k.abs > 0) '${k.abs} absent'].join(' · ');
   }
 
@@ -794,6 +799,8 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
               TkListRow(
                 title: correctionTitle(k),
                 sub: '${str(k['asked_by'])} asks · ${summaryWords(mapOf(k['summary']) ?? const {})}',
+                // What the correction changes is the line itself.
+                subLines: 2,
                 icon: 'b-note',
                 subColor: null,
                 trailing: k['may_decide'] == true
@@ -954,7 +961,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
           children: [
             TkListRow(
               title: 'Told',
-              sub: f['withhold'] == true ? 'The result, or to see the bursar when fees aren’t cleared' : 'The result, with a link to their page',
+              sub: f['withhold'] == true ? 'The result, or see the bursar' : 'The result, with a link to their page',
               icon: 'b-send',
               amount: '${told.told} of ${told.of}',
             ),
@@ -969,7 +976,7 @@ class _ClassResultsPageState extends State<ClassResultsPage> {
           children: [
             TkListRow(
               title: 'Every card',
-              sub: [count(kobo(cards['made']), 'card'), if (kobo(cards['remade']) > 0) '${kobo(cards['remade'])} remade after corrections'].join(' · '),
+              sub: [count(kobo(cards['made']), 'card'), if (kobo(cards['remade']) > 0) '${kobo(cards['remade'])} corrected'].join(' · '),
               icon: 'b-receipt',
               trailing: TkTextButton(label: 'Download', semantics: 'Download every report card', onTap: () => _cards(c)),
             ),

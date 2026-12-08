@@ -101,24 +101,22 @@ const stateWords = {'not_started': 'Not started', 'collecting': 'Collecting', 'r
   return (words: kobo(c['subjects']) == 0 ? 'No subjects' : 'No sheet yet', todo: false);
 }
 
-/// A class row's line: "32 students · Mathematics and Civic waiting".
+/// A class row's line: "Mathematics and Civic waiting", "Mrs Adeyemi
+/// approved, 3 Dec"; its count of students goes at the row's end.
 String classLine(Map<String, dynamic> c) {
-  final parts = [count(kobo(c['students']), 'student')];
   final a = mapOf(c['approval']);
   final s = str(c['state']);
   if (s == 'approved') {
-    parts.add('approved by ${str(a?['approved_by'])}${str(a?['approved_at']).isEmpty ? '' : ', ${dayShort(str(a?['approved_at']))}'}');
+    return '${str(a?['approved_by'])} approved${str(a?['approved_at']).isEmpty ? '' : ', ${dayShort(str(a?['approved_at']))}'}';
   } else if (s == 'published') {
-    parts.add('published by ${str(a?['published_by'])}');
+    return 'Published by ${str(a?['published_by'])}';
   } else if (s == 'ready') {
-    parts.add('all ${count(kobo(c['subjects']), 'subject')} in');
+    return 'All ${count(kobo(c['subjects']), 'subject')} in';
   } else if (kobo(c['subjects']) == 0) {
-    parts.add('no subjects yet');
-  } else {
-    final w = strs(c['waiting']);
-    if (w.isNotEmpty) parts.add('${namesLine(w)} waiting');
+    return 'No subjects yet';
   }
-  return parts.join(' · ');
+  final w = strs(c['waiting']);
+  return w.isEmpty ? '' : '${namesLine(w)} waiting';
 }
 
 /// A student's grades: "A 4 · B 2".

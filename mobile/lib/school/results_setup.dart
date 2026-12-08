@@ -354,7 +354,7 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
               ),
               TkListRow(
                 title: 'Hold results until fees are cleared',
-                sub: 'Families not cleared are told to see the bursar',
+                sub: 'Not cleared: told to see the bursar',
                 icon: 'b-lock',
                 chevron: false,
                 trailing: TkSwitch(label: 'Hold results until fees are cleared', on: s['withhold'] == true, onChanged: _manage ? (v) => _put({'withhold': v}) : null),
@@ -453,7 +453,7 @@ class _ResultsSetupPageState extends State<ResultsSetupPage> {
                 TkListRow(
                   title: 'A sample card',
                   icon: 'b-eye',
-                  sub: 'In the school’s name and colour, with made-up scores',
+                  sub: 'Your look, made-up scores',
                   trailing: TkTextButton(
                     label: 'See',
                     semantics: 'See a sample report card',
