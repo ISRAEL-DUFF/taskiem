@@ -62332,6 +62332,11 @@ components:
         fixed_price:
           type: boolean
           description: Bought by product (a data plan, a bouquet) at its price
+        prefixes:
+          type: array
+          items:
+            type: string
+          description: An airtime or data biller's network's phone prefixes ("0803"), from Taskiem's own table, so a number typed picks its network; none for electricity and TV
     BillProduct:
       type: object
       additionalProperties: false

@@ -163,6 +163,13 @@ against the server.
   `POST /v1/bills/purchases`; confirmed, cancelled and tried again as any
   payment (`/v1/payments/{id}/…`), its `bill` on the payment, the token on
   the payment read alone once paid.
+- **Prefixes** (8 December 2026): each airtime and data biller Taskiem's
+  `GET /v1/bills/billers` answers carries `prefixes`, its network's phone
+  prefixes (`["0703", "0803", "07025", …]`), filled by Taskiem from its own
+  table (`engine/saved`, `NetworkPrefixes`, by the biller's `short_name` or
+  name: MTN, Airtel, Glo, 9mobile), never iswallet's. The app and the web
+  pick a number's network by them as it is typed. Electricity and TV
+  billers have none (the field is left out).
 - **Words**: `api/airtime_chat.go` (airtime, data) and `api/bills_chat.go`
   (electricity, TV).
 

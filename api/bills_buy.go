@@ -136,6 +136,10 @@ type biller struct {
 	MinKobo       int64    `json:"min_amount_kobo"`
 	MaxKobo       int64    `json:"max_amount_kobo"`
 	FixedPrice    bool     `json:"fixed_price"`
+	// Prefixes are an airtime or data biller's network's phone prefixes
+	// ("0803"), filled by the server from its own table, never the
+	// provider's: the app picks a number's network by them.
+	Prefixes []string `json:"prefixes,omitempty"`
 }
 
 // short is the biller as people call it.
@@ -172,7 +176,17 @@ func (s *Server) billBillers(ctx context.Context, tenant uuid.UUID, rl invoicing
 	if err := decodeInto(out["billers"], &list); err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(list, func(b biller) bool { return !b.sells() }), nil
+	list = slices.DeleteFunc(list, func(b biller) bool { return !b.sells() })
+	for i := range list {
+		list[i].Prefixes = nil
+		if category == "airtime" || category == "data" {
+			list[i].Prefixes = saved.NetworkPrefixes(list[i].short())
+			if list[i].Prefixes == nil {
+				list[i].Prefixes = saved.NetworkPrefixes(list[i].Name)
+			}
+		}
+	}
+	return list, nil
 }
 
 // sells is whether something can be bought from b: a biller with neither

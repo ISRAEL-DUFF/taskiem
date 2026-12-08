@@ -2,6 +2,7 @@ package saved
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -317,6 +318,40 @@ func init() {
 			networkPrefixes[p] = net
 		}
 	}
+}
+
+// NetworkPrefixes are the prefixes of a network (MTN, Airtel, Glo,
+// 9mobile; any case, or a biller's name with it, as "MTN Airtime"),
+// sorted: nil for one that is not a phone network. The app picks a
+// number's network by them as it is typed (docs/spec/bills-airtime.md,
+// "As built: the familiar flows").
+func NetworkPrefixes(name string) []string {
+	net := networkNamed(name)
+	if net == "" {
+		return nil
+	}
+	var out []string
+	for p, n := range networkPrefixes {
+		if n == net {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// networkNamed is the network a name says: the whole name, or one of its
+// words ("MTN Airtime", "Glo Data"); "" for none.
+func networkNamed(name string) string {
+	words := append([]string{strings.TrimSpace(name)}, strings.Fields(name)...)
+	for _, w := range words {
+		for _, net := range []string{"MTN", "Airtel", "Glo", "9mobile"} {
+			if strings.EqualFold(w, net) {
+				return net
+			}
+		}
+	}
+	return ""
 }
 
 // Network is a Nigerian phone's network by its prefix; "" when not known.
