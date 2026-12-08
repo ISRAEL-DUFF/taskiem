@@ -155,7 +155,8 @@ import { SchoolReadingPage } from "./pages/SchoolReading";
 import { showSchools } from "./lib/schools";
 import { areaOffFor, areaOn, AREA_NAMES, type AreaKey } from "./lib/areas";
 import { Areas } from "./pages/Areas";
-import { DeskHome, DeskPage, DeskSoon } from "./pages/Desk";
+import { DeskHome, DeskPage } from "./pages/Desk";
+import { DeskProfitPage } from "./pages/DeskProfit";
 import { DeskAgentsPage } from "./pages/DeskAgents";
 import { FormSubmissions, Forms } from "./pages/Forms";
 import {
@@ -1230,7 +1231,7 @@ function SignedIn() {
                     <Route path="/schools/gate" element={<SchoolGatePage />} />
                     <Route path="/desk" element={<DeskPage />} />
                     <Route path="/desk/agents" element={<DeskAgentsPage />} />
-                    <Route path="/desk/profit" element={<DeskSoon title="Profit">What each product, sales person, state and source made will show here, once orders are delivered and paid through the desk.</DeskSoon>} />
+                    <Route path="/desk/profit" element={<DeskProfitPage />} />
                     <Route
                       path="/settings/schools"
                       element={<SchoolSettingsPage />}

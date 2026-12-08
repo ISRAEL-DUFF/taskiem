@@ -42,6 +42,8 @@ const OWNER_FILES = [
   "lib/desk.ts",
   "pages/DeskAgents.tsx",
   "lib/agents.ts",
+  "pages/DeskProfit.tsx",
+  "lib/profit.ts",
   // Voice (docs/spec/voice.md): the microphone, its line, and its pages.
   "voice.tsx",
   "pages/Voice.tsx",

@@ -60,6 +60,12 @@ The founder asked on 6 December 2026 for an e-commerce area as Schools is an are
 - One transfer in the money log, counted once on a person's word, clears as many of a rider's orders as it covers.
 - A rider's statement for a period, on the web and sent to their chat.
 
+## What E5 builds
+
+- What the desk made in a period, in total and by product, sales person, area, rider and source.
+- Commission rules, earned only on orders delivered and paid.
+- Sources with a link each, and what was spent on them entered by hand; the desk's line in the morning's summary.
+
 ## Consequences
 
 - An order form on the desk depends on a sales person being there to answer: an unopened order passes on, an unanswered one lapses after three days, and a manager sees every waiting order and may answer or give it to someone else.

@@ -4,6 +4,7 @@ import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
 import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView } from "../lib/desk";
 import { del } from "../api";
+import { mineWords, type MyFigures } from "../lib/profit";
 import { Telegram, WhatsApp } from "./Account";
 import { naira } from "../lib/invoices";
 import { toast } from "../toast";
@@ -456,6 +457,7 @@ export function DeskPage() {
   return (
     <>
       <PageHeader title="Desk" description="Orders to confirm with the buyer before anything is sent. Call, then say Confirmed or Cancelled." />
+      {!can("desk.manage") && <DeskMine />}
       <DeskScreen />
       {can("storefront.manage") && can("desk.manage") && <DeskForms />}
       {can("desk.manage") && <DeskBlockedList />}
@@ -463,13 +465,14 @@ export function DeskPage() {
   );
 }
 
-/** Agents and Profit: named in the menu, built in the plan's later phases. */
-export function DeskSoon({ title, children }: { title: string; children: string }) {
+/** A sales person's own last thirty days: what they held, confirmed and saw delivered, and earned. */
+function DeskMine() {
+  const mine = useLoad(() => get<{ mine: MyFigures }>("/v1/desk/profit/mine?days=30").catch(() => null), []);
+  if (!mine.data) return null;
   return (
-    <>
-      <PageHeader title={title} />
-      <EmptyState icon={title === "Profit" ? "reports" : "package"}>{children}</EmptyState>
-    </>
+    <p className="sub desk-mine" data-testid="desk-mine">
+      Your last 30 days: {mineWords(mine.data.mine)}
+    </p>
   );
 }
 
@@ -487,6 +490,7 @@ export function DeskHome() {
             Sign out
           </button>
         </header>
+        <DeskMine />
         <DeskScreen />
         <details className="desk-chat">
           <summary>Get your orders in your chat</summary>

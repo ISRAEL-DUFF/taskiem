@@ -94,8 +94,79 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await form.getByRole("button", { name: "Use the order desk" }).click();
   await expect(form).toHaveAttribute("data-on", "true");
   await check(page, "the desk with a form on it");
+  // Profit: nothing yet; a source with its word, what was spent on it, and
+  // what sales people earn.
   await page.goto("/desk/profit");
   await expect(page.getByRole("heading", { level: 1, name: "Profit" })).toBeVisible();
+  await expect(page.getByText("No order reached your desk in this period.")).toBeVisible();
+  await expect(page.getByTestId("profit-total")).toContainText("Made");
+  await check(page, "profit with nothing yet");
+  await page.getByRole("button", { name: "Add a source" }).click();
+  const addSource = page.getByRole("dialog", { name: "Add a source" });
+  await addSource.getByLabel("Name").fill("Facebook Dec");
+  await check(page, "adding a source");
+  await addSource.getByRole("button", { name: "Add", exact: true }).click();
+  const source = page.getByTestId("profit-source");
+  await expect(source).toContainText("Facebook Dec");
+  await expect(source).toContainText("Word: facebook-dec");
+  await source.getByRole("button", { name: "Enter spending" }).click();
+  const spendForm = page.getByRole("dialog", { name: "Spending on Facebook Dec" });
+  await spendForm.getByLabel("Amount spent (₦)").fill("abc");
+  await expect(spendForm.getByText("Enter an amount in naira.")).toBeVisible();
+  await spendForm.getByLabel("Amount spent (₦)").fill("1,500");
+  await check(page, "entering spending on a source");
+  await spendForm.getByRole("button", { name: "Enter", exact: true }).click();
+  await expect(page.getByTestId("profit-spend")).toContainText("Spent ₦1,500 on");
+  await expect(page.getByTestId("profit-total")).toContainText("Adverts");
+  await expect(page.getByTestId("profit-total")).toContainText("Lost");
+  await page.getByRole("button", { name: "Change what they earn" }).click();
+  const earn = page.getByRole("dialog", { name: "What sales people earn" });
+  await earn.getByLabel("How everyone earns").selectOption("percent");
+  await earn.getByLabel("Percent for everyone").fill("101");
+  await expect(earn.getByText("A percent is 100 at most.")).toBeVisible();
+  await expect(earn.getByRole("button", { name: "Save" })).toBeDisabled();
+  await earn.getByLabel("Percent for everyone").fill("5");
+  await check(page, "setting what sales people earn");
+  await earn.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("profit-rule")).toContainText("Everyone");
+  await expect(page.getByTestId("profit-rule")).toContainText("5% of what the buyer paid");
+  // With orders (the test server takes none in, so the figures are stood in).
+  const figures = (over: object) => ({ orders: 0, confirmed: 0, delivered: 0, sales_kobo: 0, goods_kobo: 0, delivery_kobo: 0, adverts_kobo: 0, commission_kobo: 0, made_kobo: 0, ...over });
+  const madeBy = figures({ orders: 4, confirmed: 3, delivered: 2, sales_kobo: 650000, goods_kobo: 400000, delivery_kobo: 200000, commission_kobo: 32500, made_kobo: 17500 });
+  await page.route("**/v1/desk/profit?days=*", (route) =>
+    route.fulfill({
+      json: {
+        costs: true,
+        profit: {
+          from: new Date().toISOString(),
+          to: new Date().toISOString(),
+          total: figures({ ...madeBy, adverts_kobo: 150000, made_kobo: -132500 }),
+          products: [{ key: "1", name: "Smart Ear Cleaner", ...madeBy, units: 4, sales_kobo: 500000, delivery_kobo: 0, commission_kobo: 0, made_kobo: 100000 }],
+          people: [{ key: "u", name: "Bisi", ...madeBy }],
+          states: [{ key: "Lekki", name: "Lekki", ...madeBy }],
+          agents: [{ key: "r", name: "Musa Bello", ...madeBy, orders: 0, confirmed: 0 }],
+          sources: [
+            { key: "facebook-dec", name: "Facebook Dec", ...figures({ orders: 3, confirmed: 2, delivered: 1, sales_kobo: 650000, goods_kobo: 200000, delivery_kobo: 100000, adverts_kobo: 150000, commission_kobo: 32500, made_kobo: 167500 }) },
+            { key: "", name: "", ...figures({ orders: 1, confirmed: 1, delivered: 1, goods_kobo: 200000, delivery_kobo: 100000, made_kobo: -300000 }) },
+          ],
+          no_cost: 1,
+        },
+      },
+    }),
+  );
+  await page.getByLabel("Period").selectOption("30");
+  await expect(page.getByTestId("profit-counts")).toHaveText("4 orders · 3 confirmed · 2 delivered (50% of the orders that came)");
+  await expect(page.getByTestId("profit-total")).toContainText("Lost");
+  await expect(page.getByTestId("profit-total")).toContainText("₦1,325");
+  await expect(page.getByTestId("profit-products")).toContainText("4 sold · Sales ₦5,000 · Goods ₦4,000");
+  await expect(page.getByTestId("profit-people")).toContainText("Made ₦175");
+  await expect(page.getByTestId("profit-agents")).toContainText("2 delivered");
+  await expect(page.getByTestId("profit-sources").first()).toContainText("Adverts ₦1,500");
+  await expect(page.getByTestId("profit-sources").nth(1)).toContainText("No source");
+  await expect(page.getByTestId("profit-sources").nth(1)).toContainText("Lost ₦3,000");
+  await expect(page.getByText("1 delivered order took goods with no cost price in Stock")).toBeVisible();
+  await check(page, "profit with orders");
+  await page.unroute("**/v1/desk/profit?days=*");
 
   // Agents: a rider is sent stock; it is on the way until it arrives;
   // a count that comes up short is a loss against them.
@@ -224,6 +295,8 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await desk.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(desk.getByTestId("desk-screen")).toBeVisible();
   await expect(desk.getByRole("heading", { level: 1 })).toContainText("Desk Shop");
+  // Their own figures, and nothing of the business's.
+  await expect(desk.getByTestId("desk-mine")).toContainText("Your last 30 days:");
   await expect(desk.locator("nav#main-nav")).toHaveCount(0);
   await desk.goto("/storefront/orders");
   await expect(desk.getByTestId("desk-screen")).toBeVisible();

@@ -1192,6 +1192,13 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .agent-cash { display: grid; gap: 8px; justify-items: start; margin: 12px 0; }
 .agent-keeps { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 12px 0; }
 .agent-keeps .sub { display: block; color: var(--muted); font-size: 13px; }
+.agent-statement .profit-made dt, .agent-statement .profit-made dd { color: var(--text); font-weight: 700; }
+.profit-side { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.profit-side.lost { color: var(--danger); }
+.profit-link { overflow-wrap: anywhere; }
+.profit-rule { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin: 0 0 12px; display: grid; gap: 8px; min-width: 0; }
+.profit-rule legend { font-weight: 600; padding: 0 4px; }
+.desk-mine { color: var(--muted); margin: 0 0 12px; }
 .desk-block-form { display: grid; gap: 8px; justify-items: start; margin-top: 12px; }
 .desk-chat { margin-top: 28px; }
 .desk-chat summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }

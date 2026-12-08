@@ -77,6 +77,29 @@ A rider who takes cash at the door owes it to you until they send it back. On th
 - **Cash handed in** is recorded with its amount. More than they owe is refused.
 - **The statement** covers the last 7, 30 or 90 days: how many they delivered and could not deliver, the cash they collected, the fees they kept, the fees you owe them, what they sent back, what they still owe and for how many orders, and your stock with them. **Send to their chat** sends it to the rider in their language.
 
+## Profit: what the desk made
+
+The **Profit** page is for the last 7, 30 or 90 days. It says how many orders came, were confirmed and were delivered, and for the orders delivered:
+
+| Figure | From |
+| --- | --- |
+| Sales | What buyers paid. An order delivered and not paid for counts nothing |
+| Goods | What was delivered, at the cost price Stock has for each item |
+| Delivery | The riders' fees, whether you pay them or they keep them from the cash |
+| Adverts | What you entered as spent on your sources |
+| Sales people | What they earned (below) |
+| **Made** | Sales less the rest |
+
+It shows them in total and **by product, by sales person, by area, by rider and by source**. A product's row has its sales and goods only. If a delivered order took goods with no cost price, the page says so: give each item its cost price under Stock.
+
+**What sales people earn.** Set an amount for each order, or a percent of what the buyer paid, for everyone or for one person (a person's own rule wins). It is earned only on an order that was **delivered and paid for**, never on one that was only confirmed. Profit shows what each earned; paying it is yours to do. A sales person sees their own last 30 days on their desk: their orders, confirmed, delivered, and what they earned.
+
+**Where buyers come from.** Add a source for each advert or marketer ("Facebook December", "Tunde"). Each gets a word and a link to each of your forms that carries it (`?src=facebook-dec`); an order made through the link is counted under the source. Enter what you spent on a source for a day, or for a whole month (a period then counts the month's amount by the share of its days in it). Nothing is read from an advertising account.
+
+Cost, profit, commission rules and spending are for people who may see your business's money. A desk manager who may not sees the counts and the sales.
+
+**In the morning's summary** the desk has a line: the orders that came, were confirmed and were delivered yesterday, and what they made.
+
 ## Orders held before a person's time is spent
 
 An order is never refused for these; it is marked, and shown below the others.
@@ -115,8 +138,8 @@ Add `?src=` and a short word to an order form's link, a different word for each 
 
 ## The API
 
-`/v1/desk/*` in the [API reference](sdk.md): the orders, one order with its buyer, the answer, giving an order, the people, the forms, and under `/v1/desk/agents` riders' stock, statements and money sent back. `GET /v1/me` says `sales_only` for a sales person's session.
+`/v1/desk/*` in the [API reference](sdk.md): the orders, one order with its buyer, the answer, giving an order, the people, the forms, and under `/v1/desk/agents` riders' stock, statements and money sent back; `/v1/desk/profit`, `/v1/desk/commission` and `/v1/desk/sources` for what the desk made. `GET /v1/me` says `sales_only` for a sales person's session.
 
 ## Not yet
 
-Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, asking a rider to count their own stock in chat, sending stock by a chat command, a rider's statement sent on a day you choose, paying a rider for a delivery that could not be made, and profit by product, person, state and source are the plan's next phases.
+Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, asking a rider to count their own stock in chat, sending stock by a chat command, a rider's statement sent on a day you choose, paying a rider for a delivery that could not be made, adding commission to a month's payroll, a QR code for a source's link, and Profit in the phone app are not built yet. More on the form (an extra, discount codes, a commitment fee) and orders from other tools are the plan's last phase.

@@ -456,3 +456,17 @@ Remittance. It builds on what riders already had (`rider_remittances`, one row f
 - **Not built:** paying a rider for a delivery that could not be made (§8 leaves the amount to the business; there is no place yet to say it), and remittance by the rider's own word in chat ("I sent 27,500").
 - **Screens.** The web's Agents page: what each rider owes on their row, and a Money sheet with the statement, the transfers to count, cash handed in, the setting, and Send to their chat. `desk.manage`.
 
+## 27. As built: E5 (8 December 2026)
+
+Profit. Where this differs from §10 and §11 it is said.
+
+- **The figures** (`engine/desk/profit.go`, `GET /v1/desk/profit?days=7|30|90`). Three counts, each of what happened in the period: orders that came to the desk, orders answered Confirmed, orders delivered. Money is of the orders delivered in the period: sales is the order's total when it was paid (paid online, or cash or a transfer taken at the door), nothing otherwise; goods is the order's stock movements at the movement's cost, else the item's cost price, else the last cost a movement of the item kept; delivery is the delivering rider's fee, kept from the cash or not; adverts is what was entered as spent; commission by the rules. Made is sales less the rest. Fees for failed tries are not a cost yet (E4 did not build paying for them).
+- **By product, person, state, agent and source.** A product's row has units, sales (its lines) and goods; delivery, adverts and commission are not shared out between products. A person's row counts orders by who holds them and money by who answered. State is the delivery area the buyer chose (`storefront_orders.zone`), which is what the order keeps. Agent is the rider who delivered, a holder of stock or not. Adverts are on the source's row and the total only.
+- **Delivered orders with no cost** are counted (`no_cost`) and the page says so, since their goods count as nothing.
+- **Commission** (`desk_commission`, `GET`/`PUT /v1/desk/commission`): an amount, or hundredths of a percent of what the buyer paid, for everyone or one person; a person's own rule wins. Earned only on an order delivered and paid. Adding it to payroll is not built.
+- **Sources** (`desk_sources`, `desk_source_spend`, `/v1/desk/sources`): a name and a word (made from the name), a marketer or not; the links are each published form's address with `?src=<word>`, to copy. No code and no QR yet. Spending is entered for a day or a whole month; a month's amount counts by the share of its days in the period. Removing a source removes its spending; orders keep their word.
+- **Who sees what.** The page is `desk.manage`. Without `invoice.read` the costs and what was made are zero and `costs` is false; setting commission and entering or removing spending need `invoice.read` too. `GET /v1/desk/profit/mine` (`desk.work`) is a sales person's own orders, confirmed, delivered and commission, shown on their desk on the web. An agent's own figures are their statement (E4).
+- **The morning line** is in the daily money summary sent to chat (`money.daily.desk`, `money.daily.desk_made`, five languages), for a business with the area on and a day with anything on the desk.
+- **Screens.** The web's Profit page. Nothing in the phone app yet.
+- One migration (`01360_desk_profit`). A page reads at most 20,000 orders; a business past that is told to choose a shorter period.
+
