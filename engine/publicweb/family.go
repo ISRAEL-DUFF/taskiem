@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/formguard"
+	"github.com/israel-duff/taskiem/engine/httpsec"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
@@ -306,6 +307,8 @@ type familyData struct {
 	Results      *familyResults
 	CheckHost    string
 	ResultsStyle string
+	// Ask is the page's question bar (familyvoice.go), nil without one.
+	Ask *familyAsk
 }
 
 type howOption struct{ Value, Label string }
@@ -361,6 +364,11 @@ func (s *Server) serveFamily(w http.ResponseWriter, r *http.Request, token, sub 
 			return true
 		}
 		s.serveFamilyAsk(w, r, token, sub)
+	case "ask":
+		if !allowed(w, r, http.MethodPost) {
+			return true
+		}
+		s.serveFamilyQuestion(w, r, token)
 	default:
 		if id, ok := strings.CutPrefix(sub, "card/"); ok {
 			if !allowed(w, r, http.MethodGet, http.MethodHead) {
@@ -418,46 +426,76 @@ func familyIdem(token, kind, idem string) []byte {
 
 // serveFamilyPage draws the page.
 func (s *Server) serveFamilyPage(w http.ResponseWriter, r *http.Request, token string) {
+	f, ok := s.familyPage(w, r, token)
+	if !ok {
+		return
+	}
+	s.renderFamily(w, r, http.StatusOK, f)
+}
+
+// familyPageOf is a family page drawn, with what it was drawn from, for
+// the page's questions (familyvoice.go).
+type familyPageOf struct {
+	d        familyData
+	link     FamilyLink
+	view     schools.FamilyView
+	students []FamilyStudent
+	invoices []FamilyInvoice
+	token    string
+}
+
+// renderFamily writes the page, letting it use the microphone where it
+// offers Ask by voice.
+func (s *Server) renderFamily(w http.ResponseWriter, r *http.Request, status int, f familyPageOf) {
+	if f.d.Ask != nil && f.d.Ask.Voice {
+		httpsec.SetPublicMicrophone(w.Header())
+	}
+	s.renderPrivate(w, r, status, "family.html", f.d)
+}
+
+// familyPage reads and fills the page; false when it has answered
+// already (an unknown or expired link, a failure).
+func (s *Server) familyPage(w http.ResponseWriter, r *http.Request, token string) (familyPageOf, bool) {
 	ctx := r.Context()
 	hash := schools.FamilyTokenHash(token)
 	l, ok, err := s.Families.Link(ctx, hash)
 	if err != nil {
 		s.tryLater(w, r, "family page", err)
-		return
+		return familyPageOf{}, false
 	}
 	if !ok {
 		s.familyNoLink(w, r, token, nil, "")
-		return
+		return familyPageOf{}, false
 	}
 	if !l.ExpiresAt.After(s.now()) {
 		s.familyNoLink(w, r, token, &l, familyNotice[r.URL.Query().Get("done")])
-		return
+		return familyPageOf{}, false
 	}
 	view, err := schools.OpenFamilyView(token, l.Link, l.View)
 	if err != nil {
 		// A view that does not open is a token that is not this link's.
 		s.familyNoLink(w, r, token, nil, "")
-		return
+		return familyPageOf{}, false
 	}
 	students, err := s.Families.Students(ctx, hash)
 	if err != nil {
 		s.tryLater(w, r, "family page", err)
-		return
+		return familyPageOf{}, false
 	}
 	invoices, err := s.Families.Invoices(ctx, hash)
 	if err != nil {
 		s.tryLater(w, r, "family page", err)
-		return
+		return familyPageOf{}, false
 	}
 	receipts, err := s.Families.Receipts(ctx, hash)
 	if err != nil {
 		s.tryLater(w, r, "family page", err)
-		return
+		return familyPageOf{}, false
 	}
 	requests, err := s.Families.Requests(ctx, hash)
 	if err != nil {
 		s.tryLater(w, r, "family page", err)
-		return
+		return familyPageOf{}, false
 	}
 	business := familyBusiness(l)
 	q := r.URL.Query()
@@ -479,6 +517,9 @@ func (s *Server) serveFamilyPage(w http.ResponseWriter, r *http.Request, token s
 		}
 	}
 	chosen := q.Get("child")
+	if r.Method == http.MethodPost && r.PostForm != nil {
+		chosen = r.PostForm.Get("child")
+	}
 	var child *FamilyStudent
 	for i := range students {
 		st := &students[i]
@@ -506,7 +547,9 @@ func (s *Server) serveFamilyPage(w http.ResponseWriter, r *http.Request, token s
 			d.ResultsStyle = assetNames["family-results.css"]
 		}
 	}
-	s.renderPrivate(w, r, http.StatusOK, "family.html", d)
+	f := familyPageOf{d: d, link: l, view: view, students: students, invoices: invoices, token: token}
+	s.familyAskBar(ctx, &f)
+	return f, true
 }
 
 // fillChild fills the chosen child's fees, payments, receipts, account

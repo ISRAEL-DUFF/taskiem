@@ -190,7 +190,10 @@ export interface Checked {
 }
 
 export interface DebtorFilter {
+  /** A class arm's id. */
   class?: string;
+  /** A level's name ("JSS 2"): every arm of it (the head's words, voice V4). */
+  level?: string;
   bucket?: string;
   has?: string;
 }
@@ -199,6 +202,7 @@ export interface DebtorFilter {
 export function debtorsPath(f: DebtorFilter, format?: "csv"): string {
   const q = new URLSearchParams();
   if (f.class) q.set("class", f.class);
+  else if (f.level) q.set("level", f.level);
   if (f.bucket) q.set("bucket", f.bucket);
   if (f.has) q.set("has", f.has);
   if (format) q.set("format", format);

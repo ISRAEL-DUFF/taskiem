@@ -234,6 +234,19 @@ export interface SubjectSheet {
   at?: string;
   in_class_sheet: boolean;
   may_upload: boolean;
+  /** Each assessment's scores in (voice.md §29): how many of the class,
+   * where from, and the viewer's own draft reading of it. */
+  assessments?: SubjectAssessment[];
+}
+
+export interface SubjectAssessment {
+  name: string;
+  max: number;
+  in: number;
+  of: number;
+  from: "" | "sheet" | "voice" | "edit" | "correction";
+  at: string | null;
+  reading_id: string | null;
 }
 
 export interface SheetUpload {
@@ -245,8 +258,18 @@ export interface SheetUpload {
   at: string;
   students: number;
   changes: SubjectChange[];
-  /** sheet, edit (a score changed in Taskiem) or correction. */
-  kind: "sheet" | "edit" | "correction";
+  /** sheet, edit (a score changed in Taskiem), correction, or voice
+   * (an assessment read aloud, voice.md §29). */
+  kind: "sheet" | "edit" | "correction" | "voice";
+  /** A reading's own: the reading, and how long it was. */
+  reading_id?: string;
+  seconds?: number;
+  /** A reading's recording may be played by this viewer (its reader,
+   * or one who manages or approves results): Play only when true. */
+  playable?: boolean;
+  /** Undo may still be done here: the sheets are open, nothing changed
+   * since, and this viewer may change it. */
+  can_undo?: boolean;
   /** A correction's reason. */
   note: string;
   /** An edit's or a score correction's student. */
@@ -508,6 +531,7 @@ export function changeLine(c: SubjectChange): string {
 
 /** An upload's title: "Mathematics", "Class sheet · Mathematics and English", "Bayo Ade · Mathematics changed". */
 export function uploadTitle(u: SheetUpload): string {
+  if (u.kind === "voice") return u.file_name;
   if (u.kind === "edit") return `${u.student || "A student"} · ${u.subject ?? ""} changed`;
   if (u.kind === "correction") return u.student ? `Correction · ${u.student} · ${u.subject ?? ""}` : `Correction · ${u.subject ?? "class sheet"}`;
   return u.subject ?? `Class sheet · ${namesLine(u.subjects)}`;
@@ -728,6 +752,31 @@ export function editOf(id: string, d: RecordDraft) {
 /** "Save 3 changes". */
 export function saveWords(n: number): string {
   return n === 0 ? "Save" : `Save ${n} change${n === 1 ? "" : "s"}`;
+}
+
+// --- the head's comments, one student at a time (docs/spec/voice.md §31 item 5) ---
+
+/** The student whose box opens first: the first with no comment typed, or none. */
+export function firstToOpen(students: Pick<StudentRecord, "student_id">[], draft: Record<string, string>): string | null {
+  return students.find((s) => (draft[s.student_id] ?? "").trim() === "")?.student_id ?? null;
+}
+
+/** The student after this one in the list shown, or null on the last. */
+export function nextStudent<T extends Pick<StudentRecord, "student_id">>(shown: T[], id: string): T | null {
+  const i = shown.findIndex((s) => s.student_id === id);
+  return i >= 0 ? (shown[i + 1] ?? null) : null;
+}
+
+/** "Next: Chidinma", or "Done" on the last student. */
+export function nextWords(next: Pick<StudentRecord, "name"> | null): string {
+  return next ? `Next: ${next.name.trim().split(/\s+/)[0]}` : "Done";
+}
+
+/** A student's row: the comment typed, or where a blank one comes from (grey). */
+export function headRowLine(s: Pick<StudentRecord, "head_template">, typed: string): { text: string; quiet: boolean } {
+  const t = typed.trim();
+  if (t) return { text: t, quiet: false };
+  return { text: s.head_template ? "from the template when you approve" : "No comment yet", quiet: true };
 }
 
 /** "missed 15 days", when a student missed many (a fifth or more of the days open). */

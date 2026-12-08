@@ -32,6 +32,7 @@ import { ErrorBox, useLoad } from "../ui";
 import { toast } from "../toast";
 import { staffTile } from "../lib/team";
 import { tasksTile } from "../lib/tasks";
+import { VoiceTextarea } from "../voiceType";
 
 // Staff who work from chat (docs/spec/chat-tools.md §7): a cashier's Sell,
 // a counter sale as the Order sheet looks (the items with steppers, the pine
@@ -444,7 +445,7 @@ export function HandoverSheet({
             />
           </KitField>
           <KitField label="A note for the next shift (optional)">
-            <textarea
+            <VoiceTextarea
               rows={2}
               value={note}
               maxLength={500}

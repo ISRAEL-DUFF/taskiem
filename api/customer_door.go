@@ -55,6 +55,8 @@ func (s *Server) customerDoorRoutes(r chi.Router) {
 	r.Patch("/me/chats/{id}/messages/{message}", s.editPersonMessage)
 	r.Post("/me/chats/{id}/files", s.sendPersonFile)
 	r.Get("/me/chats/{id}/files/{message}", s.personFile)
+	r.Get("/me/chats/{id}/messages/{message}/voice", s.doorVoicePlay)
+	r.Delete("/me/chats/{id}/messages/{message}/voice", s.doorVoiceForget)
 	r.Get("/me/chats/{id}/previews/{message}", s.personPreviewImage)
 	r.Post("/me/chats/{id}/read", s.readPersonChat)
 	r.Post("/me/chats/{id}/typing", s.personTyping)
@@ -171,6 +173,9 @@ type personChat struct {
 	// Notice is said once, on starting: what the business sees of you,
 	// and that Taskiem may read business conversations to help (§14).
 	Notice string `json:"notice,omitempty"`
+	// VoiceNotice is said once the person has sent a voice note: "Voice
+	// notes you send are kept 30 days so … can play them back."
+	VoiceNotice string `json:"voice_notice,omitempty"`
 	// Lines are where this conversation runs: the app, and WhatsApp once
 	// your chats with the business on its own WhatsApp number from your
 	// phone are shown here too (§11).
@@ -210,6 +215,10 @@ type personMessage struct {
 	// Edits how many times; an edit names the count it saw.
 	EditedAt *time.Time `json:"edited_at,omitempty"`
 	Edits    int        `json:"edits"`
+	// Voice is what became of the person's own voice note: kept by the
+	// business to play until, its words, the answer, or the quiet line
+	// "Sent to …" (docs/spec/voice.md §36).
+	Voice json.RawMessage `json:"voice,omitempty"`
 }
 
 const personChatCols = `c.id, c.tenant_id, c.last_message_at, c.muted, c.archived, c.blocked_at IS NOT NULL, c.business_blocked_at IS NOT NULL, c.offers,
@@ -515,6 +524,13 @@ func (s *Server) openBusinessChat(ctx context.Context, person, tenant uuid.UUID,
 		fresh = false
 		err = db.InPersonTx(ctx, s.Store.Pool, person, start)
 	}
+	if err == nil && out.Notice != "" {
+		// The business's notice to its customers says its voice notes are
+		// kept, where they are (docs/spec/voice.md §36).
+		if n := s.voiceNoticeLine(ctx, out.Business, out.Name); n != "" {
+			out.Notice += " " + n
+		}
+	}
 	return out, fresh, err
 }
 
@@ -541,6 +557,13 @@ func (s *Server) getPersonChat(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out.Typing = &typing
+		var notice *string
+		if err := tx.QueryRow(ctx, `SELECT voice_notice FROM person_conversations WHERE person_id = $1 AND id = $2`, person, out.ID).Scan(&notice); err != nil {
+			return err
+		}
+		if notice != nil {
+			out.VoiceNotice = *notice
+		}
 		return nil
 	})
 	if err == nil {
@@ -763,7 +786,7 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		business = c.Business
-		q := `SELECT id, mine, kind, body, sender_name, card, attachment, offer, read_at, created_at, line, preview, edited_at, edits FROM person_messages WHERE person_id = $1 AND conversation_id = $2`
+		q := `SELECT id, mine, kind, body, sender_name, card, attachment, offer, read_at, created_at, line, preview, edited_at, edits, voice FROM person_messages WHERE person_id = $1 AND conversation_id = $2`
 		args := []any{person, c.ID}
 		if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
 			q += ` AND (created_at, id) < (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3)`
@@ -775,8 +798,12 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (personMessage, error) {
 			var m personMessage
-			if err := r.Scan(&m.ID, &m.Mine, &m.Kind, &m.Body, &m.SenderName, &m.Card, &m.Attachment, &m.Offer, &m.ReadAt, &m.CreatedAt, &m.Line, &m.Preview, &m.EditedAt, &m.Edits); err != nil {
+			var v []byte
+			if err := r.Scan(&m.ID, &m.Mine, &m.Kind, &m.Body, &m.SenderName, &m.Card, &m.Attachment, &m.Offer, &m.ReadAt, &m.CreatedAt, &m.Line, &m.Preview, &m.EditedAt, &m.Edits, &v); err != nil {
 				return m, err
+			}
+			if len(v) > 0 {
+				m.Voice = v
 			}
 			m.WarnTransfer = !m.Mine && ((m.Kind != "card" && warnTransfer(m.Body)) || savedNamesAccount(m.Card))
 			m.Card = maskCustomerCard(m.Mine, m.Card)
@@ -851,6 +878,19 @@ func (s *Server) sendPersonMessage(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	if fresh {
+		// Their own question answered at once (docs/spec/voice.md §36).
+		chatID := chi.URLParam(r, "id")
+		if s.OrderReadInline {
+			s.doorTyped(person, chatID, m.ID, in.Text)
+		} else {
+			s.bg.Add(1)
+			go func() {
+				defer s.bg.Done()
+				s.doorTyped(person, chatID, m.ID, in.Text)
+			}()
+		}
+	}
 	code := http.StatusCreated
 	if !fresh {
 		code = http.StatusOK
@@ -891,6 +931,20 @@ func (s *Server) sendPersonFile(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.personFail(w, r, err)
 		return
+	}
+	if fresh && m.Attachment != nil && m.Attachment.Kind == "voice" {
+		// Kept by the business to play, and put in words, after it is sent
+		// (docs/spec/voice.md §36).
+		data, chatID := append([]byte(nil), f.Data...), chi.URLParam(r, "id")
+		if s.OrderReadInline {
+			s.doorVoice(person, chatID, m.ID, data, f.Type)
+		} else {
+			s.bg.Add(1)
+			go func() {
+				defer s.bg.Done()
+				s.doorVoice(person, chatID, m.ID, data, f.Type)
+			}()
+		}
 	}
 	code := http.StatusCreated
 	if !fresh {

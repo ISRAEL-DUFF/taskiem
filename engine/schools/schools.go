@@ -93,9 +93,14 @@ type Schools struct {
 	// Logo fetches a school's logo from its public URL for its report
 	// cards (cardpdf.go); nil, or a fetch that fails: the cards show the
 	// school's initials in its colour.
-	Logo   func(ctx context.Context, tenant uuid.UUID, url string) ([]byte, error)
-	Logger *slog.Logger
-	Now    func() time.Time
+	Logo func(ctx context.Context, tenant uuid.UUID, url string) ([]byte, error)
+	// VoiceMinutes is the school's voice minutes a month (0: no limit), as
+	// its plan gives them: kept on each family link minted, so the family
+	// page knows when the school's voice is used up (docs/spec/voice.md
+	// §36). nil, or an error: the link has no voice.
+	VoiceMinutes func(ctx context.Context, tenant uuid.UUID) (int, error)
+	Logger       *slog.Logger
+	Now          func() time.Time
 }
 
 func (s *Schools) now() time.Time {

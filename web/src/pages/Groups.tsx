@@ -38,6 +38,7 @@ import { Copy } from "./Forms";
 import { MoreRows } from "./MoreRows";
 import { usePeopleLive } from "./PeopleLive";
 import { useSwitch } from "./Switch";
+import { VoiceTextarea } from "../voiceType";
 
 // People groups on You, beside the chat itself (GroupChat.tsx): making a
 // group, its info (members and admins, adding and removing, admins, who
@@ -160,7 +161,7 @@ export function NewGroupSheet({ onClose }: { onClose: () => void }) {
             <input value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} required data-testid="group-new-name" />
           </KitField>
           <KitField label="Description" hint="Optional">
-            <textarea rows={2} maxLength={DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="group-new-description" />
+            <VoiceTextarea rows={2} maxLength={DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="group-new-description" />
           </KitField>
           <KitField label="Photo" hint="Optional">
             <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0])} data-testid="group-new-photo" />
@@ -295,7 +296,7 @@ function GroupReportSheet({
             ))}
           </fieldset>
           <KitField label="Tell us more" hint="Optional">
-            <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTextarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </KitField>
           <label className="switch-line pc-consent">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} data-testid="group-report-consent" /> <span>{GROUP_REPORT_CONSENT}</span>
@@ -958,7 +959,7 @@ function ClosedCard({ g, base, onDone }: { g: Group; base: string; onDone: () =>
           }}
         >
           <KitField label="Your appeal" hint="Say why the group should stay. A different moderator reads it.">
-            <textarea rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} data-testid="group-appeal-text" />
+            <VoiceTextarea rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} data-testid="group-appeal-text" />
           </KitField>
           <ErrorBox error={act.error} />
           <button type="submit" className="primary" disabled={!text.trim() || act.busy} data-testid="group-appeal-send">
@@ -992,7 +993,7 @@ function EditInfo({ g, base, onClose, onDone }: { g: Group; base: string; onClos
           <input value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} required data-testid="group-edit-name" autoFocus />
         </KitField>
         <KitField label="Description" hint="Optional">
-          <textarea rows={3} maxLength={DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="group-edit-description" />
+          <VoiceTextarea rows={3} maxLength={DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="group-edit-description" />
         </KitField>
         <ErrorBox error={act.error} />
         <div className="row-actions">

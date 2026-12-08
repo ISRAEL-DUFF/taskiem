@@ -157,6 +157,9 @@ type Server struct {
 	// termsAsked are the people asked about, or agreed to, the current
 	// terms since start: chat does not look them up again.
 	termsAsked sync.Map
+	// voiceAudio holds a voice command's recording from its sending until
+	// it is read (voice_commands.go).
+	voiceAudio sync.Map
 	// oldColumnsChecked are the businesses whose workflows were checked
 	// for the catalogue's old stock columns since start (stock_oldcolumns.go).
 	oldColumnsChecked sync.Map
@@ -731,6 +734,7 @@ func (s *Server) Handler() http.Handler {
 			s.customerAppRoutes(r)  // customers in the app: blocks, files, offers (customer_app.go)
 			s.orderDraftRoutes(r)   // orders read from them (order_drafts.go)
 			s.taskiemChatRoutes(r)  // the Taskiem conversation on the web (chat_history.go)
+			s.voiceRoutes(r)        // voice commands (voice_commands.go)
 			s.priceListRoutes(r)    // price lists and item links (price_lists.go)
 			s.schoolRoutes(r)       // the Schools area (schools.go)
 			r.With(s.need(PermOrders)).Get("/storefront/orders", s.listStorefrontOrders)

@@ -117,3 +117,15 @@ func SetPageToolWait(d time.Duration) func() {
 	pageToolWait = d
 	return func() { pageToolWait = old }
 }
+
+// VoiceFinish keeps what a reading of a command came to (a line, as
+// state), as the reading holding claim would; false when it was dropped.
+func (s *Server) VoiceFinish(ctx context.Context, tenant, user, id, claim uuid.UUID, state, line string) {
+	s.voiceFinish(ctx, voiceJob{id: id, tenant: tenant, user: user, claim: claim, state: "heard"}, voiceEnd{state: state, line: line})
+}
+
+// VoiceCloseNames is the customer names a question about name offers
+// user (B5).
+func (s *Server) VoiceCloseNames(ctx context.Context, tenant, user uuid.UUID, name string) []VoiceChoice {
+	return s.voiceCloseNames(ctx, voiceJob{tenant: tenant, user: user}, name)
+}

@@ -29,6 +29,7 @@ import {
 import { formatPrice, imageProblem, thumb, tidy } from "../lib/storefront";
 import { refusalOf } from "../lib/trust";
 import { MAX_GALLERY, PhotoStrip } from "./PhotoStrip";
+import { VoiceTextarea } from "../voiceType";
 
 /** A front's items, edited where the front is (docs/spec/fronts.md §7.1):
  * what is on its list, with a photo, a price and whether it can be ordered
@@ -350,7 +351,7 @@ function ItemSheet({
             label="Description"
             hint="Optional: what it is, what it comes with."
           >
-            <textarea
+            <VoiceTextarea
               value={f.description}
               onChange={set("description")}
               maxLength={1000}

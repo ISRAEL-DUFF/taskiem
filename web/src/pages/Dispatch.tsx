@@ -51,6 +51,7 @@ import { bankCodeFor } from "../lib/saved";
 import { useStepUp, type StepUpProof } from "../stepup";
 import { useAuth } from "../auth";
 import { PaySheet } from "./PaySheet";
+import { saidQuote, saidSub, type SaidLine } from "../lib/ridervoice";
 import { RIDER_PAY_FIELDS, riderFill } from "../lib/paymessage";
 
 // Deliveries by the business's riders (dispatch D2 to D5; docs/dispatch.md):
@@ -65,10 +66,13 @@ const dispatchOff = (e: unknown) => e instanceof ApiError && e.status === 409;
 export function OrderDelivery({
   reference,
   delivery,
+  orderSaid,
   onChanged,
 }: {
   reference: string;
   delivery: boolean;
+  /** What the order's riders said by voice, when its delivery has none. */
+  orderSaid?: SaidLine[];
   onChanged: () => void;
 }) {
   const ref = encodeURIComponent(reference);
@@ -159,6 +163,7 @@ export function OrderDelivery({
               </li>
             ))}
           </ol>
+          <RiderSaidHere said={cur.said?.length ? cur.said : orderSaid} />
           {(cur.proof_url || cur.location) && (
             <p>
               {cur.proof_url && (
@@ -306,6 +311,33 @@ export function OrderDelivery({
         />
       )}
     </section>
+  );
+}
+
+/** What the rider said by voice on this delivery (voice V6, drawing 8):
+ * each line with when and where it was said. A rider's word went through
+ * at once, as their tap does. Their recording is kept in their own
+ * business: it is not played here. */
+function RiderSaidHere({ said = [] }: { said?: SaidLine[] }) {
+  if (said.length === 0) return null;
+  return (
+    <div className="rider-said-here" data-testid="order-rider-said">
+      <h3>The rider said</h3>
+      <Items label="The rider said">
+        {said.map((l, i) => (
+          <Row
+            key={`${l.at}-${i}`}
+            icon="mic"
+            title={saidQuote(l)}
+            sub={<span className="sub">{saidSub(l, "business")}</span>}
+          />
+        ))}
+      </Items>
+      <p className="hint">
+        A rider’s word goes through at once, as their tap does. If one was
+        wrong, they tell you, and you put it right.
+      </p>
+    </div>
   );
 }
 

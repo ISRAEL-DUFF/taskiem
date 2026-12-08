@@ -100,12 +100,12 @@ class YouTransport extends Transport {
   Future<http.StreamedResponse> stream(String path, {Map<String, String>? headers}) async => inner.stream(_to(path), headers: headers);
 
   @override
-  Future<Object?> sendFile(String path, {required List<int> bytes, required String type, String method = 'POST'}) async =>
-      inner.sendFile(_to(path), bytes: bytes, type: type, method: method);
+  Future<Object?> sendFile(String path, {required List<int> bytes, required String type, String method = 'POST', Map<String, String>? query, Duration? limit}) async =>
+      inner.sendFile(_to(path), bytes: bytes, type: type, method: method, query: query, limit: limit);
 
   @override
-  Future<Object?> uploadFiles(String path, {required List<({String field, List<int> bytes, String filename, String type})> files, Map<String, String> fields = const {}, String method = 'POST'}) async =>
-      inner.uploadFiles(_to(path), files: files, fields: fields, method: method);
+  Future<Object?> uploadFiles(String path, {required List<({String field, List<int> bytes, String filename, String type})> files, Map<String, String> fields = const {}, String method = 'POST', bool endsSession = true}) async =>
+      inner.uploadFiles(_to(path), files: files, fields: fields, method: method, endsSession: endsSession);
 }
 
 /// Never reached: [YouTransport] sends through the person's own transport.

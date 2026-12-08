@@ -64,6 +64,8 @@ import {
 } from "../lib/toolforms";
 import { ErrorBox, useLoad } from "../ui";
 import { TableViewer } from "./TableViewer";
+import { NotHome, RiderSaid, useVoicePlace } from "./RiderDeliveries";
+import { deliveryPlace, withSaid, type SaidLine } from "../lib/ridervoice";
 import type { Prefill } from "../lib/intents";
 
 // The chat tools' forms (docs/spec/chat-tools.md §4): each does the common
@@ -1198,6 +1200,8 @@ function deliveryLine(
       return `Picked up ${reference} from ${business}`;
     case "arrived":
       return `At the door with ${reference}`;
+    case "not_home":
+      return `${reference}: the customer was told you’re at the door · ${business} told`;
     default:
       return `Delivered ${reference} for ${business}`;
   }
@@ -1222,9 +1226,29 @@ export function DeliveryView({
   const d = order.delivery;
   const step = DELIVERY_STEP[order.status];
   const c = d?.customer;
+  useVoicePlace(deliveryPlace(order.order_reference));
+  // What was said on it, and the cash, are on the delivery's own read.
+  const full = useLoad(
+    () =>
+      get<{ order: TradeOrder; said?: SaidLine[] }>(
+        `/v1/trade-orders/${encodeURIComponent(order.id)}`,
+      )
+        .then(withSaid)
+        .catch(() => undefined),
+    [order.id],
+  ).data;
   const act = async (
-    s: "accept" | "cant" | "picked_up" | "arrived" | "delivered",
+    s: "accept" | "cant" | "picked_up" | "arrived" | "delivered" | "not_home",
   ) => {
+    if (
+      s === "not_home" &&
+      !(await confirm({
+        title: "Customer not home?",
+        body: `${c?.name || "The customer"} is sent: “Your rider is at your door and could not reach you”, with your number, and ${order.buyer_name} is told. The delivery stays at the door.`,
+        ok: "Tell them",
+      }))
+    )
+      return;
     if (
       s === "cant" &&
       !(await confirm({
@@ -1368,6 +1392,12 @@ export function DeliveryView({
             <b>{formatPrice(order.total_kobo)}</b>
           </li>
         </ul>
+        <NotHome o={full ?? order} />
+        <RiderSaid
+          said={full?.said}
+          business={order.buyer_name}
+          reference={order.order_reference}
+        />
         {d?.proof_required && order.status === "arrived" && (
           <KitField
             label="Photo of the delivery"
@@ -1393,6 +1423,15 @@ export function DeliveryView({
               onClick={() => void act("cant")}
             >
               Can&apos;t
+            </button>
+          ) : order.status === "arrived" ? (
+            <button
+              type="button"
+              className="tk-btn ghost"
+              disabled={busy}
+              onClick={() => void act("not_home")}
+            >
+              Customer not home
             </button>
           ) : (
             <span />

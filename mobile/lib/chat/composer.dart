@@ -502,6 +502,9 @@ class ComposerState extends State<Composer> {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                     child: Material(
                       type: MaterialType.transparency,
+                      // Its own box, not the kit's TkTextBox: a chat keeps its
+                      // microphone for voice notes and never types by voice
+                      // (docs/spec/voice.md §31.7).
                       child: Semantics(
                         label: widget.label,
                         textField: true,

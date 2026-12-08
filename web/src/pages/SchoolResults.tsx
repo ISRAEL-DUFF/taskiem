@@ -5,10 +5,11 @@
 // saves nothing and says what to fix; a good one shows what it will do,
 // then saves when asked. Staff with Results see every class; a teacher
 // sees the classes and subjects they are named for.
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, get, getBlob, post } from "../api";
 import { useAuth } from "../auth";
+import { Icon } from "../icons";
 import { EmptyState, ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { showSchools } from "../lib/schools";
 import { dateLabel } from "../lib/invoices";
@@ -17,6 +18,8 @@ import { plainly } from "./SchoolAccountParts";
 import { AreaOff, SchoolTabs } from "./Schools";
 import { ClassCardsCard } from "./SchoolResultsCards";
 import { ClassFamiliesCard } from "./SchoolResultsFamilies";
+import { ReadAloudCard, ScoresInCard, SubjectUploads, SubmittedLine, UploadRow, usePlayParts } from "./SchoolReading";
+import { mayRead, subjectPage } from "../lib/readings";
 import { ApprovedCard, CheckCard, CorrectionModal, CorrectionsCard, PublishAllModal } from "./SchoolResultsCheck";
 import {
   STATE_WORDS,
@@ -38,8 +41,6 @@ import {
   problemsTitle,
   templateName,
   termLabel,
-  uploadChanges,
-  uploadTitle,
   type ClassResult,
   type ClassSession,
   type ResultTerm,
@@ -57,10 +58,16 @@ function StateTag({ state }: { state: ClassResult["state"] }) {
 
 // --- the results list ---
 
+/** Which of the list's tabs a class is under (voice.md §29, drawing 9). */
+function classTab(state: ClassResult["state"]): "to_check" | "collecting" | "done" {
+  return state === "ready" ? "to_check" : state === "approved" || state === "published" ? "done" : "collecting";
+}
+
 export function SchoolResultsList() {
   const { me, can } = useAuth();
   const [params, setParams] = useSearchParams();
   const term = params.get("term") ?? "";
+  const tab = (["to_check", "collecting", "done"] as const).find((t) => t === params.get("tab")) ?? "all";
   const list = useLoad(() => get<ResultsTerm>(`/v1/schools/results/classes${term ? `?term=${encodeURIComponent(term)}` : ""}`), [term]);
   const [publishing, setPublishing] = useState(false);
   if (!me?.schools) return <AreaOff title="Results" />;
@@ -97,7 +104,7 @@ export function SchoolResultsList() {
           <div className="results-head">
             <h2 id="results-classes">Classes</h2>
             {data.terms.length > 1 && (
-              <select aria-label="Term" value={data.term.id} onChange={(e) => setParams({ term: e.target.value })}>
+              <select aria-label="Term" value={data.term.id} onChange={(e) => setParams(tab === "all" ? { term: e.target.value } : { term: e.target.value, tab })}>
                 {data.terms.map((t) => (
                   <option key={t.id} value={t.id}>
                     {termLabel(t)}
@@ -108,11 +115,42 @@ export function SchoolResultsList() {
             )}
           </div>
           {data.terms.length <= 1 && <p className="hint">{termLabel(data.term)}</p>}
+          {data.classes.length > 0 && (
+            <div className="segmented results-tabs" role="group" aria-label="Which classes">
+              {(
+                [
+                  ["all", "All"],
+                  ["to_check", "To check"],
+                  ["collecting", "Collecting"],
+                  ["done", "Done"],
+                ] as const
+              ).map(([t, words]) => {
+                const n = data.classes.filter((c) => classTab(c.state) === t).length;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={tab === t}
+                    onClick={() => {
+                      const q = new URLSearchParams(params);
+                      if (t === "all") q.delete("tab");
+                      else q.set("tab", t);
+                      setParams(q);
+                    }}
+                  >
+                    {t === "to_check" && n > 0 ? `${words} · ${n}` : words}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {data.classes.length === 0 ? (
             <EmptyState icon="schools">{full ? "No classes yet. Add them under Classes and terms." : "You are not named for any class or subject this session yet."}</EmptyState>
+          ) : !data.classes.some((c) => tab === "all" || classTab(c.state) === tab) ? (
+            <p className="hint">No classes here this term.</p>
           ) : (
             <Items label="Classes">
-              {data.classes.map((c) => {
+              {data.classes.filter((c) => tab === "all" || classTab(c.state) === tab).map((c) => {
                 const s = STATE_WORDS[c.state];
                 return (
                   <Item
@@ -139,6 +177,8 @@ export function SchoolResultsList() {
 
 export function SchoolResultsClass() {
   const { term = "", class: classID = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const only = params.get("subject") ?? "";
   const { me, can } = useAuth();
   const base = `/v1/schools/results/terms/${term}/classes/${classID}`;
   const page = useLoad(() => get<ClassResult>(base), [base]);
@@ -164,11 +204,34 @@ export function SchoolResultsClass() {
     <>
       <p className="crumbs">
         <Link to={`/schools/results?term=${c.term.id}`}>Results</Link>
+        {c.view === "class" && only && (
+          <>
+            {" › "}
+            <Link to={`/schools/results/${c.term.id}/${c.class_id}`}>{c.class}</Link>
+          </>
+        )}
       </p>
-      {c.view === "subjects" ? (
-        <SubjectView c={c} onDownload={setDownload} onUpload={setUpload} />
+      {c.view === "subjects" || c.subjects.some((x) => x.subject_id === only) ? (
+        <SubjectView key={only} c={c} only={only} onDownload={setDownload} onUpload={setUpload} onChanged={page.reload} />
       ) : (
-        <ClassView c={c} base={base} full={full} onDownload={setDownload} onUpload={setUpload} onChanged={page.reload} />
+        <ClassView
+          c={c}
+          base={base}
+          full={full}
+          onDownload={setDownload}
+          onUpload={setUpload}
+          onChanged={page.reload}
+          said={
+            <YouSaid
+              said={params.get("said") ?? ""}
+              c={c}
+              onClose={() => {
+                params.delete("said");
+                setParams(params, { replace: true });
+              }}
+            />
+          }
+        />
       )}
       {download !== undefined && <TemplateModal c={c} start={download} onClose={() => setDownload(undefined)} />}
       {upload !== undefined && (
@@ -189,10 +252,29 @@ export function SchoolResultsClass() {
 
 type Open = (sheet: string) => void;
 
+/** The class opened by the head's words (voice V4, drawing 10): what they
+ * said, and that approving is still their tap. */
+function YouSaid({ said, c, onClose }: { said: string; c: ClassResult; onClose: () => void }) {
+  if (!said.trim()) return null;
+  return (
+    <div className="notice you-said" role="status" data-testid="you-said">
+      <Icon name="mic" />
+      <span className="grow">
+        <strong>You said “{said.trim()}”</strong>
+        <span className="sub">{c.state === "ready" ? `Here is ${c.class} to check. Approve it with the button when you are happy.` : `Here is ${c.class}.`}</span>
+      </span>
+      <button type="button" className="toast-close" aria-label="Close" onClick={onClose}>
+        ×
+      </button>
+    </div>
+  );
+}
+
 /** The class's page for those who see the whole class. */
-function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: ClassResult; base: string; full: boolean; onDownload: Open; onUpload: Open; onChanged: () => void }) {
+function ClassView({ c, base, full, onDownload, onUpload, onChanged, said }: { c: ClassResult; base: string; full: boolean; onDownload: Open; onUpload: Open; onChanged: () => void; said?: ReactNode }) {
   const [history, setHistory] = useState(false);
   const [correcting, setCorrecting] = useState(false);
+  const player = usePlayParts();
   const settled = c.state === "approved" || c.state === "published";
   const sentBack = c.approval?.state === "sent_back" ? c.approval : null;
   const act = useAction();
@@ -244,6 +326,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
           </>
         }
       />
+      {said}
       <ErrorBox error={act.error} />
       {sentBack && (
         <p className="notice warn" data-testid="sent-back">
@@ -450,7 +533,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
         ) : (
           <Items label="Subjects">
             {c.subjects.map((s) => (
-              <SubjectRow key={s.subject_id} s={s} onDownload={() => onDownload(s.subject_id)} onUpload={() => onUpload(s.subject_id)} />
+              <SubjectRow key={s.subject_id} s={s} read={mayRead(c, s) ? subjectPage(c.term.id, c.class_id, s.subject_id) : ""} onDownload={() => onDownload(s.subject_id)} onUpload={() => onUpload(s.subject_id)} />
             ))}
           </Items>
         )}
@@ -464,19 +547,7 @@ function ClassView({ c, base, full, onDownload, onUpload, onChanged }: { c: Clas
           ) : (
             <Items label="Uploads">
               {c.uploads.map((u) => (
-                <Row
-                  key={u.id}
-                  icon="arrow-up"
-                  testid="results-upload"
-                  title={uploadTitle(u)}
-                  sub={
-                    <span className="sub">
-                      {(u.kind === "edit" ? [u.by, fmtTime(u.at)] : u.kind === "correction" ? [`approved by ${u.by}`, fmtTime(u.at), u.note ? `“${u.note}”` : ""] : [u.by, fmtTime(u.at), u.file_name, uploadChanges(u.changes)])
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  }
-                />
+                <UploadRow key={u.id} u={u} player={player} onChanged={onChanged} />
               ))}
             </Items>
           )}
@@ -651,10 +722,11 @@ function SessionStudents({ c, s, needle, q, all, onAll }: { c: ClassResult; s: C
 }
 
 /** A subject teacher's page: their own subjects' scores only. */
-function SubjectView({ c, onDownload, onUpload }: { c: ClassResult; onDownload: Open; onUpload: Open }) {
+function SubjectView({ c, only, onDownload, onUpload, onChanged }: { c: ClassResult; only: string; onDownload: Open; onUpload: Open; onChanged: () => void }) {
   const r = c.results;
-  const mine = c.subjects.filter((s) => s.may_upload);
-  const [sid, setSid] = useState(mine[0]?.subject_id ?? "");
+  const shown = c.subjects.filter((s) => s.may_upload || s.subject_id === only);
+  const mine = c.view === "class" ? shown.filter((s) => s.subject_id === only) : shown;
+  const [sid, setSid] = useState(only && mine.some((s) => s.subject_id === only) ? only : (mine[0]?.subject_id ?? ""));
   const sub = c.subjects.find((s) => s.subject_id === sid);
   const sm = r.subjects.find((x) => x.subject_id === sid);
   if (!sub) {
@@ -676,21 +748,25 @@ function SubjectView({ c, onDownload, onUpload }: { c: ClassResult; onDownload: 
       return a.s.name.localeCompare(b.s.name);
     });
   const missed = rows.filter((x) => x.x?.missed_exam).length;
+  const reads = mayRead(c, sub);
   return (
     <>
       <PageHeader
         title={`${c.class} · ${sub.name}`}
         actions={
-          <>
-            <button type="button" onClick={() => onDownload(sid)}>
-              Template
-            </button>
-            <button type="button" className="primary" onClick={() => onUpload(sid)}>
-              {sub.in ? "Upload again" : "Upload its sheet"}
-            </button>
-          </>
+          sub.may_upload && !reads ? (
+            <>
+              <button type="button" onClick={() => onDownload(sid)}>
+                Template
+              </button>
+              <button type="button" className="primary" onClick={() => onUpload(sid)}>
+                {sub.in ? "Upload again" : "Upload its sheet"}
+              </button>
+            </>
+          ) : undefined
         }
       />
+      <SubmittedLine onChanged={onChanged} />
       {mine.length > 1 && (
         <Field label="Subject">
           <select value={sid} onChange={(e) => setSid(e.target.value)}>
@@ -727,6 +803,9 @@ function SubjectView({ c, onDownload, onUpload }: { c: ClassResult; onDownload: 
           </dl>
         )}
       </section>
+      <ScoresInCard c={c} sid={sid} />
+      {reads && <ReadAloudCard key={sid} c={c} sid={sid} onUpload={() => onUpload(sid)} onDownload={() => onDownload(sid)} />}
+      <SubjectUploads c={c} sid={sid} onChanged={onChanged} />
       <section className="card" aria-labelledby="results-students">
         <h2 id="results-students">Students</h2>
         <Items label="Students">
@@ -748,9 +827,9 @@ function SubjectView({ c, onDownload, onUpload }: { c: ClassResult; onDownload: 
           ))}
         </Items>
       </section>
-      <p className="hint">
+      {c.view === "subjects" && <p className="hint">
         You teach {namesLine(mine.map((s) => s.name))} in {c.class}, so you see {mine.length === 1 ? "its" : "their"} scores only. The class teacher and those who set results up see the whole class.
-      </p>
+      </p>}
     </>
   );
 }
@@ -760,7 +839,7 @@ function resultsFileName(cls: string, term: ResultTerm): string {
   return templateName(cls, null, term, "csv").replace(/\.csv$/, "-results.csv");
 }
 
-function SubjectRow({ s, onDownload, onUpload }: { s: SubjectSheet; onDownload: () => void; onUpload: () => void }) {
+function SubjectRow({ s, read, onDownload, onUpload }: { s: SubjectSheet; read: string; onDownload: () => void; onUpload: () => void }) {
   const line = s.in
     ? [s.in_class_sheet ? `${s.by ?? ""}, in a class sheet` : s.by, s.at ? fmtTime(s.at) : ""].filter(Boolean).join(" · ")
     : s.teacher
@@ -785,6 +864,11 @@ function SubjectRow({ s, onDownload, onUpload }: { s: SubjectSheet; onDownload: 
           <button type="button" className="small" onClick={onDownload}>
             Template<span className="sr-only"> for {s.name}</span>
           </button>
+          {read && (
+            <Link className="button small" to={read}>
+              Read the scores<span className="sr-only"> for {s.name}</span>
+            </Link>
+          )}
         </>
       )}
     </Row>

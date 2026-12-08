@@ -47,6 +47,7 @@ import 'composer.dart';
 import 'edits.dart';
 import 'discover.dart' show DiscoverProfileScreen;
 import 'door.dart';
+import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerPreview;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'pay_transfer.dart' show payMyInvoice;
@@ -63,7 +64,7 @@ import 'save_as.dart' show saveAsItems, saveNamed;
 import 'saved_card.dart' show askShare, saveSavedCard, sendSaved;
 import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
-import 'menu.dart' show HeldActs, MessageSelection, SelectionHead, SelectionScope;
+import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
 import 'pay_collect.dart' show PayListBar;
 
 
@@ -487,8 +488,12 @@ class _ArchivedChatsScreenState extends State<ArchivedChatsScreen> {
 /// A message of the conversation; one of yours on its way is [local], with
 /// its file, and [failed] with why when it could not go.
 class MyLine {
-  MyLine(this.m, {this.local = false, this.file, this.run});
+  MyLine(this.m, {this.local = false, this.file, this.run, this.voice});
   final PersonMessage m;
+
+  /// A voice note's words and what came of it, or the business's answer
+  /// at once (voice V7, voice_customers.dart).
+  final VoiceParts? voice;
   final bool local;
   final PickedFile? file;
 
@@ -548,6 +553,11 @@ class MyChatData extends ChangeNotifier {
   String get tag => 'you:$id';
 
   PersonChat? chat;
+
+  /// Said once in the thread, once the person has sent a voice note here
+  /// (voice V7): "Voice notes you send are kept 30 days so … can play them
+  /// back."
+  String? voiceNotice;
   List<MyLine>? messages;
   bool hasOlder = false;
   String? error;
@@ -601,9 +611,11 @@ class MyChatData extends ChangeNotifier {
     if (_reading) return;
     _reading = true;
     try {
-      final c = await api.getMyChat(id: id);
+      final j = await auth.transport.send('GET', base);
+      final c = PersonChat.fromJson(j as Map<String, dynamic>);
       if (_disposed) return;
       chat = c;
+      voiceNotice = j['voice_notice'] is String ? j['voice_notice'] as String : null;
       _changed();
     } on Object catch (e) {
       _fail(e);
@@ -617,9 +629,9 @@ class MyChatData extends ChangeNotifier {
     if (_pulling && !first) return;
     _pulling = true;
     try {
-      final out = await api.listMyChatMessages(id: id);
+      final (out, parts) = await _page();
       if (_disposed) return;
-      final page = [for (final m in out.messages) MyLine(m)];
+      final page = [for (final m in out.messages) MyLine(m, voice: parts[m.id])];
       // Older messages read before stay while the server has more before
       // the latest page; when it has none, the page is the whole chat.
       final from = page.isEmpty ? null : page.first.m.createdAt;
@@ -639,15 +651,25 @@ class MyChatData extends ChangeNotifier {
     }
   }
 
+  /// A page of messages (listMyChatMessages), with what voice adds to
+  /// each as the server sent it.
+  Future<(ListMyChatMessagesResponse, Map<String, VoiceParts>)> _page({String? before}) async {
+    final j = await auth.transport.send('GET', '$base/messages', query: {'before': ?before});
+    return (ListMyChatMessagesResponse.fromJson(j as Map<String, dynamic>), VoiceParts.ofPage(j));
+  }
+
+  /// Your voice notes kept for the business (voice V7), played from here.
+  late final ChatFiles voices = ChatFiles(auth.transport, pathOf: (m) => '$base/messages/${Uri.encodeComponent(m.id)}/voice');
+
   /// The page before the oldest shown.
   Future<void> older() async {
     final oldest = messages?.where((m) => !m.local).firstOrNull;
     if (oldest == null || _loadingOlder) return;
     _loadingOlder = true;
     try {
-      final out = await api.listMyChatMessages(id: id, before: oldest.id);
+      final (out, parts) = await _page(before: oldest.id);
       if (_disposed) return;
-      messages = _merge(messages ?? const [], [for (final m in out.messages) MyLine(m)]);
+      messages = _merge(messages ?? const [], [for (final m in out.messages) MyLine(m, voice: parts[m.id])]);
       _olderLoaded = true;
       _olderMore = out.more;
       hasOlder = out.more;
@@ -823,6 +845,7 @@ class MyChatData extends ChangeNotifier {
     _disposed = true;
     _back.close();
     files.dispose();
+    voices.dispose();
     theirRuns.dispose();
     super.dispose();
   }
@@ -1015,6 +1038,19 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   late final _sel = MessageSelection(actsOf: _actsOf);
 
   /// What may be done with a message held: Copy, Save as… and Edit.
+  /// Deletes your voice note's recording, asked first (voice V7): the
+  /// business's kept copy and yours; the words stay.
+  Future<void> _deleteRecording(String message) async {
+    if (!await showTkConfirm(context, title: 'Delete the recording?', body: '${d.name} can no longer play it. The words stay in the chat.', ok: 'Delete', danger: true) || !mounted) return;
+    try {
+      await d.auth.transport.send('DELETE', '${d.base}/messages/${Uri.encodeComponent(message)}/voice');
+      if (mounted) showTkToast(context, 'Recording deleted');
+      await d.refresh();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    }
+  }
+
   HeldActs? _actsOf(String id) {
     final x = d.messages?.where((x) => x.m.id == id).firstOrNull;
     if (x == null || x.local) return null;
@@ -1022,15 +1058,20 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     final a = m.attachment;
     final words = m.card == null && !(a != null && {'Photo', 'Voice note', 'File', a.name}.contains(m.body)) ? m.body.trim() : '';
     final file = a != null && a.kind != 'voice';
-    final items = saveAsItems(
-      context,
-      d.auth,
-      words: words,
-      filePath: file ? '/v1/me/chats/${d.id}/files/${m.id}' : '',
-      fileName: a?.name ?? 'File',
-      fileType: a?.type ?? '',
-      from: (kind: 'person', chat: d.id, message: m.id, from: m.mine ? '' : d.name),
-    );
+    final items = [
+      ...saveAsItems(
+        context,
+        d.auth,
+        words: words,
+        filePath: file ? '/v1/me/chats/${d.id}/files/${m.id}' : '',
+        fileName: a?.name ?? 'File',
+        fileType: a?.type ?? '',
+        from: (kind: 'person', chat: d.id, message: m.id, from: m.mine ? '' : d.name),
+      ),
+      // Your voice note kept for the business (voice V7): its recording
+      // deleted, on both sides; the words stay.
+      if (m.mine && x.voice?.voice?.playable == true) MenuItem('trash', 'Delete the recording', () => unawaited(_deleteRecording(m.id)), danger: true),
+    ];
     final c = d.chat;
     final edit = c != null &&
         !c.blocked &&
@@ -1172,6 +1213,63 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     _ => null,
   };
 
+  /// Your voice note (§35 drawings 1 and 2): Play, its words, and when it
+  /// went to the business, the quiet line that they answer it themselves;
+  /// or the business's answer at once, as a card with Track it or Pay.
+  Widget _voiced(MyLine x, VoiceParts v, {required bool first, required bool last, required Color meta}) {
+    final m = x.m;
+    final stamp = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (m.line == 'whatsapp') LineMark(line: m.line, color: meta),
+        Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
+        if (m.mine) ...[const SizedBox(width: 4), DoorTicks(sending: false, read: m.readAt != null, meta: meta)],
+      ],
+    );
+    if (!m.mine) {
+      final a = v.answer!;
+      final url = a.url;
+      return BubbleHold(
+        label: 'Message from ${d.name}',
+        onHold: (_) => _sel.hold(m.id),
+        child: VoiceAnswerCard(
+          answer: a,
+          business: d.name,
+          stamp: stamp,
+          onAction: url.isNotEmpty
+              ? () => _openUrl(url, a.owed ? 'The pay page didn’t open. Try again.' : 'The order didn’t open. Try again.')
+              : (a.owed ? null : () => showMyOrdersSheet(context, d)),
+        ),
+      );
+    }
+    final voice = v.voice!;
+    // The notice said once (GET /v1/me/chats/{id} voice_notice): over your
+    // first voice note in the chat.
+    final firstVoice = d.messages?.firstWhere((l) => l.m.mine && l.voice?.voice != null, orElse: () => x).id == x.id;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (firstVoice && (d.voiceNotice ?? '').isNotEmpty) ThreadNoticeLine(text: d.voiceNotice!),
+        BubbleHold(
+          label: 'Your message',
+          onHold: (_) => _sel.hold(m.id),
+          child: VoiceNoteBubble(
+            voice: voice,
+            mine: true,
+            first: first,
+            last: last,
+            stamp: stamp,
+            // Play only while the server says it is kept (`playable`).
+            player: voice.playable
+                ? customerVoicePlayer(id: m.id, mine: true, at: m.createdAt, voice: voice, label: 'Your voice note', attachment: m.attachment, files: d.files, kept: d.voices)
+                : null,
+          ),
+        ),
+        if (voice.quiet.isNotEmpty) VoiceSentToStaff(line: voice.quiet),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -1264,6 +1362,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                         final next = nextOf[x.id];
                         final last = next == null || next.m.mine != m.mine || next.m.card != null || dayLabel(next.m.createdAt, now) != dayLabel(m.createdAt, now);
                         final meta = m.mine && m.card == null ? t.chatOutMeta : t.muted;
+                        // The notice said once, your voice note with its
+                        // words, and the answer at once (voice V7).
+                        if (m.kind == 'notice') return Padding(key: ValueKey(x.id), padding: const EdgeInsets.only(top: 4), child: ThreadNoticeLine(text: m.body));
+                        final v = x.voice;
+                        if (v != null && !x.local && ((m.mine && v.voice != null) || (!m.mine && v.answer != null))) {
+                          return Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: _voiced(x, v, first: first, last: last, meta: meta));
+                        }
                         final act = m.card == null ? null : _cardAction(m.card!);
                         return Padding(
                           padding: EdgeInsets.only(top: first ? 6 : 0),

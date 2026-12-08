@@ -23,6 +23,7 @@ import {
 import type { LinkSettings } from "../lib/links";
 import { ErrorBox, Skeleton, useAction, useLoad } from "../ui";
 import { CategoryPicker } from "./CategoryPicker";
+import { VoiceTextarea } from "../voiceType";
 
 // Your business in Explore (docs/spec/business-links.md, "Business profile and
 // gallery"): the words, the logo and the photos other businesses see when they
@@ -456,7 +457,7 @@ export function BusinessProfilePage() {
                   {form.about.length} / {MAX_ABOUT}
                 </span>
               </span>
-              <textarea
+              <VoiceTextarea
                 value={form.about}
                 maxLength={MAX_ABOUT}
                 disabled={!manage}
@@ -527,7 +528,7 @@ export function BusinessProfilePage() {
               <button
                 type="button"
                 className="tk-btn primary tk-p-save"
-                disabled={act.busy || !dirty}
+                disabled={act.busy || !dirty || form.about.length > MAX_ABOUT}
                 onClick={save}
                 data-testid="profile-save"
               >

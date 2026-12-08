@@ -20,6 +20,7 @@ import {
 import { ErrorBox, useLoad } from "../ui";
 import { initialsOf } from "./ChatAvatar";
 import { SavedFill } from "./SavedFill";
+import { VoiceTextarea } from "../voiceType";
 
 // Book in a business's conversation (docs/spec/business-chat-tools.md §3):
 // their services, a day and a time from their availability, and a booking
@@ -333,7 +334,7 @@ export function BookSheet({
                   />
                 </KitField>
                 <KitField label="Note for them" hint="Optional">
-                  <textarea
+                  <VoiceTextarea
                     value={note}
                     maxLength={500}
                     rows={2}

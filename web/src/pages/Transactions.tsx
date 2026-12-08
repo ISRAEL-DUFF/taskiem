@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { VoiceOrigin } from "./Voice";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
@@ -496,6 +497,8 @@ export function MoneyTransaction() {
               </Items>
             </section>
           )}
+          {/* Voice commands are a business's: none made a person's own. */}
+          {!you && <VoiceOrigin made={m.movement} />}
         </>
       )}
     </>

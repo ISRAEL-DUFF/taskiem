@@ -7,6 +7,7 @@
 {{if .Children}}<nav class="chips fam-children" aria-label="Children">
 {{range .Children}}<a class="chip{{if .Current}} is-current{{end}}" href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Name}}</a>
 {{end}}</nav>{{else}}<p class="notice" role="status">No student is in this family yet. Ask {{.Business}} to check its records.</p>{{end}}
+{{template "familyask" .}}
 {{with .Child}}
 <section class="panel" aria-labelledby="fam-child-h">
 <h2 id="fam-child-h">{{.Name}}</h2>

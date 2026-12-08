@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -696,6 +697,52 @@ func (s *Server) partLinesTx(ctx context.Context, tx pgx.Tx, tenant, app uuid.UU
 	return err == nil, err
 }
 
+// appOwnSubjectTx is the subject an app thread's person's own records
+// (their orders, invoices, a school's family) are found by: the subject
+// of their verified phone now, in this business; "" when they have none,
+// and then nothing is found by a number. Never the thread's subject_id as
+// it was made: a number the person left can be another customer's, or a
+// guardian's, now (numberMovedTx moves it; this holds where the move has
+// not reached the business yet).
+func (s *Server) appOwnSubjectTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, person *uuid.UUID) (string, error) {
+	if person == nil {
+		return "", nil
+	}
+	var number string
+	err := tx.QueryRow(ctx, `SELECT number FROM taskiem_customer_link_phone($1, $2)`, tenant, *person).Scan(&number)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && number == "" {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	subject, err := s.phoneSubject(ctx, tx, tenant, number)
+	if errors.Is(err, pii.ErrErased) {
+		return "", nil
+	}
+	return subject, err
+}
+
+// ownSubjects are the subjects the thread's customer's own records are
+// found by: the WhatsApp line's (its number's), and the app line's
+// person's phone now (appOwnSubjectTx).
+func (s *Server) ownSubjects(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t customerThread) ([]string, error) {
+	var out []string
+	if t.wa != nil && t.wa.subject != "" {
+		out = append(out, t.wa.subject)
+	}
+	if t.app != nil {
+		sub, err := s.appOwnSubjectTx(ctx, tx, tenant, t.app.view.person)
+		if err != nil {
+			return nil, err
+		}
+		if sub != "" && !slices.Contains(out, sub) {
+			out = append(out, sub)
+		}
+	}
+	return out, nil
+}
+
 // numberMovedTx is §5.5 item 4 in one business: the person of an app
 // thread no longer has the number its WhatsApp thread is of. The app line
 // follows them (the thread's number is number, or their verified phone
@@ -721,8 +768,14 @@ func (s *Server) numberMovedTx(ctx context.Context, tx pgx.Tx, tenant, app uuid.
 			return err
 		}
 		if err == nil {
+			// Its subject too: what is sealed and found under the thread's
+			// subject from now on is theirs, never the old number's next
+			// holder's (a customer or a guardian here). What was sealed
+			// before opens as it did (each envelope names its subject).
 			raw, _ := json.Marshal(env)
-			if _, err := tx.Exec(ctx, `UPDATE customer_conversations SET who = jsonb_set(who, '{number}', $3::jsonb) WHERE tenant_id = $1 AND id = $2`, tenant, app, raw); err != nil {
+			subject, _ := env["subject"].(string)
+			if _, err := tx.Exec(ctx, `UPDATE customer_conversations SET who = jsonb_set(who, '{number}', $3::jsonb), subject_id = COALESCE(NULLIF($4, ''), subject_id)
+				WHERE tenant_id = $1 AND id = $2`, tenant, app, raw, subject); err != nil {
 				return err
 			}
 		}

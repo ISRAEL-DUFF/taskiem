@@ -559,9 +559,21 @@ function SalesToday({
                     {formatPrice(x.amount_kobo)}
                   </span>
                 }
-                sub={<span className="sub">{saleSub(x)}</span>}
+                sub={
+                  <span className="sub">
+                    {saleSub(x)}
+                    {day.by_voice?.[x.id] && " · by voice"}
+                  </span>
+                }
                 testid="sale"
-              />
+              >
+                {day.by_voice?.[x.id] && (
+                  <Link to={`/voice/${day.by_voice[x.id]}`}>
+                    What was said
+                    <span className="sr-only"> for {saleTitle(x)}</span>
+                  </Link>
+                )}
+              </Row>
             ))}
           </Items>
         </section>

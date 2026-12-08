@@ -1409,6 +1409,11 @@ th { background: var(--panel-2); }
 .notice.sign-in-way > svg { flex: none; width: 20px; height: 20px; color: var(--warn); }
 .notice.sign-in-way .grow { flex: 1 1 200px; min-width: 0; }
 .notice.sign-in-way .sub { color: var(--muted); font-size: 0.92em; }
+.notice.you-said { display: flex; gap: 10px; align-items: flex-start; }
+.notice.you-said > svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--info); }
+.notice.you-said .grow { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.notice.you-said .sub { color: var(--muted); font-size: 0.92em; }
+.notice.you-said .toast-close { flex: none; }
 /* Empty states: the icon larger, on the brand's tint. */
 .empty-icon { width: 56px; height: 56px; border-radius: 16px; background: var(--tint); color: var(--tint-text); }
 .empty-icon svg { width: 26px; height: 26px; }
@@ -1985,6 +1990,12 @@ button.chat-avatar { border: 0; padding: 0; cursor: pointer; }
 .bubble .stamp-gap.mine { width: 74px; }
 .bubble .stamp-gap.edited { width: 96px; }
 .bubble .stamp-gap.mine.edited { width: 118px; }
+/* A customer's thread: the stamp's own width and 6px, so a last line with
+   room for the time beside it keeps it there, as the app does. */
+.bubble .stamp-gap.tight { width: 32px; }
+.bubble .stamp-gap.tight.mine { width: 52px; }
+.bubble .stamp-gap.tight.edited { width: 66px; }
+.bubble .stamp-gap.tight.mine.edited { width: 86px; }
 .bubble .stamp .edited { font-style: italic; }
 .composer-editing { align-items: flex-start; }
 .composer-editing .quote strong { display: block; color: var(--accent); font-weight: 600; }
@@ -3012,16 +3023,27 @@ label.score-field > span.score-was { font-size: 0.75rem; color: var(--muted); }
 label.score-field > input { width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .results-lines li.results-template > input:not(.num) { flex: 1 1 240px; }
 .head-rows { list-style: none; margin: 0; padding: 0; }
-.head-rows li { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
+/* The head's comments down the class (voice V5, drawing 5): students as
+   rows, one open as its box, with Use the template and Next under it. */
+.head-rows li { border-top: 1px solid var(--border); }
 .head-rows li:first-child { border-top: 0; }
-.head-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.head-teacher { margin: 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.head-pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.head-pick { cursor: pointer; }
+button.head-pick:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.head-pick .head-face { flex: 0 0 40px; width: 40px; height: 40px; }
+.head-who { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.head-who .head-line { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.head-avg { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.head-rows li.head-open { padding: 12px 0 4px; }
 label.head-field { position: relative; display: block; min-width: 0; }
 label.head-field textarea { width: 100%; box-sizing: border-box; }
-label.head-field > span.head-template { position: absolute; right: 8px; bottom: 10px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); font-size: 0.72rem; pointer-events: none; }
-@media (max-width: 760px) {
-  .head-rows li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-}
+.head-open-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.head-open-top .head-count { font-weight: 400; font-variant-numeric: tabular-nums; }
+.head-open-top .head-count.over { color: var(--danger); }
+.head-teacher { margin: 6px 0 0; overflow-wrap: anywhere; }
+.head-next { display: flex; align-items: center; gap: 12px; }
+.head-next button.link { min-height: 44px; font-weight: 600; text-decoration: none; }
+.head-next .head-next-go { margin-left: auto; }
 /* Report cards (results R6): the school's look, a signature, a card's code. */
 .results-look { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); }
 .results-look-mark { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--primary-text); font-weight: 700; }
@@ -3029,6 +3051,203 @@ label.head-field > span.head-template { position: absolute; right: 8px; bottom: 
 .results-signature img { max-width: 160px; max-height: 56px; padding: 4px 8px; border: 1px dashed var(--border); border-radius: 12px; background: var(--qr-ground); }
 .results-code { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 14px; }
+
+/* Voice (docs/spec/voice.md §8): the microphone in the side bar's foot and
+   the top bar, the bar while speaking, and the quiet line after. */
+.nav-voice { display: flex; align-items: center; gap: 4px; }
+.nav .nav-voice .voice-say { flex: 1; margin-top: 0; color: var(--nav-text); }
+.nav .nav-voice .voice-list-link { flex: none; gap: 6px; }
+.nav .nav-voice .voice-list-link .count { margin-left: 0; }
+.topbar .voice-mic { margin-left: auto; background: transparent; border-color: transparent; box-shadow: none; color: var(--text); }
+.topbar .voice-mic + .bell { margin-left: 0; }
+.voice-bar {
+  position: fixed; z-index: 45; left: 50%; transform: translateX(-50%); bottom: 20px; width: min(560px, calc(100vw - 32px));
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px 10px 16px; border-radius: 14px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+}
+.voice-bar .recording { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 36px; font-variant-numeric: tabular-nums; }
+.voice-bar .recording .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+@media (prefers-reduced-motion: no-preference) { .voice-bar .recording .dot { animation: chat-pulse 1.2s ease-in-out infinite; } }
+.voice-bar .voice-line { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.voice-bar .voice-line.danger { color: var(--danger); }
+.voice-bar-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* Up to three quiet lines, one per thing read; a problem stays until closed. */
+.voice-bar.voice-lines { flex-direction: column; align-items: stretch; gap: 6px; }
+.voice-line-row { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; min-width: 0; }
+.voice-line-row + .voice-line-row { border-top: 1px solid var(--border); padding-top: 6px; }
+/* Held on a phone: the browser neither scrolls nor opens its own menu. */
+.voice-mic, .voice-say { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* The first-time note (voice.md §17). */
+.voice-intro p { margin-top: 0; }
+.voice-intro-lines { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 12px; }
+.voice-intro-lines li { display: flex; gap: 12px; align-items: flex-start; overflow-wrap: anywhere; }
+.voice-intro-lines li svg { flex: none; color: var(--muted); margin-top: 2px; }
+/* Join a note to a customer or product: what was found, as rows. */
+.voice-join-list { list-style: none; padding: 0; margin: 8px 0 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.voice-join-list li + li { border-top: 1px solid var(--border); }
+.voice-about button.link { margin-left: 8px; }
+@media (max-width: 860px) { .voice-bar { bottom: calc(68px + env(safe-area-inset-bottom)); } }
+.voice-command { display: flex; flex-direction: column; gap: 8px; }
+.voice-command audio { width: 100%; }
+.voice-command .voice-heard-label { font-size: 13px; font-weight: 500; color: var(--muted); margin: 8px 0 0; }
+.voice-command .voice-heard, .voice-origin .voice-heard { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+.voice-origin { display: grid; gap: 8px; }
+.voice-origin p { margin: 0; }
+.voice-command .voice-acts { flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
+.notice.warn { background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+/* A question (voice.md §25.3): its sentence, its likely answers as taps,
+   Answer by voice and Type it. */
+.voice-command .voice-question { font-size: 20px; font-weight: 600; line-height: 1.3; margin: 12px 0 0; overflow-wrap: anywhere; }
+.voice-command .voice-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-command .voice-answer { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-size: 15px; font-weight: 500; }
+.voice-command .voice-answer:hover:not(:disabled) { border-color: var(--brand); }
+.voice-command .voice-answer-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
+.voice-command .voice-answer-by .primary { flex: 1 1 220px; }
+/* A question answered (voice.md §27): its figure and its first line. */
+.voice-command .voice-answer-block { display: grid; gap: 4px; margin-top: 8px; }
+.voice-command .voice-answer-figure { font-size: 30px; font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.voice-command .voice-answer-block .hint { margin: 0; }
+/* Settings › Voice › Names I listen for: the names as pills. */
+.voice-names { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 16px; }
+.voice-names li { padding: 6px 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
+.voice-names li.more { color: var(--muted); }
+
+/* Scores read aloud (voice.md §29, V4 drawings 5 to 8): Read the scores on a
+   subject's page, the register filling as it is read, the check, and the
+   line after Submit. */
+.reading-start .reading-go { width: 100%; min-height: 48px; margin-top: 4px; }
+.reading-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; }
+.reading-max { font-weight: 500; color: var(--muted); }
+.reading-count { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.act-row.reading-last { background: color-mix(in srgb, var(--ok) 10%, var(--panel)); }
+.act-row.reading-next .sub { color: var(--accent); }
+.item-figure.reading-doubt { color: var(--tint-warn-text); }
+.reading-saved { text-align: center; margin: 12px 0 0; }
+.reading-foot { position: sticky; bottom: 12px; z-index: 5; margin-top: 16px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); display: grid; gap: 8px; }
+@media (max-width: 860px) { .reading-foot { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+.reading-sound { display: flex; align-items: center; gap: 12px; }
+.reading-bars { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 28px; overflow: hidden; }
+.reading-bars span { flex: 1 1 0; max-width: 4px; min-width: 2px; border-radius: 2px; background: var(--accent); }
+.reading-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.reading-words { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.reading-acts { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.reading-acts .primary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 20px; border-radius: 999px; }
+.reading-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.reading-choices .voice-answer { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-size: 14px; font-weight: 500; }
+.reading-choices .voice-answer:hover:not(:disabled) { border-color: var(--brand); }
+.reading-submit { display: grid; gap: 4px; margin: 16px 0; }
+.reading-submit > .primary { min-height: 48px; }
+.reading-submit .hint { text-align: center; }
+.reading-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.reading-in > span { flex: 1 1 200px; min-width: 0; }
+.reading-in .error-box, .reading-in [role="alert"] { flex-basis: 100%; }
+.results-tabs { margin: 4px 0 12px; }
+.voice-names-sent { color: var(--ok); font-weight: 500; }
+.voice-reminder { display: grid; gap: 8px; }
+.voice-reminder-message { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reading-sub { margin: -8px 0 12px; }
+/* Typing by voice in a long box (voice.md §11, §31): the microphone in the
+   box's corner, listening in the box, the words in, over the limit. */
+.vt, label.field > span.vt { display: block; margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
+.vt .vt-box, label.field > span.vt > .vt-box { position: relative; display: block; margin: 0; }
+.vt textarea[hidden] { display: none; }
+.vt.vt-mic-on textarea { padding-right: 54px; }
+.vt.vt-over textarea, .vt.vt-over textarea:focus { border-color: var(--danger); }
+.vt.vt-flash textarea { background: color-mix(in srgb, var(--ok) 10%, var(--panel)); transition: background 0.3s; }
+.vt-mic { position: absolute; right: 14px; bottom: 10px; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); border-color: var(--border); color: var(--muted); box-shadow: none; }
+.vt-mic:hover:not(:disabled) { color: var(--text); }
+.vt-mic svg { width: 18px; height: 18px; }
+.vt-listen { display: grid; gap: 10px; padding: 12px; min-height: 90px; border: 1.5px solid var(--ok); border-radius: var(--radius-sm); background: var(--panel); align-content: center; }
+.vt-listen-words { color: var(--muted); font-size: 14px; }
+.vt-listen-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.vt-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+@media (prefers-reduced-motion: no-preference) { .vt-dot { animation: chat-pulse 1.2s ease-in-out infinite; } }
+.vt-bars { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 22px; overflow: hidden; }
+.vt-bars span { flex: 1 1 0; max-width: 3px; min-width: 2px; border-radius: 2px; background: var(--ok); }
+.vt-time { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vt-cancel { flex: none; }
+.vt-done { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 14px; border-radius: 999px; }
+.vt-done svg { width: 16px; height: 16px; }
+.vt-writing { color: var(--muted); }
+.vt-note, label.field > span.vt > .vt-note { display: block; margin: 6px 0 0; font-size: 13px; font-weight: 400; }
+.vt-over-words { color: var(--danger); }
+.vt-problem { color: var(--danger); }
+.vt-typed, label.field > span.vt > .vt-typed { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--tint); color: var(--text); font-size: 13px; font-weight: 400; }
+.vt-typed button.link { color: var(--tint-text); font-weight: 600; }
+label.field > span.record-count.over { color: var(--danger); }
+/* Riders by voice (voice V6, §33, drawings v6-1 and v6-2): a rider's
+   Deliveries as chips and rows, one delivery's steps, the questions a
+   voice note left, and what the rider said on the business's order. */
+.rider-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
+.rider-chips button { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 500; }
+.rider-chips button[aria-pressed="true"] { background: var(--tint); border-color: var(--brand); color: var(--text); }
+.rider-head { margin: 16px 0 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.rider-step { white-space: nowrap; font-size: 14px; color: var(--text); }
+.rider-step.warn { color: var(--tint-warn-text); font-weight: 500; }
+.rider-hint { text-align: center; margin: 20px auto 0; max-width: 34em; }
+.rider-sub { margin: -8px 0 12px; }
+.rider-ask h2 { margin: 0 0 4px; font-size: 17px; }
+.rider-ask .voice-answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.rider-ask .voice-answer { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font: inherit; font-size: 15px; font-weight: 500; text-decoration: none; }
+.rider-ask .voice-answer:hover:not(:disabled) { border-color: var(--brand); }
+.rider-asked { color: var(--tint-warn-text); font-weight: 600; }
+.rider-steps { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0 16px; padding: 0; }
+.rider-steps li { position: relative; padding-top: 18px; text-align: center; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.rider-steps li::before { content: ""; position: absolute; top: 2px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--muted); background: var(--panel); box-sizing: border-box; }
+.rider-steps li::after { content: ""; position: absolute; top: 7px; left: calc(50% + 8px); right: calc(-50% + 8px); height: 2px; background: var(--border); }
+.rider-steps li:last-child::after { display: none; }
+.rider-steps li.done, .rider-steps li.now { color: var(--text); }
+.rider-steps li.done::before { background: var(--ok); border-color: var(--ok); }
+.rider-steps li.now::before { border-color: var(--ok); }
+.rider-steps li.now { font-weight: 600; }
+.rider-acts { display: flex; flex-direction: column; gap: 8px; margin: 20px 0 8px; }
+.rider-acts > .primary { min-height: 48px; border-radius: 999px; font-size: 16px; }
+.rider-acts .toolbar { gap: 8px 20px; }
+.rider-acts button.link { min-height: 44px; font-weight: 600; }
+.rider-photo-acts { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.rider-photo-acts label.button { position: relative; display: flex; justify-content: center; min-height: 48px; align-items: center; border-radius: 999px; cursor: pointer; }
+.rider-photo-acts label.button:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+.rider-photo-acts label.button.disabled { opacity: 0.6; pointer-events: none; }
+.rider-said-here { margin: 12px 0; }
+.rider-said-here h3 { margin: 12px 0 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.rider-said-here audio { width: 100%; }
+/* Customers and parents by voice (voice V7, §35, drawings v7-1 and v7-2):
+   a customer's voice note with Play, its words and how long it is kept;
+   the once notice and the person's quiet line; the cards for an order or a
+   promise said in their words. */
+.cv-note { display: flex; flex-direction: column; gap: 2px; min-width: min(240px, 60vw); }
+.cv-play { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.cv-play.gone { color: var(--muted); min-height: 32px; }
+.cv-play.gone svg { width: 18px; height: 18px; }
+.cv-play-button { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin-left: -8px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); box-shadow: none; cursor: pointer; }
+.cv-play-button svg { width: 20px; height: 20px; fill: currentColor; }
+.cv-play-button:focus-visible { box-shadow: var(--ring); }
+.cv-bars { flex: 1; display: flex; align-items: center; gap: 2px; height: 22px; min-width: 60px; }
+.cv-bars span { flex: 1; max-width: 3px; border-radius: 2px; background: var(--muted); opacity: 0.6; }
+.cv-bars span.on { background: var(--tint-text); opacity: 1; }
+.cv-clock { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bubble.mine .cv-clock { color: var(--chat-out-meta); }
+.cv-failed { flex-basis: 100%; font-size: 12px; color: var(--danger); }
+.cv-play:has(.cv-failed) { flex-wrap: wrap; }
+.cv-words { font-size: 14.2px; line-height: 1.38; white-space: pre-wrap; }
+.cv-sub { font-size: 12px; color: var(--muted); }
+.bubble.mine .cv-sub { color: var(--chat-out-meta); }
+.cv-line { align-self: center; max-width: min(90%, 460px); margin: 6px auto; padding: 4px 12px; border-radius: 8px; background: var(--panel); text-align: center; font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.cv-line-sub { font-size: 12px; }
+.cv-card { margin: 8px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); }
+.cv-card h3 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text); }
+.cv-card-line { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); }
+.cv-card-line.cv-card-changed { color: var(--text); }
+.cv-card-acts { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 2px; }
+.cv-card-acts button.link { min-height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: 600; color: var(--tint-text); text-decoration: none; }
+.cv-card-done { margin: 6px 0 2px; font-size: 13px; font-weight: 600; color: var(--ok); }
+@media (max-width: 860px) { .cv-words { font-size: 16px; } }
+.cv-answer { display: flex; flex-direction: column; gap: 4px; min-width: min(240px, 60vw); padding: 2px 0; }
+.cv-answer-title { font-weight: 600; font-size: 15px; }
+.cv-answer-lines { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--text); }
+.cv-answer-go { align-self: stretch; display: flex; justify-content: center; align-items: center; min-height: 44px; margin-top: 4px; border-top: 1px solid var(--border); font-weight: 600; color: var(--tint-text); text-decoration: none; }
+.cv-answer-go:hover { text-decoration: underline; }
+.cv-sub.answered { display: block; }
 
 /* The Wallet page (pages/Wallet.tsx; personal-money.md §7): a person's own and a business's. */
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }

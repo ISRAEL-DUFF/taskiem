@@ -47,11 +47,12 @@ import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
 import 'door.dart';
+import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
 import 'thread.dart';
 import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
-import 'menu.dart' show HeldActs, MessageSelection, SelectionHead, SelectionScope;
+import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
 import 'pay_collect.dart' show MessageFrom, PayListBar;
 
 // --- words (lib/customerchat.ts) ---
@@ -187,10 +188,14 @@ List<CustomerLine> latestPage(List<CustomerLine> cur, List<CustomerLine> page, b
 /// A message of the thread; a reply of ours on its way is [local], with
 /// its file.
 class CustomerLine {
-  CustomerLine(this.m, {this.local = false, this.file});
+  CustomerLine(this.m, {this.local = false, this.file, this.voice});
   final CustomerMessage m;
   final bool local;
   final PickedFile? file;
+
+  /// A voice note's Play and words, an order or a promise in their words
+  /// (voice V7, voice_customers.dart).
+  final VoiceParts? voice;
   String get id => m.id;
 }
 
@@ -278,7 +283,7 @@ class CustomerData extends ChangeNotifier {
     final local = chats.auth.local;
     if (local == null) return;
     try {
-      final kept = [for (final j in local.messages(_key)) CustomerLine(CustomerMessage.fromJson(j))];
+      final kept = [for (final j in local.messages(_key)) CustomerLine(CustomerMessage.fromJson(j), voice: VoiceParts.of(j))];
       if (kept.isNotEmpty && messages == null) {
         messages = kept;
         hasOlder = true;
@@ -296,7 +301,7 @@ class CustomerData extends ChangeNotifier {
     final list = messages?.where((x) => !x.local).toList();
     if (local == null || list == null) return;
     try {
-      local.keepMessages(_key, [for (final x in list.length > 200 ? list.sublist(list.length - 200) : list) x.m.toJson()]);
+      local.keepMessages(_key, [for (final x in list.length > 200 ? list.sublist(list.length - 200) : list) {...x.m.toJson(), ...?x.voice?.json}]);
       if (chat != null) local.write('$_key:chat', chat!.toJson());
     } on Object {
       // Not kept this time.
@@ -346,9 +351,9 @@ class CustomerData extends ChangeNotifier {
     if (oldest == null || _loadingOlder) return;
     _loadingOlder = true;
     try {
-      final out = await api.listCustomerMessages(id: id, before: oldest.m.id);
+      final (out, parts) = await _page(before: oldest.m.id);
       if (_disposed) return;
-      messages = mergeCustomer(messages ?? const [], [for (final m in out.messages) CustomerLine(m)]);
+      messages = mergeCustomer(messages ?? const [], [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])]);
       hasOlder = out.more;
       _changed();
     } on Object catch (e) {
@@ -358,15 +363,80 @@ class CustomerData extends ChangeNotifier {
     }
   }
 
+  /// A page of messages (listCustomerMessages), with what voice adds to
+  /// each as the server sent it.
+  Future<(ListCustomerMessagesResponse, Map<String, VoiceParts>)> _page({String? before}) async {
+    final j = await chats.auth.transport.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages', query: {'before': ?before});
+    return (ListCustomerMessagesResponse.fromJson(j as Map<String, dynamic>), VoiceParts.ofPage(j));
+  }
+
+  /// The kept recording of a customer's voice note, played as the chat's
+  /// voice notes are (voice V7).
+  late final ChatFiles voices = ChatFiles(chats.auth.transport, pathOf: (m) => '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(m.id)}/voice');
+
+  /// Make the order said in a customer's voice note (voice V7): through
+  /// the staff's own order path; the message comes back with its order.
+  /// [version] is the draft's version the card showed: changed since, the
+  /// server refuses it (`draft_changed`) and the thread is read again.
+  Future<String> makeOrder(String message, {int? version}) async {
+    final Object? out;
+    try {
+      out = await chats.auth.transport.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(message)}/make_order', body: {'version': ?version});
+    } on Object catch (e) {
+      if (voiceDraftChanged(e) != null) await _pull(first: false);
+      rethrow;
+    }
+    await _pull(first: false);
+    final o = out is Map ? (out['order'] is Map ? out['order'] as Map : out) : const {};
+    final ref = o['order_reference'] ?? o['reference'] ?? o['ref'];
+    return ref is String ? ref : '';
+  }
+
+  /// Record the promise to pay in a parent's voice note (voice V7): the
+  /// payment plan, as the bursar would make it.
+  Future<void> recordPlan(String message) async {
+    await chats.auth.transport.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages/${Uri.encodeComponent(message)}/record_plan', body: const {});
+    await _pull(first: false);
+  }
+
+  /// Change it: the order form above the box (customer_orders.dart) is
+  /// started and filled with the order said by voice; nothing is ordered.
+  final orderFilled = ValueNotifier<int>(0);
+
+  Future<void> fillOrder(VoiceOrder o) async {
+    final t = chats.auth.transport;
+    var d = await t.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders', body: const {}) as Map;
+    final base = '/v1/order-drafts/${Uri.encodeComponent('${d['id']}')}';
+    final unmatched = [for (final l in o.lines) if (l.productId.isEmpty) '${l.qty} × ${l.name}'];
+    final steps = <Map<String, Object?>>[
+      for (final l in o.lines)
+        if (l.productId.isNotEmpty) {'op': 'add', 'item_id': l.productId, 'quantity': l.qty},
+      if (o.delivery.isNotEmpty || unmatched.isNotEmpty)
+        {
+          'op': 'details',
+          if (o.delivery.isNotEmpty) ...{'fulfilment': 'delivery', 'address': o.delivery},
+          if (unmatched.isNotEmpty) 'note': 'Also asked for: ${unmatched.join(', ')}',
+        },
+    ];
+    for (final step in steps) {
+      final out = await t.send('PUT', base, body: {'version': d['version'], ...step});
+      if (out is Map) d = out;
+    }
+    orderFilled.value++;
+  }
+
+  /// The latest page read again (a recording deleted).
+  Future<void> refreshMessages() => _pull(first: false);
+
   /// The latest page; the customer's messages read as they are shown.
   Future<void> _pull({required bool first}) async {
     // One read at a time: a slow answer never lands over a newer one.
     if (_pulling && !first) return;
     _pulling = true;
     try {
-      final out = await api.listCustomerMessages(id: id);
+      final (out, parts) = await _page();
       if (_disposed) return;
-      final page = [for (final m in out.messages) CustomerLine(m)];
+      final page = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
       if (first) hasOlder = out.more;
       messages = first ? page : latestPage(messages ?? const [], page, out.more);
       offline = false;
@@ -599,6 +669,8 @@ class CustomerData extends ChangeNotifier {
     _timer?.cancel();
     _back.close();
     files.dispose();
+    voices.dispose();
+    orderFilled.dispose();
     super.dispose();
   }
 }
@@ -618,6 +690,7 @@ class CustomerScreen extends StatefulWidget {
 
 class _CustomerScreenState extends State<CustomerScreen> {
   final _text = TextEditingController();
+  final _box = FocusNode();
 
   /// A link typed for the app: its card above the box (WhatsApp draws its
   /// own); [_appLine] whether the reply goes in the app.
@@ -702,6 +775,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     _back?.cancel();
     _saved.dispose();
     _text.dispose();
+    _box.dispose();
     super.dispose();
   }
 
@@ -759,6 +833,19 @@ class _CustomerScreenState extends State<CustomerScreen> {
     return (kind: 'customer', chat: widget.data.id, message: m.id, from: m.mine || c == null ? '' : customerTitle(c));
   }
 
+  /// Deletes a customer's kept voice note's recording, asked first (when
+  /// they ask for it, voice V7); the words stay.
+  Future<void> _deleteRecording(String message) async {
+    if (!await showTkConfirm(context, title: 'Delete the recording?', body: 'No one can play it again. The words stay in the thread.', ok: 'Delete', danger: true) || !mounted) return;
+    try {
+      await widget.data.chats.auth.transport.send('DELETE', '/v1/customer-chats/${Uri.encodeComponent(widget.data.id)}/messages/${Uri.encodeComponent(message)}/voice');
+      if (mounted) showTkToast(context, 'Recording deleted');
+      await widget.data.refreshMessages();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, e is ApiError ? e.message : 'Something went wrong. Try again.', error: true);
+    }
+  }
+
   /// The messages held (WhatsApp's selection, menu.dart).
   late final _sel = MessageSelection(actsOf: _actsOf);
 
@@ -771,7 +858,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final words = m.card == null && m.kind != 'media' && !(a != null && {'Photo', 'Voice note', 'File', a.name}.contains(m.body)) ? m.body.trim() : '';
     final file = a != null && a.kind != 'voice';
     final auth = widget.data.chats.auth;
-    final items = saveAsItems(context, auth, words: words, filePath: file ? '/v1/customer-chats/${widget.data.id}/files/${m.id}' : '', fileName: a?.name ?? 'File', fileType: a?.type ?? '', business: true, from: _from(m));
+    final items = [...saveAsItems(context, auth, words: words, filePath: file ? '/v1/customer-chats/${widget.data.id}/files/${m.id}' : '', fileName: a?.name ?? 'File', fileType: a?.type ?? '', business: true, from: _from(m)),
+      // A customer's kept voice note (voice V7): its recording deleted
+      // when they ask; the words stay.
+      if (!m.mine && x.voice?.voice?.playable == true) MenuItem('trash', 'Delete the recording', () => unawaited(_deleteRecording(m.id)), danger: true),
+    ];
     final edit = editBlock(mine: m.mine, kind: m.kind, createdAt: m.createdAt, now: DateTime.now(), card: m.card != null, fileKind: a?.kind, sender: m.sender, me: auth.me?.user?.id) == null && m.offer != true;
     if (items.isEmpty && !edit) return null;
     return HeldActs(
@@ -786,6 +877,91 @@ class _CustomerScreenState extends State<CustomerScreen> {
             }
           : null,
       more: [for (final i in items) if (i.label != 'Copy') i],
+    );
+  }
+
+  /// Make the order or Record the promise once, Change it once.
+  bool _voiceBusy = false;
+
+  Future<void> _voiceAct(Future<String> Function() f) async {
+    if (_voiceBusy) return;
+    setState(() => _voiceBusy = true);
+    try {
+      final said = await f();
+      if (mounted && said.isNotEmpty) showTkToast(context, said);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, voiceDraftChanged(e) ?? (e is ApiError ? e.message : 'Something went wrong. Try again.'), error: true);
+    } finally {
+      if (mounted) setState(() => _voiceBusy = false);
+    }
+  }
+
+  /// A customer's voice note (voice V7, §35 drawings 3 and 9): Play (the
+  /// kept recording), the words, how long it is kept or what was answered
+  /// at once; under it an order or a promise in their words, to make or
+  /// record with a tap. A typed message with an order has its card too.
+  Widget _voiced(CustomerLine m, VoiceParts v, {required bool first, required bool last, required String? line, required String title}) {
+    final d = widget.data;
+    final t = TkTheme.tokens(context);
+    final voice = v.voice;
+    final stamp = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (line != null) LineMark(line: line, color: t.muted),
+        Text(clock(m.m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: t.muted)),
+      ],
+    );
+    final bubble = voice == null
+        ? _CustomerBubble(x: m, first: first, last: last, line: line)
+        : VoiceNoteBubble(
+            voice: voice,
+            mine: false,
+            first: first,
+            last: last,
+            staff: true,
+            stamp: stamp,
+            // Play only while the server says it is kept (`playable`).
+            player: voice.playable
+                ? customerVoicePlayer(id: m.id, mine: false, at: m.m.createdAt, voice: voice, label: 'Voice note from $title', attachment: m.m.attachment, files: d.files, kept: d.voices)
+                : null,
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BubbleHold(label: 'Message from the customer', onHold: (_) => _sel.hold(m.id), child: bubble),
+        // A typed question answered at once.
+        if (voice == null && v.answered.isNotEmpty)
+          Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 0), child: Text('Answered at once: ${v.answered}', style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted))),
+        if (v.order != null)
+          VoiceOrderCard(
+            order: v.order!,
+            busy: _voiceBusy,
+            onMake: () => _voiceAct(() async {
+              final ref = await d.makeOrder(m.id, version: v.order!.version);
+              return ref.isEmpty ? 'Order made' : 'Order made: $ref';
+            }),
+            onChange: () => _voiceAct(() async {
+              // Read into an order draft already: the form above the box
+              // shows it; else one is started and filled.
+              if (v.order!.draftId.isEmpty) {
+                await d.fillOrder(v.order!);
+              } else {
+                d.orderFilled.value++;
+              }
+              return 'The order is above the box: change it, then confirm';
+            }),
+          ),
+        if (v.plan != null)
+          VoicePromiseCard(
+            plan: v.plan!,
+            busy: _voiceBusy,
+            onRecord: () => _voiceAct(() async {
+              await d.recordPlan(m.id);
+              return 'Promise recorded as a payment plan';
+            }),
+            onReply: () => FocusScope.of(context).requestFocus(_box),
+          ),
+      ],
     );
   }
 
@@ -941,6 +1117,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               // Each message on its own line: the app's drawn as
                               // the app's, WhatsApp's as WhatsApp's.
                               final line = m.m.line ?? (app ? 'app' : 'whatsapp');
+                              // The notice said once (voice V7), and a voice
+                              // note with its Play, words and cards.
+                              if (m.m.kind == 'notice') return ThreadNoticeLine(text: m.m.body);
+                              if (m.voice != null && !m.m.mine && !m.local) {
+                                return Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: _voiced(m, m.voice!, first: first, last: last, line: marked ? line : null, title: title));
+                              }
                               if (line == 'app' || m.m.card != null || m.m.attachment != null) {
                                 final meta = m.m.mine && m.m.card == null ? t.chatOutMeta : t.muted;
                                 return _withPay(m, Padding(
@@ -990,6 +1172,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               chatId: d.id,
                               canSend: canSend,
                               follow: d.follow,
+                              reload: d.orderFilled,
                               maxHeight: box.maxHeight * (MediaQuery.viewInsetsOf(context).bottom > 0 || KeyboardRoom.up(context) ? 0.75 : 0.5),
                             ),
                         ],
@@ -1036,6 +1219,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                     ),
                   if (canSend)
                     _ReplyBox(
+                      focus: _box,
                       editing: _editing != null,
                       text: _text,
                       onSend: d.busy || tooLong ? null : _send,
@@ -1264,8 +1448,11 @@ class _Note extends StatelessWidget {
 
 /// CustomerPane's box: the round box alone, and Send.
 class _ReplyBox extends StatelessWidget {
-  const _ReplyBox({required this.text, required this.onSend, required this.bottom, required this.label, this.hint = 'Reply', this.onMore, this.editing = false});
+  const _ReplyBox({required this.text, required this.onSend, required this.bottom, required this.label, this.hint = 'Reply', this.onMore, this.editing = false, this.focus});
   final TextEditingController text;
+
+  /// Reply on a promise's card puts the cursor here.
+  final FocusNode? focus;
 
   /// A reply of ours being edited: Send is a tick that saves.
   final bool editing;
@@ -1323,6 +1510,7 @@ class _ReplyBox extends StatelessWidget {
                     textField: true,
                     child: TextField(
                       controller: text,
+                      focusNode: focus,
                       minLines: 1,
                       maxLines: 6,
                       maxLength: 2000,

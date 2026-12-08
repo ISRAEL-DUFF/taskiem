@@ -114,7 +114,7 @@ class _DocThreadState extends State<DocThread> with Polling {
               Expanded(
                 child: Semantics(
                   label: 'Reply about ${widget.reference}',
-                  child: TkTextBox(controller: _text, hint: 'Reply about ${widget.reference}', height: 44, size: 15, max: 4000),
+                  child: TkTextBox(controller: _text, hint: 'Reply about ${widget.reference}', height: 44, size: 15, max: 4000, voice: false),
                 ),
               ),
               const SizedBox(width: 8),

@@ -95,6 +95,9 @@ type chatIntent struct {
 	// Asked: read when asked too ("how many indomie do we have?",
 	// "where is TK-A1B2C3?"): an action that only shows something.
 	Asked bool
+	// OnlyAsked: read only when asked ("how much came in today?"), never
+	// when told ("12 crates came in today").
+	OnlyAsked bool
 	// WhoIs are the kinds of the business's own people the Who field is
 	// first found among (a customer in the book, one of the team); WhoOnly:
 	// only among them, never any name written.
@@ -228,6 +231,11 @@ var chatIntents = map[string]chatIntent{
 		Asked: true, Not: []string{"sold", "sell", "sale", "spent", "spend", "owe", "owes", "owing", "made", "paid", "pay", "price", "cost", "costs",
 			"missing", "spoilt", "booking", "bookings", "order", "orders", "deliveries", "customers", "today", "this week"},
 		Needs: []string{"item"}},
+	// Today's money, asked (§27): "how much came in today?", "what did we
+	// make today?".
+	"sales.today": {Words: []string{"came in today", "come in today", "made today", "make today", "today's sales", "todays sales",
+		"sales today", "sales for today", "money today", "sold today"}, Asked: true, OnlyAsked: true, Weight: 2,
+		Not: []string{"how many", "spent", "spend", "owe", "owes"}},
 	"riders.give": {Words: []string{"give", "send", "assign", "hand", "dispatch", "pass"}, Weight: 2, Ref: "ref", Needs: []string{"ref"},
 		Not: []string{"back"}, NoMoney: true},
 	"riders.back": {Words: []string{"release", "take back", "take it back", "collect it back", "unassign", "back"}, Weight: 2, Ref: "ref",
@@ -345,7 +353,7 @@ func engineSaid(an *understanding.Analysis, actions []chatAction) []chatAction {
 	asked := isQuestion(an.Text)
 	for _, a := range actions {
 		in, ok := chatIntents[a.ID]
-		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) || asked && !in.Asked {
+		if !ok || !an.Says(in.Words...) || an.Says(in.Not...) || asked && !in.Asked || !asked && in.OnlyAsked {
 			continue
 		}
 		if len(in.Also) > 0 && !an.Says(in.Also...) {

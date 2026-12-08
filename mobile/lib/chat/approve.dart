@@ -5,8 +5,10 @@
 // it asks for is what the sheet asks next. POST /v1/approvals/{run}/{step}.
 
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
+import 'package:flutter/rendering.dart' show CustomSemanticsAction, RenderEditable;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -14,6 +16,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
+import '../kit/boxes.dart';
 import '../kit/forms.dart' show RuneLimit;
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -22,6 +25,7 @@ import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
+import '../voice/voice_type.dart';
 import 'alerts.dart';
 import 'cards.dart' show CardPill;
 import 'words.dart';
@@ -233,6 +237,11 @@ class _ApproveSheetState extends State<ApproveSheet> {
 /// `.tk-field textarea` / `input`: the soft filled box every field has
 /// (`tkFieldBox`: no outline, nothing on focus but the caret), 17 px
 /// semibold, and Chromium's resize grip in a text area's corner.
+///
+/// A long box (three lines or more, or a limit of 200 or more) has the
+/// microphone for typing by voice in its corner (docs/spec/voice.md §31,
+/// lib/voice/voice_type.dart) while voice is on; [voice] false keeps it
+/// out (a reply composer, a code, pasted account numbers).
 class TkTextBox extends StatefulWidget {
   const TkTextBox({
     super.key,
@@ -250,9 +259,14 @@ class TkTextBox extends StatefulWidget {
     this.max,
     this.enabled = true,
     this.prefix,
+    this.voice = true,
+    this.autofocus = false,
   });
   final TextEditingController controller;
   final int lines;
+
+  /// Focused as it is first drawn (the next student's box, opened by Next).
+  final bool autofocus;
 
   /// Quiet before the words ("₦"), as a money box is drawn.
   final String? prefix;
@@ -291,76 +305,249 @@ class TkTextBox extends StatefulWidget {
   /// Only digits, at most this many (a code).
   final int? digits;
 
+  /// False: no typing by voice here, however long (a chat's composer keeps
+  /// its own microphone for voice notes).
+  final bool voice;
+
+  /// Whether this box is one that types by voice (the rule, §31): long,
+  /// and words rather than a number, a code, a key or a phone number.
+  bool get long => voice && voiceTypeFits(lines: lines, max: max) && digits == null && !money && !signed && !secret && !plain && !phone;
+
   @override
   State<TkTextBox> createState() => _TkTextBoxState();
 }
 
-class _TkTextBoxState extends State<TkTextBox> {
+class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
   final _focus = FocusNode();
+  final _stack = GlobalKey();
+  VoiceTyper? _typer;
+  List<Rect> _marks = const [];
+  TextRange? _marksFor;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_typed);
+    VoiceTyping.changes.addListener(_voiceChanged);
+    if (widget.long) _typer = VoiceTyper(widget.controller)..addListener(_voiceChanged);
+  }
+
+  /// The boxes of this page or sheet, whose Save waits on this one
+  /// (kit/boxes.dart): any box with a limit, or that types by voice.
+  TkBoxes? _boxes;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final b = widget.max != null || widget.long ? TkBoxes.of(context) : null;
+    if (!identical(b, _boxes)) {
+      _boxes?.remove(this);
+      _boxes = b?..add(this);
+    }
+  }
+
+  @override
+  int get over {
+    final m = widget.max;
+    return m == null ? 0 : max(0, widget.controller.text.runes.length - m);
+  }
+
+  @override
+  bool get busy => (_typer?.phase ?? VoiceTypePhase.idle) != VoiceTypePhase.idle;
+
+  @override
+  Future<void> settle() async => _typer?.settle();
+
+  @override
+  void didUpdateWidget(TkTextBox old) {
+    super.didUpdateWidget(old);
+    if ((old.max != null || old.long) != (widget.max != null || widget.long)) {
+      _boxes?.remove(this);
+      _boxes = widget.max != null || widget.long ? (TkBoxes.of(context)..add(this)) : null;
+    }
+    if (!identical(old.controller, widget.controller)) {
+      old.controller.removeListener(_typed);
+      widget.controller.addListener(_typed);
+      _typer?.controller = widget.controller;
+    }
+    if (widget.long && _typer == null) _typer = VoiceTyper(widget.controller)..addListener(_voiceChanged);
+  }
+
+  int _over = 0;
+  bool _empty = true;
+
+  /// Over the limit, or emptied: the box and the lines under it change.
+  void _typed() {
+    final m = widget.max;
+    final over = m == null ? 0 : max(0, widget.controller.text.runes.length - m);
+    final empty = widget.controller.text.isEmpty;
+    if (over != _over) _boxes?.changed();
+    if (over != _over || empty != _empty) setState(() => (_over = over, _empty = empty));
+  }
+
+  VoiceTypePhase _phase = VoiceTypePhase.idle;
+
+  void _voiceChanged() {
+    if (!mounted) return;
+    final now = _typer?.phase ?? VoiceTypePhase.idle;
+    // The words in: the caret after them, to go on typing.
+    if (_phase != VoiceTypePhase.idle && now == VoiceTypePhase.idle && _typer?.typed == true) _focus.requestFocus();
+    if (now != _phase) _boxes?.changed();
+    _phase = now;
+    setState(() {});
+  }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_typed);
+    VoiceTyping.changes.removeListener(_voiceChanged);
+    _boxes?.remove(this);
+    _typer?.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  Future<void> _speak() async {
+    final v = _typer;
+    if (v == null) return;
+    await v.start();
+  }
+
+  void _measureMarks() {
+    final range = _typer?.mark;
+    if (range == null || !mounted) return;
+    RenderEditable? editable;
+    void look(Element e) {
+      if (editable != null) return;
+      if (e is StatefulElement && e.state is EditableTextState) {
+        editable = (e.state as EditableTextState).renderEditable;
+        return;
+      }
+      e.visitChildren(look);
+    }
+
+    final stack = _stack.currentContext;
+    if (stack is! Element) return;
+    stack.visitChildren(look);
+    final box = stack.findRenderObject();
+    final ed = editable;
+    if (ed == null || box is! RenderBox || !ed.attached || !box.attached) return;
+    final to = ed.getTransformTo(box);
+    final rects = [for (final b in ed.getBoxesForSelection(TextSelection(baseOffset: range.start, extentOffset: range.end))) MatrixUtils.transformRect(to, b.toRect())];
+    setState(() => (_marks = rects, _marksFor = range));
   }
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final area = widget.lines > 1;
-    return TapField(
-      child: Container(
-        constraints: BoxConstraints(minHeight: widget.height),
-        // Where the words sat inside the outline it had: the same place.
-        padding: EdgeInsets.symmetric(horizontal: 17.5, vertical: area ? 15.5 : 1.5),
-        alignment: Alignment.centerLeft,
-        decoration: tkFieldBox(context),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Material(
-              type: MaterialType.transparency,
-              child: _Prefixed(prefix: widget.prefix, style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.muted), child: TextField(
-                controller: widget.controller,
-                enabled: widget.enabled,
-                focusNode: _focus,
-                minLines: widget.lines,
-                maxLines: area ? null : 1,
-                obscureText: widget.secret && !area,
-                autocorrect: !(widget.secret || widget.plain),
-                enableSuggestions: !(widget.secret || widget.plain),
-                keyboardType: widget.digits != null
-                    ? TextInputType.number
-                    : widget.phone
-                    ? TextInputType.phone
-                    : widget.signed
-                    ? const TextInputType.numberWithOptions(decimal: true, signed: true)
-                    : widget.money
-                    ? const TextInputType.numberWithOptions(decimal: true)
-                    : (area ? TextInputType.multiline : TextInputType.text),
-                autofillHints: widget.digits != null ? const [AutofillHints.oneTimeCode] : null,
-                inputFormatters: [
-                  if (widget.digits != null) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
-                  if (widget.max != null) RuneLimit(widget.max!),
-                ],
-                cursorColor: t.text,
-                showCursor: !TkField.debugHideCaret,
-                style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.text),
-                decoration: InputDecoration.collapsed(
-                  hintText: widget.hint,
-                  hintStyle: tkFieldHint(context, tkText(size: widget.size, weight: 600, lineHeight: 1.5)),
+    final v = _typer;
+    final listening = v != null && v.phase != VoiceTypePhase.idle;
+    // One box at a time: while another listens or writes, no microphone here.
+    final other = VoiceTyping.active.value;
+    final mic = v != null && widget.enabled && VoiceTyping.usable && !listening && (other == null || identical(other, v));
+    final over = widget.max == null ? 0 : max(0, widget.controller.text.runes.length - widget.max!);
+    if (over != _over) _boxes?.changed();
+    _over = over;
+    _empty = widget.controller.text.isEmpty;
+    final mark = v?.mark;
+    if (mark == null) {
+      _marks = const [];
+      _marksFor = null;
+    } else if (mark != _marksFor) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measureMarks());
+    }
+    // Every field is drawn as the Chats search box (tkFieldBox): an outline
+    // only to say it listens, or is over its limit, never for focus.
+    final Color? border = listening ? look.accent : (over > 0 ? t.danger : null);
+    final edge = border == null ? 1.5 : 0.0;
+    final field = Material(
+      type: MaterialType.transparency,
+      child: _Prefixed(prefix: widget.prefix, style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.muted), child: TextField(
+        controller: widget.controller,
+        enabled: widget.enabled,
+        focusNode: _focus,
+        autofocus: widget.autofocus,
+        minLines: widget.lines,
+        maxLines: area ? null : 1,
+        obscureText: widget.secret && !area,
+        autocorrect: !(widget.secret || widget.plain),
+        enableSuggestions: !(widget.secret || widget.plain),
+        keyboardType: widget.digits != null
+            ? TextInputType.number
+            : widget.phone
+            ? TextInputType.phone
+            : widget.signed
+            ? const TextInputType.numberWithOptions(decimal: true, signed: true)
+            : widget.money
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : (area ? TextInputType.multiline : TextInputType.text),
+        autofillHints: widget.digits != null ? const [AutofillHints.oneTimeCode] : null,
+        inputFormatters: [
+          if (widget.digits != null) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
+          if (widget.max != null) RuneLimit(widget.max!),
+        ],
+        cursorColor: t.text,
+        showCursor: !TkField.debugHideCaret,
+        style: tkText(size: widget.size, weight: 600, lineHeight: 1.5, color: t.text),
+        decoration: InputDecoration.collapsed(
+          hintText: widget.hint,
+          hintStyle: tkFieldHint(context, tkText(size: widget.size, weight: 600, lineHeight: 1.5)),
+        ),
+      )),
+    );
+    final box = TapField(
+      child: Semantics(
+        // The box is one node: typing by voice is its action.
+        customSemanticsActions: v == null
+            ? null
+            : {
+                if (mic) const CustomSemanticsAction(label: 'Type by voice'): () => unawaited(_speak()),
+                if (v.phase == VoiceTypePhase.listening) const CustomSemanticsAction(label: 'Done'): () => unawaited(v.finish()),
+                if (v.typed) const CustomSemanticsAction(label: 'Take out the words typed by voice'): v.takeOut,
+              },
+        child: Container(
+          constraints: BoxConstraints(minHeight: widget.height),
+          // Where the words sat inside the outline it had: the same place,
+          // the outline drawn only while it listens or is over its limit.
+          padding: EdgeInsets.symmetric(horizontal: (listening ? 12 : 16) + edge, vertical: (area || listening ? (listening ? 12 : 14) : 0) + edge),
+          alignment: Alignment.centerLeft,
+          decoration: border == null ? tkFieldBox(context) : tkFieldBox(context).copyWith(border: Border.all(color: border, width: 1.5)),
+          child: listening
+              ? VoiceTypeListening(typer: v, size: widget.size)
+              : Stack(
+                  key: _stack,
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (_marks.isNotEmpty) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: VoiceTypeMarks(_marks, look.chipOn)))),
+                    Padding(
+                      padding: EdgeInsets.only(right: mic && !area ? 30 : 0, bottom: mic && area ? 26 : 0),
+                      child: field,
+                    ),
+                    if (mic && area)
+                      Positioned(right: -8, bottom: -6, child: VoiceTypeMic(onTap: () => unawaited(_speak())))
+                    else if (mic)
+                      Positioned(right: -10, top: 0, bottom: 0, child: Center(child: VoiceTypeMic(onTap: () => unawaited(_speak()))))
+                    else if (area)
+                      Positioned(
+                        right: -14,
+                        bottom: -12,
+                        child: CustomPaint(size: const Size(9, 9), painter: _Grip(t.muted)),
+                      ),
+                  ],
                 ),
-              )),
-            ),
-            if (area)
-              Positioned(
-                right: -14,
-                bottom: -12,
-                child: CustomPaint(size: const Size(9, 9), painter: _Grip(t.muted)),
-              ),
-          ],
         ),
       ),
+    );
+    if (v == null && over == 0) return box;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        box,
+        VoiceTypeLines(typer: v, how: mic && _focus.hasFocus && _empty, over: over),
+      ],
     );
   }
 }

@@ -299,6 +299,11 @@ type Order struct {
 	// Delivery: the order is a delivery for the linked business, by a
 	// rider that is a business on Taskiem (docs/spec/chat-riders.md).
 	Delivery *Delivery `json:"delivery,omitempty"`
+	// NeedsPhoto: a delivered said by voice waits for the photo the
+	// business asks for (NeedsPhotoCommand, its voice command), whatever
+	// the status (filled by the API: docs/spec/voice.md §33).
+	NeedsPhoto        bool       `json:"needs_photo,omitempty"`
+	NeedsPhotoCommand *uuid.UUID `json:"needs_photo_command,omitempty"`
 }
 
 // Told is the business a step tells, and what happened, for its people

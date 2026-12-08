@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardLine, classCardsLine, classCardsURL, studentCardURL, changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, type ResultsSetup, type SetupForm } from "./schoolresults";
+import { cardLine, classCardsLine, classCardsURL, studentCardURL, changeWords, correctionsLine, summaryWords, dayLabel, moveWords, scoreOf, standOuts, templateFor, templatesProblem, type ClassScores, type ResultChange, absentLine, assessmentsTotal, base64Of, bestSubject, classLine, num, ordinal, pct, positionWords, scaleLine, scoresLine, studentLine, studentSub, classSubjectsLine, namesLine, planChanges, problemsTitle, templateName, uploadChanges, uploadTitle, ratingsOf, rolesAddedLine, setupForm, setupProblem, setupRequest, daysOf, daysProblem, draftDone, draftOf, editOf, filledLine, missedWords, ratingScale, sameDraft, saveWords, firstToOpen, nextStudent, nextWords, headRowLine, type ResultsSetup, type SetupForm } from "./schoolresults";
 
 const defaults: ResultsSetup = {
   assessments: [
@@ -264,5 +264,28 @@ describe("report cards", () => {
   it("links a class's and a student's cards", () => {
     expect(classCardsURL("t", "c", true)).toBe("/v1/schools/results/terms/t/classes/c/report-cards?format=zip");
     expect(studentCardURL("t", "c", "s", "k")).toBe("/v1/schools/results/terms/t/classes/c/students/s/report-card?card=k");
+  });
+});
+
+describe("the head's comments down the class", () => {
+  const amina = { student_id: "a", name: "Amina Yusuf", head_template: "An excellent term." };
+  const bola = { student_id: "b", name: "Bola Ade", head_template: "" };
+  const chidinma = { student_id: "c", name: "Chidinma  Okafor", head_template: "A good term." };
+  const students = [amina, bola, chidinma];
+  it("opens the first student with no comment typed", () => {
+    expect(firstToOpen(students, { a: "Well done.", b: "  ", c: "" })).toBe("b");
+    expect(firstToOpen(students, { a: "x", b: "y", c: "z" })).toBeNull();
+  });
+  it("moves to the next student shown, and says Done on the last", () => {
+    expect(nextStudent(students, "b")?.student_id).toBe("c");
+    expect(nextStudent(students, "c")).toBeNull();
+    expect(nextStudent(students, "gone")).toBeNull();
+    expect(nextWords(chidinma)).toBe("Next: Chidinma");
+    expect(nextWords(null)).toBe("Done");
+  });
+  it("says a row's comment, or where a blank one comes from", () => {
+    expect(headRowLine(amina, " Well done. ")).toEqual({ text: "Well done.", quiet: false });
+    expect(headRowLine(amina, "")).toEqual({ text: "from the template when you approve", quiet: true });
+    expect(headRowLine(bola, "")).toEqual({ text: "No comment yet", quiet: true });
   });
 });

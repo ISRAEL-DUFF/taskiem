@@ -12,6 +12,7 @@ import { Icon } from "../icons";
 import { runLook, stepCounts } from "../lib/lists";
 import { Badge, ErrorBox, Field, Json, JsonInput, Modal, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { stepsWords, type RunSavedRead } from "../lib/savedUses";
+import { VoiceTextarea } from "../voiceType";
 
 interface RunDoc {
   run: RunSummary;
@@ -442,7 +443,7 @@ function Resolve({ run, step, onClose, onDone }: { run: string; step: string; on
         </Field>
       )}
       <Field label="Note (required, audited)" hint="e.g. Paystack dashboard shows TRF_x successful at 10:42">
-        <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+        <VoiceTextarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
       <ErrorBox error={act.error} />
       <div className="toolbar">

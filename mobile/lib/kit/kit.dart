@@ -9,6 +9,7 @@ import 'icon.dart';
 import 'motion.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'boxes.dart';
 import 'tap_area.dart';
 
 /// A press, as the web's `button:active { transform: scale(0.98) }` with its
@@ -86,6 +87,20 @@ class TkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A primary button is a page's Save: it waits while a box on the page
+    // is over its limit, and finishes a box's listening first (boxes.dart).
+    if (!primary || !enabled || onPressed == null) return _draw(context, onPressed, enabled);
+    final boxes = TkBoxes.of(context);
+    return ListenableBuilder(
+      listenable: boxes,
+      builder: (context, _) {
+        final go = boxes.honour(onPressed);
+        return _draw(context, go, go != null);
+      },
+    );
+  }
+
+  Widget _draw(BuildContext context, VoidCallback? onPressed, bool enabled) {
     final t = TkTheme.tokens(context);
     final fg = primary ? t.primaryText : t.text;
     final box = Container(
@@ -595,7 +610,14 @@ class TkSmallButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!TkAppLook.on(context)) return _web(context);
+    // A primary one is a Save: it waits on the page's boxes (boxes.dart).
+    if (!primary || onPressed == null) return _drawn(context, onPressed);
+    final boxes = TkBoxes.of(context);
+    return ListenableBuilder(listenable: boxes, builder: (context, _) => _drawn(context, boxes.honour(onPressed)));
+  }
+
+  Widget _drawn(BuildContext context, VoidCallback? onPressed) {
+    if (!TkAppLook.on(context)) return _web(context, onPressed);
     final t = TkTheme.tokens(context);
     return TapArea(child: Semantics(
       button: true,
@@ -647,7 +669,7 @@ class TkSmallButton extends StatelessWidget {
   }
 
   /// The web's look, kept in the chat (its sheets match the web's).
-  Widget _web(BuildContext context) {
+  Widget _web(BuildContext context, VoidCallback? onPressed) {
     final t = TkTheme.tokens(context);
     return TapArea(child: Semantics(
       button: true,

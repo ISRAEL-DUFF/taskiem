@@ -427,7 +427,13 @@ class RuneLimit extends TextInputFormatter {
 
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    if (newValue.text.runes.length <= max) return newValue;
+    final n = newValue.text.runes.length;
+    if (n <= max) return newValue;
+    // Already over (words typed by voice go in whole, docs/spec/voice.md
+    // §31): shortening it, or changing it without lengthening, is let
+    // through; nothing is cut without asking, and nothing more goes in.
+    final was = oldValue.text.runes.length;
+    if (was > max) return n <= was ? newValue : oldValue;
     // Cut at the last whole character within the limit.
     final cut = String.fromCharCodes(newValue.text.runes.take(max));
     return TextEditingValue(

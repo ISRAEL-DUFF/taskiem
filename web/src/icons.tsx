@@ -81,6 +81,7 @@ const paths: Record<string, string> = {
   loop: "M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3",
   code: "M8 7l-5 5 5 5M16 7l5 5-5 5",
   play: "M7 5l12 7-12 7z",
+  pause: "M8 5v14M16 5v14",
   undo: "M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3",
   fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",

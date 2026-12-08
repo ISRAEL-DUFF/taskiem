@@ -499,6 +499,7 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 	in := moneylog.Entered{Kind: m.Kind, Direction: m.Direction, AmountKobo: m.AmountKobo, Description: m.Description, Vendor: m.Vendor,
 		Key: "chat:" + c.data.Nonce}
 	category := "cash"
+	var entry uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		if m.Kind == "expense" && m.Label != "" {
 			// The label found or made at Yes: one typed by someone else
@@ -510,6 +511,7 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 			in.LabelID, in.Category, category = &l.ID, l.Name, l.Name
 		}
 		id, made, err := s.moneyLog().EnterTx(ctx, tx, c.tenant.ID, c.p.Actor(), in)
+		entry = id
 		if err != nil || !made || m.Reason == "" || m.Kind != "cash" || m.Direction != "in" {
 			return err
 		}
@@ -519,6 +521,9 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 		}
 		return auditChatExplained(ctx, tx, c.p, c.ch.Name(), x)
 	})
+	if err == nil && c.made != nil {
+		c.made("money", entry)
+	}
 	var ref *matching.Refusal
 	if errors.As(err, &ref) || errors.Is(err, invoicing.ErrInvalid) {
 		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)

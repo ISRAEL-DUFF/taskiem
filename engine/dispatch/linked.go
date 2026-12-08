@@ -366,10 +366,17 @@ func stageOf(action string) string {
 
 // pressOpt is how a step reached press: from the rider's own business
 // (pair: the cards' pair, the rider's side written by the caller), or
-// nil, from their button or word.
+// nil (or no pair), from their button or word.
 type pressOpt struct {
 	pair uuid.UUID
 	// member is the dispatch company's rider who took the step, named on
 	// the business's card and to the customer, with their phone (phase 5).
 	member, memberPhone string
+	// said: the step was said by voice (V6), kept on the business's
+	// delivery and named on its card.
+	said *Said
 }
+
+// own reports whether the step came from the rider's own business, which
+// writes its side itself.
+func (o *pressOpt) own() bool { return o != nil && o.pair != uuid.Nil }

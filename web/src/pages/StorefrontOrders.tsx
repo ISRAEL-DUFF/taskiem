@@ -18,6 +18,7 @@ import {
 } from "../ui";
 import { formatPrice, type Storefront } from "../lib/storefront";
 import { OrderDelivery } from "./Dispatch";
+import type { SaidLine } from "../lib/ridervoice";
 import {
   KIND_LABEL,
   ORDER_FILTERS,
@@ -394,6 +395,8 @@ export function StorefrontOrder() {
         customer_orders?: number;
         /** The business's saved person the customer is, by name; "". */
         customer_saved?: string;
+        /** What its riders said by voice (voice V6). */
+        said?: SaidLine[];
       }>(`/v1/storefront/orders/${encodeURIComponent(reference)}`),
     [reference],
   );
@@ -671,6 +674,7 @@ export function StorefrontOrder() {
             <OrderDelivery
               reference={o.reference}
               delivery={o.fulfilment === "delivery"}
+              orderSaid={data?.said}
               onChanged={reload}
             />
           )}

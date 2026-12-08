@@ -217,6 +217,13 @@ type chat struct {
 	// upload is a file sent on the web (a voice note or a photo), held in
 	// memory while the message is read: fetchMedia answers it.
 	upload []byte
+	// made is told of the record a confirmed action made (a sale), for a
+	// voice command to know its record (voice_commands.go); nil elsewhere.
+	made func(kind string, id uuid.UUID)
+	// holdSend makes a confirmed action that would message someone make
+	// its record only, the message held for a tap (a voice command, D12):
+	// an invoice is made, not sent.
+	holdSend bool
 	// letGo is the list of found rows this message let go, so *change 2*
 	// in another language, by its words or the model's routing, still
 	// finds it (R6).
@@ -250,6 +257,10 @@ type chat struct {
 	// engine is the understanding engine's reading of a message no command
 	// recognised (chat_engine.go), for the model's answer to stand beside.
 	engine *engineReading
+	// ownApp: a voice command said (or sorted) on a business's own
+	// WhatsApp app, read in its own conversation: its rights are capped
+	// as they are on that number (capOwnAppPrincipal).
+	ownApp bool
 }
 
 // t is a message in the conversation's language.
@@ -327,6 +338,10 @@ type chatData struct {
 	// Debt is a notebook debt or a customer's payment being recorded
 	// (chat_debtors.go).
 	Debt *chatDebt `json:"debt,omitempty"`
+	// School is a school word waiting: a pick among students, how a fees
+	// payment was made, or a reminder or payment read back
+	// (chat_school_words.go).
+	School *chatSchool `json:"school,omitempty"`
 	// Direct is when a lone "..." was sent: the next message goes to the
 	// linked businesses it mentions (chat_direct.go).
 	Direct *time.Time `json:"direct,omitempty"`
@@ -465,7 +480,7 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	// chose, so the sender it names is only as sure as that secret (F2):
 	// nothing said there brings anyone in, makes a business, or changes
 	// who holds which rights.
-	ownApp := c.wa != nil && c.wa.OwnApp
+	ownApp := c.wa != nil && c.wa.OwnApp || c.ownApp
 	if !ownApp && (strings.HasPrefix(in.Reply, invPrefix) || normalizeCommand(text) == "join") {
 		if done, err := s.chatInviteMessage(ctx, &inviteChat{ch: ch, addr: number, user: user, lang: c.lang.Tag}, text, in.Reply); done || err != nil {
 			return err
@@ -550,6 +565,14 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	}
 	if strings.HasPrefix(in.Reply, explainButtonPrefix) {
 		return s.explainPress(ctx, c, in.Reply)
+	}
+	// Taskiem's voice questions (voice_chat.go): a tapped answer, or a
+	// reply to the question in words or a voice note.
+	if strings.HasPrefix(in.Reply, voiceButtonPrefix) {
+		return s.waVoicePress(ctx, c, in.Reply)
+	}
+	if done, err := s.waVoiceQuoted(ctx, c); done || err != nil {
+		return err
 	}
 	if err := s.loadSession(ctx, c); err != nil {
 		return err
@@ -640,8 +663,12 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if in.Document != nil {
 		return s.waDocument(ctx, c)
 	}
-	// A voice note is transcribed (a beta) and then read as if typed.
+	// A voice note is a voice command where the business has voice on
+	// (voice_chat.go); else transcribed (a beta) and read as if typed.
 	if in.Media != nil {
+		if done, err := s.waVoiceCommand(ctx, c); done || err != nil {
+			return err
+		}
 		return s.waVoice(ctx, c)
 	}
 	return s.waCommand(ctx, c)
@@ -672,6 +699,10 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 	}
 	// A rider's photo or location at the door (dispatch.go).
 	if done, err := s.riderMedia(ctx, &chat{ch: wa, wa: wa, addr: number, in: in}, reach.WhatsApp); done || err != nil {
+		return err
+	}
+	// A rider's voice note: their step words (voice_riders.go).
+	if done, err := s.riderVoiceNote(ctx, wa, wa, reach.WhatsApp, number, in); done || err != nil {
 		return err
 	}
 	// "Stop" typed to an invitation declines it, as its button does
@@ -709,6 +740,11 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 		// Followed up, and no thread of theirs: told so, never a thread.
 		return s.followupStopped(ctx, wa, number)
 	}
+	// DELETE: the recording of their latest kept voice note goes
+	// (voice_customers.go).
+	if done, err := s.customerDeleteWord(ctx, wa, number, text); done || err != nil {
+		return err
+	}
 	if done, err := s.reachStopStart(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
 		return err
 	}
@@ -718,6 +754,9 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 		return err
 	}
 	if done, err := s.riderJobsWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
+		return err
+	}
+	if done, err := s.riderWrongWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
 		return err
 	}
 	if done, err := s.riderDeliveryWord(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
@@ -949,6 +988,12 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	// (chat_money_in.go), whatever else the conversation is in the middle
 	// of.
 	if done, err := s.waMoneyInReply(ctx, c); done || err != nil {
+		return err
+	}
+	// The school's words: who owes, a student's balance, today's
+	// collections, reminders, cash for school fees and the head's results
+	// words, and what one of them waits for (chat_school_words.go).
+	if done, err := s.waSchoolWords(ctx, c, text, cmd); done || err != nil {
 		return err
 	}
 	// An offer's Link button (chat_links.go), whatever else the

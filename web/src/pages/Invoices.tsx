@@ -1,4 +1,6 @@
+import { voiceAboutPath } from "../lib/voice";
 import { Fragment, useState } from "react";
+import { VoiceOrigin } from "./Voice";
 import {
   Link,
   NavLink,
@@ -135,6 +137,7 @@ import { isMasked, telLink } from "../lib/orders";
 import type { Claim } from "../lib/schoolFamily";
 import { ClaimsToMatch } from "./SchoolFamily";
 import { heldMatchLine, receiptPDF, type Receipt } from "../lib/schoolPayments";
+import { VoiceTextarea } from "../voiceType";
 import {
   byOwed,
   explainPath,
@@ -1559,7 +1562,7 @@ function InvoiceEditor({
           />
         </Field>
         <Field label="Note for the customer" hint="Optional.">
-          <textarea
+          <VoiceTextarea
             value={form.note}
             maxLength={INVOICE_LIMITS.note}
             rows={2}
@@ -1772,6 +1775,13 @@ export function InvoicePage() {
           {x.customer.key?.startsWith("link:") && (
             <DocThread doc="invoice" reference={x.number} />
           )}
+          {x.customer.key && (
+            <p data-testid="invoice-customer-notes">
+              <Link to={voiceAboutPath({ kind: "customer", id: `key:${x.customer.key}`, name: x.customer.name && !x.customer.name.includes("•") ? x.customer.name : "the customer" })}>
+                Notes about {x.customer.name && !x.customer.name.includes("•") ? x.customer.name : "the customer"}
+              </Link>
+            </p>
+          )}
           {x.kind === "credit" && (
             <p className="hint" data-testid="notebook-debt">
               A notebook debt, recorded in chat: owed, and counted with the customer's invoices, but not sent to them
@@ -1836,7 +1846,7 @@ export function InvoicePage() {
                 send a new invoice.
               </p>
               <Field label="Reason">
-                <textarea
+                <VoiceTextarea
                   value={reason}
                   rows={2}
                   maxLength={INVOICE_LIMITS.note}
@@ -2054,6 +2064,7 @@ export function InvoicePage() {
             />
             <ErrorBox error={undo.error} />
           </section>
+          <VoiceOrigin made={x.id} />
         </>
       )}
     </>
@@ -2235,7 +2246,7 @@ function Amend({
             </>
           )}
           <Field label="Reason">
-            <textarea
+            <VoiceTextarea
               value={f.reason}
               rows={2}
               maxLength={300}

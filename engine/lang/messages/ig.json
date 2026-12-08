@@ -226,6 +226,10 @@
       "text": "Ebugala {reference}. Kedu ka mbuga ahụ dị? Kpee ya ikpe ebe a: {link}",
       "reviewed": false
     },
+    "customer.delivery_not_home": {
+      "text": "Onye na-ebuga gị ihe, {rider}, nọ n'ọnụ ụzọ gị na {reference} ma ọ nweghị ike ịhụ gị: kpọọ ya na {phone}.",
+      "reviewed": false
+    },
     "customer.delivery_on_way": {
       "text": "Ihe i nyere iwu {reference} na-abịa na {rider} ({phone}).",
       "reviewed": false
@@ -2075,6 +2079,138 @@
     },
     "rider.unpaid": {
       "text": "A kwụbeghị ụgwọ {reference}: {total}. Gwa onye ahịa ka ọ kwụọ, ma ọ bụ nara ego ma pịa Anatara m ego.",
+      "reviewed": false
+    },
+    "rider.voice.accept": {
+      "text": "{reference} bụ nke gị · a gwala {business}",
+      "reviewed": false
+    },
+    "rider.voice.already": {
+      "text": "E meelarị {reference}: e zighị ihe ọhụrụ",
+      "reviewed": false
+    },
+    "rider.voice.arrived": {
+      "text": "{reference} nọ n'ọnụ ụzọ · a gwala {told}",
+      "reviewed": false
+    },
+    "rider.voice.cant": {
+      "text": "Ị hapụla {reference} · a gwala {business}",
+      "reviewed": false
+    },
+    "rider.voice.cash": {
+      "text": "E ziri {reference}, e dere ego {amount} · a gwala {told}",
+      "reviewed": false
+    },
+    "rider.voice.cash_all": {
+      "text": "{due}, ha niile",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask": {
+      "text": "Ego {amount} maka {reference}? {due} ka a ji",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask_none": {
+      "text": "Ego ole ka i natara maka {reference}? {due} ka a ji",
+      "reviewed": false
+    },
+    "rider.voice.cash_short": {
+      "text": "{amount}, o zughị",
+      "reviewed": false
+    },
+    "rider.voice.cash_type": {
+      "text": "Dee ya",
+      "reviewed": false
+    },
+    "rider.voice.coming": {
+      "text": "{reference}: a gwala {business} na ị na-abịa iburu ya",
+      "reviewed": false
+    },
+    "rider.voice.delivered": {
+      "text": "E ziri {reference} · a gwala {told}",
+      "reviewed": false
+    },
+    "rider.voice.neither": {
+      "text": "Ọ dịghị nke ọ bụla",
+      "reviewed": false
+    },
+    "rider.voice.none_door": {
+      "text": "Ị nweghị ihe ị na-ebuga n'ọnụ ụzọ",
+      "reviewed": false
+    },
+    "rider.voice.none_offer": {
+      "text": "Ị nweghị onyinye ị ga-aza",
+      "reviewed": false
+    },
+    "rider.voice.none_on_way": {
+      "text": "Ị nweghị ihe ị na-ebuga n'ụzọ",
+      "reviewed": false
+    },
+    "rider.voice.none_pickup": {
+      "text": "Ị nweghị ihe ị ga-ebu",
+      "reviewed": false
+    },
+    "rider.voice.not_home": {
+      "text": "{reference}: onye ahịa anọghị n'ụlọ · a gwala {told} na {business}",
+      "reviewed": false
+    },
+    "rider.voice.not_understood": {
+      "text": "Aghọtaghị m nzọụkwụ ọ bụla. Kwuo e buru m ya, a na m abịa, anọ m n'ọnụ ụzọ, e ziri m ya, ma ọ bụ onye ahịa anọghị n'ụlọ.",
+      "reviewed": false
+    },
+    "rider.voice.on_way_already": {
+      "text": "Ọ nọlarị n'ụzọ · a gwara {told} na {time}",
+      "reviewed": false
+    },
+    "rider.voice.over": {
+      "text": "Enweghị ike ịgụ ozi olu ahụ: olu ọnwa a agwụla. Biko dee nzọụkwụ gị.",
+      "reviewed": false
+    },
+    "rider.voice.photo": {
+      "text": "{reference} chọrọ foto: see ya, a ga-ezi ya",
+      "reviewed": false
+    },
+    "rider.voice.picked_up": {
+      "text": "E buru {reference} · a gwala {told}",
+      "reviewed": false
+    },
+    "rider.voice.short": {
+      "text": "{reference}: ị natara {amount}, {due} ka a ji · a gwala {business}, e deghị ihe ọ bụla",
+      "reviewed": false
+    },
+    "rider.voice.which_arrived": {
+      "text": "Kedu nke i ji nọ n'ọnụ ụzọ?",
+      "reviewed": false
+    },
+    "rider.voice.which_coming": {
+      "text": "Kedu nke ị na-aga iburu?",
+      "reviewed": false
+    },
+    "rider.voice.which_delivered": {
+      "text": "Kedu nke i ziri?",
+      "reviewed": false
+    },
+    "rider.voice.which_not_home": {
+      "text": "Kedu onye ahịa anọghị n'ụlọ?",
+      "reviewed": false
+    },
+    "rider.voice.which_offer": {
+      "text": "Kedu onyinye ọ bụ?",
+      "reviewed": false
+    },
+    "rider.voice.which_picked_up": {
+      "text": "Kedu nke i buru?",
+      "reviewed": false
+    },
+    "rider.voice.wrong_hint": {
+      "text": "Ọ bụ nke ọzọ? Zaa WRONG, a ga-agwa {business}.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_none": {
+      "text": "Ọ dịghị ihe i kwuru n'olu n'ime nkeji 30 gara aga fọdụrụ ịdozi.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_told": {
+      "text": "A gwala {business}",
       "reviewed": false
     },
     "rider.withdrawn": {
@@ -9370,96 +9506,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Account changes by chat (api/payroll_chat_words.go): more than one change, and no name or a name of two people"
     },
-    "payroll.change.title_done": {
-      "text": "Mgbanwe akaụntụ:",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
-    },
-    "payroll.change.this_person": {
-      "text": "Onye a",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
-    },
-    "payroll.change.done.approved_by_in": {
-      "text": "{name}: {by} kwadoro ya na {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.change.done.approved_by": {
-      "text": "{name}: {by} kwadoro ya.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
-    },
-    "payroll.change.done.approved": {
-      "text": "{name}: akwadoro ya.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
-    },
-    "payroll.change.done.rejected_by_in": {
-      "text": "{name}: {by} jụrụ ya na {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.change.done.rejected_by": {
-      "text": "{name}: {by} jụrụ ya.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
-    },
-    "payroll.change.done.rejected": {
-      "text": "{name}: a jụrụ ya.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
-    },
-    "payroll.change.done.replaced": {
-      "text": "{name}: arịrịọ ọhụrụ nọchiri ya.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
-    },
-    "payroll.change.done.gone": {
-      "text": "Mgbanwe akaụntụ gara aga anaghị eche ọzọ.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
-    },
-    "payroll.change.stale.approved_by_in": {
-      "text": "{by} akwadoola akaụntụ ọhụrụ {name} na {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.change.stale.approved_by": {
-      "text": "{by} akwadoola akaụntụ ọhụrụ {name}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
-    },
-    "payroll.change.stale.approved": {
-      "text": "Akwadoola akaụntụ ọhụrụ {name}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
-    },
-    "payroll.change.stale.rejected_by_in": {
-      "text": "{by} ajụla akaụntụ ọhụrụ {name} na {where}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
-    },
-    "payroll.change.stale.rejected_by": {
-      "text": "{by} ajụla akaụntụ ọhụrụ {name}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
-    },
-    "payroll.change.stale.rejected": {
-      "text": "Ajụla akaụntụ ọhụrụ {name}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
-    },
-    "payroll.change.stale.replaced": {
-      "text": "Arịrịọ ọhụrụ nọchiri arịrịọ mbụ {name}.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
-    },
-    "payroll.change.stale.gone": {
-      "text": "Mgbanwe akaụntụ a anaghị eche ọzọ.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
-    },
     "payroll.staff.add_form": {
       "text": "Tinye {name} n'ụgwọ ọnwa na fọm a, ya na ụgwọ ya na akaụntụ ụlọ akụ ya. Aha ụlọ akụ maka akaụntụ ahụ ga-egosi tupu ị chekwaa: {url}",
       "reviewed": false,
@@ -9634,6 +9680,660 @@
       "text": "Kedu nke: {names}? Kwuo ya ọzọ na aha ya zuru ezu.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "school.words.denied_read": {
+      "text": "You can't see the school's fees in {org}. Ask the owner.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not see the school (school.read)"
+    },
+    "school.words.denied_manage": {
+      "text": "You can't record school fees or send reminders in {org}. Ask the owner.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not change the school's fees (school.manage)"
+    },
+    "school.words.denied_results": {
+      "text": "You don't approve results in {org}. Ask the head or the owner.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not approve results"
+    },
+    "school.words.denied_see_results": {
+      "text": "You can't see the results of {class}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not see a class's results"
+    },
+    "school.words.no_class": {
+      "text": "{org} has no class called {class}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a class said that the school does not have"
+    },
+    "school.words.no_student": {
+      "text": "I can't find a student called {name} in {org}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's name that matches nobody"
+    },
+    "school.words.whole_school": {
+      "text": "the whole school",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes or results, for every class"
+    },
+    "school.words.owes": {
+      "text": "{who} owes {amount}: {students} students, {overdue} overdue.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: the total; students owing and how many are late"
+    },
+    "school.words.owes_none": {
+      "text": "Nobody owes in {who}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes, when nobody does"
+    },
+    "school.words.owes_most": {
+      "text": "Owing the most:",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: before the three owing the most"
+    },
+    "school.words.owes_line": {
+      "text": "{name}, {class}: {amount}, {when}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: one student, what they owe and how late"
+    },
+    "school.words.days_late": {
+      "text": "{days} days late",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how late a student's fees are"
+    },
+    "school.words.promised": {
+      "text": "promised by {date}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student whose family promised to pay"
+    },
+    "school.words.not_due": {
+      "text": "not due yet",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student whose fees are not due yet"
+    },
+    "school.words.see_debtors": {
+      "text": "All {count} are on Debtors.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: where to see all of them"
+    },
+    "school.words.which": {
+      "text": "Which {name}? Reply with the number.\n{list}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): several students of one name, offered by number"
+    },
+    "school.words.balance": {
+      "text": "{name}, {class} ({number}), owes {amount}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's balance"
+    },
+    "school.words.balance_none": {
+      "text": "{name}, {class} ({number}), owes nothing.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student who owes nothing"
+    },
+    "school.words.overdue": {
+      "text": "{amount} of it is overdue, {days} days late.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's balance: what is late"
+    },
+    "school.words.last_paid": {
+      "text": "Last paid {amount} on {date}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's last payment"
+    },
+    "school.words.never_paid": {
+      "text": "No payment yet.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student who never paid"
+    },
+    "school.words.promise": {
+      "text": "The family promised to pay by {date}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's open promise"
+    },
+    "school.words.plan_good": {
+      "text": "On a payment plan, up to date.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's payment plan, kept"
+    },
+    "school.words.plan_arrears": {
+      "text": "On a payment plan, behind.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's payment plan, late"
+    },
+    "school.words.family": {
+      "text": "Family: {guardians}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's guardians"
+    },
+    "school.words.family_with": {
+      "text": "Family: {guardians}. With {siblings}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's guardians and brothers and sisters at the school"
+    },
+    "school.words.no_family": {
+      "text": "No guardian yet: add one on Families.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student with no guardian"
+    },
+    "school.words.today": {
+      "text": "School fees today: {amount} ({count} paid).",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: the total"
+    },
+    "school.words.today_none": {
+      "text": "No school fees came in today yet.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections, when none came"
+    },
+    "school.words.today_line": {
+      "text": "{how}: {amount} ({count})",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: one way it was paid"
+    },
+    "school.words.today_waiting": {
+      "text": "{amount} more waits for a second person to approve.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: cash waiting for approval"
+    },
+    "school.words.by.account": {
+      "text": "Into their account",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: into the family's own account number"
+    },
+    "school.words.by.card": {
+      "text": "Card",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: card at the desk"
+    },
+    "school.words.by.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: cash at the desk"
+    },
+    "school.words.by.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: a bank transfer"
+    },
+    "school.words.by.other": {
+      "text": "Other",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: any other way"
+    },
+    "school.words.remind_none": {
+      "text": "Nobody owes in {who}, so there's no one to remind.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: nobody owes"
+    },
+    "school.words.remind_one": {
+      "text": "Send reminder {rung} to {to}, about {children}?\nThe message:\n{text}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: the read-back for one family, with the message as it will go"
+    },
+    "school.words.remind_many": {
+      "text": "Send reminders to {families} families in {who}, {students} students owing {amount}?\nThe first, to {to}:\n{text}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: the read-back for several families"
+    },
+    "school.words.the_family": {
+      "text": "the family",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: a family with no guardian's name"
+    },
+    "school.words.child": {
+      "text": "{name} ({class}, {amount})",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: one child and what they owe"
+    },
+    "school.words.remind_capped": {
+      "text": "Only the {max} longest owing are reminded at once.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: more students than one send takes"
+    },
+    "school.words.remind_skipped": {
+      "text": "Not reminded: {list}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: who is left out"
+    },
+    "school.words.skip_line": {
+      "text": "{name}, {reason}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: one student left out and why"
+    },
+    "school.words.reply_yes": {
+      "text": "Reply yes or cancel.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): after a read-back"
+    },
+    "school.words.nothing_done": {
+      "text": "OK, nothing sent or recorded.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
+    },
+    "school.words.remind_sent": {
+      "text": "Reminders sent to {families} families, for {students} students.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: sent"
+    },
+    "school.words.remind_sent_none": {
+      "text": "No reminder to send now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: nothing to send"
+    },
+    "school.words.ask_how": {
+      "text": "How did {name} pay {amount}? Cash, transfer or POS?",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: how it was paid, when not said"
+    },
+    "school.words.kind.cash": {
+      "text": "cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid in cash"
+    },
+    "school.words.kind.transfer": {
+      "text": "by transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid by bank transfer"
+    },
+    "school.words.kind.pos": {
+      "text": "by POS",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid by card at the desk"
+    },
+    "school.words.kind.other": {
+      "text": "paid another way",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid another way"
+    },
+    "school.words.cash_confirm": {
+      "text": "Record {amount} {how} from {name} ({class}) for school fees? They owe {owed} now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the read-back"
+    },
+    "school.words.cash_confirm_from": {
+      "text": "Record {amount} {how} from {payer} for {name} ({class}) school fees? They owe {owed} now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the read-back, paid by a guardian"
+    },
+    "school.words.cash_waits_note": {
+      "text": "It waits for {approver} to approve before it counts.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: over the school's limit, a second person approves"
+    },
+    "school.words.second_person": {
+      "text": "a second person",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who approves cash, when not one person"
+    },
+    "school.words.what.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: at the start of a sentence"
+    },
+    "school.words.what.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a transfer: at the start of a sentence"
+    },
+    "school.words.what.pos": {
+      "text": "POS",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a card payment: at the start of a sentence"
+    },
+    "school.words.what.other": {
+      "text": "Payment",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a payment: at the start of a sentence"
+    },
+    "school.words.cash_waits": {
+      "text": "{what} {amount} from {name}: waits for {approver} to approve.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: recorded and waiting for a second person"
+    },
+    "school.words.cash_recorded": {
+      "text": "{what} {amount} from {name} ({class}) recorded. They owe {owed} now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: recorded"
+    },
+    "school.words.receipt": {
+      "text": "Receipt {number}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the receipt's number"
+    },
+    "school.words.refused": {
+      "text": "Not done: {reason}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the school refused, with its reason"
+    },
+    "school.words.approve_ready": {
+      "text": "{class}'s results are ready for you to check. Approve them on Results after you look.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class ready; never approved from the chat"
+    },
+    "school.words.approve_approved": {
+      "text": "{class}'s results are approved already.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class approved"
+    },
+    "school.words.approve_published": {
+      "text": "{class}'s results are published already.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class published"
+    },
+    "school.words.approve_waiting": {
+      "text": "{class}'s results aren't ready: waiting for {waiting}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class still waiting for scores"
+    },
+    "school.words.approve_none": {
+      "text": "No results in {who} are waiting for you to check.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: nothing ready"
+    },
+    "school.words.approve_many": {
+      "text": "{count} classes to check: {classes}. Approve each on Results after you look.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: the classes ready to check"
+    },
+    "school.words.publish": {
+      "text": "Publishing is done with its button on Results, naming the classes.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): publish: never from the chat"
+    },
+    "school.words.publish_waiting": {
+      "text": "{count} approved and ready: {classes}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): publish: the classes approved"
+    },
+    "school.words.how_line": {
+      "text": "{class}: average {average}. Most failed: {subject} ({failed} of {students}).",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did"
+    },
+    "school.words.how_none_failed": {
+      "text": "{class}: average {average}. Nobody failed a subject.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did, nobody failing"
+    },
+    "school.words.how_none": {
+      "text": "No results for {who} yet.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did, when there are none to see"
+    },
+    "menu.school.balance": {
+      "text": "A student's balance",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.balance.line": {
+      "text": "What they owe, their last payment",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.balance.ask.who": {
+      "text": "Which student? Their name or admission number.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.school.today": {
+      "text": "Today's collections",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.today.line": {
+      "text": "School fees in today, by how paid",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.remind": {
+      "text": "Remind about fees",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.remind.line": {
+      "text": "A family, a student or a class",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.remind.ask.who": {
+      "text": "Who should I remind? A family, a student or a class, like JSS 2A.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "customer.voice.notice": {
+      "text": "A na-edebe ozi olu ị zitere ụbọchị {days} ka {business} nwee ike ịnụ ya ọzọ.",
+      "reviewed": false
+    },
+    "customer.voice.quiet": {
+      "text": "Ezigara ya {business}: ha ga-aza nke a n'onwe ha.",
+      "reviewed": false
+    },
+    "customer.answer.order": {
+      "text": "Iwu gị {reference} n'aka {business}: {status}.",
+      "reviewed": false
+    },
+    "customer.answer.order_to": {
+      "text": "Na {zone}.",
+      "reviewed": false
+    },
+    "customer.answer.order_total": {
+      "text": "Ngụkọta {total}, akwụọla {paid}.",
+      "reviewed": false
+    },
+    "customer.answer.track": {
+      "text": "Soro ya ebe a: {url}",
+      "reviewed": false
+    },
+    "customer.answer.owe": {
+      "text": "Ị ji {business} ụgwọ {total}.",
+      "reviewed": false
+    },
+    "customer.answer.owe_none": {
+      "text": "Ị jighị {business} ụgwọ ọ bụla ugbu a.",
+      "reviewed": false
+    },
+    "customer.answer.invoice": {
+      "text": "Akwụkwọ ụgwọ {number}: {due} fọdụrụ.",
+      "reviewed": false
+    },
+    "customer.answer.pay": {
+      "text": "Kwụọ ụgwọ ebe a: {url}",
+      "reviewed": false
+    },
+    "customer.answer.with": {
+      "text": "Ọ dị n'aka {name}, onye na-eweta ya.",
+      "reviewed": false
+    },
+    "customer.voice.deleted": {
+      "text": "E hichapụla: ozi olu gị nke {time} agaala. Okwu ya ka dị ka ozi.",
+      "reviewed": false
+    },
+    "customer.answer.status.received": {
+      "text": "a na-eche ka ha nabata ya",
+      "reviewed": false
+    },
+    "customer.answer.status.arrived": {
+      "text": "ọ ruola n'ọnụ ụzọ gị",
+      "reviewed": false
+    },
+    "customer.answer.status.price_changed": {
+      "text": "a na-eche ka ị kweta ọnụahịa ọhụrụ",
+      "reviewed": false
+    },
+    "payroll.change.title_done": {
+      "text": "Mgbanwe akaụntụ:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
+    },
+    "payroll.change.this_person": {
+      "text": "Onye a",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
+    },
+    "payroll.change.done.approved_by_in": {
+      "text": "{name}: {by} kwadoro ya na {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.approved_by": {
+      "text": "{name}: {by} kwadoro ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
+    },
+    "payroll.change.done.approved": {
+      "text": "{name}: akwadoro ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
+    },
+    "payroll.change.done.rejected_by_in": {
+      "text": "{name}: {by} jụrụ ya na {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.rejected_by": {
+      "text": "{name}: {by} jụrụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
+    },
+    "payroll.change.done.rejected": {
+      "text": "{name}: a jụrụ ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
+    },
+    "payroll.change.done.replaced": {
+      "text": "{name}: arịrịọ ọhụrụ nọchiri ya.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
+    "payroll.change.done.gone": {
+      "text": "Mgbanwe akaụntụ gara aga anaghị eche ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
+    },
+    "payroll.change.stale.approved_by_in": {
+      "text": "{by} akwadoola akaụntụ ọhụrụ {name} na {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.approved_by": {
+      "text": "{by} akwadoola akaụntụ ọhụrụ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
+    },
+    "payroll.change.stale.approved": {
+      "text": "Akwadoola akaụntụ ọhụrụ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
+    },
+    "payroll.change.stale.rejected_by_in": {
+      "text": "{by} ajụla akaụntụ ọhụrụ {name} na {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.rejected_by": {
+      "text": "{by} ajụla akaụntụ ọhụrụ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
+    },
+    "payroll.change.stale.rejected": {
+      "text": "Ajụla akaụntụ ọhụrụ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "Arịrịọ ọhụrụ nọchiri arịrịọ mbụ {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
+    },
+    "payroll.change.stale.gone": {
+      "text": "Mgbanwe akaụntụ a anaghị eche ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
     },
     "wa.page.how": {
       "text": "Dee ya dị ka *sell Ear cleaner on a page*, ya na ngwugwu ma ọ bụrụ na ịchọrọ: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*. Ngwaahịa ahụ ga-adị na ndepụta gị.",

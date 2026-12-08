@@ -446,6 +446,14 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 	if err != nil {
 		return err
 	}
+	if c.made != nil {
+		c.made("invoice", x.ID)
+	}
+	if c.holdSend {
+		// Made, not sent: Send on the voice command sends it (D12).
+		// The voice command says what was made (voiceHeldLine).
+		return s.saveSession(ctx, c, stateIdle, chatData{}, 0)
+	}
 	sent, err := s.Invoices.Send(ctx, c.tenant.ID, x.Number, actor, "chat:"+c.data.Nonce)
 	if err != nil {
 		return err

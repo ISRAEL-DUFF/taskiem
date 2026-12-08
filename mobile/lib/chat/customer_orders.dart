@@ -24,6 +24,7 @@ import 'approve.dart' show TkTextBox;
 import 'stock_page.dart' as stock show feeInput, feeKobo;
 import '../kit/sheet.dart' show TkKitField;
 import 'words.dart' show CardTone, naira;
+import '../kit/boxes.dart' show TkBoxesWait;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -180,8 +181,12 @@ String orderSource(Map<String, dynamic> d) => d['by_reader'] == true ? 'Order fr
 
 /// The orders of one customer's conversation, followed as the thread is.
 class CustomerOrders extends StatefulWidget {
-  const CustomerOrders({super.key, required this.auth, required this.chatId, required this.canSend, this.follow = true, this.maxHeight = double.infinity});
+  const CustomerOrders({super.key, required this.auth, required this.chatId, required this.canSend, this.follow = true, this.maxHeight = double.infinity, this.reload});
   final Auth auth;
+
+  /// Read again when it changes: an order said by voice put in the form
+  /// (Change it, voice V7).
+  final Listenable? reload;
   final String chatId;
 
   /// The customer can be written to (not stopped, not erased).
@@ -212,6 +217,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with Polling {
     super.initState();
     _load();
     if (widget.follow) startPolling(const Duration(seconds: 4), _load);
+    widget.reload?.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    widget.reload?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -642,12 +654,9 @@ class _OrderCardState extends State<_OrderCard> {
                         padding: const EdgeInsets.only(top: 6),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: TkSmallButton(
-                            label: 'Save',
-                            semantics: 'Save the address and fee',
-                            onPressed: busy || feeKobo < 0
-                                ? null
-                                : () => _change({'op': 'details', 'address': _address.text, 'delivery_kobo': feeKobo}),
+                          child: TkBoxesWait(
+                            onTap: busy || feeKobo < 0 ? null : () => _change({'op': 'details', 'address': _address.text, 'delivery_kobo': feeKobo}),
+                            builder: (go) => TkSmallButton(label: 'Save', semantics: 'Save the address and fee', onPressed: go),
                           ),
                         ),
                       ),
