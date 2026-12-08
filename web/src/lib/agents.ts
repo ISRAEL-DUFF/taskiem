@@ -2,6 +2,8 @@
 // holds some of the business's stock. The words for what they hold, what
 // is on the way, and what was lost. The server keeps the counts.
 
+import { naira } from "./invoices";
+
 export interface AgentHolding {
   rider_id: string;
   stock_item_id: string;
@@ -127,12 +129,8 @@ export function sendProblem(quantity: string, item: AgentItem | undefined): stri
   return "";
 }
 
-/** Kobo as naira without the kobo when there are none: ₦27,500. */
-export function nairaShort(kobo: number): string {
-  const whole = Math.floor(Math.abs(kobo) / 100).toLocaleString("en-NG");
-  const frac = Math.abs(kobo) % 100;
-  return `${kobo < 0 ? "-" : ""}₦${whole}${frac ? `.${String(frac).padStart(2, "0")}` : ""}`;
-}
+/** Kobo as naira, as every screen says money (lib/invoices naira): ₦27,500, the kobo only when there are some. */
+export const nairaShort = naira;
 
 /** What a rider owes, for their row. */
 export const owedWords = (kobo: number) => (kobo > 0 ? `Owes you ${nairaShort(kobo)}` : "Owes you nothing");

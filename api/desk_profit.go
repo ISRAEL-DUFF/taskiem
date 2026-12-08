@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +88,22 @@ func (s *Server) deskNamesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p
 	return nil
 }
 
+// profitPeriod is the Profit page's period: the last 7, 30 or 90 days of
+// the business's calendar, today among them, from the first day's
+// midnight to now. Whole days, so the orders counted and the days'
+// spending entered for them are the same days.
+func (s *Server) profitPeriod(r *http.Request) (from, to time.Time, err error) {
+	if _, to, err = s.agentPeriod(r); err != nil {
+		return from, to, err
+	}
+	days := 30
+	if v := r.URL.Query().Get("days"); v != "" {
+		days, _ = strconv.Atoi(v)
+	}
+	y, m, d := to.In(lagosTZ).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, lagosTZ).AddDate(0, 0, -(days - 1)), to, nil
+}
+
 // withoutCosts leaves a row its counts and what the buyers paid: cost and
 // profit are for those who may see the business's money.
 func withoutCosts(f *desk.Figures) {
@@ -99,7 +116,7 @@ func withoutCosts(f *desk.Figures) {
 // left out (costs false).
 func (s *Server) getDeskProfit(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	from, to, err := s.agentPeriod(r)
+	from, to, err := s.profitPeriod(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -132,7 +149,7 @@ func (s *Server) getDeskProfit(w http.ResponseWriter, r *http.Request) {
 // own orders, confirmed and delivered, and the commission they earned.
 func (s *Server) getDeskProfitMine(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	from, to, err := s.agentPeriod(r)
+	from, to, err := s.profitPeriod(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return

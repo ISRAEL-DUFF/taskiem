@@ -504,8 +504,20 @@ func (s *Server) remitAgent(w http.ResponseWriter, r *http.Request) {
 		if in.Entry != nil {
 			left, counted, err = s.Dispatch.RemitEntryTx(r.Context(), tx, p.TenantID, rider, *in.Entry, p.Actor())
 		} else {
+			// Cash handed in, once for the request's key: sent twice (a
+			// reply lost on the way), it is recorded once.
+			if in.How != "" && in.How != "cash" {
+				return fmt.Errorf("%w: money already in your records is counted by its entry; cash handed in is cash", errBadRequest)
+			}
+			key := r.Header.Get("Idempotency-Key")
+			if len(key) > 100 {
+				return fmt.Errorf("%w: an Idempotency-Key is 100 characters at most", errBadRequest)
+			}
 			counted = in.AmountKobo
-			left, err = s.Dispatch.RemitTx(r.Context(), tx, p.TenantID, rider, in.AmountKobo, in.How, nil, p.Actor())
+			var fresh bool
+			if left, fresh, err = s.Dispatch.RemitCashTx(r.Context(), tx, p.TenantID, rider, in.AmountKobo, key, p.Actor()); err == nil && !fresh {
+				return nil
+			}
 		}
 		if err != nil {
 			return err

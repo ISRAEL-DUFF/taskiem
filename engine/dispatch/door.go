@@ -180,6 +180,34 @@ func (d *Dispatch) RemitTx(ctx context.Context, tx pgx.Tx, tenant, rider uuid.UU
 	return d.remitTx(ctx, tx, tenant, rider, amount, how, entry, nil, by)
 }
 
+// RemitCashTx records cash a rider handed in, once for a key: the same
+// key again (a request sent twice) records nothing and answers what they
+// owe now, fresh false.
+func (d *Dispatch) RemitCashTx(ctx context.Context, tx pgx.Tx, tenant, rider uuid.UUID, amount int64, key, by string) (left int64, fresh bool, err error) {
+	if amount <= 0 {
+		return 0, false, fmt.Errorf("%w: an amount is needed", ErrInvalid)
+	}
+	if d.MoneyLog == nil || key == "" {
+		left, err = d.remitTx(ctx, tx, tenant, rider, amount, "cash", nil, nil, by)
+		return left, true, err
+	}
+	var owed int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(amount_kobo - paid_kobo), 0) FROM rider_remittances WHERE tenant_id = $1 AND rider_id = $2 AND settled_at IS NULL`,
+		tenant, rider).Scan(&owed); err != nil {
+		return 0, false, err
+	}
+	id, made, err := d.MoneyLog.RecordTx(ctx, tx, tenant, moneylog.Entry{Direction: "in", Kind: "cash", Status: "settled", Channel: "cash",
+		Reference: "remittance:" + rider.String() + ":" + key, AmountKobo: &amount, Source: "entered", Description: "Cash handed in by a rider", EnteredBy: by})
+	if err != nil {
+		return 0, false, err
+	}
+	if !made {
+		return owed, false, nil
+	}
+	left, err = d.remitTx(ctx, tx, tenant, rider, amount, "cash", &id, nil, by)
+	return left, true, err
+}
+
 // remitTx counts amount against what a rider owes, oldest first: a money
 // log entry's (cash handed in, a transfer), or netted from a payout.
 func (d *Dispatch) remitTx(ctx context.Context, tx pgx.Tx, tenant, rider uuid.UUID, amount int64, how string, entry, payout *uuid.UUID, by string) (int64, error) {

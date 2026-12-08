@@ -50,8 +50,9 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	var a storefront.Action
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if req.Enabled && req.Payment == "at_order" {
-			// Payment when ordering: a verified business on a plan with it.
+		if req.Enabled && (req.Payment == "at_order" || req.Options.CommitmentKobo > 0 && req.Options.PayOnDelivery) {
+			// Payment when ordering, or a commitment fee, which is a part
+			// of it paid when ordering: a verified business on a plan with it.
 			v, err := verificationOf(r.Context(), tx, p.TenantID)
 			if err != nil {
 				return err

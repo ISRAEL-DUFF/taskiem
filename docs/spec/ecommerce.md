@@ -482,3 +482,18 @@ More on the form, and orders from outside. Where this differs from §9 it is sai
 - **Screens.** The web's Desk: More on this form, Discount codes, Orders from other tools. Nothing new in the phone app.
 - Three migrations: `01370_discount_codes`, `01380_order_commitment`, `01390_orders_from_outside`.
 
+## 29. Review of E3 to E6 (8 December 2026)
+
+A review of the four phases found these, fixed with it:
+
+- **A kept fee was paid again.** Confirming a delivery by its reference netted and paid the rider's whole fee, though one who keeps their fee had taken it from the cash. The confirm now pays the fee less what was kept, and settles with nothing to pay when all of it was.
+- **Cash handed in could be recorded twice** when a request was sent again after a lost reply. It is recorded once for the request's key.
+- **A sending of which nothing arrived left no trace against the rider.** A loss against a rider who holds none of the item is now listed.
+- **A commitment fee could be set by the general form save** by a business not allowed payment when ordering. That save and the publish gate now ask as the desk's route does.
+- **An order from outside whose run did not start was stuck**: kept, never on the desk. The run is started whenever the order has none, so the tool sending it again (or the file brought in again) mends it, and a webhook delivery whose run could not start is answered as failed so that the tool does send again.
+- **WooCommerce orders paid online did not arrive**: Order created comes while a gateway order is still pending. The guide and the screen now ask for Order created and Order updated. This is from WooCommerce's documented behaviour and has not been tried against a live shop.
+- **An order the desk could not take failed its delivery**, and a shop's tool stops sending after repeated failures. Such an order from WooCommerce is answered taken false with the reason; two deliveries of one order at once are one order.
+- **A WooCommerce order's total left out tax.** The shop's own total is kept: more than the lines and shipping is a line of its own, less is the order's discount.
+- **Profit counted a day more of spending than of orders.** Its period is now whole days of the business's calendar, today among them.
+- The new pages say money and dates with the shared `naira()` and `dateLabel()`.
+

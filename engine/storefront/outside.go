@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/israel-duff/taskiem/engine/sender"
 )
@@ -38,6 +39,11 @@ type OutsideOrder struct {
 	Zone         string
 	// Paid: the buyer paid in the other tool; else it is paid on delivery.
 	Paid bool
+	// TotalKobo is what the other tool charged for the whole order, when it
+	// says (0: the lines and delivery together). More than the lines and
+	// delivery come to (tax, a charge) is a line of its own; less (a
+	// coupon) is the order's discount. Either way the order's total is this.
+	TotalKobo int64
 }
 
 // Limits on an outside order.
@@ -104,6 +110,19 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		return Order{}, false, fmt.Errorf("%w: the delivery fee is not an amount", ErrInvalid)
 	}
 	total += in.DeliveryKobo
+	var discount int64
+	if in.TotalKobo < 0 || in.TotalKobo > MaxPackageKobo {
+		return Order{}, false, fmt.Errorf("%w: the order's total is not an amount", ErrInvalid)
+	}
+	switch {
+	case in.TotalKobo > total:
+		more := in.TotalKobo - total
+		lines = append(lines, Line{Name: "Tax and other charges", Quantity: 1, PriceKobo: more, LineKobo: more})
+		total = in.TotalKobo
+	case in.TotalKobo > 0 && in.TotalKobo < total:
+		discount = total - in.TotalKobo
+		total = in.TotalKobo
+	}
 
 	// The order form it joins: the one named, or the home page's.
 	var sf, action, front uuid.UUID
@@ -140,10 +159,10 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	for try := 0; ; try++ {
 		reference = NewReference(slug)
 		tag, err := tx.Exec(ctx, `INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, basket,
-				total_kobo, fulfilment, payment, zone, delivery_kobo, action_id, front_id, source, outside_source, outside_ref, paid_at)
-			VALUES ($1, $2, $3, 'order', $4, $5, 'received', $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16, $16, $17, CASE WHEN $18 THEN now() END)
+				total_kobo, fulfilment, payment, zone, delivery_kobo, action_id, front_id, source, outside_source, outside_ref, paid_at, discount_kobo)
+			VALUES ($1, $2, $3, 'order', $4, $5, 'received', $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16, $16, $17, CASE WHEN $18 THEN now() END, $19)
 			ON CONFLICT (reference) DO NOTHING`,
-			id, tenant, sf, reference, hash, customer, subject, basket, total, fulfilment, payment, zone, in.DeliveryKobo, action, front, source, ref, in.Paid)
+			id, tenant, sf, reference, hash, customer, subject, basket, total, fulfilment, payment, zone, in.DeliveryKobo, action, front, source, ref, in.Paid, discount)
 		if err != nil {
 			return Order{}, false, err
 		}
@@ -167,9 +186,21 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 }
 
 // StartOutside starts the run of an order PlaceOutsideTx wrote: its order
-// form's workflow, as an order from the page starts it.
-func (o *Orders) StartOutside(ctx context.Context, tenant uuid.UUID, reference string) error {
-	return o.startRun(ctx, tenant, reference)
+// form's workflow, as an order from the page starts it. Called for an
+// order that has its run already, it does nothing, so it is safe to call
+// again for one whose run did not start the first time.
+func (o *Orders) StartOutside(ctx context.Context, tenant uuid.UUID, ord Order) error {
+	if ord.RunID != nil || ord.Status != "received" {
+		return nil
+	}
+	return o.startRun(ctx, tenant, ord.Reference)
+}
+
+// OutsideTaken reports whether an error is the business's order of that
+// source and ref being written by another request at the same moment.
+func OutsideTaken(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "storefront_orders_outside"
 }
 
 // clip is s trimmed and cut to n runes.

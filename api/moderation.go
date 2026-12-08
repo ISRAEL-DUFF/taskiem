@@ -266,7 +266,8 @@ func storefrontPaysOnOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bo
 		return false, err
 	}
 	for _, a := range acts {
-		if a.Enabled && a.Payment == "at_order" {
+		// A commitment fee is a part paid when ordering (e-commerce E6).
+		if a.Enabled && (a.Payment == "at_order" || a.Kind == "order" && a.Options.CommitmentKobo > 0 && a.Options.PayOnDelivery) {
 			return true, nil
 		}
 	}

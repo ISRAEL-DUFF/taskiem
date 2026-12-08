@@ -3,6 +3,7 @@
 // server keeps and checks all of it.
 
 import { nairaShort, typedKobo } from "./agents";
+import { dateLabel } from "./invoices";
 import { percentText } from "./profit";
 
 export interface FormExtra {
@@ -78,7 +79,7 @@ export function codeWords(c: DiscountCode, today = new Date().toISOString().slic
   const parts = [codeOff(c)];
   parts.push(c.max_uses ? `Used ${c.uses} of ${c.max_uses}` : `Used ${c.uses} ${c.uses === 1 ? "time" : "times"}`);
   if (c.last_day) {
-    const d = new Date(`${c.last_day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    const d = dateLabel(c.last_day);
     parts.push(c.last_day < today ? `Ended ${d}` : `Until ${d}`);
   }
   if (c.source) parts.push(`Counts under ${c.source}`);

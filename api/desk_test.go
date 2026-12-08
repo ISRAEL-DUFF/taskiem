@@ -1017,7 +1017,7 @@ func TestAgentsRemittance(t *testing.T) {
 		v := ada.must(200, "GET", "/v1/desk/agents/"+rider+"/statement?days=7", nil)
 		return v["statement"].(map[string]any), v["transfers"].([]any)
 	}
-	deliver := func() {
+	deliver := func() string {
 		t.Helper()
 		ref := w.order(t, "on_delivery")
 		offered := ada.must(200, "POST", "/v1/storefront/orders/"+ref+"/offer", map[string]any{})
@@ -1027,6 +1027,7 @@ func TestAgentsRemittance(t *testing.T) {
 				t.Fatalf("%s: %v", a, err)
 			}
 		}
+		return ref
 	}
 
 	// Without the setting, the whole cash is owed and the fee is due.
@@ -1034,14 +1035,20 @@ func TestAgentsRemittance(t *testing.T) {
 	if a := agent(); a["keeps_fee"] != false || a["owed_kobo"] != float64(650000) {
 		t.Fatalf("the whole cash owed: %v", a)
 	}
-	ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 650000, "how": "cash"})
+	// Cash handed in, the request sent twice: recorded once.
+	ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 300000, "how": "cash"}, "Idempotency-Key", "cash-1")
+	if again := ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 300000, "how": "cash"}, "Idempotency-Key", "cash-1"); again["owed_kobo"] != float64(350000) {
+		t.Fatalf("cash sent twice: %v", again)
+	}
+	ada.must(200, "POST", "/v1/desk/agents/"+rider+"/remit", map[string]any{"amount_kobo": 350000, "how": "cash"}, "Idempotency-Key", "cash-2")
 	ada.must(400, "PATCH", "/v1/desk/agents/"+rider, map[string]any{})
 	ada.must(404, "PATCH", "/v1/desk/agents/"+uuid.NewString(), map[string]any{"keeps_fee": true})
 	ada.must(200, "PATCH", "/v1/desk/agents/"+rider, map[string]any{"keeps_fee": true})
 
 	// Five orders of ₦6,500 each, his fee ₦1,000: he owes ₦5,500 an order.
+	var kept string
 	for range 5 {
-		deliver()
+		kept = deliver()
 	}
 	if a := agent(); a["keeps_fee"] != true || a["owed_kobo"] != float64(5*550000) {
 		t.Fatalf("net of fees: %v", a)
@@ -1088,6 +1095,14 @@ func TestAgentsRemittance(t *testing.T) {
 	var settled int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM rider_remittances WHERE tenant_id = $1 AND settled_at IS NOT NULL`, w.biz).Scan(&settled); err != nil || settled != 6 {
 		t.Fatalf("%d orders cleared: %v", settled, err)
+	}
+
+	// Confirming a delivery whose fee he kept pays him nothing more.
+	ada.must(200, "POST", "/v1/storefront/orders/"+kept+"/confirm", map[string]any{"how": "bank"})
+	var fees, net int64
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT p.fees_kobo, p.net_kobo FROM rider_payouts p JOIN deliveries d ON d.payout_id = p.id
+		JOIN storefront_orders o ON o.id = d.order_id WHERE o.reference = $1`, kept).Scan(&fees, &net); err != nil || fees != 0 || net != 0 {
+		t.Fatalf("a kept fee paid again: fees %d net %d %v", fees, net, err)
 	}
 
 	// The statement goes to his chat, and says nothing is owed.
@@ -1643,6 +1658,29 @@ func TestOrdersFromOutside(t *testing.T) {
 		t.Fatalf("the webhook after: %v", hooks)
 	}
 
+	// An order still pending is left; sent again once it is paid (Order
+	// updated), it is taken. The shop's own total stands: its tax is a line.
+	later := woo(1002, "processing")
+	later = bytes.Replace(later, []byte(`"total": "46500.00"`), []byte(`"total": "49875.00"`), 1)
+	if st, out := send(path, bytes.Replace(later, []byte(`"processing"`), []byte(`"pending"`), 1), "X-WC-Webhook-Signature",
+		wooSign(bytes.Replace(later, []byte(`"processing"`), []byte(`"pending"`), 1), secret)); st != 200 || out["taken"] != false {
+		t.Fatalf("pending first: %d %v", st, out)
+	}
+	st, out = send(path, later, "X-WC-Webhook-Signature", wooSign(later, secret))
+	if st != 200 || out["new"] != true {
+		t.Fatalf("paid later: %d %v", st, out)
+	}
+	taxed := ada.must(200, "GET", "/v1/storefront/orders/"+out["reference"].(string), nil)["order"].(map[string]any)
+	if lines := taxed["basket"].([]any); taxed["total_kobo"] != float64(4987500) || len(lines) != 2 || lines[1].(map[string]any)["line_kobo"] != float64(337500) {
+		t.Fatalf("the shop's total with its tax: %v", taxed)
+	}
+	// An order the desk cannot take is answered, not failed.
+	foreign := bytes.Replace(woo(1003, "processing"), []byte("0803 123 4567"), []byte("+44 20 7946 0958"), 1)
+	if st, out := send(path, foreign, "X-WC-Webhook-Signature", wooSign(foreign, secret)); st != 200 || out["taken"] != false || !strings.Contains(fmt.Sprint(out["why"]), "phone") {
+		t.Fatalf("a number that is not Nigerian: %d %v", st, out)
+	}
+	w.env.Drain(t)
+
 	// The plain shape, signed with sha256=<hex>.
 	plain := ada.must(201, "POST", "/v1/desk/inbound", map[string]any{"name": "My sheet", "kind": "plain"})
 	pbody := []byte(`{"ref": "S-9", "name": "Chidi Obi", "phone": "08039990000", "address": "4 Akoka Road", "area": "Yaba", "paid": true,
@@ -1682,8 +1720,8 @@ func TestOrdersFromOutside(t *testing.T) {
 	if st, _ := ada.rawPost(t, "/v1/desk/orders/import", "text/csv", []byte("Name,Phone\nA,B\n")); st != 400 {
 		t.Fatalf("a file without its columns: %d", st)
 	}
-	if n := len(bisi.must(200, "GET", "/v1/desk/orders", nil)["orders"].([]any)); n != 4 {
-		t.Fatalf("%d orders on the desk, want 4", n)
+	if n := len(bisi.must(200, "GET", "/v1/desk/orders", nil)["orders"].([]any)); n != 5 {
+		t.Fatalf("%d orders on the desk, want 5", n)
 	}
 	var fromFile int
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM storefront_orders WHERE tenant_id = $1 AND outside_source = 'file' AND total_kobo IN (4650000, 2500000)`, w.biz).Scan(&fromFile); err != nil || fromFile != 2 {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -214,6 +215,7 @@ type wooOrder struct {
 	ID            int64       `json:"id"`
 	Number        string      `json:"number"`
 	Status        string      `json:"status"`
+	Total         string      `json:"total"`
 	ShippingTotal string      `json:"shipping_total"`
 	DatePaid      *string     `json:"date_paid"`
 	Note          string      `json:"customer_note"`
@@ -285,6 +287,13 @@ func fromWoo(body []byte) (out storefront.OutsideOrder, skip string, err error) 
 			out.Lines = append(out.Lines, storefront.Line{Name: f.Name, Quantity: 1, PriceKobo: kobo, LineKobo: kobo})
 		}
 	}
+	// What the shop charged in all: tax and anything else it added comes
+	// to a line of its own, a discount it gave comes off (PlaceOutsideTx).
+	total, ok := koboOf(o.Total)
+	if !ok {
+		return out, "", fmt.Errorf("%w: the order's total is not an amount", errBadRequest)
+	}
+	out.TotalKobo = total
 	return out, "", nil
 }
 
@@ -412,7 +421,13 @@ func (s *Server) inboundOrder(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		in.Action = action
-		if ord, fresh, err = s.Orders.PlaceOutsideTx(ctx, tx, *tenant, in, "webhook:"+id.String()); err != nil {
+		if ord, fresh, err = s.Orders.PlaceOutsideTx(ctx, tx, *tenant, in, "webhook:"+id.String()); errors.Is(err, storefront.ErrInvalid) && kind == inboundWoo {
+			// An order the desk cannot take (a number that is not a
+			// Nigerian mobile, no name) is answered, not failed: a shop's
+			// tool that sees failures stops sending every order.
+			skipped = strings.TrimPrefix(err.Error(), storefront.ErrInvalid.Error()+": ")
+			return nil
+		} else if err != nil {
 			return storefrontErr(err)
 		}
 		add := 0
@@ -422,6 +437,11 @@ func (s *Server) inboundOrder(w http.ResponseWriter, r *http.Request) {
 		_, err = tx.Exec(ctx, `UPDATE desk_inbound SET last_at = now(), orders = orders + $3 WHERE tenant_id = $1 AND id = $2`, *tenant, id, add)
 		return err
 	})
+	if storefront.OutsideTaken(err) {
+		// The same order sent twice at once: the other delivery wrote it.
+		writeJSON(w, http.StatusOK, map[string]any{"taken": true, "new": false})
+		return
+	}
 	switch {
 	case errors.Is(err, errInboundSignature):
 		writeErr(w, http.StatusUnauthorized, "the delivery's signature does not match this webhook's secret")
@@ -433,10 +453,13 @@ func (s *Server) inboundOrder(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"taken": false, "why": skipped})
 		return
 	}
-	if fresh {
-		if err := s.Orders.StartOutside(ctx, *tenant, ord.Reference); err != nil {
-			s.Logger.Warn("desk: an order from outside did not start its run", "reference", ord.Reference, "err", err)
-		}
+	// Its run starts now, or again for an order whose run did not start
+	// when it was first sent: the other tool sending it again mends it.
+	// Not started, the delivery is failed so the tool sends it again.
+	if err := s.Orders.StartOutside(context.WithoutCancel(ctx), *tenant, ord); err != nil {
+		s.Logger.Warn("desk: an order from outside did not start its run", "reference", ord.Reference, "err", err)
+		writeErr(w, http.StatusServiceUnavailable, "the order was kept and will go ahead when it is sent again")
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"taken": true, "new": fresh, "reference": ord.Reference})
 }
@@ -504,7 +527,15 @@ func (s *Server) importDeskOrders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	problems := []importProblem{}
-	var started []string
+	var started []storefront.Order
+	// Whatever stops the file part way, the orders already written go ahead.
+	start := func() {
+		for _, o := range started {
+			if err := s.Orders.StartOutside(context.WithoutCancel(ctx), p.TenantID, o); err != nil {
+				s.Logger.Warn("desk: an imported order did not start its run", "reference", o.Reference, "err", err)
+			}
+		}
+	}
 	imported, already := 0, 0
 	for n, row := range rows[1:] {
 		get := func(name string) string {
@@ -552,26 +583,28 @@ func (s *Server) importDeskOrders(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, storefront.ErrInvalid):
 			why := strings.TrimPrefix(err.Error(), storefront.ErrInvalid.Error()+": ")
 			fail(strings.ToUpper(why[:1]) + why[1:] + ".")
+		case storefront.OutsideTaken(err):
+			already++
 		case err != nil:
+			start()
 			s.fail(w, r, err)
 			return
 		case fresh:
 			imported++
-			started = append(started, ord.Reference)
+			started = append(started, ord)
 		default:
+			// Brought in before; one whose run never started starts now.
 			already++
+			started = append(started, ord)
 		}
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		return auditTx(r, tx, "desk.orders_imported", "", map[string]any{"imported": imported, "already": already, "problems": len(problems)})
 	}); err != nil {
+		start()
 		s.fail(w, r, err)
 		return
 	}
-	for _, ref := range started {
-		if err := s.Orders.StartOutside(ctx, p.TenantID, ref); err != nil {
-			s.Logger.Warn("desk: an imported order did not start its run", "reference", ref, "err", err)
-		}
-	}
+	start()
 	writeJSON(w, http.StatusOK, map[string]any{"imported": imported, "already": already, "problems": problems})
 }

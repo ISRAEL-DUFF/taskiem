@@ -2,6 +2,7 @@
 // The server keeps the figures.
 
 import { nairaShort } from "./agents";
+import { dateLabel } from "./invoices";
 
 export interface ProfitFigures {
   orders: number;
@@ -159,7 +160,7 @@ export function spendWords(s: SourceSpend): string {
   const d = new Date(`${s.day}T12:00:00Z`);
   const when = s.whole_month
     ? `for ${d.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}`
-    : `on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
+    : `on ${dateLabel(s.day)}`;
   return `${nairaShort(s.amount_kobo)} ${when}`;
 }
 

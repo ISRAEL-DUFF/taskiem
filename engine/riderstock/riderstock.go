@@ -309,6 +309,10 @@ func HoldingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Holding, er
 			SELECT rider_id, stock_item_id, count, 0::bigint AS on_way FROM rider_stock WHERE tenant_id = $1
 			UNION ALL
 			SELECT rider_id, stock_item_id, 0, quantity FROM stock_sendings WHERE tenant_id = $1 AND status IN ('sent', 'asked')
+			UNION ALL
+			-- A loss against a rider who holds none of the item (a sending of
+			-- which nothing arrived) is still theirs to see.
+			SELECT rider_id, stock_item_id, 0, 0 FROM rider_stock_moves WHERE tenant_id = $1 AND lost > 0
 		), per AS (SELECT rider_id, stock_item_id, sum(count) AS count, sum(on_way) AS on_way FROM held GROUP BY 1, 2)
 		SELECT p.rider_id, p.stock_item_id, i.name, i.unit, p.count, p.on_way,
 			COALESCE((SELECT sum(m.lost) FROM rider_stock_moves m WHERE m.tenant_id = $1 AND m.rider_id = p.rider_id AND m.stock_item_id = p.stock_item_id), 0)

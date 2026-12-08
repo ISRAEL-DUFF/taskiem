@@ -311,7 +311,7 @@ export function DeskInbound({ forms }: { forms: DeskForm[] }) {
         <Modal title="Your link is ready" onClose={() => setMade(null)}>
           <p>
             {made.hook.kind === "woocommerce"
-              ? "In WooCommerce, open Settings, then Advanced, and add a new delivery for the topic Order created. Paste the link as its delivery URL and the secret as its secret. The E-commerce guide has each step."
+              ? "In WooCommerce, open Settings, then Advanced, and add two new deliveries: one for the topic Order created and one for Order updated. Give both this link as the delivery URL and this secret. The E-commerce guide has each step."
               : "Give the link and the secret to whoever set up your other tool, with the E-commerce guide, which says how an order is sent."}
           </p>
           <Field label="Link">
