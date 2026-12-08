@@ -54,6 +54,12 @@ The founder asked on 6 December 2026 for an e-commerce area as Schools is an are
 - Sending stock to a rider, its arrival, what was lost on the way; counting and taking back.
 - An order offered to a rider who holds the goods; Delivered lowers what they hold.
 
+## What E4 builds
+
+- A rider can keep their delivery fee from the cash they collect: they owe the rest, and the fee is not paid again.
+- One transfer in the money log, counted once on a person's word, clears as many of a rider's orders as it covers.
+- A rider's statement for a period, on the web and sent to their chat.
+
 ## Consequences
 
 - An order form on the desk depends on a sales person being there to answer: an unopened order passes on, an unanswered one lapses after three days, and a manager sees every waiting order and may answer or give it to someone else.

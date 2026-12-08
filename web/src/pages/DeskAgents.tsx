@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { get, post, postOnce } from "../api";
-import { agentSub, agentsFirst, holdingWords, quantityWords, sendProblem, sendingWords, type Agent, type AgentHolding, type AgentsView, type StockSending } from "../lib/agents";
+import { get, patch, post, postOnce } from "../api";
+import { agentSub, agentsFirst, cashProblem, holdingWords, nairaShort, owedNow, owedWords, quantityWords, sendProblem, sendingWords, statementLines, typedKobo, type Agent, type AgentHolding, type AgentMoney, type AgentsView, type StockSending } from "../lib/agents";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 
 // E-commerce > Agents (docs/ecommerce.md): the riders who hold some of
 // your stock and deliver from it. Send stock to one, record that it
-// arrived, count what they hold, take some back.
+// arrived, count what they hold, take some back. And their money: what
+// each owes from cash collected, their statement, and the money they send
+// back counted against it.
 
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
 
@@ -15,6 +17,7 @@ export function DeskAgentsPage() {
   const [sending, setSending] = useState(false);
   const [arriving, setArriving] = useState<StockSending | null>(null);
   const [changing, setChanging] = useState<{ agent: Agent; holding: AgentHolding; what: "count" | "return" } | null>(null);
+  const [money, setMoney] = useState<Agent | null>(null);
   const act = useAction();
   const data = view.data;
   const name = (id: string) => data?.agents.find((a) => a.id === id)?.name ?? "";
@@ -88,7 +91,25 @@ export function DeskAgentsPage() {
           <h2 id="agents-h">Your riders</h2>
           <Items label="Riders">
             {agentsFirst(data.agents).map((a) => (
-              <Row key={a.id} letter={a.name.charAt(0).toUpperCase() || "R"} title={a.name} tone={a.active ? undefined : "muted"} testid="agent" sub={<span className="sub">{agentSub(a)}</span>}>
+              <Row
+                key={a.id}
+                letter={a.name.charAt(0).toUpperCase() || "R"}
+                title={a.name}
+                tone={a.active ? undefined : "muted"}
+                testid="agent"
+                sub={
+                  <>
+                    <span className="sub">{agentSub(a)}</span>
+                    <span className="sub" data-testid="agent-owed">
+                      {owedWords(a.owed_kobo)}
+                      {a.keeps_fee ? " · Keeps their fee from the cash" : ""}
+                    </span>
+                  </>
+                }
+              >
+                <button type="button" className="small" onClick={() => setMoney(a)}>
+                  Money
+                </button>
                 {a.holdings.length > 0 && (
                   <ul className="agent-holdings">
                     {a.holdings.map((h) => (
@@ -119,6 +140,15 @@ export function DeskAgentsPage() {
       {sending && data && <SendStock view={data} onClose={() => setSending(false)} onDone={done} />}
       {arriving && <HowManyCame sending={arriving} rider={name(arriving.rider_id)} onClose={() => setArriving(null)} onDone={done} />}
       {changing && <ChangeHolding {...changing} onClose={() => setChanging(null)} onDone={done} />}
+      {money && (
+        <RiderMoney
+          agent={money}
+          onClose={() => {
+            setMoney(null);
+            view.reload();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -257,6 +287,150 @@ function ChangeHolding({ agent, holding, what, onClose, onDone }: { agent: Agent
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+const PERIODS: [number, string][] = [
+  [7, "Last 7 days"],
+  [30, "Last 30 days"],
+  [90, "Last 90 days"],
+];
+
+// A rider's money: the statement for a period, the transfers that could be
+// theirs to count, cash handed in, and whether they keep their fee.
+function RiderMoney({ agent, onClose }: { agent: Agent; onClose: () => void }) {
+  const [days, setDays] = useState(30);
+  const [keeps, setKeeps] = useState(agent.keeps_fee);
+  const [cash, setCash] = useState("");
+  const [key, setKey] = useState(newKey);
+  const view = useLoad(() => get<AgentMoney>(`/v1/desk/agents/${agent.id}/statement?days=${days}`), [agent.id, days], true);
+  const act = useAction();
+  const st = view.data?.statement;
+  const problem = st ? cashProblem(cash, st.owed_kobo) : "";
+  const after = () => {
+    setCash("");
+    setKey(newKey());
+    view.reload();
+  };
+  return (
+    <Modal title={`${agent.name}'s money`} onClose={onClose}>
+      <Field label="Period">
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {PERIODS.map(([d, words]) => (
+            <option key={d} value={d}>
+              {words}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <ErrorBox error={view.error} />
+      {!st && !view.error && <Skeleton rows={4} label="Loading…" />}
+      {st && (
+        <>
+          <dl className="agent-statement" data-testid="agent-statement">
+            {statementLines(st).map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className={st.owed_kobo > 0 ? "agent-owed warn" : "agent-owed"} data-testid="agent-owed-now">
+            <strong>{owedNow(st)}</strong>
+            {st.owed_kobo > 0 && st.owed_since ? ` The oldest was delivered ${fmtTime(st.owed_since)}.` : ""}
+          </p>
+          {view.data && view.data.transfers.length > 0 && (
+            <section aria-labelledby="agent-transfers-h">
+              <h3 id="agent-transfers-h">Did they send one of these?</h3>
+              <p className="sub">Transfers you received lately that are not counted for anything yet. Counting one clears the orders it covers, oldest first.</p>
+              <ul className="agent-holdings">
+                {view.data.transfers.map((t) => (
+                  <li key={t.entry_id} data-testid="agent-transfer">
+                    <span className="grow">
+                      <strong>
+                        {nairaShort(t.left_kobo)}
+                        {t.exact ? " · Just what they owe" : ""}
+                      </strong>
+                      <span className="sub">
+                        {t.description ? `${t.description} · ` : ""}
+                        {fmtTime(t.at)}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className={t.exact ? "small primary" : "small"}
+                      disabled={act.busy}
+                      onClick={() => void act.run(async () => (await postOnce(`/v1/desk/agents/${agent.id}/remit`, key, { entry_id: t.entry_id }), after()), "Counted.")}
+                    >
+                      Count this transfer
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {st.owed_kobo > 0 && (
+            <form
+              className="agent-cash"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void act.run(async () => (await postOnce(`/v1/desk/agents/${agent.id}/remit`, key, { amount_kobo: typedKobo(cash), how: "cash" }), after()), "Recorded.");
+              }}
+            >
+              <Field label="Cash they handed in (₦)" hint={problem || undefined}>
+                <input type="text" inputMode="decimal" value={cash} onChange={(e) => setCash(e.target.value)} />
+              </Field>
+              <button type="submit" disabled={act.busy || cash.trim() === "" || !!problem}>
+                Record cash
+              </button>
+            </form>
+          )}
+        </>
+      )}
+      <label className="agent-keeps">
+        <input
+          type="checkbox"
+          checked={keeps}
+          disabled={act.busy}
+          onChange={(e) => {
+            const on = e.target.checked;
+            setKeeps(on);
+            void act.run(async () => {
+              try {
+                await patch(`/v1/desk/agents/${agent.id}`, { keeps_fee: on });
+              } catch (err) {
+                setKeeps(!on);
+                throw err;
+              }
+              view.reload();
+            }, on ? "From now on they keep their fee and send back the rest." : "From now on they send back all the cash, and you pay their fee.");
+          }}
+        />
+        <span>
+          Keeps their delivery fee from the cash
+          <span className="sub">They send back the rest. You do not pay that fee again.</span>
+        </span>
+      </label>
+      <ErrorBox error={act.error} />
+      <div className="row-actions">
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={act.busy || !st}
+          onClick={() =>
+            void act.run(async () => {
+              const out = await post<{ sent: boolean }>(`/v1/desk/agents/${agent.id}/statement/send?days=${days}`, {});
+              if (!out.sent) throw new Error(`${agent.name} is on no chat app yet, so nothing was sent.`);
+            }, "Sent to their chat.")
+          }
+        >
+          Send to their chat
+        </button>
+      </div>
     </Modal>
   );
 }

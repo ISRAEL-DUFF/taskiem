@@ -1184,6 +1184,14 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .agent-holdings li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .agent-holdings .grow { flex: 1 1 160px; min-width: 0; display: grid; }
 .agent-holdings .sub { color: var(--muted); font-size: 13px; }
+.agent-statement { margin: 12px 0; display: grid; gap: 0; }
+.agent-statement > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.agent-statement dt { color: var(--muted); }
+.agent-statement dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.agent-owed { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--border); }
+.agent-cash { display: grid; gap: 8px; justify-items: start; margin: 12px 0; }
+.agent-keeps { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 12px 0; }
+.agent-keeps .sub { display: block; color: var(--muted); font-size: 13px; }
 .desk-block-form { display: grid; gap: 8px; justify-items: start; margin-top: 12px; }
 .desk-chat { margin-top: 28px; }
 .desk-chat summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }

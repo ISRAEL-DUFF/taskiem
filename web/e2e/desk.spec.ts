@@ -138,6 +138,53 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   expect(sql(`SELECT count FROM stock_items WHERE id = '${stockItem}'`)).toBe("28");
   await check(page, "a rider who holds stock");
 
+  // Their money: the statement, the setting to keep their fee from the
+  // cash, and a transfer counted for everything they owe.
+  const agent = page.getByTestId("agent");
+  await expect(agent.getByTestId("agent-owed")).toHaveText("Owes you nothing");
+  await agent.getByRole("button", { name: "Money" }).click();
+  const money = page.getByRole("dialog", { name: "Musa Bello's money" });
+  await expect(money.getByTestId("agent-statement")).toContainText("Delivered");
+  await expect(money.getByTestId("agent-statement")).toContainText("Your stock with them");
+  await expect(money.getByTestId("agent-owed-now")).toHaveText("Nothing is owed.");
+  await money.getByLabel("Keeps their delivery fee from the cash").check();
+  await expect(page.getByText("From now on they keep their fee and send back the rest.")).toBeVisible();
+  await check(page, "a rider's money with nothing owed");
+  await money.getByRole("button", { name: "Send to their chat" }).click();
+  await expect(money.getByText("Musa Bello is on no chat app yet, so nothing was sent.")).toBeVisible();
+  await money.getByRole("button", { name: "Close" }).click();
+  await expect(agent.getByTestId("agent-owed")).toHaveText("Owes you nothing · Keeps their fee from the cash");
+  let owed = 2750000;
+  await page.route("**/v1/desk/agents/*/statement?days=*", async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        statement: { ...real.statement, delivered: 5, collected_kobo: 3250000, kept_kobo: 500000, sent_back_kobo: 2750000 - owed, owed_kobo: owed, owed_orders: owed ? 5 : 0, owed_since: owed ? new Date().toISOString() : null },
+        transfers: owed ? [{ entry_id: "00000000-0000-4000-8000-000000000001", amount_kobo: owed, left_kobo: owed, description: "Transfer from MUSA BELLO", at: new Date().toISOString(), exact: true }] : [],
+      },
+    });
+  });
+  await page.route("**/v1/desk/agents/*/remit", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ entry_id: "00000000-0000-4000-8000-000000000001" });
+    owed = 0;
+    await route.fulfill({ json: { owed_kobo: 0, counted_kobo: 2750000 } });
+  });
+  await agent.getByRole("button", { name: "Money" }).click();
+  await expect(money.getByTestId("agent-owed-now")).toContainText("Still owes ₦27,500 for 5 orders.");
+  await expect(money.getByTestId("agent-statement")).toContainText("Kept as their fees");
+  const transfer = money.getByTestId("agent-transfer");
+  await expect(transfer).toContainText("₦27,500 · Just what they owe");
+  await money.getByLabel("Cash they handed in (₦)").fill("30000");
+  await expect(money.getByText("That is more than they owe (₦27,500).")).toBeVisible();
+  await expect(money.getByRole("button", { name: "Record cash" })).toBeDisabled();
+  await check(page, "a rider's money with a transfer to count");
+  await transfer.getByRole("button", { name: "Count this transfer" }).click();
+  await expect(money.getByTestId("agent-owed-now")).toHaveText("Nothing is owed.");
+  await expect(transfer).toHaveCount(0);
+  await page.unroute("**/v1/desk/agents/*/statement?days=*");
+  await page.unroute("**/v1/desk/agents/*/remit");
+  await money.getByRole("button", { name: "Close" }).click();
+
   // The blocked list: a number added (kept as a hash, shown without it), and taken off.
   await page.goto("/desk");
   await page.getByLabel("Block a number").fill("0803 555 0000");

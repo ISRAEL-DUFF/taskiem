@@ -68,6 +68,15 @@ On the **Agents** page a desk manager:
 
 **Delivered** by a rider who holds the goods lowers what they hold. An order closed after a failed delivery moves nothing: the goods are still with the rider.
 
+## Riders' money: what each owes and sends back
+
+A rider who takes cash at the door owes it to you until they send it back. On the **Agents** page each rider's row says what they owe now, and **Money** opens their statement.
+
+- **Keeps their delivery fee from the cash.** Tick this for a rider who takes their fee out of what they collect and sends you the rest, as most agents in other states do. From then on each order's cash owes you the cash less their fee, and that fee is not paid to them again. Left unticked, they owe all the cash and you pay their fee as before. Changing it does not change deliveries already made.
+- **One transfer for many orders.** When a rider sends one transfer for several orders, their statement lists the transfers you received in the last two weeks that are not counted for anything yet and are no more than they owe, with the one for just what they owe first. **Count this transfer** counts all of it against their orders, oldest first, and it cannot be counted again. Transfers reach your records from your payment provider, a bank statement you upload, or by hand under Money.
+- **Cash handed in** is recorded with its amount. More than they owe is refused.
+- **The statement** covers the last 7, 30 or 90 days: how many they delivered and could not deliver, the cash they collected, the fees they kept, the fees you owe them, what they sent back, what they still owe and for how many orders, and your stock with them. **Send to their chat** sends it to the rider in their language.
+
 ## Orders held before a person's time is spent
 
 An order is never refused for these; it is marked, and shown below the others.
@@ -106,8 +115,8 @@ Add `?src=` and a short word to an order form's link, a different word for each 
 
 ## The API
 
-`/v1/desk/*` in the [API reference](sdk.md): the orders, one order with its buyer, the answer, giving an order, the people, and the forms. `GET /v1/me` says `sales_only` for a sales person's session.
+`/v1/desk/*` in the [API reference](sdk.md): the orders, one order with its buyer, the answer, giving an order, the people, the forms, and under `/v1/desk/agents` riders' stock, statements and money sent back. `GET /v1/me` says `sales_only` for a sales person's session.
 
 ## Not yet
 
-Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, asking a rider to count their own stock in chat, sending stock by a chat command, remittance, and profit by product, person, state and source are the plan's next phases.
+Giving a form's orders to named people, correcting the address or package while confirming, a manager's say above an amount, asking a rider to count their own stock in chat, sending stock by a chat command, a rider's statement sent on a day you choose, paying a rider for a delivery that could not be made, and profit by product, person, state and source are the plan's next phases.

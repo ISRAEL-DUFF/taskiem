@@ -445,3 +445,14 @@ Stock with agents. Where this differs from §7 it is said.
 - **Delivered** lowers what the rider holds by what the order took, never below nothing, once per order and item. An order the owner marks completed by hand does not lower a rider's holding.
 - **What comes back.** Stock is taken back to the shelf at once on the business's word (§7.1 has it on the way back, the same way as out). A count is recorded by a manager; **Count what you hold** as a card the rider answers is not built, for the same reason as above. A shortfall is an `adjustment` movement ("Missing at a count of a rider's stock") and against the rider.
 - **Screens.** The web's Agents page. Nothing in the phone app yet: a manager uses the web, and a rider has their chat.
+
+## 26. As built: E4 (8 December 2026)
+
+Remittance. It builds on what riders already had (`rider_remittances`, one row for each delivery's cash, settled oldest first by `RemitTx`); it does not replace it.
+
+- **Fees kept or paid.** `riders.keeps_fee`. When a rider who keeps their fee takes cash at the door, the delivery records `fee_kept_kobo` (the fee, or the cash if that is less) and the remittance row is for the cash less that; a delivery whose cash is all fee owes nothing. Fees due to a rider (`/v1/riders/pay`, the owner's confirm alert) leave out what was kept, so a fee is never paid twice. The setting acts from the next delivery; deliveries already made keep what they recorded.
+- **One transfer for many orders.** `GET /v1/desk/agents/{rider}/statement` offers, with the statement, up to five money log entries that could be the rider's: money in, not cash, settled, in the last 14 days, with something left that is not counted for anything and no more than the rider owes; the one for exactly what they owe first. `POST /v1/desk/agents/{rider}/remit {"entry_id"}` counts all that is left of the entry against their orders oldest first, under the entry's lock, and ties the remittance parts to it, so it cannot be counted twice. `{"amount_kobo", "how": "cash"}` records cash handed in. Nothing is matched without a person's word: a transfer for the same amount may be a buyer's.
+- **Statements.** For 7, 30 or 90 days: delivered, could not deliver, cash collected, fees kept, fees due, sent back, set against pay; and as of now, what is owed, for how many orders, since when, and the stock they hold with what it sells for. `POST .../statement/send` sends it to the rider's chat in their language (`rider.statement.*`). A statement sent by itself on a day the business chooses is not built.
+- **Not built:** paying a rider for a delivery that could not be made (§8 leaves the amount to the business; there is no place yet to say it), and remittance by the rider's own word in chat ("I sent 27,500").
+- **Screens.** The web's Agents page: what each rider owes on their row, and a Money sheet with the statement, the transfers to count, cash handed in, the setting, and Send to their chat. `desk.manage`.
+
