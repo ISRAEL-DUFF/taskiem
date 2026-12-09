@@ -22,6 +22,7 @@ import '../kit/mobile.dart';
 import '../kit/sheet.dart';
 import 'approve.dart' show TkTextBox;
 import 'bills.dart' show buyBills;
+import 'groups.dart' show pickOneOf;
 import 'pay_sheet.dart' show openPay, PaySheet;
 import 'products_page.dart' show openActionInApp;
 import '../kit/icon.dart';
@@ -658,6 +659,18 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
     onPick: (v) => _boxes[f.key]!.text = v,
   );
 
+  Future<void> _pickSaved(ChatField f) async {
+    final all = _choices[f.key] ?? const <String>[];
+    final v = await pickOneOf(
+      context,
+      title: f.label,
+      choices: [for (final c in all) (c, c, '')],
+      value: _boxes[f.key]!.text,
+      searchHint: all.length > 8 ? 'Search your saved things' : null,
+    );
+    if (v != null && mounted) _boxes[f.key]!.text = v;
+  }
+
   bool get _ready => _fields.every((f) => f.optional == true || _boxes[f.key]!.text.trim().isNotEmpty);
 
   @override
@@ -673,6 +686,19 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
           for (final f in _fields) ...[
             if (f.kind == 'choice')
               TkKitField(label: f.label, hint: f.hint, field: false, child: _chips(f))
+            // A saved thing: picked from the list of them, as a bank is
+            // (never a row of chips to scroll through).
+            else if (f.kind == 'saved' && (_choices[f.key] ?? const []).isNotEmpty)
+              TkKitField(
+                label: f.label,
+                hint: f.hint,
+                field: false,
+                child: TkPickBox(
+                  label: f.label,
+                  shown: _boxes[f.key]!.text.isEmpty ? 'Choose…' : _boxes[f.key]!.text,
+                  onTap: () => unawaited(_pickSaved(f)),
+                ),
+              )
             else
               TkKitField(
                 label: f.optional == true ? '${f.label} (optional)' : f.label,
@@ -688,7 +714,7 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
                 ),
               ),
             // The business's own: its riders, their areas, its items.
-            if (f.kind != 'choice' && (_choices[f.key] ?? const []).isNotEmpty) _chips(f),
+            if (f.kind != 'choice' && f.kind != 'saved' && (_choices[f.key] ?? const []).isNotEmpty) _chips(f),
           ],
         ],
       ),

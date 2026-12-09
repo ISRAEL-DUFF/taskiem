@@ -321,3 +321,16 @@ Drawn with the founder and built calm, light and dark in `mobile/test/looks/`.
 | Products | `chat/products_page.dart` `ProductsPage` | The Products tool's Open products; search's and menus' product actions | Search fixed under the head; All, Hidden, Low, Category; the products by category with photo, line and price; + Add product; ⋮ Hide or show, Change a price, Price lists | [done 9 Dec] pictures `products` |
 | Hide or show | `chat/products_page.dart` `ProductsPage(does: hide)` | Products ⋮; the Hide or show a product action | The same list, a switch on each row, saved at once with Undo | [done 9 Dec] pictures `products-hide` |
 | Change a price | `chat/products_page.dart` `ProductsPage(does: price)`, `PriceSheet` | Products ⋮; the Change a price action | The list to pick from, then the price now, its price lists, the new price and "Change to ₦…" | [done 9 Dec] pictures `products-price` |
+
+## 5j. Pickers and Forward to (9 December 2026)
+
+Drawn with the founder and built calm, light and dark in `mobile/test/looks/`.
+
+| Screen | File | Reached from | Holds | Look today |
+| --- | --- | --- | --- | --- |
+| Refund an order | `chat/order_pickers.dart` `OrdersPickPage(does: refund)`, `RefundSheet` | The Refund an order action | Refund due and Refunded; the sheet: who, Paid ₦…, what they ordered, Refund through Paystack or Mark refunded with how | [done 9 Dec] pictures `pick-refund`, `pick-refund-card` |
+| Correct a count, How many of an item | `chat/products_page.dart` `ProductsPage(does: count)`, `CountSheet` | The stock.adjust and stock.one actions | The items with their counts; the sheet: Now, −/+, why, "Change to 44 cartons" | [done 9 Dec] pictures `pick-count`, `pick-count-sheet` |
+| Give to a rider, Take an order back | `chat/order_pickers.dart` `OrdersPickPage(does: give/back)`, `GiveRiderSheet` | The riders.give and riders.back actions | Ready and With a rider; the riders with a round tick, free first | [done 9 Dec] picture `pick-rider` |
+| Mark ready or delivered | `chat/order_pickers.dart` `OrdersPickPage(does: move)`, `MarkOrderSheet` | The orders.move action | The open orders; the order with Ready or Delivered | [done 9 Dec] |
+| Cancel a booking, Move a booking | `chat/order_pickers.dart` `BookingsPickPage`, `CancelBookingSheet` | The bookings.cancel and bookings.move actions | The bookings to come by day; who, when, paid, "Cancel and tell …" in red, Move it instead | [done 9 Dec] pictures `pick-bookings`, `pick-booking-cancel` |
+| Forward to, Share with | `chat/chat_pick.dart` `ChatPickView` (from `groups.dart` and `people_cards.dart`) | Forward in a chat; Share with someone | Search, Recent chats, Other chats, round ticks, the chosen names over a round Send | [done 9 Dec] picture `forward-to` |

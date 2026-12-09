@@ -19,7 +19,6 @@ import '../app/passkey.dart' show PasskeyCancelled;
 import '../kit/forms.dart' show nairaKobo, TkMoneyField;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
-import '../kit/load_more.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/page.dart';
@@ -27,6 +26,7 @@ import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'chat_pick.dart';
 import 'cards.dart' show CardButton, CardPill, CardProgress;
 import 'door.dart' show deliveryStep, yourOrderStatus, doorTone;
 import 'groups.dart' show pickChatsAndGroups, pickOneOf;
@@ -300,7 +300,7 @@ class _LiveCardSheetState extends State<_LiveCardSheet> {
 /// people, archived ones too (not requests, not blocked, not a deleted or
 /// suspended account); null when put away.
 Future<List<String>?> pickPeopleChats(BuildContext context, Auth auth, {required String title, required String what, int max = 5, String? except}) =>
-    showTkSheet<List<String>>(context, (_) => _PeoplePicker(auth: auth, title: title, what: what, max: max, except: except));
+    openChatPick<List<String>>(context, _PeoplePicker(auth: auth, title: title, what: what, max: max, except: except));
 
 class _PeoplePicker extends StatefulWidget {
   const _PeoplePicker({required this.auth, required this.title, required this.what, required this.max, this.except});
@@ -379,58 +379,31 @@ class _PeoplePickerState extends State<_PeoplePicker> {
   }
 
   void _toggle(String id) {
+    if (!_picked.contains(id) && _picked.length >= widget.max) {
+      showTkToast(context, widget.max == 1 ? 'Choose one chat.' : 'At most ${widget.max} chats at once.', error: true);
+      return;
+    }
     setState(() {
-      if (_picked.remove(id)) return;
-      if (_picked.length >= widget.max) {
-        _error = widget.max == 1 ? 'Choose one chat.' : 'At most ${widget.max} chats at once.';
-        return;
-      }
-      _error = null;
-      _picked.add(id);
+      if (!_picked.remove(id)) _picked.add(id);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final chats = _chats;
-    return TkAppLook(
-      child: TkSheet(
-        title: widget.title,
-        crumb: widget.max > 1 ? 'Up to ${widget.max} chats' : null,
-        footer: TkCta(label: _picked.isEmpty ? 'Choose a chat' : 'Send', onTap: _picked.isEmpty ? null : () => Navigator.of(context).pop(List.of(_picked))),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          children: [
-            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text('“${widget.what}”', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkHint(t))),
-            if (_error != null) TkErrorBox(_error!),
-            if (chats == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (chats != null && chats.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats with people yet', line: 'Start one from New chat on your Chats.')]),
-            if (chats != null && chats.isNotEmpty)
-              TkPanel(
-                children: [
-                  for (final c in chats)
-                    Semantics(
-                      checked: _picked.contains(c.id),
-                      child: TkChoiceRow(
-                        radio: widget.max == 1,
-                        control: widget.max == 1 ? TkRadio(checked: _picked.contains(c.id)) : TkCheckbox(checked: _picked.contains(c.id)),
-                        label: Row(
-                          children: [
-                            PersonFace(name: c.name, transport: widget.auth.transport, photo: c.person?.photo, size: 36),
-                            const SizedBox(width: 10),
-                            Expanded(child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, color: t.text))),
-                          ],
-                        ),
-                        onTap: () => _toggle(c.id),
-                      ),
-                    ),
-                ],
-              ),
-            if (chats != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', onMore: _more),
-          ],
-        ),
-      ),
+    return ChatPickView(
+      transport: widget.auth.transport,
+      title: widget.title,
+      what: widget.what,
+      max: widget.max,
+      error: _error,
+      picked: _picked,
+      onToggle: _toggle,
+      onSend: () => Navigator.of(context).pop(List.of(_picked)),
+      onMore: _nextOpen != null || _nextAway != null ? _more : null,
+      rows: chats == null
+          ? null
+          : [for (final c in chats) (key: c.id, name: c.name, sub: c.archived ? 'Archived' : '', photo: c.person?.photo, group: false)],
     );
   }
 }

@@ -219,6 +219,46 @@ before, Today and Search said its web link in words. Today's Products
 sheet starts with Your products. Who may not change products sees "You
 can look, not change" on Hide or show and Change a price.
 
+**Pickers (9 December 2026).** The menus' rows that act on one order,
+item, rider or booking were a form: a name typed, or a row of chips.
+Drawn and agreed: a list to pick from (the search fixed under the head),
+then a sheet that shows the thing picked with the one button that does
+it (`chat/order_pickers.dart`, `ProductsPage(does: count)`).
+**Refund an order** opens on Refund due (who, the reference, how they
+paid, the money, how long ago), Refunded lately under it, quiet; its
+sheet is who, **Paid ₦12,500** large with how and since when, what they
+ordered line by line, and by card "Refund ₦12,500 to Chidi" through
+Paystack; by transfer "Send it from your bank", how it went back (Bank
+transfer, Cash, Other, kept as the refund's note) and "Mark ₦6,500
+refunded"; See the order under it. **Correct a count** and **How many
+of an item** are the products list with each count at the row's end
+(what is used, not sold, too); the sheet is **Now 46 cartons**, the
+count with −/+, how far it moves ("2 fewer than now"), why (Counted
+wrong, Spoilt, Missing, Used) and "Change to 44 cartons"; an item with
+sizes opens its own sheet, counted size by size. **Give to a rider**
+lists the orders ready to go, With a rider beside it; the sheet is the
+order in one line, Next free rider, then the riders free first with a
+round tick (Free, Busy till 11:40, Off now; the areas they cover) and
+"Give to Bayo". **Take an order back** lists the deliveries under way;
+it asks first. **Mark ready or delivered** is the open orders, then
+the order with Ready or Delivered (said to Taskiem as the row was).
+**Cancel a booking** and **Move a booking** list the bookings to come
+by day; Cancel's sheet is who, the day and time large, the service and
+what was paid, "Cancel and tell Halima" in red and Move it instead
+(the booking's own sheet of free times); a paid booking cancelled is
+then refunded from Refund an order (cancelling takes no reason: the
+server has none to keep). One order opens Orders, or the order named.
+A saved thing in a form is picked from the list of them (`pickOneOf`
+with a search), not a row of chips.
+
+**Forward to (9 December 2026).** The people and groups to send to
+(`chat/chat_pick.dart`, both Forward to and Share with) were a sheet of
+the web's checkboxes. As WhatsApp's now: a page, the search fixed under
+the head, Recent chats (the five newest) then Other chats, each row a
+face, the name, "Group · 6 members" or "Archived", and a round tick at
+its end (`TkRoundTick`); at the bottom the chosen names with what is
+sent ("“Hi”") and a round green Send. More than five says so in a toast.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

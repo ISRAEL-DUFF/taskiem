@@ -198,15 +198,15 @@ void main() {
         home: Builder(
           builder: (context) => Column(
             children: [
-              for (final id in ['products.hide', 'products.prices', 'orders.one'])
+              for (final id in ['products.hide', 'products.prices', 'riders.list'])
                 GestureDetector(onTap: () => opened[id] = openActionInApp(context, chats.auth, act(id), values: const {'name': 'peanuts'}), child: Text('go $id')),
             ],
           ),
         ),
       ),
     );
-    await t.tap(find.text('go orders.one'));
-    expect(opened['orders.one'], isFalse);
+    await t.tap(find.text('go riders.list'));
+    expect(opened['riders.list'], isFalse);
     await t.tap(find.text('go products.hide'));
     await _settle(t);
     expect(opened['products.hide'], isTrue);
