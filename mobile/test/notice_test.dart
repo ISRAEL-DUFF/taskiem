@@ -1,11 +1,9 @@
 // The notice (showTkToast) and the tip over a button (showTkTip): a
 // compact dark pill, centred just above the bottom bar, gone after 3 s (6 s
 // for an error), put away by a swipe or a tap, one at a time; the
-// microphone's tip in a bubble pointing at it (docs/spec/mobile-app-look.md,
+// tip in a bubble pointing at its button (docs/spec/mobile-app-look.md,
 // "The notice and the tip").
 
-import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,24 +12,8 @@ import 'package:taskiem/kit/notice.dart' show TkTipPressState;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/home_tabs.dart';
 import 'package:taskiem/theme/theme.dart';
-import 'package:taskiem/voice/voice_mic.dart';
-import 'package:taskiem/voice/voice_queue.dart';
 
 import 'support.dart';
-
-/// A microphone that may not be used: a hold asks nothing of the phone.
-class _NoMic implements VoiceRecorder {
-  @override
-  Future<bool> start() async => false;
-  @override
-  Stream<void> get interrupted => const Stream.empty();
-  @override
-  Stream<double> get level => const Stream.empty();
-  @override
-  Future<Uint8List?> stop({required bool keep}) async => null;
-  @override
-  void dispose() {}
-}
 
 void main() {
   setUpAll(loadFonts);
@@ -199,187 +181,86 @@ void main() {
     await t.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('the microphone: a tap shows the bubble over it, then it goes; a hold does not', (t) async {
-    final h = t.ensureSemantics();
+  // The tip over a button (the kit's; the microphone's tap now opens its
+  // menu, voice_menu_test.dart): a bubble pointing at the button, with a
+  // pressing finger, gone by itself or at a touch.
+  const tipWords = 'Hold to talk, let go to send';
+  final tipLink = LayerLink();
+  Future<void> tipButton(WidgetTester t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final q = VoiceQueue(Fixture('chats').auth());
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
-        home: HomeTabs(
-          middle: VoiceMicButton(queue: q, where: () => 'today', recorder: _NoMic.new),
-          tabs: [
-            (label: 'Chats', icon: 'b-chat', build: (_) => const SizedBox.expand()),
-            (label: 'Today', icon: 'b-home', build: (_) => const SizedBox.expand()),
-          ],
+        home: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Builder(
+              builder: (c) {
+                ctx = c;
+                return CompositedTransformTarget(link: tipLink, child: const SizedBox.square(dimension: 56));
+              },
+            ),
+          ),
         ),
       ),
     );
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
-    // Once the microphone's shake is over (half a second).
-    await t.pump(const Duration(milliseconds: 600));
-    expect(find.text(voiceHoldTip), findsOneWidget);
-    final tip = t.getRect(find.text(voiceHoldTip));
-    final mic = t.getRect(find.byType(VoiceMicFace));
-    expect(tip.bottom, lessThan(mic.top), reason: 'above the microphone');
-    expect(mic.top - tip.bottom, lessThan(40), reason: 'just above it');
-    final pill = t.getRect(find.byType(TkTipPress)).expandToInclude(tip);
-    expect((pill.center.dx - mic.center.dx).abs(), lessThan(1), reason: 'pointing at it');
-    expect(t.getRect(find.byType(TkTipPress)).right, lessThan(tip.left), reason: 'the pressing finger before the words');
-    expect(t.getSemantics(find.bySemanticsLabel(voiceHoldTip)).flagsCollection.isLiveRegion, isTrue);
-    await t.pump(const Duration(milliseconds: 2200));
-    await t.pump(const Duration(milliseconds: 300));
-    await t.pump(const Duration(milliseconds: 300));
-    expect(find.text(voiceHoldTip), findsNothing, reason: 'gone by itself');
-
-    // Shown again by a tap; a touch anywhere puts it away.
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump(const Duration(milliseconds: 300));
-    expect(find.text(voiceHoldTip), findsOneWidget);
-    await t.tapAt(const Offset(195, 200));
-    await t.pump(const Duration(milliseconds: 300));
-    await t.pump(const Duration(milliseconds: 300));
-    expect(find.text(voiceHoldTip), findsNothing, reason: 'a touch elsewhere');
-
-    // Held: no tip.
-    final g = await t.startGesture(t.getCenter(find.bySemanticsLabel('Talk to Taskiem')));
-    await t.pump(const Duration(milliseconds: 700));
-    expect(find.text(voiceHoldTip), findsNothing, reason: 'a hold shows no tip');
-    await g.up();
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await t.pump(const Duration(seconds: 3));
-    expect(find.text(voiceHoldTip), findsNothing);
-    h.dispose();
-    await t.pumpWidget(const SizedBox());
-    q.dispose();
-  });
-
-  // A tap of the microphone shows how, as WhatsApp's voice-note button: it
-  // shakes, a ring pulses out of it twice, and the tip rises with a
-  // pressing finger; nothing at the bottom of the screen.
-  Future<VoiceQueue> mic(WidgetTester t) async {
-    t.view.physicalSize = const Size(390, 844);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.reset);
-    final q = VoiceQueue(Fixture('chats').auth());
-    await t.pumpWidget(
-      TaskiemApp(
-        mode: TkMode.light,
-        home: HomeTabs(
-          middle: VoiceMicButton(queue: q, where: () => 'today', recorder: _NoMic.new),
-          tabs: [
-            (label: 'Chats', icon: 'b-chat', build: (_) => const SizedBox.expand()),
-            (label: 'Today', icon: 'b-home', build: (_) => const SizedBox.expand()),
-          ],
-        ),
-      ),
-    );
-    await t.pump();
-    return q;
   }
 
-  /// The microphone's shake: the transform right round its face.
-  Matrix4 shake(WidgetTester t) => t.widget<Transform>(find.ancestor(of: find.byType(VoiceMicFace), matching: find.byType(Transform)).first).transform;
-  double ringAt(WidgetTester t) => t.widget<VoiceMicRing>(find.byType(VoiceMicRing)).at;
-  Future<void> done(WidgetTester t, VoiceQueue q) async {
-    await t.pump(const Duration(seconds: 4));
-    await t.pumpWidget(const SizedBox());
-    q.dispose();
-  }
-
-  test('the shake is at rest at both ends and swings at its peaks', () {
-    expect(voiceShakeAt(0), (dx: 0.0, turn: 0.0, scale: 1.0));
-    expect(voiceShakeAt(1), (dx: 0.0, turn: 0.0, scale: 1.0));
-    final first = voiceShakeAt(0.15);
-    expect(first.dx, closeTo(-6, 0.01));
-    expect(first.turn, closeTo(-8 * 3.14159265 / 180, 0.001));
-    expect(first.scale, closeTo(1.04, 0.001));
-    expect(voiceShakeAt(0.30).dx, closeTo(6, 0.01));
-    expect(voiceShakeAt(0.75).dx, closeTo(-2, 0.01));
-    expect(VoiceMicRing.ringAt(0), isNull);
-    expect(VoiceMicRing.ringAt(1), isNull);
-    expect(VoiceMicRing.ringAt(0.001)!.opacity, closeTo(0.7, 0.01));
-    expect(VoiceMicRing.ringAt(0.4999)!.scale, closeTo(1.9, 0.01), reason: 'the first ring out');
-    expect(VoiceMicRing.ringAt(0.5001)!.scale, closeTo(1, 0.01), reason: 'the second starts again');
+  test('the pressing finger is down at 40 % of its loop and up at its ends', () {
     expect(TkTipPressState.pressAt(0.4), closeTo(1, 0.001), reason: 'pressed down at 40 %');
     expect(TkTipPressState.pressAt(0), 0);
     expect(TkTipPressState.pressAt(1), closeTo(0, 0.001));
   });
 
-  testWidgets('the microphone: a tap shakes it, pulses a ring and shows the tip with a pressing finger; then all at rest', (t) async {
-    final q = await mic(t);
-    expect(shake(t), Matrix4.identity());
-    expect(find.byType(VoiceMicRing), findsOneWidget);
-    expect(ringAt(t), 0, reason: 'no ring at rest');
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
+  testWidgets('a tip: a bubble just above the button, pointing at it, with a pressing finger; gone by itself or at a touch', (t) async {
+    final h = t.ensureSemantics();
+    await tipButton(t);
+    final button = t.getRect(find.byType(CompositedTransformTarget));
+    showTkTip(ctx, link: tipLink, text: tipWords, press: true);
     await t.pump();
-    await t.pump(const Duration(milliseconds: 75));
-    expect(shake(t), isNot(Matrix4.identity()), reason: 'shaking');
-    expect(shake(t).getTranslation().x, lessThan(-1), reason: 'the first swing, left');
-    expect(ringAt(t), inExclusiveRange(0, 1), reason: 'the ring pulsing out');
-    expect(find.text(voiceHoldTip), findsOneWidget);
-    expect(find.byType(TkTipPress), findsOneWidget, reason: 'the pressing finger');
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text(tipWords), findsOneWidget);
+    final tip = t.getRect(find.text(tipWords));
+    expect(tip.bottom, lessThan(button.top), reason: 'above the button');
+    expect(button.top - tip.bottom, lessThan(40), reason: 'just above it');
+    final pill = t.getRect(find.byType(TkTipPress)).expandToInclude(tip);
+    expect((pill.center.dx - button.center.dx).abs(), lessThan(1), reason: 'pointing at it');
+    expect(t.getRect(find.byType(TkTipPress)).right, lessThan(tip.left), reason: 'the pressing finger before the words');
     expect(t.state<TkTipPressState>(find.byType(TkTipPress)).pressing, isTrue);
-    // Nothing at the bottom of the screen: only the tip.
-    expect(find.byType(TkTipBubble), findsOneWidget);
-    expect(t.getRect(find.text(voiceHoldTip)).bottom, lessThan(t.getRect(find.byType(VoiceMicFace)).top));
-    await t.pump(const Duration(milliseconds: 600));
-    expect(shake(t), Matrix4.identity(), reason: 'the shake over in half a second');
-    expect(ringAt(t), inExclusiveRange(0, 1), reason: 'the second ring');
-    await t.pump(const Duration(milliseconds: 1600));
-    expect(ringAt(t), 1, reason: 'the rings over');
-    expect(VoiceMicRing.ringAt(ringAt(t)), isNull, reason: 'none drawn');
-    await t.pump(const Duration(milliseconds: 600));
+    expect(t.getSemantics(find.bySemanticsLabel(tipWords)).flagsCollection.isLiveRegion, isTrue);
+    await t.pump(const Duration(milliseconds: 2200));
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text(voiceHoldTip), findsNothing, reason: 'the tip gone');
-    expect(find.byType(TkTipPress), findsNothing);
-    expect(shake(t), Matrix4.identity(), reason: 'no offset or turn left');
-    expect(t.hasRunningAnimations, isFalse, reason: 'all at rest');
-    await done(t, q);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text(tipWords), findsNothing, reason: 'gone by itself');
+
+    showTkTip(ctx, link: tipLink, text: tipWords, press: true);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text(tipWords), findsOneWidget);
+    await t.tapAt(const Offset(195, 200));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text(tipWords), findsNothing, reason: 'a touch elsewhere');
+    h.dispose();
   });
 
-  testWidgets('the microphone: a hold neither shakes nor shows the tip', (t) async {
-    final q = await mic(t);
-    final g = await t.startGesture(t.getCenter(find.bySemanticsLabel('Talk to Taskiem')));
-    for (var i = 0; i < 7; i++) {
-      await t.pump(const Duration(milliseconds: 100));
-      expect(shake(t), Matrix4.identity(), reason: 'no shake while held');
-      expect(ringAt(t), 0, reason: 'no ring while held');
-    }
-    expect(find.text(voiceHoldTip), findsNothing);
-    expect(find.byType(TkTipPress), findsNothing);
-    await g.up();
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await t.pump(const Duration(milliseconds: 300));
-    expect(shake(t), Matrix4.identity(), reason: 'let go: no shake');
-    expect(find.text(voiceHoldTip), findsNothing, reason: 'let go: no tip');
-    await done(t, q);
-  });
-
-  testWidgets('the microphone with less motion: no shake, no ring, a still finger; the tip still shows', (t) async {
+  testWidgets('a tip with less motion: there at once, a still finger, gone at once', (t) async {
     t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final h = t.ensureSemantics();
-    final q = await mic(t);
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
+    await tipButton(t);
+    showTkTip(ctx, link: tipLink, text: tipWords, press: true);
     await t.pump();
-    for (var i = 0; i < 4; i++) {
-      expect(shake(t), Matrix4.identity(), reason: 'no shake');
-      expect(ringAt(t), 0, reason: 'no ring');
-      await t.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.text(voiceHoldTip), findsOneWidget, reason: 'the tip still shows');
-    expect(find.ancestor(of: find.text(voiceHoldTip), matching: find.byType(Opacity)).evaluate().map((e) => (e.widget as Opacity).opacity), everyElement(1.0), reason: 'at once');
+    expect(find.text(tipWords), findsOneWidget);
+    expect(find.ancestor(of: find.text(tipWords), matching: find.byType(Opacity)).evaluate().map((e) => (e.widget as Opacity).opacity), everyElement(1.0), reason: 'at once');
     expect(t.state<TkTipPressState>(find.byType(TkTipPress)).pressing, isFalse, reason: 'the finger still');
-    expect(t.getSemantics(find.bySemanticsLabel(voiceHoldTip)).flagsCollection.isLiveRegion, isTrue);
+    expect(t.getSemantics(find.bySemanticsLabel(tipWords)).flagsCollection.isLiveRegion, isTrue);
     await t.pump(const Duration(milliseconds: 2500));
     await t.pump();
-    expect(find.text(voiceHoldTip), findsNothing, reason: 'gone at once');
+    expect(find.text(tipWords), findsNothing, reason: 'gone at once');
     h.dispose();
-    await done(t, q);
   });
 }

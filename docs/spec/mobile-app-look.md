@@ -211,28 +211,62 @@ and `onAction`, so no screen changed):
   there and gone at once when the phone asks for less motion.
 - **The tip** (`showTkTip(context, link:, text:)`, `TkTipBubble`): the same
   dark pill, small, with a little arrow down to the button it is about,
-  just above it (the button's `CompositedTransformTarget`). A tap (not a
-  hold) on the bottom bar's microphone shows "Hold to talk, let go to send"
-  there for about 2.5 s; it fades as the notice does, a touch anywhere (or
-  holding the microphone) puts it away, a tap again shows it again, and a
-  screen reader hears its words at once.
-- **The microphone's tap, shown not told** (9 December 2026, the
-  founder's drawing, as WhatsApp's voice-note button): a quick tap makes
-  the microphone shake for half a second (side to side 6, 6, 4, 4, 2 px
-  with a small turn of 8 and 5 degrees and a 1.04 swell on the first
-  swings, eased `cubic-bezier(.36,.07,.19,.97)`), a 2 px ring in the
-  microphone's own colour (pine; lime in the dark) pulses out of it twice
-  (its size to 1.9 times, fading from 0.7, 1.1 s each, eased out), and the
-  tip rises out of it: from 0.9 at its arrow and 10 px lower, 220 ms
-  ease-out. Nothing shows at the bottom of the screen. The tip there has
-  a **pressing finger** before its words (`showTkTip(press: true)`,
-  `TkTipPress`): a 22 px ring outlined 2 px in lime (`toastAction`),
+  just above it (the button's `CompositedTransformTarget`), for a tap on a
+  button meant to be held. It rises out of the button (from 0.9 at its
+  arrow and 10 px lower, 220 ms ease-out), stays about 2.5 s and fades as
+  the notice does; a touch anywhere puts it away, and a screen reader hears
+  its words at once. `press: true` puts a **pressing finger** before its
+  words (`TkTipPress`): a 22 px ring outlined 2 px in lime (`toastAction`),
   pressed to 0.7 with a 35 % lime fill and let up, every 1.2 s while the
-  tip shows. The tip follows the microphone's place, not its shake. A
-  hold neither shakes nor shows the tip, and records as before. With less
-  motion asked for: no shake, no ring, the finger still, and the tip
-  simply appears and goes. The microphone's words to a screen reader are
-  unchanged.
+  tip shows; still with less motion, and the tip simply appears and goes.
+  (The microphone used it for "Hold to talk, let go to send", with a shake
+  and a ring pulsing out of it, until its tap opened its menu: next.)
+
+### The mic's menu (9 December 2026)
+
+The founder: "the voice button is farther down the page and is not easily
+located". A tap on the bottom bar's microphone opens **a round menu** of
+the voice feature, as drawn in the demo the founder approved
+(`showTkArcMenu`, `lib/kit/arc_menu.dart`, a kit part any round button
+can use):
+
+- **The page** dims and softly blurs behind (the sheets' veil, `tkVeil`,
+  and a 3 px blur over the whole app, bottom bar too: the same cost as a
+  sheet's veil, drawn only while it moves); the bar stays where it is.
+- **The microphone** stays lit over the dim, and its microphone turns into
+  an × (a quarter turn as one fades out and the other in, about 250 ms).
+- **The arc**: five round buttons spring out of the microphone, each 35 ms
+  after the one before (380 ms each, `cubic-bezier(.2,.9,.25,1.25)`, from
+  0.3 of their size at its centre), on an arc of radius 128 from 168° to
+  12° above its centre, left to right: **Talk** (`b-talk`), **To sort**
+  (`b-to-sort`), **Notes** (`b-note`), **Recordings** (`b-wave`),
+  **Settings** (`b-gear`). Each is a 58 px disc, white (a raised dark grey,
+  `toastBg`, in the dark), its icon in the microphone's accent (pine; lime
+  in the dark), a soft shadow; its words under it in white, 12.5, 600, with
+  a faint shadow, on the dim. On a narrow phone the radius shrinks so the
+  arc and its words stay on the screen (124 at 340 wide); the words and
+  the count keep their size with large text, as they would run into the
+  next disc.
+- **To sort's count**: a red pill (`danger`) on its disc's corner with how
+  many wait to be sorted (`VoiceQueue.toSort`: what Today and the Voice
+  list last read from the server, and what came in since); none when none.
+- **The hint**: above the arc, a small dark pill (the notice's colours) with
+  a lime ring and its dot, "Hold the mic to talk"; it rises 8 px as it
+  fades in, after the arc has started.
+- **Each item** closes the menu and opens its place: Talk the sheet that
+  records until Done; To sort, Notes and Recordings the Voice list on its
+  tab (To sort, Notes, Everything), as Today's Voice row opens it; Settings
+  Voice's settings. The ×, a tap on the dim, the back button and Escape
+  close it, folding the arc back into the microphone.
+- **A hold** of the microphone records at once, as before, menu or not:
+  the menu goes and the recording starts.
+- **A screen reader**: the microphone is "Voice", "Tap for the menu, hold
+  to talk", expanded or collapsed; the menu is announced ("Voice menu"),
+  each item is a button with its words ("To sort", "3 to sort"), and the
+  first item has the focus.
+- **Less motion**: no spring and no stagger; the menu fades in where it
+  sits (150 ms), and the × simply fades in.
+- **Kept**: Today's Voice row under More, as a second way in.
 
 ### Calm: the four drawn screens (phase 1)
 
@@ -276,6 +310,7 @@ and `onAction`, so no screen changed):
 | `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
 | `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
+| `showTkArcMenu` | A round button's menu as round buttons in an arc above it (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") |
 
 ## Motion
 

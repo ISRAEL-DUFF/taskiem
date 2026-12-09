@@ -338,8 +338,8 @@ class _TkNoticeState extends State<_TkNotice> with SingleTickerProviderStateMixi
 
 /// A small tip in the notice's dark pill, just above the button that
 /// [link] follows (a `CompositedTransformTarget` round it), with a little
-/// arrow down to it: for a tap on a button that is held (the microphone:
-/// "Hold to talk, let go to send"). It rises out of the button (from 0.9,
+/// arrow down to it: for a tap on a button that is held ("Hold to talk,
+/// let go to send"). It rises out of the button (from 0.9,
 /// 10 px lower, at its arrow), stays about 2.5 s and fades as the notice
 /// does; a touch anywhere puts it away, and a screen reader hears its words
 /// at once. [press]: a small pressing finger before the words ([TkTipPress],

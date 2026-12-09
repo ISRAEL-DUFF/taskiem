@@ -107,4 +107,11 @@ const tkLookIcons = <String, String>{
   'b-gauge': 'M4 16a8 8 0 1 1 16 0M12 16l4-5',
   'b-globe': 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18',
   'b-trash': 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  // The microphone's menu (docs/spec/mobile-app-look.md, "The mic's
+  // menu"): Talk (the microphone with its sound), To sort (lines with a
+  // tick), Recordings (a sound's bars) and Settings (a gear).
+  'b-talk': 'M11 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM4.5 11a6.5 6.5 0 0 0 13 0M11 17.5V21M18.5 5l2-2M19.5 9H22',
+  'b-to-sort': 'M4 6h16M4 12h9M4 18h6M14 17.5l2.5 2.5 4.5-4.5',
+  'b-wave': 'M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3',
+  'b-gear': 'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1',
 };

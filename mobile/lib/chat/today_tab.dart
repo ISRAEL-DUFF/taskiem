@@ -448,6 +448,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
         () async {
           try {
             final v = await _get(voiceApi, {'tab': 'to_sort', 'limit': '1'});
+            // The microphone's menu counts them on its To sort too.
+            final n = v?['to_sort'];
+            if (n is num) widget.voiceQueue?.toSort = n.toInt();
             if (mounted) setState(() => _voice = v);
           } on Object {
             // Not shown.

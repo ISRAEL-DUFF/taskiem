@@ -278,17 +278,22 @@ sorted by someone allowed to send or pay them.
 - **The bar's microphone records only while held** (founder, 8 December
   2026): let go, it is sent; slid left, it is thrown away; a pause while
   held does not end it. A tap records nothing (a pocket or a passing thumb
-  never starts one) and says "Hold the microphone to talk, let go to
-  send". Held, the page dims and the microphone stays lit over it: it
+  never starts one): it opens the microphone's menu (9 December 2026,
+  `docs/spec/mobile-app-look.md`, "The mic's menu"), five round buttons in
+  an arc over the dimmed page, "Hold the mic to talk" above them: **Talk**
+  (the sheet that records until Done), **To sort** (with its count),
+  **Notes**, **Recordings** (the voice list) and **Settings**. Held, menu
+  or not, the page dims and the microphone stays lit over it: it
   grows with the website's spring and a lime ring comes round inside its
   edge (the channel switch on the website's first page, `.ch`); recording,
   the ring fills with the minute and a soft halo breathes with the voice;
   a small card above it says what it hears, the clock, "Slide left to
-  cancel" and "Let go to send". A screen reader's tap opens the sheet that
-  records until Done, as holding is hard there. The first-time note says
+  cancel" and "Let go to send". A screen reader's tap opens the menu too,
+  and its Talk the sheet that records until Done, as holding is hard
+  there. The first-time note says
   to hold. Long boxes (§11) and answers to a question keep their own tap.
-- **What was said is always a tap away**: Today's **Voice** row (while
-  voice is on), "Waiting to send" or "being read" over the bar (which also
+- **What was said is always a tap away**: the microphone's menu, Today's
+  **Voice** row (while voice is on), "Waiting to send" or "being read" over the bar (which also
   tries to send at once), and Settings › Voice › **Your recordings** open
   the voice list. A recording the server did not take says why there, in
   the server's words; one sent is counted as "being read" for 10 minutes

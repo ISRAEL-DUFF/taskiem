@@ -31,7 +31,8 @@ import 'voice_queue.dart';
 enum VoiceTab { toSort, notes, all, phone }
 
 /// Opens the Voice list over the app (set by the app's tabs, main.dart):
-/// for pages that have no queue of their own, as Settings › Voice.
+/// for pages that have no queue of their own, as Settings › Voice, and
+/// the microphone's menu (To sort, Notes, Recordings).
 void Function(VoiceTab tab)? voiceOpenList;
 
 /// What a state is called in the list.

@@ -1,9 +1,10 @@
-// The microphone in the middle of the bottom bar, and the sheet that
-// listens (docs/spec/voice.md §5, §8; drawings 1 to 4). A tap opens the
-// sheet and records; Done, a tap of the tick, or two seconds of quiet once
-// something was said ends it, and the recording goes to the queue at once:
-// the microphone is free again straight away. Holding the microphone
-// records while held and ends when let go. Cancel throws it away. A call,
+// The microphone in the middle of the bottom bar, its menu, and the sheet
+// that listens (docs/spec/voice.md §5, §8; drawings 1 to 4). A tap opens
+// the microphone's menu (Talk, To sort, Notes, Recordings, Settings); Talk
+// opens the sheet and records; Done, a tap of the tick, or two seconds of
+// quiet once something was said ends it, and the recording goes to the
+// queue at once: the microphone is free again straight away. Holding the
+// microphone records while held (menu or not) and ends when let go. Cancel throws it away. A call,
 // another app taking the sound, or the app going to the background ends
 // it too, keeping what was said. The first time, a short note says what
 // voice does and what is kept. With 200 recordings waiting to be sent, the
@@ -21,15 +22,19 @@ import 'package:record/record.dart';
 import '../app/prefs.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/modal.dart' show showTkToast, showTkTip;
+import '../kit/arc_menu.dart';
+import '../kit/mobile.dart' show tkPush;
+import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart' show TkCta;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'voice_list.dart' show VoiceListPage, VoiceTab, voiceOpenList;
 import 'voice_queue.dart';
+import 'voice_settings.dart' show VoiceSettingsPage;
 
-/// The tip a tap (not a hold) of the microphone shows over it.
-const voiceHoldTip = 'Hold to talk, let go to send';
+/// The pill over the microphone's menu.
+const voiceMenuHint = 'Hold the mic to talk';
 
 /// The longest a command may be (engine/voice's cap).
 const voiceMaxSeconds = 60;
@@ -122,50 +127,18 @@ const voiceSlideToCancel = 80.0;
 /// The website's spring (website/site: --spring), for the button's grow.
 const voiceSpring = Cubic(0.2, 1.45, 0.4, 1);
 
-/// A tap's shake of the microphone (as WhatsApp's voice-note button):
-/// half a second, each swing eased by [voiceShakeCurve].
-const voiceShakeTime = Duration(milliseconds: 500);
-const voiceShakeCurve = Cubic(0.36, 0.07, 0.19, 0.97);
-
-/// A tap's ring out of the microphone: 1.1 s each, twice.
-const voiceRingTime = Duration(milliseconds: 1100);
-const voiceRingTimes = 2;
-
-/// The shake's swings: (at, x px, turn in degrees, scale), from rest to
-/// rest (the founder's drawing, 9 December 2026).
-const _swings = <(double, double, double, double)>[
-  (0, 0, 0, 1),
-  (0.15, -6, -8, 1.04),
-  (0.30, 6, 8, 1.04),
-  (0.45, -4, -5, 1),
-  (0.60, 4, 5, 1),
-  (0.75, -2, 0, 1),
-  (1, 0, 0, 1),
-];
-
-/// Where the shake has the microphone at [v] (0 to 1 of [voiceShakeTime]):
-/// its offset, turn (radians) and scale; at rest at 0 and 1.
-({double dx, double turn, double scale}) voiceShakeAt(double v) {
-  if (v <= 0 || v >= 1) return (dx: 0, turn: 0, scale: 1);
-  var i = 0;
-  while (i < _swings.length - 2 && v > _swings[i + 1].$1) {
-    i++;
-  }
-  final (a, b) = (_swings[i], _swings[i + 1]);
-  final k = voiceShakeCurve.transform(((v - a.$1) / (b.$1 - a.$1)).clamp(0.0, 1.0));
-  double mix(double x, double y) => x + (y - x) * k;
-  return (dx: mix(a.$2, b.$2), turn: mix(a.$3, b.$3) * pi / 180, scale: mix(a.$4, b.$4));
-}
-
 /// The round microphone in the bar's middle (§8): it records only while
-/// held, so a pocket or a passing thumb never starts one. A short tap shows
-/// how, as WhatsApp's voice-note button: it shakes, a ring pulses out of it
-/// twice and "Hold to talk" rises over it in a bubble with a pressing
-/// finger (with less motion asked for, only the bubble). Held, it grows with the website's spring and a lime
-/// ring comes round it (the channel switch on the website's first page);
-/// recording, the ring fills with the minute and the button breathes with
-/// the voice. Let go: sent. Slid left: thrown away. A screen reader's tap
-/// opens the sheet that records until Done, as holding is hard there.
+/// held, so a pocket or a passing thumb never starts one. A tap opens its
+/// menu (the founder's drawing, 9 December 2026; `showTkArcMenu`): the page
+/// dims, the microphone turns into an × and five round buttons spring out
+/// above it, "Hold the mic to talk" over them: Talk (the sheet that records
+/// until Done, for a screen reader too, as holding is hard there), To sort
+/// (with its count), Notes, Recordings and Settings. A tap of the ×, the
+/// dim or the back button closes it. Held, menu or not, it records at once:
+/// it grows with the website's spring and a lime ring comes round it (the
+/// channel switch on the website's first page); recording, the ring fills
+/// with the minute and the button breathes with the voice. Let go: sent.
+/// Slid left: thrown away.
 class VoiceMicButton extends StatefulWidget {
   const VoiceMicButton({super.key, required this.queue, required this.where, this.prefs, this.recorder});
   final VoiceQueue queue;
@@ -183,18 +156,19 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
   late final _press = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), reverseDuration: const Duration(milliseconds: 220));
   late final _grow = CurvedAnimation(parent: _press, curve: voiceSpring, reverseCurve: Curves.easeOutCubic);
 
-  /// A tap's shake, and its ring out of the microphone (both runs).
-  late final _shake = AnimationController(vsync: this, duration: voiceShakeTime);
-  late final _ring = AnimationController(vsync: this, duration: voiceRingTime * voiceRingTimes);
   final _link = LayerLink();
+
+  /// The menu, while open.
+  TkArcMenu? _menu;
 
   /// Set while the microphone is held.
   VoiceHold? _hold;
 
   @override
   void dispose() {
-    _shake.dispose();
-    _ring.dispose();
+    final menu = _menu;
+    _menu = null;
+    menu?.close(now: true);
     _press.dispose();
     _hold?.held.value = false;
     super.dispose();
@@ -221,7 +195,7 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
     return true;
   }
 
-  /// A screen reader's tap: the sheet that records until Done.
+  /// Talk: the sheet that records until Done.
   Future<void> _openSheet() async {
     if (!await _ready(holding: false) || !mounted) return;
     await showListening(context, queue: widget.queue, where: widget.where(), recorder: (widget.recorder ?? PhoneRecorder.new)());
@@ -253,23 +227,41 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
     WidgetsBinding.instance.scheduleFrame();
   }
 
-  /// A tap: shows how to hold it (the shake, the ring and the tip).
-  void _showHow() {
-    if (!_still) {
-      unawaited(_shake.forward(from: 0));
-      unawaited(_ring.forward(from: 0));
+  /// A tap: the menu opens, or closes when open.
+  void _toggleMenu() {
+    final open = _menu;
+    if (open != null) {
+      open.close();
+      return;
     }
-    showTkTip(context, link: _link, text: voiceHoldTip, press: true);
+    final q = widget.queue;
+    final sort = q.toSort;
+    late final TkArcMenu menu;
+    menu = showTkArcMenu(
+      context,
+      link: _link,
+      label: 'Voice menu',
+      hint: voiceMenuHint,
+      anchor: (context, open) => _face(context, _hold, open: open),
+      onClosed: () {
+        if (mounted && identical(_menu, menu)) setState(() => _menu = null);
+      },
+      items: [
+        TkArcItem(label: 'Talk', icon: 'b-talk', onTap: () => unawaited(_openSheet())),
+        TkArcItem(label: 'To sort', icon: 'b-to-sort', count: sort, countWords: '$sort to sort', onTap: () => _list(VoiceTab.toSort)),
+        TkArcItem(label: 'Notes', icon: 'b-note', onTap: () => _list(VoiceTab.notes)),
+        TkArcItem(label: 'Recordings', icon: 'b-wave', onTap: () => _list(VoiceTab.all)),
+        TkArcItem(label: 'Settings', icon: 'b-gear', onTap: () => unawaited(tkPush<void>(context, VoiceSettingsPage(auth: q.auth)))),
+      ],
+    );
+    setState(() => _menu = menu);
   }
 
-  /// Held: no shake or ring left from a tap just before.
-  void _rest() {
-    _shake
-      ..stop()
-      ..value = 0;
-    _ring
-      ..stop()
-      ..value = 0;
+  /// The Voice list on [tab], as Today's Voice row opens it.
+  void _list(VoiceTab tab) {
+    final open = voiceOpenList;
+    if (open != null) return open(tab);
+    unawaited(tkPush<void>(context, VoiceListPage(queue: widget.queue, tab: tab)));
   }
 
   void _letGo() {
@@ -278,13 +270,15 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
     if (h == null && mounted) unawaited(_press.reverse());
   }
 
-  Widget _face(BuildContext context, VoiceHold? hold) => AnimatedBuilder(
-    animation: Listenable.merge([_grow, ?hold?.level, ?hold?.progress, ?hold?.recording]),
+  Widget _face(BuildContext context, VoiceHold? hold, {Animation<double>? open}) => AnimatedBuilder(
+    animation: Listenable.merge([_grow, ?hold?.level, ?hold?.progress, ?hold?.recording, ?open]),
     builder: (context, _) => VoiceMicFace(
       grow: _grow.value,
       level: hold?.level.value ?? 0,
       progress: hold?.progress.value ?? 0,
       recording: hold?.recording.value ?? false,
+      open: open?.value ?? 0,
+      still: _still,
     ),
   );
 
@@ -292,10 +286,11 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Talk to Taskiem',
-      hint: 'Hold to talk',
+      label: 'Voice',
+      hint: 'Tap for the menu, hold to talk',
+      expanded: _menu != null,
       excludeSemantics: true,
-      onTap: () => unawaited(_openSheet()),
+      onTap: _toggleMenu,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _still ? _press.value = 1 : unawaited(_press.forward()),
@@ -304,12 +299,11 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
         },
         onTap: () {
           unawaited(_press.reverse());
-          // It shakes, a ring pulses out and a bubble rises over it,
-          // pointing at it (a touch anywhere, or holding it, puts it away).
-          _showHow();
+          _toggleMenu();
         },
         onLongPressStart: (_) {
-          _rest();
+          // Menu or not, a hold records at once.
+          _menu?.close(now: true);
           _press.value = 1;
           unawaited(_startHold());
         },
@@ -325,34 +319,8 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
           child: Center(
             child: SizedBox.square(
               dimension: VoiceMicFace.size,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // The tip and the held card follow the microphone's place,
-                  // not its shake.
-                  CompositedTransformTarget(link: _link, child: const SizedBox.square(dimension: VoiceMicFace.size)),
-                  Positioned.fill(
-                    child: AnimatedBuilder(
-                      animation: _ring,
-                      builder: (context, _) => VoiceMicRing(at: _ring.value),
-                    ),
-                  ),
-                  AnimatedBuilder(
-                    animation: _shake,
-                    builder: (context, child) {
-                      final s = voiceShakeAt(_shake.value);
-                      return Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.translationValues(s.dx, 0, 0)
-                          ..rotateZ(s.turn)
-                          ..scaleByDouble(s.scale, s.scale, 1, 1),
-                        child: child,
-                      );
-                    },
-                    child: _face(context, _hold),
-                  ),
-                ],
-              ),
+              // The menu and the held card follow the microphone's place.
+              child: CompositedTransformTarget(link: _link, child: _face(context, _hold)),
             ),
           ),
         ),
@@ -365,13 +333,35 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
 /// rest to 1 held: it grows with the spring and a ring comes round inside
 /// its edge, lime on pine, as the website's channel switch; [progress]
 /// fills the ring clockwise from the top (the minute used); [level], while
-/// [recording], is a soft halo that breathes with the voice.
+/// [recording], is a soft halo that breathes with the voice; [open] (0 to
+/// 1, its menu opening) turns the microphone into an ×, turning a quarter
+/// as one fades out and the other in ([still]: only the fade).
 class VoiceMicFace extends StatelessWidget {
-  const VoiceMicFace({super.key, this.grow = 0, this.level = 0, this.progress = 0, this.recording = false});
+  const VoiceMicFace({super.key, this.grow = 0, this.level = 0, this.progress = 0, this.recording = false, this.open = 0, this.still = false});
   final double grow;
   final double level;
   final double progress;
   final bool recording;
+  final double open;
+  final bool still;
+
+  /// The glyph: the microphone, or on its way to the × as [open] grows.
+  Widget _glyph(Color ink) {
+    final mic = TkIcon('b-mic', size: 26, stroke: 2, color: ink);
+    if (open <= 0) return mic;
+    final x = TkIcon('b-x', size: 24, stroke: 2.4, color: ink);
+    Widget turned(Widget g, double turn, double shown) => Opacity(
+      opacity: shown.clamp(0.0, 1.0),
+      child: still ? g : Transform.rotate(angle: turn, child: Transform.scale(scale: 1 - 0.4 * (1 - shown), child: g)),
+    );
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        if (open < 1) turned(mic, open * pi / 2, 1 - open),
+        turned(x, -(1 - open) * pi / 2, open),
+      ],
+    );
+  }
 
   static const size = 56.0;
 
@@ -412,45 +402,11 @@ class VoiceMicFace extends StatelessWidget {
                 ),
                 child: CustomPaint(
                   painter: VoiceRing(grow: grow.clamp(0.0, 1.0), progress: progress, track: ink.withValues(alpha: 0.2), fill: ring),
-                  child: Center(child: TkIcon('b-mic', size: 26, stroke: 2, color: ink)),
+                  child: Center(child: _glyph(ink)),
                 ),
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A tap's ring out of the microphone: 2 px in the microphone's own
-/// colour, its size, growing to 1.9 times as it fades from 0.7, eased out,
-/// [voiceRingTimes] times over [at] (0 to 1); nothing at rest.
-class VoiceMicRing extends StatelessWidget {
-  const VoiceMicRing({super.key, required this.at});
-  final double at;
-
-  /// The ring's grow and fade at [at] (null when none shows).
-  static ({double scale, double opacity})? ringAt(double at) {
-    if (at <= 0 || at >= 1) return null;
-    final k = Curves.easeOut.transform((at * voiceRingTimes) % 1);
-    return (scale: 1 + 0.9 * k, opacity: 0.7 * (1 - k));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final r = ringAt(at);
-    if (r == null) return const SizedBox.shrink();
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    return IgnorePointer(
-      child: Opacity(
-        opacity: r.opacity,
-        child: Transform.scale(
-          scale: r.scale,
-          child: DecoratedBox(
-            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: dark ? t.brandDark : t.brand, width: 2)),
-          ),
         ),
       ),
     );
