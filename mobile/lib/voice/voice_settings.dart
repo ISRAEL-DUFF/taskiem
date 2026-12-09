@@ -136,28 +136,28 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
             children: [
               TkListRow(
                 title: 'Use your voice',
-                sub: 'The microphone in the bar, for everyone in the business',
+                sub: 'For everyone in the business',
                 icon: 'b-mic',
                 chevron: false,
                 trailing: TkSwitch(label: 'Use your voice', on: on, onChanged: edit ? (v) => unawaited(_save({'on': v})) : null),
               ),
               TkListRow(
                 title: 'Record at once',
-                sub: 'Sales, stock, payments and orders without a tap. Paying always asks.',
+                sub: 'No tap needed · paying always asks',
                 icon: 'b-bolt',
                 chevron: false,
                 trailing: TkSwitch(label: 'Record at once', on: atOnce, onChanged: edit && on ? (v) => unawaited(_save({'at_once': v})) : null),
               ),
               TkListRow(
                 title: 'Remind me in the evening',
-                sub: 'Once, after closing, only when I have a question',
+                sub: 'After closing, if I have a question',
                 icon: 'b-bell',
                 chevron: false,
                 trailing: TkSwitch(label: 'Remind me in the evening', on: evening, onChanged: edit && on ? (v) => unawaited(_save({'remind_evening': v})) : null),
               ),
               TkListRow(
                 title: 'Bring notes back on their day',
-                sub: 'A note about a day shows on Today that morning',
+                sub: 'Shows on Today that morning',
                 icon: 'b-note',
                 chevron: false,
                 trailing: TkSwitch(label: 'Bring notes back on their day', on: back, onChanged: edit && on ? (v) => unawaited(_save({'bring_back': v})) : null),
@@ -173,7 +173,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
             children: [
               TkListRow(
                 title: 'Names I listen for',
-                sub: widget.auth.me?.delivers == true ? 'The businesses you deliver for, references and areas' : 'Your products, and staff’s and riders’ first names',
+                sub: widget.auth.me?.delivers == true ? 'Businesses, references and areas' : 'Products and people’s first names',
                 icon: 'b-person',
                 onTap: () => unawaited(tkPush<void>(context, VoiceNamesPage(auth: widget.auth))),
               ),
@@ -197,9 +197,9 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
               TkListRow(title: 'Keep recordings', sub: 'The words stay with the record', icon: 'b-clock', amount: keep == 365 ? 'A year' : '$keep days', chevron: false, onTap: edit ? _keep : null),
               TkListRow(
                 title: 'A big figure waits',
-                sub: own == null ? 'Ten times your usual sale · now ${naira(_int(s['big_figure_learnt_kobo']))}' : 'Your own amount',
+                sub: own == null ? 'Learnt · ten times your usual sale' : 'Your own amount',
                 icon: 'b-gauge',
-                amount: own == null ? 'Learnt' : naira(own),
+                amountKobo: own ?? _int(s['big_figure_learnt_kobo']),
                 chevron: false,
                 onTap: edit ? _bigFigure : null,
               ),
@@ -207,7 +207,7 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
               if (s['customers'] is Map)
                 TkListRow(
                   title: 'Customers’ voice notes',
-                  sub: (s['customers'] as Map)['answer_at_once'] == false ? 'Kept to play back · all come to you' : 'Kept to play back · their own questions answered at once',
+                  sub: (s['customers'] as Map)['answer_at_once'] == false ? 'Kept to play back · all come to you' : 'Kept to play back · answers at once',
                   icon: 'b-chat',
                   onTap: () => unawaited(tkPush<void>(context, CustomerVoicePage(auth: widget.auth, settings: s)).then((_) => _load())),
                 ),

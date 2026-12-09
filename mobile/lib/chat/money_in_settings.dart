@@ -192,7 +192,7 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
               TkListRow(
                 key: const ValueKey('recognise'),
                 title: 'Recognise my own money',
-                sub: on ? 'Taskiem marks money from your own wallet and accounts' : 'Off: nothing is marked or suggested',
+                sub: on ? 'From your own wallet and accounts' : 'Off: nothing is marked or suggested',
                 icon: 'b-check-ring',
                 square: look.teal,
                 trailing: TkSwitch(label: 'Recognise my own money', on: on, onChanged: _owner && !_busy.contains('recognise') ? _setRecognise : null),
@@ -207,7 +207,7 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
                 TkListRow(
                   key: const ValueKey('withdrawal'),
                   title: _str(w['bank_name']).isEmpty ? 'The account you withdraw to' : _str(w['bank_name']),
-                  sub: [_str(w['account']), 'The account you withdraw to, always ours'].where((x) => x.isNotEmpty).join(' · '),
+                  sub: [_str(w['account']), 'Where you withdraw to · always ours'].where((x) => x.isNotEmpty).join(' · '),
                   icon: 'b-bank',
                   square: look.violet,
                   chevron: false,
@@ -292,7 +292,7 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
                 TkListRow(
                   key: ValueKey('words ${x['words']}'),
                   title: _str(x['words']),
-                  sub: [wordUses(_int(x['uses'])), if (x['hidden'] == true) 'hidden from the quick choices'].join(' · '),
+                  sub: [wordUses(_int(x['uses'])), if (x['hidden'] == true) 'not a quick choice'].join(' · '),
                   icon: 'b-note',
                   square: look.teal,
                   trailing: TkSwitch(

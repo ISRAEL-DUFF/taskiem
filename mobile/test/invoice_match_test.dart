@@ -56,6 +56,7 @@ final _invoices = [
 
 void main() {
   setUpAll(loadFonts);
+  setUp(() => matchClock = () => DateTime.utc(2026, 11, 12, 12));
 
   test('payments grouped; the words of a match, a split and an account', () {
     final g = groupSuggestions([_suggestion('S1', 'INV-0001', 60), _suggestion('S2', 'INV-0002', 90)]);

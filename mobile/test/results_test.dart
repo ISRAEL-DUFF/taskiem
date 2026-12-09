@@ -97,11 +97,11 @@ void main() {
   testWidgets('a class ready to check: the average, the subjects, Approve', (t) async {
     final sent = await open(t, (c) => ClassResultsPage(auth: c.auth, term: 't1', cls: 'c1', title: 'SS 1 Science'));
     await looks(t, 'results-class');
-    expect(find.text('Chidinma Okafor'), findsOneWidget);
+    expect(find.text('Chidinma Okafor'), findsWidgets, reason: 'the top, and in Students');
     expect(find.text('Mathematics'), findsWidgets);
     expect(find.text('What stands out'), findsOneWidget);
-    expect(find.text('4 of 4 failed · class average 35.0 · pass mark 40'), findsOneWidget);
-    expect(find.text('Missed the Mathematics exam · marked ABS'), findsOneWidget);
+    expect(find.text('4 of 4 failed · pass mark 40'), findsOneWidget);
+    expect(find.text('Missed the Mathematics exam'), findsOneWidget);
     expect(find.text('Preview a card'), findsNothing, reason: 'only once approved');
     expect(find.text('Approve'), findsOneWidget);
     await t.tap(find.text('Approve'));
@@ -327,7 +327,7 @@ void main() {
     // Waiting for you: only the class whose sheet is theirs to bring in.
     expect(find.text('Waiting for you'), findsOneWidget);
     expect(find.text('Your sheet'), findsOneWidget);
-    expect(find.text('30 students · your Mathematics waiting'), findsOneWidget);
+    expect(find.text('Your Mathematics waiting'), findsOneWidget);
     expect(find.text('Results set-up'), findsNothing);
   });
 

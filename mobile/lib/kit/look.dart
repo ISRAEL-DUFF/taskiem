@@ -1299,31 +1299,95 @@ class TkDayMarks extends StatelessWidget {
   }
 }
 
-/// A small tile of a figure: its label in an accent's ink, the figure, a
-/// line; three across ([TkStatTiles]).
+/// A small tile of a figure: its label, the figure (red when [ink] is
+/// red), a short line under it; [TkStatTiles] lays them out.
 typedef TkStat = ({String label, Color ink, String value, String line});
 
-/// Figures three across on tiles (two rows with large text).
+/// Figures on soft tiles, two or three across (premium,
+/// docs/spec/mobile-app-look.md, "Premium"): the label small and grey, the
+/// figure large, its line under it. A group of a page's figures reads at a
+/// glance this way, where rows of them read as a list. The figure is never
+/// cut: too wide for its tile, it shrinks. At the largest text, one
+/// across.
 class TkStatTiles extends StatelessWidget {
-  const TkStatTiles(this.stats, {super.key});
+  const TkStatTiles(this.stats, {super.key, this.across, this.onTaps, this.semantics});
   final List<TkStat> stats;
 
-  // Calm ("Simple pages"): each figure a row, its words, its line under
-  // them, the figure at its end, whole.
+  /// What each tile opens, by its place (null for none).
+  final List<VoidCallback?>? onTaps;
+
+  /// What a screen reader hears for each tile, by its place, in place of
+  /// its words.
+  final List<String?>? semantics;
+
+  /// How many across; two, or three for three figures, unless given.
+  final int? across;
+
   @override
-  Widget build(BuildContext context) => TkPanel(
-    inset: 14,
-    children: [
-      for (final s in stats)
-        TkListRow(
-          title: s.label,
-          sub: s.line,
-          leading: const SizedBox.shrink(),
-          amount: s.value,
-          amountColor: _isRed(context, s.ink) ? TkLook.of(context).redInk : null,
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final n = _large(context) ? 1 : (across ?? (stats.length == 3 ? 3 : 2));
+    final narrow = n >= 3;
+    Widget tile(TkStat s) {
+      final i = stats.indexOf(s);
+      final tap = onTaps != null && i < onTaps!.length ? onTaps![i] : null;
+      final said = semantics != null && i < semantics!.length ? semantics![i] : null;
+      final box = Semantics(
+      container: true,
+      button: tap != null,
+      label: said ?? [s.label, s.value, if (s.line.isNotEmpty) s.line].join(', '),
+      onTap: tap,
+      excludeSemantics: true,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(narrow ? 12 : 14, 13, narrow ? 10 : 14, 13),
+        decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, color: t.muted)),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                s.value,
+                maxLines: 1,
+                softWrap: false,
+                style: tkText(size: narrow ? 18 : 20, weight: 700, lineHeight: 1.15, color: _isRed(context, s.ink) ? look.redInk : t.text).copyWith(fontFeatures: tkTabular),
+              ),
+            ),
+            if (s.line.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(s.line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, color: t.muted)),
+            ],
+          ],
         ),
-    ],
-  );
+      ),
+    );
+      return tap == null ? box : TapArea(child: TkPress(onTap: tap, scale: 0.97, child: box));
+    }
+    final rows = <List<TkStat>>[for (var i = 0; i < stats.length; i += n) stats.sublist(i, math.min(i + n, stats.length))];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var r = 0; r < rows.length; r++) ...[
+          if (r > 0) const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < n; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(child: i < rows[r].length ? tile(rows[r][i]) : const SizedBox()),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 /// One of a sheet's actions as a tile (as drawn): its icon over a short

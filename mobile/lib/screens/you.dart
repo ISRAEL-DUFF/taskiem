@@ -738,7 +738,7 @@ class _YouHomeState extends State<YouHome> with Polling {
             children: [
               TkListRow(
                 title: 'Start something',
-                sub: 'A business, or workflows to automate your work',
+                sub: 'A business, or workflows',
                 icon: 'b-plus',
                 square: TkLook.of(context).lime,
                 onTap: () => tkPush<void>(context, StartSomethingScreen(auth: auth)),
@@ -993,7 +993,7 @@ class YouSettingsScreen extends StatelessWidget {
               children: [
                 TkListRow(
                   title: 'Your bank account',
-                  sub: 'Where withdrawals go and friends pay you back',
+                  sub: 'Withdrawals and friends’ paybacks',
                   icon: 'b-bank',
                   square: look.lime,
                   onTap: () => tkPush<void>(context, PayoutAccountPage(auth: auth)),

@@ -57,13 +57,17 @@ typedef MoneyReason = ({String reason, String label, String meaning});
 /// The five reasons and Other, as the server gives them (GET
 /// /v1/money/reasons); shown at once, before the server answers.
 const moneyReasons = <MoneyReason>[
-  (reason: 'owner_money', label: 'Owner’s money', meaning: 'The owner or a partner put their own money in'),
+  (reason: 'owner_money', label: 'Owner’s money', meaning: 'Put in by the owner or a partner'),
   (reason: 'loan', label: 'A loan', meaning: 'Money borrowed, to be paid back'),
   (reason: 'own_transfer', label: 'From our own account', meaning: 'Moved from another of our accounts'),
-  (reason: 'sale', label: 'A sale with no invoice', meaning: 'A customer paid for something we did not invoice'),
+  (reason: 'sale', label: 'A sale with no invoice', meaning: 'Paid for something not invoiced'),
   (reason: 'not_ours', label: 'Not ours: to send back', meaning: 'Sent to us by mistake'),
-  (reason: 'other', label: 'Other', meaning: 'Anything else, in your own words; counted as other income'),
+  (reason: 'other', label: 'Other', meaning: 'Your own words; other income'),
 ];
+
+/// A reason's meaning in one short line (premium: never cut): the app's
+/// own words for the reasons it knows, else the server's.
+String reasonMeaning(MoneyReason r) => moneyReasons.where((x) => x.reason == r.reason).map((x) => x.meaning).firstOrNull ?? r.meaning;
 
 const _reasonIcons = {
   'owner_money': 'b-person',
@@ -354,7 +358,7 @@ class ExplainFields extends StatelessWidget {
                 choice(key: 'unknown', title: 'I don’t know yet', sub: 'The money stays in To match', icon: 'b-query', on: d.reason == 'unknown', onTap: () => d.pick('unknown')),
               for (final r in reasons)
                 if (r.reason != 'other')
-                  choice(key: r.reason, title: r.label, sub: r.meaning, icon: reasonIcon(r.reason), on: d.reason == r.reason, onTap: () => d.pick(r.reason)),
+                  choice(key: r.reason, title: r.label, sub: reasonMeaning(r), icon: reasonIcon(r.reason), on: d.reason == r.reason, onTap: () => d.pick(r.reason)),
             ],
           ),
           if (afterReasons != null) ...[const SizedBox(height: 12), afterReasons!],
@@ -375,7 +379,7 @@ class ExplainFields extends StatelessWidget {
               choice(
                 key: 'other',
                 title: 'Other…',
-                sub: other?.meaning ?? 'Anything else, in your own words; counted as other income',
+                sub: other == null ? moneyReasons.last.meaning : reasonMeaning(other),
                 icon: 'b-plus',
                 on: d.reason == 'other' && d.typing,
                 onTap: () => d.pick('other', typing: true),
@@ -611,8 +615,8 @@ class _ExplainSheetState extends State<ExplainSheet> {
           title: 'The sale',
           inset: 56,
           children: [
-            way(false, 'Just say it was a sale', 'Counted as sales; the stock is not changed', 'b-bag'),
-            way(true, 'Record what was sold', 'Pick the items from your stock; it goes down', 'b-box'),
+            way(false, 'Just say it was a sale', 'Counted as sales; stock unchanged', 'b-bag'),
+            way(true, 'Record what was sold', 'Pick the items; your stock goes down', 'b-box'),
           ],
         ),
         if (_record) ...[
@@ -896,7 +900,7 @@ class _SentBackSheetState extends State<SentBackSheet> {
           title: 'How it went back',
           inset: 56,
           children: [
-            if (_offered.isNotEmpty) way('payout', 'The payout Taskiem found', 'A payout of $amount within 14 days of the money coming in', 'b-money-out'),
+            if (_offered.isNotEmpty) way('payout', 'The payout Taskiem found', 'A payout of $amount within 14 days', 'b-money-out'),
             way('bank', 'Sent from my bank', 'Or any other way, outside Taskiem', 'b-bank'),
           ],
         ),
@@ -1090,7 +1094,8 @@ class MoneyInByKind extends StatelessWidget {
       title: title,
       titleLines: 2,
       sub: sub,
-      subLines: 1,
+      // Other's own words are the line itself (premium: two lines, never cut).
+      subLines: title == 'Other' && top.length > 1 ? 2 : 1,
       icon: icon,
       square: look.teal,
       amountKobo: kobo,

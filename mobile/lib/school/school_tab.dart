@@ -153,7 +153,7 @@ class _SchoolTabState extends State<SchoolTab> {
             TkListRow(title: 'Payments and cash', icon: 'b-cash', square: look.teal, amount: (_waiting ?? 0) > 0 ? '$_waiting waiting' : null, onTap: () => _go(PaymentsPage(auth: _auth))),
             TkListRow(title: 'Receipts', icon: 'b-receipt', square: look.orange, onTap: () => _go(ReceiptsPage(auth: _auth))),
             TkListRow(title: 'Classes, terms and fees', icon: 'b-fees', square: const Color(0xFF8E8E93), onTap: () => _go(TermsPage(auth: _auth))),
-            TkListRow(title: 'School settings', icon: 'gear', square: const Color(0xFF8E8E93), onTap: () => _go(SchoolSettingsPage(auth: _auth))),
+            TkListRow(title: 'School settings', icon: 'b-tools', square: look.blue, onTap: () => _go(SchoolSettingsPage(auth: _auth))),
           ],
         ),
       ],
@@ -183,13 +183,6 @@ class _SchoolTabState extends State<SchoolTab> {
             Text('of ${naira(expected)} · ${kobo(o['invoiced'])} of ${kobo(o['enrolled'])} invoiced', style: tkText(size: 13, color: t.muted)),
             const SizedBox(height: 12),
             TkProgress(expected == 0 ? 0 : (collected / expected).clamp(0.0, 1.0), color: look.lime, semanticsLabel: 'Collected of expected'),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: _kv(t, 'Still owed', naira(kobo(o['outstanding_kobo'])))),
-                Expanded(child: _kv(t, 'Due by today', naira(kobo(o['expected_by_now_kobo'])))),
-              ],
-            ),
           ],
         ),
       ),
@@ -202,8 +195,9 @@ class _SchoolTabState extends State<SchoolTab> {
               TkListRow(
                 title: '${_yours.length} cash ${_yours.length == 1 ? 'payment' : 'payments'} waiting',
                 sub: _yours.length == 1
-                    ? '${nameOr(_yours.first)}, ${naira(kobo(_yours.first['amount_kobo']))} · ${str(_yours.first['approver']).isEmpty ? 'a second person' : str(_yours.first['approver'])} approves it'
+                    ? '${nameOr(_yours.first)}, ${naira(kobo(_yours.first['amount_kobo']))}'
                     : 'A second person approves each',
+                amountSub: _yours.length == 1 ? '${str(_yours.first['approver']).isEmpty ? 'a second person' : str(_yours.first['approver'])} approves' : null,
                 icon: 'b-cash',
                 square: look.teal,
                 onTap: () => _go(PaymentsPage(auth: _auth, status: 'pending')),
@@ -223,51 +217,68 @@ class _SchoolTabState extends State<SchoolTab> {
               ),
           ],
         ),
-      TkHighlights(
-        tiles: [
-          TkHighlight(label: 'This week', icon: 'b-calendar', color: look.tealInk, value: naira(kobo(o['this_week_kobo'])), line: 'collected since Monday'),
-          TkHighlight(
-            label: 'Owed',
-            icon: 'b-clock',
-            color: look.redInk,
-            value: naira(kobo(o['debtors_kobo'])),
-            line: kobo(o['overdue_kobo']) > 0 ? '${naira(kobo(o['overdue_kobo']))} overdue' : 'none overdue',
-            onTap: () => _go(DebtorsPage(auth: _auth)),
-          ),
-          TkHighlight(label: 'Matched', icon: 'b-check', color: look.limeInk, value: '${kobo(mapOf(o['matched'])?['auto_percent'])}%', line: 'by itself'),
+      () {
+        final owed = kobo(o['outstanding_kobo']);
+        final debtors = kobo(o['debtors_kobo']);
+        final overdue = kobo(o['overdue_kobo']);
+        final ok = last?['reconciles'] == true;
+        final problems = kobo(last?['problems']);
+        final tiles = <(TkStat, VoidCallback?)>[
+          ((label: 'Still owed', ink: owed > 0 ? look.redInk : t.text, value: naira(owed), line: overdue > 0 ? '${naira(overdue)} overdue' : 'none overdue'), () => _go(DebtorsPage(auth: _auth))),
+          // What debtors owe, when it is not the same figure.
+          if (debtors != owed) ((label: 'Owed by debtors', ink: look.redInk, value: naira(debtors), line: '${kobo(o['debtors'])} students'), () => _go(DebtorsPage(auth: _auth))),
+          ((label: 'Due by today', ink: t.text, value: naira(kobo(o['expected_by_now_kobo'])), line: ''), null),
+          ((label: 'This week', ink: t.text, value: naira(kobo(o['this_week_kobo'])), line: 'since Monday'), null),
           if (clearance != null)
-            TkHighlight(
-              label: 'Cleared',
-              icon: 'b-shield',
-              color: look.violetInk,
-              value: '${kobo(clearance['cleared'])} of ${kobo(clearance['students'])}',
-              line: kobo(clearance['students']) == 0 ? 'no students yet' : '${(100 * kobo(clearance['cleared']) / kobo(clearance['students'])).round()}% of students',
-              onTap: () => _go(ClearancePage(auth: _auth)),
-            ),
-          if (total > 0)
-            TkHighlight(
-              wide: true,
-              label: 'How parents paid',
-              icon: 'b-bank',
-              color: look.orangeInk,
-              chart: TkSplitBar(
-                parts: [
-                  for (var i = 0; i < how.length; i++)
-                    (label: howPaidWords[str(how[i]['how'])] ?? str(how[i]['how']), share: (100 * kobo(how[i]['kobo']) / total).round(), color: colours[i % colours.length]),
-                ],
+            (
+              (
+                label: 'Cleared',
+                ink: t.text,
+                value: '${kobo(clearance['cleared'])} of ${kobo(clearance['students'])}',
+                line: kobo(clearance['students']) == 0 ? 'no students yet' : '${(100 * kobo(clearance['cleared']) / kobo(clearance['students'])).round()}% of students',
               ),
+              () => _go(ClearancePage(auth: _auth)),
             ),
-          if (kobo(o['pass_through_kobo']) > 0)
-            TkHighlight(
-              wide: true,
-              label: 'Collected for others',
-              icon: 'schools',
-              color: look.blueInk,
-              value: naira(kobo(o['pass_through_kobo'])),
-              line: maps(o['pass_through']).map((b) => '${str(b['body'])} ${naira(kobo(b['kobo']))}').join(' · '),
+          ((label: 'Matched by itself', ink: t.text, value: '${kobo(mapOf(o['matched'])?['auto_percent'])}%', line: ''), null),
+          if (last == null)
+            ((label: 'The day’s close', ink: t.text, value: 'Not yet', line: 'after midnight'), () => _go(CloseDayPage(auth: _auth)))
+          else
+            (
+              (
+                label: ok ? 'Reconciled' : 'The day’s close',
+                ink: ok ? t.text : look.redInk,
+                value: ok ? dayWords(str(last['day'])) : '$problems ${problems == 1 ? 'problem' : 'problems'}',
+                line: ok
+                    ? '${lagosClock(str(last['ran_at']))} by ${str(last['ran_by']) == 'platform' ? 'Taskiem' : 'a person'}'
+                    : '${dayWords(str(last['day']))} · ${lagosClock(str(last['ran_at']))}',
+              ),
+              () => _go(CloseDayPage(auth: _auth, day: str(last['day']))),
             ),
-        ],
-      ),
+        ];
+        return TkStatTiles([for (final x in tiles) x.$1], onTaps: [for (final x in tiles) x.$2]);
+      }(),
+      if (total > 0)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TkSection(title: 'How parents paid'),
+            const SizedBox(height: 6),
+            TkSplitBar(
+              parts: [
+                for (var i = 0; i < how.length; i++)
+                  (label: howPaidWords[str(how[i]['how'])] ?? str(how[i]['how']), share: (100 * kobo(how[i]['kobo']) / total).round(), color: colours[i % colours.length]),
+              ],
+            ),
+          ],
+        ),
+      if (kobo(o['pass_through_kobo']) > 0)
+        TkSection(
+          title: 'Collected for others',
+          children: [
+            TkListRow(title: 'In all', amountKobo: kobo(o['pass_through_kobo']), summary: true),
+            for (final b in maps(o['pass_through'])) TkListRow(title: str(b['body']), amountKobo: kobo(b['kobo']), summary: true),
+          ],
+        ),
       if (kobo(o['debtors']) > 0)
         TkSection(
           title: 'Owing, by how late',
@@ -304,32 +315,8 @@ class _SchoolTabState extends State<SchoolTab> {
               ),
           ],
         ),
-      TkSection(
-        title: 'The day’s close',
-        inset: 56,
-        children: [
-          if (last == null)
-            TkListRow(title: 'No day closed yet', sub: 'Taskiem closes each day after midnight', icon: 'b-clock', square: const Color(0xFF8E8E93), onTap: () => _go(CloseDayPage(auth: _auth))),
-          if (last != null)
-            TkListRow(
-              title: last['reconciles'] == true ? '${dayWords(str(last['day']))} reconciles' : '${dayWords(str(last['day']))}: ${kobo(last['problems'])} ${kobo(last['problems']) == 1 ? 'problem' : 'problems'}',
-              sub: 'Taken ${lagosClock(str(last['ran_at']))} by ${str(last['ran_by']) == 'platform' ? 'Taskiem' : 'a person'}',
-              icon: last['reconciles'] == true ? 'b-check' : 'b-alert',
-              square: last['reconciles'] == true ? look.lime : look.red,
-              onTap: () => _go(CloseDayPage(auth: _auth, day: str(last['day']))),
-            ),
-        ],
-      ),
     ];
   }
-
-  Widget _kv(TkTokens t, String k, String v) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(k, style: tkText(size: 12, color: t.muted)),
-      Text(v, style: tkText(size: 14, weight: 650, color: t.text).copyWith(fontFeatures: tkTabular)),
-    ],
-  );
 }
 
 /// One age of what is owed: its words, a bar for how many, the count.

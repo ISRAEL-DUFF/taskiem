@@ -1044,7 +1044,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> {
                 title: 'Always ask before it runs',
                 icon: 'b-shield',
                 square: look.violet,
-                sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once unless this is on' : 'It already asks: its steps change things',
+                sub: widget.tool.care.level == 'answers' ? 'It only reads, so it runs at once' : 'It asks: its steps change things',
                 titleLines: 2,
                 chevron: false,
                 trailing: TkSwitch(
@@ -1555,7 +1555,10 @@ class MadeListPage extends StatelessWidget {
                   ];
                   return TkListRow(
                     title: r.title,
-                    sub: [r.sub ?? '', if (acts.isNotEmpty) acts.map((a) => a.$2.label).join(' · ')].where((s) => s.isNotEmpty).join('\n'),
+                    sub: r.sub ?? '',
+                    // The row's buttons at its end in the accent: its tap does them.
+                    amountSub: acts.isEmpty ? null : acts.map((a) => a.$2.label).join(' · '),
+                    amountSubColor: look.accent,
                     icon: madeIconFor(run),
                     square: acts.isEmpty ? look.blue : look.teal,
                     status: (r.state?.text ?? '').isEmpty ? null : r.state!.text,

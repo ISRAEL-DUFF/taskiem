@@ -22,7 +22,7 @@ import '../app/auth.dart';
 import '../app/links.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkEmpty, TkLoading;
+import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart';
 import '../kit/modal.dart' show openOrSay;
 import '../kit/polling.dart';
@@ -130,7 +130,7 @@ String? scheduleWords(String cron) {
   if (hour == null) return null;
   final time = '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
   if (f[2] == '*' && f[4] == '*') return 'Every day at $time';
-  if (f[2] == '*' && f[4] == '1-5') return 'Every weekday (Monday to Friday) at $time';
+  if (f[2] == '*' && f[4] == '1-5') return 'Every weekday at $time';
   if (f[2] == '*') {
     final w = n(f[4], 0, 7);
     return w == null ? null : 'Every ${_days[w % 7]} at $time';
@@ -629,77 +629,77 @@ class _TodayTabState extends State<TodayTab> with Polling {
       }
     }
 
-    // Today's counts as rows (calm, docs/spec/mobile-app-look.md): no
-    // tiles; each its line and its figure at the end.
-    final todayRows = <Widget>[
+    // Today's figures as tiles (premium, docs/spec/mobile-app-look.md,
+    // "Premium"): each large on its own, its line under it; what opens,
+    // opens from its tile.
+    final runs = _runs ?? const <Map<String, dynamic>>[];
+    final failedRuns = runs.where((r) => r['status'] == 'failed' || r['status'] == 'needs_reconciliation').toList();
+    final lastRun = failedRuns.isNotEmpty ? failedRuns.first : (runs.isNotEmpty ? runs.first : null);
+    final tiles = <(TkStat, VoidCallback?, String)>[
       if (counts != null)
-        TkListRow(
-          title: 'Orders',
-          sub: counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'None waiting for you',
-          icon: 'b-box',
-          square: look.teal,
-          amount: '${counts.count}',
-          semanticsLabel: 'Orders today: ${counts.count}, ${counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'none waiting for you'}',
-          onTap: () => _go(StorefrontOrdersPage(auth: _auth, now: widget.now)),
+        (
+          (label: 'Orders', ink: t.text, value: '${counts.count}', line: counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'None waiting for you'),
+          () => _go(StorefrontOrdersPage(auth: _auth, now: widget.now)),
+          'Orders today: ${counts.count}, ${counts.waiting > 0 ? '${counts.waiting} waiting for you' : 'none waiting for you'}',
         ),
       if (best != null)
-        TkListRow(
-          title: 'Best hour, ${hourWords(best)}',
-          sub: payments == 1 ? '1 payment today' : '$payments payments today',
-          icon: 'b-bars',
-          square: look.lime,
-          amountKobo: perHour![best].round(),
-          semanticsLabel: 'Best hour today: ${hourWords(best)}, ${naira(perHour[best].round())}',
+        (
+          (label: 'Best hour, ${hourWords(best)}', ink: t.text, value: naira(perHour![best].round()), line: payments == 1 ? '1 payment today' : '$payments payments today'),
+          null,
+          'Best hour today: ${hourWords(best)}, ${naira(perHour[best].round())}',
         ),
       if (week != null)
-        TkListRow(
-          title: 'Jobs this week',
-          sub: _int(week['failed']) > 0 ? (_int(week['failed']) == 1 ? '1 needs a look' : '${_int(week['failed'])} need a look') : (_int(week['total']) > 0 ? 'All went well' : 'Nothing yet'),
-          icon: 'b-bolt',
-          square: _int(week['failed']) > 0 ? look.red : look.blue,
-          amount: '${_int(week['total'])}',
-          semanticsLabel: 'Jobs done this week: ${_int(week['total'])}',
-          onTap: () => _web('/runs'),
+        (
+          (
+            label: 'Jobs this week',
+            ink: t.text,
+            value: '${_int(week['total'])}',
+            line: _int(week['failed']) > 0 ? (_int(week['failed']) == 1 ? '1 needs a look' : '${_int(week['failed'])} need a look') : (_int(week['total']) > 0 ? 'All went well' : 'Nothing yet'),
+          ),
+          () => _web('/runs'),
+          'Jobs done this week: ${_int(week['total'])}',
         ),
       if (_workflows != null && counts == null)
-        TkListRow(
-          title: 'Working for you',
-          sub: live.length == 1 ? 'workflow is live' : 'workflows are live',
-          icon: 'b-flow',
-          square: look.lime,
-          amount: '${live.length}',
-          semanticsLabel: 'Working for you: ${live.length} live',
-          onTap: () => _web('/workflows'),
+        (
+          (label: 'Working for you', ink: t.text, value: '${live.length}', line: live.length == 1 ? 'workflow is live' : 'workflows are live'),
+          () => _web('/workflows'),
+          'Working for you: ${live.length} live',
         ),
+      if (_runsOK && lastRun != null)
+        (
+          (
+            label: 'Activity',
+            ink: failedRuns.isNotEmpty ? look.red : t.text,
+            value: failedRuns.isNotEmpty ? '${failedRuns.length} failed' : '${runs.length} ran',
+            line: '${lastRun['workflow']}',
+          ),
+          () => _web('/runs/${Uri.encodeComponent(_str(lastRun['id']))}'),
+          '${lastRun['workflow']} ${runWords(_str(lastRun['status']))}, ${shortWhen(_str(lastRun['started_at']), now)}. Open it',
+        ),
+      if (_int(_voice?['sales_by_voice_today']) > 0)
+        (
+          (label: 'Sales by voice', ink: t.text, value: '${_int(_voice?['sales_by_voice_today'])}', line: 'Recorded today'),
+          () => widget.onVoice!(VoiceTab.all),
+          'Sales by voice today: ${_int(_voice?['sales_by_voice_today'])}. Open voice commands',
+        ),
+      if ((widget.voiceQueue?.waitingCount ?? 0) > 0 && widget.onVoice != null)
+        (
+          (label: 'Voice notes waiting to send', ink: t.text, value: '+${widget.voiceQueue!.waitingCount}', line: 'Counted once read'),
+          () => widget.onVoice!(VoiceTab.phone),
+          '${widget.voiceQueue!.waitingCount} voice notes waiting to send, not in today’s figures yet. Open them',
+        ),
+    ];
+
+    // The places one press from Today, a row each with no line under it.
+    final moreRows = <Widget>[
       // Always a way to what was said (founder, 8 December 2026).
       if (widget.onVoice != null && widget.voiceQueue?.mic.value == true)
         TkListRow(
           title: 'Voice',
-          sub: 'What you said, and what each came to',
           icon: 'b-mic',
           square: look.lime,
           semanticsLabel: 'Voice: what you said, and what each came to. Open it',
           onTap: () => widget.onVoice!(VoiceTab.all),
-        ),
-      if (_int(_voice?['sales_by_voice_today']) > 0)
-        TkListRow(
-          title: 'Sales by voice',
-          sub: 'Recorded by voice today',
-          icon: 'b-mic',
-          square: look.lime,
-          amount: '${_int(_voice?['sales_by_voice_today'])}',
-          semanticsLabel: 'Sales by voice today: ${_int(_voice?['sales_by_voice_today'])}. Open voice commands',
-          onTap: () => widget.onVoice!(VoiceTab.all),
-        ),
-      if ((widget.voiceQueue?.waitingCount ?? 0) > 0 && widget.onVoice != null)
-        TkListRow(
-          title: 'Voice notes waiting to send',
-          sub: 'In today’s figures once they are read',
-          icon: 'b-cloud-off',
-          square: look.lime,
-          amount: '+${widget.voiceQueue!.waitingCount}',
-          semanticsLabel: '${widget.voiceQueue!.waitingCount} voice notes waiting to send, not in today’s figures yet. Open them',
-          onTap: () => widget.onVoice!(VoiceTab.phone),
         ),
       if (lastWeek != null && _int(lastWeek['notes']) > 0)
         TkListRow(
@@ -713,16 +713,47 @@ class _TodayTabState extends State<TodayTab> with Polling {
       // The wallet and its transactions, one press from Today (founder,
       // 1 December 2026), for those who see the money.
       if (day != null && _auth.can('invoice.read')) ...[
-        TkListRow(title: 'Wallet', sub: 'Your balance and account', icon: 'b-bank', square: look.lime, semanticsLabel: 'Open the wallet', onTap: _wallet),
+        TkListRow(title: 'Wallet', icon: 'b-bank', square: look.lime, semanticsLabel: 'Open the wallet', onTap: _wallet),
         TkListRow(
           title: 'Transactions',
-          sub: 'Money in and out',
           icon: 'b-swap',
           square: look.lime,
           semanticsLabel: 'Open transactions',
           onTap: () => _go(MoneyTransactionsPage(auth: _auth, backLabel: 'Back to Today', now: widget.now)),
         ),
       ],
+      if (setup != null)
+        () {
+          final next = [for (final id in setup.left) ?checklist[id]].firstOrNull;
+          return TkListRow(
+            title: 'Finish setting up',
+            sub: next == null ? '' : 'Next: ${next.$1[0].toLowerCase()}${next.$1.substring(1)}',
+            icon: 'b-start',
+            square: look.blue,
+            amount: '${setup.done} of ${setup.total}',
+            semanticsLabel: 'Finish setting up: ${setup.done} of ${setup.total} done${next == null ? '' : '. Next: ${next.$1}'}. Open it on the web',
+            onTap: () => _web(next?.$2 ?? '/start'),
+          );
+        }(),
+      if (_workflows != null)
+        () {
+          final w = live.firstOrNull;
+          final n = w == null ? 0 : ((w['recent'] as List?) ?? const []).whereType<num>().fold<num>(0, (a, b) => a + b).toInt();
+          return TkListRow(
+            title: 'Running for you',
+            sub: w == null ? 'Nothing yet' : '${_str(w['name'])}\n${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)}',
+            // Its name, then when it runs (a schedule) on a line of its own.
+            subLines: 2,
+            icon: 'b-flow',
+            square: look.teal,
+            amount: '${live.length}',
+            amountSub: w == null ? null : (n == 0 ? 'no runs' : (n == 1 ? 'ran once' : 'ran $n times')),
+            semanticsLabel: w == null
+                ? 'Running for you: nothing yet. Open workflows on the web'
+                : 'Running for you: ${live.length}. ${_str(w['name'])}, ${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)}, ${n == 0 ? 'no runs in 2 weeks' : (n == 1 ? 'ran once in 2 weeks' : 'ran $n times in 2 weeks')}. Open workflows on the web',
+            onTap: () => _web('/workflows'),
+          );
+        }(),
     ];
 
     return TkScreen(
@@ -746,7 +777,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   '${todayWords(now)}${tenant.isNotEmpty ? ' · $tenant' : ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted),
+                  style: tkText(size: 14, lineHeight: 1.3, color: t.muted),
                 ),
               ],
             ),
@@ -818,8 +849,9 @@ class _TodayTabState extends State<TodayTab> with Polling {
                   children: [
                     Expanded(
                       child: TkListRow(
-                        title: w.amount != null ? '$step ${w.amount}' : step,
-                        sub: '${firstPay ? 'First payment to this account' : _str(a['workflow'])} · asked ${shortWhen(_str(a['requested_at']), now)}',
+                        title: step,
+                        sub: [?w.amount, firstPay ? 'first payment to them' : 'asked ${shortWhen(_str(a['requested_at']), now)}'].join(' · '),
+                        semanticsLabel: '$step${w.amount != null ? ', ${w.amount}' : ''}. ${firstPay ? 'First payment to this account. ' : ''}Asked ${shortWhen(_str(a['requested_at']), now)}. Open approvals on the web',
                         icon: 'b-receipt',
                         square: firstPay ? look.orange : look.violet,
                         onTap: () => _web('/approvals'),
@@ -844,7 +876,8 @@ class _TodayTabState extends State<TodayTab> with Polling {
             for (final p in toMatch.take(3))
               TkListRow(
                 title: 'Match ${p['amount_kobo'] == null ? 'a payment' : naira(p['left_kobo'] is num ? _int(p['left_kobo']) : _int(p['amount_kobo']))}',
-                sub: '${channelWords(_str(p['channel']))} · ${shortWhen(_str(p['received_at']), now)} · no invoice found yet',
+                sub: '${channelWords(_str(p['channel']))} · no invoice yet',
+                status: shortWhen(_str(p['received_at']), now),
                 icon: 'b-cash',
                 square: look.orange,
                 onTap: () => _go(InvoiceMatchPage(auth: _auth)),
@@ -856,7 +889,8 @@ class _TodayTabState extends State<TodayTab> with Polling {
                 final refund = o['status'] == 'refund_due';
                 return TkListRow(
                   title: '${refund ? 'Refund' : 'Order'} from $who',
-                  sub: '#${o['reference']} · ${naira(_int(o['total_kobo']))} · ${shortWhen(_str(o['created_at']), now)}',
+                  sub: '#${o['reference']} · ${shortWhen(_str(o['created_at']), now)}',
+                  amountKobo: _int(o['total_kobo']),
                   icon: refund ? 'b-refund' : 'b-box',
                   square: refund ? look.orange : look.teal,
                   onTap: () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: widget.now, backLabel: 'Back to Today')),
@@ -864,31 +898,11 @@ class _TodayTabState extends State<TodayTab> with Polling {
               }(),
           ],
         ),
-        if (todayRows.isNotEmpty) TkSection(title: 'Today', inset: 56, children: todayRows),
-        if (_runsOK)
-          TkSection(
-            title: 'Activity',
-            inset: 56,
-            onSeeAll: () => _web('/runs'),
-            seeAllLabel: 'See all runs',
-            empty: _runs != null ? 'Nothing has run yet. Publish a workflow and its runs show here.' : null,
-            children: [
-              if (_runsError != null) Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_runsError!)),
-              if (_runs == null && _runsError == null)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6),
-                  child: TkLoading(rows: 3, label: 'Loading the latest runs…'),
-                ),
-              for (final r in _runs ?? const <Map<String, dynamic>>[])
-                TkListRow(
-                  title: '${r['workflow']} ${runWords(_str(r['status']))}',
-                  sub: shortWhen(_str(r['started_at']), now),
-                  icon: 'b-bolt',
-                  square: r['status'] == 'failed' || r['status'] == 'needs_reconciliation' ? look.red : look.blue,
-                  onTap: () => _web('/runs/${Uri.encodeComponent(_str(r['id']))}'),
-                ),
-            ],
-          ),
+        if (tiles.isNotEmpty) ...[
+          const TkSection(title: 'Today'),
+          TkStatTiles([for (final x in tiles) x.$1], onTaps: [for (final x in tiles) x.$2], semantics: [for (final x in tiles) x.$3]),
+        ],
+        if (_runsError != null) TkErrorBox(_runsError!),
         if (_pages.isNotEmpty)
           TkSection(
             title: 'Your pages',
@@ -925,62 +939,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
                 }(),
             ],
           ),
-        if (setup != null)
-          TkSection(
-            title: 'Finish setting up',
-            inset: 56,
-            trailing: Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Text('${setup.done} of ${setup.total}', style: tkHint(t)),
-            ),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                child: Semantics(
-                  label: 'Set-up progress: ${setup.done} of ${setup.total}',
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: SizedBox(
-                      height: 8,
-                      child: Stack(
-                        children: [
-                          Container(color: t.tkSoft),
-                          FractionallySizedBox(
-                            widthFactor: setup.total == 0 ? 0 : setup.done / setup.total,
-                            child: Container(color: look.lime),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              for (final id in setup.left.take(3))
-                if (checklist[id] case final c?) TkListRow(title: c.$1, sub: 'On the web', icon: 'b-check', square: look.lime, onTap: () => _web(c.$2)),
-              TkListRow(title: 'See every step', icon: 'b-start', square: look.blue, onTap: () => _web('/start')),
-            ],
-          ),
-        if (_workflows != null)
-          TkSection(
-            title: 'Running for you',
-            inset: 56,
-            onSeeAll: () => _web('/workflows'),
-            seeAllLabel: 'See all workflows',
-            empty: 'Nothing yet. Pick a template on the web to get started.',
-            children: [
-              for (final w in live.take(5))
-                () {
-                  final n = ((w['recent'] as List?) ?? const []).whereType<num>().fold<num>(0, (a, b) => a + b).toInt();
-                  return TkListRow(
-                    title: _str(w['name']),
-                    sub: '${triggerWords(w['trigger'] is Map ? _map(w['trigger']) : null)} · ${n == 0 ? 'no runs in 2 weeks' : (n == 1 ? 'ran once in 2 weeks' : 'ran $n times in 2 weeks')}',
-                    icon: 'b-flow',
-                    square: look.teal,
-                    onTap: () => _web('/workflows/${Uri.encodeComponent(_str(w['id']))}'),
-                  );
-                }(),
-            ],
-          ),
+        if (moreRows.isNotEmpty) TkSection(title: 'More', inset: 56, children: moreRows),
         if (!_shop && !_money && !_runsOK && !_decides && _forms.isEmpty) const TkEmpty(icon: 'home', title: 'Your day', line: 'What needs you shows here as it comes.'),
       ],
     );
