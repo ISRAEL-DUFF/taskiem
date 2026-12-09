@@ -254,6 +254,7 @@ class TkTextBox extends StatefulWidget {
     this.money = false,
     this.signed = false,
     this.secret = false,
+    this.secretWhat = 'password',
     this.plain = false,
     this.phone = false,
     this.max,
@@ -286,8 +287,12 @@ class TkTextBox extends StatefulWidget {
   /// the keypad with its minus.
   final bool signed;
 
-  /// A key (`type="password"`): hidden as typed.
+  /// A key (`type="password"`): hidden as typed, with the eye at its end
+  /// to show it (`TkSecretEye`).
   final bool secret;
+
+  /// What [secret] hides, for the eye's words: "Show password", "Show key".
+  final String secretWhat;
 
   /// Pasted as it is (`autocomplete="off" spellcheck="false"`): no
   /// suggestions, no corrections.
@@ -321,6 +326,9 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
   final _focus = FocusNode();
   final _stack = GlobalKey();
   VoiceTyper? _typer;
+
+  /// A secret shown in clear (the eye pressed). Never kept.
+  bool _shown = false;
   List<Rect> _marks = const [];
   TextRange? _marksFor;
 
@@ -447,6 +455,9 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
     // One box at a time: while another listens or writes, no microphone here.
     final other = VoiceTyping.active.value;
     final mic = v != null && widget.enabled && VoiceTyping.usable && !listening && (other == null || identical(other, v));
+    // A secret never types by voice (`long`): the eye takes the
+    // microphone's place.
+    final eye = widget.secret && !area;
     final over = widget.max == null ? 0 : max(0, widget.controller.text.runes.length - widget.max!);
     if (over != _over) _boxes?.changed();
     _over = over;
@@ -471,7 +482,7 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
         autofocus: widget.autofocus,
         minLines: widget.lines,
         maxLines: area ? null : 1,
-        obscureText: widget.secret && !area,
+        obscureText: widget.secret && !area && !_shown,
         autocorrect: !(widget.secret || widget.plain),
         enableSuggestions: !(widget.secret || widget.plain),
         keyboardType: widget.digits != null
@@ -511,7 +522,12 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
           constraints: BoxConstraints(minHeight: widget.height),
           // Where the words sat inside the outline it had: the same place,
           // the outline drawn only while it listens or is over its limit.
-          padding: EdgeInsets.symmetric(horizontal: (listening ? 12 : 16) + edge, vertical: (area || listening ? (listening ? 12 : 14) : 0) + edge),
+          padding: EdgeInsets.fromLTRB(
+            (listening ? 12 : 16) + edge,
+            (area || listening ? (listening ? 12 : 14) : 0) + edge,
+            (listening ? 12 : (eye ? 4 : 16)) + edge,
+            (area || listening ? (listening ? 12 : 14) : 0) + edge,
+          ),
           alignment: Alignment.centerLeft,
           decoration: border == null ? tkFieldBox(context) : tkFieldBox(context).copyWith(border: Border.all(color: border, width: 1.5)),
           child: listening
@@ -523,7 +539,12 @@ class _TkTextBoxState extends State<TkTextBox> implements TkWaitingBox {
                     if (_marks.isNotEmpty) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: VoiceTypeMarks(_marks, look.chipOn)))),
                     Padding(
                       padding: EdgeInsets.only(right: mic && !area ? 30 : 0, bottom: mic && area ? 26 : 0),
-                      child: field,
+                      child: eye
+                          ? Row(children: [
+                              Expanded(child: field),
+                              TkSecretEye(what: widget.secretWhat, shown: _shown, onTap: () => setState(() => _shown = !_shown)),
+                            ])
+                          : field,
                     ),
                     if (mic && area)
                       Positioned(right: -8, bottom: -6, child: VoiceTypeMic(onTap: () => unawaited(_speak())))

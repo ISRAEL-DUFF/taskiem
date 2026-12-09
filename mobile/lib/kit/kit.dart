@@ -198,6 +198,10 @@ class TkField extends StatefulWidget {
 class _TkFieldState extends State<TkField> {
   final _focus = FocusNode();
 
+  /// A password shown in clear (the eye pressed). Never kept: hidden again
+  /// each time the screen opens.
+  bool _shown = false;
+
   @override
   void dispose() {
     _focus.dispose();
@@ -210,6 +214,26 @@ class _TkFieldState extends State<TkField> {
     // In the app's own look (the sign-in card), as drawn: the words small
     // and muted over the box, its corners rounder.
     final own = TkAppLook.on(context);
+    final field = Material(
+      type: MaterialType.transparency,
+      child: TextField(
+        controller: widget.controller,
+        focusNode: _focus,
+        autofocus: widget.autofocus,
+        obscureText: widget.obscure && !_shown,
+        keyboardType: widget.keyboard,
+        autofillHints: widget.autofill,
+        onSubmitted: widget.onSubmitted,
+        onChanged: widget.onChanged,
+        cursorColor: t.text,
+        showCursor: !TkField.debugHideCaret,
+        style: tkText(size: own ? 15 : 14, color: t.text),
+        decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkFieldHint(context, tkText(size: own ? 15 : 14))),
+        inputFormatters: widget.digits == null
+            ? const <TextInputFormatter>[]
+            : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
+      ),
+    );
     // The words and the field are one to a screen reader and a finger.
     return TapField(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -220,32 +244,53 @@ class _TkFieldState extends State<TkField> {
         ),
         Container(
           constraints: BoxConstraints(minHeight: widget.minHeight),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: EdgeInsets.only(left: 12, right: widget.obscure ? 4 : 12),
           alignment: Alignment.centerLeft,
           decoration: tkFieldBox(context, radius: own ? 12 : Tk.radiusSm),
-          child: Material(
-            type: MaterialType.transparency,
-            child: TextField(
-              controller: widget.controller,
-              focusNode: _focus,
-              autofocus: widget.autofocus,
-              obscureText: widget.obscure,
-              keyboardType: widget.keyboard,
-              autofillHints: widget.autofill,
-              onSubmitted: widget.onSubmitted,
-              onChanged: widget.onChanged,
-              cursorColor: t.text,
-              showCursor: !TkField.debugHideCaret,
-              style: tkText(size: own ? 15 : 14, color: t.text),
-              decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkFieldHint(context, tkText(size: own ? 15 : 14))),
-              inputFormatters: widget.digits == null
-                  ? const <TextInputFormatter>[]
-                  : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
-            ),
-          ),
+          child: Row(children: [
+            Expanded(child: field),
+            if (widget.obscure) TkSecretEye(shown: _shown, onTap: () => setState(() => _shown = !_shown)),
+          ]),
         ),
       ],
     ));
+  }
+}
+
+/// The eye at the end of a password box (`TkField(obscure:)`, a secret
+/// `TkTextBox`): grey, pressed to show what was typed in clear (then the eye
+/// with a line through it), pressed again to hide it. The words, the caret
+/// and the autofill stay as they are.
+class TkSecretEye extends StatelessWidget {
+  const TkSecretEye({super.key, required this.shown, required this.onTap, this.what = 'password'});
+
+  final bool shown;
+  final VoidCallback onTap;
+
+  /// What is hidden, for a screen reader: "Show password", "Show key".
+  final String what;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return TapArea(
+      child: Semantics(
+        button: true,
+        toggled: shown,
+        label: shown ? 'Hide $what' : 'Show $what',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: GestureDetector(
+          key: const ValueKey('secret-eye'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: TkIcon(shown ? 'b-eye-off' : 'b-eye', size: 20, color: t.muted),
+          ),
+        ),
+      ),
+    );
   }
 }
 
