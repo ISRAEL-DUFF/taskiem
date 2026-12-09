@@ -1959,7 +1959,9 @@ void main() {
       expect(find.bySemanticsLabel('What was said, 1:00'), findsOneWidget, reason: 'a minute, not 0:60');
       for (final n in [1, 2]) {
         await t.tap(find.bySemanticsLabel('What was said, 1:00'));
-        for (var i = 0; i < 6; i++) {
+        // Until the player is asked for and the copy let go (a slow CI
+        // machine fetches and writes the copy later), up to 5 s.
+        for (var i = 0; i < 125 && (players < n || dir.listSync().isNotEmpty); i++) {
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
           await t.pump();
         }
