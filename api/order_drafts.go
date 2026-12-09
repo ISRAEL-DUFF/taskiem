@@ -107,6 +107,9 @@ type orderDraftView struct {
 	// NotSold are the things asked for that the business does not sell,
 	// told to the customer with the order.
 	NotSold []string `json:"not_sold,omitempty"`
+	// CustomerName is who the order is for, on the business's list of
+	// orders sent to customers to confirm (GET /v1/order-drafts).
+	CustomerName string `json:"customer_name,omitempty"`
 }
 
 // draftRow is a draft as read, opened.
@@ -587,6 +590,7 @@ func catalogueSyncDue(tenant uuid.UUID, now time.Time) bool {
 
 func (s *Server) orderDraftRoutes(r chi.Router) {
 	r.With(s.need(PermOrders)).Get("/customer-chats/{id}/orders", s.listOrderDrafts)
+	r.With(s.need(PermOrders)).Get("/order-drafts", s.listAskedDrafts)
 	r.With(s.need(PermOrders), s.tenantWide).Post("/customer-chats/{id}/orders", s.startOrderDraft)
 	r.With(s.need(PermOrders), s.tenantWide).Put("/order-drafts/{id}", s.changeOrderDraft)
 	r.With(s.need(PermOrders), s.tenantWide).Post("/order-drafts/{id}/ask", s.askOrderDraft)
@@ -699,6 +703,46 @@ func (s *Server) listOrderDrafts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"orders": out, "zones": opts.Zones, "pay_page": opts.PayPage, "items": pickable(items)})
 }
 
+// listAskedDrafts answers GET /v1/order-drafts?status=asked: the
+// business's orders sent to customers to confirm (or asked about) and not
+// yet answered, the latest sent first, each with who it is for. The app's
+// Orders tab shows them under Waiting for the customer.
+func (s *Server) listAskedDrafts(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	ctx := r.Context()
+	if st := r.URL.Query().Get("status"); st != "asked" {
+		writeErr(w, http.StatusBadRequest, "status is asked: the orders sent to customers")
+		return
+	}
+	out := []orderDraftView{}
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT `+draftCols+draftFrom+` WHERE d.tenant_id = $1 AND d.status = 'asked'
+			ORDER BY d.asked_at DESC NULLS LAST, d.created_at DESC LIMIT 50`, p.TenantID)
+		if err != nil {
+			return err
+		}
+		list, err := s.scanDrafts(ctx, tx, p.TenantID, rows)
+		if err != nil {
+			return err
+		}
+		for _, d := range list {
+			v := d.view()
+			chat, _, err := s.customerChatIn(ctx, tx, p.TenantID, d.chat.String())
+			if err != nil {
+				return err
+			}
+			v.CustomerName = chat.Name
+			out = append(out, v)
+		}
+		return nil
+	})
+	if err != nil {
+		s.orderDraftFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"orders": out})
+}
+
 // pickItem is an item staff may put on an order: each product on sale, and
 // each size of one sold in sizes (a line names the size).
 type pickItem struct {
@@ -706,6 +750,10 @@ type pickItem struct {
 	Name      string `json:"name"`
 	PriceKobo *int64 `json:"price_kobo,omitempty"`
 	Left      *int64 `json:"left,omitempty"`
+	// Product and ProductName are a size's product (its row id) and its
+	// name, so a list shows the product once and opens its sizes.
+	Product     string `json:"product,omitempty"`
+	ProductName string `json:"product_name,omitempty"`
 }
 
 func pickable(items []storefront.Item) []pickItem {
@@ -719,7 +767,7 @@ func pickable(items []storefront.Item) []pickItem {
 			continue
 		}
 		for _, z := range storefront.SizeItems(it) {
-			out = append(out, pickItem{ID: z.ID, Name: z.Name, PriceKobo: z.PriceKobo, Left: z.Stock})
+			out = append(out, pickItem{ID: z.ID, Name: z.Name, PriceKobo: z.PriceKobo, Left: z.Stock, Product: it.ID, ProductName: it.Name})
 		}
 	}
 	return out
@@ -792,6 +840,9 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newLine := "" // the line a new product is made for, by its id
+	// ownPrice: a line of staff's own (new_product on line -1, the app's
+	// "Add something not in the list"), added at its price.
+	var ownPrice int64
 	if c.Op == "new_product" {
 		// A thing not in the catalogue, added as a product and put on the
 		// line: made first, then chosen as any item is.
@@ -800,7 +851,11 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 			s.orderDraftFail(w, r, err)
 			return
 		}
-		c.Op, c.ItemID, newLine = "choose", id, lineID
+		if c.Line == ownLine {
+			c.Op, c.ItemID, c.Quantity, ownPrice = "add", id, 1, c.PriceKobo
+		} else {
+			c.Op, c.ItemID, newLine = "choose", id, lineID
+		}
 	}
 	items, err := s.catalogueFor(ctx, p.TenantID)
 	if err != nil {
@@ -849,6 +904,13 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		if err := applyDraftChange(&d.body, c, items); err != nil {
 			return err
 		}
+		if ownPrice > 0 {
+			// Its price as typed, kept as a price staff set (a product
+			// there already by that name keeps the price given here).
+			if err := applyDraftChange(&d.body, draftChange{Op: "price", Line: len(d.body.Lines) - 1, PriceKobo: ownPrice}, items); err != nil {
+				return err
+			}
+		}
 		// A delivery area picked for the address (as it is now): kept for
 		// its place; an address changed under the area the reader picked:
 		// its own area and fee (order_zones.go).
@@ -881,6 +943,10 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 }
 
 func badDraft(msg string) error { return customerSendErr{http.StatusBadRequest, msg} }
+
+// ownLine is new_product's line for a line of staff's own, added at the
+// end: a thing not in the catalogue, at the price given.
+const ownLine = -1
 
 // applyDraftChange makes one change on a draft's body.
 func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) error {
@@ -1093,11 +1159,18 @@ func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 	case req.Version != d.version:
 		s.orderDraftFail(w, r, errDraftChanged)
 		return
-	case len(d.body.Open()) == 0:
-		s.orderDraftFail(w, r, badDraft("the order has no questions to ask"))
+	case len(d.body.Open()) == 0 && d.ready() != "":
+		s.orderDraftFail(w, r, badDraft("the order has no questions to ask, and cannot be sent to confirm yet: "+d.ready()))
 		return
 	}
-	text := s.customerQuestions(s.Orders.CustomerLanguage(ctx, p.TenantID), d.body.Draft)
+	l := s.Orders.CustomerLanguage(ctx, p.TenantID)
+	text := s.customerQuestions(l, d.body.Draft)
+	if len(d.body.Open()) == 0 {
+		// Nothing to ask: the whole order, for them to confirm (the app's
+		// New order, "Send to them to confirm"); staff confirm it on the
+		// card once they say yes.
+		text = s.customerToConfirm(l, d.body)
+	}
 	if _, _, err := s.sendCustomer(ctx, p.TenantID, d.chat.String(), customerSend{Text: text, ClientID: fmt.Sprintf("ask:%s:%d", d.id, d.version),
 		SenderID: p.Actor(), SenderName: s.memberFirstName(ctx, p)}); err != nil {
 		s.orderDraftFail(w, r, err)
@@ -1163,6 +1236,24 @@ func (s *Server) customerQuestions(l lang.Tag, d read.Draft) string {
 		b.WriteString(strings.TrimSpace(line))
 	}
 	return b.String()
+}
+
+// customerToConfirm is a whole order sent to the customer to confirm: its
+// lines, the delivery fee, the total, and how to answer, in the business's
+// language for customers.
+func (s *Server) customerToConfirm(l lang.Tag, b draftBody) string {
+	t := func(id string, kv ...string) string { return lang.Default().Text(l, id, kv...) }
+	var out strings.Builder
+	out.WriteString(t("customer.order_confirm"))
+	for _, x := range b.Lines {
+		fmt.Fprintf(&out, "\n%d × %s  %s", x.Quantity, x.Name, storefront.FormatNaira(x.PriceKobo*x.Quantity))
+	}
+	if b.Fulfilment == "delivery" && b.DeliveryKobo > 0 {
+		fmt.Fprintf(&out, "\n%s  %s", t("customer.chat_delivery"), storefront.FormatNaira(b.DeliveryKobo))
+	}
+	fmt.Fprintf(&out, "\n%s  %s", t("customer.chat_total"), storefront.FormatNaira(b.total()))
+	out.WriteString("\n\n" + t("customer.order_confirm_reply"))
+	return out.String()
 }
 
 func capitalFirst(s string) string {

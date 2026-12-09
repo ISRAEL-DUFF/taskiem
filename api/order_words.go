@@ -1,8 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -220,14 +224,25 @@ func (s *Server) draftNewProduct(ctx context.Context, p *Principal, draftID stri
 		if c.Version != d.version {
 			return errDraftChanged
 		}
-		if c.Line < 0 || c.Line >= len(d.body.Lines) {
-			return badDraft("no such line")
+		if c.Line == ownLine {
+			// A line of staff's own, added at the end once the product is
+			// made: kept apart from any other line's by its name.
+			if len(d.body.Lines) >= read.MaxLines {
+				return badDraft(fmt.Sprintf("an order has up to %d lines", read.MaxLines))
+			}
+			if d.status != "open" && d.status != "asked" {
+				return customerSendErr{http.StatusConflict, "this order is " + d.status + "; it cannot be changed"}
+			}
+		} else {
+			if c.Line < 0 || c.Line >= len(d.body.Lines) {
+				return badDraft("no such line")
+			}
+			if d.body.Lines[c.Line].ItemID != "" {
+				return badDraft("that line has its item already")
+			}
+			read.EnsureIDs(&d.body.Draft)
+			lineID = d.body.Lines[c.Line].ID
 		}
-		if d.body.Lines[c.Line].ItemID != "" {
-			return badDraft("that line has its item already")
-		}
-		read.EnsureIDs(&d.body.Draft)
-		lineID = d.body.Lines[c.Line].ID
 		sf, err = storefront.Get(ctx, tx, p.TenantID)
 		return err
 	})
@@ -267,7 +282,7 @@ func (s *Server) draftNewProduct(ctx context.Context, p *Principal, draftID stri
 	if err != nil {
 		return "", "", err
 	}
-	out, err := tr.call(ctx, s, "insert_rows", map[string]any{"table": t.Name, "rows": []any{checked}}, "draft-product:"+draftID+":"+lineID)
+	out, err := tr.call(ctx, s, "insert_rows", map[string]any{"table": t.Name, "rows": []any{checked}}, "draft-product:"+draftID+":"+cmp.Or(lineID, "own-"+ownKey(name)))
 	if err != nil {
 		return "", "", err
 	}
@@ -289,6 +304,13 @@ func (s *Server) draftNewProduct(ctx context.Context, p *Principal, draftID stri
 	delete(catalogueSynced, p.TenantID)
 	catalogueSyncMu.Unlock()
 	return id, lineID, nil
+}
+
+// ownKey names a line of staff's own by its product's name, for the
+// table's idempotency key (no spaces or other words there).
+func ownKey(name string) string {
+	sum := sha256.Sum256([]byte(matchKey(name)))
+	return hex.EncodeToString(sum[:8])
 }
 
 // mustCatalogue is the catalogue, or none when it cannot be read.

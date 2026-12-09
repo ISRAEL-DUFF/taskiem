@@ -10019,6 +10019,16 @@
       "reviewed": true,
       "context": "Joins the last two choices in a question: plate or cooler"
     },
+    "customer.order_confirm": {
+      "text": "Here is your order:",
+      "reviewed": true,
+      "context": "Before the lines of an order a business sends a customer on WhatsApp to confirm"
+    },
+    "customer.order_confirm_reply": {
+      "text": "Reply YES to confirm it, or tell us what to change.",
+      "reviewed": true,
+      "context": "After that order and its total: how the customer answers it"
+    },
     "customer.chat_expired": {
       "text": "Your order {reference} was not paid in time, so it is cancelled. Write to us to order again.",
       "reviewed": true,

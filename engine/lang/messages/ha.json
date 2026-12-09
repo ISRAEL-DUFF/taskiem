@@ -8409,6 +8409,14 @@
       "text": "ko",
       "reviewed": false
     },
+    "customer.order_confirm": {
+      "text": "Ga odar ka:",
+      "reviewed": false
+    },
+    "customer.order_confirm_reply": {
+      "text": "Ka amsa EH don ka tabbatar da shi, ko ka gaya mana abin da za a canza.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "Ba ka biya odar ka {reference} a kan lokaci ba, don haka an soke ta. Rubuto mana don sake yin oda.",
       "reviewed": false

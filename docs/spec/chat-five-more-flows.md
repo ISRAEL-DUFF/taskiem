@@ -272,6 +272,11 @@ Built 9 November 2026. `TestOrdersFromCustomersMessages` (`api/order_drafts_test
 - **Needs you** has a card for each order waiting for staff, opening the customer's thread.
 - **Voice notes:** where the business has voice notes on (Settings, Languages), a customer's voice note is transcribed after the webhook, the recording not kept; its words replace "Voice note" in the thread and are read for an order.
 - **API:** `/v1/customer-chats/{id}/orders` (list, with the business's delivery areas, whether it has a page to pay on, and what may be picked; start one) and `/v1/order-drafts/{id}` (change; ask, confirm, tell again, drop), for those who handle orders, in the Orders area.
+- **New order from the app's Orders tab (9 December 2026;** `docs/spec/mobile-app-look.md`, "New order"**):**
+  - `GET /v1/order-drafts?status=asked` lists every thread's orders sent to the customer and not yet answered, the latest sent first (at most 50), each with `customer_name`; for those who handle orders. Only `status=asked` is listed so (400 otherwise). `TestNewOrderSentToConfirm` (`api/order_drafts_asked_test.go`).
+  - **Ask with no questions** sends the whole order to confirm (its lines, the delivery fee, the total, and "Reply YES to confirm it, or tell us what to change", `customer.order_confirm` and `customer.order_confirm_reply`), once it is ready to be confirmed; it is then asked, as an order with questions is. The customer's yes is not read as a confirm: staff confirm it on the card.
+  - **A line of staff's own:** `new_product` on line −1 adds a thing not in the catalogue as a product (as a line's thing is added) and puts it on the order at the price given, kept as a price staff set.
+  - **What may be picked** names a size's product (`product`, `product_name`), so a list shows the product once and opens its sizes.
 - **Where it differs from the plan:**
   - **The card** is in the customer's thread; Needs you opens it rather than holding the card itself.
   - **Their own account number** is not used for an order: money into it is counted to their invoices. An order is paid on its page, at the door, or as staff arrange.

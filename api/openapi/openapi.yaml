@@ -17976,6 +17976,12 @@ paths:
                           type: integer
                         left:
                           type: integer
+                        product:
+                          type: string
+                          description: A size's product (its row id), so a list shows the product once and opens its sizes.
+                        product_name:
+                          type: string
+                          description: A size's product's name.
                   orders:
                     type: array
                     items:
@@ -18025,13 +18031,49 @@ paths:
                 $ref: '#/components/schemas/OrderDraft'
         default:
           $ref: '#/components/responses/Error'
+  /v1/order-drafts:
+    get:
+      operationId: listAskedOrderDrafts
+      tags:
+      - Customers
+      summary: 'The orders sent to customers, waiting for their answer'
+      description: 'Every thread''s orders sent to the customer (to confirm, or with questions) and not yet answered, the latest sent first, at most 50, each with who it is for. The app''s Orders tab shows them under Waiting for the customer.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: status
+        in: query
+        required: true
+        description: asked (the only one listed so).
+        schema:
+          type: string
+          enum: [asked]
+      responses:
+        '200':
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [orders]
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderDraft'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/order-drafts/{id}:
     put:
       operationId: changeOrderDraft
       tags:
       - Customers
       summary: Change an order before it is confirmed
-      description: 'One change, made on the version the card shows: choose an item for a line (answering its question), set how many, set a price, remove a line, add an item, or set its delivery, address, time, note, delivery fee and how it is paid. A line that named nothing in the catalogue is given a new product (new_product: its name and price, added to the catalogue on sale, for someone who looks after the page), or taken off as not sold (not_sold: the customer is told with the order). The words of a line whose item staff chose are kept for the business, so the next order that says them is matched.'
+      description: 'One change, made on the version the card shows: choose an item for a line (answering its question), set how many, set a price, remove a line, add an item, or set its delivery, address, time, note, delivery fee and how it is paid. A line that named nothing in the catalogue is given a new product (new_product: its name and price, added to the catalogue on sale, for someone who looks after the page), or taken off as not sold (not_sold: the customer is told with the order); new_product on line -1 is a line of staff''s own, a thing not in the catalogue added as a product and put on the order at the price given. The words of a line whose item staff chose are kept for the business, so the next order that says them is matched.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -18103,7 +18145,7 @@ paths:
       tags:
       - Customers
       summary: 'Ask the customer the order''s questions'
-      description: 'Its open questions go to the customer as one message from the business''s number; their answer is read onto the order.'
+      description: 'Its open questions go to the customer as one message from the business''s number; their answer is read onto the order. With no questions, the whole order (its lines, delivery fee and total) goes to them to confirm, when it is ready to be confirmed; staff confirm it once they say yes. Either way it is asked until they answer.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -66761,7 +66803,7 @@ components:
         status:
           type: string
           enum: [open, asked, confirmed, dropped]
-          description: 'open, staff have it; asked, its questions went to the customer.'
+          description: 'open, staff have it; asked, its questions or the whole order went to the customer.'
         lines:
           type: array
           items:
@@ -66779,6 +66821,9 @@ components:
           type: string
         delivery_kobo:
           type: integer
+        customer_name:
+          type: string
+          description: Who it is for (GET /v1/order-drafts only).
         not_sold:
           type: array
           description: The things asked for that the business does not sell, as the customer wrote them; told to them with the order
