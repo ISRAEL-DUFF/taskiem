@@ -24,6 +24,7 @@ import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chats.dart' show toneColours;
+import 'book_sheet.dart' show dayLabel, lagosDay;
 import 'composer.dart' show Pickers;
 import 'groups.dart' show pickOneOf;
 import 'order_pickers.dart' show BookingsDo, BookingsPickPage, OrdersDo, OrdersPickPage;
@@ -467,7 +468,12 @@ class _ProductsPageState extends State<ProductsPage> {
       final low = n == 0 ? 'Out' : (p.low ? 'Low' : null);
       return TkListRow(
         title: p.name,
-        sub: [if (p.sizes > 0) p.sizes == 1 ? '1 size' : '${p.sizes} sizes', if (p.priceKobo != null) p.priceWords, if (p.item['material'] == true) 'Used, not sold'].join(' · '),
+        sub: [
+          if (p.sizes > 0) p.sizes == 1 ? '1 size' : '${p.sizes} sizes',
+          if (p.priceKobo != null) p.priceWords,
+          if (p.item['material'] == true) 'Used, not sold',
+          if (countedLine(p.item, by: false).isNotEmpty) countedLine(p.item, by: false),
+        ].join(' · '),
         leading: photo,
         chevron: false,
         amount: n == null ? 'No count' : quantity(n, unit.isEmpty ? null : unit),
@@ -759,6 +765,32 @@ class CountSheet extends StatefulWidget {
   State<CountSheet> createState() => _CountSheetState();
 }
 
+/// The clock "Counted Mon" is read against; tests set it.
+DateTime Function() countClock = DateTime.now;
+
+/// When an item was last counted by hand (GET /v1/stock counted_at):
+/// "today", "yesterday", the weekday in the past week, else "24 Oct";
+/// "" when never.
+String countedDay(Object? at) {
+  final iso = at is String ? at : '';
+  if (iso.isEmpty || DateTime.tryParse(iso) == null) return '';
+  final day = lagosDay(iso);
+  final days = DateTime.parse(lagosDay(countClock().toUtc().toIso8601String())).difference(DateTime.parse(day)).inDays;
+  if (days <= 0) return 'today';
+  if (days == 1) return 'yesterday';
+  final label = dayLabel(day);
+  return days < 7 ? label.split(' ').first : label.split(' ').skip(1).join(' ');
+}
+
+/// "Counted Mon by Ada": when and by whom (their first name) it was last
+/// counted; "" when never.
+String countedLine(Map<String, dynamic> item, {bool by = true}) {
+  final when = countedDay(item['counted_at']);
+  if (when.isEmpty) return '';
+  final who = '${item['counted_by'] ?? ''}'.trim().split(RegExp(r'\s+')).first;
+  return 'Counted $when${by && who.isNotEmpty ? ' by $who' : ''}';
+}
+
 /// Why a count changes: the chat action's words (chat_actions.go stock.adjust).
 const countWhys = [('counted wrong', 'Counted wrong'), ('spoilt', 'Spoilt'), ('missing', 'Missing'), ('used', 'Used')];
 
@@ -813,7 +845,7 @@ class _CountSheetState extends State<CountSheet> {
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Semantics(
             container: true,
-            label: 'Now ${now == null ? 'not counted yet' : _qty(now)}',
+            label: ['Now ${now == null ? 'not counted yet' : _qty(now)}', if (countedLine(_p.item).isNotEmpty) countedLine(_p.item)].join(', '),
             excludeSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -821,6 +853,10 @@ class _CountSheetState extends State<CountSheet> {
                 Text('Now', style: tkText(size: 13, color: t.muted)),
                 const SizedBox(height: 2),
                 Text(now == null ? 'Not counted yet' : _qty(now), style: tkFigure(context, size: now == null ? 20 : 28)),
+                if (countedLine(_p.item).isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(countedLine(_p.item), style: tkText(size: 13.5, color: t.muted)),
+                ],
               ],
             ),
           ),

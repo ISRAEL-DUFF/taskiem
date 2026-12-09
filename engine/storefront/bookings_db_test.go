@@ -330,12 +330,12 @@ func TestOwnerChangesAndAutoConfirm(t *testing.T) {
 	if o := w.order(ref); o.Version != 1 || o.Status != "accepted" || !o.StartsAt.Equal(slot(2, 18, 0)) {
 		t.Fatalf("moved: %+v", o)
 	}
-	if _, err := w.orders.OwnerCancel(ctx, w.env.Tenant, other, "user:ada"); err != nil {
+	if _, err := w.orders.OwnerCancel(ctx, w.env.Tenant, other, "user:ada", "  We are\n closed today."); err != nil {
 		t.Fatal(err)
 	}
 	w.changes()
 	texts := w.texts()
-	if last := texts[len(texts)-1]; !strings.Contains(last, other) || !strings.Contains(last, "cancelled by the business") {
+	if last := texts[len(texts)-1]; !strings.Contains(last, other) || !strings.Contains(last, "cancelled by the business. Reason: We are closed today.") {
 		t.Fatalf("the customer was not told: %q", texts)
 	}
 	var alerts int

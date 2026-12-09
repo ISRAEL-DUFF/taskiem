@@ -115,6 +115,8 @@ func TestMaterialsWithoutACatalogue(t *testing.T) {
 	owner.must(200, "PATCH", "/v1/stock/items/"+thread, map[string]any{"reorder_level": 5})
 	if out := owner.must(200, "GET", "/v1/stock", nil); out["low"] != float64(1) || itemsByName(t, out)["Thread"]["stock"] != float64(3) {
 		t.Fatalf("counted and low: %v", out)
+	} else if th := itemsByName(t, out)["Thread"]; th["counted_at"] == nil || th["counted_by"] == "" || th["counted_by"] == nil {
+		t.Fatalf("when and by whom it was counted: %v", th)
 	}
 	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Needles", "quantity": 10, "material": true}, "Idempotency-Key", "n1")
 	if e := owner.must(409, "POST", "/v1/stock/items", map[string]any{"name": "Shirt", "quantity": 1, "price_kobo": 500000}, "Idempotency-Key", "s1"); e["code"] != "stock_off" {

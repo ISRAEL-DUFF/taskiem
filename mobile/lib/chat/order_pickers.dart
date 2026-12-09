@@ -22,6 +22,7 @@ import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show dayLabel, lagosDay, lagosTime, whenLabel;
 import 'bookings_page.dart' show addDays, canChange, cancelBooking, groupByDay, moveBooking;
 import 'groups.dart' show askSure;
@@ -553,6 +554,7 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
         _ => 'Free',
       },
       if (r['not_answering'] == true) 'not answering today',
+      if (r['today'] is int && (r['today'] as int) > 0) (r['today'] as int) == 1 ? '1 delivery today' : '${r['today']} deliveries today',
       if (zones.isEmpty) 'any area' else if (zone.isNotEmpty && zones.any((z) => z.toLowerCase() == zone.toLowerCase())) 'covers $zone' else zones.join(', '),
     ].join(' · ');
   }
@@ -776,13 +778,38 @@ class CancelBookingSheet extends StatefulWidget {
   State<CancelBookingSheet> createState() => _CancelBookingSheetState();
 }
 
+/// Why a booking is cancelled: the chip, and the words the customer reads
+/// after "Reason:" (POST …/cancel reason).
+const cancelWhys = [('We are closed that day', 'We are closed'), ('The stylist is away', 'Stylist away'), ('You asked us to cancel', 'They asked')];
+
 class _CancelBookingSheetState extends State<CancelBookingSheet> {
   bool _busy = false;
+  String _why = '';
+  final _own = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _own.addListener(() {
+      if (!mounted) return;
+      setState(() {
+        if (_own.text.trim().isNotEmpty) _why = '';
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _own.dispose();
+    super.dispose();
+  }
+
+  String get _reason => _own.text.trim().isNotEmpty ? _own.text.trim() : _why;
 
   Future<void> _cancel() async {
     setState(() => _busy = true);
     try {
-      final said = await cancelBooking(widget.auth, widget.booking);
+      final said = await cancelBooking(widget.auth, widget.booking, reason: _reason);
       if (mounted) Navigator.of(context).pop(said);
     } on Object catch (e) {
       if (!mounted) return;
@@ -814,12 +841,30 @@ class _CancelBookingSheetState extends State<CancelBookingSheet> {
             [_str(b['service_name']), if (kobo > 0) paid ? 'paid ${naira(kobo)}' : 'pays ${naira(kobo)} there'].where((x) => x.isNotEmpty).join(' · '),
           ],
         ),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'Why',
+              field: false,
+              child: TkChoiceChips<String>(
+                label: 'Why',
+                chips: cancelWhys,
+                on: _why,
+                onPick: (v) => setState(() {
+                  _why = _why == v ? '' : v;
+                  if (_why.isNotEmpty) _own.clear();
+                }),
+              ),
+            ),
+            TkKitField(label: 'Or write why', child: TkTextBox(controller: _own, max: 200, size: 15, height: 46, hint: 'We had a power cut')),
+          ],
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
             paid
-                ? 'The time is freed and ${_first(name)} is texted. Then refund the ${naira(kobo)} from Refund an order'
-                : 'The time is freed and ${_first(name)} is texted',
+                ? 'The time is freed and ${_first(name)} is texted${_reason.isEmpty ? '' : ' the reason'}. Then refund the ${naira(kobo)} from Refund an order'
+                : 'The time is freed and ${_first(name)} is texted${_reason.isEmpty ? '' : ' the reason'}',
             style: tkText(size: 13.5, color: t.muted),
           ),
         ),

@@ -105,8 +105,8 @@ Future<(ChatsData, List<String>)> _app(WidgetTester t, Widget Function(ChatsData
           }),
           '/v1/riders' => ok({
             'riders': [
-              {'id': 'r2', 'name': 'Emeka', 'active': true, 'zones': ['Ikeja'], 'presence': {'state': 'busy', 'until': '2026-12-09T10:40:00Z'}},
-              {'id': 'r1', 'name': 'Bayo', 'active': true, 'zones': ['Yaba'], 'presence': {'state': 'free'}},
+              {'id': 'r2', 'name': 'Emeka', 'active': true, 'zones': ['Ikeja'], 'presence': {'state': 'busy', 'until': '2026-12-09T10:40:00Z'}, 'today': 1},
+              {'id': 'r1', 'name': 'Bayo', 'active': true, 'zones': ['Yaba'], 'presence': {'state': 'free'}, 'today': 3},
               {'id': 'r3', 'name': 'Kemi', 'active': true, 'zones': <String>[], 'presence': {'state': 'off'}},
             ],
             'zones': <Object>[],
@@ -120,7 +120,7 @@ Future<(ChatsData, List<String>)> _app(WidgetTester t, Widget Function(ChatsData
           '/v1/stock' => ok({
             'keeps_stock': true,
             'items': [
-              {'id': 'indomie', 'name': 'Indomie', 'price_kobo': 850000, 'available': true, 'category': 'Provisions', 'stock': 46, 'unit': 'carton', 'low': false},
+              {'id': 'indomie', 'name': 'Indomie', 'price_kobo': 850000, 'available': true, 'category': 'Provisions', 'stock': 46, 'unit': 'carton', 'low': false, 'counted_at': '2026-12-07T15:00:00Z', 'counted_by': 'Ada Obi'},
               {'id': 'peanuts', 'name': 'Peanuts', 'price_kobo': 575000, 'available': true, 'category': 'Provisions', 'stock': 4, 'unit': 'carton', 'low': true},
               {'id': 'thread', 'name': 'Thread', 'available': false, 'material': true, 'category': 'Tailoring', 'stock': 12, 'unit': 'reel', 'low': false},
             ],
@@ -178,13 +178,17 @@ void main() {
   });
 
   testWidgets('Correct a count: the items with their counts, then the count with −/+ and why', (t) async {
+    countClock = () => DateTime.utc(2026, 12, 9, 9);
+    addTearDown(() => countClock = DateTime.now);
     final (_, sent) = await _app(t, (c) => ProductsPage(auth: c.auth, does: ProductsDo.count));
     expect(find.text('46 cartons'), findsOneWidget);
+    expect(find.text('₦8,500 · Counted Mon'), findsOneWidget, reason: 'when it was last counted');
     expect(find.text('Thread'), findsOneWidget, reason: 'what is used, not sold, is counted too');
     await looks(t, 'pick-count');
     await t.tap(find.text('Indomie'));
     await _settle(t);
     expect(find.text('Change the count'), findsOneWidget);
+    expect(find.text('Counted Mon by Ada'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('One fewer'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('One fewer'));
@@ -205,8 +209,8 @@ void main() {
     expect(find.text('With a rider 1'), findsOneWidget);
     await t.tap(find.text('Tunde Bakare'));
     await _settle(t);
-    expect(find.text('Free · covers Yaba'), findsOneWidget);
-    expect(find.text('Busy till 11:40 · Ikeja'), findsOneWidget);
+    expect(find.text('Free · 3 deliveries today · covers Yaba'), findsOneWidget);
+    expect(find.text('Busy till 11:40 · 1 delivery today · Ikeja'), findsOneWidget);
     expect(find.text('Give to the next free rider'), findsOneWidget);
     await t.tap(find.text('Bayo'));
     await t.pump();
@@ -236,10 +240,12 @@ void main() {
     await _settle(t);
     expect(find.text('Cancel and tell Halima'), findsOneWidget);
     expect(find.text('Move it instead'), findsOneWidget);
+    await t.tap(find.text('We are closed'));
+    await t.pump();
     await looks(t, 'pick-booking-cancel');
     await t.tap(find.text('Cancel and tell Halima'));
     await _settle(t);
-    expect(sent.single, 'POST /v1/storefront/bookings/BK-22/cancel {}');
+    expect(sent.single, 'POST /v1/storefront/bookings/BK-22/cancel {"reason":"We are closed that day"}');
     await t.pump(const Duration(seconds: 6));
   });
 

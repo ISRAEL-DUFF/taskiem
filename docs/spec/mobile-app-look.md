@@ -234,20 +234,25 @@ refunded"; See the order under it. **Correct a count** and **How many
 of an item** are the products list with each count at the row's end
 (what is used, not sold, too); the sheet is **Now 46 cartons**, the
 count with −/+, how far it moves ("2 fewer than now"), why (Counted
-wrong, Spoilt, Missing, Used) and "Change to 44 cartons"; an item with
+wrong, Spoilt, Missing, Used) and "Change to 44 cartons"; when it was
+last counted by hand and by whom is under the figure ("Counted Mon by
+Ada") and on its row ("Counted Mon"); an item with
 sizes opens its own sheet, counted size by size. **Give to a rider**
 lists the orders ready to go, With a rider beside it; the sheet is the
 order in one line, Next free rider, then the riders free first with a
-round tick (Free, Busy till 11:40, Off now; the areas they cover) and
+round tick (Free, Busy till 11:40, Off now; how many deliveries they
+took today; the areas they cover) and
 "Give to Bayo". **Take an order back** lists the deliveries under way;
 it asks first. **Mark ready or delivered** is the open orders, then
 the order with Ready or Delivered (said to Taskiem as the row was).
 **Cancel a booking** and **Move a booking** list the bookings to come
 by day; Cancel's sheet is who, the day and time large, the service and
-what was paid, "Cancel and tell Halima" in red and Move it instead
-(the booking's own sheet of free times); a paid booking cancelled is
-then refunded from Refund an order (cancelling takes no reason: the
-server has none to keep). One order opens Orders, or the order named.
+what was paid, Why (We are closed, Stylist away, They asked, or
+written), "Cancel and tell Halima" in red and Move it instead (the
+booking's own sheet of free times); the customer's text ends with the
+reason ("Reason: We are closed that day."); a paid booking cancelled
+is then refunded from Refund an order. One order opens Orders, or the
+order named.
 A saved thing in a form is picked from the list of them (`pickOneOf`
 with a search), not a row of chips.
 

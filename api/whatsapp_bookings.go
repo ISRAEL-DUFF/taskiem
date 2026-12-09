@@ -205,7 +205,7 @@ func (s *Server) waBookingApply(ctx context.Context, c *chat) error {
 	switch b.Action {
 	case "cancel":
 		var o storefront.Order
-		if o, err = s.Orders.OwnerCancel(ctx, c.tenant.ID, b.Reference, actor); err == nil {
+		if o, err = s.Orders.OwnerCancel(ctx, c.tenant.ID, b.Reference, actor, ""); err == nil {
 			msg := c.t("wa.booking.cancelled", "ref", b.Reference)
 			if o.Status == "refund_due" {
 				msg += " " + c.t("wa.booking.refund_hint", "ref", b.Reference)
