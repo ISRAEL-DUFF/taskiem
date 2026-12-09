@@ -30,7 +30,7 @@ const app = arg("app").replace(/\/$/, "");
 // phone number are shown in the footer and on the contact page; each is left
 // off while empty.
 const COMPANY = {
-  name: "ISPEND DIGITAL SERVICES LIMITED",
+  name: "iSpend Digital Services Limited",
   address: "Plot 437, Kusa Jisalo Crescent, Garki Town, FCT, Nigeria",
   phone: "0808 436 8572",
   email: "taskiemautomation@gmail.com",
