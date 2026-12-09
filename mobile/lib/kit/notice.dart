@@ -25,8 +25,12 @@ const tkNoticeErrorStay = Duration(seconds: 6);
 const tkTipStay = Duration(milliseconds: 2500);
 
 /// The notice's and the tip's coming and going: up 12 px and in, over
-/// 220 ms ease-out; out the same way.
+/// 220 ms ease-out; out the same way. The tip also grows from 0.9 out of
+/// its arrow, rising 10 px.
 const tkNoticeMotion = Duration(milliseconds: 220);
+
+/// One press of the tip's pressing finger ([TkTipPress]), looped.
+const tkTipPressLoop = Duration(milliseconds: 1200);
 
 /// The notice's pill: its ground, corners and soft shadow. Its colours
 /// are the web's notice's (`--toast-*` in styles.css): near-black in the
@@ -335,10 +339,14 @@ class _TkNoticeState extends State<_TkNotice> with SingleTickerProviderStateMixi
 /// A small tip in the notice's dark pill, just above the button that
 /// [link] follows (a `CompositedTransformTarget` round it), with a little
 /// arrow down to it: for a tap on a button that is held (the microphone:
-/// "Hold to talk, let go to send"). It stays about 2.5 s and fades as the
-/// notice does; a touch anywhere puts it away, and a screen reader hears
-/// its words at once. A new tip takes the place of the one showing.
-void showTkTip(BuildContext context, {required LayerLink link, required String text, Duration stay = tkTipStay}) {
+/// "Hold to talk, let go to send"). It rises out of the button (from 0.9,
+/// 10 px lower, at its arrow), stays about 2.5 s and fades as the notice
+/// does; a touch anywhere puts it away, and a screen reader hears its words
+/// at once. [press]: a small pressing finger before the words ([TkTipPress],
+/// a lime ring pressed down and let up, looped), for a button to be held,
+/// as WhatsApp's voice-note hint. A new tip takes the place of the one
+/// showing.
+void showTkTip(BuildContext context, {required LayerLink link, required String text, Duration stay = tkTipStay, bool press = false}) {
   final overlay = Overlay.of(context, rootOverlay: true);
   _tip?.remove();
   late final _Shown shown;
@@ -348,6 +356,7 @@ void showTkTip(BuildContext context, {required LayerLink link, required String t
         link: link,
         text: text,
         stay: stay,
+        press: press,
         onGone: () {
           shown.remove();
           if (identical(_tip, shown)) _tip = null;
@@ -361,10 +370,13 @@ void showTkTip(BuildContext context, {required LayerLink link, required String t
 
 /// The tip's bubble in an overlay (see [showTkTip]).
 class TkTipBubble extends StatefulWidget {
-  const TkTipBubble({super.key, required this.link, required this.text, required this.onGone, this.stay = tkTipStay});
+  const TkTipBubble({super.key, required this.link, required this.text, required this.onGone, this.stay = tkTipStay, this.press = false});
   final LayerLink link;
   final String text;
   final Duration stay;
+
+  /// A pressing finger ([TkTipPress]) before the words.
+  final bool press;
   final VoidCallback onGone;
 
   @override
@@ -432,9 +444,20 @@ class _TkTipBubbleState extends State<TkTipBubble> with SingleTickerProviderStat
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                 decoration: tkNoticeBox(context),
-                child: Text(widget.text, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: tkNoticeWords(context)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.press) ...[
+                      const TkTipPress(),
+                      const SizedBox(width: 10),
+                    ],
+                    Flexible(
+                      child: Text(widget.text, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: tkNoticeWords(context)),
+                    ),
+                  ],
+                ),
               ),
               CustomPaint(size: const Size(14, 7), painter: _Arrow(TkTheme.tokens(context).toastBg)),
             ],
@@ -459,16 +482,89 @@ class _TkTipBubbleState extends State<TkTipBubble> with SingleTickerProviderStat
             offset: const Offset(0, -10),
             child: AnimatedBuilder(
               animation: _in,
+              // Out of the button: from 0.9 at its arrow, 10 px lower.
               builder: (context, child) => Opacity(
                 alwaysIncludeSemantics: true,
                 opacity: _in.value.clamp(0.0, 1.0),
-                child: Transform.translate(offset: Offset(0, 8 * (1 - _in.value)), child: child),
+                child: Transform.translate(
+                  offset: Offset(0, 10 * (1 - _in.value)),
+                  child: Transform.scale(scale: 0.9 + 0.1 * _in.value, alignment: Alignment.bottomCenter, child: child),
+                ),
               ),
               child: bubble,
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The tip's pressing finger (`showTkTip(press: true)`): a 22 px ring
+/// outlined 2 px in the notice's lime, pressed down to 0.7 with a 35 %
+/// lime fill and let up again, every 1.2 s while the tip shows. Still (as
+/// drawn at rest) when the phone asks for less motion.
+class TkTipPress extends StatefulWidget {
+  const TkTipPress({super.key});
+
+  static const size = 22.0;
+
+  @override
+  State<TkTipPress> createState() => TkTipPressState();
+}
+
+class TkTipPressState extends State<TkTipPress> with SingleTickerProviderStateMixin {
+  late final _loop = AnimationController(vsync: this, duration: tkTipPressLoop);
+
+  /// Whether the press is looping (for tests).
+  bool get pressing => _loop.isAnimating;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (still) {
+      _loop
+        ..stop()
+        ..value = 0;
+    } else if (!_loop.isAnimating) {
+      unawaited(_loop.repeat());
+    }
+  }
+
+  @override
+  void dispose() {
+    _loop.dispose();
+    super.dispose();
+  }
+
+  /// How far down it is pressed, 0 to 1: down by 40 % of the loop, up by
+  /// its end, each way eased in and out.
+  static double pressAt(double v) => v < 0.4 ? Curves.easeInOut.transform(v / 0.4) : 1 - Curves.easeInOut.transform((v - 0.4) / 0.6);
+
+  @override
+  Widget build(BuildContext context) {
+    final lime = TkTheme.tokens(context).toastAction;
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: TkTipPress.size,
+        child: AnimatedBuilder(
+          animation: _loop,
+          builder: (context, _) {
+            final d = pressAt(_loop.value);
+            return Transform.scale(
+              scale: 1 - 0.3 * d,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: lime.withValues(alpha: 0.35 * d),
+                  border: Border.all(color: lime, width: 2),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

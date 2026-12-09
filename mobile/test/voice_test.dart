@@ -20,6 +20,7 @@ import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/sale_page.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow;
+import 'package:taskiem/kit/notice.dart' show TkTipPress;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceHoldTip;
@@ -1593,7 +1594,9 @@ void main() {
     // The tip in a bubble just above the microphone, pointing at it.
     expect(find.text(voiceHoldTip), findsOneWidget);
     expect(t.getRect(find.text(voiceHoldTip)).bottom, lessThan(t.getRect(find.byType(VoiceMicFace)).top));
-    expect((t.getCenter(find.text(voiceHoldTip)).dx - t.getCenter(find.byType(VoiceMicFace)).dx).abs(), lessThan(1));
+    // The pill (the pressing finger, then the words) centred over it.
+    final pill = t.getRect(find.byType(TkTipPress)).expandToInclude(t.getRect(find.text(voiceHoldTip)));
+    expect((pill.center.dx - t.getCenter(find.byType(VoiceMicFace)).dx).abs(), lessThan(1));
     await t.pump(const Duration(seconds: 5));
     expect(find.text(voiceHoldTip), findsNothing, reason: 'gone by itself');
     // Held: listening, the face grown with its ring.

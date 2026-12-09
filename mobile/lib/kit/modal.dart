@@ -15,7 +15,7 @@ import 'kit.dart';
 import 'notice.dart';
 import 'tap_area.dart';
 
-export 'notice.dart' show showTkToast, showTkTip, TkTipBubble, TkNoticeFloor, tkNoticeStay, tkNoticeErrorStay, tkTipStay;
+export 'notice.dart' show showTkToast, showTkTip, TkTipBubble, TkTipPress, TkNoticeFloor, tkNoticeStay, tkNoticeErrorStay, tkTipStay;
 
 /// Opens the web's Modal: [builder] gives what it holds under its title;
 /// it closes with what it pops.

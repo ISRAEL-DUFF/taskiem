@@ -216,6 +216,23 @@ and `onAction`, so no screen changed):
   there for about 2.5 s; it fades as the notice does, a touch anywhere (or
   holding the microphone) puts it away, a tap again shows it again, and a
   screen reader hears its words at once.
+- **The microphone's tap, shown not told** (9 December 2026, the
+  founder's drawing, as WhatsApp's voice-note button): a quick tap makes
+  the microphone shake for half a second (side to side 6, 6, 4, 4, 2 px
+  with a small turn of 8 and 5 degrees and a 1.04 swell on the first
+  swings, eased `cubic-bezier(.36,.07,.19,.97)`), a 2 px ring in the
+  microphone's own colour (pine; lime in the dark) pulses out of it twice
+  (its size to 1.9 times, fading from 0.7, 1.1 s each, eased out), and the
+  tip rises out of it: from 0.9 at its arrow and 10 px lower, 220 ms
+  ease-out. Nothing shows at the bottom of the screen. The tip there has
+  a **pressing finger** before its words (`showTkTip(press: true)`,
+  `TkTipPress`): a 22 px ring outlined 2 px in lime (`toastAction`),
+  pressed to 0.7 with a 35 % lime fill and let up, every 1.2 s while the
+  tip shows. The tip follows the microphone's place, not its shake. A
+  hold neither shakes nor shows the tip, and records as before. With less
+  motion asked for: no shake, no ring, the finger still, and the tip
+  simply appears and goes. The microphone's words to a screen reader are
+  unchanged.
 
 ### Calm: the four drawn screens (phase 1)
 

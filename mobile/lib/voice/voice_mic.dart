@@ -122,9 +122,46 @@ const voiceSlideToCancel = 80.0;
 /// The website's spring (website/site: --spring), for the button's grow.
 const voiceSpring = Cubic(0.2, 1.45, 0.4, 1);
 
+/// A tap's shake of the microphone (as WhatsApp's voice-note button):
+/// half a second, each swing eased by [voiceShakeCurve].
+const voiceShakeTime = Duration(milliseconds: 500);
+const voiceShakeCurve = Cubic(0.36, 0.07, 0.19, 0.97);
+
+/// A tap's ring out of the microphone: 1.1 s each, twice.
+const voiceRingTime = Duration(milliseconds: 1100);
+const voiceRingTimes = 2;
+
+/// The shake's swings: (at, x px, turn in degrees, scale), from rest to
+/// rest (the founder's drawing, 9 December 2026).
+const _swings = <(double, double, double, double)>[
+  (0, 0, 0, 1),
+  (0.15, -6, -8, 1.04),
+  (0.30, 6, 8, 1.04),
+  (0.45, -4, -5, 1),
+  (0.60, 4, 5, 1),
+  (0.75, -2, 0, 1),
+  (1, 0, 0, 1),
+];
+
+/// Where the shake has the microphone at [v] (0 to 1 of [voiceShakeTime]):
+/// its offset, turn (radians) and scale; at rest at 0 and 1.
+({double dx, double turn, double scale}) voiceShakeAt(double v) {
+  if (v <= 0 || v >= 1) return (dx: 0, turn: 0, scale: 1);
+  var i = 0;
+  while (i < _swings.length - 2 && v > _swings[i + 1].$1) {
+    i++;
+  }
+  final (a, b) = (_swings[i], _swings[i + 1]);
+  final k = voiceShakeCurve.transform(((v - a.$1) / (b.$1 - a.$1)).clamp(0.0, 1.0));
+  double mix(double x, double y) => x + (y - x) * k;
+  return (dx: mix(a.$2, b.$2), turn: mix(a.$3, b.$3) * pi / 180, scale: mix(a.$4, b.$4));
+}
+
 /// The round microphone in the bar's middle (§8): it records only while
-/// held, so a pocket or a passing thumb never starts one. A short tap says
-/// "Hold to talk" in a bubble over it. Held, it grows with the website's spring and a lime
+/// held, so a pocket or a passing thumb never starts one. A short tap shows
+/// how, as WhatsApp's voice-note button: it shakes, a ring pulses out of it
+/// twice and "Hold to talk" rises over it in a bubble with a pressing
+/// finger (with less motion asked for, only the bubble). Held, it grows with the website's spring and a lime
 /// ring comes round it (the channel switch on the website's first page);
 /// recording, the ring fills with the minute and the button breathes with
 /// the voice. Let go: sent. Slid left: thrown away. A screen reader's tap
@@ -142,9 +179,13 @@ class VoiceMicButton extends StatefulWidget {
   State<VoiceMicButton> createState() => _VoiceMicButtonState();
 }
 
-class _VoiceMicButtonState extends State<VoiceMicButton> with SingleTickerProviderStateMixin {
+class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStateMixin {
   late final _press = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), reverseDuration: const Duration(milliseconds: 220));
   late final _grow = CurvedAnimation(parent: _press, curve: voiceSpring, reverseCurve: Curves.easeOutCubic);
+
+  /// A tap's shake, and its ring out of the microphone (both runs).
+  late final _shake = AnimationController(vsync: this, duration: voiceShakeTime);
+  late final _ring = AnimationController(vsync: this, duration: voiceRingTime * voiceRingTimes);
   final _link = LayerLink();
 
   /// Set while the microphone is held.
@@ -152,6 +193,8 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with SingleTickerProvid
 
   @override
   void dispose() {
+    _shake.dispose();
+    _ring.dispose();
     _press.dispose();
     _hold?.held.value = false;
     super.dispose();
@@ -210,6 +253,25 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with SingleTickerProvid
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  /// A tap: shows how to hold it (the shake, the ring and the tip).
+  void _showHow() {
+    if (!_still) {
+      unawaited(_shake.forward(from: 0));
+      unawaited(_ring.forward(from: 0));
+    }
+    showTkTip(context, link: _link, text: voiceHoldTip, press: true);
+  }
+
+  /// Held: no shake or ring left from a tap just before.
+  void _rest() {
+    _shake
+      ..stop()
+      ..value = 0;
+    _ring
+      ..stop()
+      ..value = 0;
+  }
+
   void _letGo() {
     final h = _hold;
     if (h != null && h.held.value) h.held.value = false;
@@ -242,11 +304,12 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with SingleTickerProvid
         },
         onTap: () {
           unawaited(_press.reverse());
-          // A bubble over the microphone, pointing at it (a touch anywhere,
-          // or holding it, puts it away).
-          showTkTip(context, link: _link, text: voiceHoldTip);
+          // It shakes, a ring pulses out and a bubble rises over it,
+          // pointing at it (a touch anywhere, or holding it, puts it away).
+          _showHow();
         },
         onLongPressStart: (_) {
+          _rest();
           _press.value = 1;
           unawaited(_startHold());
         },
@@ -260,7 +323,37 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with SingleTickerProvid
           height: 64,
           width: 80,
           child: Center(
-            child: CompositedTransformTarget(link: _link, child: _face(context, _hold)),
+            child: SizedBox.square(
+              dimension: VoiceMicFace.size,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // The tip and the held card follow the microphone's place,
+                  // not its shake.
+                  CompositedTransformTarget(link: _link, child: const SizedBox.square(dimension: VoiceMicFace.size)),
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: _ring,
+                      builder: (context, _) => VoiceMicRing(at: _ring.value),
+                    ),
+                  ),
+                  AnimatedBuilder(
+                    animation: _shake,
+                    builder: (context, child) {
+                      final s = voiceShakeAt(_shake.value);
+                      return Transform(
+                        alignment: Alignment.center,
+                        transform: Matrix4.translationValues(s.dx, 0, 0)
+                          ..rotateZ(s.turn)
+                          ..scaleByDouble(s.scale, s.scale, 1, 1),
+                        child: child,
+                      );
+                    },
+                    child: _face(context, _hold),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -324,6 +417,40 @@ class VoiceMicFace extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A tap's ring out of the microphone: 2 px in the microphone's own
+/// colour, its size, growing to 1.9 times as it fades from 0.7, eased out,
+/// [voiceRingTimes] times over [at] (0 to 1); nothing at rest.
+class VoiceMicRing extends StatelessWidget {
+  const VoiceMicRing({super.key, required this.at});
+  final double at;
+
+  /// The ring's grow and fade at [at] (null when none shows).
+  static ({double scale, double opacity})? ringAt(double at) {
+    if (at <= 0 || at >= 1) return null;
+    final k = Curves.easeOut.transform((at * voiceRingTimes) % 1);
+    return (scale: 1 + 0.9 * k, opacity: 0.7 * (1 - k));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = ringAt(at);
+    if (r == null) return const SizedBox.shrink();
+    final t = TkTheme.tokens(context);
+    final dark = TkTheme.of(context).mode == TkMode.dark;
+    return IgnorePointer(
+      child: Opacity(
+        opacity: r.opacity,
+        child: Transform.scale(
+          scale: r.scale,
+          child: DecoratedBox(
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: dark ? t.brandDark : t.brand, width: 2)),
+          ),
         ),
       ),
     );
