@@ -36,6 +36,9 @@ export interface OrderLine {
   out?: boolean;
   left?: number;
   ask?: OrderQuestion;
+  /** A one-off line staff put on this order only: a name, a price and
+   *  how many, with no item (never one of the business's products). */
+  own?: boolean;
 }
 
 export type OrderPay = "transfer" | "on_delivery" | "later";
@@ -170,7 +173,7 @@ export function payNow(
 /** What a line is, for its row: "2 × Jollof rice plate", or the
  * customer's words when nothing was matched. */
 export function lineWords(l: OrderLine): string {
-  if (!l.item_id) return `“${l.said ?? ""}”`;
+  if (!l.item_id && !l.own) return `“${l.said ?? ""}”`;
   return `${l.quantity && l.quantity > 0 ? `${l.quantity} × ` : ""}${l.name ?? ""}`;
 }
 
@@ -260,13 +263,13 @@ export function askedFor(l: OrderLine): string {
 
 /** What a line comes to, or "" when it has no item, quantity or price. */
 export function lineKobo(l: OrderLine): number | undefined {
-  if (!l.item_id || !l.quantity || l.no_price) return undefined;
+  if ((!l.item_id && !l.own) || !l.quantity || l.no_price) return undefined;
   return (l.price_kobo ?? 0) * l.quantity;
 }
 
 /** A note under a line: why it waits, or what is short. */
 export function lineNote(l: OrderLine): string {
-  if (!l.item_id && !l.ask)
+  if (!l.item_id && !l.own && !l.ask)
     return "Not in your products yet: pick the item, add it, or say you don’t sell it.";
   if (l.no_price) return "No price in your catalogue: give one.";
   if (l.out)

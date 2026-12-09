@@ -142,4 +142,16 @@ describe("customer orders", () => {
       "Out of stock.",
     );
   });
+
+  it("words a one-off line, which has no item", () => {
+    const own = {
+      name: "Crate packaging",
+      quantity: 2,
+      price_kobo: 150000,
+      own: true,
+    };
+    expect(lineWords(own)).toBe("2 × Crate packaging");
+    expect(lineKobo(own)).toBe(300000);
+    expect(lineNote(own)).toBe("");
+  });
 });

@@ -411,6 +411,7 @@ function LineRow({
       {askedFor(l) && (
         <span className="customer-order-said">{askedFor(l)}</span>
       )}
+      {l.own && <span className="customer-order-said">On this order only</span>}
       {note && <span className="customer-order-warn">{note}</span>}
       {l.ask && (
         <span
@@ -463,7 +464,7 @@ function LineRow({
           )}
         </span>
       )}
-      {!l.item_id && !l.ask && (
+      {!l.item_id && !l.own && !l.ask && (
         <span className="customer-order-row">
           <label className="sr-only" htmlFor={`${ids}-pick`}>
             The item for “{l.said}”
@@ -486,7 +487,7 @@ function LineRow({
           </select>
         </span>
       )}
-      {!l.item_id && !l.ask && (
+      {!l.item_id && !l.own && !l.ask && (
         <NotInCatalogue l={l} i={i} busy={busy} change={change} />
       )}
       {l.item_id && l.no_price && (
@@ -522,7 +523,7 @@ function LineRow({
         </span>
       )}
       <span className="customer-order-row customer-order-tools">
-        {l.item_id && (l.quantity ?? 0) > 0 && (
+        {(l.item_id || l.own) && (l.quantity ?? 0) > 0 && (
           <>
             <button
               type="button"
