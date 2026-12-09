@@ -176,8 +176,7 @@ int _differs(Uint8List a, Uint8List b, int w, int h, Uint8List marks) {
 /// line is one short line, never cut with "…" (a cut line hides what the
 /// page shows). More goes at the row's end
 /// (`amountSub:`). With DENSE_OUT set, the rows over are written there
-/// rather than failing (to list the work); until every page is done, it
-/// fails only with DENSE=fail.
+/// rather than failing (to list the work).
 void _fewWords(WidgetTester t, String name) {
   final over = <String>[];
   for (final e in find.byType(TkListRow, skipOffstage: false).evaluate()) {
@@ -198,6 +197,5 @@ void _fewWords(WidgetTester t, String name) {
     File(out).writeAsStringSync(over.map((x) => '$name\t${x.replaceAll('\n', ' / ')}\n').join(), mode: FileMode.append);
     return;
   }
-  if (Platform.environment['DENSE'] != 'fail') return;
   fail('$name: a row’s line is cut (put the rest at the row’s end, amountSub:):\n${over.join('\n')}');
 }
