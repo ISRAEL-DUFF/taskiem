@@ -3,6 +3,8 @@
 // beautiful rounded menu"): the page dims and softly blurs, the button
 // stays lit over it, and the items spring out of it one after another, a
 // small dark pill above them. docs/spec/mobile-app-look.md, "The mic's menu".
+// Also a chat's Attach and the Wallet's Send, centred on the screen's
+// middle (`centre:`), Send's fanned downward ("Attach's and Send's arcs").
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -50,11 +52,12 @@ const tkArcClose = Duration(milliseconds: 240);
 const tkArcFade = Duration(milliseconds: 150);
 
 /// The radius that keeps the arc and its words on a screen [width] wide,
-/// for a button whose centre is [centre] from the left: 128 where it fits,
-/// less on a narrow phone.
-double tkArcRadiusFor(double width, double centre) {
+/// for an arc whose centre is [centre] from the left, running from [from]
+/// to [to] degrees: [most] (128) where it fits, less on a narrow phone.
+double tkArcRadiusFor(double width, double centre, {double from = tkArcFrom, double to = tkArcTo, double most = tkArcRadius}) {
   final room = math.min(centre, width - centre) - tkArcItemWidth / 2 - 8;
-  return math.max(72.0, math.min(tkArcRadius, room / math.cos(tkArcTo * math.pi / 180)));
+  final reach = math.max(math.cos(from * math.pi / 180).abs(), math.cos(to * math.pi / 180).abs());
+  return math.max(72.0, math.min(most, room / reach));
 }
 
 /// An open arc menu: [close] puts it away.
@@ -134,6 +137,15 @@ class TkArcMenu {
 /// arc. A tap on an item closes the menu and does it; a tap on the dim,
 /// the back button, Escape or the button itself ([TkArcMenu.close]) closes
 /// it. A screen reader hears [label] and starts on the first item.
+///
+/// By default the arc is centred on the button and runs over it, from
+/// [from] to [to] degrees (0 to the right, 90 up). [centre], a point on
+/// the screen, centres it elsewhere, kept where it is from the button as
+/// the button moves (the box [context] draws, as [link]'s target, centred
+/// on the same point): Attach and Send fan across the screen's middle,
+/// Send's downward (negative degrees). [most] is the largest radius;
+/// [anchorAt] where [anchor] is drawn on the button (its middle, or the
+/// top of a round action with its word under it).
 TkArcMenu showTkArcMenu(
   BuildContext context, {
   required LayerLink link,
@@ -141,7 +153,12 @@ TkArcMenu showTkArcMenu(
   String label = 'Menu',
   String? hint,
   Widget Function(BuildContext context, Animation<double> open)? anchor,
+  Alignment anchorAt = Alignment.center,
   VoidCallback? onClosed,
+  Offset? centre,
+  double from = tkArcFrom,
+  double to = tkArcTo,
+  double most = tkArcRadius,
 }) {
   final menu = TkArcMenu._().._onClosed = onClosed;
   final box = context.findRenderObject();
@@ -152,7 +169,8 @@ TkArcMenu showTkArcMenu(
 
   final at = hole();
   final width = MediaQuery.sizeOf(context).width;
-  final radius = tkArcRadiusFor(width, at?.center.dx ?? width / 2);
+  final radius = tkArcRadiusFor(width, centre?.dx ?? at?.center.dx ?? width / 2, from: from, to: to, most: most);
+  final shift = centre == null || at == null ? Offset.zero : centre - at.center;
   menu._entry = OverlayEntry(
     builder: (context) => _TkArcView(
       key: menu._view,
@@ -161,7 +179,11 @@ TkArcMenu showTkArcMenu(
       label: label,
       hint: hint,
       radius: radius,
+      from: from,
+      to: to,
+      shift: shift,
       anchor: anchor,
+      anchorAt: anchorAt,
       hole: hole,
       onClose: menu.close,
       onChoose: (item) {
@@ -197,7 +219,11 @@ class _TkArcView extends StatefulWidget {
     required this.label,
     required this.hint,
     required this.radius,
+    required this.from,
+    required this.to,
+    required this.shift,
     required this.anchor,
+    required this.anchorAt,
     required this.hole,
     required this.onClose,
     required this.onChoose,
@@ -207,7 +233,13 @@ class _TkArcView extends StatefulWidget {
   final String label;
   final String? hint;
   final double radius;
+  final double from;
+  final double to;
+
+  /// The arc's centre from the button's.
+  final Offset shift;
   final Widget Function(BuildContext context, Animation<double> open)? anchor;
+  final Alignment anchorAt;
   final Rect? Function() hole;
   final VoidCallback onClose;
   final void Function(TkArcItem item) onChoose;
@@ -278,17 +310,28 @@ class _TkArcViewState extends State<_TkArcView> with SingleTickerProviderStateMi
     final size = MediaQuery.sizeOf(context);
     final r = widget.radius;
     final n = widget.items.length;
-    // The box round the arc, its origin the button's centre.
+    final from = widget.from, to = widget.to;
+    final spots = [
+      for (var i = 0; i < n; i++)
+        () {
+          final a = (from - (from - to) * (n == 1 ? 0.5 : i / (n - 1))) * math.pi / 180;
+          return Offset(math.cos(a) * r, -math.sin(a) * r);
+        }(),
+    ];
+    // How far the arc rises over its centre, and falls under it.
+    final rise = spots.fold(0.0, (m, s) => math.max(m, -s.dy));
+    final fall = spots.fold(0.0, (m, s) => math.max(m, s.dy));
+    // The box round the arc, its origin the arc's centre; it holds every
+    // item whole, so each can be pressed.
     final half = r + tkArcItemWidth / 2 + 8;
-    final above = r + 96 + 120;
-    const below = 64.0;
+    final above = rise + 96 + 120;
+    final below = fall > 0 ? math.max(64.0, fall + tkArcDisc / 2 + 48) : 64.0;
     final scrim = CurvedAnimation(parent: _show, curve: _span(Duration.zero, const Duration(milliseconds: 250), Curves.easeOut));
     final hintIn = CurvedAnimation(parent: _show, curve: _span(const Duration(milliseconds: 150), const Duration(milliseconds: 250), Curves.easeOut));
 
     final children = <Widget>[];
     for (var i = 0; i < n; i++) {
-      final a = (tkArcFrom - (tkArcFrom - tkArcTo) * (n == 1 ? 0.5 : i / (n - 1))) * math.pi / 180;
-      final x = math.cos(a) * r, y = -math.sin(a) * r;
+      final x = spots[i].dx, y = spots[i].dy;
       final from = tkArcStagger * i;
       final move = _span(from, tkArcSpring, tkArcCurve);
       final fade = _span(from, const Duration(milliseconds: 200), Curves.easeOut);
@@ -322,7 +365,7 @@ class _TkArcViewState extends State<_TkArcView> with SingleTickerProviderStateMi
         Positioned(
           left: 0,
           right: 0,
-          bottom: below + r + 96,
+          bottom: below + rise + 96,
           child: Center(
             child: AnimatedBuilder(
               animation: hintIn,
@@ -377,7 +420,7 @@ class _TkArcViewState extends State<_TkArcView> with SingleTickerProviderStateMi
                   link: widget.link,
                   showWhenUnlinked: false,
                   targetAnchor: Alignment.center,
-                  offset: Offset(-half, -above),
+                  offset: Offset(-half, -above) + widget.shift,
                   child: SizedBox(
                     width: 2 * half,
                     height: above + below,
@@ -392,8 +435,8 @@ class _TkArcViewState extends State<_TkArcView> with SingleTickerProviderStateMi
                   child: CompositedTransformFollower(
                     link: widget.link,
                     showWhenUnlinked: false,
-                    targetAnchor: Alignment.center,
-                    followerAnchor: Alignment.center,
+                    targetAnchor: widget.anchorAt,
+                    followerAnchor: widget.anchorAt,
                     child: IgnorePointer(child: ExcludeSemantics(child: widget.anchor!(context, _glyph))),
                   ),
                 ),
@@ -401,6 +444,40 @@ class _TkArcViewState extends State<_TkArcView> with SingleTickerProviderStateMi
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A button's glyph as its arc menu opens ([open], 0 to 1): it turns a
+/// quarter and fades as an × turns in, as the microphone's does; with less
+/// motion, only the fade.
+class TkArcGlyph extends StatelessWidget {
+  const TkArcGlyph({super.key, required this.icon, required this.open, required this.color, this.size = 22, this.stroke = 2});
+  final String icon;
+  final Animation<double> open;
+  final Color color;
+  final double size;
+  final double stroke;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return AnimatedBuilder(
+      animation: open,
+      builder: (context, _) {
+        final v = open.value.clamp(0.0, 1.0);
+        final turn = still ? 0.0 : math.pi / 2;
+        return SizedBox.square(
+          dimension: size,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Opacity(opacity: 1 - v, child: Transform.rotate(angle: turn * v, child: TkIcon(icon, size: size, stroke: stroke, color: color))),
+              Opacity(opacity: v, child: Transform.rotate(angle: -turn * (1 - v), child: TkIcon('b-x', size: size, stroke: stroke + 0.3, color: color))),
+            ],
+          ),
+        );
+      },
     );
   }
 }

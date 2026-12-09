@@ -50,6 +50,9 @@ const tkLookIcons = <String, String>{
   'b-pin': 'M12 21s-6-5.6-6-10a6 6 0 0 1 12 0c0 4.4-6 10-6 10zM14.2 11a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0z',
   'b-bike': 'M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM21 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM6 17l4-8h5l3 8M10 9l-1-3H7',
   'b-clock': 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM12 7.5V12l3 2',
+  // Attach's Photo and Document (its arc, 9 December 2026).
+  'b-image': 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 16l5-5 4 4 2.5-2.5L20 17M16.5 8.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0z',
+  'b-file': 'M6 3h8l5 5v13H6zM14 3v5h5',
   'b-camera': 'M4 8h3l2-2.5h6L17 8h3v11H4zM15.4 13a3.4 3.4 0 1 1-6.8 0a3.4 3.4 0 1 1 6.8 0z',
   'b-eye': 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM14.6 12a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0z',
   // The eye shut: a balance hidden (the Wallet).
