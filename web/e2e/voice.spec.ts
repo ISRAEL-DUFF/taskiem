@@ -91,11 +91,20 @@ test("say a sale on the web, then sort one that waits", async ({ page }) => {
     return route.fulfill({ response: res, json: { ...(await res.json()), available: true, can_languages: true } });
   });
 
-  // Voice is off until the owner turns it on: no microphone yet.
+  // Voice is on for a new business (docs/spec/voice.md D13), so turn it off
+  // first: the check below must not depend on the settings arriving late.
+  const off = await page.request.put("/v1/voice/settings", { headers: H, data: { on: false } });
+  expect(off.status(), await off.text()).toBe(200);
+  // Off until the owner turns it on: no microphone yet.
   await page.goto("/settings/voice");
   await expect(page.getByRole("heading", { name: "Voice", exact: true })).toBeVisible();
   await expect(page.getByTestId("voice-mic-top")).toHaveCount(0);
-  await page.getByTestId("voice-on").getByLabel("Use your voice").check();
+  // The switch shows the server's answer, so it is ticked once the save is
+  // back, not at the click (which .check() would ask of it).
+  const useVoice = page.getByTestId("voice-on").getByLabel("Use your voice");
+  await expect(useVoice).not.toBeChecked();
+  await useVoice.click();
+  await expect(useVoice).toBeChecked();
   // Saved: the microphone shows at once, without leaving the page.
   await expect(page.getByTestId("voice-mic-top")).toBeVisible();
   await expect(page.getByTestId("voice-minutes")).toHaveText("0 of 300");
