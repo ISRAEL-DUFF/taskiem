@@ -268,6 +268,46 @@ can use):
   sits (150 ms), and the × simply fades in.
 - **Kept**: Today's Voice row under More, as a second way in.
 
+### Attach's and Send's arcs (9 December 2026)
+
+The same arc (`showTkArcMenu`) in two more places, as the founder's demo
+drew them (its phones 1 and 2), with the founder's decisions over it:
+**neither button moves**, only what a tap on it does. Both are drawn as the
+mic's (the dim and blur, the 58 px discs, the spring, the button lit over
+the dim with its glyph turning into an ×), but centred on the **screen's
+middle** rather than on the button (from the button they would run off the
+screen; `centre:`), at a radius of 118 (less on a narrow phone), and with
+no pill over them.
+
+- **Attach, in a chat** (the paperclip in the message box, `Composer`;
+  every chat that uses it: the Taskiem chat, people, groups, customers,
+  businesses). A tap opens an arc across the chat just above the box (and
+  above any strip over it: a reply, a file waiting), 176° to 4°, left to
+  right: **Photo** (`b-image`), **Document** (`b-file`, only where the chat
+  takes documents, `FileRules.documents`: not the Taskiem chat), **Camera**
+  (`b-camera`). The clip is drawn over the dim on a white round (the box's
+  own white), turning into an ×. Each item picks as the old list did
+  (`_attach`); the caption, the file waiting, its errors and the camera
+  beside the clip are as before. **The keyboard closes first** when it is
+  up, as WhatsApp's attach does: the arc then sits over the chat, never
+  over the keys, and the keyboard does not come back when the arc closes.
+  To a screen reader the clip stays "Attach", expanded or collapsed; the
+  arc is "Attach menu". The old white list card is gone.
+- **Send, on the Wallet** (the card's round Send, `WalletCard`; You's
+  wallet's Send the same, `WalletSendArc`). A tap opens an arc fanned
+  **downward** across the screen just under the card's round actions,
+  −165° to −15°, left to right: **Bank account** (`b-bank`: the "Pay an
+  account number" form), **Saved person** (`b-person`: Pay someone),
+  **Several people** (`b-group`: Pay several people, `openPayMany`). Bills
+  keeps its own button on the card; paying a Taskiem user is not built yet.
+  Only what the person may use is shown: the two forms as the catalogue
+  offers them (`payFormsOf`), Several people where either is (never on You,
+  whose wallet pays one person at a time). **One way only**: Send opens it
+  at once, no arc of one; **none**: "Sending money is not set up for you.
+  Ask an owner." Send keeps its rule (`money.pay`); the card reads again
+  once one pays. Send's disc is drawn over the dim, turning into an ×; the
+  arc is "Send menu" to a screen reader.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
@@ -310,7 +350,7 @@ can use):
 | `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
 | `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
-| `showTkArcMenu` | A round button's menu as round buttons in an arc above it (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") |
+| `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu"), Attach's and Send's ("Attach's and Send's arcs") |
 
 ## Motion
 
