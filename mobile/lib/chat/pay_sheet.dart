@@ -41,7 +41,7 @@ import '../kit/page.dart' show TkPageScreen;
 import 'pay_chip.dart' show askToSave, payFromReading;
 import 'pay_confirm.dart';
 import 'pin_pad.dart' show askPin, openPinSettings;
-import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAICut, readingPhoto;
 import 'words.dart' show CardTone, naira;
 import 'saved_accounts.dart' show SavedApi;
 import 'saved_suggest.dart' show AddToSavedNote, addToOfferOf;
@@ -725,17 +725,22 @@ class _PaySheetState extends State<PaySheet> {
     final photo = _unreadPhoto;
     if (photo == null || _busy || _photoBusy) return;
     setState(() => _photoBusy = true);
-    final words = await readPhotoWithAI(context, widget.auth, photo);
+    final read = await readPhotoWithAICut(context, widget.auth, photo);
+    final words = read.words;
     if (!mounted) return;
     setState(() => _photoBusy = false);
     if (words == null) return;
     setState(() => _unreadPhoto = null);
-    if (!await _fill(words) && mounted) showTkToast(context, noAccountInPhoto);
+    if (!await _fill(words, cut: read.cut) && mounted) showTkToast(context, noAccountInPhoto);
   }
 
   /// A photo's words read by Taskiem and the form filled in: false when
   /// they hold no account (nothing said), true when filled or said.
-  Future<bool> _fill(String words) async {
+  ///
+  /// [cut]: the photo's words were cut off short (a long list read by
+  /// Taskiem's AI), said in the one notice after filling, since a second
+  /// notice would hide it.
+  Future<bool> _fill(String words, {bool cut = false}) async {
     if (words.isEmpty) return false;
     setState(() => (_photoBusy = true, _error = null));
     try {
@@ -764,7 +769,7 @@ class _PaySheetState extends State<PaySheet> {
         final v = fill.initial[f.key];
         if (f.kind != 'bank' && v != null) _boxes[f.key]!.text = v;
       }
-      showTkToast(context, 'Filled in from the photo. Check it before you pay.');
+      showTkToast(context, cut ? 'Filled in from the photo. The list was long: check the last lines before you pay.' : 'Filled in from the photo. Check it before you pay.');
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
