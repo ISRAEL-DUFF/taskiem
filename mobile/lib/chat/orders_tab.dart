@@ -36,7 +36,7 @@ import 'sell_sheet.dart' show showSellSheet;
 import 'stock_page.dart' show StockPage;
 import 'purchases_page.dart' show SuppliesPage, openPurchase, purchaseStatus, sellerLine;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, orderTotal, orderWhat, relativeAge;
-import '../api/api.g.dart' show OrderDraft;
+import '../api/api.g.dart' show AskOrderDraftRequest, OrderDraft;
 import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords, tradeStatus;
 import 'words.dart' show CardTone, Tone;
 
@@ -182,14 +182,20 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     super.dispose();
   }
 
-  /// What the round + offers, as the person may use them: New order (who
-  /// handles orders), Record a sale and Stock in (who keeps the stock),
-  /// Booking (who looks after the page's bookings).
+  /// Whether one of the business's areas is on (Settings, Business
+  /// areas): on unless the server says it is off.
+  bool _area(String key) => _auth.me?.areas?[key] != false;
+
+  /// What the round + offers, as the person may use them and the business
+  /// has the area on: New order (who handles orders; Orders), Record a sale
+  /// and Stock in (who keeps the stock; Stock), Booking (who looks after
+  /// the page's bookings; the shop).
   List<TkArcItem> _plusItems() => [
-    if (_auth.can('storefront.manage|order.handle')) TkArcItem(label: 'New order', icon: 'b-cart', onTap: () => unawaited(_newOrder())),
-    if (_auth.can('table.edit')) TkArcItem(label: 'Record a sale', icon: 'b-receipt', onTap: () => unawaited(showSellSheet(context, auth: _auth, onSold: () => unawaited(_load())))),
-    if (_auth.can('table.edit')) TkArcItem(label: 'Stock in', icon: 'b-box', onTap: () => unawaited(_go(StockPage(auth: _auth, backLabel: 'Back to Orders')))),
-    if (_auth.can('storefront.manage')) TkArcItem(label: 'Booking', icon: 'b-calendar', onTap: () => unawaited(_go(BookingsPage(auth: _auth)))),
+    if (_auth.can('storefront.manage|order.handle') && _area('orders')) TkArcItem(label: 'New order', icon: 'b-cart', onTap: () => unawaited(_newOrder())),
+    if (_auth.can('table.edit') && _area('stock'))
+      TkArcItem(label: 'Record a sale', icon: 'b-receipt', onTap: () => unawaited(showSellSheet(context, auth: _auth, onSold: () => unawaited(_load())))),
+    if (_auth.can('table.edit') && _area('stock')) TkArcItem(label: 'Stock in', icon: 'b-box', onTap: () => unawaited(_go(StockPage(auth: _auth, backLabel: 'Back to Orders')))),
+    if (_auth.can('storefront.manage') && _area('storefront')) TkArcItem(label: 'Booking', icon: 'b-calendar', onTap: () => unawaited(_go(BookingsPage(auth: _auth)))),
   ];
 
   /// The + tapped: its arc, fanned up and to the left; one item opens at
@@ -230,7 +236,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         Openers.customer?.call(context, r.chatId);
         showTkToast(context, 'Sent to ${r.name} to confirm');
       case NewOrderDone.confirmed:
-        showTkToast(context, r.notTold == null ? 'Order confirmed' : 'Order confirmed, but not sent to ${r.name}: ${r.notTold}', error: r.notTold != null);
+        showTkToast(context, confirmedWords(r.name, r.notTold), error: r.notTold != null);
       case NewOrderDone.open:
         Openers.customer?.call(context, r.chatId);
     }
@@ -402,26 +408,62 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   }
 
   /// Orders sent to customers to confirm, not yet answered: who, what, the
-  /// total and Waiting; a tap opens their chat, the order's card in it.
-  Widget _waitingSection(DateTime now) => TkSection(
-    title: 'Waiting for the customer',
-    children: [
-      for (final d in _asked.take(ordersShown))
-        TkListRow(
-          title: d.customerName ?? 'A customer',
-          sub: [
-            d.lines.length == 1 ? '1 item' : '${d.lines.length} items',
-            if (d.askedAt != null) 'sent ${relativeAge(d.askedAt!.toUtc().toIso8601String(), now)}',
-          ].join(' · '),
-          amountKobo: d.totalKobo,
-          status: 'Waiting',
-          statusTone: CardTone.warn,
-          onTap: () {
-            Openers.customer?.call(context, d.chatId);
-          },
-        ),
-    ],
-  );
+  /// total and Waiting in grey words; a tap opens their chat, the order's
+  /// card in it. One changed since it was sent says so in amber, and its
+  /// tap sends it again. Their yes confirms it, and it leaves.
+  Widget _waitingSection(DateTime now) {
+    final look = TkLook.of(context);
+    final big = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return TkSection(
+      title: 'Waiting for the customer',
+      children: [
+        for (final d in _asked.take(ordersShown))
+          if (d.changedSinceSent == true)
+            TkListRow(
+              title: d.customerName ?? 'A customer',
+              titleLines: 8,
+              // At large text the words beside the total would break
+              // mid-word: Send again is said under them instead.
+              sub: big ? 'Changed since you sent it. Tap to send it again' : 'Changed since you sent it',
+              subColor: look.orangeInk,
+              subLines: 6,
+              amountKobo: d.totalKobo,
+              amountSub: big ? null : 'Send again',
+              amountSubColor: look.accent,
+              semanticsLabel: 'Send the changed order to ${d.customerName ?? 'the customer'} again',
+              onTap: () => unawaited(_sendAgain(d)),
+            )
+          else
+            TkListRow(
+              title: d.customerName ?? 'A customer',
+              titleLines: 8,
+              sub: [
+                d.lines.length == 1 ? '1 item' : '${d.lines.length} items',
+                if (d.askedAt != null) 'sent ${relativeAge(d.askedAt!.toUtc().toIso8601String(), now)}',
+              ].join(' · '),
+              subLines: 6,
+              amountKobo: d.totalKobo,
+              status: 'Waiting',
+              onTap: () {
+                Openers.customer?.call(context, d.chatId);
+              },
+            ),
+      ],
+    );
+  }
+
+  /// An order changed since it was sent, sent to the customer again as it
+  /// is now.
+  Future<void> _sendAgain(OrderDraft d) async {
+    final name = d.customerName ?? 'the customer';
+    try {
+      await _auth.api.askOrderDraft(id: d.id, body: AskOrderDraftRequest(version: d.version));
+      if (mounted) showTkToast(context, 'Sent again to $name');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    await _load();
+  }
 
   /// The day so far: the next booking to come, and the busiest hour.
   Widget? _tiles(BuildContext context, DateTime now, String kind) {

@@ -78,8 +78,12 @@ String payNow(Map<String, dynamic> d, bool payPage) {
 }
 
 /// customerorders.ts lineWords: "2 × Jollof rice plate", or their words.
+/// A line that is an item, or a one-off line staff put on this order only
+/// (`own`: a name, a price and how many, with no item).
+bool lineIsItem(Map<String, dynamic> l) => _str(l['item_id']).isNotEmpty || l['own'] == true;
+
 String lineWords(Map<String, dynamic> l) {
-  if (_str(l['item_id']).isEmpty) return '“${_str(l['said'])}”';
+  if (!lineIsItem(l)) return '“${_str(l['said'])}”';
   return '${_int(l['quantity']) > 0 ? '${_int(l['quantity'])} × ' : ''}${_str(l['name'])}';
 }
 
@@ -164,13 +168,13 @@ String askedFor(Map<String, dynamic> l) {
 
 /// customerorders.ts lineKobo: what a line comes to, if it can be said.
 int? lineKobo(Map<String, dynamic> l) {
-  if (_str(l['item_id']).isEmpty || _int(l['quantity']) == 0 || l['no_price'] == true) return null;
+  if (!lineIsItem(l) || _int(l['quantity']) == 0 || l['no_price'] == true) return null;
   return _int(l['price_kobo']) * _int(l['quantity']);
 }
 
 /// customerorders.ts lineNote: why a line waits, or what is short.
 String lineNote(Map<String, dynamic> l) {
-  if (_str(l['item_id']).isEmpty && l['ask'] == null) return 'Not in your products yet: pick the item, add it, or say you don’t sell it.';
+  if (!lineIsItem(l) && l['ask'] == null) return 'Not in your products yet: pick the item, add it, or say you don’t sell it.';
   if (l['no_price'] == true) return 'No price in your catalogue: give one.';
   if (l['out'] == true) return l['left'] != null && _int(l['left']) > 0 ? 'Only ${_int(l['left'])} left.' : 'Out of stock.';
   return '';
@@ -815,7 +819,8 @@ class _LineRowState extends State<_LineRow> {
     final note = lineNote(l);
     final what = _str(l['name']).isNotEmpty ? _str(l['name']) : (_str(l['said']).isNotEmpty ? _str(l['said']) : 'this line');
     final ask = (l['ask'] as Map?)?.cast<String, dynamic>();
-    final itemId = _str(l['item_id']);
+    // A one-off line counts as an item here: how many and its price.
+    final item = lineIsItem(l);
     final qty = _int(l['quantity']);
     final n = int.tryParse(_howMany.text) ?? 0;
     final price = priceKobo(_price.text) ?? 0;
@@ -862,8 +867,9 @@ class _LineRowState extends State<_LineRow> {
               ],
             ),
           ),
-          if (_str(l['said']).isNotEmpty && itemId.isNotEmpty) Text('They wrote “${l['said']}”', style: tkText(size: 13, color: t.muted)),
+          if (_str(l['said']).isNotEmpty && item) Text('They wrote “${l['said']}”', style: tkText(size: 13, color: t.muted)),
           if (askedFor(l).isNotEmpty) Text(askedFor(l), style: tkText(size: 13, color: t.muted)),
+          if (l['own'] == true) Text('On this order only', style: tkText(size: 13, color: t.muted)),
           if (note.isNotEmpty) Text(note, style: tkText(size: 13, color: t.tkWarnInk)),
           if (ask != null)
             Container(
@@ -918,7 +924,7 @@ class _LineRowState extends State<_LineRow> {
                 ),
               ),
             ),
-          if (itemId.isEmpty && ask == null && !_adding)
+          if (!item && ask == null && !_adding)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Wrap(
@@ -952,7 +958,7 @@ class _LineRowState extends State<_LineRow> {
                 ],
               ),
             ),
-          if (itemId.isEmpty && ask == null && _adding)
+          if (!item && ask == null && _adding)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Column(
@@ -998,7 +1004,7 @@ class _LineRowState extends State<_LineRow> {
                 ],
               ),
             ),
-          if (itemId.isNotEmpty && l['no_price'] == true)
+          if (item && l['no_price'] == true)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Row(
@@ -1018,13 +1024,13 @@ class _LineRowState extends State<_LineRow> {
                 ],
               ),
             ),
-          if (itemId.isNotEmpty && l['no_price'] == true && priceProblem(_price.text).isNotEmpty)
+          if (item && l['no_price'] == true && priceProblem(_price.text).isNotEmpty)
             Text(priceProblem(_price.text), style: tkText(size: 13, color: t.tkWarnInk)),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              if (itemId.isNotEmpty && qty > 0) ...[
+              if (item && qty > 0) ...[
                 round('minus', 'One fewer $what', busy || qty <= 1 ? null : () => widget.change({'op': 'quantity', 'line': i, 'quantity': qty - 1})),
                 const SizedBox(width: 8),
                 round('plus', 'One more $what', busy ? null : () => widget.change({'op': 'quantity', 'line': i, 'quantity': qty + 1})),

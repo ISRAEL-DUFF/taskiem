@@ -330,6 +330,10 @@ chat; no chat is made here), **apart from Record a sale** (a walk-in paying
 now), and **Send to them to confirm** as the main finish, **They've already
 agreed** the other. It is the chat's own order (an order draft in the
 customer's thread, the card staff fill in their chat), not a second kind.
+After the review (9 December 2026), three more: **a customer's yes
+confirms the order by itself**; **Stock in and Booking open their pages**;
+**"Add something not in the list" is a one-off line on that order only**,
+never one of the business's products.
 
 - **The round +** (`TkFab`, `kit/fab.dart`): the accent's 56 px round at
   the Orders tab's bottom right, above the bottom bar, as the mic is drawn.
@@ -339,54 +343,104 @@ customer's thread, the card staff fill in their chat), not a second kind.
   `showSellSheet`), **Stock in** (`b-box`, the Stock page, where each
   product's stock is recorded) and **Booking** (`b-calendar`, the Bookings
   page), each as the person may use it (orders; stock: `table.edit`;
-  bookings: `storefront.manage`). One left opens at once; none, no +. The
-  + turns into an × over the dim. There is no item-free Stock in form and
-  no business-side "new booking" form, so those two open their pages.
+  bookings: `storefront.manage`) and as the business has its area on
+  (Orders; Stock for the sale and Stock in; the shop for Booking:
+  `auth.me.areas`). One left opens at once; none, no +. The + turns into
+  an × over the dim. There is no item-free Stock in form and no
+  business-side "new booking" form, so those two open their pages.
 - **Who is it for?** (`NewOrderWhoPage`): the search fixed under the head;
   the business's customer chats (`GET /v1/customer-chats`) that can be
   written to (not stopped, blocked, archived or erased), the most recent
-  first, each with their face and "Chatted 3 days ago" (all the list says
-  of them); the search filters by name. Under the list, one quiet line:
-  "Someone paying in front of you is Record a sale."
+  first, each with their face (initials on their own colour,
+  `ChatAvatar`) and "Chatted 3 days ago" (all the list says of them). What
+  is typed filters those loaded at once, and after a moment asks the
+  server (`?q=`, the latest 2,000 customers, matched by name or number as
+  their sealed names are opened), so a customer past the latest 200 is
+  found too. Under the list, one quiet line: "Someone paying in front of
+  you is Record a sale." A name wraps, never cut.
 - **The order** (`NewOrderPage`, a `TkPageScreen` with a fixed foot):
-  - **Customer** at the top, with **Change** (back to who).
+  - **Customer** at the top, with their face and **Change** in green
+    words at the row's end (the row's tap: back to who); the name wraps
+    at large text.
   - **Products**: the catalogue the thread's order offers (`items` of
-    `GET /v1/customer-chats/{id}/orders`), a grey icon, the name and the
-    price; **Add** turns into a **− n +** stepper (`TkStepper`). A product
-    sold in sizes says "From ₦…" and its Add opens its sizes to pick
-    (`pickOneOf`); each size chosen is its own row under it. A search
-    over them once there are more than six.
-  - **+ Add something not in the list** (for those who may add products):
-    a sheet of What and Price, "It joins your products too": the line is
-    made as the chat's card makes a line's thing a product
-    (`new_product` on line −1), at the price typed.
+    `GET /v1/customer-chats/{id}/orders`), a grey icon, the name and its
+    line: the price, or "No price yet", and where stock is counted what is
+    left ("₦800 · 3 left", "None left"). **Add** turns into a **− n +**
+    stepper (`TkStepper(max:)`) that stops at what is left; none left, Add
+    is off. A product sold in sizes says "From ₦…" and its Add opens its
+    sizes to pick (`pickOneOf`, those with none left out); each size
+    chosen is its own row under it. A search over them once there are more
+    than six. Rows are the order's lines, by their ids: a second line of
+    one item (put on by the customer's message meanwhile) is a row of its
+    own, never added into the first.
+  - **No price yet:** a line put on with no price says "No price yet ·
+    Give a price" in green; its tap opens a sheet of one price box (the
+    order's `price`, for that line on this order). Send and They've
+    already agreed wait until every line has a price.
+  - **+ Add something not in the list** (for those who handle orders): a
+    sheet of What and Price; the line (`own`) is on this order only, with
+    "₦1,500 · on this order only" under it, stepped as any line. It is
+    never added to the products.
   - **How it gets to them**: They pick it up (first) or Delivery
     (`TkChoiceChips`). Delivery takes an address (where their last order
     went, if one did; **Saved** for a saved place; or typed) and a fee.
   - **Note**, optional.
-  - **The foot**: "2 items + delivery" and the total, **Send to <name> to
-    confirm** (`TkCta`), and **They've already agreed** in green words.
+  - **The foot**: "2 items + delivery" and the total, the total under the
+    words when both do not fit and shrunk rather than cut when it alone
+    is wider (billions at the largest text), **Send to <name> to confirm**
+    (`TkCta`), and **They've already agreed** in green words.
 - **Saving:** the order starts in their thread as the page opens (an
-  order already being worked on there says so, with Open their chat); each
-  step goes to the server one after another, on the version it answered;
-  what is shown changes at once. Backing out (back, or Change) with
-  nothing on it drops it; with lines it stays in their chat, and a notice
-  says so.
-- **Send:** the whole order goes to them in their chat (its lines, the
-  delivery fee, the total, "Reply YES to confirm it, or tell us what to
-  change"); their chat opens with its card, and "Sent to <name> to
-  confirm". When they say yes, someone confirms it on the card (with how
-  they pay); a customer's yes does not confirm it by itself.
+  order already being worked on there says so, with Open their chat;
+  their details erased says that, in its own words); each step goes to
+  the server one after another, on the version it answered; what is shown
+  changes at once. The order is kept from the start's own answer, so it
+  is dropped on every way out with nothing on it: back, Change, the list
+  failing after the start (with Try again, which starts afresh), and the
+  page closed. With lines it stays in their chat, and a notice says so.
+  An empty order staff started never holds up the customer's own words:
+  their next order is read onto it (`api/order_drafts.go`).
+- **Someone else meanwhile:** a change refused because someone changed the
+  order says "Someone else changed this order. Here it is as it is now."
+  and the page shows it as it is; dropped or confirmed by someone else,
+  the page says "Someone else dropped this order" (or confirmed), with
+  Open their chat and Close.
+- **The stepper's box:** cleared is a number not yet typed: nothing
+  changes, the line stays, and the number comes back when the box is left
+  empty (`TkStepper`, for every screen). A number typed is acted on; 0
+  takes the line off.
+- **Send:** the whole order goes to them in their chat: its lines, "You
+  pick it up" or "Delivery to <address>" with its fee ("free" when none),
+  the note, the total, and "Reply YES to confirm it, or tell us what to
+  change". Past WhatsApp's 24 hours a message to them is one line of at
+  most 900 characters: an order too long for it goes short ("Your order:
+  30 items, ₦1,142,500 in all."). Their chat opens with its card, and
+  "Sent to <name> to confirm". An order someone changed while it went is
+  not marked sent: the page shows it as it is now, to send again.
+- **Their yes confirms it** (the founder): "YES", "yes please", "ok",
+  "confirm" and the like in the business's languages (the word lists of
+  `engine/lang`, no model; anything more, "yes but make it 3", is not a
+  yes) make it a confirmed order, as staff confirming would, paid as
+  chosen on it, else by its pay link where the business takes payment on
+  the order's page, else as arranged. The customer gets the usual
+  confirmation; those who handle orders get a notice ("A customer
+  confirmed their order") and the order is in Orders. Anything else they
+  say goes to staff as before. Their WhatsApp message has no buttons, so
+  there is no Confirm to tap.
 - **They've already agreed:** "How are they paying?": Send them a pay link
   (only where the business takes payment on the order's page), They pay on
   delivery (only for a delivery), I'll arrange it with them; then it is
-  confirmed, and Orders says "Order confirmed". There is no "paid in cash
-  already": cash is arranged.
+  confirmed, and Orders says "Order confirmed" ("Order confirmed, but not
+  sent to <name>", with why when the server says). There is no "paid in
+  cash already": cash is arranged.
 - **Back in Orders:** **Waiting for the customer**, above the rest: those
   sent and not yet answered (`GET /v1/order-drafts?status=asked`), who,
-  "2 items · sent 1 hour ago", the total and Waiting in amber words; a tap
-  opens their chat at the card. Confirmed, it leaves the section and is an
-  order as any other.
+  "2 items · sent 1 hour ago", the total and Waiting in grey words (as
+  the chat's card); a tap opens their chat at the card. Their yes takes
+  it off. One staff changed after sending stays, "Changed since you sent
+  it" in amber, with **Send again** in green, which its tap does; their
+  yes to the old one confirms nothing and the order goes back to staff
+  (Needs you). Confirmed, it leaves the section and is an order as any
+  other. Names and lines wrap at large text, never cut.
 
 ### Calm: the four drawn screens (phase 1)
 

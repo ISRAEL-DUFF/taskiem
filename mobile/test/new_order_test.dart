@@ -14,10 +14,13 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show ListOrderDraftsResponseItemsItem, Me;
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/openers.dart';
+import 'package:taskiem/chat/chats.dart' show ChatAvatar;
 import 'package:taskiem/chat/new_order.dart';
 import 'package:taskiem/chat/orders_tab.dart';
+import 'package:taskiem/kit/forms.dart' show TkStepper;
 import 'package:taskiem/kit/list.dart' show TkSearchBox;
-import 'package:taskiem/kit/sheet.dart' show TkKitField;
+import 'package:taskiem/kit/sheet.dart' show TkCta, TkKitField;
+import 'package:taskiem/theme/look.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -25,12 +28,14 @@ import 'looks.dart';
 import 'support.dart';
 
 /// A stand-in for the order draft API: one customer's thread, its order
-/// kept as the server would.
+/// kept as the server would (lines with ids of their own, one-off lines,
+/// prices given, versions and 409s, orders sent waiting).
 class _Shop {
   final sent = <String>[];
   int version = 1;
   String status = 'open';
   final lines = <Map<String, dynamic>>[];
+  int _ids = 0;
   String? fulfilment;
   String address = '';
   int fee = 0;
@@ -38,6 +43,19 @@ class _Shop {
   String? pay;
   bool started = false;
   bool taken = false;
+
+  /// The start answered 409 with these words (erased details).
+  String? refuse;
+
+  /// The list after the start fails (once).
+  bool listFails = false;
+
+  /// Someone else, before the next change: drops or confirms it, or
+  /// changes it (a 409 either way).
+  String? other;
+
+  /// A line the customer's message puts on it before the next change.
+  Map<String, dynamic>? read;
   List<Map<String, dynamic>> asked = const [];
 
   static const items = [
@@ -45,6 +63,9 @@ class _Shop {
     {'id': 'rice', 'name': 'Rice 50kg bag', 'price_kobo': 7200000},
     {'id': 'shirt-s', 'name': 'Ankara shirt, S', 'price_kobo': 1500000, 'product': 'shirt', 'product_name': 'Ankara shirt'},
     {'id': 'shirt-m', 'name': 'Ankara shirt, M', 'price_kobo': 1600000, 'product': 'shirt', 'product_name': 'Ankara shirt'},
+    {'id': 'zobo', 'name': 'Zobo', 'price_kobo': 80000, 'left': 3},
+    {'id': 'honey', 'name': 'Honey jar'},
+    {'id': 'gone', 'name': 'Palm oil', 'price_kobo': 500000, 'left': 0},
   ];
 
   static Map<String, dynamic> chat(String id, String name, String at, {bool stopped = false}) => {
@@ -67,9 +88,12 @@ class _Shop {
     chat('C4', 'Stopped Sam', '2026-11-12T11:00:00Z', stopped: true),
   ];
 
-  int get itemsKobo => lines.fold(0, (n, l) => n + (l['price_kobo'] as int) * (l['quantity'] as int));
+  /// Past the latest chats: found only by the server's search.
+  final older = [chat('C9', 'Ngozi Bakery', '2025-01-01T10:00:00Z')];
+
+  int get itemsKobo => lines.fold(0, (n, l) => n + ((l['price_kobo'] as int?) ?? 0) * (l['quantity'] as int));
   int get feeShown => fulfilment == 'delivery' ? fee : 0;
-  bool get ready => lines.isNotEmpty && fulfilment != null && (fulfilment != 'delivery' || address.isNotEmpty);
+  bool get ready => lines.isNotEmpty && lines.every((l) => l['price_kobo'] != null) && fulfilment != null && (fulfilment != 'delivery' || address.isNotEmpty);
 
   Map<String, dynamic> draft({String chatId = 'C1'}) => {
     'id': 'OD1',
@@ -89,8 +113,10 @@ class _Shop {
     'total_kobo': itemsKobo + feeShown,
     'created_at': '2026-11-12T10:00:00Z',
     'updated_at': '2026-11-12T10:00:00Z',
-    'lines': [for (final l in lines) {'id': 'L${lines.indexOf(l)}', ...l}],
+    'lines': [for (final l in lines) {...l, if (l['price_kobo'] == null && l['own'] != true) 'no_price': true}],
   };
+
+  Map<String, dynamic> line(Map<String, dynamic> l) => {'id': 'L${_ids++}', ...l};
 
   http.Response ok(Object b, [int code = 200]) => http.Response(jsonEncode(b), code, headers: {'content-type': 'application/json'});
 
@@ -99,15 +125,24 @@ class _Shop {
     if (req.method != 'GET') sent.add('${req.method} $p ${req.body}');
     switch ((req.method, p)) {
       case ('GET', '/v1/customer-chats'):
-        return ok({'chats': chats});
+        final q = req.url.queryParameters['q']?.toLowerCase();
+        if (q == null) return ok({'chats': chats});
+        return ok({
+          'chats': [for (final c in [...chats, ...older]) if ((c['name'] as String).toLowerCase().contains(q)) c],
+        });
       case ('POST', '/v1/customer-chats/C1/orders'):
         if (taken) return ok({'error': 'this customer already has an order being worked on; finish or drop it first'}, 409);
+        if (refuse != null) return ok({'error': refuse}, 409);
         started = true;
         return ok(draft(), 201);
       case ('GET', '/v1/customer-chats/C1/orders'):
+        if (listFails) {
+          listFails = false;
+          return ok({'error': 'the server is busy; try again'}, 503);
+        }
         return ok({
           'orders': [
-            {...draft(), 'id': 'OD0', 'status': 'confirmed', 'address': 'Shop 14, Bodija market, Ibadan'},
+            {...draft(), 'id': 'OD0', 'status': 'confirmed', 'address': 'Shop 14, Bodija market, Ibadan', 'lines': []},
             if (started) draft(),
           ],
           'zones': [],
@@ -116,17 +151,32 @@ class _Shop {
         });
       case ('PUT', '/v1/order-drafts/OD1'):
         final b = jsonDecode(req.body) as Map<String, dynamic>;
+        if (other != null) {
+          if (other == 'changed') {
+            version++;
+          } else {
+            status = other!;
+          }
+          other = null;
+        }
+        if (status != 'open' && status != 'asked') return ok({'error': 'this order is $status; it cannot be changed'}, 409);
         if (b['version'] != version) return ok({'error': 'someone changed this order since you opened it; look at it again'}, 409);
+        if (read != null) {
+          lines.add(line(read!));
+          read = null;
+        }
         switch (b['op']) {
           case 'add':
             final it = items.firstWhere((x) => x['id'] == b['item_id']);
-            lines.add({'item_id': it['id'], 'name': it['name'], 'price_kobo': it['price_kobo'], 'quantity': b['quantity']});
+            lines.add(line({'item_id': it['id'], 'name': it['name'], 'price_kobo': it['price_kobo'], 'quantity': b['quantity']}));
+          case 'own':
+            lines.add(line({'name': b['name'], 'price_kobo': b['price_kobo'], 'quantity': b['quantity'] ?? 1, 'own': true}));
           case 'quantity':
             lines[b['line'] as int]['quantity'] = b['quantity'];
+          case 'price':
+            lines[b['line'] as int]['price_kobo'] = b['price_kobo'];
           case 'remove':
             lines.removeAt(b['line'] as int);
-          case 'new_product':
-            lines.add({'item_id': 'own-${lines.length}', 'name': b['name'], 'price_kobo': b['price_kobo'], 'quantity': 1});
           case 'details':
             if (b.containsKey('fulfilment')) fulfilment = b['fulfilment'] as String;
             if (b.containsKey('address')) address = b['address'] as String;
@@ -138,7 +188,7 @@ class _Shop {
         return ok(draft());
       case ('POST', '/v1/order-drafts/OD1/ask'):
         status = 'asked';
-        return ok(draft());
+        return ok({...draft(), 'to_confirm': true});
       case ('POST', '/v1/order-drafts/OD1/confirm'):
         status = 'confirmed';
         return ok({'order': draft(), 'told': true});
@@ -146,6 +196,7 @@ class _Shop {
         status = 'dropped';
         return ok(draft());
       case ('GET', '/v1/order-drafts'):
+        if (req.url.queryParameters['status'] != 'asked') return ok({'error': 'status is asked: the orders sent to customers'}, 400);
         return ok({'orders': asked});
       case ('GET', '/v1/storefront/orders'):
         return ok({'orders': []});
@@ -167,6 +218,19 @@ class _Shop {
         return '${s.substring(0, at)} ${jsonEncode(b)}';
       }(),
   ];
+}
+
+/// Words cut short anywhere on the screen ("…", or lines past their most):
+/// none may be (mobile/CLAUDE.md).
+List<String> cutWords(WidgetTester t) {
+  final out = <String>[];
+  void look(RenderObject r) {
+    if (r is RenderParagraph && r.didExceedMaxLines) out.add(r.text.toPlainText());
+    r.visitChildren(look);
+  }
+
+  look(t.binding.renderViews.first);
+  return out;
 }
 
 void main() {
@@ -212,9 +276,16 @@ void main() {
 
   test('products grouped with their sizes, and the foot’s words', () {
     final ps = orderProducts([for (final x in _Shop.items) ListOrderDraftsResponseItemsItem.fromJson(x)]);
-    expect(ps.map((p) => p.name), ['Eggs, crate of 30', 'Rice 50kg bag', 'Ankara shirt']);
-    expect(ps.last.sizes.map((z) => z.id), ['shirt-s', 'shirt-m']);
-    expect(sizesPrice(ps.last), 'From ₦15,000');
+    expect(ps.map((p) => p.name), ['Eggs, crate of 30', 'Rice 50kg bag', 'Ankara shirt', 'Zobo', 'Honey jar', 'Palm oil']);
+    expect(ps[2].sizes.map((z) => z.id), ['shirt-s', 'shirt-m']);
+    expect(sizesPrice(ps[2]), 'From ₦15,000');
+    expect(itemLine(80000, 3), '₦800 · 3 left');
+    expect(itemLine(null, null), 'No price yet');
+    expect(itemLine(500000, 0), '₦5,000 · None left');
+    expect(confirmedWords('Ada', null), 'Order confirmed');
+    expect(confirmedWords('Ada', ''), 'Order confirmed, but not sent to Ada');
+    expect(confirmedWords('Ada', 'WhatsApp did not take it'), 'Order confirmed, but not sent to Ada: WhatsApp did not take it');
+    expect(startRefused('Ada', 'this customer\'s details were erased').title, 'Ada’s details were erased');
     expect(itemsWords(1, delivery: false), '1 item');
     expect(itemsWords(3, delivery: true), '3 items + delivery');
     expect(agreedPayChoices(payPage: false, delivery: false).map((c) => c.$1), ['later']);
@@ -242,9 +313,11 @@ void main() {
     expect(find.text('Who is it for?'), findsOneWidget);
     expect(find.text('Stock in'), findsNothing);
 
-    // Stock and bookings, no orders: those two and Booking, no New order.
+    // Stock and the page (who looks after the page handles its orders
+    // too): all four.
     await show(t, OrdersTab(auth: authFor(shop, permissions: const ['table.edit', 'table.read', 'storefront.manage']), now: () => now));
     await tap(t, find.bySemanticsLabel('New: order, sale, stock, booking'));
+    expect(find.text('New order'), findsOneWidget);
     expect(find.text('Record a sale'), findsOneWidget);
     expect(find.text('Booking'), findsOneWidget);
     await t.tapAt(const Offset(40, 300));
@@ -343,11 +416,17 @@ void main() {
     await t.enterText(boxes.at(boxes.evaluate().length - 2), 'Crate packaging');
     await t.enterText(boxes.last, '1,500');
     await settle(t);
+    expect(find.textContaining('joins your products'), findsNothing);
     await tap(t, find.text('Add to the order'));
-    expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"line":-1,"name":"Crate packaging","op":"new_product","price_kobo":150000}');
+    expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"name":"Crate packaging","op":"own","price_kobo":150000,"quantity":1}');
     expect(find.text('Crate packaging'), findsOneWidget);
-    expect(find.text('₦1,500 · your own'), findsOneWidget);
-    expect(find.text('₦1,500'), findsWidgets);
+    expect(find.text('₦1,500 · on this order only'), findsOneWidget);
+    expect(find.text('1 item'), findsOneWidget);
+    expect(find.text('₦1,500'), findsOneWidget, reason: 'the total');
+    // Stepped as any line, by its own line.
+    await tap(t, find.bySemanticsLabel('One more Crate packaging'));
+    expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"line":0,"op":"quantity","quantity":2}');
+    expect(find.text('₦3,000'), findsOneWidget);
   });
 
   testWidgets('Send: the order to them to confirm, and their chat opens', (t) async {
@@ -395,7 +474,7 @@ void main() {
     shop.status = 'open';
     shop.sent.clear();
     await tap(t, find.text('Mama Tunde'));
-    await tap(t, find.bySemanticsLabel('Change the customer'));
+    await tap(t, find.text('Change'));
     expect(find.text('Who is it for?'), findsOneWidget);
     expect(shop.changes.last, 'POST /v1/order-drafts/OD1/drop {}');
     // With a line on it: kept in their chat.
@@ -444,11 +523,235 @@ void main() {
     expect(find.text('2 items · sent 1 hour ago'), findsOneWidget);
     expect(find.text('₦158,500'), findsOneWidget);
     expect(find.text('Waiting'), findsOneWidget);
+    // Waiting is grey words: nothing to do but wait.
+    expect(t.widget<Text>(find.text('Waiting')).style?.color, TkTheme.tokens(t.element(find.text('Waiting'))).muted);
     expect(t.getTopLeft(find.text('Waiting for the customer')).dy, lessThan(t.getTopLeft(find.text('From customers')).dy));
     await looks(t, 'orders-waiting');
     await tap(t, find.text('Mama Tunde'));
     expect(opened, ['C1']);
   });
+
+  testWidgets('the start answered but the list failed: the order is dropped, and Try again starts afresh', (t) async {
+    final shop = _Shop()..listFails = true;
+    await show(t, NewOrderWhoPage(auth: authFor(shop), now: () => now));
+    await tap(t, find.text('Mama Tunde'));
+    expect(find.text('The order could not be started'), findsOneWidget);
+    expect(shop.changes, ['POST /v1/customer-chats/C1/orders ', 'POST /v1/order-drafts/OD1/drop {}']);
+    shop.status = 'open';
+    await tap(t, find.text('Try again'));
+    expect(find.text('Send to Mama Tunde to confirm'), findsOneWidget);
+    expect(shop.changes.last, startsWith('PUT /v1/order-drafts/OD1'));
+  });
+
+  testWidgets('closed with nothing on it (not backed out): dropped too', (t) async {
+    final shop = _Shop();
+    await show(t, NewOrderWhoPage(auth: authFor(shop), now: () => now));
+    await tap(t, find.text('Mama Tunde'));
+    expect(find.text('New order'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await settle(t);
+    expect(shop.changes.last, 'POST /v1/order-drafts/OD1/drop {}');
+  });
+
+  testWidgets('their details erased: said in its own words, not as an order being worked on', (t) async {
+    final shop = _Shop()..refuse = 'this customer\'s details were erased';
+    await show(t, NewOrderWhoPage(auth: authFor(shop), now: () => now));
+    await tap(t, find.text('Mama Tunde'));
+    expect(find.text('Mama Tunde’s details were erased'), findsOneWidget);
+    expect(find.text('Mama Tunde has an order being worked on'), findsNothing);
+  });
+
+  testWidgets('someone else drops it, or changes it, while the page is open', (t) async {
+    final opened = <String>[];
+    Openers.customer = (_, id) => opened.add(id);
+    addTearDown(() => Openers.customer = null);
+    var shop = await openOrder(t);
+    await tap(t, find.bySemanticsLabel('Add Eggs, crate of 30'));
+    // Changed by someone else: said, and the page goes on from the order
+    // as it is now.
+    shop.other = 'changed';
+    await tap(t, find.bySemanticsLabel('One more Eggs, crate of 30'));
+    expect(find.text('Someone else changed this order. Here it is as it is now.'), findsOneWidget);
+    expect(find.text('Send to Mama Tunde to confirm'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('One more Eggs, crate of 30'));
+    expect(shop.lines.single['quantity'], 2);
+    // Dropped by someone else: said plainly, with their chat or Close.
+    shop.other = 'dropped';
+    await tap(t, find.bySemanticsLabel('One more Eggs, crate of 30'));
+    expect(find.text('Someone else dropped this order'), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget);
+    await tap(t, find.text('Open their chat'));
+    expect(opened, ['C1']);
+    expect(shop.changes.where((s) => s.contains('/drop')), isEmpty);
+    // Confirmed by someone else.
+    shop = await openOrder(t);
+    await tap(t, find.bySemanticsLabel('Add Eggs, crate of 30'));
+    shop.other = 'confirmed';
+    await tap(t, find.bySemanticsLabel('One more Eggs, crate of 30'));
+    expect(find.text('Someone else confirmed this order'), findsOneWidget);
+    await tap(t, find.text('Close'));
+    expect(find.text('Who is it for?'), findsOneWidget, reason: 'back to choose');
+    expect(shop.changes.where((s) => s.contains('/drop')), isEmpty);
+  });
+
+  testWidgets('the stepper: cleared is not yet typed (the line kept); a number is how many', (t) async {
+    final shop = await openOrder(t);
+    await tap(t, find.bySemanticsLabel('Add Rice 50kg bag'));
+    final box = find.descendant(of: find.byType(TkStepper), matching: find.byType(EditableText));
+    final before = shop.changes.length;
+    await t.enterText(box, '');
+    await settle(t);
+    expect(shop.changes.length, before, reason: 'nothing sent');
+    expect(find.byType(TkStepper), findsOneWidget, reason: 'the line kept');
+    expect(shop.lines.single['quantity'], 1);
+    await t.enterText(box, '4');
+    await settle(t);
+    expect(shop.lines.single['quantity'], 4);
+    expect(find.text('₦288,000'), findsOneWidget);
+    // Left empty: its number comes back.
+    await t.enterText(box, '');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(t);
+    expect(t.widget<EditableText>(box).controller.text, '4');
+    expect(shop.lines.single['quantity'], 4);
+  });
+
+  testWidgets('stock: what is left shown, the stepper stops at it, none left cannot be added', (t) async {
+    final shop = await openOrder(t);
+    expect(find.text('₦800 · 3 left'), findsOneWidget);
+    expect(find.text('₦5,000 · None left'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Add Palm oil'));
+    expect(shop.lines, isEmpty, reason: 'none left');
+    await tap(t, find.bySemanticsLabel('Add Zobo'));
+    for (var i = 0; i < 4; i++) {
+      await tap(t, find.bySemanticsLabel('One more Zobo'));
+    }
+    expect(shop.lines.single['quantity'], 3);
+    final box = find.descendant(of: find.byType(TkStepper), matching: find.byType(EditableText));
+    await t.enterText(box, '9');
+    await settle(t);
+    expect(t.widget<EditableText>(box).controller.text, '3');
+    expect(shop.lines.single['quantity'], 3);
+  });
+
+  testWidgets('no price yet: given on the order before it can be sent', (t) async {
+    final shop = await openOrder(t);
+    expect(find.text('No price yet'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Add Honey jar'));
+    expect(find.text('No price yet · Give a price'), findsOneWidget);
+    expect(t.widget<TkCta>(find.byType(TkCta)).onTap, isNull, reason: 'not ready with no price');
+    await tap(t, find.text('No price yet · Give a price'));
+    expect(find.text('Price of Honey jar'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byType(TkKitField).last, matching: find.byType(EditableText)), '2,000');
+    await settle(t);
+    await tap(t, find.text('Set the price'));
+    expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"line":0,"op":"price","price_kobo":200000}');
+    expect(find.text('₦2,000'), findsWidgets);
+    expect(t.widget<TkCta>(find.byType(TkCta)).onTap, isNotNull);
+  });
+
+  testWidgets('two lines of one item stay two lines, each with its own count, and one total', (t) async {
+    final shop = await openOrder(t);
+    await tap(t, find.bySemanticsLabel('Add Eggs, crate of 30'));
+    // Their message puts another line of eggs on it meanwhile.
+    shop.read = {'item_id': 'eggs', 'name': 'Eggs, crate of 30', 'price_kobo': 420000, 'quantity': 5};
+    await tap(t, find.bySemanticsLabel('One more Eggs, crate of 30').first);
+    expect(shop.lines.map((l) => l['quantity']), [2, 5]);
+    expect(find.text('2 items'), findsOneWidget);
+    expect(find.text('₦29,400'), findsOneWidget, reason: '7 × ₦4,200, as the server has it');
+    await tap(t, find.bySemanticsLabel('One fewer Eggs, crate of 30').last);
+    expect(shop.lines.map((l) => l['quantity']), [2, 4]);
+  });
+
+  testWidgets('who: a customer past the latest found by the server’s search; each with their face', (t) async {
+    final shop = _Shop();
+    await show(t, NewOrderWhoPage(auth: authFor(shop), now: () => now));
+    expect(find.byType(ChatAvatar), findsNWidgets(3));
+    await t.enterText(find.descendant(of: find.byType(TkSearchBox), matching: find.byType(EditableText)), 'ngozi');
+    await settle(t);
+    expect(find.text('Ngozi Bakery'), findsOneWidget);
+    expect(find.text('Mama Tunde'), findsNothing);
+  });
+
+  testWidgets('Waiting: the customer’s yes takes it off; one changed since sent is amber, and sent again', (t) async {
+    final shop = _Shop()
+      ..lines.add({'id': 'L0', 'item_id': 'eggs', 'name': 'Eggs, crate of 30', 'price_kobo': 420000, 'quantity': 2})
+      ..fulfilment = 'pickup'
+      ..status = 'asked';
+    shop.asked = [
+      {...shop.draft(), 'customer_name': 'Mama Tunde', 'asked_at': '2026-11-12T11:00:00Z', 'to_confirm': true, 'changed_since_sent': true},
+    ];
+    await show(t, OrdersTab(auth: authFor(shop), now: () => now));
+    expect(find.text('Changed since you sent it'), findsOneWidget);
+    expect(t.widget<Text>(find.text('Changed since you sent it')).style?.color, TkLook.of(t.element(find.text('Changed since you sent it'))).orangeInk);
+    expect(find.text('Send again'), findsOneWidget);
+    expect(find.text('Waiting'), findsNothing);
+    shop.asked = [
+      {...shop.draft(), 'customer_name': 'Mama Tunde', 'asked_at': '2026-11-12T12:00:00Z', 'to_confirm': true},
+    ];
+    await tap(t, find.text('Send again'));
+    expect(shop.changes.last, 'POST /v1/order-drafts/OD1/ask {}');
+    expect(find.text('Sent again to Mama Tunde'), findsOneWidget);
+    expect(find.text('Waiting'), findsOneWidget);
+    // Their yes: confirmed by itself, and off Waiting when Orders is read
+    // again.
+    shop.asked = const [];
+    await t.pump(const Duration(seconds: 31));
+    await settle(t);
+    expect(find.text('Waiting for the customer'), findsNothing);
+  });
+
+  testWidgets('areas turned off: the + leaves them out', (t) async {
+    final shop = _Shop();
+    final a = authFor(shop);
+    final f = Fixture('chats');
+    a.me = Me.fromJson({...f.json('/v1/me'), 'areas': {'orders': true, 'stock': false, 'storefront': false, 'links': true, 'money': true}});
+    await show(t, OrdersTab(auth: a, now: () => now));
+    await tap(t, find.bySemanticsLabel('New: order, sale, stock, booking'));
+    expect(find.text('Who is it for?'), findsOneWidget, reason: 'New order alone opens at once');
+    a.me = Me.fromJson({...f.json('/v1/me'), 'areas': {'orders': false, 'stock': true, 'storefront': true, 'links': true, 'money': true}});
+    await show(t, OrdersTab(auth: a, now: () => now));
+    await tap(t, find.bySemanticsLabel('New: order, sale, stock, booking'));
+    expect(find.text('New order'), findsNothing);
+    expect(find.text('Stock in'), findsOneWidget);
+  });
+
+  for (final mode in TkMode.values) {
+    testWidgets('large text, 360 wide, ${mode.name}: who, the customer beside Change and Waiting cut nothing; a billions total fits', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final shop = _Shop();
+      shop.chats[1]['name'] = 'Mama Tunde Adebayo-Okonkwo Provisions';
+      await show(t, NewOrderWhoPage(auth: authFor(shop), now: () => now), width: 360, mode: mode);
+      expect(cutWords(t), isEmpty);
+      await tap(t, find.text('Mama Tunde Adebayo-Okonkwo Provisions'));
+      expect(find.text('Change'), findsOneWidget);
+      // ₦7.2bn on the foot.
+      await tap(t, find.bySemanticsLabel('Add Rice 50kg bag'));
+      final box = find.descendant(of: find.byType(TkStepper), matching: find.byType(EditableText));
+      await t.enterText(box, '100000');
+      await settle(t);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await settle(t);
+      expect(find.text('₦7,200,000,000'), findsOneWidget);
+      expect(cutWords(t), isEmpty);
+      final foot = t.getRect(find.text('₦7,200,000,000'));
+      expect(foot.right, lessThanOrEqualTo(360));
+      // Waiting, both kinds.
+      final waiting = _Shop()
+        ..lines.add({'id': 'L0', 'item_id': 'rice', 'name': 'Rice 50kg bag', 'price_kobo': 7200000, 'quantity': 100000})
+        ..fulfilment = 'pickup'
+        ..status = 'asked';
+      waiting.asked = [
+        {...waiting.draft(), 'id': 'OD2', 'customer_name': 'Mama Tunde Adebayo-Okonkwo Provisions', 'asked_at': '2026-11-12T11:00:00Z', 'changed_since_sent': true},
+        {...waiting.draft(), 'customer_name': 'Chidi Okafor and Sons Wholesale', 'asked_at': '2026-11-12T11:00:00Z'},
+      ];
+      await show(t, OrdersTab(auth: authFor(waiting), now: () => now), width: 360, mode: mode);
+      expect(find.text('Changed since you sent it. Tap to send it again'), findsOneWidget);
+      final mine = {'Waiting for the customer', 'Mama Tunde Adebayo-Okonkwo Provisions', 'Chidi Okafor and Sons Wholesale', 'Changed since you sent it. Tap to send it again', 'Waiting', '1 item · sent 1 hour ago', '₦7,200,000,000'};
+      expect(cutWords(t).where(mine.contains), isEmpty);
+    });
+  }
 
   for (final width in [360.0, 390.0]) {
     for (final mode in TkMode.values) {

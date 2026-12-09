@@ -1,11 +1,12 @@
 // New order, from the Orders tab's round + (the founder's demo, 9 December
 // 2026; docs/spec/mobile-app-look.md, "New order"): an order for a
 // customer the business already chats with, put together on a page and
-// sent to their chat to confirm, or confirmed at once when they have
-// already agreed. It is the chat's own order (an order draft in their
-// thread, api/order_drafts.go): started when the page opens, changed as
-// the person adds and steps lines, dropped when they back out with
-// nothing on it. Someone paying in front of you is Record a sale.
+// sent to their chat to confirm (their yes confirms it), or confirmed at
+// once when they have already agreed. It is the chat's own order (an order
+// draft in their thread, api/order_drafts.go): started when the page
+// opens, changed as the person adds and steps lines, dropped when they
+// leave it with nothing on it (back, Change, a failure, the page closed).
+// Someone paying in front of you is Record a sale.
 
 import 'dart:async';
 
@@ -24,8 +25,10 @@ import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'chats.dart' show ChatAvatar;
 import 'customer_orders.dart' show priceKobo, priceProblem;
 import 'groups.dart' show pickOneOf;
 import 'saved_fill.dart' show SavedButton, pickSavedPlace;
@@ -34,11 +37,12 @@ import 'storefront_orders_page.dart' show relativeAge;
 import 'words.dart' show naira;
 
 /// How a New order ended: sent to the customer to confirm, confirmed, or
-/// their chat to open (an order there already being worked on).
+/// their chat to open (an order there already being worked on, or one
+/// someone else finished).
 enum NewOrderDone { sent, confirmed, open }
 
 /// What New order comes to: how it ended, the customer's chat and name,
-/// and a send that failed after confirming (their words).
+/// and a send that failed after confirming (their words, maybe none).
 typedef NewOrderResult = ({NewOrderDone done, String chatId, String name, String? notTold});
 
 /// Opens New order over [context]: who it is for, then the order. Ends
@@ -64,10 +68,25 @@ List<CustomerChat> customersMatching(List<CustomerChat> all, String typed) {
   ];
 }
 
+/// The words for an order that could not be started: the customer's
+/// details erased, or the server's own words.
+({String title, String line}) startRefused(String name, String said) => said.contains('erased')
+    ? (title: '$name’s details were erased', line: 'An order cannot be sent to them now.')
+    : (title: 'The order could not be started', line: said);
+
+/// The toast after They've already agreed: confirmed, or confirmed but not
+/// sent to them, with why when the server said.
+String confirmedWords(String name, String? notTold) => switch (notTold) {
+  null => 'Order confirmed',
+  '' => 'Order confirmed, but not sent to $name',
+  final why => 'Order confirmed, but not sent to $name: $why',
+};
+
 // --- step 1: who it is for ---
 
 /// "Who is it for?": the business's customer chats, the most recent first,
-/// searched by name; Someone paying in front of you is Record a sale.
+/// each with their face, searched by name (on the server too, past the
+/// latest); Someone paying in front of you is Record a sale.
 class NewOrderWhoPage extends StatefulWidget {
   const NewOrderWhoPage({super.key, required this.auth, this.now});
   final Auth auth;
@@ -82,17 +101,23 @@ class _NewOrderWhoPageState extends State<NewOrderWhoPage> {
   List<CustomerChat>? _all;
   String? _error;
 
+  /// What the server found for [_foundFor], past the latest chats.
+  List<CustomerChat>? _found;
+  String _foundFor = '';
+  Timer? _search;
+
   DateTime get _now => (widget.now ?? DateTime.now)();
 
   @override
   void initState() {
     super.initState();
-    _q.addListener(() => setState(() {}));
+    _q.addListener(_typed);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _search?.cancel();
     _q.dispose();
     super.dispose();
   }
@@ -107,6 +132,25 @@ class _NewOrderWhoPageState extends State<NewOrderWhoPage> {
     }
   }
 
+  /// Typed: those loaded are filtered at once, and the server asked after
+  /// a moment for the rest.
+  void _typed() {
+    setState(() {});
+    _search?.cancel();
+    final q = _q.text.trim();
+    if (q.length < 2) return;
+    _search = Timer(const Duration(milliseconds: 300), () => unawaited(_ask(q)));
+  }
+
+  Future<void> _ask(String q) async {
+    try {
+      final r = await widget.auth.api.listCustomerChats(q: q);
+      if (mounted && _q.text.trim() == q) setState(() => (_found = r.chats.where(orderable).toList(), _foundFor = q));
+    } on Object catch (_) {
+      // Those loaded are shown, filtered.
+    }
+  }
+
   Future<void> _pick(CustomerChat c) async {
     final r = await tkPush<NewOrderResult>(context, NewOrderPage(auth: widget.auth, chat: c, now: widget.now));
     if (r != null && mounted) Navigator.of(context).pop(r);
@@ -116,7 +160,14 @@ class _NewOrderWhoPageState extends State<NewOrderWhoPage> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final all = _all;
-    final shown = all == null ? const <CustomerChat>[] : customersMatching(all, _q.text);
+    final typed = _q.text.trim();
+    final local = all == null ? const <CustomerChat>[] : customersMatching(all, typed);
+    // The server's answer for what is typed, with any loaded ones it
+    // missed; else those loaded, filtered.
+    final found = _found;
+    final shown = typed.length >= 2 && found != null && _foundFor == typed
+        ? [...found, for (final c in local) if (!found.any((f) => f.id == c.id)) c]
+        : local;
     return TkPageScreen(
       title: 'Who is it for?',
       backLabel: 'Back to Orders',
@@ -124,21 +175,34 @@ class _NewOrderWhoPageState extends State<NewOrderWhoPage> {
       under: TkSearchBox(controller: _q, hint: 'Search customers', label: 'Search customers', margin: const EdgeInsets.fromLTRB(16, 0, 16, 8)),
       children: [
         if (_error != null)
-          TkCallout(leading: TkIcon('b-warn', size: 20, color: t.danger), title: 'Your customers could not be read', sub: _error, color: t.danger)
+          TkCallout(
+            leading: TkIcon('b-warn', size: 20, color: t.danger),
+            title: 'Your customers could not be read',
+            sub: _error,
+            color: t.danger,
+            button: 'Try again',
+            onPressed: () {
+              setState(() => _error = null);
+              unawaited(_load());
+            },
+          )
         else if (all == null)
           const TkSkeleton(rows: 4, label: 'Loading your customers…')
-        else if (all.isEmpty)
+        else if (all.isEmpty && typed.isEmpty)
           const TkEmpty(icon: 'b-chat', title: 'No customers to order for yet', line: 'Customers who write to you show here.')
         else if (shown.isEmpty)
           const TkEmpty(icon: 'b-search', title: 'No customer has that name', line: 'Try fewer letters, or another part of their name.')
         else
           TkSection(
-            title: _q.text.trim().isEmpty ? 'Recent' : null,
+            title: typed.isEmpty ? 'Recent' : null,
             children: [
               for (final c in shown)
                 TkListRow(
                   title: c.name,
                   sub: customerLine(c, _now),
+                  face: ChatAvatar(name: c.name, size: 40),
+                  titleLines: 5,
+                  subLines: 3,
                   chevron: false,
                   semanticsLabel: 'New order for ${c.name}',
                   onTap: () => unawaited(_pick(c)),
@@ -191,6 +255,13 @@ String sizesPrice(OrderProduct p) {
   return prices.length == 1 ? naira(least) : 'From ${naira(least)}';
 }
 
+/// An item's line under its name: its price (or "No price yet") and, where
+/// stock is counted, what is left ("12 left", "None left").
+String itemLine(int? priceKobo, int? left) => [
+  priceKobo == null ? 'No price yet' : naira(priceKobo),
+  if (left != null) left > 0 ? '$left left' : 'None left',
+].join(' · ');
+
 /// "3 items + delivery": the foot's words.
 String itemsWords(int lines, {required bool delivery}) => '${lines == 1 ? '1 item' : '$lines items'}${delivery ? ' + delivery' : ''}';
 
@@ -206,9 +277,13 @@ List<(String, String, String)> agreedPayChoices({required bool payPage, required
   ('later', 'I’ll arrange it with them', 'Cash, or as you agree'),
 ];
 
-/// The order page: the customer, the catalogue with Add and − n +, a line
-/// of their own, how it gets to them, a note; the foot's total, Send to
-/// them to confirm, and They've already agreed.
+/// A line as the page shows it: one on the order (by its line id), or one
+/// just added and not yet answered ("new:" and its item).
+typedef _Shown = ({String key, String name, int qty, int? price, bool own, String? itemId});
+
+/// The order page: the customer, the catalogue with Add and − n +, lines of
+/// their own, how it gets to them, a note; the foot's total, Send to them
+/// to confirm, and They've already agreed.
 class NewOrderPage extends StatefulWidget {
   const NewOrderPage({super.key, required this.auth, required this.chat, this.now});
   final Auth auth;
@@ -228,13 +303,20 @@ class _NewOrderPageState extends State<NewOrderPage> {
   /// a time): its chat is the place to finish it.
   bool _taken = false;
 
-  /// How many of each item the person wants: shown at once, the order on
-  /// the server brought to it one change at a time.
-  final _want = <String, int>{};
+  /// Refused for another reason (their details erased): the server's
+  /// words.
+  String? _refused;
 
-  /// Lines of their own (a thing not in the catalogue), by item.
-  final _own = <String>{};
-  final _names = <String, String>{};
+  /// Someone else dropped or confirmed it while the page was open: its
+  /// status.
+  String? _gone;
+
+  /// How many of each line the person wants, by the line's id (or
+  /// "new:" and the item for one just added): shown at once, the order on the
+  /// server brought to it one change at a time. Two lines of one item
+  /// are two lines.
+  final _qty = <String, int>{};
+
   String _getBy = 'pickup';
   final _q = TextEditingController();
   final _address = TextEditingController();
@@ -243,8 +325,12 @@ class _NewOrderPageState extends State<NewOrderPage> {
   bool _picking = false;
   bool _busy = false;
 
-  /// Sent or confirmed: nothing is dropped as the page goes.
+  /// Sent, confirmed, or finished by someone else: nothing more is
+  /// changed or dropped.
   bool _done = false;
+
+  /// The page was left (back, Change, closed): seen to once.
+  bool _left = false;
 
   /// The changes, one after another.
   Future<void> _chain = Future.value();
@@ -266,6 +352,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
   @override
   void dispose() {
     _typed?.cancel();
+    // Closed with nothing on it (the app put away, a route replaced): it
+    // goes, as backing out does.
+    _finish(say: false);
     _q.dispose();
     _address.dispose();
     _fee.dispose();
@@ -281,31 +370,53 @@ class _NewOrderPageState extends State<NewOrderPage> {
   }
 
   Future<void> _start() async {
+    setState(() => (_error = null, _refused = null, _taken = false, _gone = null));
+    _done = _left = false;
+    final OrderDraft d;
     try {
-      final d = await _api.startOrderDraft(id: widget.chat.id);
-      final l = await _api.listOrderDrafts(id: widget.chat.id);
-      if (!mounted) {
-        // Gone while it started: nothing on it, so it goes too.
-        unawaited(_api.dropOrderDraft(id: d.id, body: DropOrderDraftRequest(version: d.version)).then((_) {}, onError: (Object _) {}));
-        return;
-      }
-      // Where their last order went, if one did: the address a delivery
-      // starts with.
-      final last = l.orders.reversed.where((o) => o.id != d.id && (o.address ?? '').isNotEmpty).firstOrNull;
-      setState(() {
-        _d = d;
-        _list = l;
-        for (final it in l.items) {
-          _names[it.id] = it.name;
-        }
-        if (last != null) _address.text = last.address!;
-      });
-      _sync();
+      d = await _api.startOrderDraft(id: widget.chat.id);
     } on ApiError catch (e) {
-      if (mounted) setState(() => e.status == 409 ? _taken = true : _error = e.message);
+      if (!mounted) return;
+      setState(() {
+        if (e.status == 409 && e.message.contains('being worked on')) {
+          _taken = true;
+        } else if (e.status == 409) {
+          _refused = e.message;
+        } else {
+          _error = e.message;
+        }
+      });
+      return;
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
+      return;
     }
+    // Kept from the start's own answer: whatever happens next, it is
+    // dropped when the page goes with nothing on it.
+    _d = d;
+    if (!mounted) {
+      _finish(say: false);
+      return;
+    }
+    final ListOrderDraftsResponse l;
+    try {
+      l = await _api.listOrderDrafts(id: widget.chat.id);
+    } on Object catch (e) {
+      // Nothing to show it with: it goes now, and Try again starts afresh.
+      _finish(say: false);
+      if (mounted) setState(() => (_d = null, _left = false, _error = errorWords(e)));
+      return;
+    }
+    if (!mounted) return;
+    // Where their last order went, if one did: the address a delivery
+    // starts with.
+    final last = l.orders.reversed.where((o) => o.id != d.id && (o.address ?? '').isNotEmpty).firstOrNull;
+    setState(() {
+      _list = l;
+      _took(d);
+      if (last != null) _address.text = last.address!;
+    });
+    _sync();
   }
 
   // --- bringing the order on the server to what is shown ---
@@ -317,11 +428,12 @@ class _NewOrderPageState extends State<NewOrderPage> {
   Future<void> _converge() async {
     for (var n = 0; n < 100; n++) {
       final d = _d;
-      if (d == null) return;
+      if (d == null || _gone != null || _done) return;
       final change = _next(d);
       if (change == null) return;
       try {
-        _took(await _api.changeOrderDraft(id: d.id, body: change));
+        final got = await _api.changeOrderDraft(id: d.id, body: change);
+        if (mounted) setState(() => _took(got));
       } on Object catch (e) {
         await _failed(e);
         return;
@@ -330,13 +442,17 @@ class _NewOrderPageState extends State<NewOrderPage> {
   }
 
   ChangeOrderDraftRequest? _next(OrderDraft d) {
-    for (final e in _want.entries) {
-      final i = d.lines.indexWhere((l) => l.itemId == e.key);
-      final have = i < 0 ? 0 : (d.lines[i].quantity ?? 0);
-      if (e.value == have) continue;
-      if (i < 0) return ChangeOrderDraftRequest(version: d.version, op: 'add', itemId: e.key, quantity: e.value);
-      if (e.value <= 0) return ChangeOrderDraftRequest(version: d.version, op: 'remove', line: i);
-      return ChangeOrderDraftRequest(version: d.version, op: 'quantity', line: i, quantity: e.value);
+    for (var i = 0; i < d.lines.length; i++) {
+      final id = d.lines[i].id;
+      final want = id == null ? null : _qty[id];
+      if (want == null || want == (d.lines[i].quantity ?? 0)) continue;
+      if (want <= 0) return ChangeOrderDraftRequest(version: d.version, op: 'remove', line: i);
+      return ChangeOrderDraftRequest(version: d.version, op: 'quantity', line: i, quantity: want);
+    }
+    for (final e in _qty.entries) {
+      if (e.key.startsWith('new:') && e.value > 0) {
+        return ChangeOrderDraftRequest(version: d.version, op: 'add', itemId: e.key.substring(4), quantity: e.value);
+      }
     }
     final delivery = _getBy == 'delivery';
     final fee = delivery ? stock.feeKobo(_fee.text) : null;
@@ -357,39 +473,56 @@ class _NewOrderPageState extends State<NewOrderPage> {
     );
   }
 
-  /// The order as the server answered: lines put on it elsewhere (a line
-  /// of their own) are shown too.
+  /// The order as the server answered, by its lines' ids: a line just
+  /// added takes what was asked of it, any other new one (put on
+  /// elsewhere) its own count; lines gone are forgotten.
   void _took(OrderDraft d) {
     _d = d;
+    final ids = <String>{};
     for (final l in d.lines) {
-      final id = l.itemId;
+      final id = l.id;
       if (id == null) continue;
-      _want.putIfAbsent(id, () => l.quantity ?? 0);
-      _names.putIfAbsent(id, () => l.name ?? '');
+      ids.add(id);
+      if (_qty.containsKey(id)) continue;
+      final asked = 'new:${l.itemId}';
+      if (l.itemId != null && l.own != true && _qty.containsKey(asked)) {
+        _qty[id] = _qty.remove(asked)!;
+      } else {
+        _qty[id] = l.quantity ?? 0;
+      }
     }
-    if (mounted) setState(() {});
+    _qty.removeWhere((k, v) => k.startsWith('new:') ? v <= 0 : !ids.contains(k));
   }
 
   /// A change refused: said, and what is shown goes back to the order as
-  /// it is saved.
+  /// it is saved; dropped or confirmed by someone else, the page says so.
   Future<void> _failed(Object e) async {
-    if (mounted) showTkToast(context, errorWords(e), error: true);
+    final changed = e is ApiError && e.status == 409;
+    if (mounted) {
+      showTkToast(context, changed ? 'Someone else changed this order. Here it is as it is now.' : errorWords(e), error: true);
+    }
     try {
       final l = await _api.listOrderDrafts(id: widget.chat.id);
       final d = l.orders.where((o) => o.id == _d?.id).firstOrNull;
-      if (d == null) return;
-      _d = d;
-      _want
-        ..clear()
-        ..addAll({for (final x in d.lines) if (x.itemId != null) x.itemId!: x.quantity ?? 0});
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {
+        _list = l;
+        if (d == null || (d.status != 'open' && d.status != 'asked')) {
+          _gone = d?.status ?? 'dropped';
+          _done = true;
+          return;
+        }
+        _qty.clear();
+        _took(d);
+        if (d.fulfilment != null) _getBy = d.fulfilment!;
+      });
     } on Object catch (_) {
       // Read again on the next change.
     }
   }
 
-  void _set(String id, int n) {
-    setState(() => _want[id] = n < 0 ? 0 : n);
+  void _set(String key, int n) {
+    setState(() => _qty[key] = n < 0 ? 0 : n);
     _sync();
   }
 
@@ -399,34 +532,59 @@ class _NewOrderPageState extends State<NewOrderPage> {
     _sync();
     await _chain;
     final d = _d;
-    return d != null && _next(d) == null;
+    return d != null && _gone == null && _next(d) == null;
   }
 
   // --- what the page does ---
 
-  Future<void> _sizes(OrderProduct p) async {
+  Future<void> _sizes(OrderProduct p, OrderDraft d) async {
     final pick = await pickOneOf(
       context,
       title: p.name,
-      choices: [for (final z in p.sizes) (z.id, z.name, z.priceKobo == null ? 'No price yet' : naira(z.priceKobo!))],
+      choices: [
+        for (final z in p.sizes)
+          if (z.left != 0) (z.id, z.name, itemLine(z.priceKobo, z.left)),
+      ],
     );
-    if (pick != null && mounted) _set(pick, (_want[pick] ?? 0) + 1);
+    if (pick == null || !mounted) return;
+    final key = _keyOf(d, pick);
+    final most = p.sizes.where((z) => z.id == pick).firstOrNull?.left;
+    final n = (_qty[key] ?? 0) + 1;
+    _set(key, most != null && n > most ? most : n);
   }
+
+  /// The key of an item's row: its line on the order (not a one-off), or
+  /// the one being added.
+  String _keyOf(OrderDraft d, String itemId) => d.lines.where((l) => l.itemId == itemId && l.own != true && l.id != null).firstOrNull?.id ?? 'new:$itemId';
 
   Future<void> _addOwn() async {
     final got = await showTkSheet<({String name, int price})>(context, (_) => const _OwnLineSheet());
     if (got == null || !mounted) return;
     _chain = _chain.then((_) async {
       final d = _d;
-      if (d == null) return;
+      if (d == null || _gone != null) return;
       try {
-        final r = await _api.changeOrderDraft(
-          id: d.id,
-          body: ChangeOrderDraftRequest(version: d.version, op: 'new_product', line: -1, name: got.name, priceKobo: got.price),
-        );
-        final id = r.lines.lastOrNull?.itemId;
-        if (id != null) _own.add(id);
-        _took(r);
+        final r = await _api.changeOrderDraft(id: d.id, body: ChangeOrderDraftRequest(version: d.version, op: 'own', name: got.name, priceKobo: got.price, quantity: 1));
+        if (mounted) setState(() => _took(r));
+      } on Object catch (e) {
+        await _failed(e);
+      }
+    });
+    await _chain;
+  }
+
+  /// A line with no price: its price, set on this order.
+  Future<void> _price(String lineId, String name) async {
+    final got = await showTkSheet<int>(context, (_) => _PriceSheet(name: name));
+    if (got == null || !mounted) return;
+    _chain = _chain.then((_) async {
+      final d = _d;
+      if (d == null || _gone != null) return;
+      final at = d.lines.indexWhere((l) => l.id == lineId);
+      if (at < 0) return;
+      try {
+        final r = await _api.changeOrderDraft(id: d.id, body: ChangeOrderDraftRequest(version: d.version, op: 'price', line: at, priceKobo: got));
+        if (mounted) setState(() => _took(r));
       } on Object catch (e) {
         await _failed(e);
       }
@@ -459,7 +617,12 @@ class _NewOrderPageState extends State<NewOrderPage> {
       _done = true;
       if (mounted) Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.sent, chatId: widget.chat.id, name: _name, notTold: null));
     } on Object catch (e) {
-      if (mounted) showTkToast(context, errorWords(e), error: true);
+      // Changed while it went (409): the order as it is now, to send again.
+      if (e is ApiError && e.status == 409) {
+        await _failed(e);
+      } else if (mounted) {
+        showTkToast(context, errorWords(e), error: true);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -490,33 +653,42 @@ class _NewOrderPageState extends State<NewOrderPage> {
         Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.confirmed, chatId: widget.chat.id, name: _name, notTold: out.told ? null : (out.toldError ?? '')));
       }
     } on Object catch (e) {
-      if (mounted) showTkToast(context, errorWords(e), error: true);
+      if (e is ApiError && e.status == 409) {
+        await _failed(e);
+      } else if (mounted) {
+        showTkToast(context, errorWords(e), error: true);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// Backed out: an order with nothing on it goes; one with lines stays in
-  /// their chat, to finish there.
-  void _left() {
-    if (_done) return;
+  /// The page goes (back, Change, closed): an order with nothing on it is
+  /// dropped; one with lines stays in their chat, and [say] says so.
+  void _finish({required bool say}) {
+    if (_done || _left) return;
+    _left = true;
     _typed?.cancel();
-    final empty = !_want.values.any((n) => n > 0);
+    final d = _d;
+    if (d == null) return;
+    final empty = !_qty.values.any((n) => n > 0) && d.lines.isEmpty;
     final api = _api;
     if (empty) {
       unawaited(_chain.then((_) async {
-        final d = _d;
-        if (d == null) return;
+        final now = _d ?? d;
+        if (now.lines.isNotEmpty) return;
         try {
-          await api.dropOrderDraft(id: d.id, body: DropOrderDraftRequest(version: d.version));
+          await api.dropOrderDraft(id: now.id, body: DropOrderDraftRequest(version: now.version));
         } on Object catch (_) {
-          // Left as it is: the chat's card can drop it.
+          // Left as it is: empty, it does not hold up their chat
+          // (api/order_drafts.go), and the chat's card can drop it.
         }
       }));
       return;
     }
+    // What is shown, saved as it goes.
     _sync();
-    showTkToast(context, 'The order is kept in $_name’s chat');
+    if (say && mounted) showTkToast(context, 'The order is kept in $_name’s chat');
   }
 
   // --- the page ---
@@ -525,14 +697,32 @@ class _NewOrderPageState extends State<NewOrderPage> {
   Widget build(BuildContext context) {
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop && result == null) _left();
+        if (didPop && result == null) _finish(say: true);
       },
       child: _page(context),
     );
   }
 
+  /// The lines the page shows, as the person has them: the order's, and
+  /// those just added.
+  List<_Shown> _shown(OrderDraft d, ListOrderDraftsResponse list) {
+    final out = <_Shown>[];
+    for (final l in d.lines) {
+      final id = l.id;
+      if (id == null) continue;
+      out.add((key: id, name: l.name ?? l.said ?? '', qty: _qty[id] ?? l.quantity ?? 0, price: l.noPrice == true ? null : l.priceKobo, own: l.own == true, itemId: l.itemId));
+    }
+    for (final e in _qty.entries) {
+      if (!e.key.startsWith('new:') || e.value <= 0) continue;
+      final it = list.items.where((x) => x.id == e.key.substring(4)).firstOrNull;
+      out.add((key: e.key, name: it?.name ?? '', qty: e.value, price: it?.priceKobo, own: false, itemId: it?.id));
+    }
+    return out;
+  }
+
   Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final list = _list;
     final now = (widget.now ?? DateTime.now)();
     final who = TkSection(
@@ -541,12 +731,19 @@ class _NewOrderPageState extends State<NewOrderPage> {
         TkListRow(
           title: _name,
           sub: customerLine(widget.chat, now),
+          face: ChatAvatar(name: _name, size: 40),
+          titleLines: 8,
+          subLines: 3,
           chevron: false,
-          trailing: TkTextButton(label: 'Change', semantics: 'Change the customer', onTap: () => Navigator.of(context).maybePop()),
+          amountSub: 'Change',
+          amountSubColor: look.accent,
+          onTap: () => Navigator.of(context).maybePop(),
         ),
       ],
     );
-    if (_taken || _error != null || list == null || _d == null) {
+    void openChat() => Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.open, chatId: widget.chat.id, name: _name, notTold: null));
+    final refused = _refused == null ? null : startRefused(_name, _refused!);
+    if (_taken || _gone != null || refused != null || _error != null || list == null || _d == null) {
       return TkPageScreen(
         title: 'New order',
         backLabel: 'Back to Who is it for?',
@@ -557,13 +754,33 @@ class _NewOrderPageState extends State<NewOrderPage> {
               icon: 'b-cart',
               title: '$_name has an order being worked on',
               line: 'Finish it or drop it in their chat first.',
-              action: TkTextButton(
-                label: 'Open their chat',
-                onTap: () => Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.open, chatId: widget.chat.id, name: _name, notTold: null)),
+              action: TkTextButton(label: 'Open their chat', onTap: openChat),
+            )
+          else if (_gone != null)
+            TkEmpty(
+              icon: 'b-cart',
+              title: _gone == 'confirmed' ? 'Someone else confirmed this order' : 'Someone else dropped this order',
+              line: _gone == 'confirmed' ? 'It is in Orders now.' : 'It is no longer in $_name’s chat.',
+              action: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 16,
+                children: [
+                  TkTextButton(label: 'Open their chat', onTap: openChat),
+                  TkTextButton(label: 'Close', onTap: () => Navigator.of(context).pop<NewOrderResult>()),
+                ],
               ),
             )
+          else if (refused != null)
+            TkEmpty(icon: 'b-warn', title: refused.title, line: refused.line)
           else if (_error != null)
-            TkCallout(leading: TkIcon('b-warn', size: 20, color: t.danger), title: 'The order could not be started', sub: _error, color: t.danger)
+            TkCallout(
+              leading: TkIcon('b-warn', size: 20, color: t.danger),
+              title: 'The order could not be started',
+              sub: _error,
+              color: t.danger,
+              button: 'Try again',
+              onPressed: () => unawaited(_start()),
+            )
           else
             const TkSkeleton(rows: 4, label: 'Starting the order…'),
         ],
@@ -573,56 +790,91 @@ class _NewOrderPageState extends State<NewOrderPage> {
     final products = orderProducts(list.items);
     final q = _q.text.trim().toLowerCase();
     bool found(String name) => q.isEmpty || name.toLowerCase().contains(q);
-    // What each line costs: as the order has it (a price of their own
-    // kept), else the catalogue's.
-    final prices = <String, int>{
-      for (final it in list.items)
-        if (it.priceKobo != null) it.id: it.priceKobo!,
-      for (final l in d.lines)
-        if (l.itemId != null && l.priceKobo != null) l.itemId!: l.priceKobo!,
-    };
+    final shown = _shown(d, list);
     final delivery = _getBy == 'delivery';
     final fee = delivery ? (stock.feeKobo(_fee.text) ?? 0) : 0;
-    final on = [for (final e in _want.entries) if (e.value > 0) e];
-    final total = on.fold<int>(0, (n, e) => n + e.value * (prices[e.key] ?? 0)) + fee;
-    final catalogue = <String>{for (final it in list.items) it.id};
-    final ownLines = [for (final e in on) if (!catalogue.contains(e.key)) e.key];
+    final on = [for (final s in shown) if (s.qty > 0) s];
+    final total = on.fold<int>(0, (n, s) => n + s.qty * (s.price ?? 0)) + fee;
+    final unpriced = on.any((s) => s.price == null);
     final feeBad = delivery && stock.feeKobo(_fee.text) == null;
-    final ready = on.isNotEmpty && !feeBad && (!delivery || _norm(_address.text).isNotEmpty) && !_busy;
+    final ready = on.isNotEmpty && !unpriced && !feeBad && (!delivery || _norm(_address.text).isNotEmpty) && !_busy;
+    final items = {for (final it in list.items) it.id: it};
+    // The rows a catalogue item has: its own line (or the one being added).
+    final rowKeys = <String>{for (final it in list.items) _keyOf(d, it.id)};
 
-    Widget lineRow(String id, String name, {String? sub, String icon = 'b-box'}) {
-      final n = _want[id] ?? 0;
+    Widget lineRow(String key, String name, {required String itemId, String icon = 'b-box'}) {
+      final it = items[itemId];
+      final s = shown.where((x) => x.key == key).firstOrNull;
+      final n = s?.qty ?? 0;
+      final price = s == null ? it?.priceKobo : s.price;
+      final left = it?.left;
+      // On the order with no price: its price is given here.
+      final givePrice = n > 0 && price == null && !key.startsWith('new:');
       return TkListRow(
         title: name,
-        sub: sub ?? (prices[id] == null ? 'No price yet' : naira(prices[id]!)),
+        sub: givePrice ? 'No price yet · Give a price' : itemLine(price, left),
+        subColor: givePrice ? look.accent : null,
+        subLines: 4,
         icon: icon,
-        titleLines: 2,
+        titleLines: 5,
         chevron: false,
         merge: false,
+        semanticsLabel: givePrice ? 'Give $name a price' : null,
+        onTap: givePrice ? () => unawaited(_price(key, name)) : null,
         trailing: n == 0
-            ? TkSmallButton(label: 'Add', semantics: 'Add $name', onPressed: () => _set(id, 1))
-            : TkStepper(label: 'How many $name', what: name, value: n, onChanged: (v) => _set(id, v)),
+            ? TkSmallButton(label: 'Add', semantics: 'Add $name', onPressed: left == 0 ? null : () => _set(key, 1))
+            : TkStepper(label: 'How many $name', what: name, value: n, max: left, onChanged: (v) => _set(key, v)),
       );
     }
 
     final rows = <Widget>[
       for (final p in products)
         if (p.sizes.isEmpty) ...[
-          if (found(p.name)) lineRow(p.id, p.name),
+          if (found(p.name)) lineRow(_keyOf(d, p.id), p.name, itemId: p.id),
         ] else if (found(p.name) || p.sizes.any((z) => found(z.name))) ...[
           TkListRow(
             title: p.name,
             sub: sizesPrice(p),
+            subLines: 4,
             icon: 'b-box',
-            titleLines: 2,
+            titleLines: 5,
             chevron: false,
             merge: false,
-            trailing: TkSmallButton(label: 'Add', semantics: 'Add ${p.name}: pick the size', onPressed: () => unawaited(_sizes(p))),
+            trailing: TkSmallButton(label: 'Add', semantics: 'Add ${p.name}: pick the size', onPressed: () => unawaited(_sizes(p, d))),
           ),
           for (final z in p.sizes)
-            if ((_want[z.id] ?? 0) > 0) lineRow(z.id, z.name, icon: 'b-box'),
+            if ((_qty[_keyOf(d, z.id)] ?? 0) > 0) lineRow(_keyOf(d, z.id), z.name, itemId: z.id),
         ],
     ];
+    // Lines of the order no catalogue row shows: one-off lines, a second
+    // line of an item, a line the customer's words put on it.
+    final others = [for (final s in shown) if (!s.key.startsWith('new:') && !rowKeys.contains(s.key)) s];
+    Widget otherRow(_Shown s) {
+      final givePrice = s.qty > 0 && s.price == null;
+      return TkListRow(
+        title: s.own || s.itemId != null ? s.name : '“${s.name}”',
+        sub: givePrice
+            ? 'No price yet · Give a price'
+            : s.own
+            ? '${s.price == null ? 'No price yet' : naira(s.price!)} · on this order only'
+            : s.itemId == null
+            ? 'Not in your products: finish it in their chat'
+            : itemLine(s.price, items[s.itemId]?.left),
+        subColor: givePrice ? look.accent : null,
+        subLines: 4,
+        icon: s.own ? 'b-note' : 'b-box',
+        titleLines: 5,
+        chevron: false,
+        merge: false,
+        semanticsLabel: givePrice ? 'Give ${s.name} a price' : null,
+        onTap: givePrice ? () => unawaited(_price(s.key, s.name)) : null,
+        trailing: s.qty == 0
+            ? TkSmallButton(label: 'Add', semantics: 'Add ${s.name}', onPressed: () => _set(s.key, 1))
+            : TkStepper(label: 'How many ${s.name}', what: s.name, value: s.qty, max: s.itemId == null ? null : items[s.itemId]?.left, onChanged: (v) => _set(s.key, v)),
+      );
+    }
+
+    final totalStyle = tkText(size: 20, weight: 700, color: t.text).copyWith(fontFeatures: tkTabular);
     return TkPageScreen(
       title: 'New order',
       backLabel: 'Back to Who is it for?',
@@ -630,21 +882,24 @@ class _NewOrderPageState extends State<NewOrderPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // The words and the total side by side; the total under them
+          // when both do not fit, shrunk rather than cut when it alone is
+          // wider than the foot (billions at the largest text).
           MergeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 10,
               children: [
-                Expanded(child: Text(itemsWords(on.length, delivery: delivery), style: tkText(size: 14, color: t.muted))),
-                const SizedBox(width: 10),
-                Text(naira(total), style: tkText(size: 20, weight: 700, color: t.text).copyWith(fontFeatures: tkTabular)),
+                Text(itemsWords(on.length, delivery: delivery), style: tkText(size: 14, color: t.muted)),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(naira(total), maxLines: 1, softWrap: false, style: totalStyle)),
               ],
             ),
           ),
           const SizedBox(height: 10),
           TkCta(label: 'Send to $_name to confirm', onTap: ready ? () => unawaited(_send()) : null),
           const SizedBox(height: 2),
-          Center(child: TkTextButton(label: 'They’ve already agreed', onTap: ready ? () => unawaited(_agreed()) : null)),
+          Center(child: TkTextButton(label: 'They’ve already agreed', lines: 3, onTap: ready ? () => unawaited(_agreed()) : null)),
         ],
       ),
       children: [
@@ -659,14 +914,13 @@ class _NewOrderPageState extends State<NewOrderPage> {
               const TkEmpty(icon: 'b-search', title: 'No product has that name')
             else
               ...rows,
-            for (final id in ownLines) lineRow(id, _names[id] ?? '', sub: prices[id] == null ? 'Your own' : '${naira(prices[id]!)} · your own', icon: 'b-note'),
+            for (final s in others) otherRow(s),
           ],
         ),
-        if (widget.auth.can('storefront.manage|table.edit'))
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TkTextButton(label: '+ Add something not in the list', semantics: 'Add something not in the list', onTap: _busy ? null : () => unawaited(_addOwn())),
-          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TkTextButton(label: '+ Add something not in the list', semantics: 'Add something not in the list', lines: 3, align: TextAlign.start, onTap: _busy ? null : () => unawaited(_addOwn())),
+        ),
         TkSection(
           title: 'How it gets to them',
           children: [
@@ -708,9 +962,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
   }
 }
 
-/// "Something not in the list": its name and price; it joins the
-/// business's products as it goes on the order (as the chat's card adds a
-/// line's thing as a product).
+/// "Something not in the list": its name and price, a line on this order
+/// only (never one of the business's products).
 class _OwnLineSheet extends StatefulWidget {
   const _OwnLineSheet();
 
@@ -744,10 +997,48 @@ class _OwnLineSheetState extends State<_OwnLineSheet> {
     return TkFormSheet(
       title: 'Something not in the list',
       action: 'Add to the order',
-      foot: 'It joins your products too.',
       onAction: ok ? () => Navigator.of(context).pop((name: _what.text.trim(), price: price)) : null,
       children: [
-        TkKitField(label: 'What', child: TkTextBox(controller: _what, hint: 'Crate packaging', voice: false)),
+        TkKitField(label: 'What', child: TkTextBox(controller: _what, max: 120, hint: 'Crate packaging', voice: false)),
+        TkKitField(label: 'Price', error: problem.isEmpty ? null : problem, child: TkTextBox(controller: _price, money: true, prefix: '₦', hint: '1,500')),
+      ],
+    );
+  }
+}
+
+/// A price for a line with none, on this order.
+class _PriceSheet extends StatefulWidget {
+  const _PriceSheet({required this.name});
+  final String name;
+
+  @override
+  State<_PriceSheet> createState() => _PriceSheetState();
+}
+
+class _PriceSheetState extends State<_PriceSheet> {
+  final _price = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _price.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _price.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final price = priceKobo(_price.text) ?? 0;
+    final problem = priceProblem(_price.text);
+    return TkFormSheet(
+      title: 'Price of ${widget.name}',
+      action: 'Set the price',
+      onAction: price > 0 && problem.isEmpty ? () => Navigator.of(context).pop(price) : null,
+      children: [
         TkKitField(label: 'Price', error: problem.isEmpty ? null : problem, child: TkTextBox(controller: _price, money: true, prefix: '₦', hint: '1,500')),
       ],
     );

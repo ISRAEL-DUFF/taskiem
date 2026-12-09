@@ -185,8 +185,8 @@ class TaskiemApi {
   }
 
   /// Customers' conversations (`GET /v1/customer-chats`)
-  Future<ListCustomerChatsResponse> listCustomerChats({String? archived}) async {
-    final j = await _t.send('GET', '/v1/customer-chats', query: {'archived': ?archived});
+  Future<ListCustomerChatsResponse> listCustomerChats({String? archived, String? q}) async {
+    final j = await _t.send('GET', '/v1/customer-chats', query: {'archived': ?archived, 'q': ?q});
     return ListCustomerChatsResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -7542,12 +7542,15 @@ class ListOrderDraftsResponseItemsItem {
 }
 
 class OrderDraft {
-  const OrderDraft({this.address, this.askedAt, required this.byReader, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, required this.questions, required this.ready, this.reference, required this.status, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
+  const OrderDraft({this.address, this.askedAt, required this.byReader, this.changedSinceSent, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, required this.questions, required this.ready, this.reference, required this.status, this.toConfirm, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
 
   final String? address;
   final DateTime? askedAt;
   /// Taskiem read it from the customer's message.
   final bool byReader;
+  /// Asked, and changed since it was sent; their yes to the old one confirms
+  /// nothing. Send it again.
+  final bool? changedSinceSent;
   final String chatId;
   final DateTime createdAt;
   /// Who it is for (GET /v1/order-drafts only).
@@ -7574,6 +7577,9 @@ class OrderDraft {
   /// open, staff have it; asked, its questions or the whole order went to the
   /// customer.
   final String status;
+  /// Asked, the whole order sent to the customer to confirm; their yes confirms
+  /// it.
+  final bool? toConfirm;
   final int totalKobo;
   final DateTime updatedAt;
   final int version;
@@ -7586,6 +7592,7 @@ class OrderDraft {
         address: j['address'] == null ? null : j['address'] as String,
         askedAt: j['asked_at'] == null ? null : DateTime.parse(j['asked_at'] as String),
         byReader: j['by_reader'] as bool,
+        changedSinceSent: j['changed_since_sent'] == null ? null : j['changed_since_sent'] as bool,
         chatId: j['chat_id'] as String,
         createdAt: DateTime.parse(j['created_at'] as String),
         customerName: j['customer_name'] == null ? null : j['customer_name'] as String,
@@ -7603,6 +7610,7 @@ class OrderDraft {
         ready: j['ready'] as bool,
         reference: j['reference'] == null ? null : j['reference'] as String,
         status: j['status'] as String,
+        toConfirm: j['to_confirm'] == null ? null : j['to_confirm'] as bool,
         totalKobo: (j['total_kobo'] as num).toInt(),
         updatedAt: DateTime.parse(j['updated_at'] as String),
         version: (j['version'] as num).toInt(),
@@ -7615,6 +7623,7 @@ class OrderDraft {
         'address': ?address,
         'asked_at': ?askedAt?.toUtc().toIso8601String(),
         'by_reader': byReader,
+        'changed_since_sent': ?changedSinceSent,
         'chat_id': chatId,
         'created_at': createdAt.toUtc().toIso8601String(),
         'customer_name': ?customerName,
@@ -7632,6 +7641,7 @@ class OrderDraft {
         'ready': ready,
         'reference': ?reference,
         'status': status,
+        'to_confirm': ?toConfirm,
         'total_kobo': totalKobo,
         'updated_at': updatedAt.toUtc().toIso8601String(),
         'version': version,
@@ -7642,7 +7652,7 @@ class OrderDraft {
 }
 
 class OrderDraftLine {
-  const OrderDraftLine({this.ask, this.askedFor, this.id, this.itemId, this.left, this.name, this.noPrice, this.out, this.priceKobo, this.quantity, this.said, this.saidQuantity, this.saidUnit});
+  const OrderDraftLine({this.ask, this.askedFor, this.id, this.itemId, this.left, this.name, this.noPrice, this.out, this.own, this.priceKobo, this.quantity, this.said, this.saidQuantity, this.saidUnit});
 
   final OrderQuestion? ask;
   /// What the customer asked for in their own unit ("2 cartons"), once
@@ -7658,6 +7668,9 @@ class OrderDraftLine {
   final bool? noPrice;
   /// Not on sale now, or fewer left than asked.
   final bool? out;
+  /// A one-off line staff put on this order only, with no item (never one of
+  /// the business's products).
+  final bool? own;
   final int? priceKobo;
   final int? quantity;
   /// The customer's words for it.
@@ -7676,6 +7689,7 @@ class OrderDraftLine {
         name: j['name'] == null ? null : j['name'] as String,
         noPrice: j['no_price'] == null ? null : j['no_price'] as bool,
         out: j['out'] == null ? null : j['out'] as bool,
+        own: j['own'] == null ? null : j['own'] as bool,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
         said: j['said'] == null ? null : j['said'] as String,
@@ -7692,6 +7706,7 @@ class OrderDraftLine {
         'name': ?name,
         'no_price': ?noPrice,
         'out': ?out,
+        'own': ?own,
         'price_kobo': ?priceKobo,
         'quantity': ?quantity,
         'said': ?said,
@@ -7770,7 +7785,8 @@ class ChangeOrderDraftRequest {
   final String? fulfilment;
   final String? itemId;
   final int? line;
-  /// A new product's name (new_product), with price_kobo its price
+  /// A new product's name (new_product), or a one-off line's (own), with
+  /// price_kobo its price
   final String? name;
   final String? note;
   final String op;
