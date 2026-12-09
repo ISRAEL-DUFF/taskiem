@@ -37,7 +37,7 @@ import 'money_page.dart' show MoneyPage;
 import 'wallet_page.dart' show WalletPage;
 import 'ref_card.dart' show refStatusWords, shortDate;
 import '../kit/mobile.dart' show TkRoute;
-import 'products_page.dart' show openProductAction;
+import 'products_page.dart' show openActionInApp;
 
 /// The kinds, as the chips say them; "all" first.
 const searchKinds = {
@@ -241,7 +241,7 @@ class _SearchEverywhereState extends State<SearchEverywhere> {
   Future<void> _openAction(ChatAction a) async {
     final auth = widget.chats.auth;
     final fields = a.fields ?? const [];
-    if (openProductAction(context, auth, a)) return;
+    if (openActionInApp(context, auth, a, backLabel: 'Back to Search')) return;
     if (fields.isEmpty) return runActionHere(context, auth, a.id, a.title, null);
     final values = await showTkSheet<Map<String, String>>(context, (_) => ActionFormSheet(auth: auth, action: a, initial: const {}));
     if (values == null || !mounted) return;

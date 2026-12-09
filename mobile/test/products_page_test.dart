@@ -10,6 +10,8 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show ChatAction;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/price_lists_page.dart' show PriceListsPage;
+import 'package:taskiem/chat/bills_page.dart' show BillsPage;
+import 'package:taskiem/chat/taskiem.dart' show appPageOf;
 import 'package:taskiem/chat/products_page.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch;
 import 'package:taskiem/main.dart';
@@ -197,7 +199,7 @@ void main() {
           builder: (context) => Column(
             children: [
               for (final id in ['products.hide', 'products.prices', 'orders.one'])
-                GestureDetector(onTap: () => opened[id] = openProductAction(context, chats.auth, act(id), values: const {'name': 'peanuts'}), child: Text('go $id')),
+                GestureDetector(onTap: () => opened[id] = openActionInApp(context, chats.auth, act(id), values: const {'name': 'peanuts'}), child: Text('go $id')),
             ],
           ),
         ),
@@ -217,5 +219,79 @@ void main() {
     await t.tap(find.text('go products.prices'));
     await _settle(t);
     expect(find.byType(PriceListsPage), findsOneWidget);
+  });
+
+  testWidgets('a menu row with a page of the app opens it, not its link in words', (t) async {
+    final f = Fixture('chats');
+    final auth = f.auth();
+    var opened = false;
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Builder(
+          builder: (context) => GestureDetector(
+            onTap: () => opened = openActionInApp(context, auth, ChatAction(id: 'buying.bills', title: 'Your bills', line: '', icon: 'bills', does: 'show', opens: 'page', page: '/bills')),
+            child: const Text('go'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('go'));
+    await _settle(t);
+    expect(opened, isTrue);
+    expect(find.byType(BillsPage), findsOneWidget);
+  });
+
+  testWidgets('Undo after leaving the page: the change is sent, nothing breaks', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final f = Fixture('chats');
+    final sent = <String>[];
+    final chats = ChatsData(
+      f.auth(also: (req) async {
+        if (req.url.path == '/v1/stock') return http.Response(jsonEncode({'keeps_stock': true, 'items': _items}), 200, headers: {'content-type': 'application/json'});
+        if (req.method == 'PATCH') {
+          sent.add('${req.url.path} ${req.body}');
+          return http.Response(jsonEncode({'item': _items.first}), 200, headers: {'content-type': 'application/json'});
+        }
+        return null;
+      }),
+      now: () => f.at,
+    );
+    ChatAction act(String id) => ChatAction(id: id, title: id, line: '', icon: 'products', does: 'changes', opens: 'questions');
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: Builder(
+          builder: (context) => GestureDetector(
+            onTap: () => openActionInApp(context, chats.auth, act('products.hide'), values: const {'do': 'show', 'name': 'moi'}),
+            child: const Text('go'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('go'));
+    await _settle(t);
+    // "show moi moi": the hidden ones, and it, at once.
+    expect(find.text('₦700 · hidden'), findsOneWidget);
+    await t.tap(find.byWidgetPredicate((w) => w is TkSwitch && w.label == 'Show Moi moi on your page'));
+    await _settle(t);
+    expect(sent.last, '/v1/stock/items/moi {"available":true}');
+    t.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await _settle(t);
+    expect(find.text('Hide or show'), findsNothing);
+    await t.tap(find.text('Undo'));
+    await _settle(t);
+    expect(sent.last, '/v1/stock/items/moi {"available":false}');
+    expect(t.takeException(), isNull);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a menu row’s page opens as the app’s own page, by its path', (t) async {
+    final f = Fixture('chats');
+    final auth = f.auth();
+    expect(appPageOf(auth, '/bills'), isA<BillsPage>());
+    expect(appPageOf(auth, '/no-such-page'), isNull);
   });
 }

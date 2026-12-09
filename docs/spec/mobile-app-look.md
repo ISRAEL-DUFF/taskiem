@@ -211,7 +211,13 @@ price with how far it moves ("₦500 more than now (25%)"), and the
 button saying it ("Change to ₦2,500"). The chat's actions
 (products.price, .hide, .prices, .add) open these pages, never the form
 of questions; the price and the product Taskiem took from the words
-come filled in.
+come filled in ("show moi moi" opens on the hidden ones). Every menu
+(the Taskiem chat, Today's topics, Search) opens a row the app has a
+screen for (`openActionInApp`): Record a sale and the handover their
+sheets, a `Page` (Your bills, Your money, Payroll, Students…) its page;
+before, Today and Search said its web link in words. Today's Products
+sheet starts with Your products. Who may not change products sees "You
+can look, not change" on Hide or show and Change a price.
 
 ### Calm: the four drawn screens (phase 1)
 

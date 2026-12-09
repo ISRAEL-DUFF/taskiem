@@ -23,7 +23,7 @@ import '../kit/sheet.dart';
 import 'approve.dart' show TkTextBox;
 import 'bills.dart' show buyBills;
 import 'pay_sheet.dart' show openPay, PaySheet;
-import 'products_page.dart' show openProductAction;
+import 'products_page.dart' show openActionInApp;
 import '../kit/icon.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -272,15 +272,6 @@ class _MenuCardState extends State<MenuCard> {
     // with them in it, even for an action with a tool of its own, whose
     // form would start empty.
     final carry = picked && widget.menu.values.isNotEmpty && fields.isNotEmpty;
-    // Products: their own page (a list to search, the price now), not a
-    // form of questions; Price lists and Add product, the chat's own sheet
-    // where it has one; Add product with words taken, its form below.
-    if ((a.id == 'products.prices' || (a.id == 'products.add' && !carry)) && a.tool != null && widget.onTool(a.tool!, a.add == true)) {
-      return _fold(a, tell: true);
-    }
-    if (!(a.id == 'products.add' && carry) && openProductAction(context, widget.auth, a, values: picked ? widget.menu.values : const {})) {
-      return _fold(a, tell: true);
-    }
     // A payment (confirm: passkey): the Pay sheet prepares it and pays it
     // with a passkey; nothing is sent to Taskiem as words.
     if (a.confirm == 'passkey' && fields.isNotEmpty) {
@@ -291,6 +282,11 @@ class _MenuCardState extends State<MenuCard> {
     }
     if (!carry && a.opens == 'form' && a.tool != null && widget.onTool(a.tool!, a.add == true)) return _fold(a, tell: true);
     if (a.opens == 'page' && a.page != null && widget.onPage(a.page!)) return _fold(a, tell: true);
+    // What the app has a screen of its own for (Products, Change a price,
+    // Hide or show, Price lists, Record a sale, the handover), where the
+    // menu has no tool for it: that screen, never a form of questions or a
+    // link in words. Values taken from the words go with it.
+    if (openActionInApp(context, widget.auth, a, values: picked ? widget.menu.values : const {})) return _fold(a, tell: true);
     // An action that takes values: its form here (M4), filled with what
     // Taskiem took from the message.
     if (fields.isNotEmpty) {

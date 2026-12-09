@@ -26,6 +26,8 @@ import 'chats.dart' show toneColours;
 import 'composer.dart' show Pickers;
 import 'groups.dart' show pickOneOf;
 import 'price_lists_page.dart' show PriceListsPage;
+import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
+import 'taskiem.dart' show openAppPage;
 import 'product_form.dart' show ProductAdd, ProductForm, listLabel;
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
@@ -34,24 +36,33 @@ import 'words.dart' show naira, toneOf;
 /// What the page is open for.
 enum ProductsDo { list, hide, price }
 
-/// The actions about products that open this page, not a form of
-/// questions (chat_actions.go: products.add, .price, .hide, .prices).
-/// [values], what Taskiem took from the person's words ("price jollof
-/// rice 2500"). True when it was opened here.
-bool openProductAction(BuildContext context, Auth auth, ChatAction a, {Map<String, String> values = const {}}) {
+/// A menu row (chat_actions.go) the app has a screen of its own for,
+/// opened over [context] in place of a form of questions or its web link
+/// in words: Products' (Change a price and Hide or show here, Price lists,
+/// Add product), Record a sale and the handover (their sheets), and any
+/// `Page` the app has (Your bills, Your money…). [values], what Taskiem
+/// took from the person's words ("price jollof rice 2500"): a form with
+/// them (Add product, Record a sale) stays the form. True when opened.
+bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String, String> values = const {}, String backLabel = 'Back'}) {
   final Widget page;
   switch (a.id) {
     case 'products.price':
-      page = ProductsPage(auth: auth, does: ProductsDo.price, name: values['name'], price: values['price']);
+      page = ProductsPage(auth: auth, does: ProductsDo.price, name: values['name'], price: values['price'], backLabel: backLabel);
     case 'products.hide':
-      page = ProductsPage(auth: auth, does: ProductsDo.hide, name: values['name']);
+      page = ProductsPage(auth: auth, does: ProductsDo.hide, name: values['name'], showing: values['do'] == 'show', backLabel: backLabel);
     case 'products.prices':
       page = PriceListsPage(auth: auth);
-    case 'products.add':
+    case 'products.add' when values.isEmpty:
       unawaited(addProduct(context, auth));
       return true;
+    case 'sales.sell' when values.isEmpty:
+      unawaited(showSellSheet(context, auth: auth));
+      return true;
+    case 'sales.handover':
+      unawaited(showHandoverSheet(context, auth: auth));
+      return true;
     default:
-      return false;
+      return a.opens == 'page' && a.page != null && openAppPage(context, auth, a.page!, backLabel: backLabel);
   }
   unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
   return true;
@@ -185,7 +196,7 @@ class ProductPhoto extends StatelessWidget {
 /// their categories. [does] says what a row's tap does: open it, show or
 /// hide it (its switch), or change its price.
 class ProductsPage extends StatefulWidget {
-  const ProductsPage({super.key, required this.auth, this.does = ProductsDo.list, this.name, this.price, this.backLabel = 'Back', this.pickers = const Pickers()});
+  const ProductsPage({super.key, required this.auth, this.does = ProductsDo.list, this.name, this.price, this.showing = false, this.backLabel = 'Back', this.pickers = const Pickers()});
   final Auth auth;
   final ProductsDo does;
 
@@ -195,6 +206,9 @@ class ProductsPage extends StatefulWidget {
 
   /// The new price Taskiem took from their words, in its box.
   final String? price;
+
+  /// Hide or show, to show one again ("show moi moi"): the hidden ones first.
+  final bool showing;
   final String backLabel;
   final Pickers pickers;
 
@@ -207,7 +221,7 @@ class _ProductsPageState extends State<ProductsPage> {
   final _search = TextEditingController();
   List<Product>? _all;
   String? _error;
-  String _on = 'all';
+  late String _on = widget.does == ProductsDo.hide && widget.showing ? 'hidden' : 'all';
   String? _category;
 
   /// How many rows are drawn; Show more draws more.
@@ -312,17 +326,36 @@ class _ProductsPageState extends State<ProductsPage> {
     setState(() => (_category = v == every ? null : v, _on = v == every ? 'all' : 'cat', _shown = 60));
   }
 
-  /// Hide or show: at once, with Undo.
+  /// The products being shown or hidden: one change at a time each.
+  final _saving = <String>{};
+
+  /// [id]'s shown or hidden, on the rows drawn now (read again since, or not).
+  void _mark(Product p, bool show) {
+    void set() {
+      p.item['available'] = show;
+      for (final q in _all ?? const <Product>[]) {
+        if (q.id == p.id) q.item['available'] = show;
+      }
+    }
+
+    mounted ? setState(set) : set();
+  }
+
+  /// Hide or show: at once, with Undo (which works after the page is left
+  /// too: the change is sent, nothing drawn).
   Future<void> _toggle(Product p, bool show, {bool undo = true}) async {
-    setState(() => p.item['available'] = show);
+    if (!_saving.add(p.id)) return;
+    final t = _t;
+    _mark(p, show);
     try {
-      await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(p.id)}', body: {'available': show});
+      await t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(p.id)}', body: {'available': show});
       if (!mounted || !undo) return;
       showTkToast(context, show ? '${p.name} is on your page again' : '${p.name} is hidden from your page', action: 'Undo', onAction: () => unawaited(_toggle(p, !show, undo: false)));
     } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => p.item['available'] = !show);
-      showTkToast(context, e is ApiError && e.message.isNotEmpty ? e.message : 'That did not change. Try again.', error: true);
+      _mark(p, !show);
+      if (mounted) showTkToast(context, e is ApiError && e.message.isNotEmpty ? e.message : 'That did not change. Try again.', error: true);
+    } finally {
+      _saving.remove(p.id);
     }
   }
 
@@ -471,6 +504,13 @@ class _ProductsPageState extends State<ProductsPage> {
         ],
       ),
       children: [
+        if (widget.does != ProductsDo.list && !_mayEdit && all != null && all.isNotEmpty)
+          TkCallout(
+            leading: TkSquare('b-lock', color: TkLook.of(context).orange),
+            title: 'You can look, not change',
+            sub: 'Ask whoever runs the business to let you change products',
+            color: TkLook.of(context).orange,
+          ),
         if (_error case final e?)
           TkCallout(leading: TkSquare('b-alert', color: TkLook.of(context).red), title: 'Your products did not load', sub: e, color: TkLook.of(context).red, subLines: 3)
         else if (all == null)

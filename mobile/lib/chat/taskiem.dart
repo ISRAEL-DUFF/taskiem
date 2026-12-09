@@ -679,25 +679,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
   }
 
   /// A menu row's page, where the app has it as a screen.
-  bool _openPage(String path) {
-    final auth = widget.data.chats.auth;
-    final Widget? page = switch (path) {
-      '/bills' => BillsPage(auth: auth),
-      '/invoices' => InvoicesPage(auth: auth),
-      '/money' => MoneyPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/schools' || '/schools/payments' => StudentsPage(auth: auth),
-      '/schools/debtors' => DebtorsPage(auth: auth),
-      '/schools/clearance' => ClearancePage(auth: auth),
-      '/payments' => SentPaymentsPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/pages' => PagesPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
-      // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
-      _ => payrollPageOf(auth, path, backLabel: 'Back to Taskiem', live: widget.data.chats.live),
-    };
-    if (page == null) return false;
-    unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
-    return true;
-  }
+  bool _openPage(String path) => openAppPage(context, widget.data.chats.auth, path, backLabel: 'Back to Taskiem', live: widget.data.chats.live);
 
   void _openTool(Tool tool, {String? openId, bool add = false}) {
     _tools.close();
@@ -1887,4 +1869,29 @@ class RenderBleed extends RenderProxyBox {
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(-side, top, 0, 1);
+}
+
+/// A menu row's page (chat_actions.go `Page`), where the app has it as a
+/// screen; null where it has none.
+Widget? appPageOf(Auth auth, String path, {String backLabel = 'Back', ChatLive? live}) => switch (path) {
+  '/bills' => BillsPage(auth: auth),
+  '/invoices' => InvoicesPage(auth: auth),
+  '/money' => MoneyPage(auth: auth, backLabel: backLabel),
+  '/schools' || '/schools/payments' => StudentsPage(auth: auth),
+  '/schools/debtors' => DebtorsPage(auth: auth),
+  '/schools/clearance' => ClearancePage(auth: auth),
+  '/payments' => SentPaymentsPage(auth: auth, backLabel: backLabel),
+  '/pages' => PagesPage(auth: auth, backLabel: backLabel),
+  '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
+  // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
+  _ => payrollPageOf(auth, path, backLabel: backLabel, live: live),
+};
+
+/// A menu row's page opened over [context] (Today, search, the Taskiem
+/// chat), never its web link said in words; false where the app has none.
+bool openAppPage(BuildContext context, Auth auth, String path, {String backLabel = 'Back', ChatLive? live}) {
+  final page = appPageOf(auth, path, backLabel: backLabel, live: live);
+  if (page == null) return false;
+  unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
+  return true;
 }
