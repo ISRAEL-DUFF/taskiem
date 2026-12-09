@@ -442,6 +442,80 @@ never one of the business's products.
   (Needs you). Confirmed, it leaves the section and is an order as any
   other. Names and lines wrap at large text, never cut.
 
+**Products (9 December 2026).** The founder's screenshots: Price lists
+shown as a web link in words, Hide or show and Change a price as a bare
+form with one row of product chips running off the screen, no price to
+be seen. Drawn and agreed: **Products** (`chat/products_page.dart`,
+the Products tool's Open products) is every product the business sells,
+the search fixed under the head ("Search 49 products"), filters as
+chips (All · Hidden n · Low n · Category, which opens the categories),
+the products in their categories A to Z with a count each; a row is the
+photo (or the letters on the name's tone, a rounded square as the
+shop's), the name, one line (its sizes, how many are left, its unit),
+the price at the end ("from ₦6,500" when sizes differ) with Low, Out or
+Hidden under it; 60 drawn, then Show more. A tap opens the product's
+own form; + adds one; ⋮ has Hide or show, Change a price and Price
+lists. **Hide or show** is the same list with a switch on each row,
+saved at once with Undo in the toast. **Change a price** is the same
+list to pick from, then the sheet: the product, **Now ₦2,000** large,
+the price lists it is on at their own prices ("not changed"), the new
+price with how far it moves ("₦500 more than now (25%)"), and the
+button saying it ("Change to ₦2,500"). The chat's actions
+(products.price, .hide, .prices, .add) open these pages, never the form
+of questions; the price and the product Taskiem took from the words
+come filled in ("show moi moi" opens on the hidden ones). Every menu
+(the Taskiem chat, Today's topics, Search) opens a row the app has a
+screen for (`openActionInApp`): Record a sale and the handover their
+sheets, a `Page` (Your bills, Your money, Payroll, Students…) its page;
+before, Today and Search said its web link in words. Today's Products
+sheet starts with Your products. Who may not change products sees "You
+can look, not change" on Hide or show and Change a price.
+
+**Pickers (9 December 2026).** The menus' rows that act on one order,
+item, rider or booking were a form: a name typed, or a row of chips.
+Drawn and agreed: a list to pick from (the search fixed under the head),
+then a sheet that shows the thing picked with the one button that does
+it (`chat/order_pickers.dart`, `ProductsPage(does: count)`).
+**Refund an order** opens on Refund due (who, the reference, how they
+paid, the money, how long ago), Refunded lately under it, quiet; its
+sheet is who, **Paid ₦12,500** large with how and since when, what they
+ordered line by line, and by card "Refund ₦12,500 to Chidi" through
+Paystack; by transfer "Send it from your bank", how it went back (Bank
+transfer, Cash, Other, kept as the refund's note) and "Mark ₦6,500
+refunded"; See the order under it. **Correct a count** and **How many
+of an item** are the products list with each count at the row's end
+(what is used, not sold, too); the sheet is **Now 46 cartons**, the
+count with −/+, how far it moves ("2 fewer than now"), why (Counted
+wrong, Spoilt, Missing, Used) and "Change to 44 cartons"; when it was
+last counted by hand and by whom is under the figure ("Counted Mon by
+Ada") and on its row ("Counted Mon"); an item with
+sizes opens its own sheet, counted size by size. **Give to a rider**
+lists the orders ready to go, With a rider beside it; the sheet is the
+order in one line, Next free rider, then the riders free first with a
+round tick (Free, Busy till 11:40, Off now; how many deliveries they
+took today; the areas they cover) and
+"Give to Bayo". **Take an order back** lists the deliveries under way;
+it asks first. **Mark ready or delivered** is the open orders, then
+the order with Ready or Delivered (said to Taskiem as the row was).
+**Cancel a booking** and **Move a booking** list the bookings to come
+by day; Cancel's sheet is who, the day and time large, the service and
+what was paid, Why (We are closed, Stylist away, They asked, or
+written), "Cancel and tell Halima" in red and Move it instead (the
+booking's own sheet of free times); the customer's text ends with the
+reason ("Reason: We are closed that day."); a paid booking cancelled
+is then refunded from Refund an order. One order opens Orders, or the
+order named.
+A saved thing in a form is picked from the list of them (`pickOneOf`
+with a search), not a row of chips.
+
+**Forward to (9 December 2026).** The people and groups to send to
+(`chat/chat_pick.dart`, both Forward to and Share with) were a sheet of
+the web's checkboxes. As WhatsApp's now: a page, the search fixed under
+the head, Recent chats (the five newest) then Other chats, each row a
+face, the name, "Group · 6 members" or "Archived", and a round tick at
+its end (`TkRoundTick`); at the bottom the chosen names with what is
+sent ("“Hi”") and a round green Send. More than five says so in a toast.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

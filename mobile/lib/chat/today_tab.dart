@@ -43,6 +43,8 @@ import 'words.dart' show naira;
 import 'form_request.dart' show FormRequestScreen, sendKeptFormAnswers;
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkScreen, TkSection, tkInitials;
 import '../theme/look.dart';
+import 'taskiem.dart' show appPageOf, openAppPage;
+import 'products_page.dart' show ProductsPage;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 Map<String, dynamic> _map(Object? v) => (v as Map?)?.cast<String, dynamic>() ?? const {};
@@ -503,22 +505,42 @@ class _TodayTabState extends State<TodayTab> with Polling {
         title: t.name,
         body: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          child: MenuCard(
-            auth: _auth,
-            menu: MenuMessage(topic: topic),
-            open: true,
-            head: false,
-            onAct: (a) {
-              Navigator.of(sheet).pop();
-              unawaited(runActionHere(context, _auth, a.id, a.title, null));
-            },
-            onTool: (_, _) => false,
-            onPage: (_) => false,
-            onForm: (reply, text) {
-              Navigator.of(sheet).pop();
-              final (id, values) = formOf(reply);
-              unawaited(runActionHere(context, _auth, id, text, values));
-            },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Products: the list itself first, then what is done to them.
+              if (topic == 'products' && _auth.can('table.read'))
+                TkListRow(
+                  title: 'Your products',
+                  sub: 'Search them, see every price',
+                  icon: 'b-bag',
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => ProductsPage(auth: _auth, backLabel: 'Back to Today'))));
+                  },
+                ),
+              MenuCard(
+                auth: _auth,
+                menu: MenuMessage(topic: topic),
+                open: true,
+                head: false,
+                onAct: (a) {
+                  Navigator.of(sheet).pop();
+                  unawaited(runActionHere(context, _auth, a.id, a.title, null));
+                },
+                onTool: (_, _) => false,
+                onPage: (path) {
+                  if (appPageOf(_auth, path) == null) return false;
+                  Navigator.of(sheet).pop();
+                  return openAppPage(context, _auth, path, backLabel: 'Back to Today');
+                },
+                onForm: (reply, text) {
+                  Navigator.of(sheet).pop();
+                  final (id, values) = formOf(reply);
+                  unawaited(runActionHere(context, _auth, id, text, values));
+                },
+              ),
+            ],
           ),
         ),
       ),
@@ -811,7 +833,7 @@ class _TodayTabState extends State<TodayTab> with Polling {
           },
           onAct: (a) => unawaited(runActionHere(context, _auth, a.id, a.title, null)),
           onTool: (_, _) => false,
-          onPage: (_) => false,
+          onPage: (path) => openAppPage(context, _auth, path, backLabel: 'Back to Today'),
           onForm: (reply, text) {
             final (id, values) = formOf(reply);
             unawaited(runActionHere(context, _auth, id, text, values));

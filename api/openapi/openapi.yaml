@@ -22836,7 +22836,7 @@ paths:
       tags:
       - Storefront
       summary: Cancel a booking for the business
-      description: The time is freed at once; the booking's run is ended and the customer told shortly after. A paid booking is left refund_due. 409 when it cannot be cancelled.
+      description: The time is freed at once; the booking's run is ended and the customer told shortly after, with the reason when one is given. A paid booking is left refund_due. 409 when it cannot be cancelled.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -22850,6 +22850,18 @@ paths:
         required: true
         schema:
           type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 200
+                  description: Why, told to the customer with the cancellation (We are closed, The stylist is away).
       responses:
         '200':
           description: The booking
@@ -61630,6 +61642,9 @@ components:
           format: date-time
         retired_at:
           $ref: '#/components/schemas/NullableTimestamp'
+        today:
+          type: integer
+          description: How many of this business's deliveries they took today (Lagos), accepted, on the way or delivered
         link_id:
           type: string
           format: uuid
@@ -67568,6 +67583,13 @@ components:
         id:
           type: string
           description: A product's catalogue row id, or a material's stock item id
+        counted_at:
+          type: string
+          format: date-time
+          description: When its stock was last counted or corrected by hand; absent when never
+        counted_by:
+          type: string
+          description: Who last counted or corrected it, by name
         stock_item_id:
           type: string
           description: The stock item that counts it; absent for a product not counted

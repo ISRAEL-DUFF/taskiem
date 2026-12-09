@@ -10133,7 +10133,7 @@ class StorefrontColumns {
 }
 
 class StockItem {
-  const StockItem({required this.available, this.category, this.choices, this.code, this.costKobo, this.description, required this.id, this.low, this.material, required this.name, this.ownPrice, this.priceKobo, this.reorderLevel, this.stock, this.stockItemId, this.suggest, this.supplier, this.supplierId, this.targetLevel, this.unit, this.uses, this.variant, this.variantOf});
+  const StockItem({required this.available, this.category, this.choices, this.code, this.costKobo, this.countedAt, this.countedBy, this.description, required this.id, this.low, this.material, required this.name, this.ownPrice, this.priceKobo, this.reorderLevel, this.stock, this.stockItemId, this.suggest, this.supplier, this.supplierId, this.targetLevel, this.unit, this.uses, this.variant, this.variantOf});
 
   final bool available;
   /// The kind of thing it is ("Sneakers"), when the catalogue has a category
@@ -10147,6 +10147,10 @@ class StockItem {
   final String? code;
   /// The last price paid for one of its stock item
   final int? costKobo;
+  /// When its stock was last counted or corrected by hand; absent when never
+  final DateTime? countedAt;
+  /// Who last counted or corrected it, by name
+  final String? countedBy;
   /// Its words on the storefront, when the catalogue maps them
   final String? description;
   /// A product's catalogue row id, or a material's stock item id
@@ -10186,6 +10190,8 @@ class StockItem {
         choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => VariantChoice.fromJson(e as Map<String, dynamic>)).toList(),
         code: j['code'] == null ? null : j['code'] as String,
         costKobo: j['cost_kobo'] == null ? null : (j['cost_kobo'] as num).toInt(),
+        countedAt: j['counted_at'] == null ? null : DateTime.parse(j['counted_at'] as String),
+        countedBy: j['counted_by'] == null ? null : j['counted_by'] as String,
         description: j['description'] == null ? null : j['description'] as String,
         id: j['id'] as String,
         low: j['low'] == null ? null : j['low'] as bool,
@@ -10212,6 +10218,8 @@ class StockItem {
         'choices': ?choices?.map((e) => e.toJson()).toList(),
         'code': ?code,
         'cost_kobo': ?costKobo,
+        'counted_at': ?countedAt?.toUtc().toIso8601String(),
+        'counted_by': ?countedBy,
         'description': ?description,
         'id': id,
         'low': ?low,

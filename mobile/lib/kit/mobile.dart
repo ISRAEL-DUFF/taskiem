@@ -1215,6 +1215,32 @@ class TkTick extends StatelessWidget {
       ExcludeSemantics(child: on ? TkIcon('b-check', size: 20, stroke: 2.4, color: TkLook.of(context).limeInk) : const SizedBox(width: 20, height: 20));
 }
 
+/// A choice of several, as WhatsApp's forward list: a grey ring at the
+/// row's end, filled in the accent with a tick once chosen.
+class TkRoundTick extends StatelessWidget {
+  const TkRoundTick(this.on, {super.key});
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final t = TkTheme.tokens(context);
+    return ExcludeSemantics(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: on ? look.accent : null,
+          border: on ? null : Border.all(color: t.muted.withValues(alpha: 0.55), width: 2),
+        ),
+        child: on ? Center(child: TkIcon('b-check', size: 16, stroke: 3, color: look.ground)) : null,
+      ),
+    );
+  }
+}
+
 String tkInitials(String name) {
   final words = name.split(RegExp(r'[\s·]+')).where((w) => w.isNotEmpty && RegExp(r'[A-Za-z0-9]').hasMatch(w[0])).toList();
   if (words.isEmpty) return '?';
@@ -1336,8 +1362,11 @@ class TkSkeleton extends StatelessWidget {
 /// screens"): the sheet's title large, what it is about over it, the form
 /// on the ground, and its buttons at the foot: the main one last, wide.
 class TkFormSheet extends StatelessWidget {
-  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot});
+  const TkFormSheet({super.key, required this.title, this.crumb, required this.children, required this.action, this.onAction, this.second, this.onSecond, this.secondDanger = false, this.overlay, this.actionIcon, this.foot, this.danger = false});
   final String title;
+
+  /// The main button red: what cannot be undone (Cancel a booking).
+  final bool danger;
 
   /// A line over the buttons, kept in view (how many, and the total).
   final String? foot;
@@ -1380,7 +1409,7 @@ class TkFormSheet extends StatelessWidget {
           // A long action ("Save JSS 1A's fees") takes more of the row, so it
           // stays on one line, as drawn.
           if (second != null) ...[Expanded(flex: 4, child: TkGhostButton(label: second!, danger: secondDanger, onTap: onSecond)), const SizedBox(width: 10)],
-          Expanded(flex: action.length + (actionIcon == null ? 0 : 3) > 15 ? 6 : 4, child: TkCta(label: action, icon: actionIcon, onTap: onAction)),
+          Expanded(flex: action.length + (actionIcon == null ? 0 : 3) > 15 ? 6 : 4, child: TkCta(label: action, icon: actionIcon, danger: danger, onTap: onAction)),
         ],
       ),
       ),
