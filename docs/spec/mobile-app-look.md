@@ -190,6 +190,29 @@ own name is not on their own notes; someone else's is, under the time.
 `test/voice_as_said_test.dart` draws it with words as long as people say
 them, at large text.
 
+**Products (9 December 2026).** The founder's screenshots: Price lists
+shown as a web link in words, Hide or show and Change a price as a bare
+form with one row of product chips running off the screen, no price to
+be seen. Drawn and agreed: **Products** (`chat/products_page.dart`,
+the Products tool's Open products) is every product the business sells,
+the search fixed under the head ("Search 49 products"), filters as
+chips (All · Hidden n · Low n · Category, which opens the categories),
+the products in their categories A to Z with a count each; a row is the
+photo (or the letters on the name's tone, a rounded square as the
+shop's), the name, one line (its sizes, how many are left, its unit),
+the price at the end ("from ₦6,500" when sizes differ) with Low, Out or
+Hidden under it; 60 drawn, then Show more. A tap opens the product's
+own form; + adds one; ⋮ has Hide or show, Change a price and Price
+lists. **Hide or show** is the same list with a switch on each row,
+saved at once with Undo in the toast. **Change a price** is the same
+list to pick from, then the sheet: the product, **Now ₦2,000** large,
+the price lists it is on at their own prices ("not changed"), the new
+price with how far it moves ("₦500 more than now (25%)"), and the
+button saying it ("Change to ₦2,500"). The chat's actions
+(products.price, .hide, .prices, .add) open these pages, never the form
+of questions; the price and the product Taskiem took from the words
+come filled in.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
