@@ -215,8 +215,12 @@ class TkSwitchRow extends StatelessWidget {
 /// ChatToolForms.tsx Stepper (`.tk-stepper`): − n + in a field's soft pill
 /// (`tkFieldBox`), the number typed too; never under nought.
 class TkStepper extends StatefulWidget {
-  const TkStepper({super.key, required this.label, required this.value, required this.onChanged});
+  const TkStepper({super.key, required this.label, required this.value, required this.onChanged, this.what});
   final String label;
+
+  /// What is counted, for the − and +'s words ("One more Eggs"); "One
+  /// fewer" and "One more" alone when null.
+  final String? what;
   final int value;
   final ValueChanged<int> onChanged;
 
@@ -268,7 +272,7 @@ class _TkStepperState extends State<TkStepper> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          step('−', 'One fewer', widget.value - 1),
+          step('−', widget.what == null ? 'One fewer' : 'One fewer ${widget.what}', widget.value - 1),
           SizedBox(
             width: 52,
             child: Semantics(
@@ -288,7 +292,7 @@ class _TkStepperState extends State<TkStepper> {
               ),
             ),
           ),
-          step('+', 'One more', widget.value + 1),
+          step('+', widget.what == null ? 'One more' : 'One more ${widget.what}', widget.value + 1),
         ],
       ),
     );

@@ -320,6 +320,74 @@ own name is not on their own notes; someone else's is, under the time.
 `test/voice_as_said_test.dart` draws it with words as long as people say
 them, at large text.
 
+### New order (9 December 2026)
+
+From the founder's demo (a tap-through of the Orders tab), with the
+founder's decisions over it: **customers only** (an order to a supplier
+stays in the supplier's chat), **existing customers only** (one the
+business already chats with; a saved person counts only through their
+chat; no chat is made here), **apart from Record a sale** (a walk-in paying
+now), and **Send to them to confirm** as the main finish, **They've already
+agreed** the other. It is the chat's own order (an order draft in the
+customer's thread, the card staff fill in their chat), not a second kind.
+
+- **The round +** (`TkFab`, `kit/fab.dart`): the accent's 56 px round at
+  the Orders tab's bottom right, above the bottom bar, as the mic is drawn.
+  A tap opens the arc (`showTkArcMenu`) fanned up and to the left, 165° to
+  90°, radius 190 (less on a narrow phone): **New order** (`b-cart`, who
+  handles orders), **Record a sale** (`b-receipt`, the counter sale sheet,
+  `showSellSheet`), **Stock in** (`b-box`, the Stock page, where each
+  product's stock is recorded) and **Booking** (`b-calendar`, the Bookings
+  page), each as the person may use it (orders; stock: `table.edit`;
+  bookings: `storefront.manage`). One left opens at once; none, no +. The
+  + turns into an × over the dim. There is no item-free Stock in form and
+  no business-side "new booking" form, so those two open their pages.
+- **Who is it for?** (`NewOrderWhoPage`): the search fixed under the head;
+  the business's customer chats (`GET /v1/customer-chats`) that can be
+  written to (not stopped, blocked, archived or erased), the most recent
+  first, each with their face and "Chatted 3 days ago" (all the list says
+  of them); the search filters by name. Under the list, one quiet line:
+  "Someone paying in front of you is Record a sale."
+- **The order** (`NewOrderPage`, a `TkPageScreen` with a fixed foot):
+  - **Customer** at the top, with **Change** (back to who).
+  - **Products**: the catalogue the thread's order offers (`items` of
+    `GET /v1/customer-chats/{id}/orders`), a grey icon, the name and the
+    price; **Add** turns into a **− n +** stepper (`TkStepper`). A product
+    sold in sizes says "From ₦…" and its Add opens its sizes to pick
+    (`pickOneOf`); each size chosen is its own row under it. A search
+    over them once there are more than six.
+  - **+ Add something not in the list** (for those who may add products):
+    a sheet of What and Price, "It joins your products too": the line is
+    made as the chat's card makes a line's thing a product
+    (`new_product` on line −1), at the price typed.
+  - **How it gets to them**: They pick it up (first) or Delivery
+    (`TkChoiceChips`). Delivery takes an address (where their last order
+    went, if one did; **Saved** for a saved place; or typed) and a fee.
+  - **Note**, optional.
+  - **The foot**: "2 items + delivery" and the total, **Send to <name> to
+    confirm** (`TkCta`), and **They've already agreed** in green words.
+- **Saving:** the order starts in their thread as the page opens (an
+  order already being worked on there says so, with Open their chat); each
+  step goes to the server one after another, on the version it answered;
+  what is shown changes at once. Backing out (back, or Change) with
+  nothing on it drops it; with lines it stays in their chat, and a notice
+  says so.
+- **Send:** the whole order goes to them in their chat (its lines, the
+  delivery fee, the total, "Reply YES to confirm it, or tell us what to
+  change"); their chat opens with its card, and "Sent to <name> to
+  confirm". When they say yes, someone confirms it on the card (with how
+  they pay); a customer's yes does not confirm it by itself.
+- **They've already agreed:** "How are they paying?": Send them a pay link
+  (only where the business takes payment on the order's page), They pay on
+  delivery (only for a delivery), I'll arrange it with them; then it is
+  confirmed, and Orders says "Order confirmed". There is no "paid in cash
+  already": cash is arranged.
+- **Back in Orders:** **Waiting for the customer**, above the rest: those
+  sent and not yet answered (`GET /v1/order-drafts?status=asked`), who,
+  "2 items · sent 1 hour ago", the total and Waiting in amber words; a tap
+  opens their chat at the card. Confirmed, it leaves the section and is an
+  order as any other.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

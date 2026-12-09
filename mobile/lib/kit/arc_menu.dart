@@ -54,10 +54,23 @@ const tkArcFade = Duration(milliseconds: 150);
 /// The radius that keeps the arc and its words on a screen [width] wide,
 /// for an arc whose centre is [centre] from the left, running from [from]
 /// to [to] degrees: [most] (128) where it fits, less on a narrow phone.
+/// Each side's room counts only for an arc that reaches that way (a
+/// corner button's arc, fanned up and to the left, needs room on the left
+/// alone).
 double tkArcRadiusFor(double width, double centre, {double from = tkArcFrom, double to = tkArcTo, double most = tkArcRadius}) {
-  final room = math.min(centre, width - centre) - tkArcItemWidth / 2 - 8;
-  final reach = math.max(math.cos(from * math.pi / 180).abs(), math.cos(to * math.pi / 180).abs());
-  return math.max(72.0, math.min(most, room / reach));
+  final lo = math.min(from, to), hi = math.max(from, to);
+  // How far the arc reaches left and right, as parts of its radius: at
+  // its ends, or at 180° and 0° when it passes them.
+  var left = 0.0, right = 0.0;
+  for (final a in [from, to, for (final d in const [-180.0, 0.0, 180.0]) if (d >= lo && d <= hi) d]) {
+    final c = math.cos(a * math.pi / 180);
+    left = math.max(left, -c);
+    right = math.max(right, c);
+  }
+  var r = most;
+  if (left > 0.01) r = math.min(r, (centre - tkArcItemWidth / 2 - 8) / left);
+  if (right > 0.01) r = math.min(r, (width - centre - tkArcItemWidth / 2 - 8) / right);
+  return math.max(72.0, r);
 }
 
 /// An open arc menu: [close] puts it away.

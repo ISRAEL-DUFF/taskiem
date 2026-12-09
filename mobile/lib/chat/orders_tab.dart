@@ -6,7 +6,9 @@
 // screen: orders from customers (/storefront/orders), from linked
 // businesses (/trade-orders), and to suppliers (Supplies and an
 // order's own screen). Those waiting come first, a dot on them. Read again
-// while the tab is open.
+// while the tab is open. Orders sent to customers to confirm wait under
+// Waiting for the customer. The round + at the bottom right opens New
+// order, Record a sale, Stock in and Booking in an arc (new_order.dart).
 
 import 'dart:async';
 
@@ -14,6 +16,10 @@ import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
+import '../app/openers.dart';
+import '../kit/arc_menu.dart';
+import '../kit/fab.dart';
+import '../kit/notice.dart' show showTkToast;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
@@ -23,10 +29,14 @@ import '../kit/polling.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'book_sheet.dart' show lagosTime;
-import 'bookings_page.dart' show orderStatus;
+import 'bookings_page.dart' show BookingsPage, orderStatus;
 import 'money_page.dart' show hourWords;
+import 'new_order.dart';
+import 'sell_sheet.dart' show showSellSheet;
+import 'stock_page.dart' show StockPage;
 import 'purchases_page.dart' show SuppliesPage, openPurchase, purchaseStatus, sellerLine;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, orderTotal, orderWhat, relativeAge;
+import '../api/api.g.dart' show OrderDraft;
 import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords, tradeStatus;
 import 'words.dart' show CardTone, Tone;
 
@@ -140,8 +150,15 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   bool _noSuppliers = false;
   String? _purchasesError;
 
+  /// Orders sent to customers, waiting for their answer.
+  List<OrderDraft> _asked = const [];
+
   /// The kind shown: all, customers, businesses or suppliers.
   String _kind = 'all';
+
+  /// The round +'s arc, while open.
+  final _plus = LayerLink();
+  TkArcMenu? _menu;
 
   Auth get _auth => widget.auth;
   DateTime get _now => (widget.now ?? DateTime.now)();
@@ -157,9 +174,80 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     startPolling(const Duration(seconds: 30), _load);
   }
 
+  @override
+  void dispose() {
+    final m = _menu;
+    _menu = null;
+    m?.close(now: true);
+    super.dispose();
+  }
+
+  /// What the round + offers, as the person may use them: New order (who
+  /// handles orders), Record a sale and Stock in (who keeps the stock),
+  /// Booking (who looks after the page's bookings).
+  List<TkArcItem> _plusItems() => [
+    if (_auth.can('storefront.manage|order.handle')) TkArcItem(label: 'New order', icon: 'b-cart', onTap: () => unawaited(_newOrder())),
+    if (_auth.can('table.edit')) TkArcItem(label: 'Record a sale', icon: 'b-receipt', onTap: () => unawaited(showSellSheet(context, auth: _auth, onSold: () => unawaited(_load())))),
+    if (_auth.can('table.edit')) TkArcItem(label: 'Stock in', icon: 'b-box', onTap: () => unawaited(_go(StockPage(auth: _auth, backLabel: 'Back to Orders')))),
+    if (_auth.can('storefront.manage')) TkArcItem(label: 'Booking', icon: 'b-calendar', onTap: () => unawaited(_go(BookingsPage(auth: _auth)))),
+  ];
+
+  /// The + tapped: its arc, fanned up and to the left; one item opens at
+  /// once.
+  void _tapPlus(BuildContext button) {
+    final open = _menu;
+    if (open != null) {
+      open.close();
+      return;
+    }
+    final items = _plusItems();
+    if (items.length == 1) return items.single.onTap();
+    late final TkArcMenu menu;
+    menu = showTkArcMenu(
+      button,
+      link: _plus,
+      label: 'New menu',
+      from: tkFabArcFrom,
+      to: tkFabArcTo,
+      most: tkFabArcRadius,
+      anchor: (context, open) => TkFabFace(open: open),
+      onClosed: () {
+        if (mounted && identical(_menu, menu)) setState(() => _menu = null);
+      },
+      items: items,
+    );
+    setState(() => _menu = menu);
+  }
+
+  /// New order: sent, their chat opens with it; confirmed, said here.
+  Future<void> _newOrder() async {
+    final r = await openNewOrder(context, _auth, now: widget.now);
+    if (!mounted) return;
+    unawaited(_load());
+    if (r == null) return;
+    switch (r.done) {
+      case NewOrderDone.sent:
+        Openers.customer?.call(context, r.chatId);
+        showTkToast(context, 'Sent to ${r.name} to confirm');
+      case NewOrderDone.confirmed:
+        showTkToast(context, r.notTold == null ? 'Order confirmed' : 'Order confirmed, but not sent to ${r.name}: ${r.notTold}', error: r.notTold != null);
+      case NewOrderDone.open:
+        Openers.customer?.call(context, r.chatId);
+    }
+  }
+
   Future<void> _load() async {
     final t = _auth.transport;
     await Future.wait([
+      if (_seesCustomers)
+        () async {
+          try {
+            final r = await _auth.api.listAskedOrderDrafts(status: 'asked');
+            if (mounted) setState(() => _asked = r.orders);
+          } on Object catch (_) {
+            // Not on this server yet, or not now: the section waits.
+          }
+        }(),
       if (_seesCustomers)
         () async {
           try {
@@ -248,7 +336,8 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     final waitingSell = sell.where((x) => sellStage(x.o, trade: x.trade) == 'new' && _str(x.o['created_at']).isNotEmpty).toList()
       ..sort((x, y) => _str(x.o['created_at']).compareTo(_str(y.o['created_at'])));
     final longest = buying || waitingSell.isEmpty ? null : waitingSell.first;
-    return TkScreen(
+    final plus = _plusItems().isNotEmpty;
+    final screen = TkScreen(
       title: 'Orders',
       back: false,
       onRefresh: _load,
@@ -286,12 +375,53 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             ),
           ),
         if (!none && loaded && !buying) ?_tiles(context, now, kind),
+        if (_seesCustomers && shows('customers') && _asked.isNotEmpty) _waitingSection(now),
         if (_seesCustomers && shows('customers')) _customersSection(customers),
         if (_seesTrade && shows('businesses')) _tradeSection(trade),
         if (_seesPurchases && !_noSuppliers && shows('suppliers')) _purchasesSection(purchases),
+        // Room under the last row for the round +.
+        if (plus) const SizedBox(height: 56),
+      ],
+    );
+    if (!plus) return screen;
+    return Stack(
+      children: [
+        Positioned.fill(child: screen),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: CompositedTransformTarget(
+            link: _plus,
+            child: Builder(
+              builder: (button) => TkFab(label: 'New: order, sale, stock, booking', expanded: _menu != null, onTap: () => _tapPlus(button)),
+            ),
+          ),
+        ),
       ],
     );
   }
+
+  /// Orders sent to customers to confirm, not yet answered: who, what, the
+  /// total and Waiting; a tap opens their chat, the order's card in it.
+  Widget _waitingSection(DateTime now) => TkSection(
+    title: 'Waiting for the customer',
+    children: [
+      for (final d in _asked.take(ordersShown))
+        TkListRow(
+          title: d.customerName ?? 'A customer',
+          sub: [
+            d.lines.length == 1 ? '1 item' : '${d.lines.length} items',
+            if (d.askedAt != null) 'sent ${relativeAge(d.askedAt!.toUtc().toIso8601String(), now)}',
+          ].join(' · '),
+          amountKobo: d.totalKobo,
+          status: 'Waiting',
+          statusTone: CardTone.warn,
+          onTap: () {
+            Openers.customer?.call(context, d.chatId);
+          },
+        ),
+    ],
+  );
 
   /// The day so far: the next booking to come, and the busiest hour.
   Widget? _tiles(BuildContext context, DateTime now, String kind) {
