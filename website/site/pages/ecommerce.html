@@ -1,0 +1,311 @@
+<!--page {"title": "E-commerce · Taskiem", "description": "Sell by order form and get paid on delivery: each order given to a sales person to confirm, delivered by agents who hold your stock, the cash sent back and counted, and what each product, sales person and advert made.", "path": "/ecommerce"}-->
+<style>
+/* the hero: one order travelling the chain, from the form to the money */
+.chain{width:100%;max-width:460px;border-radius:24px;background:#fff;color:#13261f;box-shadow:0 40px 80px -40px rgba(0,0,0,.6);overflow:hidden;font-size:14px}
+.ch-top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #e3e9e3}
+.ch-top b{font-size:16px}
+.ch-top small{display:block;font-family:var(--f-mono);font-size:11.5px;color:#5b6b64;margin-top:2px}
+.ch-pill{flex:none;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:#fdf0dc;color:#8a3410;transition:background .4s,color .4s}
+.ch-pill.ok{background:#dcf1e7;color:#0d6b45}
+.ch-steps{position:relative;display:grid;gap:2px;padding:10px 12px 14px}
+.ch-steps::before{content:"";position:absolute;left:33px;top:26px;bottom:30px;width:2px;background:#e3e9e3}
+.ch-st{position:relative;display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:8px 8px;border-radius:14px;transition:background .4s}
+.ch-st i{grid-column:1;grid-row:1/3;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:#f1f4ef;color:#8a9a92;transition:background .4s,color .4s,transform .4s var(--spring);z-index:1}
+.ch-st i svg{width:20px;height:20px}
+.ch-st b{grid-column:2;font-size:14.5px;color:#8a9a92;transition:color .4s}
+.ch-st small{grid-column:2;font-size:12.5px;color:#8a9a92;transition:color .4s}
+.ch-st em{grid-column:3;grid-row:1/3;font-style:normal;font-family:var(--f-mono);font-size:12.5px;font-weight:700;color:#0d3b2e;opacity:0;transition:opacity .4s}
+.ch-st.on{background:#f6f8f4}
+.ch-st.on i{background:#0d3b2e;color:#c8f169;transform:scale(1.06)}
+.ch-st.on b{color:#13261f}
+.ch-st.on small{color:#43544c}
+.ch-st.on em{opacity:1}
+.ch-st.now{box-shadow:inset 0 0 0 1.5px #c8f169}
+/* the desk: the order's card in the sales person's chat */
+.wa{max-width:400px;margin:0 auto;border-radius:24px;background:#efeae2;padding:16px;display:grid;gap:10px;box-shadow:0 30px 60px -36px rgba(13,59,46,.5)}
+.wa-h{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(0,0,0,.08);color:#13261f}
+.wa-h span{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#0d3b2e;color:#c8f169;font-weight:800;font-size:13px}
+.wa-h small{display:block;font-size:11.5px;color:#5b6b64}
+.wa-b{justify-self:start;max-width:92%;padding:12px 14px;border-radius:4px 16px 16px 16px;background:#fff;color:#13261f;font-size:13.5px;line-height:1.45;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.wa-b .k{display:block;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#0d6b45;margin-bottom:4px}
+.wa-b .r{display:flex;justify-content:space-between;gap:12px}
+.wa-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:92%}
+.wa-btns span{text-align:center;padding:9px 4px;border-radius:10px;background:#fff;color:#0a7cff;font-size:12.5px;font-weight:700;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.wa-btns span.hit{animation:hit 6s infinite}
+@keyframes hit{0%,40%{background:#fff;color:#0a7cff}46%,90%{background:#0d3b2e;color:#c8f169}100%{background:#fff;color:#0a7cff}}
+.wa-o{justify-self:end;max-width:80%;padding:10px 14px;border-radius:16px 4px 16px 16px;background:#d9fdd3;color:#13261f;font-size:13.5px;animation:wao 6s infinite}
+@keyframes wao{0%,46%{opacity:0;transform:translateY(8px)}52%,92%{opacity:1;transform:none}100%{opacity:0}}
+.answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:18px}
+.answers div{padding:12px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.answers b{display:block;font-size:15px;color:var(--head)}
+.answers span{font-size:13.5px;color:var(--muted);line-height:1.45}
+/* held and not delivered */
+.held{display:grid;gap:8px}
+.held li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.held li small{display:block;font-size:12px;color:rgba(255,255,255,.62)}
+.held .st{font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--amber);color:var(--pine);white-space:nowrap}
+.held .st.g{background:var(--lime)}
+.reasons{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.reasons span{font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.reasons span.on{background:var(--lime);color:var(--pine);animation:pk 6s infinite}
+@keyframes pk{0%,10%{box-shadow:0 0 0 0 rgba(200,241,105,0)}16%{box-shadow:0 0 0 5px rgba(200,241,105,.35)}30%,100%{box-shadow:0 0 0 0 rgba(200,241,105,0)}}
+/* agents: who holds what */
+.ag{display:grid;gap:8px}
+.ag-h,.ag-r{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 60px 74px;gap:8px;align-items:center}
+.ag-h{padding:0 14px;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ag-r{padding:11px 14px;border-radius:14px;background:var(--ground);border:1px solid var(--line);font-size:14px}
+.ag-r b{color:var(--head)}
+.ag-r small{display:block;font-size:12px;color:var(--muted)}
+.ag-h span:nth-child(n+3),.ag-r > span:nth-child(n+3){text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.ag-r .way{color:#8a3410;font-weight:700}
+.ag-shelf{margin-top:4px;display:flex;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:var(--pine);color:var(--lime);font-weight:800}
+.ag-shelf span:last-child{font-family:var(--f-mono)}
+#kano{transition:transform .3s}
+/* remittance: an agent's statement */
+.stm{display:grid;gap:6px;font-size:14px}
+.stm-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.stm-h b{font-size:17px}
+.stm-h span{font-family:var(--f-mono);font-size:12px;color:rgba(255,255,255,.6)}
+.stm div.l{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+.stm div.l b{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.stm div.owed b{color:var(--amber)}
+.tx{margin-top:10px;padding:12px 14px;border-radius:14px;background:rgba(200,241,105,.1);border:1px solid rgba(200,241,105,.3);display:grid;gap:8px}
+.tx small{font-size:12px;color:rgba(255,255,255,.7)}
+.tx .go{justify-self:start;font-size:13px;font-weight:800;padding:8px 14px;border-radius:10px;background:var(--lime);color:var(--pine);animation:hit2 7s infinite}
+@keyframes hit2{0%,50%{transform:none}54%{transform:scale(.94)}58%,100%{transform:none}}
+/* profit: by source */
+.pf{display:grid;gap:10px}
+.pf-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pf-sum div{padding:10px 12px;border-radius:14px;background:var(--ground);border:1px solid var(--line)}
+.pf-sum span{display:block;font-size:12px;color:var(--muted)}
+.pf-sum b{font-family:var(--f-mono);font-size:15px;color:var(--head);font-variant-numeric:tabular-nums}
+.pf-sum .made{background:var(--pine);border-color:var(--pine)}
+.pf-sum .made span{color:rgba(255,255,255,.7)}
+.pf-sum .made b{color:var(--lime)}
+.pf-src{display:grid;gap:10px;margin-top:4px}
+.pf-src div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px}
+.pf-src b{color:var(--head)}
+.pf-src small{font-size:12px;color:var(--muted)}
+.pf-src em{font-style:normal;font-family:var(--f-mono);font-weight:700;color:var(--head);font-variant-numeric:tabular-nums}
+.pf-src u{grid-column:1/-1;display:block;height:8px;border-radius:8px;background:var(--acc);width:0;transition:width 1.2s var(--spring)}
+.pf.go .pf-src u{width:var(--w)}
+/* more on the form */
+.fx{max-width:400px;margin:0 auto;display:grid;gap:10px;font-size:13.5px}
+.fx-pk{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:14px;border:1.5px solid #0d3b2e;background:#f1f6ef;color:#13261f}
+.fx-x{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.fx-x i{width:20px;height:20px;border-radius:6px;border:2px solid var(--acc);flex:none;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:13px;color:var(--pine);animation:tick 6s infinite}
+@keyframes tick{0%,30%{background:transparent;color:transparent}36%,95%{background:var(--lime);color:var(--pine)}100%{background:transparent;color:transparent}}
+.fx-x span{flex:1}
+.fx-code{display:flex;gap:8px}
+.fx-code span{flex:1;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-family:var(--f-mono);color:var(--ink)}
+.fx-code b{padding:11px 14px;border-radius:12px;background:var(--mint-tint);color:var(--head);font-size:13px}
+.fx-tot{display:grid;gap:4px;padding:12px 14px;border-radius:14px;background:var(--ground);border:1px solid var(--line)}
+.fx-tot div{display:flex;justify-content:space-between}
+.fx-tot .now{font-weight:800;color:var(--head)}
+@media (max-width:560px){.ag-h,.ag-r{grid-template-columns:minmax(0,1.3fr) 52px 64px}.ag-h span:nth-child(2),.ag-r > span:nth-child(2){display:none}.answers{grid-template-columns:minmax(0,1fr)}.pf-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion: reduce){.wa-btns span.hit,.wa-o,.reasons span.on,.tx .go,.fx-x i{animation:none}.wa-o{opacity:1}.fx-x i{background:var(--lime);color:var(--pine)}}
+</style>
+{{HEADER}}
+<main>
+  <section class="hero phero">
+    <div class="hero-bleed" id="hero">
+      <div class="wrap">
+        <div class="hero-panel">
+          <div class="hero-copy">
+            <p class="label">E-commerce</p>
+            <h1 style="margin-top:16px">Sell by order form. <em>Get paid on delivery.</em></h1>
+            <p class="lede">Between the form and the money is a chain of people: sales people who call each buyer, agents in other states who hold your stock, and cash that has to come back. Taskiem runs the whole chain in one place, and each person does their part from their own chat.</p>
+            <div class="cta-row">
+              <a class="btn btn-lime btn-big mag" href="/contact" data-go="chat">Set up my desk <span class="arr">→</span></a>
+              <a class="btn btn-ghost btn-big mag" href="#desk">See the desk</a>
+            </div>
+          </div>
+          <div class="pvis" aria-hidden="true">
+            <div class="chain" id="chain">
+              <div class="ch-top"><div><b>ADA-2207 · Glow Serum × 2</b><small>Chiamaka, Kano · from "Facebook December"</small></div><span class="ch-pill" id="chpill">New</span></div>
+              <div class="ch-steps">
+                <div class="ch-st"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></i><b>The form</b><small>Ordered from your advert's link</small><em>₦45,000</em></div>
+                <div class="ch-st"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></i><b>Confirmed</b><small>Funmi called her, 10:42</small><em>Sales</em></div>
+                <div class="ch-st"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/></svg></i><b>Delivered</b><small>By Musa, from his stock in Kano</small><em>12 → 10</em></div>
+                <div class="ch-st"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg></i><b>Cash sent back</b><small>Less his ₦3,500 fee, counted</small><em>₦41,500</em></div>
+                <div class="ch-st"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg></i><b>Made</b><small>After goods, delivery, advert, commission</small><em>₦13,900</em></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <section class="frow" id="desk" data-reveal>
+      <div class="fcopy">
+        <p class="label">The order desk</p>
+        <h2 class="h2">Every order, called by a person.</h2>
+        <p>Each new order goes to the sales person with the fewest to call. They get it in their own WhatsApp, Telegram or Taskiem chat, with the buyer's name and number, call, and answer with a tap. Confirmed accepts the order exactly as your own Accept does, and riders are offered the delivery.</p>
+        <div class="answers">
+          <div><b>Confirmed</b><span>The buyer wants it. The order goes ahead.</span></div>
+          <div><b>Not reached</b><span>Back in an hour, three hours, then the next morning.</span></div>
+          <div><b>Not now</b><span>Kept until the morning of the day they want it.</span></div>
+          <div><b>Cancelled</b><span>With a reason: changed their mind, the price, a fake order…</span></div>
+        </div>
+      </div>
+      <div class="fvis" aria-hidden="true">
+        <div class="wa">
+          <div class="wa-h"><span>T</span><div><b>Taskiem</b><small>to Funmi · sales person</small></div></div>
+          <div class="wa-b"><span class="k">New order · ADA-2207</span><b>Chiamaka Eze</b> · 0803 211 4417<br>
+            <span class="r"><span>Glow Serum × 2</span><b>₦45,000</b></span>
+            <span class="r"><span>Kano · pay on delivery</span><span>from Facebook December</span></span></div>
+          <div class="wa-btns"><span class="hit">Confirmed</span><span>Not reached</span><span>More</span></div>
+          <div class="wa-o">Confirmed ✓ · offered to Musa, Kano</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frow flip" data-reveal>
+      <div class="fcopy">
+        <p class="label">Nothing slips</p>
+        <h2 class="h2">Orders that wait, and orders that come back.</h2>
+        <p>An order its holder hasn't opened in thirty minutes passes to the next person, and your desk managers are told. The same order twice, a number you blocked, or someone who never took their last orders is held for a manager before anyone calls.</p>
+        <ul><li>A rider who can't deliver says why, with one tap.</li><li>The order goes back to its sales person, to try again on a day or close it.</li><li>A sales person sees their desk and nothing else. The server refuses the rest.</li></ul>
+      </div>
+      <div class="fvis" aria-hidden="true">
+        <div class="fcard dark">
+          <p class="label" style="color:var(--lime);margin-bottom:12px">Held and not delivered · today</p>
+          <ul class="held">
+            <li><span><b>Same order again</b><small>0803 211 4417 ordered Glow Serum twice since 9:00</small></span><span class="st">Held</span></li>
+            <li><span><b>Blocked number</b><small>0812 ••• 5530 · 4 orders not taken before</small></span><span class="st">Held</span></li>
+            <li><span><b>ADA-2191 · could not deliver</b><small>Musa, Kano · back to Funmi</small></span><span class="st g">Try again Friday</span></li>
+          </ul>
+          <div class="reasons"><span class="on">Couldn't reach the buyer</span><span>Nobody at the address</span><span>No money</span><span>Refused the goods</span><span>Wants another day</span><span>Wrong address</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frow" data-reveal>
+      <div class="fcopy">
+        <p class="label">Agents</p>
+        <h2 class="h2">Your stock, wherever your agents are.</h2>
+        <p>An agent is a rider in Kano or Port Harcourt who keeps some of your stock and delivers from it. Send stock with the waybill number; it's on the way until they tap It arrived. Your count stays one number, and Taskiem knows how much of it each agent holds.</p>
+        <ul><li>An order goes to an agent in its area who holds all of it. If none does, you're told who is short.</li><li>Delivered lowers what the agent holds. A count that comes up short is a loss against them.</li></ul>
+      </div>
+      <div class="fvis" aria-hidden="true">
+        <div class="fcard">
+          <p class="label" style="color:var(--muted);margin-bottom:12px">Glow Serum · 60 in all</p>
+          <div class="ag">
+            <div class="ag-h"><span>Agent</span><span>Area</span><span>Holds</span><span>On the way</span></div>
+            <div class="ag-r"><span><b>Musa Abdullahi</b><small>keeps his fee</small></span><span>Kano</span><span id="kano">12</span><span class="way">—</span></div>
+            <div class="ag-r"><span><b>Blessing Okon</b><small>GIG waybill 4471</small></span><span>Port Harcourt</span><span>6</span><span class="way">+10</span></div>
+            <div class="ag-r"><span><b>Tunde Bakare</b><small>pays no fee from cash</small></span><span>Ibadan</span><span>8</span><span class="way">—</span></div>
+            <div class="ag-shelf"><span>On your shelf in Lagos</span><span id="shelf">24</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frow flip" data-reveal>
+      <div class="fcopy">
+        <p class="label">Money back</p>
+        <h2 class="h2">Know whose cash is where.</h2>
+        <p>An agent who takes cash at the door owes it until they send it back, less their delivery fee if they keep it. When one transfer covers many orders, their statement shows the transfers you received that fit, and counting it clears their orders oldest first, once. Nothing is matched without a person's word.</p>
+        <ul><li>A statement for 7, 30 or 90 days, sent to the agent's chat in their language.</li><li>Cash handed in is recorded with its amount.</li></ul>
+      </div>
+      <div class="fvis" aria-hidden="true">
+        <div class="fcard dark stm">
+          <div class="stm-h"><b>Musa Abdullahi · Kano</b><span>last 30 days</span></div>
+          <div class="l"><span>Delivered</span><b>18 orders</b></div>
+          <div class="l"><span>Cash collected</span><b>₦810,000</b></div>
+          <div class="l"><span>Fees he kept</span><b>₦63,000</b></div>
+          <div class="l"><span>Sent back</span><b>₦630,000</b></div>
+          <div class="l owed"><span>Still owed · 3 orders</span><b id="owed">₦117,000</b></div>
+          <div class="tx"><span><b>₦117,000</b> from MUSA ABDULLAHI · 11:20</span><small>Received today, counted for nothing yet, exactly what he owes.</small><span class="go">Count this transfer</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frow" data-reveal>
+      <div class="fcopy">
+        <p class="label">Profit</p>
+        <h2 class="h2">What each advert really made.</h2>
+        <p>Give each advert or marketer a source, and their link carries it to the order. For the orders delivered, Profit takes what buyers paid less the goods at cost, the riders' fees, what you spent on adverts and your sales people's commission, by product, sales person, area, agent and source.</p>
+        <ul><li>Commission is earned only on an order delivered and paid, never on one only confirmed.</li><li>No pixel and no cookie: the source is a word in your own link.</li></ul>
+      </div>
+      <div class="fvis" aria-hidden="true">
+        <div class="fcard pf" id="pf">
+          <p class="label" style="color:var(--muted)">Last 30 days · 87 orders, 64 delivered</p>
+          <div class="pf-sum">
+            <div><span>Sales</span><b>₦2,340,000</b></div><div><span>Goods</span><b>₦936,000</b></div><div><span>Delivery</span><b>₦210,000</b></div>
+            <div><span>Adverts</span><b>₦380,000</b></div><div><span>Sales people</span><b>₦117,000</b></div><div class="made"><span>Made</span><b>₦697,000</b></div>
+          </div>
+          <div class="pf-src">
+            <div><span><b>Facebook December</b><br><small>52 orders · 38 delivered</small></span><em>₦402,000</em><u style="--w:100%"></u></div>
+            <div><span><b>Tunde, marketer</b><br><small>21 orders · 17 delivered · code TUNDE10</small></span><em>₦214,000</em><u style="--w:53%"></u></div>
+            <div><span><b>Instagram</b><br><small>14 orders · 9 delivered</small></span><em>₦81,000</em><u style="--w:20%"></u></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frow flip" data-reveal>
+      <div class="fcopy">
+        <p class="label">More on the form</p>
+        <h2 class="h2">An extra, a code, a little paid up front.</h2>
+        <p>Your <a href="/storefront#forms" style="color:var(--acc);font-weight:700">order form</a> can offer one more product as a tick box, ask for a discount code tied to a marketer, and, if you choose, take a small commitment fee from buyers who pay on delivery. The rider collects the rest at the door.</p>
+        <ul><li>Taskiem prices everything from your published form, never from the buyer's page.</li><li>A code that's unknown, past its day or used up is refused.</li></ul>
+      </div>
+      <div class="fvis" aria-hidden="true">
+        <div class="fcard">
+          <div class="fx">
+            <div class="fx-pk"><span><b>2 bottles</b> · Glow Serum</span><b>₦45,000</b></div>
+            <div class="fx-x"><i>✓</i><span>Add the carrying case</span><b>₦3,000</b></div>
+            <div class="fx-code"><span>TUNDE10</span><b>10% off ✓</b></div>
+            <div class="fx-tot"><div><span>Total</span><b>₦43,500</b></div><div class="now"><span>Pay now to commit</span><span>₦2,000</span></div><div><span>At the door</span><span>₦41,500</span></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head"><p class="label">And the rest</p><h2 class="h2">Built for the way this trade runs.</h2></div>
+      <ul class="facts" data-reveal>
+        <li class="fact"><span class="tr-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h10l-3-3M16 17H6l3 3"/></svg></span><b>Orders from other tools</b><span>WooCommerce orders, or a CSV file, join your desk and follow the same chain.</span></li>
+        <li class="fact"><span class="tr-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 11l2 2 4-4"/></svg></span><b>Desk managers</b><span>See every order, give one to someone else, and release what was held.</span></li>
+        <li class="fact"><span class="tr-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><b>Clocked in</b><span>Nobody clocked out is given an order. One that came at night waits for the morning.</span></li>
+        <li class="fact"><span class="tr-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg></span><b>Your sales people's own numbers</b><span>Each sees their orders, confirmed, delivered, and what they earned.</span></li>
+        <li class="fact"><span class="tr-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span><b>In the morning's summary</b><span>Yesterday's orders that came, were confirmed and delivered, and what they made.</span></li>
+        <li class="fact"><span class="tr-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg></span><b>Money stays private</b><span>Costs, profit and commission are only for those who may see your money.</span></li>
+      </ul>
+    </section>
+
+    <section class="pclose">
+      <div class="in">
+        <h2>From the form to the bank, in one place.</h2>
+        <div class="cta-row"><a class="btn btn-lime btn-big mag" href="/contact" data-go="chat">Set up my desk <span class="arr">→</span></a><a class="btn btn-ghost btn-big mag" href="/pricing">See pricing</a></div>
+      </div>
+    </section>
+  </div>
+</main>
+{{FOOTER}}
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // the hero: the order moves down the chain, one link at a time
+  const st = [...document.querySelectorAll('.ch-st')], pill = document.getElementById('chpill');
+  const PILLS = [['New', ''], ['Confirmed', 'ok'], ['Delivered', 'ok'], ['Paid back', 'ok'], ['₦13,900 made', 'ok']];
+  const show = n => {
+    st.forEach((s, k) => { s.classList.toggle('on', k <= n); s.classList.toggle('now', k === n); });
+    pill.textContent = PILLS[Math.max(0, n)][0]; pill.className = 'ch-pill ' + PILLS[Math.max(0, n)][1];
+  };
+  if (reduce) show(st.length - 1);
+  else { let n = 0; show(0); setInterval(() => { n = n === st.length ? 0 : n + 1; if (n === st.length) { st.forEach(s => s.classList.remove('on', 'now')); pill.textContent = 'New'; pill.className = 'ch-pill'; } else show(n); }, 1600); }
+  // agents: Musa delivers two, Blessing's ten arrive
+  const kano = document.getElementById('kano');
+  if (kano && !reduce) { let k = 12; setInterval(() => { k = k <= 4 ? 12 : k - 2; kano.textContent = k; kano.animate([{ transform: 'scale(1.25)' }, { transform: 'none' }], { duration: 400 }); }, 2400); }
+  // remittance: the transfer is counted, and what he owes goes to nothing
+  const owed = document.getElementById('owed');
+  if (owed && !reduce) setInterval(() => { owed.textContent = owed.textContent === '₦0' ? '₦117,000' : '₦0'; }, 3500);
+  // profit: the bars grow when they're seen
+  const pf = document.getElementById('pf');
+  if (pf) new IntersectionObserver((es, ob) => es.forEach(e => { if (e.isIntersecting) { pf.classList.add('go'); ob.disconnect(); } }), { threshold: .3 }).observe(pf);
+})();
+</script>

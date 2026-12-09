@@ -70,7 +70,7 @@ button{font:inherit}
 .theme .moon{display:none}
 :root[data-theme="dark"] .theme .sun{display:none} :root[data-theme="dark"] .theme .moon{display:block}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .theme .sun{display:none} :root:not([data-theme="light"]) .theme .moon{display:block}}
-@media (max-width:900px){.nav{display:none}.bar .btn{margin-left:auto}}
+@media (max-width:1180px){.nav{display:none}.bar .btn{margin-left:auto}}
 @media (max-width:460px){.bar .btn{display:none}.bar{justify-content:space-between}}
 
 /* ---------- hero ---------- */
@@ -902,7 +902,7 @@ body{font-size:16.5px}
 .menu[aria-expanded="true"] i:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
 .nav a[aria-current="page"]{color:var(--acc)}
 .nav a[aria-current="page"]::after{transform:scaleX(1)}
-@media (max-width:900px){
+@media (max-width:1180px){
   .menu{display:flex}
   .bar{position:relative}
   .nav{display:flex!important;position:absolute;left:0;right:0;top:calc(100% + 8px);flex-direction:column;gap:2px;padding:10px;margin:0;border-radius:20px;background:var(--card);border:1px solid var(--line);box-shadow:0 24px 50px -30px rgba(13,59,46,.5);opacity:0;transform:translateY(-8px) scale(.98);pointer-events:none;transition:opacity .2s,transform .3s var(--spring)}
