@@ -31,12 +31,12 @@ const app = arg("app").replace(/\/$/, "");
 // off while empty.
 const COMPANY = {
   name: "ISPEND DIGITAL SERVICES LIMITED",
-  address: "",
-  phone: "",
-  email: "",
+  address: "Plot 437, Kusa Jisalo Crescent, Garki Town, FCT, Nigeria",
+  phone: "0808 436 8572",
+  email: "taskiemautomation@gmail.com",
 };
-const email = (arg("email") || COMPANY.email).trim();
-const tel = COMPANY.phone.replace(/[^0-9+]/g, "");
+const email = (COMPANY.email || arg("email")).trim();
+const tel = COMPANY.phone.replace(/[^0-9+]/g, "").replace(/^0/, "+234");
 const factsFile = arg("facts"); // for working offline: a file written earlier by docsite -data
 
 // Where the buttons go. Without a WhatsApp number the chat buttons lead to
