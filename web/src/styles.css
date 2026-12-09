@@ -1139,8 +1139,6 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .toast.leaving.swiped { animation: none; opacity: 0; transition: transform 200ms var(--ease-out), opacity 200ms ease-out; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px); } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
-@keyframes toast-fade { from { opacity: 0; } }
-@keyframes toast-unfade { to { opacity: 0; } }
 .toast .toast-dismiss, .toast .toast-dismiss:hover:not(:disabled), .toast .toast-dismiss:active:not(:disabled) {
   position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: inherit;
   background: transparent; box-shadow: none; transform: none; cursor: default;
@@ -1157,9 +1155,11 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .toast .toast-action:hover:not(:disabled), .toast .toast-action:hover { background: color-mix(in srgb, var(--toast-text) 9%, transparent); }
 .toast .toast-action:focus-visible { box-shadow: none; outline: 2px solid var(--toast-action); outline-offset: 0; }
 @media (max-width: 860px) { .toasts { bottom: 76px; } }
+/* Motion turned down: nothing moves or fades (motion.css); the notice is
+   simply there, and gone at once (hidden while toast.tsx lets it go). */
 @media (prefers-reduced-motion: reduce) {
-  .toast { animation: toast-fade 220ms ease-out both; }
-  .toast.leaving { animation: toast-unfade 200ms ease-out forwards; }
+  .toast { animation: none; }
+  .toast.leaving, .toast.leaving.swiped { animation: none; transition: none; visibility: hidden; }
 }
 /* A quiet × on a line of its own (voice, the school pages). */
 .toast-close { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); width: 28px; height: 28px; padding: 0; font-size: 18px; line-height: 1; }
