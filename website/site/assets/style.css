@@ -1031,3 +1031,8 @@ body{font-size:16.5px}
 @media (prefers-reduced-motion: reduce){.ocore.hear .owave,.sbmic.on,.ccomp.listen i.cmic,.ccomp .cwave i{animation:none}}
 .ccomp.listen .ctype{direction:ltr}
 .saybar .sbmic{margin-inline:6px}
+/* the company behind Taskiem, and how to reach it */
+.foot-co{display:grid;gap:4px;margin-top:40px;padding-top:24px;border-top:1px solid rgba(255,255,255,.16);font-size:15px;color:rgba(255,255,255,.78)}
+.foot-co b{color:#fff;letter-spacing:.02em}
+.foot-co a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.foot-co a:hover{color:#c8f169}

@@ -26,7 +26,17 @@ const arg = (name) => {
 };
 const whatsapp = arg("whatsapp").replace(/[^0-9]/g, "");
 const app = arg("app").replace(/\/$/, "");
-const email = arg("email").trim();
+// The company behind Taskiem (Taskiem is the product's name). Its address and
+// phone number are shown in the footer and on the contact page; each is left
+// off while empty.
+const COMPANY = {
+  name: "ISPEND DIGITAL SERVICES LIMITED",
+  address: "",
+  phone: "",
+  email: "",
+};
+const email = (arg("email") || COMPANY.email).trim();
+const tel = COMPANY.phone.replace(/[^0-9+]/g, "");
 const factsFile = arg("facts"); // for working offline: a file written earlier by docsite -data
 
 // Where the buttons go. Without a WhatsApp number the chat buttons lead to
@@ -82,9 +92,13 @@ const footer = `<footer class="foot">
         <div><p class="label">Company</p><a href="/partners">For fintechs</a><a href="/about">About</a><a href="/contact">Contact</a>${legal}</div>
       </nav>
     </div>
+    <div class="foot-co">
+      <p><b>${COMPANY.name}</b></p>
+      ${[COMPANY.address && `<p>${esc(COMPANY.address)}</p>`, (email || tel) && `<p>${[email && `<a href="mailto:${esc(email)}">${esc(email)}</a>`, tel && `<a href="tel:${tel}">${esc(COMPANY.phone)}</a>`].filter(Boolean).join(" · ")}</p>`].filter(Boolean).join("\n      ")}
+    </div>
     <div class="foot-bottom">
-      <p>Built by the team behind Xenibase.</p>
-      <p>© ${new Date().getFullYear()} Taskiem</p>
+      <p>Taskiem is a product of ${COMPANY.name}.</p>
+      <p>© ${new Date().getFullYear()} ${COMPANY.name}</p>
     </div>
   </div>
 </footer>`;
@@ -122,8 +136,10 @@ const logos = order.filter(([id]) => has(id))
 // ---------- the contact page's ways in ----------
 const ways = [
   whatsapp && `<a class="way" href="${go.chat}"><span class="way-ic">WA</span><b>WhatsApp</b><span>+${whatsapp}</span><em>Chat with Taskiem →</em></a>`,
+  tel && `<a class="way" href="tel:${tel}"><span class="way-ic">☎</span><b>Phone</b><span>${esc(COMPANY.phone)}</span><em>Call us →</em></a>`,
   email && `<a class="way" href="mailto:${esc(email)}"><span class="way-ic">@</span><b>Email</b><span>${esc(email)}</span><em>Write to us →</em></a>`,
   app && `<a class="way" href="${signup}"><span class="way-ic">↗</span><b>Start on the web</b><span>${esc(app.replace(/^https?:\/\//, ""))}</span><em>Open the app →</em></a>`,
+  COMPANY.address && `<div class="way"><span class="way-ic">⌂</span><b>Office</b><span>${esc(COMPANY.address)}</span><em>${COMPANY.name}</em></div>`,
 ].filter(Boolean).join("\n") || `<p class="way-none">Taskiem's WhatsApp number and email go here once they are switched on. In the meantime, use the form.</p>`;
 
 // ---------- pages ----------
