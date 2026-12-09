@@ -12182,7 +12182,7 @@ paths:
       tags:
       - Payments
       summary: Who sells airtime, data, electricity or TV
-      description: 'The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. 400 `category` for another category; 409 `no_provider` with no payments account that sells bills (turn on Receive money with Taskiem); 502 `provider_unavailable` when it did not answer.'
+      description: 'The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name) or has nothing to sell (no minimum, no maximum, not fixed-price) is left out, so the list may be empty: nothing is sold in that category just now. 400 `category` for another category; 409 `no_provider` with no payments account that sells bills (turn on Receive money with Taskiem); 502 `provider_unavailable` when it did not answer.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -12313,7 +12313,7 @@ paths:
       tags:
       - Payments
       summary: Prepare a purchase of airtime, data, electricity or TV
-      description: 'A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/payments/{id}/confirm, with a PIN, fingerprint or passkey; the owner''s OK over the payer''s limit), then paid from the wallet by the business''s managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from; 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `no_provider` with no payments account that sells bills, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
+      description: 'A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/payments/{id}/confirm, with a PIN, fingerprint or passkey; the owner''s OK over the payer''s limit), then paid from the wallet by the business''s managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `no_provider` with no payments account that sells bills, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -37753,7 +37753,7 @@ paths:
       tags:
       - Payments
       summary: Who sells airtime, data, electricity or TV
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. 400 `category` for another category; 502 `provider_unavailable` when it did not answer.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. The billers of a category, as the business''s payments account that sells bills answers them (docs/spec/bills-airtime.md §4), for the Pay sheet: the networks, the electricity companies, the TV providers. A biller that cannot be read (no id or name) or has nothing to sell (no minimum, no maximum, not fixed-price) is left out, so the list may be empty: nothing is sold in that category just now. 400 `category` for another category; 502 `provider_unavailable` when it did not answer.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -37881,7 +37881,7 @@ paths:
       tags:
       - Payments
       summary: Prepare a purchase of airtime, data, electricity or TV
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. From the person''s wallet; `saved_id` and `payee` are the person''s own saved things. Confirmed, cancelled and tried again as a payment on You (POST /v1/me/payments/{id}/confirm, …). With an Idempotency-Key the purchase it made is the answer to the same request again (200), another request with it 409 `key_reused`. 409 `tier_limit`, `over_daily_limit` as a payment. A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/me/payments/{id}/confirm, with the PIN, the fingerprint or a passkey; no owner''s OK on You), then paid from the person''s wallet by its managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from; 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. From the person''s wallet; `saved_id` and `payee` are the person''s own saved things. Confirmed, cancelled and tried again as a payment on You (POST /v1/me/payments/{id}/confirm, …). With an Idempotency-Key the purchase it made is the answer to the same request again (200), another request with it 409 `key_reused`. 409 `tier_limit`, `over_daily_limit` as a payment. A payment of kind `bill` (docs/spec/bills-airtime.md §5): the biller (by id, or as said: `provider`; for a phone, its network by its prefix), the product (a data plan or bouquet, by code or as said: `product_words`, at its price), the phone, meter or smartcard (typed, or a saved thing''s: a provider account, a person''s phone, a Smarto''s part of the kind the bill needs) checked with the biller, and the amount within what it sells and the balance. Nothing is bought: it is confirmed as any payment is (POST /v1/me/payments/{id}/confirm, with the PIN, the fingerprint or a passkey; no owner''s OK on You), then paid from the person''s wallet by its managed buy-bill workflow, with the payment''s own key. 409 `which_biller` or `which_product` when it misses one, with `options` (the billers, or the plans and bouquets) to choose from, `not_available` when the category has nothing to sell just now (its list empty, or not readable); 400 `amount` with no amount, `amount_range` outside what the biller sells, `invalid_customer` for a number the biller does not know; 409 `short` when the balance does not cover it, `which_account` for a Smarto with several parts that fit (with `choices`); 502 `provider_unavailable`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -62332,6 +62332,11 @@ components:
         fixed_price:
           type: boolean
           description: Bought by product (a data plan, a bouquet) at its price
+        prefixes:
+          type: array
+          items:
+            type: string
+          description: An airtime or data biller's network's phone prefixes ("0803"), from Taskiem's own table, so a number typed picks its network; none for electricity and TV
     BillProduct:
       type: object
       additionalProperties: false

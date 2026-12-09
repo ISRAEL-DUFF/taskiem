@@ -17987,7 +17987,7 @@ class ListBillBillersResponse {
 }
 
 class BillBiller {
-  const BillBiller({required this.category, required this.customerField, required this.fixedPrice, required this.id, required this.maxAmountKobo, this.meterTypes, required this.minAmountKobo, required this.name, required this.shortName});
+  const BillBiller({required this.category, required this.customerField, required this.fixedPrice, required this.id, required this.maxAmountKobo, this.meterTypes, required this.minAmountKobo, required this.name, this.prefixes, required this.shortName});
 
   final String category;
   final String customerField;
@@ -17998,6 +17998,10 @@ class BillBiller {
   final Object? meterTypes;
   final int minAmountKobo;
   final String name;
+  /// An airtime or data biller's network's phone prefixes ("0803"), from
+  /// Taskiem's own table, so a number typed picks its network; none for
+  /// electricity and TV
+  final List<String>? prefixes;
   final String shortName;
 
   factory BillBiller.fromJson(Map<String, dynamic> j) => BillBiller(
@@ -18009,6 +18013,7 @@ class BillBiller {
         meterTypes: j['meter_types'],
         minAmountKobo: (j['min_amount_kobo'] as num).toInt(),
         name: j['name'] as String,
+        prefixes: j['prefixes'] == null ? null : (j['prefixes'] as List).map((e) => e as String).toList(),
         shortName: j['short_name'] as String,
       );
 
@@ -18021,6 +18026,7 @@ class BillBiller {
         'meter_types': ?meterTypes,
         'min_amount_kobo': minAmountKobo,
         'name': name,
+        'prefixes': ?prefixes?.map((e) => e).toList(),
         'short_name': shortName,
       };
 }

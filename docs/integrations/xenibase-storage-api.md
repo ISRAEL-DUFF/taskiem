@@ -106,6 +106,14 @@ refused with `400 mime_mismatch`, and a type the bucket doesn't allow with
 upload is `413 too_large`; over the organisation's file storage quota is
 `413 quota_exceeded`.
 
+An MP4 is `audio/mp4` to the sniffing only when branded as audio (`M4A `,
+`M4B `); a phone's voice recording (AAC in an MP4 branded `isom` or
+`mp42`) is `video/mp4`, and refused when declared `audio/mp4`
+(8 December 2026: every voice command and voice note from the app). Taskiem
+declares it `video/mp4` and allows that in its private bucket; it is
+audio to Taskiem, which reads a stored file's type from its bytes, and has
+already refused an MP4 with a video track (`engine/media`, `storedType`).
+
 ### Large uploads
 
 Files over 50 MB, up to the plan's largest upload (5 GB on Pro and Team),

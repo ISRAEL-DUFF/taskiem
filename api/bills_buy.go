@@ -136,6 +136,10 @@ type biller struct {
 	MinKobo       int64    `json:"min_amount_kobo"`
 	MaxKobo       int64    `json:"max_amount_kobo"`
 	FixedPrice    bool     `json:"fixed_price"`
+	// Prefixes are an airtime or data biller's network's phone prefixes
+	// ("0803"), filled by the server from its own table, never the
+	// provider's: the app picks a number's network by them.
+	Prefixes []string `json:"prefixes,omitempty"`
 }
 
 // short is the biller as people call it.
@@ -172,7 +176,25 @@ func (s *Server) billBillers(ctx context.Context, tenant uuid.UUID, rl invoicing
 	if err := decodeInto(out["billers"], &list); err != nil {
 		return nil, err
 	}
+	list = slices.DeleteFunc(list, func(b biller) bool { return !b.sells() })
+	for i := range list {
+		list[i].Prefixes = nil
+		if category == "airtime" || category == "data" {
+			list[i].Prefixes = saved.NetworkPrefixes(list[i].short())
+			if list[i].Prefixes == nil {
+				list[i].Prefixes = saved.NetworkPrefixes(list[i].Name)
+			}
+		}
+	}
 	return list, nil
+}
+
+// sells is whether something can be bought from b: a biller with neither
+// a minimum nor a maximum that sells no fixed-price plan has no amount to
+// offer (an answer read wrong, docs/integrations/iswallet.md, Bills), so
+// it is not offered at all.
+func (b biller) sells() bool {
+	return b.ID != "" && b.Name != "" && (b.FixedPrice || b.MinKobo > 0 || b.MaxKobo > 0)
 }
 
 func (s *Server) billProducts(ctx context.Context, tenant uuid.UUID, rl invoicing.Rail, id string) ([]billProduct, error) {
@@ -600,6 +622,13 @@ func (s *Server) createBillPurchase(w http.ResponseWriter, r *http.Request) {
 
 // billChoices refuses a purchase that misses a piece, with the choices to
 // ask from (which biller, which plan or bouquet).
+// billUnavailable says a category has nothing to buy just now (its list
+// came back empty, or could not be read), as the app and the web say it.
+func billUnavailable(category string) string {
+	return map[string]string{"airtime": "Airtime isn't", "data": "Data plans aren't", "electricity": "Electricity isn't", "tv": "TV subscriptions aren't"}[category] +
+		" available just now. Try again later."
+}
+
 func billChoices(code, msg string, options any) error {
 	return payRefused{status: http.StatusConflict, code: code, msg: msg, options: options}
 }
@@ -648,6 +677,9 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 	billers, err := s.billBillers(ctx, tenant, *rl, in.Category)
 	if err != nil {
 		return payment{}, err
+	}
+	if len(billers) == 0 {
+		return payment{}, refusePay(http.StatusConflict, "not_available", billUnavailable(in.Category))
 	}
 	said := in.Provider
 	if said == "" {

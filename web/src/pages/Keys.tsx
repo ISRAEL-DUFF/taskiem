@@ -2,7 +2,7 @@ import { useState } from "react";
 import { del, get, post, put } from "../api";
 import { byokRequest, healthLine, missingFields, providerFields, providerNames, versionState, type FieldSpec, type KeysView, type Provider } from "../lib/keys";
 import { useStepUp, type StepUpProof } from "../stepup";
-import { Badge, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { Badge, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 
 /** Sends a key change, asking for step-up when the server needs it. */
 type KeyRequest = <T>(title: string, send: (p: StepUpProof) => Promise<T>) => Promise<T>;
@@ -155,8 +155,10 @@ function Inputs({ fields, values, set }: { fields: FieldSpec[]; values: Record<s
         <Field key={f.key} label={f.label + (f.optional ? " (optional)" : "")} hint={f.hint}>
           {f.multiline ? (
             <textarea rows={4} value={values[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} autoComplete="off" spellCheck={false} />
+          ) : f.secret ? (
+            <PasswordInput what={/password/i.test(f.label) ? "password" : "key"} value={values[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} autoComplete="off" />
           ) : (
-            <input type={f.secret ? "password" : "text"} value={values[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} autoComplete="off" />
+            <input type="text" value={values[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} autoComplete="off" />
           )}
         </Field>
       ))}

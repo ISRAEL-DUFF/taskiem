@@ -1084,17 +1084,25 @@ Left different on purpose:
 **Send money, as a bank app's (the founder, 2 December 2026).** Never a
 sheet: its own pages (`openPay`, `chat/pay_sheet.dart`).
 
-1. **Send money:** what it is paid from and its balance on one line, with
-   Add money (the wallet's own number under it). Then From a photo, who (a
-   saved @name, or the account number and the bank), and **the bank's name
+1. **Send money** (Pay an account number, Pay someone, You's Send: one
+   page, `PaySheet`), **light at the top** (the founder, 8 December 2026):
+   the head holds a grey camera, Fill from a photo (on a page opened empty;
+   its sheet says the photo is read on this phone and not sent), and the
+   page starts with the form: who (a saved @name, or the account number
+   and the bank), and **the bank's name
    for the account right under the bank, alone, in the accent with a small
    tick**, as soon as both are in. No box: a bank with no such account
-   says so in red under it. Then the amount, **Narration (optional)** (on
+   says so in red under it. Then the amount, with **"Balance ₦…"** under
+   it in the field's quiet hint where the balance is known ("More than the
+   balance of ₦…" in red when the amount is more), **Narration (optional)** (on
    their bank statement and in the records; `note`), then **Label
    (optional)**: Bill, Wages, Delivery, Refund, Stock bought, Other.
    **Nothing is chosen for them**, a rider's or a staff member's either;
    one tapped again is let go. Continue is fixed at the bottom
-   (`TkPageScreen(foot:)`).
+   (`TkPageScreen(foot:)`). No balance line, no Add money and no Airtime,
+   data and bills on it: Add money is the Wallet's, and bills are the
+   Wallet card's **Bills** (beside Send) and a row in the Taskiem chat's
+   Pay menu.
 2. **Choose a bank** (`PayBankPage`): a page, **its search fixed under the
    head** (`TkPageScreen(under:)`) while the banks scroll; the likely banks
    for the number first, each with the bank's name for it checked as the
@@ -1171,6 +1179,30 @@ the parts above replace the sheet, the top card and the callouts below.
   one-document page (title 22): net pay on top, Review and approve in
   Payrolla a `TkCta` with an arrow, Not paid first. Staff in Payrolla: rows
   with Confirm (primary), Choose or Unlink as small buttons at their end.
+
+### Buying airtime, data and bills (8 December 2026)
+
+Each kind is its own page, in the order people know from Nigerian bank and
+fintech apps (docs/spec/bills-airtime.md, "As built: the familiar flows
+(app)"), with Continue fixed at the bottom (`TkPageScreen(foot:)`) and
+nothing coloured but the accent and the network marks:
+
+- airtime: the phone number (Saved, My number), the networks as round marks
+  in a row (`NetworkMark`), the one the number is on chosen with "From the
+  number" under them, then quick amounts as pills (`TkChoiceChips`) over
+  the amount box;
+- data: the same, then Daily, Weekly, Monthly and Other (`TkChips`) over
+  the plans as rows (size, days, price, a tick);
+- electricity: the company, Prepaid or Postpaid, the meter with Saved, the
+  name found in the accent, quick amounts and the box;
+- TV: the providers as soft marks, the smartcard, the name and "On … now",
+  then "Renew …" first and the other bouquets.
+
+The networks' marks are the one place brand colours are drawn, as charts
+and status pills have theirs: MTN yellow with dark words, Airtel red, Glo
+green, 9mobile dark green, from the theme's `net*` tokens. A plain round
+mark with the name, never an imitation of a logo; a logo file in
+`assets/networks/` replaces it once the app holds one.
 
 ### Paying a bill by transfer
 

@@ -1,6 +1,9 @@
 package saved
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func smartParts() []Part {
 	return []Part{
@@ -79,5 +82,25 @@ func TestLabelsAndNetworks(t *testing.T) {
 	}
 	if Network("0905 123 4567") != "Glo" || Network("09091234567") != "9mobile" || Network("12345") != "" {
 		t.Error("networks")
+	}
+}
+
+// A network's prefixes, by its name or a biller's (the app picks a
+// number's network by them).
+func TestNetworkPrefixes(t *testing.T) {
+	mtn := NetworkPrefixes("MTN Airtime")
+	if !slices.Contains(mtn, "0803") || !slices.Contains(mtn, "07025") {
+		t.Fatalf("MTN: %v", mtn)
+	}
+	for _, p := range mtn {
+		if Network(p+"1234567"[:11-len(p)]) != "MTN" {
+			t.Fatalf("%s is not MTN's", p)
+		}
+	}
+	if g := NetworkPrefixes("glo"); len(g) != 7 {
+		t.Fatalf("Glo: %v", g)
+	}
+	if NetworkPrefixes("Ikeja Electric") != nil || NetworkPrefixes("DStv") != nil {
+		t.Fatal("prefixes for a biller that is not a phone network")
 	}
 }

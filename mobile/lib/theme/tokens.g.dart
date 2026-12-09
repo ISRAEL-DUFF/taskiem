@@ -107,6 +107,22 @@ class TkTokens {
   final Color chartIn;
   /// `--chart-out`
   final Color chartOut;
+  /// `--net-mtn`
+  final Color netMtn;
+  /// `--net-mtn-text`
+  final Color netMtnText;
+  /// `--net-airtel`
+  final Color netAirtel;
+  /// `--net-airtel-text`
+  final Color netAirtelText;
+  /// `--net-glo`
+  final Color netGlo;
+  /// `--net-glo-text`
+  final Color netGloText;
+  /// `--net-9mobile`
+  final Color net9mobile;
+  /// `--net-9mobile-text`
+  final Color net9mobileText;
   /// `--qr-ground`
   final Color qrGround;
   /// `--shadow`
@@ -252,6 +268,14 @@ class TkTokens {
     required this.tintWarnText,
     required this.chartIn,
     required this.chartOut,
+    required this.netMtn,
+    required this.netMtnText,
+    required this.netAirtel,
+    required this.netAirtelText,
+    required this.netGlo,
+    required this.netGloText,
+    required this.net9mobile,
+    required this.net9mobileText,
     required this.qrGround,
     required this.shadow,
     required this.shadowMd,
@@ -352,6 +376,14 @@ class TkTokens {
     Color? tintWarnText,
     Color? chartIn,
     Color? chartOut,
+    Color? netMtn,
+    Color? netMtnText,
+    Color? netAirtel,
+    Color? netAirtelText,
+    Color? netGlo,
+    Color? netGloText,
+    Color? net9mobile,
+    Color? net9mobileText,
     Color? qrGround,
     List<BoxShadow>? shadow,
     List<BoxShadow>? shadowMd,
@@ -450,6 +482,14 @@ class TkTokens {
         tintWarnText: tintWarnText ?? this.tintWarnText,
         chartIn: chartIn ?? this.chartIn,
         chartOut: chartOut ?? this.chartOut,
+        netMtn: netMtn ?? this.netMtn,
+        netMtnText: netMtnText ?? this.netMtnText,
+        netAirtel: netAirtel ?? this.netAirtel,
+        netAirtelText: netAirtelText ?? this.netAirtelText,
+        netGlo: netGlo ?? this.netGlo,
+        netGloText: netGloText ?? this.netGloText,
+        net9mobile: net9mobile ?? this.net9mobile,
+        net9mobileText: net9mobileText ?? this.net9mobileText,
         qrGround: qrGround ?? this.qrGround,
         shadow: shadow ?? this.shadow,
         shadowMd: shadowMd ?? this.shadowMd,
@@ -550,6 +590,14 @@ const tkLight = TkTokens(
   tintWarnText: Color(0xFF8A3410),
   chartIn: Color(0xFF1F8060),
   chartOut: Color(0xFFC9822F),
+  netMtn: Color(0xFFFFCC00),
+  netMtnText: Color(0xFF1A1A1A),
+  netAirtel: Color(0xFFE40000),
+  netAirtelText: Color(0xFFFFFFFF),
+  netGlo: Color(0xFF50B651),
+  netGloText: Color(0xFF0E1A14),
+  net9mobile: Color(0xFF006B3F),
+  net9mobileText: Color(0xFFFFFFFF),
   qrGround: Color(0xFFFFFFFF),
   shadow: <BoxShadow>[BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 0.87, spreadRadius: 0.0, color: Color(0x0A0E0F0C))],
   shadowMd: <BoxShadow>[BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 0.87, spreadRadius: 0.0, color: Color(0x0A0E0F0C)), BoxShadow(offset: Offset(0.0, 4.0), blurRadius: 9.53, spreadRadius: -2.0, color: Color(0x0F0E0F0C))],
@@ -649,6 +697,14 @@ const tkDark = TkTokens(
   tintWarnText: Color(0xFFFDB022),
   chartIn: Color(0xFF1F8060),
   chartOut: Color(0xFFC9822F),
+  netMtn: Color(0xFFFFCC00),
+  netMtnText: Color(0xFF1A1A1A),
+  netAirtel: Color(0xFFE40000),
+  netAirtelText: Color(0xFFFFFFFF),
+  netGlo: Color(0xFF50B651),
+  netGloText: Color(0xFF0E1A14),
+  net9mobile: Color(0xFF006B3F),
+  net9mobileText: Color(0xFFFFFFFF),
   qrGround: Color(0xFFFFFFFF),
   shadow: <BoxShadow>[],
   shadowMd: <BoxShadow>[BoxShadow(offset: Offset(0.0, 4.0), blurRadius: 12.99, spreadRadius: 0.0, color: Color(0x59000000))],

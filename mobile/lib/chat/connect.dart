@@ -264,7 +264,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
             label: '${f['label']}${f['required'] == false ? ' (optional)' : ''}',
             hint: help.isEmpty || opens ? null : help,
             error: problem.isEmpty ? null : '${problem[0].toUpperCase()}${problem.substring(1)}.',
-            child: TkTextBox(controller: _box(key), lines: f['multiline'] == true ? 5 : 1, secret: f['secret'] == true, plain: true, size: 15, height: 46),
+            child: TkTextBox(controller: _box(key), lines: f['multiline'] == true ? 5 : 1, secret: f['secret'] == true, secretWhat: '${f['label']}'.toLowerCase().contains('password') ? 'password' : 'key', plain: true, size: 15, height: 46),
           ),
           // As drawn: where to find it, then Open it on the same line.
           if (opens)

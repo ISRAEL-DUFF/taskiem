@@ -1,15 +1,26 @@
 // Buying airtime, data, electricity and TV (docs/spec/bills-airtime.md
-// §2, §3, §6): from the Pay sheet's "Airtime, data and bills", the kind,
-// the biller (network, electricity company, TV provider), the plan or
-// bouquet where there is one, who it is for (a saved thing or a number
-// typed, a meter or smartcard checked and its name shown before
-// anything is prepared) and the amount where it is not fixed; then the
-// purchase prepared (POST /v1/bills/purchases), shown with the name the
-// biller found large, and confirmed as any payment is (usePayConfirm).
-// Once paid, a prepaid meter's token is shown large, in groups, with Copy.
+// §2, §3, §6, and "As built: the familiar flows (web)"): from "Airtime,
+// data and bills" (the Pay sheet, the Wallet, You's wallet), the kind, then
+// each kind's own familiar flow, as Nigerian bank and fintech apps have it:
+//
+// - airtime: the phone number first (typed, "My number" or Saved), the
+//   network its first digits show (changeable), then how much, from quick
+//   amounts or typed;
+// - data: the same number and network, then the plans by how long they
+//   last (daily, weekly, monthly, other);
+// - electricity: the company, prepaid or postpaid, the meter (typed or
+//   Saved), its name and address checked, then how much;
+// - TV: the provider, the smartcard (typed or Saved), its name and
+//   bouquet checked, then "Renew <bouquet>" first and the others.
+//
+// Then the purchase prepared (POST /v1/bills/purchases), shown with the
+// name the biller found large, and confirmed as any payment is
+// (usePayConfirm). Once paid, a prepaid meter's token is shown large, in
+// groups, with Copy.
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { get, post } from "../api";
+import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import { ErrorBox } from "../ui";
@@ -22,25 +33,39 @@ import {
   billBody,
   billDigits,
   billKindTitle,
+  billerForNumber,
+  billerNamed,
   billerQuestion,
+  billsNotAvailable,
+  currentProductOf,
   customerProblem,
   customerWords,
+  groupPlans,
   nameLabel,
+  networkKey,
   noProvider,
-  productLine,
+  ownNumber,
+  planDays,
+  planGroup,
+  planSize,
   productQuestion,
+  quickAmounts,
+  savedNumber,
   whichOf,
   type BillBiller,
   type BillCategory,
   type BillCheckAnswer,
   type BillProduct,
   type MeterType,
+  type PlanGroup,
 } from "../lib/billbuy";
 import type { SavedList, SavedThing } from "../lib/saved";
 import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
 import { PayBalanceLine, Sent, payWords, usePayConfirm } from "./PaySheet";
 import { BillCheck } from "./BillCard";
+import { NetworkMark } from "./NetworkMark";
 import { WhichAccountList } from "./SmartPay";
+
 
 /** Choices as round buttons, one pressed: networks, plans, meter types,
  * saved things. */
@@ -135,6 +160,179 @@ export function BillSheet({ rect, onClose, onPaid }: { rect?: DOMRect | null; on
   return <BillForm key={step.category} category={step.category} rect={rect} onClose={onClose} onBack={() => setStep({ at: "kinds" })} onPaid={onPaid} />;
 }
 
+
+/** The networks as marks, one pressed; "From the number" under them when
+ * the number chose it. */
+function NetworkPicker({
+  billers,
+  chosen,
+  fromNumber,
+  onPick,
+  error,
+}: {
+  billers: BillBiller[];
+  chosen?: BillBiller;
+  fromNumber: boolean;
+  onPick: (b: BillBiller) => void;
+  error?: string;
+}) {
+  const id = useId();
+  return (
+    <div className="tk-field" data-testid="bill-billers">
+      <span className="tk-field-label" id={id}>
+        Which network?
+      </span>
+      <span className="bill-nets" role="group" aria-labelledby={id}>
+        {billers.map((b) => (
+          <button key={b.id} type="button" className="bill-net" aria-pressed={b.id === chosen?.id} onClick={() => onPick(b)}>
+            <NetworkMark network={networkKey(b)} label={b.short_name || b.name} />
+            <span className="bill-net-name">{b.short_name || b.name}</span>
+          </button>
+        ))}
+      </span>
+      {error && (
+        <span className="tk-field-error" role="alert">
+          {error}
+        </span>
+      )}
+      {chosen && fromNumber && !error && (
+        <span className="tk-field-hint" data-testid="bill-network-from-number">
+          From the number
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The number's quick picks: the person's own phone and what they saved. */
+function NumberPicks({ own, saved, payee, number, onOwn, onSaved }: { own: string; saved: SavedThing[]; payee: string; number: string; onOwn: () => void; onSaved: (s: SavedThing) => void }) {
+  if (!own && saved.length === 0) return null;
+  return (
+    <span className="tk-chips tk-form-chips bill-picks" role="group" aria-label="Saved" data-testid="bill-saved">
+      {own && (
+        <button type="button" aria-pressed={!payee && billDigits(number) === own} onClick={onOwn} data-testid="bill-my-number">
+          My number
+        </button>
+      )}
+      {saved.map((s) => (
+        <button key={s.id} type="button" aria-pressed={s.name === payee} onClick={() => onSaved(s)}>
+          <span className="sr-only">Saved: </span>
+          {s.title || `@${s.name}`}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** How much: the box, and the quick amounts the biller sells. */
+function AmountPicker({ category, biller, amount, setAmount, error }: { category: BillCategory; biller?: BillBiller; amount: string; setAmount: (s: string) => void; error?: string }) {
+  const quick = quickAmounts(category, biller);
+  const typed = payAmountKobo(amount);
+  return (
+    <>
+      <KitField label="How much?" hint={biller && biller.min_amount_kobo > 0 && biller.max_amount_kobo > 0 ? `From ${naira(biller.min_amount_kobo)} to ${naira(biller.max_amount_kobo)}.` : undefined} error={error}>
+        <span className="tk-money">
+          <span aria-hidden="true">₦</span>
+          <input inputMode="decimal" value={amount} autoComplete="off" aria-label="How much, in naira" onChange={(e) => setAmount(e.target.value)} data-testid="bill-amount" />
+        </span>
+      </KitField>
+      {quick.length > 0 && (
+        <span className="bill-amounts" role="group" aria-label="Quick amounts" data-testid="bill-quick-amounts">
+          {quick.map((k) => (
+            <button key={k} type="button" aria-pressed={typed === k} onClick={() => setAmount(String(k / 100))}>
+              {naira(k)}
+            </button>
+          ))}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** A data plan as a card: its size, how long it lasts, its price. */
+function PlanCard({ p, chosen, onPick }: { p: BillProduct; chosen: boolean; onPick: () => void }) {
+  const days = planDays(p);
+  return (
+    <li>
+      <button type="button" className="bill-plan" aria-pressed={chosen} onClick={onPick} data-testid="bill-plan">
+        <span className="bill-plan-size">{planSize(p.name)}</span>
+        {days && <span className="bill-plan-days">{days}</span>}
+        <span className="bill-plan-price">{naira(p.amount_kobo)}</span>
+      </button>
+    </li>
+  );
+}
+
+/** Data plans in tabs by how long they last, each plan a card. */
+function PlanPicker({ products, product, onPick, error }: { products: BillProduct[]; product?: BillProduct; onPick: (p: BillProduct) => void; error?: string }) {
+  const groups = groupPlans(products);
+  const [open, setOpen] = useState<PlanGroup>();
+  const at = open ?? (product ? planGroup(product.validity_days) : groups[0]?.key);
+  const shown = groups.find((g) => g.key === at) ?? groups[0];
+  const id = useId();
+  return (
+    <div className="tk-field" data-testid="bill-products">
+      <span className="tk-field-label" id={id}>
+        Which plan?
+      </span>
+      {groups.length > 1 && (
+        <span className="tk-chips tk-form-chips" role="group" aria-label="How long it lasts" data-testid="bill-plan-groups">
+          {groups.map((g) => (
+            <button key={g.key} type="button" aria-pressed={g.key === shown?.key} onClick={() => setOpen(g.key)}>
+              {g.title}
+            </button>
+          ))}
+        </span>
+      )}
+      <ul className="bill-plans" aria-labelledby={id}>
+        {shown?.plans.map((p) => <PlanCard key={p.code} p={p} chosen={p.code === product?.code} onPick={() => onPick(p)} />)}
+      </ul>
+      {error && (
+        <span className="tk-field-error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A TV provider's bouquets: the one the smartcard is on, to renew, first. */
+function BouquetPicker({ products, current, product, onPick, error }: { products: BillProduct[]; current?: BillProduct; product?: BillProduct; onPick: (p: BillProduct) => void; error?: string }) {
+  const id = useId();
+  const others = products.filter((p) => p.code !== current?.code);
+  return (
+    <div className="tk-field" data-testid="bill-products">
+      <span className="tk-field-label" id={id}>
+        Which bouquet?
+      </span>
+      {current && (
+        <button type="button" className="bill-renew" aria-pressed={product?.code === current.code} onClick={() => onPick(current)} data-testid="bill-renew">
+          <span className="bill-renew-words">
+            Renew {current.name} · {naira(current.amount_kobo)}
+          </span>
+          <span className="bill-renew-sub">What the smartcard is on now</span>
+        </button>
+      )}
+      {current && others.length > 0 && <span className="bill-others">Or another bouquet</span>}
+      <ul className="bill-bouquets" aria-labelledby={id}>
+        {others.map((p) => (
+          <li key={p.code}>
+            <button type="button" className="bill-bouquet" aria-pressed={p.code === product?.code} onClick={() => onPick(p)}>
+              <span className="bill-bouquet-name">{p.name}</span>
+              <span className="bill-plan-price">{naira(p.amount_kobo)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <span className="tk-field-error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function BillForm({
   category,
   rect,
@@ -149,9 +347,14 @@ function BillForm({
   onPaid?: (x: Payment) => void;
 }) {
   const title = billKindTitle(category);
+  const phoneKind = category === "airtime" || category === "data";
+  const { me } = useAuth();
+  const own = phoneKind ? ownNumber(me?.user?.phone) : "";
   const [billers, setBillers] = useState<BillBiller[]>();
   const [loadError, setLoadError] = useState<unknown>();
-  const [biller, setBiller] = useState<BillBiller>();
+  // The biller tapped (or a saved account's); for a phone, the number's
+  // own network stands when none is.
+  const [picked, setPicked] = useState<BillBiller>();
   const [products, setProducts] = useState<BillProduct[]>();
   const [product, setProduct] = useState<BillProduct>();
   const [meterType, setMeterType] = useState<MeterType>();
@@ -185,20 +388,25 @@ function BillForm({
     };
   }, [category]);
 
+  const fromNumber = phoneKind ? billerForNumber(billers, number) : undefined;
+  const biller = picked ?? fromNumber;
+
   // A biller sold by plan or bouquet: its products.
+  const sellsProducts = !!biller && (biller.fixed_price || category === "data" || category === "tv");
+  const productsOf = sellsProducts ? biller.id : "";
   useEffect(() => {
     setProducts(undefined);
     setProduct(undefined);
-    if (!biller?.fixed_price) return;
+    if (!productsOf) return;
     let live = true;
-    get<{ products: BillProduct[] }>(`/v1/bills/billers/${encodeURIComponent(biller.id)}/products`).then(
+    get<{ products: BillProduct[] }>(`/v1/bills/billers/${encodeURIComponent(productsOf)}/products`).then(
       (r) => live && setProducts(r.products ?? []),
       (e: unknown) => live && setError(e),
     );
     return () => {
       live = false;
     };
-  }, [biller]);
+  }, [productsOf]);
 
   const field = biller?.customer_field ?? (category === "electricity" ? "meter_number" : category === "tv" ? "smartcard_number" : "phone");
   const digits = billDigits(number);
@@ -206,9 +414,9 @@ function BillForm({
   const byProduct = !!biller?.fixed_price || category === "data" || category === "tv";
   const amountProblem = !byProduct && biller ? billAmountProblem(biller, amount) : null;
 
-  // A meter or smartcard typed: checked with its company as soon as it can
-  // be, so the name on it shows before anything is prepared.
-  const checkKey = biller && field !== "phone" && !payee && digits && !numberProblem ? `${biller.id}/${digits}/${meterType ?? ""}` : "";
+  // A meter or smartcard typed or saved: checked with its company as soon
+  // as it can be, so the name on it shows before anything is prepared.
+  const checkKey = biller && field !== "phone" && digits && !numberProblem ? `${biller.id}/${digits}/${meterType ?? ""}` : "";
   useEffect(() => {
     if (!checkKey || !biller) return;
     let live = true;
@@ -232,16 +440,59 @@ function BillForm({
     // checkKey says everything it hangs on.
   }, [checkKey]);
   const shownFound = found && checkKey && found.for.startsWith(`${biller?.id}/${digits}/`) ? found : undefined;
+  const current = category === "tv" && shownFound?.valid ? currentProductOf(products, shownFound.current_product) : undefined;
 
   const missing = (() => {
-    if (!payee && !digits) return `Choose who it is for, or type the ${customerWords(field).toLowerCase()}.`;
+    if (!phoneKind && !biller) return billerQuestion(category);
+    if (!payee && !digits) return phoneKind ? "Type the phone number, or choose one you saved." : `Type the ${customerWords(field).toLowerCase()}, or choose one you saved.`;
     if (!payee && numberProblem) return numberProblem;
-    if (byProduct && biller && !product) return productQuestion(category);
-    if (!byProduct && payAmountKobo(amount) === undefined) return "Type how much.";
+    if (byProduct && !biller) return billerQuestion(category);
+    if (byProduct && !product) return productQuestion(category);
+    if (!byProduct && payAmountKobo(amount) === undefined) return "Type how much, or choose an amount.";
     if (amountProblem) return amountProblem;
     if (shownFound && !shownFound.valid) return "Check the number: its company does not know it.";
     return null;
   })();
+
+  // The number typed: a new network from its first digits replaces the
+  // one tapped for the number before.
+  const typeNumber = (v: string) => {
+    if (phoneKind) {
+      const was = billerForNumber(billers, number);
+      const now = billerForNumber(billers, v);
+      if (now && now.id !== was?.id) setPicked(undefined);
+    }
+    setNumber(v);
+    setPayee("");
+  };
+  const pickSaved = (s: SavedThing) => {
+    if (s.name === payee) {
+      setPayee("");
+      setNumber("");
+      return;
+    }
+    setPayee(s.name);
+    setNumber(savedNumber(s));
+    // The provider it names: the network, the company, the TV provider.
+    const named = billerNamed(billers, s.details?.provider);
+    setPicked(named ?? (phoneKind ? undefined : picked));
+    if (named?.meter_types?.length === 1) setMeterType(named.meter_types[0]);
+    setAsk({});
+  };
+  const pickOwn = () => {
+    setPayee("");
+    setNumber(own);
+    setPicked(undefined);
+  };
+  const pickBiller = (b: BillBiller) => {
+    setPicked(b);
+    setAsk((a) => ({ ...a, biller: undefined }));
+    if (b.meter_types?.length === 1) setMeterType(b.meter_types[0]);
+  };
+  const pickProduct = (p: BillProduct) => {
+    setProduct(p);
+    setAsk((a) => ({ ...a, product: undefined }));
+  };
 
   const prepare = async (who = payee) => {
     setTried(true);
@@ -250,10 +501,7 @@ function BillForm({
     setError(undefined);
     setAsk({});
     try {
-      const r = await post<{ payment: Payment }>(
-        "/v1/bills/purchases",
-        billBody({ category, biller, product, payee: who, number, amount, meterType }),
-      );
+      const r = await post<{ payment: Payment }>("/v1/bills/purchases", billBody({ category, biller, product, payee: who, number, amount, meterType }));
       setWhich(undefined);
       setPrepared(r.payment);
     } catch (e) {
@@ -341,7 +589,71 @@ function BillForm({
     );
 
   const amountKobo = byProduct ? product?.amount_kobo : payAmountKobo(amount);
-  const buyWords = amountKobo && !Number.isNaN(amountKobo) ? `Check and buy ${naira(amountKobo)}` : "Check and buy";
+  const goWords = amountKobo && !Number.isNaN(amountKobo) ? `Continue · ${naira(amountKobo)}` : "Continue";
+
+  // Nothing to buy just now (the list came back empty): said in words,
+  // with nothing to pick and the button off.
+  const none = billers?.length === 0;
+
+  const numberField = (
+    <>
+      <KitField
+        label={customerWords(field)}
+        hint={field === "phone" ? "Such as 0803 123 4567." : undefined}
+        error={tried || number.length >= 10 ? (numberProblem ?? undefined) : undefined}
+      >
+        <input inputMode="tel" autoComplete="off" maxLength={16} value={number} onChange={(e) => typeNumber(e.target.value)} data-testid="bill-number" />
+      </KitField>
+      <NumberPicks own={own} saved={saved} payee={payee} number={number} onOwn={pickOwn} onSaved={pickSaved} />
+      {payee && !digits && (
+        <p className="tk-field-hint" data-testid="bill-for-saved">
+          For @{payee}: its number is used.
+        </p>
+      )}
+    </>
+  );
+
+  const billerChips = billers && (
+    <Choices
+      label={billerQuestion(category)}
+      items={billers}
+      chosen={(b) => b.id === biller?.id}
+      keyOf={(b) => b.id}
+      words={(b) => b.short_name || b.name}
+      onPick={pickBiller}
+      testid="bill-billers"
+      error={ask.biller ?? (tried && !biller ? billerQuestion(category) : undefined)}
+    />
+  );
+
+  const check = field !== "phone" && checkKey && (checking || shownFound) && (
+    <div className="bill-found" role="status" data-testid="bill-found">
+      {checking && !shownFound ? (
+        <span className="tk-field-hint">Asking {biller?.short_name} for the name on it…</span>
+      ) : shownFound?.valid ? (
+        <>
+          <span className="pay-check-label">{nameLabel(field)}</span>
+          <strong className="pay-check-name" data-testid="bill-found-name">
+            {shownFound.customer_name || "Found"}
+          </strong>
+          {shownFound.address && <span className="pay-check-sub">{shownFound.address}</span>}
+          {shownFound.meter_type && <span className="pay-check-sub">{shownFound.meter_type === "prepaid" ? "Prepaid meter" : "Postpaid meter"}</span>}
+          {shownFound.outstanding_kobo ? <span className="pay-check-sub">Owes {naira(shownFound.outstanding_kobo)}</span> : null}
+          {shownFound.current_product && (
+            <span className="pay-check-sub" data-testid="bill-found-bouquet">
+              On {current?.name ?? shownFound.current_product} now
+            </span>
+          )}
+        </>
+      ) : (
+        <span className="pay-warn warn" data-testid="bill-not-found">
+          {biller?.short_name} does not know this number. Check it and type it again.
+        </span>
+      )}
+    </div>
+  );
+
+  const productError = ask.product ?? (tried && byProduct && biller && !product ? productQuestion(category) : undefined);
 
   return (
     <Sheet title={title} from={rect} onClose={onClose} onBack={onBack} crumb="Airtime, data and bills" testid="bill-sheet">
@@ -351,6 +663,19 @@ function BillForm({
             {NO_BILLS}
           </div>
         </div>
+      ) : none ? (
+        <>
+          <div className="tk-form-body">
+            <div className="pay-warn warn" role="note" data-testid="bill-not-available">
+              {billsNotAvailable(category)}
+            </div>
+          </div>
+          <div className="tk-sheet-foot">
+            <button type="button" className="tk-cta" disabled data-testid="bill-prepare">
+              Continue
+            </button>
+          </div>
+        </>
       ) : (
         <form
           className="tk-form"
@@ -359,120 +684,54 @@ function BillForm({
             void prepare();
           }}
         >
-          <fieldset className="tk-sheet-list tk-form-body">
+          <fieldset className="tk-sheet-list tk-form-body bill-flow" data-kind={category}>
             <legend className="sr-only">{title}</legend>
             <PayBalanceLine />
             <ErrorBox error={noProvider(loadError) ? undefined : loadError} />
             {!billers && !loadError && <p className="tk-field-hint">Loading who sells it…</p>}
-            {billers && (
-              <Choices
-                label={billerQuestion(category)}
-                items={billers}
-                chosen={(b) => b.id === biller?.id}
-                keyOf={(b) => b.id}
-                words={(b) => b.short_name || b.name}
-                onPick={(b) => {
-                  setBiller(b);
-                  setAsk((a) => ({ ...a, biller: undefined }));
-                  if (b.meter_types?.length === 1) setMeterType(b.meter_types[0]);
-                }}
-                testid="bill-billers"
-                error={ask.biller}
-                hint={category === "airtime" || category === "data" ? "Leave it for a number's own network." : undefined}
-              />
+            {billers && phoneKind && (
+              <>
+                {numberField}
+                <NetworkPicker billers={billers} chosen={biller} fromNumber={!picked && !!fromNumber} onPick={pickBiller} error={ask.biller} />
+                {category === "airtime" && <AmountPicker category={category} biller={biller} amount={amount} setAmount={setAmount} error={tried || amount ? (amountProblem ?? undefined) : undefined} />}
+                {category === "data" &&
+                  (!biller ? (
+                    <p className="tk-field-hint">Type the number or choose the network to see its plans.</p>
+                  ) : !products ? (
+                    <p className="tk-field-hint">Loading {biller.short_name}'s plans…</p>
+                  ) : (
+                    <PlanPicker key={biller.id} products={products} product={product} onPick={pickProduct} error={productError} />
+                  ))}
+              </>
             )}
-            {category === "electricity" && (biller?.meter_types?.length ?? 2) > 1 && (
-              <Choices
-                label="Prepaid or postpaid?"
-                items={["prepaid", "postpaid"] as MeterType[]}
-                chosen={(m) => m === meterType}
-                keyOf={(m) => m}
-                words={(m) => (m === "prepaid" ? "Prepaid" : "Postpaid")}
-                onPick={(m) => setMeterType(m)}
-                testid="bill-meter-type"
-                hint="Leave it and the meter says."
-              />
-            )}
-            {products && products.length > 0 && (
-              <Choices
-                label={productQuestion(category)}
-                items={products}
-                chosen={(p) => p.code === product?.code}
-                keyOf={(p) => p.code}
-                words={(p) => productLine(p)}
-                onPick={(p) => {
-                  setProduct(p);
-                  setAsk((a) => ({ ...a, product: undefined }));
-                }}
-                testid="bill-products"
-                error={ask.product ?? (tried && byProduct && biller && !product ? productQuestion(category) : undefined)}
-              />
-            )}
-            {saved.length > 0 && (
-              <Choices
-                label="Who is it for?"
-                items={saved}
-                chosen={(s) => s.name === payee}
-                keyOf={(s) => s.id}
-                words={(s) => `@${s.name}`}
-                onPick={(s) => {
-                  setPayee(s.name === payee ? "" : s.name);
-                  setNumber("");
-                }}
-                testid="bill-saved"
-                hint="One of your saved things, or type a number below."
-              />
-            )}
-            <KitField
-              label={saved.length > 0 ? `Or a ${customerWords(field).toLowerCase()}` : customerWords(field)}
-              hint={field === "phone" ? "Such as 0803 123 4567." : undefined}
-              error={tried || number.length >= 10 ? (numberProblem ?? undefined) : undefined}
-            >
-              <input
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={16}
-                value={number}
-                onChange={(e) => {
-                  setNumber(e.target.value);
-                  if (e.target.value) setPayee("");
-                }}
-                data-testid="bill-number"
-              />
-            </KitField>
-            {field !== "phone" && checkKey && (checking || shownFound) && (
-              <div className="bill-found" role="status" data-testid="bill-found">
-                {checking && !shownFound ? (
-                  <span className="tk-field-hint">Asking {biller?.short_name} for the name on it…</span>
-                ) : shownFound?.valid ? (
-                  <>
-                    <span className="pay-check-label">{nameLabel(field)}</span>
-                    <strong className="pay-check-name" data-testid="bill-found-name">
-                      {shownFound.customer_name || "Found"}
-                    </strong>
-                    {shownFound.address && <span className="pay-check-sub">{shownFound.address}</span>}
-                    {shownFound.meter_type && <span className="pay-check-sub">{shownFound.meter_type === "prepaid" ? "Prepaid meter" : "Postpaid meter"}</span>}
-                    {shownFound.outstanding_kobo ? <span className="pay-check-sub">Owes {naira(shownFound.outstanding_kobo)}</span> : null}
-                    {shownFound.current_product && <span className="pay-check-sub">On {shownFound.current_product} now</span>}
-                  </>
-                ) : (
-                  <span className="pay-warn warn" data-testid="bill-not-found">
-                    {biller?.short_name} does not know this number. Check it and type it again.
-                  </span>
+            {billers && category === "electricity" && (
+              <>
+                {billerChips}
+                {(biller?.meter_types?.length ?? 2) > 1 && (
+                  <Choices
+                    label="Prepaid or postpaid?"
+                    items={["prepaid", "postpaid"] as MeterType[]}
+                    chosen={(m) => m === meterType}
+                    keyOf={(m) => m}
+                    words={(m) => (m === "prepaid" ? "Prepaid" : "Postpaid")}
+                    onPick={(m) => setMeterType(m)}
+                    testid="bill-meter-type"
+                    hint="Leave it and the meter says."
+                  />
                 )}
-              </div>
+                {numberField}
+                {check}
+                <AmountPicker category={category} biller={biller} amount={amount} setAmount={setAmount} error={tried || amount ? (amountProblem ?? undefined) : undefined} />
+              </>
             )}
-            {!byProduct && (
-              <KitField
-                label="How much?"
-                hint={biller ? `From ${naira(biller.min_amount_kobo)} to ${naira(biller.max_amount_kobo)}.` : "Such as 500 or 1k."}
-                error={tried || amount ? (amountProblem ?? undefined) : undefined}
-              >
-                <span className="tk-money">
-                  <span aria-hidden="true">₦</span>
-                  <input inputMode="decimal" value={amount} autoComplete="off" aria-label="How much, in naira" onChange={(e) => setAmount(e.target.value)} data-testid="bill-amount" />
-                </span>
-              </KitField>
+            {billers && category === "tv" && (
+              <>
+                {billerChips}
+                {numberField}
+                {check}
+                {biller && !products && <p className="tk-field-hint">Loading {biller.short_name}'s bouquets…</p>}
+                {products && products.length > 0 && <BouquetPicker products={products} current={current} product={product} onPick={pickProduct} error={productError} />}
+              </>
             )}
             {tried && missing && !ask.biller && !ask.product && (
               <p className="tk-field-error" role="alert">
@@ -483,7 +742,7 @@ function BillForm({
           </fieldset>
           <div className="tk-sheet-foot">
             <button type="submit" className="tk-cta" disabled={preparing || !billers} data-testid="bill-prepare">
-              {preparing ? "Checking…" : buyWords}
+              {preparing ? "Checking…" : goWords}
             </button>
           </div>
         </form>
