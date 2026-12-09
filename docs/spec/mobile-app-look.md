@@ -1143,6 +1143,30 @@ the parts above replace the sheet, the top card and the callouts below.
   Payrolla a `TkCta` with an arrow, Not paid first. Staff in Payrolla: rows
   with Confirm (primary), Choose or Unlink as small buttons at their end.
 
+### Buying airtime, data and bills (8 December 2026)
+
+Each kind is its own page, in the order people know from Nigerian bank and
+fintech apps (docs/spec/bills-airtime.md, "As built: the familiar flows
+(app)"), with Continue fixed at the bottom (`TkPageScreen(foot:)`) and
+nothing coloured but the accent and the network marks:
+
+- airtime: the phone number (Saved, My number), the networks as round marks
+  in a row (`NetworkMark`), the one the number is on chosen with "From the
+  number" under them, then quick amounts as pills (`TkChoiceChips`) over
+  the amount box;
+- data: the same, then Daily, Weekly, Monthly and Other (`TkChips`) over
+  the plans as rows (size, days, price, a tick);
+- electricity: the company, Prepaid or Postpaid, the meter with Saved, the
+  name found in the accent, quick amounts and the box;
+- TV: the providers as soft marks, the smartcard, the name and "On … now",
+  then "Renew …" first and the other bouquets.
+
+The networks' marks are the one place brand colours are drawn, as charts
+and status pills have theirs: MTN yellow with dark words, Airtel red, Glo
+green, 9mobile dark green, from the theme's `net*` tokens. A plain round
+mark with the name, never an imitation of a logo; a logo file in
+`assets/networks/` replaces it once the app holds one.
+
 ### Paying a bill by transfer
 
 Built 21 November 2026 in the same look, from the payments flow's part 1

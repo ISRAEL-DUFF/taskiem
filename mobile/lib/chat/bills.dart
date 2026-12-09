@@ -24,6 +24,7 @@ import '../kit/kit.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/network_mark.dart' show NetworkMark;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -229,9 +230,57 @@ Future<Payment?> buyBills(BuildContext context, Auth auth, {String from = 'tools
 /// Said when the business has no payments account that sells bills.
 const billsNotSetUp = 'Bills aren’t set up for this business yet';
 
-/// One kind's form: the biller, the product, the meter type, the number,
-/// the amount; the meter or smartcard checked with the biller and its
-/// name shown before Continue; then Confirm.
+/// Quick amounts, in naira, as banks' apps offer them: airtime's, and a
+/// meter's. Only those within the biller's range are shown.
+const airtimeQuickNaira = [100, 200, 500, 1000, 2000, 5000];
+const lightQuickNaira = [1000, 2000, 5000, 10000, 20000];
+
+/// The groups of data plans, by how long they last.
+const dataPlanGroups = ['Daily', 'Weekly', 'Monthly', 'Other'];
+
+/// A data plan's group by its days: Daily (a day at most), Weekly (2 to 7),
+/// Monthly (8 to 31), else Other (longer, or not said).
+String dataPlanGroup(int? days) {
+  final d = days ?? 0;
+  if (d <= 0) return 'Other';
+  if (d <= 1) return 'Daily';
+  if (d <= 7) return 'Weekly';
+  if (d <= 31) return 'Monthly';
+  return 'Other';
+}
+
+/// A Nigerian phone number as it is written at home: "+234 803 …" as
+/// "0803…"; other numbers as typed, without spaces.
+String localPhone(String s) {
+  final d = s.replaceAll(RegExp(r'[^\d+]'), '');
+  final digits = d.replaceAll('+', '');
+  if (digits.startsWith('234') && digits.length == 13) return '0${digits.substring(3)}';
+  return d;
+}
+
+/// The biller of [billers] whose network a number is on, by its prefixes
+/// (the longest that fits); null while too short or not known.
+BillBiller? billerOfNumber(List<BillBiller> billers, String number) {
+  final d = localPhone(number).replaceAll('+', '');
+  if (d.length < 4) return null;
+  BillBiller? best;
+  var bestLen = 0;
+  for (final b in billers) {
+    for (final p in b.prefixes ?? const <String>[]) {
+      if (p.length > bestLen && d.startsWith(p)) (best, bestLen) = (b, p.length);
+    }
+  }
+  return best;
+}
+
+/// One kind's page, in the order people know from their banks' apps:
+/// airtime and data the number first (typed, Saved or My number), its
+/// network taken from it and shown as the networks' marks, then the
+/// amount (quick amounts or typed) or the plan (by how long it lasts);
+/// electricity the company, prepaid or postpaid, the meter (checked with
+/// the biller, its name and address shown), then the amount; TV the
+/// provider, the smartcard (checked, its bouquet now), then Renew or
+/// another bouquet. Continue, then Confirm.
 class BuyBillPage extends StatefulWidget {
   const BuyBillPage({super.key, required this.auth, required this.category, this.from = 'tools', this.where});
   final Auth auth;
@@ -248,9 +297,17 @@ class _BuyBillPageState extends State<BuyBillPage> {
   bool _notSetUp = false;
   String? _loadError;
   BillBiller? _biller;
+  // The network was taken from the number's prefix (not tapped).
+  bool _fromNumber = false;
+  // The network the number's prefix last said, so a network tapped stays
+  // until the number says another.
+  String? _numberSays;
   List<BillProduct>? _products;
   BillProduct? _product;
   String _meterType = '';
+  // Prepaid or postpaid tapped; else the biller's check says it.
+  bool _typeSaid = false;
+  String _group = '';
   final _number = TextEditingController();
   final _amount = TextEditingController();
   // A saved thing picked: its id while the number is still its own.
@@ -268,6 +325,13 @@ class _BuyBillPageState extends State<BuyBillPage> {
   bool get _phone => _cat == 'airtime' || _cat == 'data';
   bool get _fixed => _cat == 'data' || _cat == 'tv' || (_biller?.fixedPrice ?? false);
   String get _kindWords => billKinds.firstWhere((k) => k.$1 == _cat).$2;
+
+  /// The person's own phone, where the app knows it.
+  String? get _myNumber {
+    final p = widget.auth.me?.user?.phone;
+    if (p is! String || p.trim().isEmpty) return null;
+    return localPhone(p);
+  }
 
   @override
   void initState() {
@@ -290,6 +354,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
       if (!mounted) return;
       setState(() => (_billers = r.billers, _loadError = null));
       if (r.billers.length == 1) _chooseBiller(r.billers.single);
+      _numberChanged();
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() => e.body['code'] == 'no_provider' ? _notSetUp = true : _loadError = e.message);
@@ -300,10 +365,11 @@ class _BuyBillPageState extends State<BuyBillPage> {
 
   List<String> _meterTypes(BillBiller b) => [for (final x in (b.meterTypes is List ? b.meterTypes as List : const [])) '$x'];
 
-  void _chooseBiller(BillBiller b) {
+  void _chooseBiller(BillBiller b, {bool fromNumber = false}) {
     final same = _biller?.id == b.id;
     setState(() {
       _biller = b;
+      _fromNumber = fromNumber;
       if (!same) {
         _product = null;
         _products = null;
@@ -348,23 +414,13 @@ class _BuyBillPageState extends State<BuyBillPage> {
     return '${naira(b.minAmountKobo)} to ${naira(b.maxAmountKobo)}';
   }
 
-  String _productLine(BillProduct p) => [naira(p.amountKobo), if ((p.validityDays ?? 0) > 0) '${p.validityDays} days'].join(' · ');
+  String _productLine(BillProduct p) => [naira(p.amountKobo), if ((p.validityDays ?? 0) > 0) _days(p.validityDays!)].join(' · ');
 
-  Future<void> _pickProduct() async {
-    final list = _products;
-    if (list == null || list.isEmpty) return;
-    final code = await pickOneOf(
-      context,
-      title: _cat == 'tv' ? 'Which bouquet?' : 'Which plan?',
-      value: _product?.code,
-      choices: [for (final p in list) (p.code, _cat == 'data' ? dataPlanWords(p.name) : p.name, _productLine(p))],
-    );
-    final p = list.where((x) => x.code == code).firstOrNull;
-    if (p != null && mounted) setState(() => _product = p);
-  }
+  static String _days(int d) => d == 1 ? '1 day' : '$d days';
 
-  /// A saved thing for the number: a saved phone for airtime and data, an
-  /// account with the provider for electricity and TV.
+  /// A saved thing for the number: a saved phone for airtime and data (its
+  /// network with it), an account with the provider for electricity and
+  /// TV (its company or provider, and the meter's type once checked).
   Future<void> _pickSaved() async {
     setState(() => _picking = true);
     try {
@@ -372,7 +428,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
         final phone = await pickSavedPhone(context, widget.auth);
         if (phone != null && mounted) {
           _saved = null;
-          _number.text = phone;
+          _number.text = localPhone(phone);
         }
         return;
       }
@@ -386,14 +442,16 @@ class _BuyBillPageState extends State<BuyBillPage> {
       );
       final n = (x?.details.number ?? '').trim();
       if (x == null || n.isEmpty || !mounted) return;
+      // Its provider, where it says one of the billers.
+      final said = (x.details.provider ?? '').toLowerCase();
+      final b = (_billers ?? const <BillBiller>[]).where((b) => said.isNotEmpty && (said.contains(b.shortName.toLowerCase()) || b.name.toLowerCase().contains(said))).firstOrNull;
+      // The meter's type is the biller's to say: asked without one.
+      setState(() => _typeSaid = false);
+      if (b != null) _chooseBiller(b);
       // Bought by its id when it is the business's (or a person's own,
       // in a personal account); else by the number it holds.
       _saved = x.owner != 'mine' || widget.auth.personal ? (id: x.id, number: n) : null;
       _number.text = n;
-      // Its provider, where it says one of the billers.
-      final said = (x.details.provider ?? '').toLowerCase();
-      final b = (_billers ?? const <BillBiller>[]).where((b) => said.isNotEmpty && (said.contains(b.shortName.toLowerCase()) || b.name.toLowerCase().contains(said))).firstOrNull;
-      if (b != null && _biller == null) _chooseBiller(b);
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -409,10 +467,11 @@ class _BuyBillPageState extends State<BuyBillPage> {
     return RegExp(r'^\d{10,13}$').hasMatch(n) ? n : null;
   }
 
-  String get _checkKey => '${_biller?.id}|$_meterType|${_toCheck ?? ''}';
+  String get _checkKey => '${_biller?.id}|${_typeSaid ? _meterType : ''}|${_toCheck ?? ''}';
 
   void _numberChanged() {
     if (_saved != null && _saved!.number.replaceAll(RegExp(r'[\s-]'), '') != _typed) _saved = null;
+    if (_phone) _networkFromNumber();
     if (mounted) setState(() {});
     if (_toCheck == null) {
       if (_checkedFor != null) setState(() => (_check = null, _checkedFor = null, _checkError = null));
@@ -421,15 +480,38 @@ class _BuyBillPageState extends State<BuyBillPage> {
     if (_checkKey != _checkedFor) unawaited(_validate());
   }
 
+  /// The network the number is on, by its first digits: chosen when the
+  /// number says another than it said before (a network tapped, for a
+  /// number moved to another network, stays until then).
+  void _networkFromNumber() {
+    final list = _billers;
+    if (list == null) return;
+    final b = billerOfNumber(list, _typed);
+    if (b?.id == _numberSays) return;
+    _numberSays = b?.id;
+    if (b != null) {
+      _chooseBiller(b, fromNumber: true);
+    } else if (_fromNumber) {
+      setState(() => (_biller = null, _fromNumber = false, _products = null, _product = null));
+    }
+  }
+
   Future<void> _validate() async {
     final key = _checkKey;
     final n = _toCheck!;
     setState(() => (_checkedFor = key, _check = null, _checkError = null, _checking = true));
     try {
       final r = await widget.auth.api.validateBillCustomer(
-        body: ValidateBillCustomerRequest(billerId: _biller!.id, customer: n, meterType: _meterType.isEmpty ? null : _meterType),
+        body: ValidateBillCustomerRequest(billerId: _biller!.id, customer: n, meterType: _typeSaid && _meterType.isNotEmpty ? _meterType : null),
       );
-      if (mounted && _checkedFor == key) setState(() => _check = r);
+      if (mounted && _checkedFor == key) {
+        setState(() {
+          _check = r;
+          // The meter's type as the biller found it.
+          final mt = (r.meterType ?? '').trim();
+          if (r.valid && mt.isNotEmpty && !_typeSaid) _meterType = mt;
+        });
+      }
     } on Object catch (e) {
       if (mounted && _checkedFor == key) setState(() => _checkError = errorWords(e));
     } finally {
@@ -439,27 +521,33 @@ class _BuyBillPageState extends State<BuyBillPage> {
 
   int? get _kobo => dealKobo(_amount.text.trim());
 
-  /// What is missing or wrong, for Continue to wait on ('' when nothing
-  /// needs saying).
-  String? get _problem {
-    if (_billers == null) return '';
-    if (_biller == null && _cat != 'airtime') return '';
-    if (_fixed && _product == null) return '';
+  int? get _minKobo => _check?.minAmountKobo ?? _biller?.minAmountKobo ?? _billers?.map((b) => b.minAmountKobo).fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+  int? get _maxKobo => _biller?.maxAmountKobo ?? _billers?.map((b) => b.maxAmountKobo).fold<int?>(null, (a, b) => a == null || b > a ? b : a);
+
+  /// What is missing or wrong, for Continue to wait on: where it is
+  /// ('number' or 'amount') and its words ('' when nothing needs saying).
+  ({String at, String words})? get _problem {
+    const wait = (at: '', words: '');
+    if (_billers == null) return wait;
+    if (_biller == null && _cat != 'airtime') return wait;
     final n = _typed;
-    if (n.isEmpty) return '';
-    if (_phone && !RegExp(r'^\+?\d{10,14}$').hasMatch(n)) return 'A phone number is 11 digits, like 0803 123 4567.';
-    if (!_phone) {
-      if (_toCheck == null) return 'A ${_cat == 'tv' ? 'smartcard' : 'meter'} number is 10 to 13 digits.';
-      if (_check?.valid != true) return '';
+    if (n.isEmpty) return wait;
+    if (_phone && !RegExp(r'^\+?\d{10,14}$').hasMatch(n)) {
+      final digits = n.replaceAll(RegExp(r'\D'), '');
+      return digits.length < 11 && RegExp(r'^\+?\d*$').hasMatch(n) ? wait : (at: 'number', words: 'A phone number is 11 digits, like 0803 123 4567.');
     }
+    if (!_phone) {
+      if (_toCheck == null) return n.length > 13 || RegExp(r'\D').hasMatch(n) ? (at: 'number', words: 'A ${_cat == 'tv' ? 'smartcard' : 'meter'} number is 10 to 13 digits.') : wait;
+      if (_check?.valid != true) return wait;
+    }
+    if (_fixed && _product == null) return wait;
     if (!_fixed) {
       final k = _kobo;
-      if (_amount.text.trim().isEmpty) return '';
-      if (k == null || k < 100) return 'Say how much, like 500 or 5k.';
-      final b = _biller;
-      final min = _check?.minAmountKobo ?? b?.minAmountKobo;
-      if (min != null && k < min) return 'At least ${naira(min)}.';
-      if (b != null && k > b.maxAmountKobo) return 'At most ${naira(b.maxAmountKobo)}.';
+      if (_amount.text.trim().isEmpty) return wait;
+      if (k == null || k < 100) return (at: 'amount', words: 'Say how much, like 500 or 5k.');
+      final min = _minKobo, max = _maxKobo;
+      if (min != null && k < min) return (at: 'amount', words: 'At least ${naira(min)}.');
+      if (max != null && k > max) return (at: 'amount', words: 'At most ${naira(max)}.');
     }
     return null;
   }
@@ -578,73 +666,232 @@ class _BuyBillPageState extends State<BuyBillPage> {
   /// A bouquet's name by its code, where the list has it.
   String _productName(String code) => (_products ?? const <BillProduct>[]).where((p) => p.code == code).firstOrNull?.name ?? code;
 
-  List<Widget> _fields() {
-    final b = _biller;
+  /// The networks or TV providers as their marks, the one chosen ringed.
+  Widget _marks() {
+    final list = _billers ?? const <BillBiller>[];
+    return Semantics(
+      container: true,
+      label: _whichBiller,
+      explicitChildNodes: true,
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 10,
+        children: [
+          for (final b in list)
+            NetworkMark(
+              name: b.shortName.isEmpty ? b.name : b.shortName,
+              on: _biller?.id == b.id,
+              onTap: () {
+                _numberSays = billerOfNumber(list, _typed)?.id;
+                _chooseBiller(b);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The number's field: the box and Saved; for a phone, My number under it.
+  Widget _numberField(String? error) {
     final numberLabel = switch (_cat) {
       'electricity' => 'Meter number',
       'tv' => 'Smartcard or IUC number',
       _ => 'Phone number',
     };
-    final found = _found();
-    final number = TkTextBox(
-      controller: _number,
-      size: 16,
-      height: 46,
-      phone: _phone,
-      digits: _phone ? null : 13,
-      max: _phone ? 16 : null,
-      plain: true,
-    );
-    final types = b == null ? const <String>[] : _meterTypes(b);
-    return [
-      TkKitField(
-        label: _cat == 'electricity' ? 'Electricity company' : (_cat == 'tv' ? 'TV provider' : 'Network'),
-        hint: _cat == 'airtime' && b == null ? 'Or leave it: the number’s network is taken.' : null,
-        field: false,
-        child: TkPickBox(label: _whichBiller, shown: b?.name ?? 'Choose', onTap: () => unawaited(_pickBiller())),
+    final mine = _phone ? _myNumber : null;
+    return TkKitField(
+      label: numberLabel,
+      error: error,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TkTextBox(controller: _number, size: 16, height: 46, phone: _phone, digits: _phone ? null : 13, max: _phone ? 16 : null, plain: true),
+              ),
+              const SizedBox(width: 8),
+              SavedButton(
+                semantics: _phone ? 'A saved phone number' : 'A saved ${_cat == 'tv' ? 'TV account' : 'meter'}',
+                picking: _picking,
+                busy: _busy,
+                onPressed: () => unawaited(_pickSaved()),
+              ),
+            ],
+          ),
+          if (mine != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: TkTextButton(
+                label: 'My number',
+                semantics: 'Use my number, $mine',
+                onTap: () {
+                  _saved = null;
+                  _number.text = mine;
+                },
+              ),
+            ),
+        ],
       ),
-      if (types.length > 1)
-        TkKitField(
-          label: 'Meter',
-          field: false,
-          child: TkChoiceChips<String>(
-            label: 'Prepaid or postpaid',
-            chips: [for (final x in types) (x, x[0].toUpperCase() + x.substring(1))],
-            on: _meterType,
-            onPick: (v) {
-              setState(() => _meterType = v);
-              _numberChanged();
-            },
-          ),
-        ),
-      if (_fixed && b != null)
-        TkKitField(
-          label: _cat == 'tv' ? 'Bouquet' : 'Plan',
-          field: false,
-          child: TkPickBox(
-            label: _cat == 'tv' ? 'Which bouquet?' : 'Which plan?',
-            shown: _product == null ? (_products == null ? 'Loading…' : 'Choose') : '${_cat == 'data' ? dataPlanWords(_product!.name) : _product!.name} · ${naira(_product!.amountKobo)}',
-            onTap: () => unawaited(_pickProduct()),
-          ),
-        ),
-      TkKitField(
-        label: numberLabel,
-        child: Row(
+    );
+  }
+
+  /// The amount: quick amounts as pills (those within the range), and the
+  /// box for any other.
+  Widget _amountField(List<int> quick, String? error) {
+    final min = _minKobo, max = _maxKobo;
+    final offered = [
+      for (final n in quick)
+        if ((min == null || n * 100 >= min) && (max == null || n * 100 <= max)) n * 100,
+    ];
+    return TkKitField(
+      label: 'Amount',
+      field: false,
+      error: error,
+      hint: min == null || max == null ? null : '${naira(min)} to ${naira(max)}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (offered.isNotEmpty) ...[
+            TkChoiceChips<int>(
+              label: 'Quick amounts',
+              chips: [for (final k in offered) (k, naira(k))],
+              on: _kobo ?? -1,
+              onPick: (k) => _amount.text = naira(k).replaceAll('₦', ''),
+            ),
+            const SizedBox(height: 10),
+          ],
+          TkTextBox(controller: _amount, size: 18, height: 46, money: true, prefix: '₦', max: 20, hint: 'Other amount'),
+        ],
+      ),
+    );
+  }
+
+  /// A plan or bouquet to choose, as a row: what it is, how long, its price.
+  Widget _productRow(BillProduct p, {String? title, String? sub}) {
+    final on = _product?.code == p.code;
+    final days = (p.validityDays ?? 0) > 0 ? _days(p.validityDays!) : '';
+    final comma = p.name.indexOf(',');
+    final words = title ?? (_cat == 'data' ? dataPlanWords(comma < 0 ? p.name : p.name.substring(0, comma)) : p.name);
+    final line = sub ?? (days.isNotEmpty ? days : (comma < 0 ? '' : p.name.substring(comma + 1).trim()));
+    return Semantics(
+      selected: on,
+      child: TkListRow(
+        title: words,
+        sub: line,
+        icon: _cat == 'data' ? 'b-data' : 'b-tv',
+        amountKobo: p.amountKobo,
+        chevron: false,
+        trailing: TkTick(on),
+        semanticsLabel: [words, line, naira(p.amountKobo)].where((w) => w.isNotEmpty).join(', '),
+        onTap: () => setState(() => _product = p),
+      ),
+    );
+  }
+
+  /// Data plans grouped by how long they last, a group at a time.
+  List<Widget> _plans() {
+    final t = TkTheme.tokens(context);
+    final list = _products;
+    if (_biller == null) return const [];
+    if (list == null) return [Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Loading the plans…', style: tkText(size: 14, color: t.muted)))];
+    if (list.isEmpty) return [Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(billsNotAvailable('data'), style: tkText(size: 14, color: t.muted)))];
+    final groups = [for (final g in dataPlanGroups) if (list.any((p) => dataPlanGroup(p.validityDays) == g)) g];
+    final group = groups.contains(_group) ? _group : (_product != null ? dataPlanGroup(_product!.validityDays) : groups.first);
+    return [
+      TkChips<String>(
+        label: 'How long the plan lasts',
+        chips: [for (final g in groups) (g, g)],
+        on: group,
+        onPick: (g) => setState(() => _group = g),
+        padding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
+      ),
+      TkSection(
+        children: [for (final p in list.where((p) => dataPlanGroup(p.validityDays) == group)) _productRow(p)],
+      ),
+    ];
+  }
+
+  /// TV's bouquets: Renew the one the smartcard is on first, where the
+  /// list has it, then the others.
+  List<Widget> _bouquets() {
+    final t = TkTheme.tokens(context);
+    final list = _products;
+    if (_biller == null) return const [];
+    if (list == null) return [Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Loading the bouquets…', style: tkText(size: 14, color: t.muted)))];
+    final now = (_check?.valid ?? false) ? (_check?.currentProduct ?? '').trim() : '';
+    // By its code, or its name where the biller answers that.
+    final current = now.isEmpty ? null : list.where((p) => p.code == now).firstOrNull ?? list.where((p) => p.name.toLowerCase() == now.toLowerCase()).firstOrNull;
+    if (current == null) return [TkSection(title: 'Bouquets', children: [for (final p in list) _productRow(p)])];
+    return [
+      TkSection(
+        children: [_productRow(current, title: 'Renew ${current.name}', sub: (current.validityDays ?? 0) > 0 ? _days(current.validityDays!) : 'The bouquet it is on')],
+      ),
+      TkSection(title: 'Other bouquets', children: [for (final p in list.where((p) => p.code != current.code)) _productRow(p)]),
+    ];
+  }
+
+  List<Widget> _page(({String at, String words})? problem) {
+    final b = _biller;
+    String? at(String where) => problem != null && problem.at == where && problem.words.isNotEmpty ? problem.words : null;
+    final found = _found();
+    final types = b == null ? const <String>[] : _meterTypes(b);
+    final network = TkKitField(
+      label: _cat == 'tv' ? 'TV provider' : 'Network',
+      field: false,
+      hint: _phone && _fromNumber ? 'From the number' : null,
+      child: _marks(),
+    );
+    return switch (_cat) {
+      'airtime' || 'data' => [
+        TkFormGroup(
           children: [
-            Expanded(child: number),
-            const SizedBox(width: 8),
-            SavedButton(semantics: _phone ? 'A saved phone number' : 'A saved ${_cat == 'tv' ? 'TV account' : 'meter'}', picking: _picking, busy: _busy, onPressed: () => unawaited(_pickSaved())),
+            _numberField(at('number')),
+            network,
+            if (_cat == 'airtime') _amountField(airtimeQuickNaira, at('amount')),
           ],
         ),
-      ),
-      ?(found == null ? null : Padding(padding: const EdgeInsets.only(left: 4), child: found)),
-      if (!_fixed)
-        TkKitField(
-          label: 'Amount',
-          hint: b == null ? null : '${naira(_check?.minAmountKobo ?? b.minAmountKobo)} to ${naira(b.maxAmountKobo)}',
-          child: TkTextBox(controller: _amount, size: 18, height: 46, money: true, prefix: '₦', max: 20),
+        if (_cat == 'data') ..._plans(),
+      ],
+      'electricity' => [
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'Electricity company',
+              field: false,
+              child: TkPickBox(label: _whichBiller, shown: b?.name ?? 'Choose', onTap: () => unawaited(_pickBiller())),
+            ),
+            if (types.length > 1)
+              TkKitField(
+                label: 'Meter type',
+                field: false,
+                child: TkChoiceChips<String>(
+                  label: 'Prepaid or postpaid',
+                  chips: [for (final x in types) (x, x[0].toUpperCase() + x.substring(1))],
+                  on: _meterType,
+                  onPick: (v) {
+                    setState(() => (_meterType = v, _typeSaid = true));
+                    _numberChanged();
+                  },
+                ),
+              ),
+            _numberField(at('number')),
+            ?(found == null ? null : Padding(padding: const EdgeInsets.only(left: 4), child: found)),
+            _amountField(lightQuickNaira, at('amount')),
+          ],
         ),
-    ];
+      ],
+      _ => [
+        TkFormGroup(
+          children: [
+            network,
+            _numberField(at('number')),
+            ?(found == null ? null : Padding(padding: const EdgeInsets.only(left: 4), child: found)),
+          ],
+        ),
+        ..._bouquets(),
+      ],
+    };
   }
 
   @override
@@ -653,6 +900,7 @@ class _BuyBillPageState extends State<BuyBillPage> {
     if (p != null) {
       return PaymentSheet(key: ValueKey(p.id), auth: widget.auth, payment: p, fresh: true, onBack: () => setState(() => _payment = null));
     }
+    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final problem = _problem;
     final ready = !_notSetUp && _loadError == null;
@@ -692,18 +940,18 @@ class _BuyBillPageState extends State<BuyBillPage> {
               unawaited(_loadBillers());
             },
           )
+        else if (_billers == null)
+          Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 0), child: Text('Loading…', style: tkText(size: 14, color: t.muted)))
         else ...[
           PayBalanceRow(auth: widget.auth),
-          TkFormGroup(children: _fields()),
-          if (problem != null && problem.isNotEmpty)
-            TkCallout(leading: TkSquare('b-alert', color: look.orange), title: problem, color: look.orange),
+          ..._page(problem),
           if (_error != null)
-            TkCallout(
-              leading: TkSquare('b-x', color: look.red),
-              title: 'Not ready to buy',
-              sub: _error,
-              subLines: 4,
-              color: look.red,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+              child: Semantics(
+                liveRegion: true,
+                child: Text('Not ready to buy: $_error', style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
+              ),
             ),
         ],
       ],
