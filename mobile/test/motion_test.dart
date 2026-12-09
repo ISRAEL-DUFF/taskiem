@@ -102,7 +102,7 @@ void main() {
     await done;
   });
 
-  testWidgets('a toast arrives with a little bounce (tk-arrive)', (t) async {
+  testWidgets('a notice slides up a little and fades in', (t) async {
     late BuildContext ctx;
     await t.pumpWidget(TaskiemApp(home: Builder(builder: (c) {
       ctx = c;
@@ -113,7 +113,8 @@ void main() {
     expect(opacityOf(t, find.text('Saved')), 0);
     await t.pump(const Duration(milliseconds: 200));
     expect(opacityOf(t, find.text('Saved')), greaterThan(0));
-    await t.pump(Tk.tArrive);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(opacityOf(t, find.text('Saved')), 1);
     expect(find.text('Saved'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
   });

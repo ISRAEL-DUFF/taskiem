@@ -21,12 +21,15 @@ import 'package:record/record.dart';
 import '../app/prefs.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/modal.dart' show showTkToast;
+import '../kit/modal.dart' show showTkToast, showTkTip;
 import '../kit/sheet.dart' show TkCta;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'voice_queue.dart';
+
+/// The tip a tap (not a hold) of the microphone shows over it.
+const voiceHoldTip = 'Hold to talk, let go to send';
 
 /// The longest a command may be (engine/voice's cap).
 const voiceMaxSeconds = 60;
@@ -121,7 +124,7 @@ const voiceSpring = Cubic(0.2, 1.45, 0.4, 1);
 
 /// The round microphone in the bar's middle (§8): it records only while
 /// held, so a pocket or a passing thumb never starts one. A short tap says
-/// "Hold to talk". Held, it grows with the website's spring and a lime
+/// "Hold to talk" in a bubble over it. Held, it grows with the website's spring and a lime
 /// ring comes round it (the channel switch on the website's first page);
 /// recording, the ring fills with the minute and the button breathes with
 /// the voice. Let go: sent. Slid left: thrown away. A screen reader's tap
@@ -239,7 +242,9 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with SingleTickerProvid
         },
         onTap: () {
           unawaited(_press.reverse());
-          showTkToast(context, 'Hold the microphone to talk, let go to send');
+          // A bubble over the microphone, pointing at it (a touch anywhere,
+          // or holding it, puts it away).
+          showTkTip(context, link: _link, text: voiceHoldTip);
         },
         onLongPressStart: (_) {
           _press.value = 1;

@@ -104,6 +104,8 @@ render and compare.
 | A menu of actions | `pickAction` |
 | Holding messages in a chat (WhatsApp's selection) | `MessageSelection(actsOf:, onDelete:, onForward:)` with `HeldActs` per message, the head in `SelectionHead`, the thread in `SelectionScope` and `ThreadView(selection:)` (`chat/menu.dart`); tests use `heldActions` and `chooseHeld` (`test/support.dart`) |
 | "Are you sure?" | `askSure(danger: true)` |
+| A word after something is done (Saved, a failed save, Undo) | `showTkToast(context, text, error:, action:, onAction:)` (`kit/notice.dart`): the dark pill centred just above the bottom bar, as wide as its words, 3 s (an error 6 s, with a red mark), an action in bold lime; no ×: a swipe or a tap on its words puts it away ("Dismiss" to a screen reader); a new one replaces the one showing. Its colours are the theme's `toast*` tokens, the web notice's `--toast-*` (docs/spec/mobile-app-look.md, "The notice and the tip") |
+| A tip about a button (a tap on one meant to be held) | `showTkTip(context, link:, text:)` (`TkTipBubble`, `kit/notice.dart`): the same dark pill with an arrow down to the button, which wraps itself in `CompositedTransformTarget(link:)`; about 2.5 s, a touch anywhere hides it, a live announcement. The microphone's "Hold to talk, let go to send" |
 | Text that is several lines of facts | `TkLines` |
 
 Icons are the mockup's own: `'b-…'` names in `lib/theme/look_icons.dart`.
@@ -146,6 +148,11 @@ theme has.
   Its wallpaper is `WallpaperBox` (the doodles of `tools/chatwallpaper`);
   change the doodles there, not in a screen.
 - **Code boxes vanish** on the page's ground: put them in a `TkFormGroup`.
+- **A notice drawn by hand.** A white box with a coloured bar, an × or an
+  underlined link was the old toast (dropped 9 December 2026, "ugly and
+  unprofessional"): call `showTkToast`, never a `Container` of your own.
+  It fades as it goes: a test that puts one away pumps about 300 ms before
+  it looks for it gone.
 - **A stamp over the words.** A bubble's time sits over the end of the last
   line; a longer stamp (with "on WhatsApp", a template's note) goes under
   the words (`BubbleFrame(inline: false)`).

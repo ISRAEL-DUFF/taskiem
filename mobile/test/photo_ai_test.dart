@@ -450,7 +450,10 @@ void main() {
     await t.tap(find.text('Read it with AI'));
     await settle(t);
     _carriesPhoto(api.uploads().single, _png);
-    expect(find.text(photoListLong), findsOneWidget);
+    // The list was long, said; then the form filled, and its notice takes
+    // the place of that one (one notice at a time), saying to check it.
+    expect(find.text('Filled in from the photo. Check it before you pay.'), findsOneWidget);
+    expect(find.text(photoListLong), findsNothing);
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
     await t.pumpWidget(const SizedBox());

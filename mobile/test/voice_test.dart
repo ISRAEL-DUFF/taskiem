@@ -22,7 +22,7 @@ import 'package:taskiem/chat/sale_page.dart';
 import 'package:taskiem/kit/mobile.dart' show TkListRow;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
-import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder;
+import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceHoldTip;
 import 'package:taskiem/voice/voice_player.dart' show VoiceRecording;
 import 'package:taskiem/voice/voice_sign_out.dart' show signOutAsking;
 import 'package:taskiem/app/store.dart' show LocalStore;
@@ -1590,8 +1590,12 @@ void main() {
     await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
     await t.pump(const Duration(milliseconds: 600));
     expect(find.text('Listening…'), findsNothing, reason: 'a tap never records');
-    expect(find.text('Hold the microphone to talk, let go to send'), findsOneWidget);
+    // The tip in a bubble just above the microphone, pointing at it.
+    expect(find.text(voiceHoldTip), findsOneWidget);
+    expect(t.getRect(find.text(voiceHoldTip)).bottom, lessThan(t.getRect(find.byType(VoiceMicFace)).top));
+    expect((t.getCenter(find.text(voiceHoldTip)).dx - t.getCenter(find.byType(VoiceMicFace)).dx).abs(), lessThan(1));
     await t.pump(const Duration(seconds: 5));
+    expect(find.text(voiceHoldTip), findsNothing, reason: 'gone by itself');
     // Held: listening, the face grown with its ring.
     final g = await t.startGesture(t.getCenter(find.bySemanticsLabel('Talk to Taskiem')));
     await t.pump(const Duration(milliseconds: 700));

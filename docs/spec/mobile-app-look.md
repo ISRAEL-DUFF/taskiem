@@ -177,6 +177,46 @@ around it.
   section (a class's comments and attendance).
 - The drawings, before and after, light and dark: `docs/spec/premium/`.
 
+### The notice and the tip (9 December 2026)
+
+The founder: the old notice (a white box, a thin border, a green or red
+bar down its left, an underlined link and an × on every one, bouncing in
+across the bottom) was "so ugly and unprofessional… it doesn't fit the
+brand". Now as WhatsApp's, iOS's and good banking apps' are
+(`lib/kit/notice.dart`; `showTkToast` keeps its words, `error`, `action`
+and `onAction`, so no screen changed):
+
+- **The notice** (`showTkToast`): a compact dark pill, near-black in the
+  light and a raised grey in the dark, no border, no side bar, a soft
+  shadow, corners 14. Its colours are the web notice's own tokens
+  (`--toast-bg`, `--toast-text`, `--toast-action`, `--toast-danger`,
+  `--toast-shadow` in `web/src/styles.css`, generated into the app as
+  `t.toastBg`…), so the app's and the web's notice are one. Centred, only as wide as
+  its words (up to the screen less 32), 12 above the bottom bar when the
+  bar's page is in front (the bar tells it where it is: `TkNoticeFloor`
+  in `HomeTabs`), else 76 above the phone's own bar, and over the keyboard
+  when one is up.
+- **Its words** 14.5, white (`toastText`), 500, two lines at most (four
+  with large text), wrapping before they are ever cut.
+- **An action** (Undo, View): bold words in lime (`toastAction`) at its
+  end, not underlined, 48 px to a finger; it does it and puts the notice
+  away.
+- **An error**: the same pill with a small red alert mark (`b-alert`,
+  `toastDanger`) before the words; it stays 6 s, a plain one 3 s.
+- **No ×.** It fades by itself; a swipe down or sideways, or a tap on its
+  words, puts it away; a screen reader hears it at once (a live region)
+  and has its **Dismiss**. A new notice takes the place of the one
+  showing: they never stack.
+- **Motion**: up 12 px and in over 220 ms, ease-out; out the same way;
+  there and gone at once when the phone asks for less motion.
+- **The tip** (`showTkTip(context, link:, text:)`, `TkTipBubble`): the same
+  dark pill, small, with a little arrow down to the button it is about,
+  just above it (the button's `CompositedTransformTarget`). A tap (not a
+  hold) on the bottom bar's microphone shows "Hold to talk, let go to send"
+  there for about 2.5 s; it fades as the notice does, a touch anywhere (or
+  holding the microphone) puts it away, a tap again shows it again, and a
+  screen reader hears its words at once.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today
@@ -218,6 +258,7 @@ around it.
 | `TkListRow` | One row: a grey line icon (a place to go) or a grey round (initials or an icon, an amber dot when it waits), the title (16.5) and a grey line under it (14), the amount and its status at the end; `danger:` red |
 | `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
+| `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
 
 ## Motion
 
