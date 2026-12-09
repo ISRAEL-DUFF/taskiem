@@ -1,6 +1,6 @@
 # The counter: selling at a till, and selling by scanning
 
-Status: **plan; not built, and nothing here is decided.** Written 9 December 2026 at the founder's ask ("a plan for adding barcode scanning to our POS; before that we have to add POS to our app, so dig into the codebase to find what already exists and what to add"), and read against the code on main that day (§3). §13 lists what the founder has to decide before any of it is built. Builds on [stock by chat](stock.md) ([0057](../decisions/0057-stock-by-chat.md)), [stock apart from products](what-a-business-buys.md) ([0070](../decisions/0070-stock-apart-from-products.md)), [device fields](device-fields.md) (Scan to count, D2), [chat tools](chat-tools.md) (the cashier's Sell and the handover), [POS terminals](../decisions/0040-pos-terminals.md), [no sheet needed](no-sheet-needed.md) (credit sales) and [voice](voice.md).
+Status: **decided 9 December 2026: the founder took every recommendation of §13** ([decision 0076](../decisions/0076-the-counter.md)); **not built, and building has not been asked for.** Written 9 December 2026 at the founder's ask ("a plan for adding barcode scanning to our POS; before that we have to add POS to our app, so dig into the codebase to find what already exists and what to add"), and read against the code on main that day (§3). §13 lists what the founder had to decide, each with the recommendation that is now the decision. Builds on [stock by chat](stock.md) ([0057](../decisions/0057-stock-by-chat.md)), [stock apart from products](what-a-business-buys.md) ([0070](../decisions/0070-stock-apart-from-products.md)), [device fields](device-fields.md) (Scan to count, D2), [chat tools](chat-tools.md) (the cashier's Sell and the handover), [POS terminals](../decisions/0040-pos-terminals.md), [no sheet needed](no-sheet-needed.md) (credit sales) and [voice](voice.md).
 
 **What Taskiem is for** ([0068, amendment](../decisions/0068-taskiem-for-everyone.md#amendment-2026-11-19-what-taskiem-is-for)): this plan is weighed by the work it takes off a shop. A provisions store or a pharmacy today sells from memory and a calculator, writes the day in a notebook, and learns what is missing when a shelf is empty or the cash is short. After this plan the person at the counter scans or taps what is bought, takes the money, and the stock, the day's takings and the cash to hand over are already right.
 
@@ -33,7 +33,7 @@ The first three are the plan's core. A shop can use the counter with no scanner 
 
 | Word | Meaning |
 | --- | --- |
-| **Counter** | The screen a shop sells from. This plan's name for what the trade calls a POS (§13, 1) |
+| **Counter** | The screen a shop sells from, **Sell** in the menu. This plan's name for what the trade calls a POS (§13, 1) |
 | **Terminal** | The bank's card machine (Moniepoint, OPay). In Nigeria "POS" means this machine, and in the code `pos` is already the way of paying by it |
 | **Sale** | One buyer's items and what they paid: a `stock_sales` row, reference `S-XXXXXX` |
 | **Item** | Something the shop sells: a catalogue row, counted by a stock item |
@@ -247,7 +247,7 @@ Named so the size is seen; migration numbers are taken when each phase is built,
 - **`stock_returns`**: the sale, the lines, whether each went back to stock, how the money went back, by whom.
 - **`sale_receipts`**: the sale, a link's hash, where it was sent, sealed.
 - **API** under `/v1/counter/`: `GET /v1/counter` (the items, the open shift, what is waiting), `shifts` (open, close, cash moves), `returns`, `receipts`; `GET /v1/stock/lookup?code=`; `PUT /v1/stock/products/{id}/code`. `POST /v1/stock/sales` gains `via`, `tendered_kobo` and a customer for credit. OpenAPI and the app's client as always.
-- **A permission**, `sale.price`, and a setting each for credit by cashiers, the return a cashier may make alone, and the cash difference that tells the managers.
+- **A permission**, `sale.price`, and a setting each for credit by cashiers (off by default), the return a cashier may make alone, and the cash difference that tells the managers.
 - **The phone app's store** gains a table of sales waiting to send, beside its voice queue.
 
 ## 12. Phases
@@ -269,9 +269,9 @@ C0 and C1 together are the answer to the ask. C1 is small because the scanner, t
 
 ## 13. For the founder to decide
 
-Each has a recommendation; none is taken until the founder says.
+On 9 December 2026 the founder took each recommendation below as the decision ([0076](../decisions/0076-the-counter.md)); any can still be changed, and the build follows when it is asked for.
 
-| # | Question | Recommendation |
+| # | Question | Decided |
 | --- | --- | --- |
 | 1 | What is it called? | **Sell** in the menu, "the counter" in guides. Not "POS": to a Nigerian shop that is the card machine, and the app already uses the word for it |
 | 2 | Who is the first customer: a shop with one or two people selling, or a supermarket? | **The small shop.** A supermarket lane needs a fixed scanner, a scale and sixty items a minute; the phone cannot be that, and the plan should not pretend |
