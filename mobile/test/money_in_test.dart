@@ -166,6 +166,7 @@ Future<void> tapRow(WidgetTester t, String title) async {
 
 void main() {
   setUpAll(loadFonts);
+  setUp(() => matchClock = () => _now);
 
   test('the words: reasons, refusals, what was said, what is sent', () {
     expect(reasonLabel('own_transfer'), 'From our own account');
@@ -228,7 +229,7 @@ void main() {
     for (final w in ['Owner’s money', 'A loan', 'From our own account', 'A sale with no invoice', 'Not ours: to send back', 'POS settlement', 'Other…']) {
       expect(find.text(w), findsOneWidget, reason: w);
     }
-    expect(find.text('The owner or a partner put their own money in'), findsOneWidget, reason: 'each reason with its meaning');
+    expect(find.text('Put in by the owner or a partner'), findsOneWidget, reason: 'each reason with its meaning');
     expect(find.textContaining('Always treat'), findsNothing, reason: 'phase 4');
     expect(t.getTopLeft(find.text('POS settlement')).dy, lessThan(t.getTopLeft(find.text('Money back from a supplier')).dy), reason: 'most used first');
     await looks(t, 'money-in-sheet');

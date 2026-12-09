@@ -57,7 +57,11 @@ CardTone thingTone(String s) => switch (s) {
 String thingDay(Thing t) => dateLabel(lagosDay((t.receivedAt ?? t.createdAt).toUtc().toIso8601String()));
 
 /// A row's line: its label, from whom, when it came.
-String thingSub(Thing t) => [(t.label ?? '').isEmpty ? 'Not labelled' : t.label!, if ((t.supplier ?? '').isNotEmpty) t.supplier!, thingDay(t)].join(' · ');
+String thingSub(Thing t) => [thingLine(t), thingDay(t)].join(' · ');
+
+/// A row's line: its label and supplier (premium: the day sits under
+/// the cost, at the row's end).
+String thingLine(Thing t) => [(t.label ?? '').isEmpty ? 'Not labelled' : t.label!, if ((t.supplier ?? '').isNotEmpty) t.supplier!].join(' · ');
 
 /// "1 thing", "3 things".
 String thingsCount(int n) => n == 1 ? '1 thing' : '$n things';
@@ -157,8 +161,9 @@ class _ThingsPageState extends State<ThingsPage> {
   Widget _row(Thing t) => TkListRow(
     title: t.name,
     letters: t.name,
-    sub: thingSub(t),
+    sub: thingLine(t),
     amount: t.costKobo == null ? null : naira(t.costKobo!),
+    amountSub: thingDay(t),
     status: t.status == 'have' ? null : thingStatus(t.status),
     statusTone: thingTone(t.status),
     semanticsLabel: '${t.name}, ${thingSub(t)}${t.costKobo == null ? '' : ', ${naira(t.costKobo!)}'}${t.status == 'have' ? '' : ', ${thingStatus(t.status)}'}',
@@ -515,7 +520,7 @@ class _ThingPageState extends State<ThingPage> {
             title: 'Status',
             children: [
               _choice('have', 'Still with the business', edit),
-              _choice('sold', 'Sold, with its price as money in, or without', edit),
+              _choice('sold', 'With or without its price as money in', edit),
               _choice('broken', 'Out of use', edit),
               _choice('given', 'Given to someone', edit),
               _choice('gone', 'Lost, stolen or thrown away', edit),

@@ -221,6 +221,7 @@ Future<void> tapLabel(WidgetTester t, Pattern label) async {
 
 void main() {
   setUpAll(loadFonts);
+  setUp(() => matchClock = () => _now);
 
   test('the words: refusals, recognised, rules', () {
     String refusal(String code) => explainRefusal(ApiError(409, {'error': 'x', 'code': code}));
@@ -379,12 +380,12 @@ void main() {
     await settle(t);
     expect(find.text('Recognise my own money'), findsOneWidget);
     expect(find.text('Moniepoint'), findsOneWidget);
-    expect(find.text('••3334 · The account you withdraw to, always ours'), findsOneWidget);
+    expect(find.text('••3334 · Where you withdraw to · always ours'), findsOneWidget);
     expect(find.text('GTBank main'), findsOneWidget);
     expect(find.text('GTBank ••6789 · marked by Ada'), findsOneWidget);
     expect(find.text('M••• (••4445): A loan: From Mama Bisi'), findsOneWidget);
     expect(find.text('Marked 3 payments · by their account · made by Ada, 5 Nov 2026'), findsOneWidget);
-    expect(find.text('Said once · hidden from the quick choices'), findsOneWidget);
+    expect(find.text('Said once · not a quick choice'), findsOneWidget);
     expect(find.textContaining('stopped by Bisi'), findsNothing, reason: 'stopped rules under the toggle');
     await looks(t, 'money-in-settings');
 
@@ -402,7 +403,7 @@ void main() {
     expect(posts(s.sent).last.line, 'PUT /v1/money/words {"words":"Money back from a supplier","hidden":false}');
     await tapLabel(t, 'Show POS settlement as a quick choice');
     expect(posts(s.sent).last.line, 'PUT /v1/money/words {"words":"POS settlement","hidden":true}');
-    expect(find.text('Said 6 times · hidden from the quick choices'), findsOneWidget);
+    expect(find.text('Said 6 times · not a quick choice'), findsOneWidget);
     await t.pump(const Duration(seconds: 4));
 
     await tapLabel(t, 'Stop treating M•••’s money this way');

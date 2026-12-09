@@ -678,7 +678,9 @@ class TkSection extends StatelessWidget {
         children: [
           if (title != null)
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 2),
+              // Premium (docs/spec/mobile-app-look.md, "Premium"): a heading
+              // that reads as one, with room above it, so a page is blocks.
+              padding: const EdgeInsets.only(left: 4, top: 14, bottom: 4),
               child: Row(
                 children: [
                   Expanded(
@@ -687,8 +689,9 @@ class TkSection extends StatelessWidget {
                         Flexible(
                           child: Semantics(
                             header: true,
-                            // Calm: a small grey label over the rows, as WhatsApp's settings.
-                            child: Text(title!, style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
+                            // Premium: the section's heading, 17 and dark (no
+                            // longer a small grey label), sentence case.
+                            child: Text(title!, style: tkText(size: 17, weight: 600, lineHeight: 1.3, color: t.text)),
                           ),
                         ),
                         if (count != null && count! > 0) ...[
@@ -696,13 +699,8 @@ class TkSection extends StatelessWidget {
                           Semantics(
                             label: '$count waiting',
                             excludeSemantics: true,
-                            child: Container(
-                              constraints: const BoxConstraints(minWidth: 22),
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(color: t.tkWarnBg, borderRadius: BorderRadius.circular(999)),
-                              alignment: Alignment.center,
-                              child: Text('$count', style: tkText(size: 12, weight: 700, color: t.tkWarnInk)),
-                            ),
+                            // A quiet count beside the heading, as drawn.
+                            child: Text('$count', style: tkText(size: 14, weight: 600, color: t.muted)),
                           ),
                         ],
                       ],
@@ -723,7 +721,7 @@ class TkSection extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text('See all', style: tkText(size: 13.5, weight: 600, color: TkLook.of(context).limeInk)),
+                                Text('See all', style: tkText(size: 14.5, weight: 600, color: TkLook.of(context).limeInk)),
                               ],
                             ),
                           ),
@@ -737,7 +735,7 @@ class TkSection extends StatelessWidget {
             // One summary too long to fit whole: all of the section's short.
             TkShortFigures(
               short: children.whereType<TkListRow>().any(
-                (r) => r.summary && r.amountKobo != null && !tkAmountFits(context, naira(r.amountKobo!), tkText(size: 15.5, weight: 600).copyWith(fontFeatures: tkTabular)),
+                (r) => r.summary && r.amountKobo != null && !tkAmountFits(context, naira(r.amountKobo!), tkText(size: 16, weight: 600).copyWith(fontFeatures: tkTabular)),
               ),
               child: TkPanel(inset: inset, children: rows),
             ),
@@ -804,8 +802,10 @@ class TkListRow extends StatelessWidget {
     this.face,
     this.chevron = true,
     this.leading,
-    this.subLines = 2,
+    this.subLines = 1,
     this.titleLines,
+    this.amountSub,
+    this.amountSubColor,
     this.amountColor,
     this.subColor,
     this.danger = false,
@@ -848,8 +848,17 @@ class TkListRow extends StatelessWidget {
   /// chevron after.
   final Widget? leading;
 
-  /// How many lines the sub may take.
+  /// How many lines the sub may take: one (premium: a row says one
+  /// short thing under its title; docs/spec/mobile-app-look.md, "Premium").
   final int subLines;
+
+  /// A short line under the amount at the row's end (a rank under a
+  /// score, an action word under a count), as drawn.
+  final String? amountSub;
+
+  /// The line under the amount in the accent when it is the row's action
+  /// (Fill in, Write, Upload): the row's tap does it.
+  final Color? amountSubColor;
 
   /// At the row's end in place of an amount: a switch, or quiet words
   /// ("Linked") before the chevron.
@@ -892,20 +901,19 @@ class TkListRow extends StatelessWidget {
     // one); a thing with an icon has it on a grey round; a person or a
     // business their letters on their own colour, as WhatsApp's. Only
     // a row that warns keeps a colour.
-    final small = square != null && icon != null;
-    final size = small ? 28.0 : 40.0;
+    // Premium: a place to go has its icon on a grey round too, as every
+    // other row's ([square] says only that it is one).
+    const size = 40.0;
     final Widget face;
     if (this.face != null) {
       face = SizedBox(width: size, height: size, child: this.face);
-    } else if (small) {
-      face = SizedBox(width: size, height: size, child: Center(child: TkIcon(icon!, size: 23, stroke: 1.8, color: danger ? t.danger : look.icon)));
     } else {
       final (bg, ink) = switch (tone) {
         CardTone.warn => (look.orange.withValues(alpha: 0.16), look.orangeInk),
         CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
         // A thing's icon on a grey round; a person's or business's letters
         // on their own colour, as WhatsApp's.
-        _ when icon != null => (tkFaceGrey(context), look.icon),
+        _ when icon != null => (tkFaceGrey(context), danger ? t.danger : look.icon),
         _ => tkFaceTint(context, letters ?? title),
       };
       face = Container(
@@ -918,7 +926,7 @@ class TkListRow extends StatelessWidget {
             : Text(tkInitials(letters ?? title), maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: 14, weight: 600, color: ink)),
       );
     }
-    final amountStyle = tkText(size: 15.5, weight: 600, color: amountColor ?? t.text).copyWith(fontFeatures: tkTabular);
+    final amountStyle = tkText(size: 16, weight: 600, color: amountColor ?? t.text).copyWith(fontFeatures: tkTabular);
     final whole = amountKobo == null ? amount : naira(amountKobo!);
     final shown = amountKobo != null && summary && (TkShortFigures.of(context) || !tkAmountFits(context, whole!, amountStyle))
         ? nairaShort(amountKobo!)
@@ -940,7 +948,7 @@ class TkListRow extends StatelessWidget {
           onTap: onTap,
           scale: 0.985,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: small ? 14 : 11),
+            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 11),
             child: Row(
               children: [
                 if (leading != null)
@@ -972,7 +980,7 @@ class TkListRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                SizedBox(width: small ? 16 : 14),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -982,7 +990,7 @@ class TkListRow extends StatelessWidget {
                         // A setting's words wrap beside its switch, as drawn.
                         maxLines: titleLines ?? (trailing is TkSwitch ? 2 : 1),
                         overflow: TextOverflow.ellipsis,
-                        style: tkText(size: 16.5, lineHeight: 1.3, color: danger ? t.danger : t.text),
+                        style: tkText(size: 16, weight: 500, lineHeight: 1.3, color: danger ? t.danger : t.text),
                       ),
                       if (sub.isNotEmpty)
                         // Up to two lines, as drawn.
@@ -990,7 +998,7 @@ class TkListRow extends StatelessWidget {
                           sub,
                           maxLines: subLines,
                           overflow: TextOverflow.ellipsis,
-                          style: tkText(size: 14, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
+                          style: tkText(size: 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
                         ),
                       // Under the words, whole on one line: wider than the row
                       // (billions at the largest text), it shrinks, never cut.
@@ -1025,13 +1033,17 @@ class TkListRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                if ((shown != null && !below) || status != null) ...[
+                if ((shown != null && !below) || status != null || amountSub != null) ...[
                   const SizedBox(width: 10),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       // Never cut: the words beside it give way.
                       if (shown != null && !below) Text(shown, maxLines: 1, softWrap: false, style: amountStyle),
+                      if (amountSub != null) ...[
+                        if (shown != null && !below) const SizedBox(height: 2),
+                        Text(amountSub!, maxLines: 1, softWrap: false, style: tkText(size: 13, weight: amountSubColor == null ? 400 : 600, color: amountSubColor ?? t.muted)),
+                      ],
                       // Calm: a state in words, no pill; coloured only when
                       // it is something to act on.
                       if (status != null) ...[

@@ -243,7 +243,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
               // The person's one PIN: approves on WhatsApp, pays small amounts.
               TkListRow(
                 title: 'PIN',
-                sub: 'Approves on WhatsApp and pays small amounts',
+                sub: 'WhatsApp approvals, small payments',
                 icon: 'b-lock',
                 square: look.violet,
                 onTap: () => _open(PinScreen(auth: widget.auth)),
@@ -326,7 +326,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
             children: [
               TkListRow(
                 title: 'Customer chats',
-                sub: 'Your chat link, its QR code and how you answer',
+                sub: 'Chat link, QR code, how you answer',
                 icon: 'b-chat',
                 square: look.teal,
                 onTap: () => _open(ChatLinkPage(auth: widget.auth)),

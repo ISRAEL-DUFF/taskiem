@@ -361,7 +361,7 @@ class _YouWalletPageState extends State<YouWalletPage> {
           inset: 56,
           children: [
             TkListRow(title: 'Your own account number', sub: 'Anyone can send money to it, from any bank', icon: 'b-bank', chevron: false),
-            TkListRow(title: 'Send and withdraw', sub: 'To any bank account; free to other Taskiem wallets', icon: 'b-send', chevron: false),
+            TkListRow(title: 'Send and withdraw', sub: 'Any bank; free to Taskiem wallets', icon: 'b-send', chevron: false),
             TkListRow(title: 'Airtime, data and bills', sub: 'Electricity and TV too', icon: 'b-phone', chevron: false),
             TkListRow(title: 'Limits to start', sub: 'Up to ₦50,000 a payment and ₦50,000 a day', icon: 'b-lock', chevron: false),
           ],

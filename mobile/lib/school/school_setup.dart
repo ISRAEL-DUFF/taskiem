@@ -114,7 +114,12 @@ class _TermsPageState extends State<TermsPage> {
               for (final term in maps(x['terms']))
                 TkListRow(
                   title: str(term['name']),
-                  sub: '${dayWords(str(term['starts_on']), weekday: false)} to ${dayWords(str(term['ends_on']), weekday: false)} · fees due ${dayWords(str(term['fees_due_on']), weekday: false)}${kobo(term['enrolled']) > 0 ? ' · ${kobo(term['enrolled'])} enrolled' : ''}${term['last_of_session'] == true ? ' · ends the session' : ''}',
+                  sub: [
+                    '${dayWords(str(term['starts_on']), weekday: false)}–${dayWords(str(term['ends_on']), weekday: false)}',
+                    if (kobo(term['enrolled']) > 0) '${kobo(term['enrolled'])} enrolled',
+                    if (term['last_of_session'] == true) 'ends the session',
+                  ].join(' · '),
+                  amountSub: 'fees due ${dayWords(str(term['fees_due_on']), weekday: false)}',
                   icon: 'b-term',
                   square: look.violet,
                   status: str(term['state']) == 'current' ? 'Current' : (str(term['state']) == 'planned' ? 'Planned' : 'Past'),
@@ -218,9 +223,9 @@ class _EndsSessionState extends State<_EndsSession> {
       title: 'Ends the session',
       icon: 'b-calendar',
       sub: switch (chosen) {
-        true => 'Session averages and positions come with it',
-        false => 'You chose that it doesn’t; the session ends at its last term',
-        _ => last ? 'The session’s last term, so session averages come with it' : 'Switch on if the session ends with this term',
+        true => 'Session averages and positions too',
+        false => 'You chose not; its last term does',
+        _ => last ? 'Last term, with session averages' : '',
       },
       chevron: false,
       trailing: TkSwitch(label: 'Ends the session', on: last, onChanged: widget.auth.schoolManage && !_busy ? _save : null),
@@ -1402,7 +1407,7 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
             children: [
               TkListRow(
                 title: 'Schools',
-                sub: s['enabled'] == true ? 'On: students, fees, clearance, the gate' : 'Off',
+                sub: s['enabled'] == true ? 'Students, fees, clearance, the gate' : 'Off',
                 icon: 'b-school',
                 square: look.violet,
                 trailing: TkSwitch(label: 'Schools', on: s['enabled'] == true, onChanged: owner ? (v) => _put({'enabled': v}, v ? 'Schools is on' : 'Schools is off') : null),
@@ -1442,7 +1447,7 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
               ),
               TkListRow(
                 title: 'Siblings share credit',
-                sub: 'What one pays over goes to a brother’s or sister’s fees',
+                sub: 'Overpaid goes to a sibling’s fees',
                 icon: 'b-family',
                 square: look.blue,
                 trailing: TkSwitch(

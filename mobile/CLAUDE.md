@@ -16,9 +16,13 @@ from the web-matched chat is built in it:
 - one green accent (pine in the light, lime in the dark); red only for
   danger; other colours only in charts, status pills and the phone
   networks' marks (`NetworkMark`);
-- Inter only; titles 20 (a page) or 22 (a tab); rows 16.5 with a 14 grey
+- Inter only; titles 20 (a page) or 22 (a tab); section names 17; rows 16 with a 13.5 grey
   line; figures 30 at most, and only where the figure is the page's point;
 - the head one row: the back arrow, the title, plain grey icons;
+- premium (8 December 2026): one short line under a row, never cut with
+  "…"; no explaining lines; figures that belong together as
+  tiles (`TkStatTiles`); places to go with no line as an icon grid
+  (`TkTiles`) ("Premium: fewer words");
 - simple pages: one figure on top, every other figure a row, one filled
   button (`TkCta`), other actions green words (`TkTextButton`), states as
   words (colour only when there is something to do), no chevrons, and
@@ -72,6 +76,8 @@ render and compare.
 | A money figure in a row | `TkListRow(amountKobo:)` for a record (always whole), `+ summary: true` for a total (short when it does not fit); never `amount: naira(…)` with an ellipsis |
 | Shortcuts (Today's four and More) | `TkTiles`, or `MenuCard(shortcuts: true, tiles: 4)` for the topics |
 | A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
+| Figures that belong together (Today's, In this period, a class's Top and Lowest) | `TkStatTiles([(label:, ink:, value:, line:)], onTaps:)` (`kit/look.dart`): soft tiles two across (three for three), the figure red when owed or failed, one short line each |
+| A third fact on a row (a place, a count of entries, Fill in) | `TkListRow(amountSub:)` under the row's figure; `amountSubColor: look.accent` when it is the action the row's tap does. Never a line cut with "…" (docs/spec/mobile-app-look.md, "Premium") |
 | A link | `TkLink(label:, bold: true)` |
 | A note, a warning, a locked thing | `TkCallout(leading:, title:, sub:, color:)` |
 | Filters | `TkChips` (`off:` for ones that cannot be chosen) for a few short ones; a long list (categories) is `TkFilterBar` + `pickFilters` (`kit/filters.dart`): several at once, chips with ✕, Clear |

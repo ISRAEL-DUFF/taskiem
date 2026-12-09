@@ -1759,7 +1759,7 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
                     TkListRow(title: 'Block ${d.name}', icon: 'b-x-ring', square: look.red, onTap: widget.onBlock)
                   else if (widget.onUnblock != null)
                     TkListRow(title: 'Unblock ${d.name}', sub: 'They can message you again', icon: 'b-x-ring', square: look.teal, onTap: widget.onUnblock),
-                  TkListRow(title: 'Report ${d.name}', sub: 'The last 20 messages go to Taskiem’s moderators, if you agree', icon: 'b-alert', square: look.red, onTap: widget.onReport),
+                  TkListRow(title: 'Report ${d.name}', sub: 'Last 20 messages go to moderators', icon: 'b-alert', square: look.red, onTap: widget.onReport),
                 ],
               ),
           ],

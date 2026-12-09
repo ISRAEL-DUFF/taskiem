@@ -175,8 +175,12 @@ class _StatementPageState extends State<StatementPage> with Polling {
               title: _str(d['reference']),
               icon: 'b-receipt',
               square: d['overdue'] == true ? look.orange : (d['disputed'] == true ? look.red : look.blue),
+              // Premium: when it is due under the amount, Overdue as its
+              // state, one short line.
+              amountSub: _str(d['due_on']).isNotEmpty ? 'Due ${dateLabel(_str(d['due_on']))}' : 'No due date',
+              status: d['overdue'] == true ? 'Overdue' : null,
+              statusTone: CardTone.warn,
               sub: [
-                _str(d['due_on']).isNotEmpty ? '${d['overdue'] == true ? 'Was due' : 'Due'} ${dateLabel(_str(d['due_on']))}' : 'No due date',
                 if (_int(d['paid_kobo']) > 0) '${naira(_int(d['paid_kobo']))} of ${naira(_int(d['total_kobo']))} paid',
                 if (d['disputed'] == true) 'queried',
               ].join(' · '),

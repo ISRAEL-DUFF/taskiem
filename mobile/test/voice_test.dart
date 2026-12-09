@@ -712,8 +712,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Use your voice'), findsOneWidget);
     expect(find.text('90 days'), findsOneWidget);
-    expect(find.text('Learnt'), findsOneWidget);
-    expect(find.textContaining('now ₦25,000'), findsOneWidget);
+    expect(find.text('Learnt · ten times your usual sale'), findsOneWidget);
+    expect(find.text('₦25,000'), findsOneWidget);
     expect(find.text('58'), findsOneWidget, reason: '3,470 seconds: 58 minutes');
     expect(find.text('612 voice notes · 4 people'), findsOneWidget);
     expect(find.text('Remind me in the evening'), findsOneWidget);
@@ -1091,7 +1091,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Bring notes back on their day'));
-    expect(find.text('A note about a day shows on Today that morning'), findsOneWidget);
+    expect(find.text('Shows on Today that morning'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
@@ -1959,15 +1959,10 @@ void main() {
       expect(find.bySemanticsLabel('What was said, 1:00'), findsOneWidget, reason: 'a minute, not 0:60');
       for (final n in [1, 2]) {
         await t.tap(find.bySemanticsLabel('What was said, 1:00'));
-        // The recording is fetched and written to a file (real work,
-        // outside the test's clock): real time until the player is asked
-        // for, not a fixed number of pumps a slow machine can outrun.
-        for (var i = 0; i < 200 && players < n; i++) {
-          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
-          await t.pump();
-        }
-        for (var i = 0; i < 4; i++) {
-          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+        // Until the player is asked for and the copy let go (a slow CI
+        // machine fetches and writes the copy later), up to 5 s.
+        for (var i = 0; i < 125 && (players < n || dir.listSync().isNotEmpty); i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
           await t.pump();
         }
         expect(players, n, reason: 'each tap starts afresh');
