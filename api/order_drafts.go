@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -24,6 +26,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -56,6 +59,12 @@ type draftBody struct {
 	// not sell, as they wrote them: taken off by staff, and the customer
 	// told with the order (phase 4).
 	NotSold []string `json:"not_sold,omitempty"`
+	// ToConfirm: the whole order went to the customer to confirm (ask with
+	// no questions); their yes confirms it (confirmOnYes). SentVersion is
+	// the version they were sent: a change since is "changed since you
+	// sent it", and their yes to the old one confirms nothing.
+	ToConfirm   bool `json:"to_confirm,omitempty"`
+	SentVersion int  `json:"sent_version,omitempty"`
 }
 
 func (b draftBody) total() int64 {
@@ -110,6 +119,10 @@ type orderDraftView struct {
 	// CustomerName is who the order is for, on the business's list of
 	// orders sent to customers to confirm (GET /v1/order-drafts).
 	CustomerName string `json:"customer_name,omitempty"`
+	// ToConfirm: asked, the whole order sent to the customer to confirm;
+	// ChangedSinceSent: changed since, so it waits to be sent again.
+	ToConfirm        bool `json:"to_confirm,omitempty"`
+	ChangedSinceSent bool `json:"changed_since_sent,omitempty"`
 }
 
 // draftRow is a draft as read, opened.
@@ -225,6 +238,10 @@ func (d draftRow) view() orderDraftView {
 	if d.body.Fulfilment != "delivery" {
 		v.DeliveryKobo = 0
 	}
+	if d.status == "asked" {
+		v.ToConfirm = d.body.ToConfirm
+		v.ChangedSinceSent = d.changedSinceSent()
+	}
 	if why := d.ready(); why != "" {
 		if d.status == "open" || d.status == "asked" {
 			v.Waits = capitalFirst(why) + "."
@@ -233,6 +250,11 @@ func (d draftRow) view() orderDraftView {
 		v.Ready = true
 	}
 	return v
+}
+
+// changedSinceSent: asked, and changed since the customer was sent it.
+func (d draftRow) changedSinceSent() bool {
+	return d.status == "asked" && d.body.SentVersion > 0 && d.version != d.body.SentVersion
 }
 
 // ready says why a draft cannot be confirmed yet, or "".
@@ -361,6 +383,12 @@ func (s *Server) readCustomerOrderNow(ctx context.Context, tenant, chat, message
 	})
 	if err != nil || stopped {
 		return err
+	}
+	if open != nil && len(open.body.Lines) == 0 && open.madeBy != "reader" {
+		// An empty order staff started (New order, left or not yet filled)
+		// holds nothing to answer: the message is read as a new order,
+		// whose lines go onto it (draftFromSaid), with no model too.
+		open = nil
 	}
 	// The understanding engine first (order_drafts_engine.go): plainly an
 	// order, it is read with no model; lines of things with how many are an
@@ -722,16 +750,27 @@ func (s *Server) listAskedDrafts(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		list, err := s.scanDrafts(ctx, tx, p.TenantID, rows)
+		if err != nil || len(list) == 0 {
+			return err
+		}
+		// Who each is for: their threads read in one query (a WhatsApp
+		// line joined with an app one by the pair's), not one per order.
+		ids := make([]uuid.UUID, len(list))
+		for i, d := range list {
+			ids[i] = d.chat
+		}
+		threads, threadOf, err := s.customerThreadsTx(ctx, tx, p.TenantID,
+			`AND (c.id = ANY ($2) OR c.id IN (SELECT x.linked_to FROM customer_conversations x WHERE x.tenant_id = $1 AND x.id = ANY ($2)))`, []any{ids}, len(ids))
 		if err != nil {
 			return err
 		}
+		names := map[uuid.UUID]string{}
+		for _, t := range threads {
+			names[t.ID] = t.Name
+		}
 		for _, d := range list {
 			v := d.view()
-			chat, _, err := s.customerChatIn(ctx, tx, p.TenantID, d.chat.String())
-			if err != nil {
-				return err
-			}
-			v.CustomerName = chat.Name
+			v.CustomerName = names[threadOf[d.chat]]
 			out = append(out, v)
 		}
 		return nil
@@ -811,7 +850,7 @@ const priceRange = "a price is more than ₦0 and at most ₦10,000,000"
 // draftChange is one change to a draft, on the version it was made on.
 type draftChange struct {
 	Version int    `json:"version"`
-	Op      string `json:"op"` // choose, quantity, price, remove, add, details, not_sold, new_product
+	Op      string `json:"op"` // choose, quantity, price, remove, add, own, details, not_sold, new_product
 	Line    int    `json:"line"`
 	ItemID  string `json:"item_id"`
 	// Answer is the customer's or staff's answer to the line's question
@@ -825,7 +864,8 @@ type draftChange struct {
 	Zone         *string `json:"zone"`
 	DeliveryKobo *int64  `json:"delivery_kobo"`
 	Pay          *string `json:"pay"`
-	// Name is a new product's name (new_product), with PriceKobo its price.
+	// Name is a new product's name (new_product), or a one-off line's
+	// (own), with PriceKobo its price.
 	Name string `json:"name"`
 }
 
@@ -840,9 +880,6 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newLine := "" // the line a new product is made for, by its id
-	// ownPrice: a line of staff's own (new_product on line -1, the app's
-	// "Add something not in the list"), added at its price.
-	var ownPrice int64
 	if c.Op == "new_product" {
 		// A thing not in the catalogue, added as a product and put on the
 		// line: made first, then chosen as any item is.
@@ -851,11 +888,7 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 			s.orderDraftFail(w, r, err)
 			return
 		}
-		if c.Line == ownLine {
-			c.Op, c.ItemID, c.Quantity, ownPrice = "add", id, 1, c.PriceKobo
-		} else {
-			c.Op, c.ItemID, newLine = "choose", id, lineID
-		}
+		c.Op, c.ItemID, newLine = "choose", id, lineID
 	}
 	items, err := s.catalogueFor(ctx, p.TenantID)
 	if err != nil {
@@ -904,13 +937,6 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		if err := applyDraftChange(&d.body, c, items); err != nil {
 			return err
 		}
-		if ownPrice > 0 {
-			// Its price as typed, kept as a price staff set (a product
-			// there already by that name keeps the price given here).
-			if err := applyDraftChange(&d.body, draftChange{Op: "price", Line: len(d.body.Lines) - 1, PriceKobo: ownPrice}, items); err != nil {
-				return err
-			}
-		}
 		// A delivery area picked for the address (as it is now): kept for
 		// its place; an address changed under the area the reader picked:
 		// its own area and fee (order_zones.go).
@@ -929,8 +955,10 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		d.body.keepNotSold(items)
 		read.Refresh(&d.body.Draft, items, d.body.priced)
-		if d.status == "asked" && len(d.body.Open()) == 0 {
+		if d.status == "asked" && len(d.body.Open()) == 0 && !d.body.ToConfirm {
 			// Staff settled what the customer was asked: back with staff.
+			// An order sent whole to confirm stays asked, changed since it
+			// was sent (Waiting: "Changed since you sent it", Send again).
 			d.status = "open"
 		}
 		return s.saveDraftTx(ctx, tx, &d, p.Actor())
@@ -944,9 +972,8 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 
 func badDraft(msg string) error { return customerSendErr{http.StatusBadRequest, msg} }
 
-// ownLine is new_product's line for a line of staff's own, added at the
-// end: a thing not in the catalogue, at the price given.
-const ownLine = -1
+// maxOwnName is the longest a one-off line's name is.
+const maxOwnName = 120
 
 // applyDraftChange makes one change on a draft's body.
 func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) error {
@@ -961,6 +988,9 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 		if err := line(); err != nil {
 			return err
 		}
+		if b.Lines[c.Line].Own {
+			return badDraft("a line of your own is not from your catalogue; remove it to pick an item instead")
+		}
 		if !read.Choose(&b.Draft, c.Line, c.ItemID, items) {
 			return badDraft("that item is not in your catalogue, or not on sale")
 		}
@@ -973,7 +1003,7 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 			return badDraft(fmt.Sprintf("how many is 1 to %d", read.MaxQuantity))
 		}
 		l := &b.Lines[c.Line]
-		if l.ItemID == "" {
+		if l.ItemID == "" && !l.Own {
 			return badDraft("pick the item first")
 		}
 		l.Quantity = c.Quantity
@@ -991,7 +1021,7 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 			return badDraft(priceRange)
 		}
 		l := &b.Lines[c.Line]
-		if l.ItemID == "" {
+		if l.ItemID == "" && !l.Own {
 			return badDraft("pick the item first")
 		}
 		l.PriceKobo, l.NoPrice = c.PriceKobo, false
@@ -1017,7 +1047,10 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 		if len(b.Lines) >= read.MaxLines {
 			return badDraft(fmt.Sprintf("an order has up to %d lines", read.MaxLines))
 		}
-		b.Lines = append(b.Lines, read.Line{Quantity: max(c.Quantity, 0)})
+		if c.Quantity < 1 || c.Quantity > read.MaxQuantity {
+			return badDraft(fmt.Sprintf("how many is 1 to %d", read.MaxQuantity))
+		}
+		b.Lines = append(b.Lines, read.Line{Quantity: c.Quantity})
 		if !read.Choose(&b.Draft, len(b.Lines)-1, c.ItemID, items) {
 			b.Lines = b.Lines[:len(b.Lines)-1]
 			return badDraft("that item is not in your catalogue, or not on sale")
@@ -1066,6 +1099,30 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 				return badDraft("paid by transfer, when it arrives, or later")
 			}
 		}
+	case "own":
+		// A one-off line on this order only (the app's "Add something not
+		// in the list"): a name, a price and how many, with no item. It is
+		// never added to the business's products.
+		if len(b.Lines) >= read.MaxLines {
+			return badDraft(fmt.Sprintf("an order has up to %d lines", read.MaxLines))
+		}
+		name := strings.Join(strings.Fields(c.Name), " ")
+		switch {
+		case name == "":
+			return badDraft("say what it is")
+		case len([]rune(name)) > maxOwnName:
+			return badDraft(fmt.Sprintf("a name is up to %d characters", maxOwnName))
+		case c.PriceKobo < 1 || c.PriceKobo > maxPriceKobo:
+			return badDraft(priceRange)
+		}
+		q := c.Quantity
+		if q == 0 {
+			q = 1
+		}
+		if q < 1 || q > read.MaxQuantity {
+			return badDraft(fmt.Sprintf("how many is 1 to %d", read.MaxQuantity))
+		}
+		b.Lines = append(b.Lines, read.Line{Name: name, Quantity: q, PriceKobo: c.PriceKobo, Own: true})
 	case "not_sold":
 		// Not something the business sells: off the order, and the customer
 		// told with it.
@@ -1081,7 +1138,7 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 		}
 		return applyDraftChange(b, draftChange{Op: "remove", Line: c.Line}, items)
 	default:
-		return badDraft("op is choose, quantity, price, remove, add, details, not_sold or new_product")
+		return badDraft("op is choose, quantity, price, remove, add, own, details, not_sold or new_product")
 	}
 	return nil
 }
@@ -1133,7 +1190,10 @@ type versioned struct {
 
 // askOrderDraft answers POST /v1/order-drafts/{id}/ask: the draft's open
 // questions go to the customer as one message, and their answer is read
-// onto it.
+// onto it; with none, the whole order goes to them to confirm, and their
+// yes confirms it (confirmOnYes). It is marked asked only when it is still
+// the version sent: an order changed while its message went answers 409,
+// to be looked at and sent again.
 func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	ctx := r.Context()
@@ -1143,9 +1203,13 @@ func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var d draftRow
+	var chat customerChatView
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		var err error
-		d, err = s.draftTx(ctx, tx, p.TenantID, chi.URLParam(r, "id"), false)
+		if d, err = s.draftTx(ctx, tx, p.TenantID, chi.URLParam(r, "id"), false); err != nil {
+			return err
+		}
+		chat, _, err = s.customerChatIn(ctx, tx, p.TenantID, d.chat.String())
 		return err
 	})
 	if err != nil {
@@ -1163,13 +1227,16 @@ func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 		s.orderDraftFail(w, r, badDraft("the order has no questions to ask, and cannot be sent to confirm yet: "+d.ready()))
 		return
 	}
+	sent := d.version
 	l := s.Orders.CustomerLanguage(ctx, p.TenantID)
 	text := s.customerQuestions(l, d.body.Draft)
-	if len(d.body.Open()) == 0 {
+	toConfirm := len(d.body.Open()) == 0
+	if toConfirm {
 		// Nothing to ask: the whole order, for them to confirm (the app's
-		// New order, "Send to them to confirm"); staff confirm it on the
-		// card once they say yes.
-		text = s.customerToConfirm(l, d.body)
+		// New order, "Send to them to confirm"). Past WhatsApp's 24 hours
+		// it goes as one line of the template: a long order then goes
+		// short, its count and total.
+		text = s.customerToConfirm(l, d.body, chat.Line == lineWhatsApp && !chat.WindowOpen)
 	}
 	if _, _, err := s.sendCustomer(ctx, p.TenantID, d.chat.String(), customerSend{Text: text, ClientID: fmt.Sprintf("ask:%s:%d", d.id, d.version),
 		SenderID: p.Actor(), SenderName: s.memberFirstName(ctx, p)}); err != nil {
@@ -1182,10 +1249,15 @@ func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if d.status != "open" && d.status != "asked" {
-			return nil
+			return customerSendErr{http.StatusConflict, "this order is " + d.status}
+		}
+		if d.version != sent {
+			// Changed while it went: the customer has the earlier one.
+			return errDraftSentChanged
 		}
 		now := time.Now()
 		d.status, d.askedAt = "asked", &now
+		d.body.ToConfirm, d.body.SentVersion = toConfirm, d.version+1
 		return s.saveDraftTx(ctx, tx, &d, p.Actor())
 	})
 	if err != nil {
@@ -1194,6 +1266,10 @@ func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, d.view())
 }
+
+// errDraftSentChanged is an order changed while it was being sent: the
+// customer has the version before the change.
+var errDraftSentChanged = customerSendErr{http.StatusConflict, "someone changed this order while it was being sent; they have the order as it was: look at it and send it again"}
 
 // customerQuestions are a draft's open questions as one message to the
 // customer, in the business's language for customers, numbered when there
@@ -1239,21 +1315,50 @@ func (s *Server) customerQuestions(l lang.Tag, d read.Draft) string {
 }
 
 // customerToConfirm is a whole order sent to the customer to confirm: its
-// lines, the delivery fee, the total, and how to answer, in the business's
-// language for customers.
-func (s *Server) customerToConfirm(l lang.Tag, b draftBody) string {
+// lines, pickup or delivery (where to, and its fee, "free" when none),
+// the note, the total, and how to answer, in the business's language for
+// customers. oneLine: it goes as WhatsApp's template (past the 24 hours),
+// which carries one line of up to customerTemplateMax characters; an
+// order too long for it goes short: how many items, and the total.
+func (s *Server) customerToConfirm(l lang.Tag, b draftBody, oneLine bool) string {
 	t := func(id string, kv ...string) string { return lang.Default().Text(l, id, kv...) }
 	var out strings.Builder
 	out.WriteString(t("customer.order_confirm"))
 	for _, x := range b.Lines {
 		fmt.Fprintf(&out, "\n%d × %s  %s", x.Quantity, x.Name, storefront.FormatNaira(x.PriceKobo*x.Quantity))
 	}
-	if b.Fulfilment == "delivery" && b.DeliveryKobo > 0 {
-		fmt.Fprintf(&out, "\n%s  %s", t("customer.chat_delivery"), storefront.FormatNaira(b.DeliveryKobo))
+	switch b.Fulfilment {
+	case "delivery":
+		where := t("customer.chat_delivery")
+		if to := cmp.Or(b.Address, b.Zone); to != "" {
+			where = t("customer.order_delivery_to", "place", to)
+		}
+		fee := t("customer.order_free")
+		if b.DeliveryKobo > 0 {
+			fee = storefront.FormatNaira(b.DeliveryKobo)
+		}
+		fmt.Fprintf(&out, "\n%s  %s", where, fee)
+	case "pickup":
+		out.WriteString("\n" + t("customer.order_pickup"))
+	}
+	if b.Note != "" {
+		out.WriteString("\n" + t("customer.order_note", "note", b.Note))
 	}
 	fmt.Fprintf(&out, "\n%s  %s", t("customer.chat_total"), storefront.FormatNaira(b.total()))
 	out.WriteString("\n\n" + t("customer.order_confirm_reply"))
-	return out.String()
+	whole := out.String()
+	if !oneLine || utf8.RuneCountInString(templateLine(whole)) <= customerTemplateMax {
+		return whole
+	}
+	n := 0
+	for _, x := range b.Lines {
+		n += int(x.Quantity)
+	}
+	short := t("customer.order_confirm_short", "count", fmt.Sprint(n), "total", storefront.FormatNaira(b.total()))
+	if n == 1 {
+		short = t("customer.order_confirm_short_one", "total", storefront.FormatNaira(b.total()))
+	}
+	return short + "\n\n" + t("customer.order_confirm_reply")
 }
 
 func capitalFirst(s string) string {
@@ -1307,7 +1412,6 @@ func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string,
 		return
 	}
 	var d draftRow
-	var ord storefront.Order
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		var err error
 		if d, err = s.draftTx(ctx, tx, p.TenantID, id, true); err != nil {
@@ -1319,70 +1423,7 @@ func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string,
 		if version != d.version {
 			return errDraftChanged
 		}
-		// The catalogue's prices and stock as they are now.
-		read.Refresh(&d.body.Draft, items, d.body.priced)
-		if why := d.ready(); why != "" {
-			return badDraft(why)
-		}
-		chat, _, err := s.customerChatIn(ctx, tx, p.TenantID, d.chat.String())
-		if err != nil {
-			return err
-		}
-		if chat.Phone == "" {
-			return customerSendErr{http.StatusConflict, "this customer's details were erased"}
-		}
-		if chat.Stopped {
-			return customerSendErr{http.StatusConflict, "this customer asked not to get messages (they sent STOP); the order cannot be sent to them"}
-		}
-		opts, err := s.draftOptionsTx(ctx, tx, p.TenantID)
-		if err != nil {
-			return err
-		}
-		pay := d.body.Pay
-		switch {
-		case pay == storefront.ChatPayTransfer && !opts.PayPage:
-			return customerSendErr{http.StatusConflict, "your shop cannot take this payment by transfer now; choose pay when it arrives, or arrange payment yourself"}
-		case pay == storefront.ChatPayOnDelivery && d.body.Fulfilment != "delivery":
-			pay = ""
-		}
-		// Not chosen: the first of the card's choices, the one it shows as
-		// chosen (web/src/lib/customerorders.ts payChoices): the page when
-		// the shop has one, else at the door for a delivery, else arranged.
-		if pay == "" {
-			switch {
-			case opts.PayPage:
-				pay = storefront.ChatPayTransfer
-			case d.body.Fulfilment == "delivery":
-				pay = storefront.ChatPayOnDelivery
-			default:
-				pay = storefront.ChatPayLater
-			}
-		}
-		lines := make([]storefront.Line, len(d.body.Lines))
-		for i, l := range d.body.Lines {
-			lines[i] = storefront.Line{ID: l.ItemID, Name: l.Name, Quantity: int(l.Quantity), PriceKobo: l.PriceKobo}
-		}
-		name := chat.Name
-		if name == chat.Phone {
-			name = ""
-		}
-		// The customer's words (where, when, what else) are theirs: sealed
-		// with their details, never in the order's plain columns. The zone
-		// is only a delivery area of the business's.
-		ord, err = s.Orders.PlaceChatTx(ctx, tx, p.TenantID, storefront.ChatOrder{
-			Customer: storefront.Customer{Name: name, Phone: chat.Phone, Address: d.body.Address,
-				BestTime: d.body.When, Message: d.body.Note},
-			Lines:      lines,
-			Fulfilment: d.body.Fulfilment, Zone: zoneOf(d.body.Zone, opts.Zones), DeliveryKobo: d.body.DeliveryKobo,
-			Pay: pay, By: p.Actor(), PersonID: appPersonOf(chat),
-		})
-		if err != nil {
-			return err
-		}
-		d.body.Pay = pay
-		d.status = "confirmed"
-		d.order, d.reference, d.orderStatus = &ord.ID, ord.Reference, ord.Status
-		return s.saveDraftTx(ctx, tx, &d, p.Actor())
+		return s.placeDraftTx(ctx, tx, &d, items, p.Actor(), staffPay)
 	})
 	if fromWords && errors.Is(err, errDraftChanged) {
 		draftChanged(w)
@@ -1392,18 +1433,109 @@ func (s *Server) confirmDraft(w http.ResponseWriter, r *http.Request, id string,
 		s.orderDraftFail(w, r, err)
 		return
 	}
-	if d.body.Pay != storefront.ChatPayTransfer {
-		// Paid later or at the door: its stock goes now.
-		if _, err := s.Orders.LowerStock(context.WithoutCancel(ctx), p.TenantID, d.reference); err != nil {
-			s.Logger.Warn("orders: lowering a chat order's stock", "reference", d.reference, "err", err)
-		}
-	}
+	s.lowerDraftStock(ctx, p.TenantID, d)
 	out := map[string]any{"order": d.view(), "told": true}
-	if err := s.tellChatOrder(ctx, p, d); err != nil {
+	if err := s.tellChatOrder(ctx, p.TenantID, p.Actor(), s.memberFirstName(ctx, p), d); err != nil {
 		out["told"] = false
 		out["told_error"] = err.Error()
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// staffPay is how an order is paid when staff confirm it with no choice
+// made: the first of the card's choices, the one it shows as chosen
+// (web/src/lib/customerorders.ts payChoices): the page when the shop has
+// one, else at the door for a delivery, else arranged.
+func staffPay(payPage bool, fulfilment string) string {
+	switch {
+	case payPage:
+		return storefront.ChatPayTransfer
+	case fulfilment == "delivery":
+		return storefront.ChatPayOnDelivery
+	}
+	return storefront.ChatPayLater
+}
+
+// yesPay is how an order the customer confirmed with their yes is paid
+// when staff chose nothing (the founder, 9 December 2026): the pay link
+// where the business takes payment on the order's page, else arranged.
+func yesPay(payPage bool, _ string) string {
+	if payPage {
+		return storefront.ChatPayTransfer
+	}
+	return storefront.ChatPayLater
+}
+
+// placeDraftTx makes a ready draft an order of the kind chat, confirmed by
+// by: its prices and stock as the catalogue has them now, paid as staff
+// chose on it, else as pay says for the shop. d is then confirmed.
+func (s *Server) placeDraftTx(ctx context.Context, tx pgx.Tx, d *draftRow, items []storefront.Item, by string, pay func(payPage bool, fulfilment string) string) error {
+	// The catalogue's prices and stock as they are now.
+	read.Refresh(&d.body.Draft, items, d.body.priced)
+	if why := d.ready(); why != "" {
+		return badDraft(why)
+	}
+	chat, _, err := s.customerChatIn(ctx, tx, d.tenant, d.chat.String())
+	if err != nil {
+		return err
+	}
+	if chat.Phone == "" {
+		return customerSendErr{http.StatusConflict, "this customer's details were erased"}
+	}
+	if chat.Stopped {
+		return customerSendErr{http.StatusConflict, "this customer asked not to get messages (they sent STOP); the order cannot be sent to them"}
+	}
+	opts, err := s.draftOptionsTx(ctx, tx, d.tenant)
+	if err != nil {
+		return err
+	}
+	how := d.body.Pay
+	switch {
+	case how == storefront.ChatPayTransfer && !opts.PayPage:
+		return customerSendErr{http.StatusConflict, "your shop cannot take this payment by transfer now; choose pay when it arrives, or arrange payment yourself"}
+	case how == storefront.ChatPayOnDelivery && d.body.Fulfilment != "delivery":
+		how = ""
+	}
+	if how == "" {
+		how = pay(opts.PayPage, d.body.Fulfilment)
+	}
+	// A one-off line (own) has no item: kept on the order by its name.
+	lines := make([]storefront.Line, len(d.body.Lines))
+	for i, l := range d.body.Lines {
+		lines[i] = storefront.Line{ID: l.ItemID, Name: l.Name, Quantity: int(l.Quantity), PriceKobo: l.PriceKobo}
+	}
+	name := chat.Name
+	if name == chat.Phone {
+		name = ""
+	}
+	// The customer's words (where, when, what else) are theirs: sealed
+	// with their details, never in the order's plain columns. The zone
+	// is only a delivery area of the business's.
+	ord, err := s.Orders.PlaceChatTx(ctx, tx, d.tenant, storefront.ChatOrder{
+		Customer: storefront.Customer{Name: name, Phone: chat.Phone, Address: d.body.Address,
+			BestTime: d.body.When, Message: d.body.Note},
+		Lines:      lines,
+		Fulfilment: d.body.Fulfilment, Zone: zoneOf(d.body.Zone, opts.Zones), DeliveryKobo: d.body.DeliveryKobo,
+		Pay: how, By: by, PersonID: appPersonOf(chat),
+	})
+	if err != nil {
+		return err
+	}
+	d.body.Pay = how
+	d.status = "confirmed"
+	d.order, d.reference, d.orderStatus = &ord.ID, ord.Reference, ord.Status
+	return s.saveDraftTx(ctx, tx, d, by)
+}
+
+// lowerDraftStock lowers a confirmed order's stock now when it is paid
+// later or at the door (by transfer, at payment).
+func (s *Server) lowerDraftStock(ctx context.Context, tenant uuid.UUID, d draftRow) {
+	if d.body.Pay == storefront.ChatPayTransfer {
+		return
+	}
+	if _, err := s.Orders.LowerStock(context.WithoutCancel(ctx), tenant, d.reference); err != nil {
+		s.Logger.Warn("orders: lowering a chat order's stock", "reference", d.reference, "err", err)
+	}
 }
 
 // zoneOf is a delivery area of the business's, or "".
@@ -1431,7 +1563,7 @@ func (s *Server) tellOrderDraft(w http.ResponseWriter, r *http.Request) {
 		err = customerSendErr{http.StatusConflict, "only a confirmed order is sent"}
 	}
 	if err == nil {
-		err = s.tellChatOrder(ctx, p, d)
+		err = s.tellChatOrder(ctx, p.TenantID, p.Actor(), s.memberFirstName(ctx, p), d)
 	}
 	if err != nil {
 		s.orderDraftFail(w, r, err)
@@ -1443,8 +1575,8 @@ func (s *Server) tellOrderDraft(w http.ResponseWriter, r *http.Request) {
 // tellChatOrder sends the customer their confirmed order: its lines, the
 // delivery fee, the total, and how to pay, in the business's language for
 // customers.
-func (s *Server) tellChatOrder(ctx context.Context, p *Principal, d draftRow) error {
-	l := s.Orders.CustomerLanguage(ctx, p.TenantID)
+func (s *Server) tellChatOrder(ctx context.Context, tenant uuid.UUID, senderID, senderName string, d draftRow) error {
+	l := s.Orders.CustomerLanguage(ctx, tenant)
 	t := func(id string, kv ...string) string { return lang.Default().Text(l, id, kv...) }
 	var b strings.Builder
 	b.WriteString(t("customer.chat_order", "reference", d.reference))
@@ -1461,12 +1593,12 @@ func (s *Server) tellChatOrder(ctx context.Context, p *Principal, d draftRow) er
 	switch d.body.Pay {
 	case storefront.ChatPayTransfer:
 		var link string
-		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-			ord, err := s.Orders.GetOrder(ctx, tx, p.TenantID, d.reference)
+		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			ord, err := s.Orders.GetOrder(ctx, tx, tenant, d.reference)
 			if err != nil {
 				return err
 			}
-			link, err = s.Orders.ChatStatusLink(ctx, tx, p.TenantID, ord)
+			link, err = s.Orders.ChatStatusLink(ctx, tx, tenant, ord)
 			return err
 		})
 		if err != nil {
@@ -1478,8 +1610,8 @@ func (s *Server) tellChatOrder(ctx context.Context, p *Principal, d draftRow) er
 	case storefront.ChatPayOnDelivery:
 		b.WriteString("\n\n" + t("customer.chat_pay_door"))
 	}
-	_, _, err := s.sendCustomer(ctx, p.TenantID, d.chat.String(), customerSend{Text: b.String(), ClientID: "order:" + d.reference,
-		SenderID: p.Actor(), SenderName: s.memberFirstName(ctx, p)})
+	_, _, err := s.sendCustomer(ctx, tenant, d.chat.String(), customerSend{Text: b.String(), ClientID: "order:" + d.reference,
+		SenderID: senderID, SenderName: senderName})
 	return err
 }
 
@@ -1632,4 +1764,131 @@ func (s *Server) ChatNotify(ctx context.Context, tenant uuid.UUID, ord storefron
 	_, _, err = s.sendCustomer(ctx, tenant, thread.String(), customerSend{Text: text,
 		ClientID: "notify:" + ord.Reference + ":" + hex.EncodeToString(sum[:6]), SenderID: "system:orders"})
 	return err
+}
+
+// --- the customer's yes ---
+
+// confirmOnYes confirms the order a business sent a customer to confirm
+// when their whole message says yes (the founder, 9 December 2026): "YES",
+// "yes please", "ok", "confirm" and the like in the business's languages
+// (lang.MatchOrderYes, no model). It becomes a confirmed order as staff
+// confirming it would make it, paid as staff chose on it, else by the pay
+// link where the business takes payment on the order's page, else as
+// arranged (yesPay); the customer gets the usual confirmation, and those
+// who handle orders a notice. A yes to an order changed since it was sent
+// confirms nothing: the order goes back to staff (Needs you), as does one
+// that can no longer be placed as it stands (stock gone). It reports
+// whether the message was a yes to such an order; anything else the
+// customer says is read as before.
+func (s *Server) confirmOnYes(ctx context.Context, tenant, chat, message uuid.UUID, text string) bool {
+	if s.Orders == nil || !lang.MatchOrderYes(text, s.yesTags(ctx, tenant)) {
+		return false
+	}
+	items, err := s.catalogueFor(ctx, tenant)
+	if err != nil {
+		s.Logger.Warn("orders: a customer's yes: the catalogue", "tenant", tenant, "err", err)
+		return false
+	}
+	var d draftRow
+	var found, placed bool
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		t, err := s.customerThreadIn(ctx, tx, tenant, chat.String())
+		if err != nil {
+			return err
+		}
+		var id uuid.UUID
+		err = tx.QueryRow(ctx, `SELECT id FROM order_drafts WHERE tenant_id = $1 AND conversation_id = ANY ($2) AND status = 'asked'
+			ORDER BY asked_at DESC NULLS LAST LIMIT 1`, tenant, t.ids()).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if d, err = s.draftTx(ctx, tx, tenant, id.String(), true); err != nil {
+			return err
+		}
+		if d.status != "asked" || !d.body.ToConfirm || len(d.body.Open()) > 0 {
+			return nil
+		}
+		found = true
+		if err := markActedTx(ctx, tx, tenant, &message); err != nil {
+			return err
+		}
+		if !d.changedSinceSent() {
+			// Placed in a savepoint: an order that cannot be placed now
+			// goes back to staff instead.
+			sp, err := tx.Begin(ctx)
+			if err != nil {
+				return err
+			}
+			try := d
+			if perr := s.placeDraftTx(ctx, sp, &try, items, byCustomer, yesPay); perr == nil {
+				if err := sp.Commit(ctx); err != nil {
+					return err
+				}
+				d, placed = try, true
+				return s.tellOrderConfirmedTx(ctx, tx, tenant, d)
+			} else if err := sp.Rollback(ctx); err != nil {
+				return err
+			} else if !errors.As(perr, new(customerSendErr)) && !errors.Is(perr, storefront.ErrInvalid) && !errors.Is(perr, storefront.ErrNoPage) {
+				return perr
+			}
+		}
+		// A yes to the order as it was before staff changed it (or one
+		// that cannot be placed now): staff decide, in Needs you.
+		d.status, d.body.ToConfirm = "open", false
+		return s.saveDraftTx(ctx, tx, &d, byCustomer)
+	})
+	if err != nil {
+		s.Logger.Warn("orders: a customer's yes", "tenant", tenant, "err", err)
+		return found
+	}
+	if !placed {
+		return found
+	}
+	s.lowerDraftStock(ctx, tenant, d)
+	if err := s.tellChatOrder(context.WithoutCancel(ctx), tenant, "system:orders", "", d); err != nil {
+		s.Logger.Warn("orders: telling a customer their confirmed order", "tenant", tenant, "reference", d.reference, "err", err)
+	}
+	return true
+}
+
+// byCustomer is who confirmed an order the customer said yes to.
+const byCustomer = "customer"
+
+// yesTags are the languages a customer's yes is read in: the business's,
+// its language for customers first, then English.
+func (s *Server) yesTags(ctx context.Context, tenant uuid.UUID) []lang.Tag {
+	tags := []lang.Tag{s.Orders.CustomerLanguage(ctx, tenant)}
+	if tc, err := s.tenantChannel(ctx, tenant); err == nil {
+		tags = append(tags, tc.Default)
+		tags = append(tags, tc.Languages...)
+	}
+	tags = append(tags, lang.EN)
+	out := tags[:0]
+	for _, t := range tags {
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// tellOrderConfirmedTx tells those who handle orders (else the owners)
+// that a customer confirmed the order sent to them: the bell, which also
+// pushes to their phones as an order's news. Nothing of the customer's
+// is in it (their name is sealed): the order, opened, says who.
+func (s *Server) tellOrderConfirmedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d draftRow) error {
+	users, err := holdersTx(ctx, tx, PermOrders)
+	if err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		if users, err = ownersTx(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Level: notices.Success, Title: "A customer confirmed their order",
+		Body: "Order " + d.reference + " · " + storefront.FormatNaira(d.body.total()), Link: "/storefront/orders/" + d.reference, Group: "order:" + d.reference})
 }

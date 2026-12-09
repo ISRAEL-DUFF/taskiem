@@ -8418,6 +8418,30 @@
       "text": "Fèsì BẸ́Ẹ̀NI láti fìdí rẹ̀ múlẹ̀, tàbí sọ ohun tí a ó yí padà fún wa.",
       "reviewed": false
     },
+    "customer.order_delivery_to": {
+      "text": "Ìfijíṣẹ́ sí {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "ọ̀fẹ́",
+      "reviewed": false
+    },
+    "customer.order_pickup": {
+      "text": "Ìwọ ni yóò wá gbà á",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Àkíyèsí: {note}",
+      "reviewed": false
+    },
+    "customer.order_confirm_short": {
+      "text": "Ọjà rẹ: nǹkan {count}, {total} lápapọ̀.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Ọjà rẹ: nǹkan kan, {total}.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "O kò sanwó fún {reference} lásìkò, nítorí náà a ti fagilé e. Kọ sí wa láti béèrè lẹ́ẹ̀kan sí i.",
       "reviewed": false

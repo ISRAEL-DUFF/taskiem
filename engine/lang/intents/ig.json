@@ -375,5 +375,7 @@
     "not_ours": ["njehie", "e zitere ya na njehie", "ọ bụghị nke anyị", "zighachi ya"],
     "not_for_invoice": ["ọ bụghị maka akwụkwọ ego", "enweghị akwụkwọ ego"]
   },
-  "money_in_lead": ["ọ bụ", "nke ahụ bụ"]
+  "money_in_lead": ["ọ bụ", "nke ahụ bụ"],
+  "order_yes": ["ee", "ọ dị mma", "mee ya", "ekwere m"],
+  "order_yes_also": ["biko", "daalụ"]
 }

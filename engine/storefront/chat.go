@@ -68,8 +68,11 @@ func (o *Orders) PlaceChatTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 	}
 	var total int64
 	for i, l := range in.Lines {
-		if l.ID == "" || l.Quantity < 1 || l.PriceKobo < 1 {
-			return Order{}, fmt.Errorf("%w: every line is an item, with a quantity and a price", ErrInvalid)
+		// A line with no item is a one-off staff put on this order only
+		// (as a linked business's order holds lines not ours): named, never
+		// counted in stock.
+		if (l.ID == "" && strings.TrimSpace(l.Name) == "") || l.Quantity < 1 || l.PriceKobo < 1 {
+			return Order{}, fmt.Errorf("%w: every line is an item or named, with a quantity and a price", ErrInvalid)
 		}
 		in.Lines[i].LineKobo = int64(l.Quantity) * l.PriceKobo
 		total += in.Lines[i].LineKobo

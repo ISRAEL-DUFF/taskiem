@@ -8417,6 +8417,30 @@
       "text": "Ka amsa EH don ka tabbatar da shi, ko ka gaya mana abin da za a canza.",
       "reviewed": false
     },
+    "customer.order_delivery_to": {
+      "text": "Kai wa {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "kyauta",
+      "reviewed": false
+    },
+    "customer.order_pickup": {
+      "text": "Za ka zo ka karɓa",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Bayani: {note}",
+      "reviewed": false
+    },
+    "customer.order_confirm_short": {
+      "text": "Odarka: abubuwa {count}, {total} gaba ɗaya.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Odarka: abu ɗaya, {total}.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "Ba ka biya odar ka {reference} a kan lokaci ba, don haka an soke ta. Rubuto mana don sake yin oda.",
       "reviewed": false

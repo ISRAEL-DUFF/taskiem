@@ -8667,6 +8667,32 @@
       "text": "Reply YES make we confirm am, or tell us wetin to change.",
       "reviewed": false
     },
+    "customer.order_delivery_to": {
+      "text": "Delivery go {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "free",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_pickup": {
+      "text": "You go come carry am",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Note: {note}",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_confirm_short": {
+      "text": "Your order: {count} items, {total} for everything.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Your order: na 1 item, {total}.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "You no pay for your order {reference} on time, so we don cancel am. Write us make you order again.",
       "reviewed": false

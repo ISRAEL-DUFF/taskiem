@@ -318,6 +318,11 @@ func (s *Server) customerInbound(ctx context.Context, wa *whatsapp.Platform, num
 			// also read as an order are read so first, and answered only
 			// when no order lines are found.
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+			// Their yes to an order sent to them to confirm confirms it.
+			if s.confirmOnYes(ctx, wa.Tenant, kept.chat, kept.message, text) {
+				cancel()
+				return
+			}
 			done := s.answerCustomer(ctx, customerAsk{tenant: wa.Tenant, chat: kept.chat, message: kept.message, subject: kept.subject,
 				records: kept.subject, line: lineWhatsApp, words: text, said: said, orders: true})
 			cancel()
@@ -652,23 +657,80 @@ func (s *Server) openCustomerRow(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 }
 
 // listCustomerChats lists the business's customers' threads, the latest
-// first (archived ones with ?archived=1).
+// first (archived ones with ?archived=1). With ?q= (2 to 100 characters),
+// those whose name has every word typed, or whose number has its digits
+// (four or more), from the latest customerNameSearchDepth threads: their
+// names are sealed, so each is opened and matched here, never in SQL.
 func (s *Server) listCustomerChats(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	archived := r.URL.Query().Get("archived") == "1"
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q != "" && (len([]rune(q)) < 2 || len(q) > 100) {
+		writeErr(w, http.StatusBadRequest, "q is 2 to 100 characters")
+		return
+	}
 	out := []customerChatView{}
 	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		// One row per customer: a WhatsApp thread joined with an app thread
 		// is shown with it (§11).
-		var err error
-		out, _, err = s.customerThreadsTx(r.Context(), tx, p.TenantID, `AND c.archived = $2`, []any{archived}, 200)
-		return err
+		limit := 200
+		if q != "" {
+			limit = customerNameSearchDepth
+		}
+		all, _, err := s.customerThreadsTx(r.Context(), tx, p.TenantID, `AND c.archived = $2`, []any{archived}, limit)
+		if err != nil || q == "" {
+			out = all
+			return err
+		}
+		for _, v := range all {
+			if len(out) < customerNameHits && customerNamed(v, q) {
+				out = append(out, v)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chats": out})
+}
+
+// customerNameSearchDepth is how many of the latest threads a search by
+// name reads; customerNameHits, how many it answers.
+const (
+	customerNameSearchDepth = 2000
+	customerNameHits        = 50
+)
+
+// customerNamed reports whether a thread's customer has every word of q
+// in their name (each word the start of one of theirs, or within it), or
+// q's digits (four or more) in a number of theirs.
+func customerNamed(v customerChatView, q string) bool {
+	q = strings.ToLower(q)
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, q)
+	if len(digits) >= 4 {
+		phones := v.Phone
+		for _, l := range v.Lines {
+			phones += " " + l.Phone
+		}
+		if strings.Contains(phones, digits) {
+			return true
+		}
+	}
+	name := strings.ToLower(v.Name)
+	words := strings.Fields(q)
+	for _, w := range words {
+		if !strings.Contains(name, w) {
+			return false
+		}
+	}
+	return len(words) > 0
 }
 
 // customerChatIn reads the thread a request names, opened, with its
