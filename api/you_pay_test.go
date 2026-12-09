@@ -224,6 +224,13 @@ func TestYouSend(t *testing.T) {
 	if st, e := tolu.do("POST", "/v1/me/payments", map[string]any{"account_number": "0000000000", "bank_name": "Access Bank", "amount_kobo": 500_000}); st != 400 || e["code"] != "no_account" {
 		t.Fatalf("no such account: %d %v", st, e)
 	}
+	// OPay as the chat reads it ("Send 3k to Opay 9037583643": OPay
+	// Digital Services Limited) and as typed, paid though iswallet lists it
+	// as "OPay", 999992: once refused as a bank the wallet does not pay to.
+	for _, bank := range []string{"OPay Digital Services Limited", "Opay"} {
+		o := tolu.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": "9037583643", "bank_name": bank, "amount_kobo": 300_000, "purpose": "other"})["payment"].(map[string]any)
+		tolu.must(200, "POST", "/v1/me/payments/"+o["id"].(string)+"/cancel", nil)
+	}
 	// Cancelled.
 	if c := tolu.must(200, "POST", "/v1/me/payments/"+raw["id"].(string)+"/cancel", nil)["payment"].(map[string]any); c["status"] != "cancelled" {
 		t.Fatalf("cancelled: %v", c)
