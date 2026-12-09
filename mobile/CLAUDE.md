@@ -78,6 +78,7 @@ render and compare.
 | A figure with its label | `TkEyebrow` (the small grey label) over `tkFigure(context)` (28; 30 at most) |
 | Figures that belong together (Today's, In this period, a class's Top and Lowest) | `TkStatTiles([(label:, ink:, value:, line:)], onTaps:)` (`kit/look.dart`): soft tiles two across (three for three), the figure red when owed or failed, one short line each |
 | A third fact on a row (a place, a count of entries, Fill in) | `TkListRow(amountSub:)` under the row's figure; `amountSubColor: look.accent` when it is the action the row's tap does. Never a line cut with "…" (docs/spec/mobile-app-look.md, "Premium") |
+| Words someone said (a voice note's) under what it became | `TkListRow(sub: '“…”', subFade: true)`: one line that fades at its end, never "…", whole on the row's own page; the time at the row's end with `trailing: TkRowEnd(time, under:, action:)` (who said it when not the person, "Said 4 times", or the tap's action in the accent). As the Voice page (`voice/voice_list.dart`) |
 | A link | `TkLink(label:, bold: true)` |
 | A note, a warning, a locked thing | `TkCallout(leading:, title:, sub:, color:)` |
 | Filters | `TkChips` (`off:` for ones that cannot be chosen) for a few short ones; a long list (categories) is `TkFilterBar` + `pickFilters` (`kit/filters.dart`): several at once, chips with ✕, Clear |

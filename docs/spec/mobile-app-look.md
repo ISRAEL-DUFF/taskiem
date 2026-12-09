@@ -307,6 +307,18 @@ no pill over them.
   Ask an owner." Send keeps its rule (`money.pay`); the card reads again
   once one pays. Send's disc is drawn over the dim, turning into an ×; the
   arc is "Send menu" to a screen reader.
+**The Voice page (9 December 2026).** The founder's screenshot: rows of
+long words heard, cut with "…", the same note four times, "Waiting f…".
+Drawn and agreed: each row leads with what the voice note became ("Sale:
+2 cartons of peanuts, ₦11,500", "Note: Groundnut", "Answered: …", "Sent:
+…"), the words heard under it on one grey line that fades (whole on its
+own page), an icon per kind (a cart, a page, a bubble, a paper plane),
+the time at the row's end. What waits for a tap is first ("Needs your
+tap", with Confirm, Send, Pay or Answer in the accent), then each day;
+the same words said again are one row ("Said 4 times"). The person's
+own name is not on their own notes; someone else's is, under the time.
+`test/voice_as_said_test.dart` draws it with words as long as people say
+them, at large text.
 
 ### Calm: the four drawn screens (phase 1)
 

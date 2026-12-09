@@ -12,7 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../chat/words.dart' show whenWords;
+import '../chat/words.dart' show clock, dayLabel, whenWords;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
@@ -159,6 +159,54 @@ class _VoiceListPageState extends State<VoiceListPage> {
     );
   }
 
+  /// Said by the person themselves: their name is not repeated on it.
+  bool _mine(VoiceCommand c) {
+    final me = widget.queue.auth.me?.user?.id;
+    return me != null && (c.j['by'] as Map?)?['id'] == me;
+  }
+
+  /// One row of the list, as drawn (premium): what it became, the words
+  /// heard on one line, the time at its end.
+  Widget _row(VoiceCommand c, DateTime now, {int times = 1, bool clockOnly = false}) =>
+      voiceRow(c, now, onTap: c.onPhone ? null : () => _open(c), times: times, mine: _mine(c), clockOnly: clockOnly);
+
+  /// Everything and Notes (premium): what waits for a tap first, then
+  /// each day, the same words said again on one row ("Said 4 times").
+  List<Widget> _byDay(List<VoiceCommand> rows, DateTime now) {
+    final tap = [for (final c in rows) if (c.toSort) c];
+    final kept = <VoiceCommand>[];
+    final times = <String, int>{};
+    String same(VoiceCommand c) => '${c.state}|${c.words.trim().toLowerCase()}';
+    for (final c in rows) {
+      if (c.toSort) continue;
+      if (c.words.trim().isEmpty) {
+        kept.add(c);
+        continue;
+      }
+      final k = same(c);
+      if (times.containsKey(k)) {
+        times[k] = times[k]! + 1;
+      } else {
+        times[k] = 1;
+        kept.add(c);
+      }
+    }
+    final days = <String, List<VoiceCommand>>{};
+    for (final c in kept) {
+      days.putIfAbsent(dayLabel(c.saidAt, now), () => []).add(c);
+    }
+    return [
+      if (tap.isNotEmpty)
+        TkSection(title: 'Needs your tap', count: tap.length, inset: 56, children: [for (final c in tap) _row(c, now)]),
+      for (final e in days.entries)
+        TkSection(
+          title: e.key,
+          inset: 56,
+          children: [for (final c in e.value) _row(c, now, times: c.words.trim().isEmpty ? 1 : times[same(c)]!, clockOnly: true)],
+        ),
+    ];
+  }
+
   Future<void> _open(VoiceCommand c) async {
     await tkPush<void>(context, VoiceCommandPage(auth: widget.queue.auth, command: c, onOpenPath: widget.onOpenPath, now: widget.now));
     if (mounted) await _load();
@@ -205,11 +253,12 @@ class _VoiceListPageState extends State<VoiceListPage> {
       children: [
         TkListRow(
           title: asked,
-          titleLines: 3,
-          sub: [if (c.words.isNotEmpty) '“${c.words}”', whenWords(c.saidAt, now), if (c.byName.isNotEmpty) c.byName].join(' · '),
-          subLines: 2,
-          icon: c.state == 'held' ? 'b-send' : (c.state == 'ready_to_pay' ? 'b-money-out' : 'b-query'),
+          titleLines: 4,
+          sub: [if (!_mine(c) && c.byName.isNotEmpty) c.byName, if (c.words.isNotEmpty) '“${c.words}”'].join(' · '),
+          subFade: true,
+          icon: voiceIcon(c),
           chevron: false,
+          trailing: TkRowEnd(voiceWhen(c.saidAt, now)),
           onTap: () => _open(c),
         ),
         if (answers.isNotEmpty)
@@ -297,7 +346,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
             color: TkLook.of(context).soft,
           ),
         ],
-        if (_tab != VoiceTab.toSort || rows.isEmpty || sendOrPay)
+        if ((_tab == VoiceTab.all || _tab == VoiceTab.notes) && rows.isNotEmpty) ..._byDay(rows, now),
+        if (_tab == VoiceTab.phone || rows.isEmpty || _tab == VoiceTab.toSort && sendOrPay)
           TkSection(
             title: _tab == VoiceTab.phone && phone.isNotEmpty ? 'On this phone' : (_tab == VoiceTab.toSort && sendOrPay ? 'Send or pay' : null),
             inset: 56,
@@ -310,8 +360,8 @@ class _VoiceListPageState extends State<VoiceListPage> {
                     VoiceTab.phone => 'Nothing waiting to send.',
                   },
             children: [
-              if (_tab != VoiceTab.toSort)
-                for (final c in rows) voiceRow(c, now, onTap: c.onPhone ? null : () => _open(c)),
+              if (_tab == VoiceTab.phone)
+                for (final c in rows) _row(c, now),
               if (_tab == VoiceTab.toSort)
                 for (final c in rows)
                   if (const {'held', 'ready_to_pay'}.contains(c.state)) _question(c, now),
@@ -319,11 +369,11 @@ class _VoiceListPageState extends State<VoiceListPage> {
           ),
         if (_tab == VoiceTab.toSort && rows.any((c) => !const {'held', 'ready_to_pay'}.contains(c.state)))
           TkSection(
-            title: sendOrPay ? 'Questions' : null,
+            title: sendOrPay ? 'Questions' : 'Needs your tap',
             inset: 56,
             children: [
               for (final c in rows)
-                if (!const {'held', 'ready_to_pay'}.contains(c.state)) c.answerable ? _question(c, now) : voiceRow(c, now, onTap: () => _open(c)),
+                if (!const {'held', 'ready_to_pay'}.contains(c.state)) c.answerable ? _question(c, now) : _row(c, now),
             ],
           ),
         if (_tab == VoiceTab.toSort && held.length > 1) ...[const SizedBox(height: 20), TkCta(label: 'Send the messages (${held.length})', onTap: () => unawaited(_sendAll(held)))],
@@ -397,29 +447,92 @@ class _VoiceSendAllSheetState extends State<VoiceSendAllSheet> {
   );
 }
 
-/// One voice note as a row: its words, when and who, and what became of
-/// it; a note says what it is about.
-Widget voiceRow(VoiceCommand c, DateTime now, {VoidCallback? onTap}) {
-  final note = c.state == 'note';
+/// What became of a voice note, said first on its row (premium, as
+/// drawn): the sale, the note, the answer; the words heard go under it.
+String voiceTitle(VoiceCommand c) {
+  final line = c.line;
+  String or(String start, String plain) => line.isNotEmpty ? '$start: $line' : plain;
+  return switch (c.state) {
+    'note' => voiceAboutWords(c).isNotEmpty ? 'Note: ${voiceAboutWords(c)}' : 'Kept as a note',
+    'recorded' => line.isNotEmpty ? line : 'Recorded',
+    'answered' => or('Answered', 'Answered'),
+    'sent' => or('Sent', 'Sent'),
+    'held' => or('Held', 'Held: not sent yet'),
+    'ready_to_pay' => or('Ready to pay', 'Ready to pay'),
+    'undone' => or('Undone', 'Undone'),
+    'dont_send' => or('Not sent', 'Not sent'),
+    'waiting' => line.isNotEmpty ? line : (c.question.isNotEmpty ? c.question : voiceStateWords(c)),
+    'unsorted' => c.question.isNotEmpty ? c.question : (c.reason.isNotEmpty ? c.reason : voiceStateWords(c)),
+    _ => voiceStateWords(c),
+  };
+}
+
+/// Each kind of voice note its own icon: a sale a cart, a note a page,
+/// an answer a bubble, a message a paper plane.
+String voiceIcon(VoiceCommand c) {
+  final did = switch ((c.j['action'] as String? ?? '').split('.').first) {
+    'sales' => 'b-cart',
+    'money' => (c.j['action'] == 'money.invoice' ? 'b-receipt' : 'b-cash'),
+    'stock' => 'b-box',
+    'owe' => 'b-money-in',
+    'school' => 'b-school',
+    'pay' || 'buying' => 'b-money-out',
+    _ => switch (c.j['made_kind']) {
+      'sale' => 'b-cart',
+      'invoice' => 'b-receipt',
+      'payment' || 'school_payment' => 'b-money-in',
+      'money' => 'b-cash',
+      _ => null,
+    },
+  };
+  return switch (c.state) {
+    'on_phone' => 'b-cloud-off',
+    'note' || 'nothing' => 'b-note',
+    'sent' || 'held' || 'dont_send' => 'b-send',
+    'ready_to_pay' => 'b-money-out',
+    'answered' => 'b-chat',
+    'waiting' => did ?? 'b-query',
+    'unsorted' || 'needs_photo' => 'b-query',
+    'recorded' || 'undone' => did ?? 'b-check',
+    _ => 'b-mic',
+  };
+}
+
+/// The time at a row's end: today's clock, else the day and the clock.
+String voiceWhen(DateTime d, DateTime now) => dayLabel(d, now) == 'Today' ? clock(d) : whenWords(d, now);
+
+/// One voice note as a row (premium, as drawn): what it became, the words
+/// heard on one line that fades (whole on its own page), the time at its
+/// end; under the time who said it when not the person themselves
+/// ([mine]), how many times the same was said ([times]), or what the
+/// row's tap does (Confirm, Send, Pay) in the accent. [clockOnly] under a
+/// day's heading.
+Widget voiceRow(VoiceCommand c, DateTime now, {VoidCallback? onTap, int times = 1, bool mine = false, bool clockOnly = false}) {
+  final who = !mine && c.byName.isNotEmpty ? c.byName : '';
+  final act = c.canSort
+      ? switch (c.state) {
+          'waiting' => 'Confirm',
+          'unsorted' => 'Answer',
+          'held' => 'Send',
+          'ready_to_pay' => 'Pay',
+          _ => null,
+        }
+      : null;
+  final under = [
+    if (times > 1) 'Said $times times',
+    // One of several things said in one voice note (§27).
+    if (c.parts > 1) '${c.part} of ${c.parts}',
+    if (act == null && times == 1 && c.parts == 1) who,
+  ].where((x) => x.isNotEmpty).join(' · ');
+  final heard = c.words.isNotEmpty ? '“${c.words}”' : (c.onPhone ? 'Recorded on this phone' : '');
   return TkListRow(
-    title: c.words.isNotEmpty ? (note ? '“${c.words}”' : c.words) : (c.onPhone ? 'Recorded on this phone' : 'Voice note'),
-    titleLines: note ? 3 : 2,
-    sub: [
-      if (note) ...[
-        if (voiceAboutWords(c).isNotEmpty) voiceAboutWords(c),
-        whenWords(c.saidAt, now),
-        if (c.byName.isNotEmpty) c.byName,
-      ] else ...[
-        whenWords(c.saidAt, now),
-        if (c.byName.isNotEmpty) c.byName,
-        // One of several things said in one voice note (§27).
-        if (c.parts > 1) '${c.part} of ${c.parts}',
-        voiceStateWords(c),
-        if (c.reason.isNotEmpty) c.reason else if (c.line.isNotEmpty && c.state != 'nothing') c.line,
-      ],
-    ].join(' · '),
-    icon: c.onPhone ? 'b-cloud-off' : (note ? 'b-note' : (c.toSort ? 'b-inbox' : 'b-mic')),
+    title: c.onPhone && c.reason.isNotEmpty ? c.reason : voiceTitle(c),
+    titleLines: 4,
+    sub: [if (who.isNotEmpty && (act != null || times > 1 || c.parts > 1)) who, heard].where((x) => x.isNotEmpty).join(' · '),
+    subFade: c.words.isNotEmpty,
+    icon: voiceIcon(c),
     chevron: false,
+    trailing: TkRowEnd(clockOnly ? clock(c.saidAt) : voiceWhen(c.saidAt, now), under: act ?? under, action: act != null),
     onTap: onTap,
   );
 }
