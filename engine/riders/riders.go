@@ -110,7 +110,10 @@ type Rider struct {
 	// LinkID is the link with the rider's own business on Taskiem, when
 	// they have one (docs/spec/chat-riders.md): their deliveries reach them
 	// as orders in it, beside their chat app.
-	LinkID    *uuid.UUID `json:"link_id,omitempty"`
+	LinkID *uuid.UUID `json:"link_id,omitempty"`
+	// Today is how many of this business's deliveries they took today
+	// (Lagos): accepted, on the way or delivered.
+	Today     int `json:"today"`
 	phoneHash []byte
 }
 
@@ -182,7 +185,9 @@ const riderCols = `r.id, r.phone_hash, r.phone, r.name, r.zones, r.fee_kobo, r.a
 	(SELECT count(*) FROM deliveries x WHERE x.rider_id = r.id AND x.rating IS NOT NULL), r.link_id,
 	COALESCE((SELECT ch.channel FROM reach_contacts c JOIN reach_channels ch ON ch.contact_id = c.id
 	  WHERE c.tenant_id = r.tenant_id AND c.phone_hash = r.phone_hash AND ch.stopped_at IS NULL
-	  ORDER BY ch.linked_at DESC LIMIT 1), 'sms')`
+	  ORDER BY ch.linked_at DESC LIMIT 1), 'sms'),
+	(SELECT count(*) FROM deliveries x WHERE x.rider_id = r.id AND x.status IN ('accepted', 'picked_up', 'arrived', 'delivered')
+	  AND (x.offered_at AT TIME ZONE 'Africa/Lagos')::date = (now() AT TIME ZONE 'Africa/Lagos')::date)`
 
 // scan reads riders and opens their names and phones; an erased rider
 // reads as erased.
@@ -194,7 +199,7 @@ func (r *Riders) scan(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows pgx
 	list, err := pgx.CollectRows(rows, func(c pgx.CollectableRow) (row, error) {
 		var v row
 		err := c.Scan(&v.x.ID, &v.x.phoneHash, &v.phone, &v.name, &v.x.Zones, &v.x.FeeKobo, &v.x.Active, &v.x.InvitedAt, &v.x.CreatedAt,
-			&v.x.RetiredAt, &v.x.NotAnswering, &v.x.Bank, &v.x.Rating, &v.x.Ratings, &v.x.LinkID, &v.x.Reached)
+			&v.x.RetiredAt, &v.x.NotAnswering, &v.x.Bank, &v.x.Rating, &v.x.Ratings, &v.x.LinkID, &v.x.Reached, &v.x.Today)
 		return v, err
 	})
 	if err != nil {

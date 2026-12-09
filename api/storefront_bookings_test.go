@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,7 +135,8 @@ func TestStorefrontBookings(t *testing.T) {
 	if moved["version"] != float64(1) {
 		t.Fatalf("moved: %v", moved)
 	}
-	owner.must(200, "POST", "/v1/storefront/bookings/"+second+"/cancel", nil)
+	owner.must(400, "POST", "/v1/storefront/bookings/"+second+"/cancel", map[string]any{"reason": strings.Repeat("x", 201)})
+	owner.must(200, "POST", "/v1/storefront/bookings/"+second+"/cancel", map[string]any{"reason": "We are closed"})
 	owner.must(409, "POST", "/v1/storefront/bookings/"+second+"/cancel", nil)
 	owner.must(404, "POST", "/v1/storefront/bookings/AD-NOPE00/cancel", nil)
 	if err := w.srv.Orders.ProcessChanges(ctx); err != nil {

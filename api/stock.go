@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/productstock"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -742,6 +743,54 @@ type stockItemView struct {
 	// Photo is, on a size or colour, its own photo (a colour's), read
 	// from the table, so the owner sees it on a product not on the page.
 	Photo storefront.Image `json:"photo,omitempty"`
+	// CountedAt and CountedBy are when its stock was last counted or
+	// corrected by hand (a count or an adjustment), and by whom, by name.
+	CountedAt *time.Time `json:"counted_at,omitempty"`
+	CountedBy string     `json:"counted_by,omitempty"`
+}
+
+type stockCounted struct {
+	at time.Time
+	by string
+}
+
+// lastCounted reads, for each stock item, its last count or correction by
+// hand; each person's name is looked up once.
+func lastCounted(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[string]stockCounted, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (stock_item_id) stock_item_id::text, created_at, actor
+		FROM stock_movements WHERE tenant_id = $1 AND reason IN ('count', 'adjustment')
+		ORDER BY stock_item_id, created_at DESC`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		id, actor string
+		at        time.Time
+	}
+	var list []row
+	for rows.Next() {
+		var x row
+		if err := rows.Scan(&x.id, &x.at, &x.actor); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		list = append(list, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	out := make(map[string]stockCounted, len(list))
+	for _, x := range list {
+		n, ok := names[x.actor]
+		if !ok {
+			n = matching.ActorName(ctx, tx, tenant, x.actor)
+			names[x.actor] = n
+		}
+		out[x.id] = stockCounted{at: x.at, by: n}
+	}
+	return out, nil
 }
 
 // getStock is GET /v1/stock: whether the business keeps stock (has a
@@ -763,7 +812,12 @@ func (s *Server) getStock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	photos := map[string]storefront.Image{}
+	var counted map[string]stockCounted
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if counted, err = lastCounted(r.Context(), tx, p.TenantID); err != nil {
+			return err
+		}
 		for _, it := range items {
 			if it.VariantOf == "" || it.PhotoID == "" {
 				continue
@@ -786,6 +840,10 @@ func (s *Server) getStock(w http.ResponseWriter, r *http.Request) {
 	low := 0
 	for i, it := range items {
 		views[i] = stockItemView{Item: it, Low: it.Low(), Suggest: it.Suggest(), Photo: photos[it.ID]}
+		if c, ok := counted[it.StockItemID]; ok && it.StockItemID != "" {
+			at := c.at
+			views[i].CountedAt, views[i].CountedBy = &at, c.by
+		}
 		if it.Low() {
 			low++
 		}
