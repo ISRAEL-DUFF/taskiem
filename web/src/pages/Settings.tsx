@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { del, get, post, put, type GitConnection, type GitSync } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { EnvSelect, useEnvironments } from "../environments";
-import { ErrorBox, Field, JsonInput, PageHeader, fmtTime, useAction, useLoad } from "../ui";
+import { ErrorBox, Field, JsonInput, PageHeader, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { WhatsAppNumber } from "./WhatsAppNumber";
 import { PeopleYouMessage } from "./PeopleYouMessage";
 import { USSDChannels } from "./USSDChannels";
@@ -146,7 +146,11 @@ function Security() {
           >
             {needsTyped && (
               <Field label={f?.totp ? "Authenticator code" : "Your password"}>
-                <input type={f?.totp ? "text" : "password"} inputMode={f?.totp ? "numeric" : undefined} value={typed} onChange={(e) => setTyped(e.target.value)} required />
+                {f?.totp ? (
+                  <input type="text" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} required />
+                ) : (
+                  <PasswordInput autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} required />
+                )}
               </Field>
             )}
             <button className={on ? "" : "primary"} type="submit" disabled={act.busy}>
@@ -440,7 +444,7 @@ function Secrets({ env }: { env: string }) {
         }}
       >
         <input className="mono" placeholder="name" value={name} onChange={(e) => setName(e.target.value)} required />
-        <input type="password" placeholder="value" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required />
+        <PasswordInput what="secret" aria-label="value" placeholder="value" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} required />
         <button type="submit" style={{ flex: "0 0 auto" }} disabled={act.busy}>
           Set secret
         </button>
@@ -627,7 +631,7 @@ function Git({ env }: { env: string }) {
         </Field>
       </div>
       <Field label={conn ? "Access token (leave empty to keep the current one)" : "Access token"} hint="Needs read access to contents, and write access to contents and pull requests for platform-led mode">
-        <input type="password" autoComplete="off" value={form.token ?? ""} onChange={set("token")} />
+        <PasswordInput what="key" autoComplete="off" value={form.token ?? ""} onChange={set("token")} />
       </Field>
       {bitbucket && (
         <Field label="Atlassian account email" hint="Only for an API token; leave empty for a repository, project or workspace access token">

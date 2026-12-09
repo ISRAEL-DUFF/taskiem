@@ -726,7 +726,7 @@ function AddSSO({ onClose, onDone }: { onClose: () => void; onDone: () => void }
               <input value={clientID} onChange={(e) => setClientID(e.target.value)} required />
             </Field>
             <Field label="Client secret" hint="Encrypted when saved; never shown again">
-              <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} required />
+              <PasswordInput what="key" value={secret} onChange={(e) => setSecret(e.target.value)} required />
             </Field>
           </>
         ) : (
