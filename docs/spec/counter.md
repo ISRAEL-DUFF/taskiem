@@ -149,6 +149,13 @@ A code another item already has is refused with that item's name, as today.
 
 A USB or Bluetooth scanner types the code's digits and presses Enter, as a keyboard would. The counter listens for that: digits arriving faster than a person types, ended by Enter, are a scan wherever the cursor is, and never land in the search box as text. This works on the web (a laptop at the counter with a USB scanner) and in the phone app (a Bluetooth scanner paired to the phone), with no driver and no setting. It is the cheapest way to a fast counter, and the scanner costs less than a phone.
 
+**Phone and scanner together.** A Bluetooth scanner paired to the phone and the phone's own camera feed the same sale, with nothing to switch: the handheld for most items, the camera when the handheld is charging or out of reach. This is the setup for a busier shop. The phone stays the till (the sale, the payment, the receipt, the stock) and the handheld gives it a lane's reading speed.
+
+Two things a paired scanner brings, to be handled in the build and tried in a shop first (§15):
+
+- **The phone may hide its own keyboard**, because it takes the scanner for a keyboard, and the cashier then cannot type a name into search. The counter is made to need typing as little as it can (the buttons of §5.1, the short numbers of §6.6), the search box says how to bring the keyboard back, and the guide shows the phone's setting and the scanner's own button for it.
+- **A scanner sleeps and its pairing drops.** The counter cannot ask a keyboard whether it is there, so it shows when it last heard from one ("Scanner: a moment ago") and offers the camera at once when a cashier taps Scan.
+
 ### 6.4 The web's camera
 
 The web uses the browser's own reader where there is one (Chrome and Edge on Android and on computers). Where there is none (Safari, Firefox), the counter says so in plain words and offers the two things that work: a handheld scanner, or the phone app. Adding a reader written in script to cover those browsers is a decision (§13, 6): it is a large download and reads slower than the app.
