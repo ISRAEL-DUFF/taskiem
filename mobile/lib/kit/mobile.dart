@@ -803,6 +803,7 @@ class TkListRow extends StatelessWidget {
     this.chevron = true,
     this.leading,
     this.subLines = 1,
+    this.subFade = false,
     this.titleLines,
     this.amountSub,
     this.amountSubColor,
@@ -851,6 +852,10 @@ class TkListRow extends StatelessWidget {
   /// How many lines the sub may take: one (premium: a row says one
   /// short thing under its title; docs/spec/mobile-app-look.md, "Premium").
   final int subLines;
+
+  /// The sub on one line that fades at its end, never "…": words heard
+  /// (a voice note's), whole on the row's own page.
+  final bool subFade;
 
   /// A short line under the amount at the row's end (a rank under a
   /// score, an action word under a count), as drawn.
@@ -996,8 +1001,9 @@ class TkListRow extends StatelessWidget {
                         // Up to two lines, as drawn.
                         Text(
                           sub,
-                          maxLines: subLines,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: subFade ? 1 : subLines,
+                          softWrap: !subFade,
+                          overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,
                           style: tkText(size: 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
                         ),
                       // Under the words, whole on one line: wider than the row
@@ -1427,6 +1433,39 @@ class TkFormGroup extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The quiet end of a row (a voice note's): its time, and under it one
+/// short line (who said it, how many times), in the accent when it is
+/// what the row's tap does (Confirm). For [TkListRow.trailing].
+class TkRowEnd extends StatelessWidget {
+  const TkRowEnd(this.top, {super.key, this.under, this.action = false});
+  final String top;
+  final String? under;
+
+  /// [under] is what the row's tap does: in the accent.
+  final bool action;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final accent = TkLook.of(context).accent;
+    return Padding(
+      padding: const EdgeInsets.only(left: 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(top, maxLines: 1, softWrap: false, style: tkText(size: 14, weight: 500, color: t.muted).copyWith(fontFeatures: tkTabular)),
+          if (under != null && under!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(under!, maxLines: 1, softWrap: false, style: tkText(size: 13, weight: action ? 600 : 400, color: action ? accent : t.muted)),
+            ),
+        ],
+      ),
     );
   }
 }

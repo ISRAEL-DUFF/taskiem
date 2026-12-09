@@ -19,7 +19,7 @@ import 'package:taskiem/app/session.dart';
 import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/sale_page.dart';
-import 'package:taskiem/kit/mobile.dart' show TkListRow;
+import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRowEnd;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
 import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder;
@@ -476,7 +476,7 @@ void main() {
     expect(find.text('How much was the 2 rice?'), findsOneWidget, reason: 'the question, in a sentence');
     expect(find.textContaining('“sold 2 rice”'), findsOneWidget);
     expect(find.text('₦5,000'), findsOneWidget, reason: 'its likely answers as taps');
-    expect(find.text('sold 1 rice'), findsNothing, reason: 'recorded: not in Questions');
+    expect(find.text('“sold 1 rice”'), findsNothing, reason: 'recorded: not in Questions');
     expect(find.text('Questions (1)'), findsOneWidget);
     await looks(t, 'voice-questions');
     await t.tap(find.text('How much was the 2 rice?'));
@@ -496,7 +496,7 @@ void main() {
     await t.tap(find.text('Everything'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.text('sold 1 rice'), findsOneWidget);
+    expect(find.text('“sold 1 rice”'), findsOneWidget);
     await t.pump(const Duration(seconds: 10));
     await looks(t, 'voice-list');
     await t.pumpWidget(const SizedBox());
@@ -1173,7 +1173,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
 
     // In the list, each its own row, saying which.
-    expect((voiceRow(VoiceCommand(s.partsOf[first]!.first), DateTime.utc(2026, 11, 2, 12)) as TkListRow).sub, contains('2 of 3'));
+    expect(((voiceRow(VoiceCommand(s.partsOf[first]!.first), DateTime.utc(2026, 11, 2, 12)) as TkListRow).trailing! as TkRowEnd).under, contains('2 of 3'));
     q.dispose();
   });
 
@@ -1996,14 +1996,14 @@ void main() {
     hold.complete();
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.text('sold 3 rice'), findsOneWidget, reason: 'Everything, not the late Questions');
-    expect(find.text('sold 1 rice'), findsNothing, reason: 'a page of two');
+    expect(find.text('“sold 3 rice”'), findsOneWidget, reason: 'Everything, not the late Questions');
+    expect(find.text('“sold 1 rice”'), findsNothing, reason: 'a page of two');
     await t.ensureVisible(find.text('Show older'));
     await t.tap(find.text('Show older'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(s.asks.last, contains('before='));
-    expect(find.text('sold 1 rice'), findsOneWidget);
+    expect(find.text('“sold 1 rice”'), findsOneWidget);
     expect(find.text('Show older'), findsNothing, reason: 'that page was not full');
     await t.pumpWidget(const SizedBox());
     q.dispose();
@@ -2036,7 +2036,7 @@ void main() {
     await t.pumpAndSettle();
     expect(q.waitingCount, 0);
     expect(find.text('Waiting to send (3)'), findsNothing, reason: 'its chip went');
-    expect(find.text('sold 1 rice'), findsOneWidget, reason: 'Everything, in its place');
+    expect(find.text('“sold 1 rice”'), findsOneWidget, reason: 'Everything, in its place');
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());
     q.dispose();
