@@ -8,11 +8,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/semantics.dart' show SemanticsAction;
+import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsNode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:just_audio/just_audio.dart' show AudioPlayer, PlayerState;
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
@@ -53,6 +54,12 @@ class _Server {
 
   /// Held until completed: the Questions tab's answer.
   Completer<void>? holdQuestions;
+
+  /// A recording asked for waits on this (a slow fetch); [recordingFails]
+  /// answers 500 instead.
+  Completer<void>? holdRecording;
+  bool recordingFails = false;
+  int recordingAsks = 0;
 
   /// Answered 409 (someone else sorted it meanwhile), and then recorded.
   final conflict = <String>{};
@@ -142,7 +149,12 @@ class _Server {
       });
     }
     if (u.path == '/v1/stock') return _json({'items': products, 'keeps_stock': true});
-    if (req.method == 'GET' && u.path.endsWith('/recording')) return http.Response.bytes(_rec(5), 200, headers: {'content-type': 'audio/mp4'});
+    if (req.method == 'GET' && u.path.endsWith('/recording')) {
+      recordingAsks++;
+      await holdRecording?.future;
+      if (recordingFails) return http.Response(jsonEncode({'error': 'storage is away'}), 500, headers: {'content-type': 'application/json'});
+      return http.Response.bytes(_rec(5), 200, headers: {'content-type': 'audio/mp4'});
+    }
     if (req.method == 'POST' && u.path.endsWith('/links')) {
       final id = u.path.split('/')[4];
       final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
@@ -1975,6 +1987,93 @@ void main() {
     }
   });
 
+  testWidgets('the player: fetched as the page opens; tapped while it loads, a ring at once, then it plays by itself; a second tap stops it; a failed fetch says so and tries again', (t) async {
+    final s = _Server();
+    final a = _auth(s);
+    final dir = Directory.systemTemp.createTempSync('voiceplay');
+    final made = <_StandInPlayer>[];
+    Widget page() => TaskiemApp(
+      mode: TkMode.light,
+      home: Center(
+        child: VoiceRecording(
+          auth: a,
+          id: '99999999-0000-4000-8000-000000000002',
+          seconds: 12,
+          folder: () async => dir,
+          player: () => _StandInPlayer()..also(made),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 25; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump();
+      }
+    }
+
+    SemanticsNode node() => t.getSemantics(find.bySemanticsLabel('What was said, 0:12'));
+    final handle = t.ensureSemantics();
+    try {
+      // Slow: the fetch is asked as the page opens, before any tap.
+      s.holdRecording = Completer<void>();
+      await t.pumpWidget(page());
+      await settle();
+      expect(s.recordingAsks, 1, reason: 'fetched as the page opens');
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await t.pump();
+      expect(node().value, 'Loading', reason: 'the ring at once, on the tap');
+      expect(find.byType(RotationTransition), findsOneWidget);
+      s.holdRecording!.complete();
+      await settle();
+      expect(made.single.plays, 1, reason: 'it plays by itself once here, no second tap');
+      expect(node().value, '', reason: 'loaded');
+      expect(s.recordingAsks, 1, reason: 'the tap used the fetch the page began');
+      await t.pumpWidget(const SizedBox());
+
+      // A second tap while it loads stops it: nothing plays.
+      made.clear();
+      s.holdRecording = Completer<void>();
+      await t.pumpWidget(page());
+      await settle();
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await t.pump();
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await t.pump();
+      expect(node().value, '', reason: 'stopped loading');
+      s.holdRecording!.complete();
+      await settle();
+      expect(made.fold<int>(0, (n, p) => n + p.plays), 0, reason: 'the stopped tap does not play later');
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await settle();
+      expect(made.single.plays, 1, reason: 'a tap now plays at once');
+      await t.pumpWidget(const SizedBox());
+
+      // The fetch fails: said where the bars were; Try again fetches again.
+      made.clear();
+      s.holdRecording = null;
+      s.recordingFails = true;
+      final before = s.recordingAsks;
+      await t.pumpWidget(page());
+      await settle();
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await settle();
+      expect(find.text("Couldn't load it · Try again"), findsOneWidget);
+      expect(node().value, "Couldn't load the recording");
+      expect(made, isEmpty);
+      s.recordingFails = false;
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await settle();
+      expect(s.recordingAsks, before + 3, reason: 'the opening fetch, the tap, then Try again: each fetches afresh');
+      expect(made.single.plays, 1);
+      expect(find.text("Couldn't load it · Try again"), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      expect(dir.listSync(), isEmpty, reason: 'the copy goes when the page closes');
+    } finally {
+      handle.dispose();
+      dir.deleteSync(recursive: true);
+    }
+  });
+
   // --- The list (§7, A8) ---
 
   testWidgets('the list: an older answer never overwrites a newer tab\'s; a full page ends in Show older', (t) async {
@@ -2116,4 +2215,36 @@ class _LoudMic extends _Mic {
   final levels = StreamController<double>.broadcast();
   @override
   Stream<double> get level => levels.stream;
+}
+
+/// A player that plays nothing: counts its plays.
+class _StandInPlayer implements AudioPlayer {
+  int plays = 0;
+  bool _on = false;
+  final _state = StreamController<PlayerState>.broadcast();
+
+  void also(List<_StandInPlayer> made) => made.add(this);
+
+  @override
+  Stream<Duration> get positionStream => const Stream.empty();
+  @override
+  Stream<Duration?> get durationStream => const Stream.empty();
+  @override
+  Stream<PlayerState> get playerStateStream => _state.stream;
+  @override
+  bool get playing => _on;
+  @override
+  Future<Duration?> setFilePath(String filePath, {Duration? initialPosition, bool preload = true, dynamic tag}) async => const Duration(seconds: 12);
+  @override
+  Future<void> play() async {
+    plays++;
+    _on = true;
+  }
+
+  @override
+  Future<void> pause() async => _on = false;
+  @override
+  Future<void> dispose() async => _state.close();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
