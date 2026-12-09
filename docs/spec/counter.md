@@ -1,0 +1,316 @@
+# The counter: selling at a till, and selling by scanning
+
+Status: **plan; not built, and nothing here is decided.** Written 9 December 2026 at the founder's ask ("a plan for adding barcode scanning to our POS; before that we have to add POS to our app, so dig into the codebase to find what already exists and what to add"), and read against the code on main that day (§3). §13 lists what the founder has to decide before any of it is built. Builds on [stock by chat](stock.md) ([0057](../decisions/0057-stock-by-chat.md)), [stock apart from products](what-a-business-buys.md) ([0070](../decisions/0070-stock-apart-from-products.md)), [device fields](device-fields.md) (Scan to count, D2), [chat tools](chat-tools.md) (the cashier's Sell and the handover), [POS terminals](../decisions/0040-pos-terminals.md), [no sheet needed](no-sheet-needed.md) (credit sales) and [voice](voice.md).
+
+**What Taskiem is for** ([0068, amendment](../decisions/0068-taskiem-for-everyone.md#amendment-2026-11-19-what-taskiem-is-for)): this plan is weighed by the work it takes off a shop. A provisions store or a pharmacy today sells from memory and a calculator, writes the day in a notebook, and learns what is missing when a shelf is empty or the cash is short. After this plan the person at the counter scans or taps what is bought, takes the money, and the stock, the day's takings and the cash to hand over are already right.
+
+## 1. Summary
+
+Most of a point of sale is already in Taskiem. A sale of several items, paid in cash, by transfer, on a card terminal or on credit, lowers the stock and lands in the money log through one engine path, from chat, voice, the web and the phone app. Each stock item can already hold a barcode, and the phone app already scans barcodes to count stock.
+
+What is missing is the counter itself:
+
+1. **No screen is built for selling all day.** Selling is a sheet opened from a chat, or a form on the Stock page. Neither is a till: nothing shows the change to give, nothing stays open between buyers, and the buyer gets no receipt.
+2. **The scanner does not sell.** The app's scanner adds to a count, never to a sale. The web shows no barcode anywhere on its stock screens.
+3. **A sale needs a connection.** The app keeps voice notes and chat messages when the network drops, but a sale tapped on the screen fails.
+4. **The cashier's day is not kept.** The handover adds up the day live and tells the managers, but nothing stores the float a cashier started with, what the drawer should hold, or what was short.
+5. **A sale cannot be taken back** once its money is matched, except by adjusting stock by hand.
+
+This plan adds:
+
+| # | What | Built on |
+| --- | --- | --- |
+| 1 | **The counter** (§5): one screen to sell from, on the phone app and the web, with the change, a customer for credit, and the next sale ready at once | `stock.RecordSale`, the sell sheet, the cashier role |
+| 2 | **Selling by scanning** (§6): the phone's camera, a handheld scanner, and on the web the browser's own reader; a code that is not known yet is taught at the counter | `stock_items.code`, the app's `CodeScanner`, the web's `CodeScan` |
+| 3 | **A receipt** (§7): on the screen, sent to the buyer's WhatsApp, and later printed | The receipt PDF fonts, school and payment receipts |
+| 4 | **Selling without a connection** (§8) in the phone app | The app's encrypted store and its voice queue; the sale's idempotency key |
+| 5 | **The cashier's day** (§9): a float, the cash the drawer should hold, the cash counted, and a cashier whose app is the counter and nothing else | `staff_clock`, the handover, the one-screen session of the gate |
+| 6 | **Taking a sale back** (§10) | `stock_sales` and its movements |
+
+The first three are the plan's core. A shop can use the counter with no scanner at all; scanning makes it faster.
+
+## 2. Words used here
+
+| Word | Meaning |
+| --- | --- |
+| **Counter** | The screen a shop sells from. This plan's name for what the trade calls a POS (§13, 1) |
+| **Terminal** | The bank's card machine (Moniepoint, OPay). In Nigeria "POS" means this machine, and in the code `pos` is already the way of paying by it |
+| **Sale** | One buyer's items and what they paid: a `stock_sales` row, reference `S-XXXXXX` |
+| **Item** | Something the shop sells: a catalogue row, counted by a stock item |
+| **Code** | The barcode's number, kept on a stock item (`stock_items.code`) |
+| **Scanner** | The phone's camera, or a handheld device that reads a barcode and types its number |
+| **Float** | The cash a cashier starts the day with, for change |
+| **Cash-up** | Counting the drawer at the end of a shift and comparing it with what the sales say |
+
+## 3. Where we are
+
+Read from main on 9 December 2026.
+
+**Sales.** `engine/stock/sales.go` is the one path. A sale has 1 to 50 lines, an amount (the lines' total, or one the seller says), and one way to pay: `cash`, `transfer`, `pos` (a terminal) or `credit`. `RecordSale` writes the sale, one stock movement per item, a cash entry in the money log for cash, and matches transfer and terminal sales to the money when it arrives. Its idempotency key makes a repeat harmless. A sale is never changed (a trigger keeps it); it can be undone once, only while its money is unmatched (`UndoSaleTx`).
+
+**Where a sale is made today.**
+
+| Door | Where | Notes |
+| --- | --- | --- |
+| Chat and voice | `sold 3 bags of rice 45,000 cash` (`api/whatsapp_stock.go`, five languages); voice runs the same words | The only door that takes **credit** and an item not in the catalogue |
+| Web | **Record a sale** on the Stock page; the **Sell** sheet in the staff chat (`web/src/pages/ChatStaff.tsx`) | Cash, transfer, terminal |
+| Phone app | The sell sheet (`mobile/lib/chat/sell_sheet.dart`); a sale form on the stock page | A basket with steppers and a search box |
+| API | `POST /v1/stock/sales` (`table.edit`, an `Idempotency-Key`) | Lines priced by the server from the catalogue |
+| Workflows | `stock@1 record_sale` | |
+
+**Items and codes.** A product is a row of the catalogue table; a stock item counts it (`product_stock`, with `uses`: a pack of 6 uses 6 of its item). `stock_items.code` (migration 00590) is the item's barcode: up to 64 characters, one item per code among a business's current items. `PATCH /v1/stock/items/{id}` sets it and answers 409 `code_taken` with the other item's name. Nothing else carries a code: not a product, not a size, not a pack. `GET /v1/stock` returns every item with its code (a business has at most 5,000), and each screen searches that list itself; there is no search or lookup route.
+
+**Scanning.**
+- The phone app has `mobile_scanner` and one scanner of its own (`mobile/lib/chat/code_scanner.dart`): `scanOne`, `scanMany` (a second and a half between reads), six formats (QR, EAN-13, EAN-8, UPC-A, UPC-E, Code 128), and typing "the numbers under the barcode" when the camera cannot read.
+- **Scan to count** uses it (`stock_page.dart`): each scan adds one to the item whose code matches; a code nobody knows is asked about ("Which item is this?") and saved.
+- The web reads codes with the browser's own `BarcodeDetector` in a form's scan field only (`web/src/forms/DeviceField.tsx`), with typing as the fallback. Safari has no `BarcodeDetector`.
+- The camera permission is declared on Android and iOS, and asked only on a tap.
+
+**People.** The built-in **cashier** role (`table.read`, `table.edit`, `order.handle`, `invoice.read`) exists, and its chat shows only Sell, Orders and Stock. It is not held to one screen. A **shift manager** role adds the handover. `staff_clock` records clocking in and out. The handover (`POST /v1/chat-handover`) takes the cash counted and a note, clocks the person out, and tells the managers; nothing of it is stored but an audit line.
+
+**Receipts.** None for a counter sale. Schools and payments have PDF receipts with a page that proves them (`engine/schools/receiptpdf.go`, `api/payments_receipt.go`), and there are receipt fonts in `engine/pdf`. Nothing prints to a thermal or Bluetooth printer.
+
+**Offline.** The app's encrypted store keeps chat messages, voice commands and form answers and sends them when the network is back. A voice sale survives; a tapped sale does not. The web keeps nothing.
+
+**Terminals.** Money from a Moniepoint or OPay terminal arrives by itself as a `pos_sale` entry and is matched to a sale by amount within twelve hours. The Moniepoint connector can also push an amount to a terminal (`request_payment`), but only a workflow can call it.
+
+**Already said to be out of scope** in [stock](stock.md) §12: barcodes and scanning (now partly built), and fractional quantities and selling by weight.
+
+## 4. Who this is for
+
+A shop with one to three people selling: a provisions store, a mini-mart, a pharmacy, a phone accessories or cosmetics shop. They sell five to thirty items to a buyer, take cash, transfers and a terminal, and give credit to people they know. Many of their goods carry a manufacturer's barcode; many (loose rice, local snacks, repackaged goods) carry none.
+
+It is **not** for a supermarket lane. A lane's fixed scanner reads in under a tenth of a second at any angle, weighs produce, and serves a trolley of sixty items. A phone's camera needs aiming for each item. That is fine at five to thirty items and too slow at sixty. With a handheld scanner paired to the phone or a laptop (§6.3) the gap narrows, and that is this plan's answer for a busier shop.
+
+## 5. The counter
+
+### 5.1 The screen
+
+One screen, on the phone app and on the web, opened from the home tabs and the menu as **Sell**.
+
+- **Top:** a search box and a **Scan** button. Typing filters the shop's items by name; a handheld scanner's code is taken here too (§6.3).
+- **Middle:** the sale so far, a row an item: name, a stepper for how many, the price, the line's total. A row is removed by stepping to nothing. Below the rows, the total.
+- **Bottom:** **Take payment**.
+
+Below the search box, while the sale is empty, are the shop's most sold items as large buttons (the day's `top` from `stock.Day`), for goods with no barcode.
+
+A row's price can be changed only by someone who may (§5.4). An item the shop has run out of can still be sold: the sale is recorded and says what was short, as today (`CounterSale.Short`); the counter shows "2 left" in amber before, not a refusal after. A buyer at the counter is holding the goods.
+
+### 5.2 Taking payment
+
+**Take payment** shows the total and four choices, the ways the engine already has:
+
+| Way | The counter asks | What is recorded |
+| --- | --- | --- |
+| **Cash** | What the buyer gave (optional). It shows the change | The sale, and cash in the money log, as today. The amount given is kept with the sale (§11) |
+| **Transfer** | Nothing; it shows the shop's account to read out, where one is set | A sale that waits for its money and is matched when it lands |
+| **Terminal** | Nothing in the first build. Later, **Send to terminal** pushes the amount to the shop's Moniepoint terminal (§12, C6) | A sale that waits for the terminal's money |
+| **On credit** | Who: a customer from the notebook, or a new name and phone | The sale and the customer's debt, as chat does today (`OnCredit`). This is new for the web and the app: `POST /v1/stock/sales` gains the customer |
+
+One way to pay a sale, as the engine has it. Part cash and part transfer is a decision (§13, 5).
+
+After payment the screen shows **Sold**, the receipt (§7), and **Next sale**, which is also what any scan or tap on the next item does. The cashier never goes back to a list between buyers.
+
+### 5.3 What it writes
+
+Nothing new in the engine for a plain sale: the counter calls `POST /v1/stock/sales` with its lines, way of paying and a key it made when the sale began, and the server prices the lines from the catalogue. Chat, voice, the Stock page and the counter stay one record. A sale made at the counter is marked as such (`via`, §11), so the day's figures can say how much was sold where.
+
+### 5.4 Who may do what
+
+| Action | Who |
+| --- | --- |
+| Sell at the listed price, by any way of paying but credit | Anyone who may edit the table (`table.edit`): the cashier role and above |
+| Sell on credit | As chat today: those who may manage invoices, or a cashier where the owner allows it (a setting, off by default) |
+| Change a line's price, or the sale's amount | A new permission, `sale.price` (owner, admin, shift manager by default). Without it the price is fixed. Each change is audited with the listed and the sold price |
+| Undo a sale | As today: the person who made it, or a manager, while its money is unmatched |
+| See cost and profit | Not on the counter at all |
+
+## 6. Selling by scanning
+
+### 6.1 What a scan does
+
+A scan reads a code and adds one of its item to the sale. The same code again adds one more to that row. The screen answers each read with a sound and a short buzz, and the row flashes, so the cashier need not look down.
+
+The match is made on the device, against the list the counter already holds (`GET /v1/stock`, every item with its code). That is what makes a scan instant and what lets it work without a connection (§8). The server adds `GET /v1/stock/lookup?code=` for a shop past the list's size and for other clients, answering the same item.
+
+In the phone app the camera stays open across scans (`scanMany`), in the top third of the screen with the sale below it, so a cashier scans five items without touching the screen. The gap between two reads of the same code stays a second and a half, so one pass of the camera is one item.
+
+### 6.2 A code the shop does not know
+
+Three cases, each with one answer:
+
+- **The item exists, without a code.** The counter says "This barcode is new. Which item is it?" and lists the items by name. Picking one saves the code on it (`PATCH /v1/stock/items/{id}`, as Scan to count does) and adds it to the sale. The shop's barcodes are learnt while selling, never in a setup session. Saving a code needs `table.edit`; a cashier has it.
+- **The item is new.** "Add it" takes a name and a price and makes the item with its code, then sells it. Only for those who may add items; a cashier is told to call the manager, and may sell it as an item by name meanwhile.
+- **Nothing to do with the shop.** "Not now" closes the question and nothing is saved.
+
+A code another item already has is refused with that item's name, as today.
+
+### 6.3 A handheld scanner
+
+A USB or Bluetooth scanner types the code's digits and presses Enter, as a keyboard would. The counter listens for that: digits arriving faster than a person types, ended by Enter, are a scan wherever the cursor is, and never land in the search box as text. This works on the web (a laptop at the counter with a USB scanner) and in the phone app (a Bluetooth scanner paired to the phone), with no driver and no setting. It is the cheapest way to a fast counter, and the scanner costs less than a phone.
+
+### 6.4 The web's camera
+
+The web uses the browser's own reader where there is one (Chrome and Edge on Android and on computers). Where there is none (Safari, Firefox), the counter says so in plain words and offers the two things that work: a handheld scanner, or the phone app. Adding a reader written in script to cover those browsers is a decision (§13, 6): it is a large download and reads slower than the app.
+
+### 6.5 Packs and singles
+
+A carton and a piece of the same goods are two products counted by one stock item, and in the shops this plan is for they have different barcodes. Today a code lives on the stock item, so one code cannot say which was scanned (the app guesses the single).
+
+This plan moves the code to where it is unambiguous: **a product may have its own code** (`product_codes`, §11), and the stock item's code is the fallback for the product that uses one of it. A carton's barcode then sells a carton and lowers the stock by its `uses`. Scan to count keeps reading the stock item's code and learns the carton's as "one carton, 24 pieces". A product sold in sizes keeps a code for each size, as now.
+
+### 6.6 Goods with no barcode
+
+Three ways, in the order built:
+
+1. **The buttons** of §5.1 and the search box. Nothing to set up.
+2. **A short number.** An item may have a number of two to four digits the cashier types ("14" for a sachet of water); typed and Enter, it is a scan. It is kept as a code.
+3. **The shop's own labels** (later, §12 C7): Taskiem makes a code for an item and a sheet of labels to print and stick.
+
+**Sold by weight** (rice from a sack, by the kilo) needs quantities that are not whole numbers, which stock does not keep today. It stays out of this plan (§14), with the barcodes a scale prints that carry a weight or a price.
+
+### 6.7 What a scan must never do
+
+- Sell something the cashier did not see: every read is shown on the sale before payment, and a row is removed with one tap.
+- Read twice by accident: the gap of §6.1.
+- Guess: a code that matches nothing asks (§6.2). It never picks the nearest name.
+- Ask for the camera before it is wanted: the permission is asked on the first tap of **Scan**, as everywhere in the app.
+
+## 7. A receipt
+
+After **Sold** the counter shows the receipt: the shop's name, the sale's reference and time, each item with how many and its price, the total, how it was paid, the change, and who sold it.
+
+- **Send it.** A buyer's phone number, typed once, sends the receipt to their WhatsApp (else SMS) as a short message with a link. The number is asked only when the buyer wants a receipt, is sealed like every customer's, and is not kept as a contact unless the shop saves it.
+- **The link** opens a page of the shop's that shows the receipt and proves it is the shop's, as a school's receipt page does. It shows nothing but the receipt.
+- **A PDF** in the narrow shape of a till roll, from the same fonts the other receipts use, for a buyer who asks for a file.
+- **Print** (a later phase, §12 C5): on the web, the browser's print to a receipt printer the laptop already knows; in the app, a Bluetooth receipt printer. Printing is the one part of this plan that needs hardware tried in a real shop first (§15).
+
+No receipt is forced on a sale. Most buyers at a provisions store want none.
+
+## 8. Selling without a connection
+
+In the phone app, a sale made with no connection is kept on the phone and sent when the network is back, as a voice command is today.
+
+- The counter keeps the items, their prices and codes from its last read, so scanning and search work offline.
+- A sale's key is made when the sale begins. Sent twice, it is one sale; the server already promises this.
+- A kept sale shows on the counter as **Waiting to send (3)**, oldest first. Each is sent in order; one the server refuses (an item removed since) stops there and says why, and nothing behind it is lost.
+- Prices are those of the last read. A price the owner changed while the phone was away is not applied to a sale already made: the buyer paid what the screen said. The sale records the price sold at, as a price change does today.
+- Stock can go below what was there: two phones offline can each sell the last one. The sale stands and is marked short, and the owner's morning list says so. A shop cannot unsell goods that left.
+- **Credit and Send to terminal need a connection**, and say so: one writes a debt against a person, the other talks to a machine.
+- The day's totals and the cash-up (§9) say when sales are still waiting on a phone.
+
+The web's counter needs a connection in this plan. It says "You are offline" and keeps the sale on the screen until the network is back; it does not queue.
+
+## 9. The cashier's day
+
+### 9.1 A shift
+
+A cashier **opens** the counter by saying the float in the drawer, and **closes** it by counting the cash. Between the two, every sale they make belongs to the shift.
+
+At close the counter shows what the drawer should hold: the float, plus cash sales, less cash given back for returns (§10), less cash taken out and noted ("paid the water seller 2,000"). The cashier types what they counted. The difference is kept, with a note where there is one, and the managers are told when it is past an amount the owner sets.
+
+This stores what the handover works out live today. A shop that does not want shifts never sees them: a counter with no shift open simply sells, as now, and the handover stays as it is.
+
+### 9.2 A cashier's app is the counter
+
+A member with only the cashier role signs in to the counter and nothing else: no menu, no money pages, no settings. The server refuses every other route, as it does for a school's gate.
+
+On main only the school's gate is held this way (`access.GateOnly`). The [e-commerce](ecommerce.md) work makes the one-screen session general (a `confined` list in `api/desk.go`, in its pull request, not yet on main). This phase uses that and so follows its merge. Today's cashier, who also sees Orders and Stock in chat, becomes a choice the owner makes when adding the person: **Counter only**, or **Counter, orders and stock**.
+
+### 9.3 More than one till
+
+Two cashiers on two phones are two shifts, each with its own float and cash-up. A named till ("Till 1") is not needed for that. Several branches with their own stock are another plan (§14).
+
+## 10. Taking a sale back
+
+A buyer returns a tin; a cashier rang up the wrong thing an hour ago and the transfer has landed. Undo no longer applies.
+
+A **return** names the sale and the items coming back. It puts those items back in stock (or not, for spoiled goods, with the reason), and records the money given back: cash out of the drawer, a transfer the owner makes, or the customer's debt lowered for a credit sale. The sale itself is never changed, as the trigger insists; the return is its own record that points at it, and the day's figures net the two.
+
+Who may: a manager, or a cashier up to an amount the owner sets. Every return is audited and shows in the cash-up.
+
+## 11. Storage and API, in outline
+
+Named so the size is seen; migration numbers are taken when each phase is built, after main's.
+
+- **`stock_sales`** gains `via` (`counter`, `chat`, `voice`, `web`, `workflow`), `tendered_kobo` for cash, `shift_id`, and the price listed beside the price sold on a line whose price was changed. The trigger that keeps a sale unchanged stays; these are written with the sale.
+- **`product_codes`**: tenant, code, product id; one product per code among a business's current products. `stock_items.code` stays as the code of the product that uses one of its item.
+- **`counter_shifts`**: who, opened and closed at, the float, cash expected, cash counted, the note.
+- **`counter_cash_moves`**: cash taken out of or put into the drawer in a shift, with why.
+- **`stock_returns`**: the sale, the lines, whether each went back to stock, how the money went back, by whom.
+- **`sale_receipts`**: the sale, a link's hash, where it was sent, sealed.
+- **API** under `/v1/counter/`: `GET /v1/counter` (the items, the open shift, what is waiting), `shifts` (open, close, cash moves), `returns`, `receipts`; `GET /v1/stock/lookup?code=`; `PUT /v1/stock/products/{id}/code`. `POST /v1/stock/sales` gains `via`, `tendered_kobo` and a customer for credit. OpenAPI and the app's client as always.
+- **A permission**, `sale.price`, and a setting each for credit by cashiers, the return a cashier may make alone, and the cash difference that tells the managers.
+- **The phone app's store** gains a table of sales waiting to send, beside its voice queue.
+
+## 12. Phases
+
+Each is a pull request that can ship by itself.
+
+| Phase | What | Done when |
+| --- | --- | --- |
+| C0 | **The counter** on the phone app and the web (§5): the screen, the buttons and search, cash with change, transfer, terminal, credit with a customer, `via`, the price permission | A cashier sells four items to three buyers in a row without leaving the screen; a credit sale made on the app shows in the customer's notebook |
+| C1 | **Selling by scanning** (§6.1 to §6.4, §6.7): the app's camera, a handheld scanner on app and web, the web's camera where the browser reads, teaching a new code, the lookup route, barcodes shown on the web's stock screens | Ten barcoded items are sold by scanning alone; an unknown code is taught at the counter and sells the next time with no question |
+| C2 | **A receipt** on the screen, by WhatsApp and as a PDF (§7) | A buyer's phone opens the shop's receipt for a sale made a minute ago |
+| C3 | **Without a connection** in the phone app (§8) | Five sales made in flight mode are in the day's figures, once each, within a minute of the network returning |
+| C4 | **Packs and short numbers** (§6.5, §6.6): a product's own code, a typed number | A carton's barcode sells a carton and lowers the pieces by 24 |
+| C5 | **The cashier's day** (§9) and **printing** (§7) | A cashier opens with a float, sells, closes 500 short, and the manager is told; a receipt prints on a Bluetooth printer |
+| C6 | **Returns** (§10) and **Send to terminal** (§5.2) | A tin sold an hour ago comes back, the stock and the drawer are right; the terminal shows the sale's amount without it being typed |
+| C7 | **The shop's own labels** (§6.6) | An item with no barcode gets one, printed, and scans |
+
+C0 and C1 together are the answer to the ask. C1 is small because the scanner, the code column and the teaching of a code are built; it is mostly the counter using them.
+
+## 13. For the founder to decide
+
+Each has a recommendation; none is taken until the founder says.
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| 1 | What is it called? | **Sell** in the menu, "the counter" in guides. Not "POS": to a Nigerian shop that is the card machine, and the app already uses the word for it |
+| 2 | Who is the first customer: a shop with one or two people selling, or a supermarket? | **The small shop.** A supermarket lane needs a fixed scanner, a scale and sixty items a minute; the phone cannot be that, and the plan should not pretend |
+| 3 | Is the counter part of Stock, or an area of its own to turn on? | **Part of Stock**, on for everyone who keeps stock. It is the same record as chat's `sold`, and hiding it behind a switch would hide the fastest way to use what they have |
+| 4 | Does scanning wait for the counter, or go into today's sell sheet first? | **With the counter (C1 after C0).** A scanner on a sheet that closes after each sale teaches the wrong habit |
+| 5 | Part cash, part transfer on one sale? | **Not in this plan.** One way to pay keeps matching money to sales simple. A cashier makes two sales. Ask again after a pilot |
+| 6 | A script-based reader for browsers with none (Safari, Firefox)? | **No.** Say so plainly and point to a handheld scanner or the app. It is a large download for a slower read |
+| 7 | Handheld scanners: support them from the start? | **Yes, in C1.** It is listening for fast typing, no driver, and it is what makes the web's counter worth having |
+| 8 | A discount on a sale (a percent off, a promo)? | **Only the price change of §5.4 for now**, behind its permission and audited. Discount codes exist for order forms; a counter's promotions are a later plan |
+| 9 | May a cashier sell on credit? | **Off by default, a setting.** Credit is a decision about a person; the owner chooses who makes it |
+| 10 | Is the cashier held to the counter (§9.2)? | **Yes as a choice when adding them**, default Counter only. It follows the e-commerce work's merge |
+| 11 | Printing in the first build? | **No (C5).** WhatsApp receipts cost nothing and need no hardware. Printing needs printers tried in a shop first |
+| 12 | Offline on the web too? | **No.** The phone app is the device that leaves the network; a laptop at a counter mostly has it |
+| 13 | What does it cost? | **In every plan that has Stock**, with shifts and returns in the paid plans. A founder's call with the pricing in [billing](../billing.md) |
+
+## 14. What this is not
+
+- **A supermarket's lane system.** No fixed scanner, scale, customer display, or cash drawer that opens by itself.
+- **Selling by weight**, or quantities that are not whole numbers; and the barcodes a scale prints.
+- **Several branches** with their own stock and transfers between them.
+- **Batches and expiry dates.** A pharmacy can sell at the counter, but the counter does not know which batch a pack came from or warn of one past its date. [Stock](stock.md) §12 leaves that for later.
+- **A loyalty scheme**, gift cards or store credit beyond the notebook's debts.
+- **A tax receipt.** The receipt says what was sold and paid. A VAT invoice is [invoices](../invoices.md).
+- **A new way to record a sale.** Every sale still goes through `stock.RecordSale`; chat's `sold` and the counter are one record.
+- **Card payments taken by Taskiem.** The bank's terminal takes the card; Taskiem matches its money to the sale.
+
+## 15. Needs a person
+
+| What | Who |
+| --- | --- |
+| Three cheap scanners (USB, Bluetooth, a phone sled) bought and tried on the app and the web's counter, with the barcodes of twenty common goods from a Lagos shop | The founder or a field agent |
+| How many goods in a real provisions store, a pharmacy and a cosmetics shop carry a readable barcode | A field agent, a count in three shops |
+| A Bluetooth receipt printer or two tried from Android and iOS before C5 is planned in detail | An engineer with the hardware |
+| A pilot shop for C0 and C1, and its cashier's first day watched | The founder |
+| Whether a receipt sent by WhatsApp needs a template of its own approved by Meta | Whoever handles the WhatsApp account |
+
+## 16. Tests
+
+| Area | Tests |
+| --- | --- |
+| The counter | A sale by each way of paying; the change; credit with a known and a new customer; a price changed with and without the permission, audited; sold out sold short; `via` on the day's figures |
+| Scanning | A known code adds one, again adds one more; the gap between reads; an unknown code taught to an item, made a new item, or dismissed; a code already another item's refused with its name; a handheld scanner's typing taken as a scan and never as search text; a browser with no reader told so |
+| Packs | A carton's code sells a carton and lowers stock by its `uses`; the stock item's code still counts singles |
+| Receipts | The page shows the receipt and nothing else, by its link alone; the number sealed; the PDF's shape |
+| Offline | Sales made with no network sent once each, in order; one refused stops and says why; a price changed meanwhile not applied; two phones selling the last one |
+| The cashier's day | Open, sell, take cash out, close short and over; the managers told past the amount; a cashier-only session refused every other route |
+| Returns | Goods back to stock or not; cash, transfer and credit given back; the sale unchanged; the cash-up nets it |
+| The app and the web | The counter at 360 and 390 px, light and dark, with axe; the app's screens in the calm look, in the parity and looks tests; every word against the plain-words list |
+| End to end | A cashier with a Bluetooth scanner opens with a float, scans six items, takes cash and gives change, sends the receipt, sells two more on credit offline, closes the shift, and the owner's morning summary has all of it |
