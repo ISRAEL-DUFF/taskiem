@@ -40,6 +40,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bills.dart' show buyBills;
 import 'chat_link_page.dart' show shareWords;
+import 'groups.dart' show pickAction;
 import 'money_page.dart' show openMoney;
 import 'pay_chip.dart' show payFormsOf;
 import 'pay_many.dart' show openPayMany;
@@ -220,6 +221,26 @@ Future<List<WalletSendWay>> walletSendWays(Auth auth) async {
     if (forms.person case final a?) (label: 'Saved person', icon: 'b-person', open: (c) => pay(c, a)),
     if (!auth.isYou && (forms.account != null || forms.person != null)) (label: 'Several people', icon: 'b-group', open: (c) async => await openPayMany(c, auth) != null),
   ];
+}
+
+/// Send money away from the card (Attach's Send money in the Taskiem chat
+/// and in a person's chat, 10 December 2026): the ways Send's arc offers
+/// [auth] (`walletSendWays`), as a list to pick from; [first] (a way's
+/// words, "Saved person") opened at once where it is offered; one way at
+/// once; none says sending is not set up, as the card's Send does. True
+/// once paid.
+Future<bool> openWalletSend(BuildContext context, Auth auth, {String? first}) async {
+  final ways = await walletSendWays(auth);
+  if (!context.mounted) return false;
+  if (ways.isEmpty) {
+    showTkToast(context, 'Sending money is not set up for you. Ask an owner.');
+    return false;
+  }
+  final now = ways.where((w) => w.label == first).firstOrNull ?? (ways.length == 1 ? ways.single : null);
+  if (now != null) return now.open(context);
+  final k = await pickAction(context, title: 'Send money', actions: [for (final w in ways) (w.label, w.label, w.icon, false)]);
+  if (k == null || !context.mounted) return false;
+  return ways.firstWhere((w) => w.label == k).open(context);
 }
 
 /// Send on a wallet's card (the Wallet's and You's wallet's): a tap opens

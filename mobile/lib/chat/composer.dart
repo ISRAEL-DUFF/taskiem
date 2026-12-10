@@ -1,7 +1,7 @@
 // The box to write in, as the web's (web/src/pages/ChatComposer.tsx
 // ComposerView, AttachMenu.tsx, PendingFile.tsx, VoiceNote.tsx): the tools,
-// the round box with the clip (its arc: Photo, Document, Camera) and the
-// camera, and
+// the round box with the clip (its arc: Photo, Camera, Document, then what
+// the chat adds: `attachMore`) and the camera, and
 // the microphone, which becomes Send once there are words or a file. A file
 // chosen waits above the box for its caption; a voice note records while
 // the microphone is held (released, it goes; slid left, it is thrown away)
@@ -203,6 +203,7 @@ class Composer extends StatefulWidget {
     this.tools,
     this.onTools,
     this.linkPreview,
+    this.attachMore,
   });
 
   final TextEditingController text;
@@ -247,6 +248,11 @@ class Composer extends StatefulWidget {
   /// Sending: Send waits.
   final bool busy;
 
+  /// What Attach's arc holds after Photo, Camera and Document: the chat's
+  /// own (New order, Invoice them, Send money, Saved…), asked each time it
+  /// opens, as the person may use them now.
+  final List<TkArcItem> Function()? attachMore;
+
   @override
   State<Composer> createState() => ComposerState();
 }
@@ -255,6 +261,9 @@ class ComposerState extends State<Composer> {
   PickedFile? _file;
   String? _error;
   final _clip = LayerLink();
+
+  /// The box's focus: [focusBox] puts the caret in it (Saved's "@").
+  final _box = FocusNode(debugLabel: 'The message box');
 
   /// Attach's arc, while open.
   TkArcMenu? _arc;
@@ -283,6 +292,7 @@ class ComposerState extends State<Composer> {
     _arc = null;
     arc?.close(now: true);
     widget.text.removeListener(_typed);
+    _box.dispose();
     _tick?.cancel();
     if (widget.recorder == null) _recorder.dispose();
     super.dispose();
@@ -300,6 +310,10 @@ class ComposerState extends State<Composer> {
     setState(() => _file = f);
   }
 
+  /// The caret in the box, the keyboard up (an arc item that starts
+  /// something typed there: Saved's "@").
+  void focusBox() => _box.requestFocus();
+
   /// A file chosen: it waits above the box for its caption.
   void choose(PickedFile? f) {
     if (f == null) return;
@@ -311,9 +325,10 @@ class ComposerState extends State<Composer> {
   }
 
   /// Attach (the founder, 9 December 2026: the mic's arc): the chat dims
-  /// and blurs, the clip turns into an × and Photo, Document (where the
-  /// chat takes documents) and Camera fan across the chat just above the
-  /// box, centred on the screen (from the clip they would run off it). The
+  /// and blurs, the clip turns into an × and Photo, Camera, Document (where
+  /// the chat takes documents) and the chat's own ([Composer.attachMore],
+  /// 10 December 2026) fan across the chat just above the box, centred on
+  /// the screen (from the clip they would run off it). The
   /// keyboard goes first, as WhatsApp's attach does: the arc then sits over
   /// the chat, not over the keys, and it does not come back after.
   void _toggleAttach(BuildContext clip) {
@@ -336,15 +351,17 @@ class ComposerState extends State<Composer> {
       centre: top == null ? null : Offset(width / 2, top - 50),
       from: 176,
       to: 4,
-      most: 118,
+      // The demo's radius for five: Attach holds up to five in one row.
+      most: 132,
       anchor: (context, open) => _clipLit(context, open),
       onClosed: () {
         if (mounted && identical(_arc, arc)) setState(() => _arc = null);
       },
       items: [
         TkArcItem(label: 'Photo', icon: 'b-image', onTap: () => unawaited(_attach('photo'))),
-        if (widget.rules.documents) TkArcItem(label: 'Document', icon: 'b-file', onTap: () => unawaited(_attach('document'))),
         TkArcItem(label: 'Camera', icon: 'b-camera', onTap: () => unawaited(_attach('camera'))),
+        if (widget.rules.documents) TkArcItem(label: 'Document', icon: 'b-file', onTap: () => unawaited(_attach('document'))),
+        ...?widget.attachMore?.call(),
       ],
     );
     setState(() => _arc = arc);
@@ -571,6 +588,7 @@ class ComposerState extends State<Composer> {
                         textField: true,
                         child: TextField(
                           controller: widget.text,
+                          focusNode: _box,
                           minLines: 1,
                           maxLines: 6,
                           maxLength: 4000,

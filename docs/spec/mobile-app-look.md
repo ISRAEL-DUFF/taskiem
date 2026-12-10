@@ -237,14 +237,15 @@ can use):
   an × (a quarter turn as one fades out and the other in, about 250 ms).
 - **The arc**: five round buttons spring out of the microphone, each 35 ms
   after the one before (380 ms each, `cubic-bezier(.2,.9,.25,1.25)`, from
-  0.3 of their size at its centre), on an arc of radius 128 from 168° to
-  12° above its centre, left to right: **Talk** (`b-talk`), **To sort**
+  0.3 of their size at its centre), on an arc of radius 128 within 168°
+  to 12° above its centre (laid out by spacing, "Attach's and Send's
+  arcs"), left to right: **Talk** (`b-talk`), **To sort**
   (`b-to-sort`), **Notes** (`b-note`), **Recordings** (`b-wave`),
   **Settings** (`b-gear`). Each is a 58 px disc, white (a raised dark grey,
   `toastBg`, in the dark), its icon in the microphone's accent (pine; lime
   in the dark), a soft shadow; its words under it in white, 12.5, 600, with
   a faint shadow, on the dim. On a narrow phone the radius shrinks so the
-  arc and its words stay on the screen (124 at 340 wide); the words and
+  arc and its words stay on the screen; the words and
   the count keep their size with large text, as they would run into the
   next disc.
 - **To sort's count**: a red pill (`danger`) on its disc's corner with how
@@ -280,19 +281,63 @@ screen; `centre:`), at a radius of 118 (less on a narrow phone), and with
 no pill over them.
 
 - **Attach, in a chat** (the paperclip in the message box, `Composer`;
-  every chat that uses it: the Taskiem chat, people, groups, customers,
-  businesses). A tap opens an arc across the chat just above the box (and
-  above any strip over it: a reply, a file waiting), 176° to 4°, left to
-  right: **Photo** (`b-image`), **Document** (`b-file`, only where the chat
-  takes documents, `FileRules.documents`: not the Taskiem chat), **Camera**
-  (`b-camera`). The clip is drawn over the dim on a white round (the box's
-  own white), turning into an ×. Each item picks as the old list did
+  every chat that uses it: the Taskiem chat, people, groups, a customer's
+  chat with a business on You, linked businesses). A tap opens an arc
+  across the chat just above the box (and above any strip over it: a
+  reply, a file waiting), within 176° to 4° (radius 132 at most), left to
+  right: **Photo** (`b-image`), **Camera** (`b-camera`), **Document**
+  (`b-file`, only where the chat takes documents, `FileRules.documents`:
+  not the Taskiem chat), then the chat's own (10 December 2026,
+  `Composer(attachMore:)`, below). The clip is drawn over the dim on a
+  white round (the box's own white), turning into an ×. Each item picks as the old list did
   (`_attach`); the caption, the file waiting, its errors and the camera
   beside the clip are as before. **The keyboard closes first** when it is
   up, as WhatsApp's attach does: the arc then sits over the chat, never
   over the keys, and the keyboard does not come back when the arc closes.
   To a screen reader the clip stays "Attach", expanded or collapsed; the
   arc is "Attach menu". The old white list card is gone.
+- **Attach's items by the chat** (the founder's demo, 10 December 2026;
+  the clip does not move, only what its arc holds; never Tools). Each
+  item opens what the app already has, and shows only where the person
+  may use it (the checks of the tile or button it stands for):
+  - **a linked business** (`conversation.dart`): **Order** (`b-store`:
+    their shop, where they sell to us, as the head's Their shop),
+    **Invoice them** (`b-receipt`: a new invoice to them, their name
+    filled in; `invoice.manage`), **Make an offer** (`b-tag`: the order
+    sheet as an offer; we buy from them, with `table.edit` and
+    `storefront.manage`), **Saved** (`b-bookmark`);
+  - **a person** (`people_chat.dart`): **Send money** (`b-send`: the
+    person's own wallet's Saved person form, `openWalletSend`; paying a
+    Taskiem user by their chat is not built, so they are picked there),
+    **Saved**;
+  - **the Taskiem chat**: **Saved**, **Send money** (the Wallet's Send's
+    ways as a list to pick from: Bank account, Saved person, Several
+    people as offered; one opens at once; for `money.pay`, the person's own
+    wallet on You), **Pay a bill** (`b-receipt`: Bills, the suppliers'
+    bills; `invoice.manage`, not on You);
+  - **a group, and a customer's chat with a business on You**: **Saved**.
+  **Saved** puts "@" in the box at the caret and the caret after it, the
+  keyboard up, as typing it does (`TagBox.beginSaved`): the picker opens on
+  the saved things (the tools' picker on its Saved chip), a pick shared as
+  typing "@name" shares it. A customer's own chat (`customer.dart`) has no
+  clip: its + keeps its sheet (an order, a pay link, an invoice…).
+- **By spacing, not by angle** (the founder's demo, 10 December 2026;
+  `tkArcSpots`, every arc: the mic's, Attach's, Send's, the Orders +'s).
+  Up to five items sit in one row, neighbours 78 px apart along the arc
+  (`tkArcGap`), centred on its middle angle, the whole no wider than
+  from–to, on a tighter radius for a few: 104 for three or fewer, 116 for
+  four, 132 for five, never above the caller's `most:`, brought in on a
+  narrow phone from the angles used (a compact arc is not shrunk for
+  nothing). Where the arc turns steep an item's words would run under the
+  next disc: there the items spread further (half a degree at a time; the
+  words measured, `tkArcLabelWidth`), and where from–to is too narrow for
+  that (the Orders +'s corner, 165° to 90°) the radius grows instead, up
+  to `most:` (212 there). Six or more are two rows: the outer of half and
+  one more at 150 from 156° to 24°, the inner, the rest, at about 62 from
+  140° to 40°, 6 px further out (brought in where a narrow phone's outer
+  row would meet it); a downward arc mirrored. Three items now sit
+  together over the box rather than across the whole screen; five reach
+  nearly as wide as before.
 - **Send, on the Wallet** (the card's round Send, `WalletCard`; You's
   wallet's Send the same, `WalletSendArc`). A tap opens an arc fanned
   **downward** across the screen just under the card's round actions,

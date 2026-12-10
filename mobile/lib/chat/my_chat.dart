@@ -28,6 +28,7 @@ import '../app/notify.dart' show PhoneNotifications;
 import '../app/prefs.dart' show Prefs;
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords;
+import '../kit/arc_menu.dart' show TkArcItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
@@ -1463,6 +1464,18 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                       text: _text,
                       bottom: pad.bottom,
                       rules: doorFiles,
+                      // Attach's Saved (10 December 2026): an "@" in the box,
+                      // on the saved things, as typing it does.
+                      attachMore: () => [
+                        TkArcItem(
+                          label: 'Saved',
+                          icon: 'b-bookmark',
+                          onTap: () {
+                            _saved.beginSaved();
+                            _composer.currentState?.focusBox();
+                          },
+                        ),
+                      ],
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,

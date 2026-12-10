@@ -30,14 +30,31 @@ class TkArcItem {
   final String? countWords;
 }
 
-/// The arc as drawn: radius 128 from 168° to 12° above the button's
-/// centre; 58 round items; each springs out 35 ms after the one before,
+/// The arc as drawn: at most radius 128, within 168° to 12° above the
+/// button's centre (the items laid out by spacing, `tkArcSpots`); 58
+/// round items; each springs out 35 ms after the one before,
 /// over 380 ms.
 const tkArcRadius = 128.0;
 const tkArcFrom = 168.0;
 const tkArcTo = 12.0;
 const tkArcDisc = 58.0;
 const tkArcItemWidth = 80.0;
+
+/// The height of an item's words under its disc (12.5 at 1.2, kept at
+/// that size with large text).
+const tkArcLabelHeight = 16.0;
+
+/// An item's words, as drawn under its disc.
+TextStyle tkArcLabelStyle(Color color) => tkText(size: 12.5, weight: 600, lineHeight: 1.2, color: color);
+
+/// How wide [label] is drawn under its disc (80 at most: longer is drawn
+/// smaller).
+double tkArcLabelWidth(String label) {
+  final p = TextPainter(text: TextSpan(text: label, style: tkArcLabelStyle(const Color(0xFF000000))), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+  final w = p.width;
+  p.dispose();
+  return math.min(tkArcItemWidth, w);
+}
 const tkArcStagger = Duration(milliseconds: 35);
 const tkArcSpring = Duration(milliseconds: 380);
 
@@ -71,6 +88,137 @@ double tkArcRadiusFor(double width, double centre, {double from = tkArcFrom, dou
   if (left > 0.01) r = math.min(r, (centre - tkArcItemWidth / 2 - 8) / left);
   if (right > 0.01) r = math.min(r, (width - centre - tkArcItemWidth / 2 - 8) / right);
   return math.max(72.0, r);
+}
+
+/// How far apart neighbouring discs sit along the arc (the founder's
+/// demo, 10 December 2026: by spacing, not by a fixed angle, so a few items
+/// sit together rather than spread thin across the whole arc).
+const tkArcGap = 78.0;
+
+/// From this many items the arc is two rows.
+const tkArcRows = 6;
+
+/// The radius of one row of [n] items: tighter for a few.
+double tkArcRadiusOf(int n) => n <= 3 ? 104 : (n == 4 ? 116 : 132);
+
+/// Where [n] items sit, from the arc's centre (y down), on an arc running
+/// from [from] to [to] degrees (0 to the right, 90 up; the first item at
+/// [from]'s end), centred on its middle angle:
+///
+/// - up to five, one row: neighbours [tkArcGap] apart along it, further
+///   only where an item's words would meet another's disc or words (where
+///   the arc turns steep, at its ends; [words] are their widths, 80 at
+///   most, each 80 when not given), the whole no wider than from–to; its
+///   radius [tkArcRadiusOf] (larger only when from–to is too narrow to hold
+///   them that far apart, or their words clear), never above [most];
+/// - six or more, two rows: the outer of half and one more at 150, over
+///   the middle 132° (or the whole from–to when narrower; wider on a
+///   narrow phone where its words would meet a disc); the inner, the
+///   rest, at 62 over the middle 100°, 6 px further out (nearer the centre
+///   where the outer row's words would meet its discs).
+///
+/// With [width] (the screen's) the radius is brought in so the arc and its
+/// words stay on a screen that wide, the arc's centre [centre] from its
+/// left (its middle by default), reckoned on the angles used.
+List<Offset> tkArcSpots(int n, {double from = tkArcFrom, double to = tkArcTo, double most = tkArcRadius, double? width, double? centre, List<double>? words}) {
+  if (n <= 0) return const [];
+  const rad = math.pi / 180;
+  final mid = (from + to) / 2;
+  final dir = from >= to ? 1.0 : -1.0;
+  final whole = (from - to).abs();
+  Offset at(double deg, double r) => Offset(math.cos(deg * rad) * r, -math.sin(deg * rad) * r);
+  // The radius that keeps [degs] on the screen, [r] at most.
+  double fit(List<double> degs, double r) =>
+      width == null ? r : math.min(r, tkArcRadiusFor(width, centre ?? width / 2, from: degs.first, to: degs.last, most: r));
+  List<double> row(int k, double half) => k == 1 ? [mid] : [for (var i = 0; i < k; i++) mid + dir * (half - 2 * half * i / (k - 1))];
+
+  // Each item's disc, and its words under it, as drawn.
+  List<Rect> drawn(int i, Offset o) {
+    final w = math.min(tkArcItemWidth, words != null && i < words.length ? words[i] : tkArcItemWidth);
+    return [
+      Rect.fromCenter(center: o, width: tkArcDisc, height: tkArcDisc),
+      Rect.fromLTWH(o.dx - w / 2, o.dy + tkArcDisc / 2 + 6, w, tkArcLabelHeight),
+    ];
+  }
+
+  // How much of the items' discs and words lie over another's (a 1 px
+  // margin round each): none when all are clear.
+  double over(List<Offset> spots) {
+    final boxes = [for (var i = 0; i < spots.length; i++) drawn(i, spots[i])];
+    var area = 0.0;
+    for (var i = 0; i < spots.length; i++) {
+      for (var j = i + 1; j < spots.length; j++) {
+        for (final a in boxes[i]) {
+          for (final b in boxes[j]) {
+            final x = a.inflate(1).intersect(b);
+            if (x.width > 0 && x.height > 0) area += x.width * x.height;
+          }
+        }
+      }
+    }
+    return area;
+  }
+
+  bool clear(List<Offset> spots) => over(spots) == 0;
+
+  if (n < tkArcRows) {
+    bool apart(List<double> degs, double r) => clear([for (final d in degs) at(d, r)]);
+
+    // The least step, 78 px along the arc, widened half a degree at a time
+    // until every item's words are clear of the others.
+    List<double> angles(double r) {
+      var step = tkArcGap / r / rad;
+      List<double> at(double step) => row(n, math.min(step * (n - 1), whole) / 2);
+      while (n > 1 && step * (n - 1) < whole && !apart(at(step), r)) {
+        step += 0.5;
+      }
+      return at(step);
+    }
+
+    final roomy = n == 1 || whole <= 0 ? 0.0 : tkArcGap * (n - 1) / (whole * rad);
+    var r = math.min(most, math.max(tkArcRadiusOf(n), roomy));
+    var degs = angles(r);
+    // From–to too narrow to keep their words clear (a corner's arc): a
+    // larger radius, up to [most].
+    while (r + 2 <= most && !apart(degs, r)) {
+      r += 2;
+      degs = angles(r);
+    }
+    // Brought in on a narrow phone: the items keep their spacing (the arc
+    // a little wider round), as far as that still fits.
+    for (var i = 0; i < 4; i++) {
+      final r2 = fit(degs, r);
+      if (r2 >= r - 0.5) break;
+      r = r2;
+      degs = angles(r);
+    }
+    r = fit(degs, r);
+    return [for (final d in degs) at(d, r)];
+  }
+  final outer = (n / 2).ceil() + 1, inner = n - outer;
+  // The outer row over the middle 132°, wider (a degree at a time, up to
+  // the whole from–to) where a narrow phone brings it in so far that its
+  // words would meet the next disc.
+  var half = math.min(66.0, whole / 2);
+  var out = row(outer, half);
+  var r = fit(out, 150);
+  while (half + 1 <= whole / 2 && !clear([for (final d in out) at(d, r)])) {
+    half += 1;
+    out = row(outer, half);
+    r = fit(out, 150);
+  }
+  final inn = row(inner, math.min(66.0, whole / 2) * 50 / 66);
+  // The inner row a little further out, along the arc's middle; brought in
+  // where the outer row was brought in so far that its words would meet
+  // the inner discs (a narrow phone).
+  final nudge = at(mid, 6);
+  List<Offset> both(double ri) => [for (final d in out) at(d, r), for (final d in inn) at(d, ri) + nudge];
+  var ri = 62.0, least = over(both(ri));
+  for (var x = 61.0; x >= 36 && least > 0; x -= 1) {
+    final o = over(both(x));
+    if (o < least) (ri, least) = (x, o);
+  }
+  return both(ri);
 }
 
 /// An open arc menu: [close] puts it away.
@@ -152,11 +300,14 @@ class TkArcMenu {
 /// it. A screen reader hears [label] and starts on the first item.
 ///
 /// By default the arc is centred on the button and runs over it, from
-/// [from] to [to] degrees (0 to the right, 90 up). [centre], a point on
+/// [from] to [to] degrees (0 to the right, 90 up), its items as many as
+/// fit [tkArcGap] apart about its middle angle (`tkArcSpots`; two rows
+/// from six). [centre], a point on
 /// the screen, centres it elsewhere, kept where it is from the button as
 /// the button moves (the box [context] draws, as [link]'s target, centred
 /// on the same point): Attach and Send fan across the screen's middle,
-/// Send's downward (negative degrees). [most] is the largest radius;
+/// Send's downward (negative degrees). [most] is the largest radius of one
+/// row;
 /// [anchorAt] where [anchor] is drawn on the button (its middle, or the
 /// top of a round action with its word under it).
 TkArcMenu showTkArcMenu(
@@ -182,7 +333,15 @@ TkArcMenu showTkArcMenu(
 
   final at = hole();
   final width = MediaQuery.sizeOf(context).width;
-  final radius = tkArcRadiusFor(width, centre?.dx ?? at?.center.dx ?? width / 2, from: from, to: to, most: most);
+  final spots = tkArcSpots(
+    items.length,
+    from: from,
+    to: to,
+    most: most,
+    width: width,
+    centre: centre?.dx ?? at?.center.dx ?? width / 2,
+    words: [for (final i in items) tkArcLabelWidth(i.label)],
+  );
   final shift = centre == null || at == null ? Offset.zero : centre - at.center;
   menu._entry = OverlayEntry(
     builder: (context) => _TkArcView(
@@ -191,9 +350,7 @@ TkArcMenu showTkArcMenu(
       items: items,
       label: label,
       hint: hint,
-      radius: radius,
-      from: from,
-      to: to,
+      spots: spots,
       shift: shift,
       anchor: anchor,
       anchorAt: anchorAt,
@@ -231,9 +388,7 @@ class _TkArcView extends StatefulWidget {
     required this.items,
     required this.label,
     required this.hint,
-    required this.radius,
-    required this.from,
-    required this.to,
+    required this.spots,
     required this.shift,
     required this.anchor,
     required this.anchorAt,
@@ -245,9 +400,9 @@ class _TkArcView extends StatefulWidget {
   final List<TkArcItem> items;
   final String label;
   final String? hint;
-  final double radius;
-  final double from;
-  final double to;
+
+  /// Where each item sits from the arc's centre (`tkArcSpots`).
+  final List<Offset> spots;
 
   /// The arc's centre from the button's.
   final Offset shift;
@@ -321,22 +476,15 @@ class _TkArcViewState extends State<_TkArcView> with SingleTickerProviderStateMi
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final size = MediaQuery.sizeOf(context);
-    final r = widget.radius;
     final n = widget.items.length;
-    final from = widget.from, to = widget.to;
-    final spots = [
-      for (var i = 0; i < n; i++)
-        () {
-          final a = (from - (from - to) * (n == 1 ? 0.5 : i / (n - 1))) * math.pi / 180;
-          return Offset(math.cos(a) * r, -math.sin(a) * r);
-        }(),
-    ];
-    // How far the arc rises over its centre, and falls under it.
+    final spots = widget.spots;
+    // How far the arc rises over its centre, and falls under it (its top
+    // row: the pill goes above that).
     final rise = spots.fold(0.0, (m, s) => math.max(m, -s.dy));
     final fall = spots.fold(0.0, (m, s) => math.max(m, s.dy));
     // The box round the arc, its origin the arc's centre; it holds every
     // item whole, so each can be pressed.
-    final half = r + tkArcItemWidth / 2 + 8;
+    final half = spots.fold(0.0, (m, s) => math.max(m, s.dx.abs())) + tkArcItemWidth / 2 + 8;
     final above = rise + 96 + 120;
     final below = fall > 0 ? math.max(64.0, fall + tkArcDisc / 2 + 48) : 64.0;
     final scrim = CurvedAnimation(parent: _show, curve: _span(Duration.zero, const Duration(milliseconds: 250), Curves.easeOut));
@@ -576,7 +724,7 @@ class _ArcButton extends StatelessWidget {
                   maxLines: 1,
                   textScaler: scale,
                   textAlign: TextAlign.center,
-                  style: tkText(size: 12.5, weight: 600, lineHeight: 1.2, color: t.onPhoto).copyWith(
+                  style: tkArcLabelStyle(t.onPhoto).copyWith(
                     shadows: const [Shadow(color: Color(0x59000000), offset: Offset(0, 1), blurRadius: 2)],
                   ),
                 ),

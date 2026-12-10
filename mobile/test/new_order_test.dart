@@ -323,6 +323,25 @@ void main() {
     expect(confirmedWords('Ada', null, pay: 'bank_transfer'), 'Order confirmed. Their transfer is matched when it comes');
   });
 
+  testWidgets('pictures: the round +\'s arc open, light and dark, 360 and 390 wide; its words apart', (t) async {
+    final shop = _Shop();
+    for (final mode in TkMode.values) {
+      for (final width in [360.0, 390.0]) {
+        await show(t, OrdersTab(auth: authFor(shop), now: () => now), width: width, height: 800, mode: mode);
+        await tap(t, find.bySemanticsLabel('New: order, sale, stock, booking'));
+        final words = [for (final w in ['New order', 'Record a sale', 'Stock in', 'Booking']) t.getRect(find.text(w))];
+        for (var i = 0; i < words.length; i++) {
+          expect(words[i].left, greaterThanOrEqualTo(0));
+          expect(words[i].right, lessThanOrEqualTo(width));
+          for (var j = i + 1; j < words.length; j++) {
+            expect(words[i].overlaps(words[j]), isFalse);
+          }
+        }
+        await snap(t, 'orders-plus-arc-${mode.name}-${width.toInt()}');
+      }
+    }
+  });
+
   testWidgets('the round +: the four as the person may use them; one opens at once; none, no +', (t) async {
     final shop = _Shop();
     await show(t, OrdersTab(auth: authFor(shop), now: () => now));

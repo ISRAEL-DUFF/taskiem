@@ -116,5 +116,9 @@ const tkLookIcons = <String, String>{
   'b-talk': 'M11 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM4.5 11a6.5 6.5 0 0 0 13 0M11 17.5V21M18.5 5l2-2M19.5 9H22',
   'b-to-sort': 'M4 6h16M4 12h9M4 18h6M14 17.5l2.5 2.5 4.5-4.5',
   'b-wave': 'M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3',
+  // Attach's own (10 December 2026): Saved (a bookmark) and Make an
+  // offer (a price tag), as the founder's demo drew them.
+  'b-bookmark': 'M6 3h12v18l-6-4-6 4z',
+  'b-tag': 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01',
   'b-gear': 'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1',
 };

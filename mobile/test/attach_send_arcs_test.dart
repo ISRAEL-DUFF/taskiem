@@ -1,7 +1,7 @@
 // The arc menu in two more places (the founder, 9 December 2026; the mic's
 // arc, docs/spec/mobile-app-look.md, "The mic's menu"): a chat's Attach
-// fans Photo, Document (where the chat takes documents) and Camera across
-// the chat just above the box; the Wallet's Send fans Bank account, Saved
+// fans Photo, Camera, Document (where the chat takes documents) and the
+// chat's own (attach_by_chat_test.dart) across the chat just above the box; the Wallet's Send fans Bank account, Saved
 // person and Several people down across the screen under the card's round
 // actions. Neither button moves: only a tap on it changes. The ×, the dim
 // and the back button close each; each item does what it did before.
@@ -107,6 +107,10 @@ Map<String, dynamic> _actions({bool person = true, bool account = true}) => {
 
 const _send = ['Bank account', 'Saved person', 'Several people'];
 
+/// Attach in a business's chat (its own after the three: Invoice them,
+/// Saved).
+const _attach = ['Photo', 'Camera', 'Document', 'Invoice them', 'Saved'];
+
 void main() {
   setUpAll(loadFonts);
   setUp(forgetWalletHidden);
@@ -164,9 +168,9 @@ void main() {
     await openAttach(t);
     expect(expanded(t, 'Attach'), isTrue);
     expect(t.getRect(find.bySemanticsLabel('Attach')), clip, reason: 'the clip does not move');
-    final rects = [for (final w in ['Photo', 'Document', 'Camera']) t.getRect(find.bySemanticsLabel(w))];
+    final rects = [for (final w in _attach) t.getRect(find.bySemanticsLabel(w))];
     for (final (i, r) in rects.indexed) {
-      final w = ['Photo', 'Document', 'Camera'][i];
+      final w = _attach[i];
       expect(t.getSemantics(find.bySemanticsLabel(w)).flagsCollection.isButton, isTrue, reason: w);
       expect(r.width, greaterThanOrEqualTo(48), reason: w);
       expect(r.height, greaterThanOrEqualTo(48), reason: w);
@@ -174,10 +178,12 @@ void main() {
       expect(r.left, greaterThanOrEqualTo(0), reason: w);
       expect(r.right, lessThanOrEqualTo(390), reason: w);
     }
-    expect(rects[0].center.dx, lessThan(rects[1].center.dx));
-    expect(rects[1].center.dx, lessThan(rects[2].center.dx));
-    expect(rects[1].center.dx, closeTo(195, 0.5), reason: 'centred on the screen, not on the clip');
-    expect(rects[1].top, lessThan(rects[0].top), reason: 'an arc: the middle one highest');
+    for (var i = 1; i < rects.length; i++) {
+      expect(rects[i - 1].center.dx, lessThan(rects[i].center.dx), reason: 'left to right');
+    }
+    expect(rects[2].center.dx, closeTo(195, 0.5), reason: 'centred on the screen, not on the clip');
+    expect(rects[2].top, lessThan(rects[1].top), reason: 'an arc: the middle one highest');
+    expect(rects[1].top, lessThan(rects[0].top));
     expect(t.widget<TkArcGlyph>(find.byType(TkArcGlyph)).open.value, 1, reason: 'the clip shows an ×');
     expect(find.bySemanticsLabel('Attach menu'), findsOneWidget);
     expect(Focus.of(t.element(find.bySemanticsLabel('Photo'))).hasPrimaryFocus, isTrue);
@@ -249,8 +255,9 @@ void main() {
     expect(find.text('Photo'), findsOneWidget);
     expect(find.text('Camera'), findsOneWidget);
     expect(find.text('Document'), findsNothing);
-    final photo = t.getRect(find.bySemanticsLabel('Photo')), camera = t.getRect(find.bySemanticsLabel('Camera'));
-    expect((photo.center.dx + camera.center.dx) / 2, closeTo(195, 0.5));
+    // Its own after them (Saved, Pay a bill here): centred as a whole.
+    final photo = t.getRect(find.bySemanticsLabel('Photo')), last = t.getRect(find.bySemanticsLabel('Pay a bill'));
+    expect((photo.center.dx + last.center.dx) / 2, closeTo(195, 0.5));
     await looks(t, 'taskiem-attach-arc');
   });
 
@@ -261,7 +268,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Attach'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 60));
-    final at = {for (final w in ['Photo', 'Document', 'Camera']) w: t.getRect(find.bySemanticsLabel(w))};
+    final at = {for (final w in _attach) w: t.getRect(find.bySemanticsLabel(w))};
     await t.pumpAndSettle();
     for (final w in at.keys) {
       expect(t.getRect(find.bySemanticsLabel(w)), at[w], reason: 'already in its place: $w');
@@ -274,7 +281,7 @@ void main() {
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
       await business(t, width: width);
       await openAttach(t);
-      final words = [for (final w in ['Photo', 'Document', 'Camera']) t.getRect(find.text(w))];
+      final words = [for (final w in _attach) t.getRect(find.text(w))];
       for (final r in words) {
         expect(r.left, greaterThanOrEqualTo(0));
         expect(r.right, lessThanOrEqualTo(width));
