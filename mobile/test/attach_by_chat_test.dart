@@ -15,7 +15,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/auth.dart';
-import 'package:taskiem/chat/bills_page.dart' show BillsPage;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/money_sheets.dart' show InvoiceAdd;
@@ -276,17 +275,21 @@ void main() {
     await openAttach(t);
     await t.tap(find.text('Pay a bill'));
     await settle(t);
-    expect(find.byType(BillsPage), findsOneWidget);
+    // Airtime, data, electricity and TV: the kinds to buy, as the Wallet's Bills.
+    expect(find.text('Airtime, data and bills'), findsOneWidget);
+    for (final k in ['Airtime', 'Data', 'Electricity']) {
+      expect(find.text(k), findsWidgets, reason: k);
+    }
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the Taskiem chat, for one who may not pay people or manage invoices: Photo, Camera, Saved', (t) async {
+  testWidgets('the Taskiem chat, for one who may not pay people: Photo, Camera, Saved', (t) async {
     await taskiem(t, more: const [], drop: const ['money.pay', 'invoice.manage']);
     await openAttach(t);
     expect(items(t), ['Photo', 'Camera', 'Saved']);
   });
 
-  testWidgets('the Taskiem chat on You: Send money from the person\'s own wallet, no Pay a bill', (t) async {
+  testWidgets('the Taskiem chat on You: Send money and Pay a bill from the person\'s own wallet', (t) async {
     size(t);
     final api = money();
     api.routes['GET /v1/me/taskiem-chat'] = (_) => {'messages': <Object>[]};
@@ -294,7 +297,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouTaskiemScreen(auth: api.auth(), follow: false, now: () => at)));
     await settle(t);
     await openAttach(t);
-    expect(items(t), ['Photo', 'Camera', 'Saved', 'Send money']);
+    expect(items(t), ['Photo', 'Camera', 'Saved', 'Send money', 'Pay a bill']);
     await t.tap(find.text('Send money'));
     await settle(t);
     expect(find.text('Several people'), findsNothing, reason: 'You pays one at a time');

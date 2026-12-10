@@ -313,8 +313,8 @@ no pill over them.
   - **the Taskiem chat**: **Saved**, **Send money** (the Wallet's Send's
     ways as a list to pick from: Bank account, Saved person, Several
     people as offered; one opens at once; for `money.pay`, the person's own
-    wallet on You), **Pay a bill** (`b-receipt`: Bills, the suppliers'
-    bills; `invoice.manage`, not on You);
+    wallet on You), **Pay a bill** (`b-receipt`: Airtime, data and bills,
+    `buyBills`; as Send money, on You too);
   - **a group, and a customer's chat with a business on You**: **Saved**.
   **Saved** puts "@" in the box at the caret and the caret after it, the
   keyboard up, as typing it does (`TagBox.beginSaved`): the picker opens on

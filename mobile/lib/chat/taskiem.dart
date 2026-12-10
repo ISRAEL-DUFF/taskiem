@@ -47,6 +47,7 @@ import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'bookings_page.dart' show BookingsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'bills_page.dart' show BillsPage, openBill;
+import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'payments_page.dart' show SentPaymentsPage;
@@ -69,7 +70,7 @@ import 'tools_panel.dart';
 import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
-import '../kit/mobile.dart' show TkRoute, afterSlideIn, tkPush;
+import '../kit/mobile.dart' show TkRoute, afterSlideIn;
 import '../kit/arc_menu.dart' show TkArcItem;
 import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
@@ -578,8 +579,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
   /// Attach's own here, after Photo and Camera (the founder's demo, 10
   /// December 2026): Saved (an "@" in the box, on the saved things), Send
   /// money (the ways the Wallet's Send offers, for who may pay people; the
-  /// person's own wallet on You) and Pay a bill (Bills, the suppliers'
-  /// bills, for who manages invoices; none on You).
+  /// person's own wallet on You) and Pay a bill (airtime, data, electricity
+  /// and TV, `buyBills`, for the same people).
   List<TkArcItem> _attachMore() {
     final auth = widget.data.chats.auth;
     return [
@@ -592,8 +593,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
         },
       ),
       if (auth.isYou || auth.can('money.pay')) TkArcItem(label: 'Send money', icon: 'b-send', onTap: () => unawaited(openWalletSend(context, auth))),
-      if (!auth.isYou && auth.can('invoice.manage'))
-        TkArcItem(label: 'Pay a bill', icon: 'b-receipt', onTap: () => unawaited(tkPush<void>(context, BillsPage(auth: auth, backLabel: 'Back to Taskiem')))),
+      if (auth.isYou || auth.can('money.pay')) TkArcItem(label: 'Pay a bill', icon: 'b-receipt', onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
     ];
   }
 

@@ -255,8 +255,10 @@ void main() {
     expect(find.text('Photo'), findsOneWidget);
     expect(find.text('Camera'), findsOneWidget);
     expect(find.text('Document'), findsNothing);
-    // Its own after them (Saved, Pay a bill here): centred as a whole.
-    final photo = t.getRect(find.bySemanticsLabel('Photo')), last = t.getRect(find.bySemanticsLabel('Pay a bill'));
+    // Its own after them (Saved here, for one who may not pay people):
+    // centred as a whole.
+    expect(find.text('Pay a bill'), findsNothing, reason: 'paying bills is paying');
+    final photo = t.getRect(find.bySemanticsLabel('Photo')), last = t.getRect(find.bySemanticsLabel('Saved'));
     expect((photo.center.dx + last.center.dx) / 2, closeTo(195, 0.5));
     await looks(t, 'taskiem-attach-arc');
   });
