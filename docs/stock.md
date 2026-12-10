@@ -56,6 +56,22 @@ A sale is items, how many, the amount and how it was paid: `cash`, `transfer` or
 
 With no amount, the amount is the items' catalogue prices; an item with no price needs the amount.
 
+A sale says where it was made (`via`: `counter`, `chat`, `voice`, `web` or `workflow`), and the day's figures add up by it (`by_via`). A cash sale may say what the buyer gave (`tendered_kobo`); the change is that less the amount.
+
+**A price other than the listed one.** From the web, the app and the API, a line sold at another price than its item's, or a sale for an amount that is not its lines' total, needs the permission `sale.price` (the owner, an admin and a shift manager hold it; a cashier does not). Without it the sale is refused with 403 and nothing is recorded. Each change is in the audit log with the listed and the sold price (`price_changes` on `stock.sale`), and the line keeps the listed price (`listed_kobo`). An item with no listed price is sold at the price given. A terminal's sale given its items is for the money that came. Sales recorded in chat are as before.
+
+## The counter
+
+**Sell** (in the menu on the web, the Sell tool and Record a sale in the app) is one screen a cashier stays on, one buyer after another ([the plan](spec/counter.md), phases C0 and C1; [decision 0076](decisions/0076-the-counter.md)).
+
+- **Adding items.** A search by name, the most sold of the last 14 days to tap, or a scan. Each scan adds one; the same code again adds one more to its row. A row's count is stepped up and down, and stepping to nothing removes it. An item running out is said on its row before the sale ("2 left", "Only 2 in stock"); the sale is never refused for it.
+- **Scanning.** In the app, **Scan** opens the camera above the sale and keeps it open; one pass of the camera is one item, and the same code counts again after a second and a half. On the web, **Scan** uses the browser's own barcode reader where it has one (Chrome and Edge); elsewhere the screen says so. A USB or Bluetooth scanner works on both with nothing to set up: it types the code and presses Enter, and the counter takes fast typing ended by Enter as a scan wherever the cursor is, never as search text.
+- **A barcode the shop does not know.** The counter asks which item it is. Picking one saves the code on it (`PATCH /v1/stock/items/{id}`) and sells it; the next scan asks nothing. **Add it as a new item** takes a name and a price, for those with `sale.price`; a cashier is told to ask a manager. Put away, nothing is saved. A scan never picks the nearest name.
+- **Take payment.** Cash (what the buyer gave is optional; the change is shown and kept), Transfer (the shop's account is shown to read out, when the business has its own account number for money in), Terminal, or On credit (a customer found by name, with what they owe, or someone new by name and phone).
+- **Sold.** The amount, how it was paid, the change, the lines and the reference; then **Next sale**. Any scan or tap on an item starts the next sale too.
+
+**Who may do what.** Selling at the listed price needs `table.edit`. Changing a row's price needs `sale.price`. Selling on credit needs `invoice.manage`, or `table.edit` where the owner turned on **Cashiers may sell on credit** (the counter's **Settings** on the web; `cashier_credit` in the stock settings; off by default).
+
 **On credit.** In chat, `sold 3 bags of rice 45,000 credit to Ada` (also `on credit to Ada`, `to Ada on credit`) is a sale no money pays yet: the stock moves as for any sale, and what Ada owes is a [notebook debt](invoices.md#the-debtor-book) with the sale's lines (one line when one price was given for all of it), recorded in the same transaction; the sale is `paid_how` and `status` `credit` and names it (`invoice_id`). Ada is found in the debtor book as `Ada owes` finds her; a name not in it is a new customer, and several matches ask for the full name. The read-back says what she will owe in all. It needs `invoice.manage` besides changing stock. Her payments count towards the debt as towards any of hers, never towards the sale; the evening total lists it as **On credit**.
 
 **Matching.** A sale by transfer or on the terminal waits for its money. Every minute, a waiting sale is matched to money in of that amount (a transfer or payment for `transfer`, a terminal's `pos_sale` for `pos`) within 12 hours of it, the sale's reference in the money's reference first, then the nearest in time. Each money entry counts for one sale only, and once matched it is no longer an unmatched leak. Money a sale takes (its cash takings too) counts like an invoice's or an order's: it is not offered for an invoice or order, cannot be matched to one, and what the matcher had offered it for is closed. A sale naming an item on two lines moves its stock by both.
@@ -150,16 +166,19 @@ Items are found as `price` finds them: the exact name, else the one the words st
 | `PATCH /v1/stock/items/{id}` | An item's name, prices, unit, levels or supplier; its stock changes by movements only |
 | `GET /v1/stock/movements` | Movements, the latest to land first, by `item`, `reason`, `since`, `until` |
 | `POST /v1/stock/movements` | Goods received, an adjustment or a count, with an `Idempotency-Key`; 202 while it has not reached the table |
-| `POST /v1/stock/sales` | A sale, with an `Idempotency-Key`: `lines` (`item_id`, `quantity`, `price_kobo`), `amount_kobo`, `paid_how`, `note`; `entry_id` gives a terminal's sale its items (409 when that money counts for something already) |
+| `POST /v1/stock/sales` | A sale, with an `Idempotency-Key`: `lines` (`item_id`, `quantity`, `price_kobo`), `amount_kobo`, `paid_how` (`cash`, `transfer`, `pos`, `credit`), `note`, `via` (`counter` or `web`), `tendered_kobo` for cash, `customer` (`key`, or `name` and `phone`) for credit; `entry_id` gives a terminal's sale its items (409 when that money counts for something already); a changed price needs `sale.price` |
 | `GET`/`POST /v1/stock/suppliers`, `PATCH /v1/stock/suppliers/{id}`, `POST .../retire`, `POST .../invite` | Suppliers (`storefront.manage`) |
-| `GET`/`PUT /v1/stock/settings` | `purchase_limit_kobo` (above it, a second person sends an order) and `count_limit_kobo` (a count's loss above it is a leak); a PUT changes only what it names |
+| `GET`/`PUT /v1/stock/settings` | `purchase_limit_kobo` (above it, a second person sends an order) and `count_limit_kobo` (a count's loss above it is a leak), and `cashier_credit` (a cashier may sell on credit); a PUT changes only what it names |
 | `GET`/`POST /v1/stock/counts` | Counts; a count is `lines` (`item_id`, `count`) and a `reason`, with an `Idempotency-Key` |
 | `GET /v1/stock/shrinkage?from=&to=` | A period's received, sold and lost, at cost (this month by default) |
 | `GET`/`POST /v1/stock/purchases`, `POST /v1/stock/purchases/low` | Orders, drafted by hand or for what is low, with an `Idempotency-Key` |
 | `GET /v1/stock/purchases/{id}` | One order, with a linked supplier's side of it |
 | `POST /v1/stock/purchases/{id}/send`, `/confirm`, `/cancel`, `/receive`, `/pay` | An order's steps; `receive` and `pay` take an `Idempotency-Key` |
 | `PUT /v1/stock/suppliers/{id}/link`; `POST /v1/stock/purchases/{id}/accept-change`, `/all-came`, `/not-all-came` | A linked supplier, and an order's steps with it ([business links](spec/business-links.md) §16.3) |
-| `GET /v1/stock/sales?day=2026-10-29` | A day's sales (today in Lagos by default), added up by how paid, the top items, how many wait, and the terminal's sales with no items |
+| `GET /v1/stock/sales?day=2026-10-29` | A day's sales (today in Lagos by default), added up by how paid and by where they were made (`by_via`), the top items, how many wait, and the terminal's sales with no items |
+| `GET /v1/counter` | What the Sell screen opens with (`table.edit`): the items to sell with their barcodes, the ids of the most sold (`top`), what the caller may do (`may.price`, `may.credit`, `may.add_item`), and the shop's `account` for a transfer when it has one |
+| `GET /v1/counter/customers?q=` | The customers a sale on credit may name (at most nine), each with `owes_kobo` and the end of their phone number; 403 for someone who may not sell on credit |
+| `GET /v1/stock/lookup?code=` | The item a barcode is; 404 `code_unknown` when no item has it |
 
 ## In workflows: `stock@1`
 

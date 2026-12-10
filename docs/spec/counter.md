@@ -1,6 +1,6 @@
 # The counter: selling at a till, and selling by scanning
 
-Status: **decided 9 December 2026: the founder took every recommendation of §13** ([decision 0076](../decisions/0076-the-counter.md)); **not built, and building has not been asked for.** Written 9 December 2026 at the founder's ask ("a plan for adding barcode scanning to our POS; before that we have to add POS to our app, so dig into the codebase to find what already exists and what to add"), and read against the code on main that day (§3). §13 lists what the founder had to decide, each with the recommendation that is now the decision. Builds on [stock by chat](stock.md) ([0057](../decisions/0057-stock-by-chat.md)), [stock apart from products](what-a-business-buys.md) ([0070](../decisions/0070-stock-apart-from-products.md)), [device fields](device-fields.md) (Scan to count, D2), [chat tools](chat-tools.md) (the cashier's Sell and the handover), [POS terminals](../decisions/0040-pos-terminals.md), [no sheet needed](no-sheet-needed.md) (credit sales) and [voice](voice.md).
+Status: **decided 9 December 2026: the founder took every recommendation of §13** ([decision 0076](../decisions/0076-the-counter.md)); **C0 and C1 built 10 December 2026 at the founder's ask ("Build the first two phases"), after a demo of the screens; §17 says what was built and what was not. C2 to C7 are not built.** Written 9 December 2026 at the founder's ask ("a plan for adding barcode scanning to our POS; before that we have to add POS to our app, so dig into the codebase to find what already exists and what to add"), and read against the code on main that day (§3). §13 lists what the founder had to decide, each with the recommendation that is now the decision. Builds on [stock by chat](stock.md) ([0057](../decisions/0057-stock-by-chat.md)), [stock apart from products](what-a-business-buys.md) ([0070](../decisions/0070-stock-apart-from-products.md)), [device fields](device-fields.md) (Scan to count, D2), [chat tools](chat-tools.md) (the cashier's Sell and the handover), [POS terminals](../decisions/0040-pos-terminals.md), [no sheet needed](no-sheet-needed.md) (credit sales) and [voice](voice.md).
 
 **What Taskiem is for** ([0068, amendment](../decisions/0068-taskiem-for-everyone.md#amendment-2026-11-19-what-taskiem-is-for)): this plan is weighed by the work it takes off a shop. A provisions store or a pharmacy today sells from memory and a calculator, writes the day in a notebook, and learns what is missing when a shelf is empty or the cash is short. After this plan the person at the counter scans or taps what is bought, takes the money, and the stock, the day's takings and the cash to hand over are already right.
 
@@ -321,3 +321,38 @@ On 9 December 2026 the founder took each recommendation below as the decision ([
 | Returns | Goods back to stock or not; cash, transfer and credit given back; the sale unchanged; the cash-up nets it |
 | The app and the web | The counter at 360 and 390 px, light and dark, with axe; the app's screens in the calm look, in the parity and looks tests; every word against the plain-words list |
 | End to end | A cashier with a Bluetooth scanner opens with a float, scans six items, takes cash and gives change, sends the receipt, sells two more on credit offline, closes the shift, and the owner's morning summary has all of it |
+
+## 17. As built: C0 and C1 (10 December 2026)
+
+The founder saw a working demo of the screens first, then asked for the build. What is in the code:
+
+**The server.**
+
+- Migration `01400_counter.sql`: `stock_sales.via` and `stock_sales.tendered_kobo` (cash only, the amount or more), and `stock_settings.cashier_credit` (off by default). No new table. A line whose price was changed keeps `listed_kobo` in the sale's lines; no column was needed. `shift_id` waits for C5.
+- The permission `sale.price` (`engine/access`): the owner, an admin and a shift manager hold it.
+- `POST /v1/stock/sales` (`api/stock_sales.go`) takes `via` (`counter` or `web`), `tendered_kobo` and a `customer` for a sale on credit, made in the sale's transaction as chat's is (`creditFromAPI`, sharing `creditDraft` with chat). A price that is not the listed one is refused without `sale.price` and audited with it (`priceChanges`).
+- `GET /v1/counter`, `GET /v1/counter/customers` and `GET /v1/stock/lookup` (`api/counter.go`), in the Stock area.
+- Chat marks its sales `chat` or `voice`, a workflow's are `workflow`; the day adds up by where (`Day.ByVia`).
+
+**The web.** `/sell` (`web/src/pages/Sell.tsx`, logic in `lib/counter.ts`), in the menu for anyone with `table.edit` and in a cashier's phone tab bar. The items stay beside the sale on a wide screen. The camera uses the browser's own reader and says so where there is none. The Stock page's rows show each item's barcode. **Settings** on the counter (for `storefront.manage`) holds **Cashiers may sell on credit**.
+
+**The app.** `SellScreen` (`mobile/lib/chat/counter.dart`), opened by the Sell tool and Record a sale in place of the old sell sheet. The camera is set into the screen above the sale and stays open (`sellCamera` in `code_scanner.dart`); the row just read is scrolled into view. A scanner paired to the phone is read from the hardware keys.
+
+**Tests.** `api/counter_test.go` (`TestCounter`); `web/src/lib/counter.test.ts`, `web/e2e/sell.spec.ts`, the page in the accessibility and plain-words lists; `mobile/test/counter_test.dart` with the screen's pictures (`sell-empty`, `sell-sale`, `sell-sold`, light and dark).
+
+**Where the build differs from §5 and §6, or stops short.**
+
+| The plan | As built |
+| --- | --- |
+| The most sold as large buttons (§5.1) | Tiles on the web; rows in the app, as its calm look draws a list to tap |
+| The most sold are the day's `top` | The last 14 days', so a morning opens on yesterday's; with none sold yet, the list's first items |
+| "Scanner: a moment ago" (§6.3) | "Scanner connected" once a scan has been heard; no clock on it |
+| A cashier may not add a new item (§6.2) | The counter offers **Add it as a new item** only with `sale.price`. The route `POST /v1/stock/items` still takes anyone with `table.edit`, as chat's "add" does: the rule is the counter's, not the server's |
+| The price rule (§5.4) | On the web's, the app's and the API's sales. Chat's "sold … 45,000" still takes the amount said, by anyone who may sell |
+| A sound on each read (§6.1) | A beep on the web; the phone's click and a buzz in the app |
+| A product in sizes and colours | Its sizes are found by search and by their own barcodes, named "Sneakers (42, Black)"; there is no picker by choice on the counter |
+| An item with no price | Not offered at the counter: a cashier is never asked for a price |
+| The receipt after payment (§5.2) | The Sold page lists the sale; sending and printing are C2 and C5 |
+| Undo a sale (§5.4) | Not on the counter yet; a sale is undone where it was before |
+
+**Needs a person.** The camera in a real browser and on a real phone, and a real Bluetooth scanner paired to a phone (the two caveats of §6.3), were not tried: the tests stand a camera in and send the scanner's keys. The first shop's first day (§15) is still to do.
