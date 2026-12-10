@@ -396,6 +396,7 @@ func (s *Server) recordHeard(ctx context.Context, c *chat) {
 		}
 	}
 	id := s.keepHistory(ctx, c.tenant.ID, c.p.UserID, c.ch.Name(), true, kind, text, nil)
+	c.heardID = id
 	if c.ch.Name() == "web" {
 		// Whatever the person says on the web, the step has moved on: the
 		// buttons of the answer before are no longer to be pressed.
@@ -409,6 +410,12 @@ func (s *Server) recordHeard(ctx context.Context, c *chat) {
 // purgeChatHistory deletes the history past its retention, in every
 // business, through a definer that reads only the expiry.
 func (s *Server) purgeChatHistory(ctx context.Context) error {
+	// Voice notes' recordings past their keeping time, or whose message is
+	// past its own, first: the purge leaves a row whose recording is kept
+	// (chat_voice_note.go).
+	if err := s.chatVoiceSweep(ctx); err != nil {
+		s.Logger.Warn("chat history: voice notes' recordings not all deleted", "err", err)
+	}
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_chat_history_purge()`); err != nil {
 		return err
 	}
@@ -545,8 +552,14 @@ type TaskiemMessage struct {
 	// PaymentKind: what that payment is, transfer or bill (airtime, data,
 	// electricity, TV), so a card says "Bought" and shows a token without
 	// reading the payment first.
-	PaymentKind string    `json:"payment_kind,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	PaymentKind string `json:"payment_kind,omitempty"`
+	// Voice: on the person's own voice note, its recording as kept now
+	// (chat_voice_note.go); none on a note whose recording was never kept.
+	Voice *TaskiemVoice `json:"voice,omitempty"`
+	// Heard: on Taskiem's reply to a voice note, what was heard, drawn as
+	// a quote at the top of the reply (chat_voice_note.go).
+	Heard     *TaskiemHeard `json:"heard,omitempty"`
+	CreatedAt time.Time     `json:"created_at"`
 }
 
 // attachPaymentStatus says, on each "paid you" card, how its payment
@@ -626,6 +639,9 @@ func webUser(addr string) (uuid.UUID, bool) {
 type webChannel struct {
 	s      *Server
 	tenant uuid.UUID
+	// heard is what a voice note said, waiting for the reply it goes at
+	// the top of (chat_voice_note.go).
+	heard heardWait
 }
 
 var _ chatChannel = (*webChannel)(nil)
@@ -655,14 +671,20 @@ func (w *webChannel) Send(ctx context.Context, addr string, m whatsapp.Message) 
 	if tenant == uuid.Nil {
 		tenant = w.tenant
 	}
+	// The reply to a voice note: what was heard is kept beside its words,
+	// not in them (chat_voice_note.go).
+	heard := w.heard.take(&m)
 	id := w.s.keepHistory(ctx, tenant, user, "web", false, "text", m.Text, buttonTitles(m.Buttons))
+	if id != uuid.Nil && heard != nil {
+		w.s.keepHeard(ctx, tenant, user, id, *heard)
+	}
 	if id != uuid.Nil {
 		// The ids of this answer's buttons are kept for a step's life (the
 		// history keeps titles only), so they press after a reload.
 		w.s.keepLiveButtons(ctx, tenant, user, id, m.Buttons)
 	}
 	if live := liveOf(ctx); live != nil && live.user == user && tenant == w.tenant {
-		msg := TaskiemMessage{ID: id, Channel: "web", Kind: "text", Text: strings.TrimSpace(m.Text), CreatedAt: time.Now().UTC()}
+		msg := TaskiemMessage{ID: id, Channel: "web", Kind: "text", Text: strings.TrimSpace(m.Text), Heard: heard, CreatedAt: time.Now().UTC()}
 		for _, b := range m.Buttons {
 			msg.Buttons = append(msg.Buttons, TaskiemButton{ID: b.ID, Title: b.Title})
 		}
@@ -689,6 +711,10 @@ func (s *Server) taskiemChatRoutes(r chi.Router) {
 	r.Post("/taskiem-chat", s.taskiemSay)
 	r.Post("/taskiem-chat/files", s.taskiemSend)
 	r.Post("/taskiem-chat/menus/{id}/close", s.closeMenu)
+	// A voice note's recording, played back and deleted by who sent it
+	// (chat_voice_note.go).
+	r.Get("/taskiem-chat/{id}/recording", s.taskiemRecording)
+	r.Delete("/taskiem-chat/{id}/recording", s.taskiemForgetRecording)
 	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/expenses/{id}/save", s.saveExpenseCard) // chat_expense.go
 	// The money-in and matched cards (chat_money_in_card.go).
 	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/money-match", s.postMoneyMatch)
@@ -847,7 +873,8 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err := s.tx(r, func(tx pgx.Tx) error {
-		sql := `SELECT id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id FROM chat_history
+		sql := `SELECT id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id,
+			voice_path IS NOT NULL, voice_seconds, heard FROM chat_history
 			WHERE tenant_id = $1 AND user_id = $2 AND expires_at > now()`
 		args := []any{p.TenantID, p.UserID}
 		order := ` ORDER BY created_at DESC, id DESC LIMIT 50`
@@ -869,10 +896,13 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 			env     map[string]any
 			buttons []string
 			done    *string
+			kept    bool
+			seconds *int
+			heard   map[string]any
 		}
 		got, err := pgx.CollectRows(rows, func(rr pgx.CollectableRow) (row, error) {
 			var x row
-			err := rr.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.buttons, &x.m.CreatedAt, &x.done, &x.m.Payment, &x.m.Batch)
+			err := rr.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.buttons, &x.m.CreatedAt, &x.done, &x.m.Payment, &x.m.Batch, &x.kept, &x.seconds, &x.heard)
 			return x, err
 		})
 		if err != nil {
@@ -890,6 +920,8 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 			}
 			x.m.Text = menuWithDone(x.m.Kind, x.m.Text, x.done)
 			x.m.Text = accountCardShown(x.m.Kind, x.m.Text) // chat_account_card.go
+			x.m.Voice = voiceOfRow(x.m.Kind, x.kept, x.seconds)
+			x.m.Heard = s.openHeard(r.Context(), tx, p.TenantID, x.heard)
 			for _, b := range x.buttons {
 				x.m.Buttons = append(x.m.Buttons, TaskiemButton{Title: b})
 			}
@@ -920,7 +952,8 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 // after a time, oldest first (the live stream's look): the same rows and
 // words as GET /v1/taskiem-chat.
 func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, since time.Time, limit int) ([]TaskiemMessage, error) {
-	rows, err := tx.Query(ctx, `SELECT id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id FROM chat_history
+	rows, err := tx.Query(ctx, `SELECT id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id,
+			voice_path IS NOT NULL, voice_seconds, heard FROM chat_history
 		WHERE tenant_id = $1 AND user_id = $2 AND expires_at > now() AND created_at > $3 ORDER BY created_at, id LIMIT $4`, p.TenantID, p.UserID, since, limit)
 	if err != nil {
 		return nil, err
@@ -930,10 +963,13 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		env     map[string]any
 		buttons []string
 		done    *string
+		kept    bool
+		seconds *int
+		heard   map[string]any
 	}
 	got, err := pgx.CollectRows(rows, func(rr pgx.CollectableRow) (row, error) {
 		var x row
-		err := rr.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.buttons, &x.m.CreatedAt, &x.done, &x.m.Payment, &x.m.Batch)
+		err := rr.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.buttons, &x.m.CreatedAt, &x.done, &x.m.Payment, &x.m.Batch, &x.kept, &x.seconds, &x.heard)
 		return x, err
 	})
 	if err != nil {
@@ -952,6 +988,8 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		}
 		x.m.Text = menuWithDone(x.m.Kind, x.m.Text, x.done)
 		x.m.Text = accountCardShown(x.m.Kind, x.m.Text) // chat_account_card.go
+		x.m.Voice = voiceOfRow(x.m.Kind, x.kept, x.seconds)
+		x.m.Heard = s.openHeard(ctx, tx, p.TenantID, x.heard)
 		for _, b := range x.buttons {
 			x.m.Buttons = append(x.m.Buttons, TaskiemButton{Title: b})
 		}

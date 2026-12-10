@@ -47,10 +47,18 @@ function parseChart(text: string): SalesChart | undefined {
     return undefined;
   }
 }
-import { BubbleShell, CopyItem, Ticks } from "./BubbleShell";
+import { BubbleShell, CopyItem, PopItem, Ticks } from "./BubbleShell";
+import { HeardNote, HeardQuote, TaskiemVoiceNote } from "./ChatVoiceNote";
+import { useConfirm } from "./ConfirmSheet";
+import {
+  deleteTaskiemVoice,
+  heardWords,
+  taskiemVoiceURL,
+  voiceNoteState,
+} from "../lib/taskiemvoice";
 import { SaveAsItem, useSaveAs } from "./SaveAs";
 import { useChatLive } from "./ChatLive";
-import { get, post, upload } from "../api";
+import { del, get, post, upload } from "../api";
 import type { Conversation } from "../lib/linkchat";
 import { categoriesOf } from "../lib/mentions";
 import {
@@ -216,6 +224,21 @@ export function TaskiemPane({
     [],
   );
   const act = useAction();
+  // A voice note's recording, deleted by who sent it (ChatVoiceNote.tsx):
+  // the note stays, saying the recording is no longer kept.
+  const sure = useConfirm();
+  const deleteRecording = (id: string) =>
+    void (async () => {
+      if (!(await sure.confirm(deleteTaskiemVoice))) return;
+      await act.run(async () => {
+        await del(taskiemVoiceURL(id));
+        setMessages((cur) =>
+          cur?.map((x) =>
+            x.id === id && x.voice ? { ...x, voice: { ...x.voice, playable: false } } : x,
+          ),
+        );
+      }, "Recording deleted");
+    })();
   const [tasksOpen, setTasksOpen] = useState(false);
   const [customersOpen, setCustomersOpen] = useState(false);
   const chatTools = useChatTools();
@@ -917,28 +940,52 @@ export function TaskiemPane({
             );
           const choice = pressed.get(m.id);
           const pressable = m.id === pressableId;
+          // A voice note of the person's, drawn with its bars and length
+          // (ChatVoiceNote.tsx); a reply to one, with what was heard.
+          const note = voiceNoteState(m);
+          const heard = !m.inbound && m.heard?.words.trim() ? m.heard : undefined;
+          const words = heardWords(m.text, heard);
           // The time sits in the corner of the last line when there are no
-          // buttons and it came from here.
+          // buttons and it came from here (under a note's bars, or the beta
+          // line).
           const inline =
-            m.channel === "web" && !(m.buttons && m.buttons.length > 0);
+            m.channel === "web" &&
+            !(m.buttons && m.buttons.length > 0) &&
+            note === "words" &&
+            !heard?.note?.trim();
           return (
             <BubbleShell
               id={m.id}
               mine={m.inbound}
               first={first}
               testid="taskiem-message"
-              what={m.text.split("\n")[0]?.slice(0, 60) ?? "message"}
+              what={
+                note !== "words"
+                  ? "Voice note"
+                  : (words.split("\n")[0]?.slice(0, 60) ?? "message")
+              }
               menu={
-                !m.local && m.text
+                !m.local && m.text && (note !== "gone")
                   ? (close) => ({
                       actions: (
                         <>
-                          <CopyItem text={m.text} />
-                          <SaveAsItem
-                            text={m.text}
-                            onSave={saveAs.fromWords}
-                            close={close}
-                          />
+                          {note === "words" && <CopyItem text={words} />}
+                          {note === "play" && (
+                            <PopItem
+                              icon="trash"
+                              danger
+                              onClick={() => (close(), deleteRecording(m.id))}
+                            >
+                              Delete the recording
+                            </PopItem>
+                          )}
+                          {note === "words" && (
+                            <SaveAsItem
+                              text={words}
+                              onSave={saveAs.fromWords}
+                              close={close}
+                            />
+                          )}
                         </>
                       ),
                     })
@@ -975,24 +1022,30 @@ export function TaskiemPane({
               }
             >
               {!m.inbound && first && <span className="who">Taskiem</span>}
-              <TaskiemText
-                text={m.text}
-                gap={inline}
-                known={known}
-                onRef={(r, from) =>
-                  c.openTool(
-                    r.kind === "invoice"
-                      ? "invoices"
-                      : r.kind === "bill"
-                        ? "bills"
-                        : r.kind === "purchase"
-                          ? "purchases"
-                          : "products",
-                    from,
-                    { rowId: r.id },
-                  )
-                }
-              />
+              {heard && <HeardQuote heard={heard} />}
+              {note !== "words" && m.voice ? (
+                <TaskiemVoiceNote id={m.id} voice={m.voice} />
+              ) : (
+                <TaskiemText
+                  text={m.text}
+                  gap={inline}
+                  known={known}
+                  onRef={(r, from) =>
+                    c.openTool(
+                      r.kind === "invoice"
+                        ? "invoices"
+                        : r.kind === "bill"
+                          ? "bills"
+                          : r.kind === "purchase"
+                            ? "purchases"
+                            : "products",
+                      from,
+                      { rowId: r.id },
+                    )
+                  }
+                />
+              )}
+              {heard && <HeardNote heard={heard} />}
               {cardRefs(m.text, known).length > 0 && (
                 <span className="tk-refs">
                   {cardRefs(m.text, known).map((r) => (
@@ -1078,6 +1131,7 @@ export function TaskiemPane({
         <CustomersSheet onClose={() => setCustomersOpen(false)} />
       )}
       {saveAs.node}
+      {sure.node}
     </section>
   );
 }

@@ -398,6 +398,11 @@ class TaskiemApi {
     return TaskiemPageOrderResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Delete a voice note's recording in the Taskiem chat (`DELETE /v1/taskiem-chat/{id}/recording`)
+  Future<void> deleteTaskiemVoiceRecording({required String id}) async {
+    await _t.send('DELETE', '/v1/taskiem-chat/${Uri.encodeComponent(id)}/recording');
+  }
+
   /// Whether Taskiem recognises the business's own money (`GET /v1/money/settings`)
   Future<MoneyInSettings> getMoneyInSettings() async {
     final j = await _t.send('GET', '/v1/money/settings');
@@ -6841,13 +6846,17 @@ class TaskiemChat {
 }
 
 class TaskiemMessage {
-  const TaskiemMessage({this.batch, this.buttons, required this.channel, required this.createdAt, required this.id, required this.inbound, required this.kind, this.payment, this.paymentKind, this.paymentStatus, required this.text});
+  const TaskiemMessage({this.batch, this.buttons, required this.channel, required this.createdAt, this.heard, required this.id, required this.inbound, required this.kind, this.payment, this.paymentKind, this.paymentStatus, required this.text, this.voice});
 
   /// The batch of payments a diary line is about
   final String? batch;
   final List<TaskiemMessageButtonsItem>? buttons;
   final String channel;
   final DateTime createdAt;
+  /// On Taskiem's reply to a voice note in the Taskiem chat, what was heard,
+  /// drawn as a quote at the top of the reply (its text the answer alone); on
+  /// WhatsApp and Telegram the words say it instead
+  final TaskiemMessageHeard? heard;
   final String id;
   /// The person said it (else Taskiem did)
   final bool inbound;
@@ -6907,12 +6916,20 @@ class TaskiemMessage {
   /// (prepared) or done
   final String? paymentStatus;
   final String text;
+  /// On the person's own voice note sent in the Taskiem chat on the web or in
+  /// the app, its recording as kept now; none on a note whose recording was
+  /// never kept. Kept as a voice command's recording is, for the business's
+  /// keeping time for voice recordings; played with GET
+  /// /v1/taskiem-chat/{id}/recording and deleted with DELETE on it, by the
+  /// person who sent it only
+  final TaskiemMessageVoice? voice;
 
   factory TaskiemMessage.fromJson(Map<String, dynamic> j) => TaskiemMessage(
         batch: j['batch'] == null ? null : j['batch'] as String,
         buttons: j['buttons'] == null ? null : (j['buttons'] as List).map((e) => TaskiemMessageButtonsItem.fromJson(e as Map<String, dynamic>)).toList(),
         channel: j['channel'] as String,
         createdAt: DateTime.parse(j['created_at'] as String),
+        heard: j['heard'] == null ? null : TaskiemMessageHeard.fromJson(j['heard'] as Map<String, dynamic>),
         id: j['id'] as String,
         inbound: j['inbound'] as bool,
         kind: j['kind'] as String,
@@ -6920,6 +6937,7 @@ class TaskiemMessage {
         paymentKind: j['payment_kind'] == null ? null : j['payment_kind'] as String,
         paymentStatus: j['payment_status'] == null ? null : j['payment_status'] as String,
         text: j['text'] as String,
+        voice: j['voice'] == null ? null : TaskiemMessageVoice.fromJson(j['voice'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -6927,6 +6945,7 @@ class TaskiemMessage {
         'buttons': ?buttons?.map((e) => e.toJson()).toList(),
         'channel': channel,
         'created_at': createdAt.toUtc().toIso8601String(),
+        'heard': ?heard?.toJson(),
         'id': id,
         'inbound': inbound,
         'kind': kind,
@@ -6934,6 +6953,7 @@ class TaskiemMessage {
         'payment_kind': ?paymentKind,
         'payment_status': ?paymentStatus,
         'text': text,
+        'voice': ?voice?.toJson(),
       };
 }
 
@@ -6952,6 +6972,54 @@ class TaskiemMessageButtonsItem {
   Map<String, dynamic> toJson() => {
         'id': ?id,
         'title': title,
+      };
+}
+
+/// On Taskiem's reply to a voice note in the Taskiem chat, what was heard,
+/// drawn as a quote at the top of the reply (its text the answer alone); on
+/// WhatsApp and Telegram the words say it instead
+class TaskiemMessageHeard {
+  const TaskiemMessageHeard({this.note, required this.words});
+
+  /// The line under the answer ("Voice notes are in beta, so please check
+  /// this."); none when the reply is that line alone
+  final String? note;
+  /// What was heard (masked, at most 300 characters)
+  final String words;
+
+  factory TaskiemMessageHeard.fromJson(Map<String, dynamic> j) => TaskiemMessageHeard(
+        note: j['note'] == null ? null : j['note'] as String,
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': ?note,
+        'words': words,
+      };
+}
+
+/// On the person's own voice note sent in the Taskiem chat on the web or in the
+/// app, its recording as kept now; none on a note whose recording was never
+/// kept. Kept as a voice command's recording is, for the business's keeping
+/// time for voice recordings; played with GET /v1/taskiem-chat/{id}/recording
+/// and deleted with DELETE on it, by the person who sent it only
+class TaskiemMessageVoice {
+  const TaskiemMessageVoice({required this.playable, required this.seconds});
+
+  /// The recording is still kept (else it was deleted or is past its keeping
+  /// time)
+  final bool playable;
+  /// How long it is, kept after the recording goes
+  final int seconds;
+
+  factory TaskiemMessageVoice.fromJson(Map<String, dynamic> j) => TaskiemMessageVoice(
+        playable: j['playable'] as bool,
+        seconds: (j['seconds'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'playable': playable,
+        'seconds': seconds,
       };
 }
 

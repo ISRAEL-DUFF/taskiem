@@ -2879,6 +2879,11 @@
       "reviewed": true,
       "context": "USSD: rate limit"
     },
+    "voice.beta": {
+      "text": "Voice notes are in beta, so please check this.",
+      "reviewed": true,
+      "context": "Under the reply to a voice note in the Taskiem chat, what was heard quoted above it"
+    },
     "voice.empty": {
       "text": "I could not hear any words in that voice note. Please type your message.",
       "reviewed": true,

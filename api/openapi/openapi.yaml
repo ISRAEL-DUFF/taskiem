@@ -14880,6 +14880,69 @@ paths:
                 $ref: '#/components/schemas/TaskiemChat'
         default:
           $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/{id}/recording:
+    get:
+      operationId: getTaskiemVoiceRecording
+      tags:
+      - Links
+      summary: Play a voice note in the Taskiem chat
+      description: 'The recording of the person''s own voice note in their Taskiem chat; only the person who sent it. 410 once it is no longer kept (deleted, or past the business''s keeping time for voice recordings).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteTaskiemVoiceRecording
+      tags:
+      - Links
+      summary: Delete a voice note's recording in the Taskiem chat
+      description: 'The person who sent the voice note deletes its recording; the note stays, saying how long it was, and no longer plays. Deleting one already gone does nothing.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        default:
+          $ref: '#/components/responses/Error'
   /v1/taskiem-chat/menus/{id}/close:
     post:
       operationId: closeChatMenu
@@ -64527,6 +64590,31 @@ components:
           type: string
           format: uuid
           description: The batch of payments a diary line is about
+        voice:
+          type: object
+          additionalProperties: false
+          required: [seconds, playable]
+          description: 'On the person''s own voice note sent in the Taskiem chat on the web or in the app, its recording as kept now; none on a note whose recording was never kept. Kept as a voice command''s recording is, for the business''s keeping time for voice recordings; played with GET /v1/taskiem-chat/{id}/recording and deleted with DELETE on it, by the person who sent it only'
+          properties:
+            seconds:
+              type: integer
+              minimum: 0
+              description: How long it is, kept after the recording goes
+            playable:
+              type: boolean
+              description: The recording is still kept (else it was deleted or is past its keeping time)
+        heard:
+          type: object
+          additionalProperties: false
+          required: [words]
+          description: 'On Taskiem''s reply to a voice note in the Taskiem chat, what was heard, drawn as a quote at the top of the reply (its text the answer alone); on WhatsApp and Telegram the words say it instead'
+          properties:
+            words:
+              type: string
+              description: What was heard (masked, at most 300 characters)
+            note:
+              type: string
+              description: 'The line under the answer ("Voice notes are in beta, so please check this."); none when the reply is that line alone'
         buttons:
           type: array
           items:

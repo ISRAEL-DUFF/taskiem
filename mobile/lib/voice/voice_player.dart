@@ -27,8 +27,30 @@ import '../theme/theme.dart';
 import 'voice_queue.dart';
 
 class VoiceRecording extends StatefulWidget {
-  const VoiceRecording({super.key, required this.auth, required this.id, required this.seconds, this.folder, this.player});
+  const VoiceRecording({
+    super.key,
+    required this.auth,
+    required this.id,
+    required this.seconds,
+    this.folder,
+    this.player,
+    this.path,
+    this.label = 'What was said',
+    this.bubble = false,
+  });
   final Auth auth;
+
+  /// Where the recording is fetched from (a voice command's, unless given:
+  /// the Taskiem chat's voice note, chat/voice_note_card.dart).
+  final String? path;
+
+  /// What a screen reader hears before its length.
+  final String label;
+
+  /// Drawn in a chat bubble, as a people chat's voice note
+  /// (chat/attachments.dart): no pill of its own, the bars in the words'
+  /// colour.
+  final bool bubble;
 
   /// Where the copy is kept while it plays (the phone's temporary folder;
   /// a test's own).
@@ -114,7 +136,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
   /// The copy on the phone: fetched once, whoever asks first.
   Future<File> _fetch() => _fetching ??= () async {
     try {
-      final bytes = await widget.auth.transport.bytes('$voiceApi/${widget.id}/recording');
+      final bytes = await widget.auth.transport.bytes(widget.path ?? '$voiceApi/${widget.id}/recording');
       final dir = await (widget.folder ?? getTemporaryDirectory)();
       final file = File('${dir.path}/voice-${widget.id}.m4a');
       await file.writeAsBytes(bytes, flush: true);
@@ -216,7 +238,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final ink = dark ? t.brandDarkText : t.tkOnPine;
     return Semantics(
-      label: 'What was said, ${_clock(length)}',
+      label: '${widget.label}, ${_clock(length)}',
       value: _loading ? 'Loading' : (_failed ? "Couldn't load the recording" : null),
       button: true,
       onTapHint: _loading ? 'Stop loading' : (_failed ? 'Try again' : (_playing ? 'Pause' : 'Play')),
@@ -228,8 +250,8 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
           onTap: _toggle,
           child: Container(
             height: 48,
-            padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
-            decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(24)),
+            padding: widget.bubble ? EdgeInsets.zero : const EdgeInsets.fromLTRB(6, 6, 14, 6),
+            decoration: widget.bubble ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(24)),
             child: Row(
               children: [
                 Container(
@@ -265,14 +287,14 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
                           builder: (context, child) => Opacity(opacity: _loading ? 0.45 + 0.35 * (1 - (2 * _turn.value - 1).abs()) : 1, child: child),
                           child: CustomPaint(
                             size: const Size(double.infinity, 24),
-                            painter: VoiceBars(seed: widget.id.hashCode, progress: progress, color: look.accent),
+                            painter: VoiceBars(seed: widget.id.hashCode, progress: progress, color: widget.bubble ? t.text : look.accent),
                           ),
                         ),
                 ),
                 const SizedBox(width: 12),
                 Text(
                   _clock(_at > Duration.zero ? _at : length),
-                  style: tkText(size: 13, lineHeight: 1, color: t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                  style: tkText(size: widget.bubble ? 12 : 13, lineHeight: 1, color: widget.bubble ? t.chatOutMeta : t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                 ),
               ],
             ),

@@ -89,6 +89,9 @@ taskiemMoneyInAnswer
 taskiemMatchedUndo
 # A page order card read again after an action from it (chat_page_order.go)
 taskiemPageOrder
+# A voice note's recording deleted by who sent it (chat_voice_note.go); played
+# with the transport's bytes (voice_note_card.dart)
+deleteTaskiemVoiceRecording
 # Money settings: from what amount money that matched by itself shows
 getMoneyInSettings
 putMoneyInSettings

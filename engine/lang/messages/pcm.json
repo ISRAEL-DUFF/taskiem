@@ -2684,6 +2684,10 @@
       "text": "Too many requests from this number. Abeg try again later.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Voice note still dey test (beta), so abeg check am.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "I no hear any word for that voice note. Abeg type your message.",
       "reviewed": false
