@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// The kit and the theme draw the look; these files are the chat's own
 /// cards and bubbles, kept as the web chat's (parity_test), not calm pages.
 const _notPages = {
+  'account_card.dart',
   'alerts.dart',
   'cards.dart',
   'conversation.dart',

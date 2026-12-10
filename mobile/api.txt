@@ -71,6 +71,9 @@ chatActionChoices
 closeChatMenu
 # An expense card saved from the chat (chat_expense.go)
 saveChatExpense
+# The account card's Pay and Save as (chat_account_card.go)
+getChatAccount
+saveChatAccount
 # The weekly money card's Send to my accountant, and Your accountant in
 # Money's settings (chat_money_week.go, money_accountant.go)
 getMoneyAccountant

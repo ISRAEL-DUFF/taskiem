@@ -14915,6 +14915,117 @@ paths:
           description: Closed
         default:
           $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/accounts/{id}:
+    get:
+      operationId: getChatAccount
+      tags:
+      - Links
+      summary: The account of an account card, to pay
+      description: 'Account details sent alone in the business''s Taskiem chat on the web and in the app are an account card (kind account_read), its text the AccountReadCard JSON, which never holds the number: Pay reads the account here, as POST /v1/payments/read answers, to fill the Pay sheet with (the number, the bank and its code, the bank''s name for it, and `payee`, its @name once saved from the card). Nothing is paid. The person''s own card only; 404 once it has expired. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [found, account_number, bank_name, name]
+                properties:
+                  found: {type: boolean}
+                  account_number: {type: string}
+                  bank_name: {type: string}
+                  bank_code: {type: string}
+                  name:
+                    type: string
+                    description: The bank's name for the account
+                  payee:
+                    type: string
+                    description: The @name (without the @) it was saved under from the card
+        '404':
+          description: No such card of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/accounts/{id}/save:
+    post:
+      operationId: saveChatAccount
+      tags:
+      - Links
+      summary: Save the account of an account card
+      description: 'Save as on an account card: its account kept in the business''s saved things under `name`, as POST /v1/saved keeps one (checked with the bank through the payments connection; kept unchecked with `check_problem` when it could not be checked just now), its title the bank''s name for it; once. The card is then saved, with the name (card). 409 `name_taken` when the business uses the name, or when the card is saved already. The person''s own card only. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: saved.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 33
+                  description: 'The name to call it up by: small letters, numbers and -, 2 to 32 characters (an @ before it is dropped)'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [card, saved]
+                properties:
+                  card:
+                    $ref: '#/components/schemas/AccountReadCard'
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+                  check_problem:
+                    type: string
+        '404':
+          description: No such card of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The name is taken, or the card is saved already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/taskiem-chat/expenses/{id}/save:
     post:
       operationId: saveChatExpense
@@ -64234,6 +64345,30 @@ components:
         state:
           type: string
           enum: [matched, undone]
+    AccountReadCard:
+      type: object
+      additionalProperties: false
+      description: 'An account card of the Taskiem chat (kind account_read): account details sent alone, the name checked with the bank. Never the full number.'
+      required: [name, bank, account, save_as, state]
+      properties:
+        name:
+          type: string
+          description: The bank's name for the account (FRANCIS OBI)
+        bank:
+          type: string
+          description: The bank's short name (GTBank)
+        account:
+          type: string
+          description: The number masked (••6789)
+        save_as:
+          type: string
+          description: The name offered for Save as, the holder's first name (francis), with the surname's initial (francis-o) or a number when the business uses it
+        state:
+          type: string
+          enum: [read, saved]
+        saved_name:
+          type: string
+          description: The name it was saved under from the card
     ExpenseCard:
       type: object
       additionalProperties: false
@@ -64279,8 +64414,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo).'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).'
         text:
           type: string
         payment:

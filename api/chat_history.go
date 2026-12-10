@@ -212,10 +212,11 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 	// (payroll_runs_chat.go, payroll_add.go); so is a Sale card (stock_sale_card.go)
 	// a stock card (chat_stock_cards.go) and an expense or spending card
 	// (chat_expense.go, chat_spending.go), the weekly money card
-	// (chat_money_week.go), a leak card (chat_leaks.go) and a money-in or
-	// matched card (chat_money_in_card.go), whose amounts and times are digits.
+	// (chat_money_week.go), a leak card (chat_leaks.go), a money-in or
+	// matched card (chat_money_in_card.go), whose amounts and times are digits,
+	// and an account card (chat_account_card.go), its number sealed inside.
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
-		kind != "expense" && kind != "spending" && kind != "money_week" && kind != "leak" && !moneyCardKind(kind) {
+		kind != "expense" && kind != "spending" && kind != "account_read" && kind != "money_week" && kind != "leak" && !moneyCardKind(kind) {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -686,6 +687,9 @@ func (s *Server) taskiemChatRoutes(r chi.Router) {
 	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/money-match", s.postMoneyMatch)
 	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/money-in/{id}/answer", s.postMoneyInAnswer)
 	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/matched/{id}/undo", s.postMatchedUndo)
+	// The account card (chat_account_card.go): Pay fills the Pay sheet; Save as keeps it in Saved.
+	r.With(s.need(PermMoneyPay)).Get("/taskiem-chat/accounts/{id}", s.getAccountCard)
+	r.With(s.need(PermSavedManage), s.tenantWide).Post("/taskiem-chat/accounts/{id}/save", s.saveAccountCard)
 }
 
 // webMediaID names a file that came with a web message (chat.upload).
@@ -876,6 +880,7 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 				x.m.Text, _ = v.(string)
 			}
 			x.m.Text = menuWithDone(x.m.Kind, x.m.Text, x.done)
+			x.m.Text = accountCardShown(x.m.Kind, x.m.Text) // chat_account_card.go
 			for _, b := range x.buttons {
 				x.m.Buttons = append(x.m.Buttons, TaskiemButton{Title: b})
 			}
@@ -934,6 +939,7 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 			x.m.Text, _ = v.(string)
 		}
 		x.m.Text = menuWithDone(x.m.Kind, x.m.Text, x.done)
+		x.m.Text = accountCardShown(x.m.Kind, x.m.Text) // chat_account_card.go
 		for _, b := range x.buttons {
 			x.m.Buttons = append(x.m.Buttons, TaskiemButton{Title: b})
 		}

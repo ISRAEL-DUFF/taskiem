@@ -57,6 +57,7 @@ import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
 import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
 import 'leak_card.dart' show LeakCardData, LeakChatCard;
+import 'account_card.dart' show AccountChatCard, accountCardOf;
 import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
@@ -1367,6 +1368,12 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           if (m.kind == 'leak') {
             final card = LeakCardData.parse(m.text);
             if (card != null) return LeakChatCard(key: ValueKey('leak-${x.id}'), auth: d.chats.auth, card: card);
+          }
+          // Account details sent alone: Pay and Save as on their card
+          // (account_card.dart).
+          if (m.kind == 'account_read') {
+            final card = accountCardOf(m.text);
+            if (card != null) return AccountChatCard(key: ValueKey('account-${x.id}'), auth: d.chats.auth, id: x.id, card: card);
           }
           // Money that came in, and a match made from its card with Undo
           // (money_in_card.dart).

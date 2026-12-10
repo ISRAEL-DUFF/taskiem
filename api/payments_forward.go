@@ -203,18 +203,35 @@ func (s *Server) payAskWith(ctx context.Context, c *chat, reading saved.Reading,
 	if res != nil {
 		name = res.AccountName
 	}
-	saveAs := pastedSaveName(name)
-	if name == "" {
-		name = saved.Masked(number)
+	// The name offered for Saved: the holder's first name, free among the
+	// business's saved things (chat_account_card.go).
+	var names map[string]bool
+	if err := s.savedTx(ctx, o, func(tx pgx.Tx) (err error) {
+		names, err = savedNamesTx(ctx, tx, o)
+		return err
+	}); err != nil {
+		return err
 	}
-	if saveAs == "" {
-		saveAs = "payee"
-	}
-	words := c.t(ask, "name", whatsapp.SafeText(name), "bank", whatsapp.SafeText(bank), "account", "••"+saved.Last4(number), "save", saveAs)
+	saveAs := accountSaveName(name, func(n string) bool { return names[n] })
 	st := &chatSteps{Action: a.ID, Values: map[string]string{"number": number, "bank": bank}}
 	if ask == "wa.pay.pasted.ask" {
 		st.Paste, st.SaveAs = true, saveAs
+		// In the business's Taskiem chat on the web and in the app, account
+		// details sent alone are a card, with Pay and Save as on it; how
+		// much and what for, or "save", may still be typed after it.
+		if name != "" && c.cards() && c.tenant.Kind != "personal" {
+			if err := s.saveSession(ctx, c, stateCollecting, chatData{Steps: st}, waPendingTTL); err != nil {
+				return err
+			}
+			if shown, err := s.sayAccountCard(ctx, c, acct, name, saveAs); shown || err != nil {
+				return err
+			}
+		}
 	}
+	if name == "" {
+		name = saved.Masked(number)
+	}
+	words := c.t(ask, "name", whatsapp.SafeText(name), "bank", whatsapp.SafeText(bank), "account", "••"+saved.Last4(number), "save", saveAs)
 	return s.payStepsOf(ctx, c, st, words)
 }
 
