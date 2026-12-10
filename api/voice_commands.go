@@ -1596,6 +1596,12 @@ func (s *Server) voiceSettingsPut(w http.ResponseWriter, r *http.Request) {
 			WHERE tenant_id = $1 AND audio_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
 			return err
 		}
+		// And voice notes in the Taskiem chat, from when each was sent
+		// (chat_voice_note.go).
+		if _, err := tx.Exec(r.Context(), `UPDATE chat_history SET voice_until = created_at + make_interval(days => $2)
+			WHERE tenant_id = $1 AND voice_path IS NOT NULL`, p.TenantID, in.KeepDays); err != nil {
+			return err
+		}
 		// And a class's marks said by voice (§30): kept from when each
 		// part was heard.
 		if _, err := tx.Exec(r.Context(), `UPDATE school_reading_parts SET audio_until = heard_at + make_interval(days => $2)
