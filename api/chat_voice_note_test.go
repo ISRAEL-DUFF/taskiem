@@ -83,6 +83,12 @@ func TestTaskiemVoiceNote(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT round(extract(epoch FROM voice_until - now()) / 86400)::int FROM chat_history WHERE id = $1`, id).Scan(&days); err != nil || days != 90 {
 		t.Errorf("kept for: %d days %v", days, err)
 	}
+	// The keeping time changed in Settings › Voice: kept that long from
+	// when it was sent, as voice commands' recordings are.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": true, "keep_days": 30})
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT round(extract(epoch FROM voice_until - created_at) / 86400)::int FROM chat_history WHERE id = $1`, id).Scan(&days); err != nil || days != 30 {
+		t.Errorf("kept for, once changed: %d days %v", days, err)
+	}
 
 	// Played back, to the person who sent it only.
 	if code, _, body := owner.getRaw(t, "/v1/taskiem-chat/"+id+"/recording"); code != 200 || len(body) == 0 {
