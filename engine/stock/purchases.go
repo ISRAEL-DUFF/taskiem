@@ -537,12 +537,15 @@ type Settings struct {
 	// CountLimitKobo: a count's loss worth more than this at cost is a
 	// leak; nil, ₦5,000 (K4).
 	CountLimitKobo *int64 `json:"count_limit_kobo"`
+	// CashierCredit lets those who sell but may not manage invoices (a
+	// cashier) sell on credit (the counter §5.4); off until turned on.
+	CashierCredit bool `json:"cashier_credit"`
 }
 
 // SettingsTx reads the business's stock settings.
 func SettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (Settings, error) {
 	var s Settings
-	err := tx.QueryRow(ctx, `SELECT purchase_limit_kobo, count_limit_kobo FROM stock_settings WHERE tenant_id = $1`, tenant).Scan(&s.PurchaseLimitKobo, &s.CountLimitKobo)
+	err := tx.QueryRow(ctx, `SELECT purchase_limit_kobo, count_limit_kobo, cashier_credit FROM stock_settings WHERE tenant_id = $1`, tenant).Scan(&s.PurchaseLimitKobo, &s.CountLimitKobo, &s.CashierCredit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, nil
 	}
@@ -556,10 +559,10 @@ func PutSettingsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Settings,
 			return fmt.Errorf("%w: a limit is from ₦0 to ₦100,000,000", ErrPurchase)
 		}
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO stock_settings (tenant_id, purchase_limit_kobo, count_limit_kobo, updated_by) VALUES ($1, $2, $3, $4)
+	_, err := tx.Exec(ctx, `INSERT INTO stock_settings (tenant_id, purchase_limit_kobo, count_limit_kobo, cashier_credit, updated_by) VALUES ($1, $2, $3, $5, $4)
 		ON CONFLICT (tenant_id) DO UPDATE SET purchase_limit_kobo = EXCLUDED.purchase_limit_kobo, count_limit_kobo = EXCLUDED.count_limit_kobo,
-		  updated_by = EXCLUDED.updated_by, updated_at = now()`,
-		tenant, s.PurchaseLimitKobo, s.CountLimitKobo, actor)
+		  cashier_credit = EXCLUDED.cashier_credit, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+		tenant, s.PurchaseLimitKobo, s.CountLimitKobo, actor, s.CashierCredit)
 	if err != nil {
 		return err
 	}

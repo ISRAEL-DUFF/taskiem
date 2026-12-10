@@ -13,8 +13,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
+	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
@@ -89,9 +91,24 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		PaidHow    string     `json:"paid_how"`
 		Note       string     `json:"note"`
 		EntryID    *uuid.UUID `json:"entry_id"`
+		// Via is where the sale is made: "counter" from the Sell screen,
+		// else it is the web's.
+		Via string `json:"via"`
+		// TenderedKobo is what the buyer gave, for cash.
+		TenderedKobo *int64 `json:"tendered_kobo"`
+		// Customer is who owes for a sale on credit.
+		Customer *saleCustomer `json:"customer"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	switch in.Via {
+	case "":
+		in.Via = stock.ViaWeb
+	case stock.ViaCounter, stock.ViaWeb:
+	default:
+		s.fail(w, r, fmt.Errorf("%w: via is counter or web", errBadRequest))
 		return
 	}
 	p := principalFrom(r.Context())
@@ -109,14 +126,40 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.stockFail(w, r, err)
 		return
 	}
-	x, err := s.Stock.RecordSale(r.Context(), p.TenantID, stock.SaleIn{Lines: lines, AmountKobo: in.AmountKobo, PaidHow: in.PaidHow, Note: in.Note,
-		Actor: p.Actor(), Key: "api-" + key, Entry: in.EntryID}, s.moneyLog())
+	// A price other than the listed one is for those who may (§5.4). A
+	// terminal's sale given its items is for the money that came.
+	changes := priceChanges(items, lines, in.AmountKobo)
+	if len(changes) > 0 && in.EntryID == nil && !p.Can(PermSalePrice) {
+		s.fail(w, r, fmt.Errorf("%w: only a manager can change a price: sell at the listed price, or ask a manager", errForbidden))
+		return
+	}
+	sale := stock.SaleIn{Lines: lines, AmountKobo: in.AmountKobo, PaidHow: in.PaidHow, Note: in.Note,
+		Actor: p.Actor(), Key: "api-" + key, Entry: in.EntryID, Via: in.Via, TenderedKobo: in.TenderedKobo}
+	if in.PaidHow == stock.Credit {
+		if err := s.creditFromAPI(r, p, key, in.Customer, &sale); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	x, err := s.Stock.RecordSale(r.Context(), p.TenantID, sale, s.moneyLog())
+	if errors.Is(err, invoicing.ErrNotFound) {
+		s.fail(w, r, fmt.Errorf("%w: no such customer", errBadRequest))
+		return
+	}
+	if errors.Is(err, invoicing.ErrInvalid) {
+		s.fail(w, r, fmt.Errorf("%w: %s", errBadRequest, strings.TrimPrefix(err.Error(), "invoicing: invalid: ")))
+		return
+	}
 	if err != nil {
 		s.stockFail(w, r, err)
 		return
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		return auditTx(r, tx, "stock.sale", x.Reference, map[string]any{"sale_id": x.ID, "amount_kobo": x.AmountKobo, "paid_how": x.PaidHow})
+		detail := map[string]any{"sale_id": x.ID, "amount_kobo": x.AmountKobo, "paid_how": x.PaidHow, "via": x.Via}
+		if len(changes) > 0 && !x.Replayed {
+			detail["price_changes"] = changes
+		}
+		return auditTx(r, tx, "stock.sale", x.Reference, detail)
 	}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -125,6 +168,116 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.diaryChange(r.Context(), p, saleWords(x.Lines, x.AmountKobo, x.PaidHow))
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"sale": x})
+}
+
+// saleCustomer is who owes for a sale on credit: a customer of the book by
+// their key (as GET /v1/counter/customers answers), or someone new by
+// name, with a phone when there is one.
+type saleCustomer struct {
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+}
+
+// priceChange is a price sold that is not the listed one, for the audit
+// log: a line's, or (Item "") the sale's amount against its lines.
+type priceChange struct {
+	Item       string `json:"item,omitempty"`
+	ListedKobo int64  `json:"listed_kobo"`
+	SoldKobo   int64  `json:"sold_kobo"`
+}
+
+// priceChanges finds where a sale leaves the catalogue's prices: a line
+// sold at another price than its item's (the listed price is then kept on
+// the line), and an amount that is not its lines' total. An item with no
+// listed price has none to leave.
+func priceChanges(items []stock.Item, lines []stock.SaleLine, amount *int64) []priceChange {
+	byID := make(map[string]stock.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	var out []priceChange
+	var total int64
+	priced := true
+	for i := range lines {
+		l := &lines[i]
+		it := byID[l.ItemID]
+		if it.PriceKobo == nil {
+			priced = false
+			continue
+		}
+		if l.PriceKobo != *it.PriceKobo {
+			listed := *it.PriceKobo
+			l.ListedKobo = &listed
+			out = append(out, priceChange{Item: l.Item, ListedKobo: listed, SoldKobo: l.PriceKobo})
+		}
+		total += l.PriceKobo * l.Quantity
+	}
+	if amount != nil && priced && *amount != total {
+		out = append(out, priceChange{ListedKobo: total, SoldKobo: *amount})
+	}
+	return out
+}
+
+// mayCredit says whether p may sell on credit: those who manage invoices,
+// and those who sell where the owner lets them (stock settings).
+func (s *Server) mayCredit(r *http.Request, p *Principal) (bool, error) {
+	if p.Can(PermInvoiceManage) {
+		return true, nil
+	}
+	if !p.Can(PermTableEdit) {
+		return false, nil
+	}
+	var set stock.Settings
+	err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		set, err = stock.SettingsTx(r.Context(), tx, p.TenantID)
+		return err
+	})
+	return set.CashierCredit, err
+}
+
+// creditFromAPI makes a sale on credit's debt: the customer's notebook
+// line, written in the sale's transaction as chat's is.
+func (s *Server) creditFromAPI(r *http.Request, p *Principal, key string, c *saleCustomer, sale *stock.SaleIn) error {
+	if s.Invoices == nil {
+		return fmt.Errorf("%w: selling on credit is not available on this platform", errConflict)
+	}
+	ok, err := s.mayCredit(r, p)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: only a manager can sell on credit here", errForbidden)
+	}
+	if c == nil || (c.Key == "" && strings.TrimSpace(c.Name) == "") {
+		return fmt.Errorf("%w: a sale on credit names the customer: their key, or a name", errBadRequest)
+	}
+	phone := ""
+	if c.Key == "" && strings.TrimSpace(c.Phone) != "" {
+		if phone, err = sender.NormalisePhone(strings.TrimSpace(c.Phone), s.smsCountries()); err != nil {
+			return fmt.Errorf("%w: the phone number is a Nigerian mobile number, like 0803 123 4567", errBadRequest)
+		}
+	}
+	tenant, actor := p.TenantID, p.Actor()
+	sale.OnCredit = func(ctx context.Context, tx pgx.Tx, lines []stock.SaleLine, amount int64) (uuid.UUID, error) {
+		var cust invoicing.BookCustomer
+		var err error
+		switch {
+		case c.Key == "":
+			cust, err = s.Invoices.NewBookCustomer(ctx, tx, tenant, c.Name, phone, actor)
+		case strings.HasPrefix(c.Key, invoicing.SentRefPrefix):
+			cust, err = s.Invoices.AdoptCustomer(ctx, tx, tenant, strings.TrimPrefix(c.Key, invoicing.SentRefPrefix), actor)
+		default:
+			cust, err = s.Invoices.BookCustomerByKey(ctx, tx, tenant, c.Key)
+		}
+		if err != nil {
+			return uuid.Nil, err
+		}
+		inv, err := s.Invoices.RecordCredit(ctx, tx, tenant, "sale:api-"+key, cust, creditDraft(lines, amount), actor)
+		return inv.ID, err
+	}
+	return nil
 }
 
 // saleWords is a sale's diary line: "Sold 2 Rice 50kg, 1 Garri: ₦160,000

@@ -774,6 +774,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/stock/items/{id}/variants/photo", s.clearPhotoOfChoice)
 			r.With(s.need(PermTableRead)).Get("/stock/sales", s.getSales)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales", s.recordSale)
+			// The counter (counter.go; docs/spec/counter.md).
+			r.With(s.need(PermTableRead)).Get("/stock/lookup", s.lookupStockCode)
+			r.With(s.need(PermTableEdit)).Get("/counter", s.getCounter)
+			r.With(s.need(PermTableEdit)).Get("/counter/customers", s.counterCustomers)
 			// Counts and shrinkage (stock_counts.go, K4).
 			r.With(s.need(PermTableRead)).Get("/stock/counts", s.listCounts)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/counts", s.recordCount)
