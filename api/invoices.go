@@ -471,7 +471,7 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 // a while, and must not hold back a customer waiting for an account
 // number or a paid invoice's run.
 func (s *Server) runInvoicePayments(ctx context.Context) {
-	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger}
+	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger, Opened: s.LeakOpened}
 	if s.Invoices.LinkReceived == nil {
 		// A payment through a customer's link is the customer's money.
 		s.Invoices.LinkReceived = func(ctx context.Context, tenant, link uuid.UUID, r invoicing.Received) error {
