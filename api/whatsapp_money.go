@@ -381,7 +381,9 @@ func (s *Server) waMoneyStart(ctx context.Context, c *chat, m chatMoney, command
 		// In the Taskiem chat on the web and in the app: a card to check,
 		// changed and saved there (chat_expense.go).
 		if c.cards() {
-			return true, s.sayExpenseCard(ctx, c, m, labelID)
+			if shown, err := s.sayExpenseCard(ctx, c, m, labelID); shown || err != nil {
+				return true, err
+			}
 		}
 	}
 	data := chatData{Money: &m, Nonce: uuid.NewString()}

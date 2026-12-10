@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { get, post } from "../api";
 import { KitLoading, Sheet } from "../kit";
@@ -35,31 +35,58 @@ export function SaleChatCard({
   const [busy, setBusy] = useState(false);
   const how = paidHowWords(card.paid_how);
   const low = lowWords(card.left);
+  // The receipt's link is fetched as the finger or pointer reaches the
+  // button, so the share menu can open straight from the press: Safari
+  // refuses a share asked for after waiting on the network.
+  const got = useRef<OneSale | undefined>(undefined);
+  const getting = useRef<Promise<OneSale> | undefined>(undefined);
+  const prefetch = () => {
+    getting.current ??= get<OneSale>(
+      `/v1/stock/sales/${encodeURIComponent(card.sale_id)}`,
+    ).then(
+      (r) => (got.current = r),
+      (e: unknown) => {
+        getting.current = undefined;
+        throw e;
+      },
+    );
+    return getting.current;
+  };
+  const share = async (r: OneSale) => {
+    if (!r.receipt_url) {
+      toast("This sale has no receipt to send.", "error");
+      return;
+    }
+    const words = receiptShareWords(r.business, r.receipt_url);
+    const nav = navigator as Navigator & {
+      share?: (d: ShareData) => Promise<void>;
+    };
+    if (nav.share) {
+      try {
+        await nav.share({ title: `Receipt ${card.reference}`, text: words });
+      } catch (e) {
+        // Not allowed (the press was too long ago): copy it instead.
+        if (!(e instanceof DOMException && e.name === "NotAllowedError"))
+          throw e;
+        await navigator.clipboard.writeText(words);
+        toast("Receipt link copied", "success");
+        return;
+      }
+      // Shared: a line in the chat says so.
+      await post("/v1/chat-diary", {
+        where: "taskiem",
+        text: receiptSharedLine(card.reference),
+      }).then(onDiary, () => undefined);
+    } else {
+      await navigator.clipboard.writeText(words);
+      toast("Receipt link copied", "success");
+    }
+  };
   const sendReceipt = async () => {
     setBusy(true);
     try {
-      const r = await get<OneSale>(
-        `/v1/stock/sales/${encodeURIComponent(card.sale_id)}`,
-      );
-      if (!r.receipt_url) {
-        toast("This sale has no receipt to send.", "error");
-        return;
-      }
-      const words = receiptShareWords(r.business, r.receipt_url);
-      const nav = navigator as Navigator & {
-        share?: (d: ShareData) => Promise<void>;
-      };
-      if (nav.share) {
-        await nav.share({ title: `Receipt ${card.reference}`, text: words });
-        // Shared: a line in the chat says so.
-        await post("/v1/chat-diary", {
-          where: "taskiem",
-          text: receiptSharedLine(card.reference),
-        }).then(onDiary, () => undefined);
-      } else {
-        await navigator.clipboard.writeText(words);
-        toast("Receipt link copied", "success");
-      }
+      // Already here: share at once, within the press.
+      await share(got.current ?? (await prefetch()));
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError"))
         toast(e instanceof Error ? e.message : "Could not send it", "error");
@@ -98,6 +125,9 @@ export function SaleChatCard({
           type="button"
           className="tk-alert-go"
           disabled={busy}
+          onPointerEnter={() => void prefetch().catch(() => undefined)}
+          onPointerDown={() => void prefetch().catch(() => undefined)}
+          onFocus={() => void prefetch().catch(() => undefined)}
           onClick={() => void sendReceipt()}
         >
           Send receipt

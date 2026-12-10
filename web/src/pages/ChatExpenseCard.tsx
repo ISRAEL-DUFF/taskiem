@@ -205,7 +205,7 @@ export function ChatSpendingCard({ chart }: { chart: SpendingChart }) {
       {chart.labels.length > 0 && (
         <ul className="tk-spend-bars" aria-label={chart.labels.map((b) => `${b.name} ${naira(b.kobo)}`).join(", ")}>
           {chart.labels.map((b, i) => (
-            <li key={b.name} className={b.other ? "other" : undefined}>
+            <li key={i} className={b.other ? "other" : undefined}>
               <span className="tk-spend-name">{b.name}</span>
               <span className="tk-spend-track" aria-hidden="true">
                 <span className="tk-spend-bar" style={{ width: `${Math.round((bars[i]?.width ?? 0) * 100)}%` }}>

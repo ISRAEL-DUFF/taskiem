@@ -346,8 +346,12 @@ class _ExpenseChangeSheetState extends State<ExpenseChangeSheet> {
 
   Future<void> _day() async {
     final now = (widget.now ?? DateTime.now)();
+    final first = DateTime(now.year - 1), last = DateTime(now.year, now.month, now.day, 23, 59, 59);
     final had = DateTime.tryParse(lagosDay(DateTime.tryParse(_f.occurredAt) ?? now)) ?? now;
-    final d = await showDatePicker(context: context, initialDate: had, firstDate: DateTime(now.year - 1), lastDate: now);
+    // The Lagos day can be ahead of the phone's own (west of Lagos): keep
+    // the picker's day within what it may show.
+    final start = had.isAfter(last) ? last : (had.isBefore(first) ? first : had);
+    final d = await showDatePicker(context: context, initialDate: start, firstDate: first, lastDate: last);
     if (d != null && mounted) {
       final day = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
       setState(() => _f = _f.copy(occurredAt: onDay(widget.was.occurredAt, day)));

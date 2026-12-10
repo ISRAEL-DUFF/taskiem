@@ -104,13 +104,21 @@ func (s *Server) saleCard(ctx context.Context, p *Principal, x stock.CounterSale
 	}
 	b, _ := json.Marshal(m)
 	s.keepHistory(ctx, p.TenantID, p.UserID, "web", false, "sale", string(b), nil)
-	s.queueDiaryTell(p.TenantID, p.UserID, saleWords(x.Lines, x.AmountKobo, x.PaidHow))
+	t := strings.Join(strings.Fields(saleWords(x.Lines, x.AmountKobo, x.PaidHow)), " ")
+	if len([]rune(t)) > 300 {
+		t = string([]rune(t)[:299]) + "…"
+	}
+	s.queueDiaryTell(p.TenantID, p.UserID, t)
 }
 
 // getSale is GET /v1/stock/sales/{id}: one sale, as the day's list has
 // it, with the link to its receipt ("" for a sale undone, or without a
 // public address) and the business's name to send it under.
 func (s *Server) getSale(w http.ResponseWriter, r *http.Request) {
+	if !s.Stock.Ready() {
+		writeErr(w, http.StatusServiceUnavailable, "stock is not available on this platform")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "no such sale")
@@ -332,6 +340,12 @@ func renderSaleReceipt(rc saleReceipt) ([]byte, error) {
 		d.Text(left, y, 9, l.Price, false)
 		d.Gray(0)
 		y += 18
+	}
+	// The total, how it was paid and the closing line take about 100pt:
+	// start a page for them rather than run off this one.
+	if y > pdf.A5Height-110 {
+		d.NewPage()
+		y = 54
 	}
 	d.Line(left, y-6, right, y-6, 0.4)
 	y += 14

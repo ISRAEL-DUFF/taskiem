@@ -44,25 +44,28 @@ type expenseCard struct {
 
 // sayExpenseCard shows an expense read from the words as a card to check
 // in the Taskiem chat; labelID is its label's when the business has it.
-func (s *Server) sayExpenseCard(ctx context.Context, c *chat, m chatMoney, labelID *uuid.UUID) error {
-	if c.note != "" {
-		note := c.note
-		c.note = ""
-		if err := s.waSay(ctx, c.ch, c.addr, c.tenant.Name, note); err != nil {
-			return err
-		}
-	}
+// It says false, having shown nothing, when the card could not be kept:
+// a card with no row could never be saved, so the caller asks Yes or No
+// instead.
+func (s *Server) sayExpenseCard(ctx context.Context, c *chat, m chatMoney, labelID *uuid.UUID) (bool, error) {
 	card := expenseCard{AmountKobo: m.AmountKobo, What: m.Description, Vendor: m.Vendor, Label: m.Label, LabelID: labelID,
 		Channel: "cash", OccurredAt: time.Now().UTC().Truncate(time.Second), State: "draft"}
 	b, _ := json.Marshal(card)
 	id := s.keepHistory(ctx, c.tenant.ID, c.p.UserID, "web", false, "expense", string(b), nil)
-	if live := liveOf(ctx); live != nil && live.user == c.p.UserID {
-		if id == uuid.Nil {
-			id = uuid.Must(uuid.NewV7())
+	if id == uuid.Nil {
+		return false, nil
+	}
+	if c.note != "" {
+		note := c.note
+		c.note = ""
+		if err := s.waSay(ctx, c.ch, c.addr, c.tenant.Name, note); err != nil {
+			return true, err
 		}
+	}
+	if live := liveOf(ctx); live != nil && live.user == c.p.UserID {
 		live.add(TaskiemMessage{ID: id, Channel: "web", Kind: "expense", Text: string(b), CreatedAt: time.Now().UTC()})
 	}
-	return nil
+	return true, nil
 }
 
 // expenseSaveIn is what the card says when Save is pressed: what Change

@@ -426,17 +426,27 @@ func (s *Server) lowStockCards(ctx context.Context, p *Principal, items []stock.
 		labels := make([]string, 0, len(cells))
 		ids := make([]string, 0, len(cells))
 		ref := ""
+		// free are the low sizes not already on an order: the reorder is
+		// for them, and the card says "on order" only when none is left.
+		free := make([]stock.Item, 0, len(cells))
 		for _, c := range cells {
 			labels = append(labels, variants.Label(c.Variant, prod.Choices))
 			ids = append(ids, c.ID)
-			if r := c.OnOrderRef(onOrder); r != "" && ref == "" {
-				ref = r
+			if r := c.OnOrderRef(onOrder); r != "" {
+				if ref == "" {
+					ref = r
+				}
+			} else {
+				free = append(free, c)
 			}
+		}
+		if len(free) > 0 {
+			ref = ""
 		}
 		a := chatAlert{Key: "low_stock:" + pid, Kind: "low_stock", At: now, ID: pid, Cells: ids,
 			Title: prod.Name + " is running low", Line: lowSizesLine(labels), Name: prod.Name, OnOrder: ref}
-		if x, ok := sized[pid]; ok && ref == "" {
-			a.Reorder = sizesReorder(x.supplier, x.item, cells)
+		if x, ok := sized[pid]; ok && len(free) > 0 {
+			a.Reorder = sizesReorder(x.supplier, x.item, free)
 		}
 		out = append(out, a)
 	}

@@ -487,10 +487,16 @@ class _AlertCardsState extends State<AlertCards> {
   Future<void> _laterAll(List<ChatAlert> as) async {
     setState(() => _busy = true);
     try {
-      for (final a in as) {
-        await widget.auth.transport.send('POST', '/v1/chat-alerts/later', body: {'key': a.key});
+      final put = <ChatAlert>[];
+      try {
+        for (final a in as) {
+          await widget.auth.transport.send('POST', '/v1/chat-alerts/later', body: {'key': a.key});
+          put.add(a);
+        }
+      } finally {
+        // Those put off go, even when a later one failed.
+        if (mounted && put.isNotEmpty) _doneAll(put);
       }
-      _doneAll(as);
     } on ApiError catch (e) {
       if (mounted) showTkToast(context, e.message, error: true);
     } on Offline {
@@ -588,10 +594,11 @@ typedef AlertPill = _Pill;
 Widget alertTile(BuildContext context, String kind) {
   final look = alertLook[kind] ?? (icon: 'info', tone: CardTone.plain);
   final colours = TkLook.of(context);
+  final t = TkTheme.tokens(context);
   final (tileBg, tileInk) = switch (look.tone) {
     CardTone.warn => (colours.orange, const Color(0xFFFFFFFF)),
     CardTone.danger => (colours.red, const Color(0xFFFFFFFF)),
-    CardTone.lime => (const Color(0xFFC8F169), const Color(0xFF0D3B2E)),
+    CardTone.lime => (t.brandDark, t.brandDarkText),
     _ => (colours.teal, const Color(0xFFFFFFFF)),
   };
   return Container(
