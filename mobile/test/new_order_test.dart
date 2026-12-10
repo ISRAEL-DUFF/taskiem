@@ -206,7 +206,13 @@ class _Shop {
         return ok({...draft(), 'to_confirm': true});
       case ('POST', '/v1/order-drafts/OD1/confirm'):
         status = 'confirmed';
-        return ok({'order': draft(), 'told': true});
+        return ok({
+          'order': {...draft(), if (pay == 'cash') 'cash_payment_id': 'P1'},
+          'told': true,
+        });
+      case ('POST', '/v1/order-drafts/OD1/cash/undo'):
+        pay = 'later';
+        return ok(draft());
       case ('POST', '/v1/order-drafts/OD1/drop'):
         status = 'dropped';
         return ok(draft());
@@ -303,8 +309,18 @@ void main() {
     expect(startRefused('Ada', 'this customer\'s details were erased').title, 'Ada’s details were erased');
     expect(itemsWords(1, delivery: false), '1 item');
     expect(itemsWords(3, delivery: true), '3 items + delivery');
-    expect(agreedPayChoices(payPage: false, delivery: false).map((c) => c.$1), ['later']);
-    expect(agreedPayChoices(payPage: true, delivery: true).map((c) => c.$1), ['transfer', 'on_delivery', 'later']);
+    expect(agreedPayChoices(payPage: false, delivery: false).map((c) => c.$1), ['cash', 'bank_transfer', 'later']);
+    expect(agreedPayChoices(payPage: true, delivery: true).map((c) => c.$1), ['transfer', 'cash', 'bank_transfer', 'on_delivery', 'later']);
+    // Each in plain words with one short line.
+    expect(agreedPayChoices(payPage: true, delivery: true).map((c) => '${c.$2} · ${c.$3}'), [
+      'Send them a pay link · They pay on its page',
+      'Paid in cash · Counted in Money now',
+      'Paying by transfer · Matched when it comes in',
+      'They pay on delivery · At the door',
+      'I’ll arrange it with them · As you agree',
+    ]);
+    expect(confirmedWords('Ada', null, pay: 'cash'), 'Order confirmed, paid in cash');
+    expect(confirmedWords('Ada', null, pay: 'bank_transfer'), 'Order confirmed. Their transfer is matched when it comes');
   });
 
   testWidgets('the round +: the four as the person may use them; one opens at once; none, no +', (t) async {
@@ -380,13 +396,19 @@ void main() {
   testWidgets('the order: lines added and stepped, sizes, delivery and its fee, the total', (t) async {
     final shop = await openOrder(t);
     expect(find.text('New order'), findsOneWidget);
+    // Delivery first (the founder's demo), to where their last order went,
+    // the fee empty (free) until typed.
+    expect(find.text('Shop 14, Bodija market, Ibadan'), findsOneWidget);
+    expect(find.text('Delivery fee'), findsOneWidget);
+    expect(shop.fulfilment, 'delivery');
+    expect(shop.fee, 0);
     expect(find.text('Customer'), findsOneWidget);
     expect(find.text('Send to Mama Tunde to confirm'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Add Eggs, crate of 30'));
     await tap(t, find.bySemanticsLabel('One more Eggs, crate of 30'));
     await tap(t, find.bySemanticsLabel('One more Eggs, crate of 30'));
     await tap(t, find.bySemanticsLabel('Add Rice 50kg bag'));
-    expect(find.text('2 items'), findsOneWidget);
+    expect(find.text('2 items + delivery'), findsOneWidget);
     expect(find.text('₦84,600'), findsOneWidget, reason: '3 × ₦4,200 + ₦72,000');
     // A product in sizes: its sizes to pick.
     await tap(t, find.bySemanticsLabel('Add Ankara shirt: pick the size'));
@@ -394,10 +416,8 @@ void main() {
     expect(find.text('₦100,600'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('One fewer Ankara shirt, M'));
     await tap(t, find.bySemanticsLabel('One fewer Rice 50kg bag'));
-    expect(find.text('1 item'), findsOneWidget);
-    // Delivered: the address their last order went to, and a fee.
-    await tap(t, find.bySemanticsLabel('Delivery'));
-    expect(find.text('Shop 14, Bodija market, Ibadan'), findsOneWidget);
+    expect(find.text('1 item + delivery'), findsOneWidget);
+    // Its fee, typed.
     await t.enterText(find.descendant(of: find.byType(TkKitField).at(1), matching: find.byType(EditableText)), '2,500');
     await settle(t);
     expect(find.text('1 item + delivery'), findsOneWidget);
@@ -412,12 +432,11 @@ void main() {
     expect(shop.address, 'Shop 14, Bodija market, Ibadan');
     expect(shop.fee, 250000);
     expect(shop.changes, containsAllInOrder([
-      'PUT /v1/order-drafts/OD1 {"fulfilment":"pickup","op":"details"}',
+      'PUT /v1/order-drafts/OD1 {"address":"Shop 14, Bodija market, Ibadan","delivery_kobo":0,"fulfilment":"delivery","op":"details"}',
       'PUT /v1/order-drafts/OD1 {"item_id":"eggs","op":"add","quantity":1}',
       'PUT /v1/order-drafts/OD1 {"line":0,"op":"quantity","quantity":2}',
       'PUT /v1/order-drafts/OD1 {"item_id":"shirt-m","op":"add","quantity":1}',
       'PUT /v1/order-drafts/OD1 {"line":2,"op":"remove"}',
-      'PUT /v1/order-drafts/OD1 {"address":"Shop 14, Bodija market, Ibadan","delivery_kobo":0,"fulfilment":"delivery","op":"details"}',
       'PUT /v1/order-drafts/OD1 {"delivery_kobo":250000,"op":"details"}',
     ]));
     expect(shop.changes.where((s) => s.startsWith('POST')).toList(), ['POST /v1/customer-chats/C1/orders ']);
@@ -436,7 +455,7 @@ void main() {
     expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"name":"Crate packaging","op":"own","price_kobo":150000,"quantity":1}');
     expect(find.text('Crate packaging'), findsOneWidget);
     expect(find.text('₦1,500 · on this order only'), findsOneWidget);
-    expect(find.text('1 item'), findsOneWidget);
+    expect(find.text('1 item + delivery'), findsOneWidget);
     expect(find.text('₦1,500'), findsOneWidget, reason: 'the total');
     // Stepped as any line, by its own line.
     await tap(t, find.bySemanticsLabel('One more Crate packaging'));
@@ -462,11 +481,13 @@ void main() {
   testWidgets('They’ve already agreed: how they pay, then confirmed', (t) async {
     final shop = await openOrder(t);
     await tap(t, find.bySemanticsLabel('Add Rice 50kg bag'));
-    await tap(t, find.bySemanticsLabel('Delivery'));
     await tap(t, find.text('They’ve already agreed'));
     expect(find.text('How are they paying?'), findsOneWidget);
-    expect(find.text('Send them a pay link'), findsOneWidget);
-    expect(find.text('I’ll arrange it with them'), findsOneWidget);
+    for (final w in ['Send them a pay link', 'Paid in cash', 'Paying by transfer', 'They pay on delivery', 'I’ll arrange it with them']) {
+      expect(find.text(w), findsOneWidget, reason: w);
+    }
+    expect(find.text('Matched when it comes in'), findsOneWidget);
+    await looks(t, 'new-order-agreed');
     await tap(t, find.text('They pay on delivery'));
     expect(shop.changes.sublist(shop.changes.length - 2), [
       'PUT /v1/order-drafts/OD1 {"op":"details","pay":"on_delivery"}',
@@ -475,6 +496,35 @@ void main() {
     expect(shop.status, 'confirmed');
     expect(find.text('Order confirmed'), findsOneWidget);
     expect(find.text('New order'), findsNothing);
+  });
+
+  testWidgets('They’ve already agreed, paid in cash: confirmed paid, and Undo takes the cash back', (t) async {
+    final shop = await openOrder(t);
+    await tap(t, find.bySemanticsLabel('Add Rice 50kg bag'));
+    await tap(t, find.text('They’ve already agreed'));
+    await tap(t, find.text('Paid in cash'));
+    expect(shop.changes.sublist(shop.changes.length - 2), [
+      'PUT /v1/order-drafts/OD1 {"op":"details","pay":"cash"}',
+      'POST /v1/order-drafts/OD1/confirm {}',
+    ]);
+    expect(find.text('Order confirmed, paid in cash'), findsOneWidget);
+    await tap(t, find.text('Undo'));
+    expect(shop.changes.last, 'POST /v1/order-drafts/OD1/cash/undo ');
+    expect(shop.pay, 'later');
+    expect(find.text('Cash payment undone. The order is waiting for its money'), findsOneWidget);
+  });
+
+  testWidgets('They’ve already agreed, paying by transfer: confirmed, matched when it comes; no Undo', (t) async {
+    final shop = await openOrder(t);
+    await tap(t, find.bySemanticsLabel('Add Rice 50kg bag'));
+    await tap(t, find.text('They’ve already agreed'));
+    await tap(t, find.text('Paying by transfer'));
+    expect(shop.changes.sublist(shop.changes.length - 2), [
+      'PUT /v1/order-drafts/OD1 {"op":"details","pay":"bank_transfer"}',
+      'POST /v1/order-drafts/OD1/confirm {}',
+    ]);
+    expect(find.text('Order confirmed. Their transfer is matched when it comes'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
   });
 
   testWidgets('backing out of an empty order drops it; one with lines is kept', (t) async {
@@ -724,7 +774,7 @@ void main() {
     shop.read = {'item_id': 'eggs', 'name': 'Eggs, crate of 30', 'price_kobo': 420000, 'quantity': 5};
     await tap(t, find.bySemanticsLabel('One more Eggs, crate of 30').first);
     expect(shop.lines.map((l) => l['quantity']), [2, 5]);
-    expect(find.text('2 items'), findsOneWidget);
+    expect(find.text('2 items + delivery'), findsOneWidget);
     expect(find.text('₦29,400'), findsOneWidget, reason: '7 × ₦4,200, as the server has it');
     await tap(t, find.bySemanticsLabel('One fewer Eggs, crate of 30').last);
     expect(shop.lines.map((l) => l['quantity']), [2, 4]);

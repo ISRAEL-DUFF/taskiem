@@ -616,6 +616,82 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('an order sent to confirm: Confirm and Confirm and pay under it only; a press confirms it and opens the pay page', (t) async {
+    phone(t);
+    final opened = <Uri>[];
+    final was = openInBrowser;
+    openInBrowser = (u) async {
+      opened.add(u);
+      return true;
+    };
+    addTearDown(() => openInBrowser = was);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    var confirmed = false;
+    const order = 'Here is your order:\n2 × Chapman  ₦3,000\nDelivery to Shop 14, Bodija market  ₦2,500\nTotal  ₦5,500\n\nReply YES to confirm it, or tell us what to change.';
+    api.routes['GET /v1/me/chats/c1/messages'] = (_) => {
+      'messages': [
+        ...messages,
+        {
+          'id': 'm5',
+          'mine': false,
+          'kind': 'text',
+          'body': order,
+          'sender_name': 'Bisi',
+          if (!confirmed) 'confirm': {'draft_id': 'd1', 'button': 'oc1.yes.sig', 'pay_button': 'oc1.pay.sig'},
+          'read_at': null,
+          'created_at': '2026-11-16T09:08:00Z',
+        },
+      ],
+      'more': false,
+    };
+    api.routes['POST /v1/me/chats/c1/orders/confirm'] = (_) {
+      confirmed = true;
+      return {
+        'status': 'confirmed',
+        'reference': 'MK-1050',
+        'url': 'https://app.taskiem.com/o/pay',
+        'message': {'id': 'm6', 'mine': true, 'kind': 'text', 'body': 'Confirm and pay', 'read_at': null, 'created_at': '2026-11-16T09:09:00Z'},
+      };
+    };
+    await openChat(t, api);
+    expect(find.byType(OrderConfirmButtons), findsOneWidget, reason: 'under the order only');
+    expect(find.bySemanticsLabel('Confirm the order'), findsOneWidget);
+    expect(find.bySemanticsLabel('Confirm the order and pay'), findsOneWidget);
+    await t.ensureVisible(find.byType(OrderConfirmButtons));
+    await settle(t);
+    await looks(t, 'order-confirm-person');
+    await press(t, find.bySemanticsLabel('Confirm the order and pay'));
+    expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders/confirm').single), {'button': 'oc1.pay.sig', 'client_id': 'confirm:d1:pay'});
+    expect(opened, [Uri.parse('https://app.taskiem.com/o/pay')]);
+    expect(find.byType(OrderConfirmButtons), findsNothing, reason: 'confirmed: no buttons');
+    await drain(t);
+  });
+
+  testWidgets('Confirm alone where there is no page to pay on; held, it says the business has it', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    api.routes['GET /v1/me/chats/c1/messages'] = (_) => {
+      'messages': [
+        ...messages,
+        {'id': 'm5', 'mine': false, 'kind': 'text', 'body': 'Here is your order:\n1 × Zobo  ₦800', 'confirm': {'draft_id': 'd1', 'button': 'oc1.yes.sig'}, 'read_at': null, 'created_at': '2026-11-16T09:08:00Z'},
+        // Their own message never carries it, even if asked to.
+        {'id': 'm6', 'mine': true, 'kind': 'text', 'body': 'Thanks', 'confirm': {'draft_id': 'd1', 'button': 'oc1.yes.sig'}, 'read_at': null, 'created_at': '2026-11-16T09:09:00Z'},
+      ],
+      'more': false,
+    };
+    api.routes['POST /v1/me/chats/c1/orders/confirm'] = (_) => {
+      'status': 'held',
+      'message': {'id': 'm7', 'mine': true, 'kind': 'text', 'body': 'Confirm', 'read_at': null, 'created_at': '2026-11-16T09:10:00Z'},
+    };
+    await openChat(t, api);
+    expect(find.byType(OrderConfirmButtons), findsOneWidget);
+    expect(find.bySemanticsLabel('Confirm the order and pay'), findsNothing);
+    await press(t, find.bySemanticsLabel('Confirm the order'));
+    expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders/confirm').single), {'button': 'oc1.yes.sig', 'client_id': 'confirm:d1:yes'});
+    expect(find.text('Mama’s Kitchen changed the order. They’ll get back to you'), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('an answer about offers the business did not take is said', (t) async {
     phone(t);
     final api = conversation();
