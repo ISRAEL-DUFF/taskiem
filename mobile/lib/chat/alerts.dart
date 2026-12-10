@@ -46,6 +46,8 @@ const alertLook = <String, ({String icon, CardTone tone})>{
   'order_draft': (icon: 'chat', tone: CardTone.lime),
   'page': (icon: 'tables', tone: CardTone.warn),
   'left': (icon: 'orders', tone: CardTone.warn),
+  // A leak card in the Taskiem chat (leak_card.dart): red, as drawn.
+  'leak': (icon: 'warn', tone: CardTone.danger),
 };
 
 /// alerts.ts ago: "Just now", "3 min ago", "2 h ago", "Yesterday", "9 Nov".

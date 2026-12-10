@@ -19,6 +19,7 @@ const _notPages = {
   'door.dart',
   'emoji_panel.dart',
   'expense_card.dart',
+  'leak_card.dart',
   'live_card.dart',
   'made_tools.dart',
   'menu.dart',

@@ -211,10 +211,11 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 	// period, a name), not words to clean: its id is mostly digits
 	// (payroll_runs_chat.go, payroll_add.go); so is a Sale card (stock_sale_card.go)
 	// a stock card (chat_stock_cards.go) and an expense or spending card
-	// (chat_expense.go, chat_spending.go) and the weekly money card
-	// (chat_money_week.go), whose amounts and times are digits.
+	// (chat_expense.go, chat_spending.go), the weekly money card
+	// (chat_money_week.go) and a leak card (chat_leaks.go), whose amounts
+	// and times are digits.
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
-		kind != "expense" && kind != "spending" && kind != "money_week" {
+		kind != "expense" && kind != "spending" && kind != "money_week" && kind != "leak" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -879,6 +880,9 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		if err := attachPaymentStatus(r.Context(), tx, out.Messages); err != nil {
 			return err
 		}
+		if err := attachLeakState(r.Context(), tx, p, out.Messages); err != nil { // chat_leaks.go
+			return err
+		}
 		return s.attachLiveButtons(r.Context(), tx, p, out.Messages)
 	})
 	if err != nil {
@@ -932,6 +936,9 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		out = append(out, x.m)
 	}
 	if err := attachPaymentStatus(ctx, tx, out); err != nil {
+		return nil, err
+	}
+	if err := attachLeakState(ctx, tx, p, out); err != nil { // chat_leaks.go
 		return nil, err
 	}
 	return out, s.attachLiveButtons(ctx, tx, p, out)
