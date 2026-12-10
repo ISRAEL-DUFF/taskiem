@@ -1,10 +1,10 @@
 // The arc menu in two more places (the founder, 9 December 2026; the mic's
 // arc, docs/spec/mobile-app-look.md, "The mic's menu"): a chat's Attach
 // fans Photo, Camera, Document (where the chat takes documents) and the
-// chat's own (attach_by_chat_test.dart) across the chat just above the box; the Wallet's Send fans Bank account, Saved
-// person and Several people down across the screen under the card's round
-// actions. Neither button moves: only a tap on it changes. The ×, the dim
-// and the back button close each; each item does what it did before.
+// chat's own (attach_by_chat_test.dart) across the chat just above the box.
+// The Wallet's Send opens a sheet as Bills' (the founder, 11 December
+// 2026: Bank account, Saved person, Several people, each with its line).
+// Neither button moves; each item does what it did before.
 
 import 'dart:convert';
 import 'dart:io';
@@ -25,7 +25,6 @@ import 'package:taskiem/chat/taskiem.dart' show TaskiemData, TaskiemScreen;
 import 'package:taskiem/chat/wallet_page.dart';
 import 'package:taskiem/chat/you_wallet.dart' show YouWalletPage;
 import 'package:taskiem/kit/arc_menu.dart';
-import 'package:taskiem/kit/balance.dart' show TkBalanceDisc;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -344,35 +343,25 @@ void main() {
     await settle(t);
   }
 
-  testWidgets('Send: a tap opens three ways, fanned down under the round actions; Send an ×', (t) async {
+  testWidgets('Send: a tap opens a sheet of three ways, as Bills\' kinds, each with its line', (t) async {
     await wallet(t);
-    expect(expanded(t, 'Send money'), isFalse);
-    final send = t.getRect(find.text('Send'));
     await openSend(t);
-    expect(expanded(t, 'Send money'), isTrue);
-    final rects = [for (final w in _send) t.getRect(find.bySemanticsLabel(w))];
-    for (final (i, r) in rects.indexed) {
-      expect(t.getSemantics(find.bySemanticsLabel(_send[i])).flagsCollection.isButton, isTrue, reason: _send[i]);
-      expect(r.width, greaterThanOrEqualTo(48));
-      expect(r.top, greaterThan(send.bottom), reason: '${_send[i]} under the round actions');
+    expect(find.text('Send money'), findsOneWidget, reason: 'the sheet\'s title');
+    for (final (w, line) in [('Bank account', 'To any bank account number'), ('Saved person', 'Someone you saved or paid before'), ('Several people', 'One payment to a list of people')]) {
+      expect(find.text(w), findsOneWidget, reason: w);
+      expect(find.text(line), findsOneWidget, reason: line);
     }
-    expect(rects[1].center.dx, closeTo(195, 0.5), reason: 'centred on the screen');
-    expect(rects[1].top, greaterThan(rects[0].top), reason: 'fanned downward: the middle one lowest');
-    expect(find.text('Bills'), findsWidgets, reason: 'Bills stays on the card, not in the arc');
     expect(find.text('Taskiem user'), findsNothing);
-    final lit = t.widgetList<TkBalanceDisc>(find.byType(TkBalanceDisc)).where((d) => d.open != null).single;
-    expect(lit.open!.value, 1, reason: 'Send shows an ×');
     await expectPressable(t);
-    await looks(t, 'wallet-send-arc');
+    await looks(t, 'wallet-send-sheet');
   });
 
-  testWidgets('Send: each way opens its form; the ×, the dim and back close the arc', (t) async {
+  testWidgets('Send: each way opens its form; back closes the sheet', (t) async {
     await wallet(t);
     for (final (w, id) in [('Bank account', 'pay.account'), ('Saved person', 'pay.person')]) {
       await openSend(t);
       await t.tap(find.text(w));
       await settle(t);
-      expect(find.bySemanticsLabel('Send money', skipOffstage: false), findsWidgets);
       expect(t.widget<PaySheet>(find.byType(PaySheet)).action.id, id, reason: w);
       await t.binding.handlePopRoute();
       await settle(t);
@@ -385,14 +374,6 @@ void main() {
     await t.binding.handlePopRoute();
     await settle(t);
 
-    await openSend(t);
-    await t.tap(find.bySemanticsLabel('Send money'));
-    await t.pumpAndSettle();
-    expect(find.text('Several people'), findsNothing, reason: 'closed by the ×');
-    await openSend(t);
-    await t.tapAt(const Offset(40, 820));
-    await t.pumpAndSettle();
-    expect(find.text('Several people'), findsNothing, reason: 'closed by the dim');
     await openSend(t);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
@@ -425,27 +406,24 @@ void main() {
     expect(find.byType(PaySheet), findsNothing);
   });
 
-  testWidgets('Send at twice the text on a small phone: the words apart, all pressable', (t) async {
+  testWidgets('Send at twice the text on a small phone: nothing cut, all pressable', (t) async {
     t.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     await wallet(t, width: 360);
     await openSend(t);
-    final words = [for (final w in _send) t.getRect(find.text(w))];
-    for (final r in words) {
+    for (final w in _send) {
+      final r = t.getRect(find.text(w));
       expect(r.left, greaterThanOrEqualTo(0));
       expect(r.right, lessThanOrEqualTo(360));
     }
-    for (var i = 1; i < words.length; i++) {
-      expect(words[i].overlaps(words[i - 1]), isFalse);
-    }
     expect(t.takeException(), isNull);
     await expectPressable(t);
-    await snap(t, 'send-arc-large-360');
+    await snap(t, 'send-sheet-large-360');
   });
 
-  // You's wallet: its own Send, the same arc with what You may use (one
+  // You's wallet: its own Send, the same sheet with what You may use (one
   // person at a time: never Several people).
-  testWidgets('You: both forms in an arc, no Several people; one form opens at once', (t) async {
+  testWidgets('You: both forms in the sheet, no Several people; one form opens at once', (t) async {
     size(t, 390, 844);
     var api = money();
     api.routes['GET /v1/me/chat/actions'] = (_) => _actions();
@@ -455,7 +433,7 @@ void main() {
     expect(find.text('Bank account'), findsOneWidget);
     expect(find.text('Saved person'), findsOneWidget);
     expect(find.text('Several people'), findsNothing);
-    await snap(t, 'you-send-arc');
+    await snap(t, 'you-send-sheet');
     await t.tap(find.text('Bank account'));
     await settle(t);
     expect(t.widget<PaySheet>(find.byType(PaySheet)).action.id, 'pay.account');
@@ -466,7 +444,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouWalletPage(auth: api.auth(), now: () => at)));
     await settle(t);
     await openSend(t);
-    expect(find.text('Bank account'), findsNothing, reason: 'no arc of one');
+    expect(find.text('Bank account'), findsNothing, reason: 'no sheet of one');
     expect(t.widget<PaySheet>(find.byType(PaySheet)).action.id, 'pay.account', reason: 'its form at once');
   });
 
@@ -481,7 +459,7 @@ void main() {
         await snap(t, 'attach-arc-taskiem-${mode.name}-${width.toInt()}');
         await wallet(t, mode: mode, width: width);
         await openSend(t);
-        await snap(t, 'send-arc-${mode.name}-${width.toInt()}');
+        await snap(t, 'send-sheet-${mode.name}-${width.toInt()}');
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 7));
       }

@@ -339,19 +339,21 @@ no pill over them.
   together over the box rather than across the whole screen; five reach
   nearly as wide as before.
 - **Send, on the Wallet** (the card's round Send, `WalletCard`; You's
-  wallet's Send the same, `WalletSendArc`). A tap opens an arc fanned
-  **downward** across the screen just under the card's round actions,
-  −165° to −15°, left to right: **Bank account** (`b-bank`: the "Pay an
-  account number" form), **Saved person** (`b-person`: Pay someone),
-  **Several people** (`b-group`: Pay several people, `openPayMany`). Bills
-  keeps its own button on the card; paying a Taskiem user is not built yet.
-  Only what the person may use is shown: the two forms as the catalogue
-  offers them (`payFormsOf`), Several people where either is (never on You,
-  whose wallet pays one person at a time). **One way only**: Send opens it
-  at once, no arc of one; **none**: "Sending money is not set up for you.
-  Ask an owner." Send keeps its rule (`money.pay`); the card reads again
-  once one pays. Send's disc is drawn over the dim, turning into an ×; the
-  arc is "Send menu" to a screen reader.
+  wallet's Send the same; `openWalletSend`). The arc was dropped on 11
+  December 2026 (the founder: "let the send behave like the bills menu"):
+  a tap opens a sheet as Bills' kinds do (`pickOneOf` with `icons:`),
+  titled **Send money**, a row each: **Bank account** (`b-bank`, "To any
+  bank account number": the "Pay an account number" form), **Saved
+  person** (`b-person`, "Someone you saved or paid before": Pay someone),
+  **Several people** (`b-group`, "One payment to a list of people": Pay
+  several people, `openPayMany`). Bills keeps its own button on the card;
+  paying a Taskiem user is not built yet. Only what the person may use is
+  shown: the two forms as the catalogue offers them (`payFormsOf`),
+  Several people where either is (never on You, whose wallet pays one
+  person at a time). **One way only**: Send opens it at once, no sheet of
+  one; **none**: "Sending money is not set up for you. Ask an owner."
+  Send keeps its rule (`money.pay`); the card reads again once one pays.
+  Attach's Send money opens the same sheet.
 **The Voice page (9 December 2026).** The founder's screenshot: rows of
 long words heard, cut with "…", the same note four times, "Waiting f…".
 Drawn and agreed: each row leads with what the voice note became ("Sale:

@@ -4,8 +4,8 @@
 // account. At the top its balance card (what is available, large, with an
 // eye that hides it on this phone; the ledger when it differs; when it was
 // read), the wallet's own account number with Copy and Share, and five
-// actions: Add money (the number, to transfer to), Send (its arc: Bank
-// account, Saved person, Several people; each its form),
+// actions: Add money (the number, to transfer to), Send (a sheet as
+// Bills': Bank account, Saved person, Several people; each its form),
 // Bills (airtime, data, electricity and TV), Money (the Money page:
 // invoices, bills, statements, fees…) and Withdraw or Statement (a PDF or
 // CSV). Under it the last few transactions with See all, and the
@@ -26,7 +26,6 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show ChatAction, GetPayBalanceResponse, GetReceiveMoneyBalanceResponse, ReceiveMoney, SavedProviderResponse;
 import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
-import '../kit/arc_menu.dart';
 import '../kit/balance.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart' show TkSmallButton;
@@ -40,7 +39,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bills.dart' show buyBills;
 import 'chat_link_page.dart' show shareWords;
-import 'groups.dart' show pickAction;
+import 'groups.dart' show pickOneOf;
 import 'money_page.dart' show openMoney;
 import 'pay_chip.dart' show payFormsOf;
 import 'pay_many.dart' show openPayMany;
@@ -206,9 +205,9 @@ Future<bool> walletSend(BuildContext context, Auth auth) async {
 
 /// One way Send pays: its words, its icon and the form it opens (true
 /// once paid).
-typedef WalletSendWay = ({String label, String icon, Future<bool> Function(BuildContext context) open});
+typedef WalletSendWay = ({String label, String line, String icon, Future<bool> Function(BuildContext context) open});
 
-/// The ways Send offers [auth] (the founder, 9 December 2026: Send's arc):
+/// The ways Send offers [auth]:
 /// Bank account (the "Pay an account number" form) and Saved person (Pay
 /// someone), as [payFormsOf] offers them, and Several people (Pay several
 /// people, a business's batch) where either is offered; never on You,
@@ -217,15 +216,16 @@ Future<List<WalletSendWay>> walletSendWays(Auth auth) async {
   final forms = await payFormsOf(auth);
   Future<bool> pay(BuildContext context, ChatAction action) async => await openPay<Object>(context, (_) => PaySheet(auth: auth, action: action, from: 'tools')) != null;
   return [
-    if (forms.account case final a?) (label: 'Bank account', icon: 'b-bank', open: (c) => pay(c, a)),
-    if (forms.person case final a?) (label: 'Saved person', icon: 'b-person', open: (c) => pay(c, a)),
-    if (!auth.isYou && (forms.account != null || forms.person != null)) (label: 'Several people', icon: 'b-group', open: (c) async => await openPayMany(c, auth) != null),
+    if (forms.account case final a?) (label: 'Bank account', line: 'To any bank account number', icon: 'b-bank', open: (c) => pay(c, a)),
+    if (forms.person case final a?) (label: 'Saved person', line: 'Someone you saved or paid before', icon: 'b-person', open: (c) => pay(c, a)),
+    if (!auth.isYou && (forms.account != null || forms.person != null)) (label: 'Several people', line: 'One payment to a list of people', icon: 'b-group', open: (c) async => await openPayMany(c, auth) != null),
   ];
 }
 
-/// Send money away from the card (Attach's Send money in the Taskiem chat
-/// and in a person's chat, 10 December 2026): the ways Send's arc offers
-/// [auth] (`walletSendWays`), as a list to pick from; [first] (a way's
+/// Send money: the card's Send, and Attach's Send money in the Taskiem chat
+/// and in a person's chat. The ways [auth] may pay (`walletSendWays`) in a
+/// sheet as Bills' kinds (the founder, 11 December 2026), each with its
+/// line and icon; [first] (a way's
 /// words, "Saved person") opened at once where it is offered; one way at
 /// once; none says sending is not set up, as the card's Send does. True
 /// once paid.
@@ -238,92 +238,9 @@ Future<bool> openWalletSend(BuildContext context, Auth auth, {String? first}) as
   }
   final now = ways.where((w) => w.label == first).firstOrNull ?? (ways.length == 1 ? ways.single : null);
   if (now != null) return now.open(context);
-  final k = await pickAction(context, title: 'Send money', actions: [for (final w in ways) (w.label, w.label, w.icon, false)]);
+  final k = await pickOneOf(context, title: 'Send money', choices: [for (final w in ways) (w.label, w.label, w.line)], icons: {for (final w in ways) w.label: w.icon});
   if (k == null || !context.mounted) return false;
   return ways.firstWhere((w) => w.label == k).open(context);
-}
-
-/// Send on a wallet's card (the Wallet's and You's wallet's): a tap opens
-/// its arc (the founder, 9 December 2026), fanned down across the screen
-/// just under the card's round actions, Send's disc turned into an × over
-/// the dim; each item opens its form, and [paid] is called once one pays.
-/// One way only: its form at once, no arc of one. None: the words that
-/// sending is not set up.
-class WalletSendArc {
-  WalletSendArc({required this.auth, required this.changed, required this.paid});
-  final Auth Function() auth;
-
-  /// The arc opened or closed: the card draws Send as open or not.
-  final VoidCallback changed;
-  final VoidCallback paid;
-
-  final link = LayerLink();
-  TkArcMenu? _menu;
-  bool _reading = false;
-
-  bool get open => _menu != null;
-
-  /// What the card's Send is given.
-  TkBalanceArc get spec => (label: 'Send', link: link, open: open, onTap: (c) => unawaited(tap(c)));
-
-  Future<void> tap(BuildContext action) async {
-    final was = _menu;
-    if (was != null) {
-      was.close();
-      return;
-    }
-    if (_reading) return;
-    _reading = true;
-    final List<WalletSendWay> ways;
-    try {
-      ways = await walletSendWays(auth());
-    } finally {
-      _reading = false;
-    }
-    if (!action.mounted) return;
-    Future<void> go(WalletSendWay w) async {
-      if (!action.mounted) return;
-      if (await w.open(action)) paid();
-    }
-
-    if (ways.isEmpty) {
-      showTkToast(action, 'Sending money is not set up for you. Ask an owner.');
-      return;
-    }
-    if (ways.length == 1) return go(ways.single);
-    final box = action.findRenderObject();
-    final width = MediaQuery.sizeOf(action).width;
-    final under = box is RenderBox && box.hasSize ? box.localToGlobal(Offset.zero).dy + box.size.height : null;
-    late final TkArcMenu menu;
-    menu = showTkArcMenu(
-      action,
-      link: link,
-      label: 'Send menu',
-      // Centred on the screen, just under Send's word: fanned downward.
-      centre: under == null ? null : Offset(width / 2, under + 6),
-      from: -165,
-      to: -15,
-      most: 118,
-      anchorAt: Alignment.topCenter,
-      anchor: (context, open) => TkBalanceDisc(icon: 'b-send', open: open),
-      onClosed: () {
-        if (identical(_menu, menu)) {
-          _menu = null;
-          changed();
-        }
-      },
-      items: [for (final w in ways) TkArcItem(label: w.label, icon: w.icon, onTap: () => unawaited(go(w)))],
-    );
-    _menu = menu;
-    changed();
-  }
-
-  /// The card goes: the arc with it, at once.
-  void dispose() {
-    final m = _menu;
-    _menu = null;
-    m?.close(now: true);
-  }
 }
 
 void _web(BuildContext context, Auth auth, String path) {
@@ -352,24 +269,10 @@ class WalletCard extends StatefulWidget {
 }
 
 class _WalletCardState extends State<WalletCard> {
-  late final _send = WalletSendArc(
-    auth: () => widget.auth,
-    changed: () {
-      if (mounted) setState(() {});
-    },
-    paid: () => widget.onChanged?.call(),
-  );
-
   @override
   void initState() {
     super.initState();
     unawaited(_readHidden(widget.auth));
-  }
-
-  @override
-  void dispose() {
-    _send.dispose();
-    super.dispose();
   }
 
   DateTime get _now => (widget.now ?? DateTime.now)();
@@ -395,8 +298,13 @@ class _WalletCardState extends State<WalletCard> {
         icon: 'b-send',
         label: 'Send',
         semantics: auth.can('money.pay') ? 'Send money' : 'Send money: only for those who may pay people',
-        // Its arc (`arc:` below) opens on the tap.
-        onTap: auth.can('money.pay') ? () {} : null,
+        // Its ways in a sheet, as Bills' kinds (the founder, 11 December
+        // 2026: the arc dropped for Send).
+        onTap: auth.can('money.pay')
+            ? () async {
+                if (await openWalletSend(context, auth)) widget.onChanged?.call();
+              }
+            : null,
       ),
       // Airtime, data and bills (the founder, 8 December 2026: moved here
       // from Send's page), as You's wallet has it; for those who may pay.
@@ -478,7 +386,6 @@ class _WalletCardState extends State<WalletCard> {
           onCopy: a == null ? null : () => copyAccount(context, a),
           onShare: a == null ? null : () => shareWords(accountWords(a)),
           actions: _actions(w),
-          arc: _send.spec,
           onOpen: widget.onOpen,
           openLabel: 'Wallet',
         );
