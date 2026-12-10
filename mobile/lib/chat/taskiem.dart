@@ -56,6 +56,7 @@ import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
 import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
+import 'page_order_card.dart' show PageOrderCardData, PageOrderChatCard;
 import 'leak_card.dart' show LeakCardData, LeakChatCard;
 import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
@@ -1361,6 +1362,12 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
             if (card != null) {
               return MoneyWeekChatCard(key: ValueKey('money-week-${x.id}'), auth: d.chats.auth, card: card, onSent: () => unawaited(d.pull().catchError((Object _) {})));
             }
+          }
+          // An order from the business's page, followed to Delivered
+          // (page_order_card.dart).
+          if (m.kind == 'page_order') {
+            final card = PageOrderCardData.parse(m.text);
+            if (card != null) return PageOrderChatCard(key: ValueKey('page-order-${x.id}'), auth: d.chats.auth, id: x.id, card: card);
           }
           // A leak Taskiem found: closed from its card, Undo for 24 hours
           // (leak_card.dart).
