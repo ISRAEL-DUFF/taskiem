@@ -69,6 +69,8 @@ func (s *Server) getCounter(w http.ResponseWriter, r *http.Request) {
 		if it.Material {
 			continue // counted, not sold
 		}
+		// Cost and who supplies it are not the counter's to show (§5.4).
+		it.CostKobo, it.Supplier, it.SupplierID, it.Reorder, it.Target = nil, "", nil, nil, nil
 		sellable = append(sellable, it)
 		known[it.ID] = true
 	}

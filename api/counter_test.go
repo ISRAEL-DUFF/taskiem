@@ -22,7 +22,7 @@ func TestCounter(t *testing.T) {
 	viewer := addMember(t, w.world, owner, "vic", "viewer")
 	owner.must(200, "POST", "/v1/stock/setup", nil)
 	add := func(name string, qty, price int) string {
-		return owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": name, "quantity": qty, "price_kobo": price}, "Idempotency-Key", "add-"+strings.ReplaceAll(name, " ", "-"))["item"].(map[string]any)["id"].(string)
+		return owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": name, "quantity": qty, "price_kobo": price, "cost_kobo": price / 2}, "Idempotency-Key", "add-"+strings.ReplaceAll(name, " ", "-"))["item"].(map[string]any)["id"].(string)
 	}
 	indomie, milk, paste := add("Indomie", 48, 25000), add("Peak Milk", 30, 70000), add("Closeup", 2, 150000)
 	line := func(id string, n int) map[string]any { return map[string]any{"item_id": id, "quantity": n} }
@@ -32,6 +32,9 @@ func TestCounter(t *testing.T) {
 	c := cashier.must(200, "GET", "/v1/counter", nil)
 	if may := toJSON(c["may"]); may != `{"add_item":false,"credit":false,"price":false}` || len(c["items"].([]any)) != 3 || len(c["top"].([]any)) != 0 {
 		t.Fatalf("a cashier's counter: %s, %v", may, c)
+	}
+	if strings.Contains(toJSON(c["items"]), "cost_kobo") {
+		t.Fatalf("the counter shows no cost: %v", c["items"])
 	}
 	if may := toJSON(manager.must(200, "GET", "/v1/counter", nil)["may"]); may != `{"add_item":true,"credit":true,"price":true}` {
 		t.Fatalf("a manager's counter: %s", may)
