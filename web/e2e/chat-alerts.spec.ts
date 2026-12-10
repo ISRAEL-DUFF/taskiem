@@ -131,7 +131,10 @@ for (const [size, viewport] of [
     const { sent } = await answer(page);
     await page.goto("/chat?with=taskiem");
     const cards = page.getByTestId("chat-alerts");
-    await expect(cards.getByTestId("chat-alert")).toHaveCount(6);
+    // The two low items are one card (decided 10 December 2026); the
+    // other five are a card each.
+    await expect(cards.getByTestId("chat-alert")).toHaveCount(4);
+    await expect(cards.getByTestId("low-stock-card")).toHaveCount(1);
     await expect(cards.getByTestId("chat-approval")).toHaveCount(1);
     const approvalCard = cards.getByTestId("chat-approval");
     await expect(approvalCard).toContainText("Needs your OK");
@@ -146,8 +149,11 @@ for (const [size, viewport] of [
     }
     const card = (title: string) => cards.getByRole("article", { name: title });
 
-    // Low stock: Reorder opens the Order sheet with the quantity in the bag.
-    await card("Rice, 25kg bag is running low").getByRole("button", { name: /^Reorder 20 from Bayo Rice Mills/ }).click();
+    // Low stock, as one card: Reorder from the supplier opens the Order
+    // sheet with the quantity in the bag.
+    const low = cards.getByTestId("low-stock-card");
+    await expect(low).toContainText("2 items are running low");
+    await low.getByRole("button", { name: /^Reorder 20 from Bayo Rice Mills/ }).click();
     const order = page.getByTestId("order-sheet");
     await expect(order.getByRole("heading", { name: "Order from Bayo Rice Mills" })).toBeVisible();
     await expect(order.getByRole("group", { name: "How many Rice, 25kg bag" })).toContainText("20");
@@ -156,7 +162,7 @@ for (const [size, viewport] of [
     await expect(order).toHaveCount(0);
 
     // Low, with no supplier on Taskiem: Record stock in, at its form.
-    await card("Garri, Ijebu is running low").getByRole("button", { name: /^Record stock in/ }).click();
+    await low.getByRole("button", { name: /^Record stock in.*Garri, Ijebu/ }).click();
     const sheet = page.getByTestId("tool-sheet");
     await expect(sheet.getByRole("heading", { name: "Garri, Ijebu" })).toBeVisible();
     await sheet.getByRole("button", { name: /^Close/ }).click();
@@ -354,7 +360,9 @@ test("the Taskiem row says how many things need you", async ({ browser }) => {
 test("Give this to… on a low stock card makes a task about the item", async ({ browser }) => {
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await owner(page);
-  await answer(page);
+  // One low item alone keeps its own card, with Give this to… (several
+  // are one card, without it).
+  await answer(page, ALERTS.filter((a) => a.key !== "low_stock:s1"));
   const given: unknown[] = [];
   await page.route("**/v1/staff/tasks", (r) =>
     r.request().method() === "POST"
@@ -378,7 +386,7 @@ test("a question asked over the cards gets its answer in view, not left above th
   await owner(page);
   await answer(page);
   await page.goto("/chat?with=taskiem");
-  await expect(page.getByTestId("chat-alerts").getByTestId("chat-alert")).toHaveCount(6);
+  await expect(page.getByTestId("chat-alerts").getByTestId("chat-alert")).toHaveCount(4);
   const box = page.getByLabel("Message to Taskiem");
   await box.fill("who is in");
   await box.press("Enter");
