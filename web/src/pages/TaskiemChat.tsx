@@ -27,6 +27,8 @@ import { TasksSheet } from "./Tasks";
 import { CustomersSheet } from "./CustomerChatSettings";
 import { ChatExpenseCard, ChatSpendingCard } from "./ChatExpenseCard";
 import { parseExpense, parseSpending } from "../lib/chatexpense";
+import { MatchedMessage, MoneyInChatCard } from "./ChatMoneyInCard";
+import { parseMatched, parseMoneyIn } from "../lib/moneyincard";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
 function parseChart(text: string): SalesChart | undefined {
@@ -779,6 +781,35 @@ export function TaskiemPane({
                     onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
                   />
                 </div>
+              );
+          }
+          // Money that came in, and a match made from a card with Undo
+          // (ChatMoneyInCard.tsx).
+          if (m.kind === "money_in") {
+            const card = parseMoneyIn(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <MoneyInChatCard
+                    id={m.id}
+                    card={card}
+                    may={can("invoice.manage")}
+                    onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                  />
+                </div>
+              );
+          }
+          if (m.kind === "matched") {
+            const card = parseMatched(m.text);
+            if (card)
+              return (
+                <MatchedMessage
+                  m={m}
+                  card={card}
+                  first={first}
+                  may={can("invoice.manage")}
+                  onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                />
               );
           }
           if (m.kind === "spending") {

@@ -458,6 +458,24 @@ button.tk-table-row { display: grid; gap: 2px; width: 100%; padding: 0; border: 
 .tk-approve-head { display: flex; justify-content: space-between; align-items: baseline; }
 .tk-approve-head time { font-size: 13px; color: var(--muted); }
 .tk-approve-ask { font-size: 16px; color: var(--text); }
+/* Money in (ChatMoneyInCard.tsx): the money-in card as an alert card, its
+   question and what happened; the matched message's Undo in green words;
+   an unmatched payment's likely invoices, a row each with its Match. */
+.tk-chart-row > .tk-money-in { flex: 1; min-width: 0; max-width: 480px; }
+.tk-money-in-ask { margin: 0; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-money-in-done { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.tk-alert-words, .tk-alert-line { overflow-wrap: anywhere; }
+.tk-matched-words { display: block; }
+.tk-matched-undo { display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
+.tk-matched-undo:focus-visible { box-shadow: var(--ring); border-radius: 6px; }
+.tk-maybe { display: grid; gap: 8px; }
+.tk-maybe-label { font-size: 13px; color: var(--muted); }
+.tk-maybe-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.tk-maybe-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); min-width: 0; }
+.tk-maybe-row:first-child { border-top: 0; padding-top: 0; }
+.tk-maybe-words { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.tk-maybe-words b { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-maybe .tk-maybe-go { flex: none; min-width: 0; min-height: 44px; padding: 0 18px; }
 /* Low stock grouped (ChatStockCard.tsx): a row per item, its fill bar in
    the warning colour; an item no supplier sells, its step in small green
    words. Reorder under a stock answer: answer pills, the total under. */
