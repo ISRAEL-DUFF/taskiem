@@ -38,6 +38,7 @@ const PAGE_AREAS: [string, AreaKey][] = [
   ["/storefront/orders", "orders"],
   ["/trade-orders", "orders"],
   ["/storefront/stock", "stock"],
+  ["/sell", "stock"],
   ["/storefront/price-lists", "stock"],
   ["/storefront/suppliers", "stock"],
   ["/purchases", "stock"],

@@ -41,7 +41,8 @@ import 'tag_box.dart';
 import 'tags.dart';
 import 'thread.dart';
 import 'tool_forms.dart' show toolDetail;
-import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
+import 'counter.dart' show openSell;
+import 'sell_sheet.dart' show showHandoverSheet;
 import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'bookings_page.dart' show BookingsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
@@ -713,7 +714,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       return;
     }
     if (tool.key == 'sell') {
-      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed));
+      unawaited(openSell(context, auth: widget.data.chats.auth, onSold: landed));
       return;
     }
     if (tool.key == 'handover') {

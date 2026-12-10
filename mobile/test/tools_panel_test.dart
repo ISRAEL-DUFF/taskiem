@@ -183,12 +183,12 @@ void main() {
     await settle(t);
     expect(find.text('Tools'), findsNothing);
     expect(find.text('/s'), findsNothing, reason: 'the "/" and word put away with it');
-    // Sell has a sheet of its own, not a list of its rows.
+    // Sell opens the counter, not a list of its rows.
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
     await t.tap(tile('Sell'));
     await settle(t);
-    expect(find.bySemanticsLabel('Search what you sell'), findsOneWidget);
+    expect(find.bySemanticsLabel('Search items'), findsOneWidget);
     expect(find.text('Search sell'), findsNothing);
   });
 

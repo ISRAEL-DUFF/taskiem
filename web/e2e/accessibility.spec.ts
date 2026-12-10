@@ -937,6 +937,7 @@ test.describe("on a phone-sized screen", () => {
       "/storefront/riders",
       "/storefront/deliveries",
       "/storefront/stock",
+      "/sell",
       "/storefront/suppliers",
       "/storefront/price-lists",
       "/chat",

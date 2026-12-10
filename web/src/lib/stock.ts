@@ -614,6 +614,8 @@ export interface StockItemRow {
   target_level: number | null;
   supplier_id: string | null;
   supplier: string;
+  /** Its barcode, when it has one (scanned at the counter and in counts). */
+  code?: string;
   /** A size's or colour's: the product it is one of, and its name. */
   group_of: string;
   group_name: string;
@@ -669,6 +671,7 @@ export function rowSub(r: StockItemRow): string {
   if (r.target_level !== null) parts.push(`up to ${r.target_level}`);
   if (r.cost_kobo !== null) parts.push(`cost ${formatPrice(r.cost_kobo)}`);
   if (r.supplier) parts.push(r.supplier);
+  if (r.code) parts.push(`barcode ${r.code}`);
   if (r.low && r.suggest) parts.push(`order ${quantity(r.suggest, r.unit)}`);
   return parts.join(" · ") || "No levels yet";
 }

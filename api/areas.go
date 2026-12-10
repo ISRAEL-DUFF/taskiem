@@ -45,6 +45,7 @@ var areaPaths = []struct {
 	{"/v1/dispatch", areas.Storefront},
 
 	{"/v1/stock", areas.Stock},
+	{"/v1/counter", areas.Stock},
 	{"/v1/price-lists", areas.Stock},
 	{"/v1/link-prices", areas.Stock},
 	{"/v1/supplier-prices", areas.Stock},
