@@ -3408,7 +3408,7 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .sell:not(.sell-has-rows) .sell-sale:not(:has(.sell-sold)) { display: none; }
 .sell-label { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .sell-tops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.sell-tile { display: grid; align-content: space-between; gap: 6px; min-height: 84px; padding: 14px 12px; border: 0; border-radius: 14px; background: var(--panel); text-align: left; box-shadow: none; }
+.sell-tile { display: grid; align-content: space-between; justify-items: start; gap: 6px; min-height: 84px; padding: 14px 12px; border: 0; border-radius: 14px; background: var(--panel); text-align: left; box-shadow: none; }
 .sell-tile:hover:not(:disabled), .sell-tile:active { background: var(--tint); }
 .sell-name { display: block; font-size: 15px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .sell-money { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }

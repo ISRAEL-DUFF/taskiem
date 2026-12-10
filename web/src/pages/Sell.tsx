@@ -295,9 +295,9 @@ export function SellPage() {
                     <button
                       type="button"
                       className="sell-price"
-                      aria-label={`Price of ${name}: ${naira(r.price_kobo)} each`}
                       onClick={() => setStep({ kind: "price", id: r.id })}
                     >
+                      <span className="sr-only">Price of {name}: </span>
                       {changed && <s>{naira(it.price_kobo ?? 0)}</s>} {naira(r.price_kobo)} each
                     </button>
                     <span className="tk-qty" role="group" aria-label={`How many ${name}`}>
