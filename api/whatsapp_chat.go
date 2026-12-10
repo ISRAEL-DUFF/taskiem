@@ -1123,6 +1123,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waHowDidWeDo(ctx, c, cmd); done || err != nil {
 		return err
 	}
+	// "what did I spend this month?": the spending, and a spending card
+	// in the Taskiem conversation (chat_spending.go).
+	if done, err := s.waSpending(ctx, c, cmd); done || err != nil {
+		return err
+	}
 	// "counter 750k": a price on the order waiting on them (trade_deals.go).
 	if done, err := s.waDealCounter(ctx, c, cmd); done || err != nil {
 		return err

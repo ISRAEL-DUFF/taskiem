@@ -4744,6 +4744,51 @@
       "reviewed": true,
       "context": "the entry was refused; {reason} says why, in English"
     },
+    "wa.money.spent": {
+      "text": "{when} you spent {amount}: {labels}",
+      "reviewed": true,
+      "context": "A spending question answered (\"what did I spend this month?\"); {when} is wa.money.when.*, such as This month; {labels} the biggest labels with their amounts, such as Rice and grains ₦702,000, Salaries ₦320,000, Other ₦12,000"
+    },
+    "wa.money.spent_none": {
+      "text": "{when} you spent nothing.",
+      "reviewed": true,
+      "context": "A spending question answered when nothing was spent in the period; {when} is wa.money.when.*"
+    },
+    "wa.money.spent_denied": {
+      "text": "You cannot see money in {org}.",
+      "reviewed": true,
+      "context": "A spending question from a member without invoice.read"
+    },
+    "wa.money.when.today": {
+      "text": "Today",
+      "reviewed": true,
+      "context": "The period of a spending answer, starting its sentence"
+    },
+    "wa.money.when.yesterday": {
+      "text": "Yesterday",
+      "reviewed": true,
+      "context": "The period of a spending answer, starting its sentence"
+    },
+    "wa.money.when.this_week": {
+      "text": "This week",
+      "reviewed": true,
+      "context": "The period of a spending answer, starting its sentence; the week starts on Monday"
+    },
+    "wa.money.when.last_week": {
+      "text": "Last week",
+      "reviewed": true,
+      "context": "The period of a spending answer, starting its sentence"
+    },
+    "wa.money.when.this_month": {
+      "text": "This month",
+      "reviewed": true,
+      "context": "The period of a spending answer, starting its sentence"
+    },
+    "wa.money.when.last_month": {
+      "text": "Last month",
+      "reviewed": true,
+      "context": "The period of a spending answer, starting its sentence"
+    },
     "wa.no_org": {
       "text": "Your Taskiem account has no active organisation.",
       "reviewed": true,

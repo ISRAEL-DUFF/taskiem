@@ -536,6 +536,37 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 @keyframes tk-bar-up { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .tk-brief, .tk-chart, .tk-bar > span { animation: none; } }
 
+/* A spend said in the chat, to check before it is saved (ChatExpenseCard.tsx). */
+.tk-expense-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tk-expense-rows { display: grid; margin: 8px 0 0; }
+.tk-expense-rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 15px; }
+.tk-expense-rows dt { color: var(--muted); flex: none; }
+.tk-expense-rows dd { margin: 0; min-width: 0; font-weight: 600; color: var(--text); text-align: right; overflow-wrap: anywhere; }
+.tk-expense .tk-alert-acts, .tk-spend .tk-alert-acts { margin-top: 10px; }
+.tk-expense .tk-alert-acts .tk-alert-soft { flex: 1; }
+.tk-expense-pick { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+.tk-expense-pick legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
+.tk-chips.tk-expense-chips { padding: 0; flex-wrap: wrap; overflow: visible; }
+/* "What did I spend?": a bar for each label, running costs lighter than what was bought. */
+.tk-spend-bars { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.tk-spend-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name kobo" "track track"; gap: 4px 10px; font-size: 14px; }
+.tk-spend-name { grid-area: name; color: var(--text); overflow-wrap: anywhere; }
+.tk-spend-bars li.other .tk-spend-name { color: var(--muted); }
+.tk-spend-kobo { grid-area: kobo; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-spend-track { grid-area: track; height: 10px; }
+.tk-spend-bar { display: block; height: 100%; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--brand) 25%, transparent); transform-origin: left; animation: tk-bar-across 0.5s var(--ease) both; }
+.tk-spend-bar .bought { display: block; height: 100%; background: var(--brand); }
+.tk-spend-split { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
+.tk-spend .tk-alert-soft { text-decoration: none; }
+:root[data-theme="dark"] .tk-spend-bar { background: color-mix(in srgb, var(--text) 25%, transparent); }
+:root[data-theme="dark"] .tk-spend-bar .bought { background: var(--text); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .tk-spend-bar { background: color-mix(in srgb, var(--text) 25%, transparent); }
+  :root[data-theme="system"] .tk-spend-bar .bought { background: var(--text); }
+}
+@keyframes tk-bar-across { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .tk-spend-bar { animation: none; } }
+
 /* ---------- Explore (designs 10 and 12): find a business ---------- */
 
 .tk-x { background: var(--bg); }

@@ -4242,6 +4242,48 @@
       "text": "I no fit write am: {reason}",
       "reviewed": false
     },
+    "wa.money.spent": {
+      "text": "{when} you don spend {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} you never spend anything.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "You no fit see money for {org}.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Today",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.yesterday": {
+      "text": "Yesterday",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.this_week": {
+      "text": "This week",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.last_week": {
+      "text": "Last week",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.this_month": {
+      "text": "This month",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.money.when.last_month": {
+      "text": "Last month",
+      "reviewed": false,
+      "same": true
+    },
     "wa.no_org": {
       "text": "Your Taskiem account no get any organisation wey dey active.",
       "reviewed": false

@@ -52,6 +52,7 @@ import 'payments_page.dart' show SentPaymentsPage;
 import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
 import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
+import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
 import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
@@ -1319,6 +1320,18 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           if (m.kind == 'payslip') {
             final card = payslipCardOf(m.text);
             if (card != null) return PayslipChatCard(key: ValueKey('payslip-${x.id}'), auth: d.chats.auth, payslip: card.payslip, period: card.period);
+          }
+          // A spend said in words, checked and saved on its card; "what did
+          // I spend?" as bars by label (expense_card.dart).
+          if (m.kind == 'expense') {
+            final card = ExpenseCardData.parse(m.text);
+            if (card != null) {
+              return ExpenseChatCard(key: ValueKey('expense-${x.id}'), auth: d.chats.auth, id: x.id, card: card, onSaved: () => unawaited(d.pull().catchError((Object _) {})));
+            }
+          }
+          if (m.kind == 'spending') {
+            final chart = SpendingChartData.parse(m.text);
+            if (chart != null) return SpendingChatCard(auth: d.chats.auth, chart: chart);
           }
           if (m.kind == 'chart') {
             final chart = ChartData.parse(m.text);

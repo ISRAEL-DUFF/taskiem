@@ -69,6 +69,8 @@ chatRefs
 chatActions
 chatActionChoices
 closeChatMenu
+# An expense card saved from the chat (chat_expense.go)
+saveChatExpense
 runChatAction
 
 # Customers' conversations (M3)
