@@ -61,7 +61,12 @@ func TestSaleReceipt(t *testing.T) {
 	if keys := len(open); keys != 2 {
 		t.Fatalf("the link answers the receipt and its PDF only: %v", open)
 	}
-	anyone.must(404, "GET", "/v1/sale-receipts/"+token[:len(token)-1]+"A", nil)
+	// A letter of its signature changed, whatever the letter was.
+	other1 := "A"
+	if token[len(token)-5] == 'A' {
+		other1 = "B"
+	}
+	anyone.must(404, "GET", "/v1/sale-receipts/"+token[:len(token)-5]+other1+token[len(token)-4:], nil)
 	anyone.must(404, "GET", "/v1/sale-receipts/nonsense", nil)
 	res, err := http.Get(owner.base + open["pdf"].(string))
 	if err != nil {
