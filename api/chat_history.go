@@ -64,6 +64,11 @@ func (s *Server) chatHooks() {
 	if s.Telegram != nil && s.Telegram.Sent == nil {
 		s.Telegram.Sent = s.recordSent
 	}
+	// An order from the page gets its card in the Taskiem chat
+	// (chat_page_order.go).
+	if s.Orders != nil && s.Orders.Started == nil {
+		s.Orders.Started = s.pageOrderStarted
+	}
 }
 
 type chatTenantKey struct{}
@@ -214,9 +219,11 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 	// (chat_expense.go, chat_spending.go), the weekly money card
 	// (chat_money_week.go), a leak card (chat_leaks.go), a money-in or
 	// matched card (chat_money_in_card.go), whose amounts and times are digits,
-	// and an account card (chat_account_card.go), its number sealed inside.
+	// an account card (chat_account_card.go), its number sealed inside, and a
+	// page order card (chat_page_order.go), whose reference is.
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
-		kind != "expense" && kind != "spending" && kind != "account_read" && kind != "money_week" && kind != "leak" && !moneyCardKind(kind) {
+		kind != "expense" && kind != "spending" && kind != "account_read" && kind != "money_week" && kind != "leak" && !moneyCardKind(kind) &&
+		kind != "page_order" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -690,6 +697,8 @@ func (s *Server) taskiemChatRoutes(r chi.Router) {
 	// The account card (chat_account_card.go): Pay fills the Pay sheet; Save as keeps it in Saved.
 	r.With(s.need(PermMoneyPay)).Get("/taskiem-chat/accounts/{id}", s.getAccountCard)
 	r.With(s.need(PermSavedManage), s.tenantWide).Post("/taskiem-chat/accounts/{id}/save", s.saveAccountCard)
+	// The page order card, read again after an action (chat_page_order.go).
+	r.With(s.need(PermOrders)).Get("/taskiem-chat/page-orders/{id}", s.getPageOrderCard)
 }
 
 // webMediaID names a file that came with a web message (chat.upload).
@@ -892,6 +901,9 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		if err := attachLeakState(r.Context(), tx, p, out.Messages); err != nil { // chat_leaks.go
 			return err
 		}
+		if err := s.attachPageOrderState(r.Context(), tx, p, out.Messages); err != nil { // chat_page_order.go
+			return err
+		}
 		return s.attachLiveButtons(r.Context(), tx, p, out.Messages)
 	})
 	if err != nil {
@@ -949,6 +961,9 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		return nil, err
 	}
 	if err := attachLeakState(ctx, tx, p, out); err != nil { // chat_leaks.go
+		return nil, err
+	}
+	if err := s.attachPageOrderState(ctx, tx, p, out); err != nil { // chat_page_order.go
 		return nil, err
 	}
 	return out, s.attachLiveButtons(ctx, tx, p, out)

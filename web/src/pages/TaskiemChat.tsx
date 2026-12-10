@@ -30,6 +30,8 @@ import { parseExpense, parseSpending } from "../lib/chatexpense";
 import { ChatMoneyWeekCard } from "./ChatMoneyWeekCard";
 import { parseMoneyWeek } from "../lib/moneyweek";
 import { ChatLeakCard } from "./ChatLeakCard";
+import { ChatPageOrderCard } from "./ChatPageOrderCard";
+import { parsePageOrder } from "../lib/pageorder";
 import { parseLeak } from "../lib/chatleak";
 import { ChatAccountCard } from "./ChatAccountCard";
 import { parseAccountCard } from "../lib/chataccount";
@@ -821,6 +823,13 @@ export function TaskiemPane({
           }
           // A leak Taskiem found: closed from its card, Undo for 24 hours
           // (ChatLeakCard.tsx).
+          // An order from the page, followed to Delivered (ChatPageOrderCard.tsx).
+          if (m.kind === "page_order" && parsePageOrder(m.text))
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <ChatPageOrderCard id={m.id} text={m.text} />
+              </div>
+            );
           if (m.kind === "leak" && parseLeak(m.text))
             return (
               <div className="tk-chart-row" data-msg={m.id}>

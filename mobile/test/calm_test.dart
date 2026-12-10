@@ -24,6 +24,7 @@ const _notPages = {
   'live_card.dart',
   'made_tools.dart',
   'menu.dart',
+  'page_order_card.dart',
   'pay_transfer.dart',
   'people_cards.dart',
   'product_form.dart',

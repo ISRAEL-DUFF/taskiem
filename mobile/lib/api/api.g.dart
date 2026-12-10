@@ -392,6 +392,12 @@ class TaskiemApi {
     return TaskiemMatchedUndoResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// A page order card in the Taskiem chat, as the order stands now (`GET /v1/taskiem-chat/page-orders/{id}`)
+  Future<TaskiemPageOrderResponse> taskiemPageOrder({required String id}) async {
+    final j = await _t.send('GET', '/v1/taskiem-chat/page-orders/${Uri.encodeComponent(id)}');
+    return TaskiemPageOrderResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Whether Taskiem recognises the business's own money (`GET /v1/money/settings`)
   Future<MoneyInSettings> getMoneyInSettings() async {
     final j = await _t.send('GET', '/v1/money/settings');
@@ -6886,7 +6892,10 @@ class TaskiemMessage {
   /// /v1/taskiem-chat/matched/{id}/undo); account_read account details sent
   /// alone, the name checked with the bank (its text the AccountReadCard JSON,
   /// never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as:
-  /// POST /v1/taskiem-chat/accounts/{id}/save).
+  /// POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the
+  /// business's page, sent to those who work the orders, its text the
+  /// PageOrderCard JSON, the order as it stands when the chat is read (GET
+  /// /v1/taskiem-chat/page-orders/{id} reads it again).
   final String kind;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
@@ -8251,6 +8260,20 @@ class TaskiemMatchedUndoResponse {
   Map<String, dynamic> toJson() => {
         'card': card.toJson(),
         'cards': cards.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TaskiemPageOrderResponse {
+  const TaskiemPageOrderResponse({required this.message});
+
+  final TaskiemMessage message;
+
+  factory TaskiemPageOrderResponse.fromJson(Map<String, dynamic> j) => TaskiemPageOrderResponse(
+        message: TaskiemMessage.fromJson(j['message'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'message': message.toJson(),
       };
 }
 
