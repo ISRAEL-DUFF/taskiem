@@ -294,7 +294,18 @@ func noLineErr(line string) error {
 // is more of the condition on each thread's own row (c), args its
 // arguments from $2. It also answers, for each row, its thread's id.
 func (s *Server) customerThreadsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, where string, args []any, limit int) ([]customerChatView, map[uuid.UUID]uuid.UUID, error) {
-	q := `SELECT ` + customerChatCols + ` FROM customer_conversations c WHERE c.tenant_id = $1 AND c.linked_to IS NULL ` + where + `
+	return s.customerThreadsWith(ctx, tx, tenant, where, args, limit, false)
+}
+
+// customerThreadsWith is customerThreadsTx; light, as a search reads them
+// (customerChatLightCols): no last message or unread count, and the names
+// the book keeps read for every row at once.
+func (s *Server) customerThreadsWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, where string, args []any, limit int, light bool) ([]customerChatView, map[uuid.UUID]uuid.UUID, error) {
+	cols := customerChatCols
+	if light {
+		cols = customerChatLightCols
+	}
+	q := `SELECT ` + cols + ` FROM customer_conversations c WHERE c.tenant_id = $1 AND c.linked_to IS NULL ` + where + `
 		ORDER BY GREATEST(c.last_message_at, COALESCE((SELECT w.last_message_at FROM customer_conversations w WHERE w.tenant_id = c.tenant_id AND w.linked_to = c.id), c.last_message_at)) DESC
 		LIMIT ` + fmt.Sprint(limit)
 	rows, err := tx.Query(ctx, q, append([]any{tenant}, args...)...)
@@ -313,7 +324,7 @@ func (s *Server) customerThreadsTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 	}
 	partners := map[uuid.UUID]customerChatRaw{}
 	if len(apps) > 0 {
-		rows, err := tx.Query(ctx, `SELECT `+customerChatCols+` FROM customer_conversations c WHERE c.tenant_id = $1 AND c.linked_to = ANY ($2)`, tenant, apps)
+		rows, err := tx.Query(ctx, `SELECT `+cols+` FROM customer_conversations c WHERE c.tenant_id = $1 AND c.linked_to = ANY ($2)`, tenant, apps)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -323,6 +334,11 @@ func (s *Server) customerThreadsTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 		}
 		for _, x := range list {
 			partners[*x.v.linkedTo] = x
+		}
+	}
+	if light {
+		if err := s.lightNames(ctx, tx, tenant, raws, partners); err != nil {
+			return nil, nil, err
 		}
 	}
 	out := make([]customerChatView, 0, len(raws))
@@ -345,6 +361,33 @@ func (s *Server) customerThreadsTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 		out = append(out, v)
 	}
 	return out, threadOf, nil
+}
+
+// lightNames marks rows read for a search light, with the names the
+// business's book keeps for them: one read of the book for all.
+func (s *Server) lightNames(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, raws []customerChatRaw, partners map[uuid.UUID]customerChatRaw) error {
+	subjects := make([]string, 0, len(raws)+len(partners))
+	for _, x := range raws {
+		subjects = append(subjects, x.subject)
+	}
+	for _, x := range partners {
+		subjects = append(subjects, x.subject)
+	}
+	var names map[string]string
+	if s.Invoices != nil && len(subjects) > 0 {
+		var err error
+		if names, err = s.Invoices.BookNames(ctx, tx, tenant, subjects); err != nil {
+			return err
+		}
+	}
+	for i := range raws {
+		raws[i].light, raws[i].bookName = true, names[raws[i].subject]
+	}
+	for k, x := range partners {
+		x.light, x.bookName = true, names[x.subject]
+		partners[k] = x
+	}
+	return nil
 }
 
 // --- joining the lines ---

@@ -185,8 +185,8 @@ class TaskiemApi {
   }
 
   /// Customers' conversations (`GET /v1/customer-chats`)
-  Future<ListCustomerChatsResponse> listCustomerChats({String? archived}) async {
-    final j = await _t.send('GET', '/v1/customer-chats', query: {'archived': ?archived});
+  Future<ListCustomerChatsResponse> listCustomerChats({String? archived, String? q}) async {
+    final j = await _t.send('GET', '/v1/customer-chats', query: {'archived': ?archived, 'q': ?q});
     return ListCustomerChatsResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -352,6 +352,48 @@ class TaskiemApi {
   Future<CustomerMessage> replyCustomer({required ReplyCustomerRequest body, required String id}) async {
     final j = await _t.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages', body: body.toJson());
     return CustomerMessage.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The orders read from a customer's messages (`GET /v1/customer-chats/{id}/orders`)
+  Future<ListOrderDraftsResponse> listOrderDrafts({required String id}) async {
+    final j = await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders');
+    return ListOrderDraftsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Start an order in a customer's thread (`POST /v1/customer-chats/{id}/orders`)
+  Future<OrderDraft> startOrderDraft({required String id}) async {
+    final j = await _t.send('POST', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders');
+    return OrderDraft.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Change an order before it is confirmed (`PUT /v1/order-drafts/{id}`)
+  Future<OrderDraft> changeOrderDraft({required ChangeOrderDraftRequest body, required String id}) async {
+    final j = await _t.send('PUT', '/v1/order-drafts/${Uri.encodeComponent(id)}', body: body.toJson());
+    return OrderDraft.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Ask the customer the order's questions (`POST /v1/order-drafts/{id}/ask`)
+  Future<OrderDraft> askOrderDraft({required AskOrderDraftRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/order-drafts/${Uri.encodeComponent(id)}/ask', body: body.toJson());
+    return OrderDraft.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Confirm an order (`POST /v1/order-drafts/{id}/confirm`)
+  Future<ConfirmOrderDraftResponse> confirmOrderDraft({required ConfirmOrderDraftRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/order-drafts/${Uri.encodeComponent(id)}/confirm', body: body.toJson());
+    return ConfirmOrderDraftResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Drop an order before it is confirmed (`POST /v1/order-drafts/{id}/drop`)
+  Future<OrderDraft> dropOrderDraft({required DropOrderDraftRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/order-drafts/${Uri.encodeComponent(id)}/drop', body: body.toJson());
+    return OrderDraft.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The orders sent to customers, waiting for their answer (`GET /v1/order-drafts`)
+  Future<ListAskedOrderDraftsResponse> listAskedOrderDrafts({String? status}) async {
+    final j = await _t.send('GET', '/v1/order-drafts', query: {'status': ?status});
+    return ListAskedOrderDraftsResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// Write first to a customer who ordered in the app (`POST /v1/customer-chats/app`)
@@ -7437,6 +7479,435 @@ class ReplyCustomerRequestCard {
         'saved': ?saved?.toJson(),
         'service_id': ?serviceId,
         'type': type,
+      };
+}
+
+class ListOrderDraftsResponse {
+  const ListOrderDraftsResponse({required this.items, required this.orders, required this.payPage, required this.zones});
+
+  /// What may be put on an order, each product on sale and each size of one
+  /// sold in sizes.
+  final List<ListOrderDraftsResponseItemsItem> items;
+  final List<OrderDraft> orders;
+  /// The business has a page, so a customer can be sent one to pay by transfer
+  /// or card.
+  final bool payPage;
+  final List<ListOrderDraftsResponseZonesItem> zones;
+
+  factory ListOrderDraftsResponse.fromJson(Map<String, dynamic> j) => ListOrderDraftsResponse(
+        items: (j['items'] as List).map((e) => ListOrderDraftsResponseItemsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        orders: (j['orders'] as List).map((e) => OrderDraft.fromJson(e as Map<String, dynamic>)).toList(),
+        payPage: j['pay_page'] as bool,
+        zones: (j['zones'] as List).map((e) => ListOrderDraftsResponseZonesItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'items': items.map((e) => e.toJson()).toList(),
+        'orders': orders.map((e) => e.toJson()).toList(),
+        'pay_page': payPage,
+        'zones': zones.map((e) => e.toJson()).toList(),
+      };
+}
+
+class ListOrderDraftsResponseItemsItem {
+  const ListOrderDraftsResponseItemsItem({required this.id, this.left, required this.name, this.priceKobo, this.product, this.productName});
+
+  final String id;
+  final int? left;
+  final String name;
+  final int? priceKobo;
+  /// A size's product (its row id), so a list shows the product once and opens
+  /// its sizes.
+  final String? product;
+  /// A size's product's name.
+  final String? productName;
+
+  factory ListOrderDraftsResponseItemsItem.fromJson(Map<String, dynamic> j) => ListOrderDraftsResponseItemsItem(
+        id: j['id'] as String,
+        left: j['left'] == null ? null : (j['left'] as num).toInt(),
+        name: j['name'] as String,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        product: j['product'] == null ? null : j['product'] as String,
+        productName: j['product_name'] == null ? null : j['product_name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'left': ?left,
+        'name': name,
+        'price_kobo': ?priceKobo,
+        'product': ?product,
+        'product_name': ?productName,
+      };
+}
+
+class OrderDraft {
+  const OrderDraft({this.address, this.askedAt, required this.byReader, this.changedSinceSent, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, required this.questions, required this.ready, this.reference, required this.status, this.toConfirm, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
+
+  final String? address;
+  final DateTime? askedAt;
+  /// Taskiem read it from the customer's message.
+  final bool byReader;
+  /// Asked, and changed since it was sent; their yes to the old one confirms
+  /// nothing. Send it again.
+  final bool? changedSinceSent;
+  final String chatId;
+  final DateTime createdAt;
+  /// Who it is for (GET /v1/order-drafts only).
+  final String? customerName;
+  final int deliveryKobo;
+  final String? fulfilment;
+  final String id;
+  final int itemsKobo;
+  final List<OrderDraftLine> lines;
+  /// The customer's message it was read from (none when staff started it).
+  final String? messageId;
+  /// The things asked for that the business does not sell, as the customer
+  /// wrote them; told to them with the order
+  final List<String>? notSold;
+  final String? note;
+  final String? orderStatus;
+  final String? pay;
+  /// How many lines wait on a question.
+  final int questions;
+  /// It can be confirmed as it stands.
+  final bool ready;
+  /// The order it became.
+  final String? reference;
+  /// open, staff have it; asked, its questions or the whole order went to the
+  /// customer.
+  final String status;
+  /// Asked, the whole order sent to the customer to confirm; their yes confirms
+  /// it.
+  final bool? toConfirm;
+  final int totalKobo;
+  final DateTime updatedAt;
+  final int version;
+  /// Why it cannot be confirmed yet, in a sentence.
+  final String? waits;
+  final String? when;
+  final String? zone;
+
+  factory OrderDraft.fromJson(Map<String, dynamic> j) => OrderDraft(
+        address: j['address'] == null ? null : j['address'] as String,
+        askedAt: j['asked_at'] == null ? null : DateTime.parse(j['asked_at'] as String),
+        byReader: j['by_reader'] as bool,
+        changedSinceSent: j['changed_since_sent'] == null ? null : j['changed_since_sent'] as bool,
+        chatId: j['chat_id'] as String,
+        createdAt: DateTime.parse(j['created_at'] as String),
+        customerName: j['customer_name'] == null ? null : j['customer_name'] as String,
+        deliveryKobo: (j['delivery_kobo'] as num).toInt(),
+        fulfilment: j['fulfilment'] == null ? null : j['fulfilment'] as String,
+        id: j['id'] as String,
+        itemsKobo: (j['items_kobo'] as num).toInt(),
+        lines: (j['lines'] as List).map((e) => OrderDraftLine.fromJson(e as Map<String, dynamic>)).toList(),
+        messageId: j['message_id'] == null ? null : j['message_id'] as String,
+        notSold: j['not_sold'] == null ? null : (j['not_sold'] as List).map((e) => e as String).toList(),
+        note: j['note'] == null ? null : j['note'] as String,
+        orderStatus: j['order_status'] == null ? null : j['order_status'] as String,
+        pay: j['pay'] == null ? null : j['pay'] as String,
+        questions: (j['questions'] as num).toInt(),
+        ready: j['ready'] as bool,
+        reference: j['reference'] == null ? null : j['reference'] as String,
+        status: j['status'] as String,
+        toConfirm: j['to_confirm'] == null ? null : j['to_confirm'] as bool,
+        totalKobo: (j['total_kobo'] as num).toInt(),
+        updatedAt: DateTime.parse(j['updated_at'] as String),
+        version: (j['version'] as num).toInt(),
+        waits: j['waits'] == null ? null : j['waits'] as String,
+        when: j['when'] == null ? null : j['when'] as String,
+        zone: j['zone'] == null ? null : j['zone'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'asked_at': ?askedAt?.toUtc().toIso8601String(),
+        'by_reader': byReader,
+        'changed_since_sent': ?changedSinceSent,
+        'chat_id': chatId,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'customer_name': ?customerName,
+        'delivery_kobo': deliveryKobo,
+        'fulfilment': ?fulfilment,
+        'id': id,
+        'items_kobo': itemsKobo,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'message_id': ?messageId,
+        'not_sold': ?notSold?.map((e) => e).toList(),
+        'note': ?note,
+        'order_status': ?orderStatus,
+        'pay': ?pay,
+        'questions': questions,
+        'ready': ready,
+        'reference': ?reference,
+        'status': status,
+        'to_confirm': ?toConfirm,
+        'total_kobo': totalKobo,
+        'updated_at': updatedAt.toUtc().toIso8601String(),
+        'version': version,
+        'waits': ?waits,
+        'when': ?when,
+        'zone': ?zone,
+      };
+}
+
+class OrderDraftLine {
+  const OrderDraftLine({this.ask, this.askedFor, this.id, this.itemId, this.left, this.name, this.noPrice, this.out, this.own, this.priceKobo, this.quantity, this.said, this.saidQuantity, this.saidUnit});
+
+  final OrderQuestion? ask;
+  /// What the customer asked for in their own unit ("2 cartons"), once
+  /// converted or asked, for staff to see where how many came from
+  final String? askedFor;
+  /// The line, for as long as the order lives.
+  final String? id;
+  /// The catalogue's item; none when nothing was matched, kept as written for
+  /// staff to pick.
+  final String? itemId;
+  final int? left;
+  final String? name;
+  final bool? noPrice;
+  /// Not on sale now, or fewer left than asked.
+  final bool? out;
+  /// A one-off line staff put on this order only, with no item (never one of
+  /// the business's products).
+  final bool? own;
+  final int? priceKobo;
+  final int? quantity;
+  /// The customer's words for it.
+  final String? said;
+  final int? saidQuantity;
+  /// The unit the customer said ("carton"), when it is not the one the item is
+  /// sold by, while how many is asked; how many of it is said_quantity
+  final String? saidUnit;
+
+  factory OrderDraftLine.fromJson(Map<String, dynamic> j) => OrderDraftLine(
+        ask: j['ask'] == null ? null : OrderQuestion.fromJson(j['ask'] as Map<String, dynamic>),
+        askedFor: j['asked_for'] == null ? null : j['asked_for'] as String,
+        id: j['id'] == null ? null : j['id'] as String,
+        itemId: j['item_id'] == null ? null : j['item_id'] as String,
+        left: j['left'] == null ? null : (j['left'] as num).toInt(),
+        name: j['name'] == null ? null : j['name'] as String,
+        noPrice: j['no_price'] == null ? null : j['no_price'] as bool,
+        out: j['out'] == null ? null : j['out'] as bool,
+        own: j['own'] == null ? null : j['own'] as bool,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
+        said: j['said'] == null ? null : j['said'] as String,
+        saidQuantity: j['said_quantity'] == null ? null : (j['said_quantity'] as num).toInt(),
+        saidUnit: j['said_unit'] == null ? null : j['said_unit'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'ask': ?ask?.toJson(),
+        'asked_for': ?askedFor,
+        'id': ?id,
+        'item_id': ?itemId,
+        'left': ?left,
+        'name': ?name,
+        'no_price': ?noPrice,
+        'out': ?out,
+        'own': ?own,
+        'price_kobo': ?priceKobo,
+        'quantity': ?quantity,
+        'said': ?said,
+        'said_quantity': ?saidQuantity,
+        'said_unit': ?saidUnit,
+      };
+}
+
+class OrderQuestion {
+  const OrderQuestion({this.about, this.choices, required this.kind, required this.text});
+
+  /// What it asks about (the customer's words, the product or the item), to
+  /// word it in another language.
+  final String? about;
+  final List<OrderQuestionChoicesItem>? choices;
+  final String kind;
+  final String text;
+
+  factory OrderQuestion.fromJson(Map<String, dynamic> j) => OrderQuestion(
+        about: j['about'] == null ? null : j['about'] as String,
+        choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => OrderQuestionChoicesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        kind: j['kind'] as String,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': ?about,
+        'choices': ?choices?.map((e) => e.toJson()).toList(),
+        'kind': kind,
+        'text': text,
+      };
+}
+
+class OrderQuestionChoicesItem {
+  const OrderQuestionChoicesItem({required this.itemId, required this.name, this.priceKobo});
+
+  final String itemId;
+  final String name;
+  final int? priceKobo;
+
+  factory OrderQuestionChoicesItem.fromJson(Map<String, dynamic> j) => OrderQuestionChoicesItem(
+        itemId: j['item_id'] as String,
+        name: j['name'] as String,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'item_id': itemId,
+        'name': name,
+        'price_kobo': ?priceKobo,
+      };
+}
+
+class ListOrderDraftsResponseZonesItem {
+  const ListOrderDraftsResponseZonesItem({required this.feeKobo, required this.name});
+
+  final int feeKobo;
+  final String name;
+
+  factory ListOrderDraftsResponseZonesItem.fromJson(Map<String, dynamic> j) => ListOrderDraftsResponseZonesItem(
+        feeKobo: (j['fee_kobo'] as num).toInt(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fee_kobo': feeKobo,
+        'name': name,
+      };
+}
+
+class ChangeOrderDraftRequest {
+  const ChangeOrderDraftRequest({this.address, this.deliveryKobo, this.fulfilment, this.itemId, this.line, this.name, this.note, required this.op, this.pay, this.priceKobo, this.quantity, required this.version, this.when, this.zone});
+
+  final String? address;
+  final int? deliveryKobo;
+  final String? fulfilment;
+  final String? itemId;
+  final int? line;
+  /// A new product's name (new_product), or a one-off line's (own), with
+  /// price_kobo its price
+  final String? name;
+  final String? note;
+  final String op;
+  final String? pay;
+  final int? priceKobo;
+  final int? quantity;
+  final int version;
+  final String? when;
+  final String? zone;
+
+  factory ChangeOrderDraftRequest.fromJson(Map<String, dynamic> j) => ChangeOrderDraftRequest(
+        address: j['address'] == null ? null : j['address'] as String,
+        deliveryKobo: j['delivery_kobo'] == null ? null : (j['delivery_kobo'] as num).toInt(),
+        fulfilment: j['fulfilment'] == null ? null : j['fulfilment'] as String,
+        itemId: j['item_id'] == null ? null : j['item_id'] as String,
+        line: j['line'] == null ? null : (j['line'] as num).toInt(),
+        name: j['name'] == null ? null : j['name'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        op: j['op'] as String,
+        pay: j['pay'] == null ? null : j['pay'] as String,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
+        version: (j['version'] as num).toInt(),
+        when: j['when'] == null ? null : j['when'] as String,
+        zone: j['zone'] == null ? null : j['zone'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'delivery_kobo': ?deliveryKobo,
+        'fulfilment': ?fulfilment,
+        'item_id': ?itemId,
+        'line': ?line,
+        'name': ?name,
+        'note': ?note,
+        'op': op,
+        'pay': ?pay,
+        'price_kobo': ?priceKobo,
+        'quantity': ?quantity,
+        'version': version,
+        'when': ?when,
+        'zone': ?zone,
+      };
+}
+
+class AskOrderDraftRequest {
+  const AskOrderDraftRequest({required this.version});
+
+  /// The version the card shows; 409 when the order changed since.
+  final int version;
+
+  factory AskOrderDraftRequest.fromJson(Map<String, dynamic> j) => AskOrderDraftRequest(
+        version: (j['version'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'version': version,
+      };
+}
+
+class ConfirmOrderDraftRequest {
+  const ConfirmOrderDraftRequest({required this.version});
+
+  /// The version the card shows; 409 when the order changed since.
+  final int version;
+
+  factory ConfirmOrderDraftRequest.fromJson(Map<String, dynamic> j) => ConfirmOrderDraftRequest(
+        version: (j['version'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'version': version,
+      };
+}
+
+class ConfirmOrderDraftResponse {
+  const ConfirmOrderDraftResponse({required this.order, required this.told, this.toldError});
+
+  final OrderDraft order;
+  final bool told;
+  final String? toldError;
+
+  factory ConfirmOrderDraftResponse.fromJson(Map<String, dynamic> j) => ConfirmOrderDraftResponse(
+        order: OrderDraft.fromJson(j['order'] as Map<String, dynamic>),
+        told: j['told'] as bool,
+        toldError: j['told_error'] == null ? null : j['told_error'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'order': order.toJson(),
+        'told': told,
+        'told_error': ?toldError,
+      };
+}
+
+class DropOrderDraftRequest {
+  const DropOrderDraftRequest({required this.version});
+
+  /// The version the card shows; 409 when the order changed since.
+  final int version;
+
+  factory DropOrderDraftRequest.fromJson(Map<String, dynamic> j) => DropOrderDraftRequest(
+        version: (j['version'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'version': version,
+      };
+}
+
+class ListAskedOrderDraftsResponse {
+  const ListAskedOrderDraftsResponse({required this.orders});
+
+  final List<OrderDraft> orders;
+
+  factory ListAskedOrderDraftsResponse.fromJson(Map<String, dynamic> j) => ListAskedOrderDraftsResponse(
+        orders: (j['orders'] as List).map((e) => OrderDraft.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'orders': orders.map((e) => e.toJson()).toList(),
       };
 }
 

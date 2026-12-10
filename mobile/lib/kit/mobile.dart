@@ -812,7 +812,14 @@ class TkListRow extends StatelessWidget {
     this.danger = false,
     this.amountKobo,
     this.summary = false,
+    this.merge = true,
   });
+
+  /// Whether the row is one thing to a screen reader (its words, and its
+  /// trailing button as its own action): false for a row whose [trailing]
+  /// holds controls of their own (a stepper's − and +), each then heard
+  /// and pressed on its own.
+  final bool merge;
 
   /// The amount in kobo, in [amount]'s place: drawn by the large-figure
   /// rules (docs/spec/mobile-app-look.md, "Large figures"). A record (a
@@ -945,8 +952,9 @@ class TkListRow extends StatelessWidget {
       CardTone.danger => (look.red.withValues(alpha: 0.16), look.redInk),
       CardTone.plain => (t.tkSoft, t.muted),
     };
-    return MergeSemantics(
-      child: Semantics(
+    final Widget Function(Widget) wrap = merge ? (c) => MergeSemantics(child: c) : (c) => Semantics(container: true, explicitChildNodes: true, child: c);
+    return wrap(
+      Semantics(
         button: onTap != null,
         label: semanticsLabel,
         child: TkPress(

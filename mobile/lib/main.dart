@@ -462,7 +462,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Settings › Voice opens the list of what was said (Your recordings).
+    // Settings › Voice opens the list of what was said (Your recordings),
+    // and the microphone's menu its tabs.
     voiceOpenList = _voiceList;
     // Notifications on this phone: started for this session's business; a
     // tapped one opens its page; one that comes with the app in front is a

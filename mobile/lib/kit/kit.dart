@@ -339,10 +339,18 @@ class TkLink extends StatelessWidget {
 /// button (`TkCta`); its other actions are these (Say, Order them, Count
 /// the shelf).
 class TkTextButton extends StatelessWidget {
-  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false});
+  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.lines = 1, this.align = TextAlign.center});
 
   /// Red words, for what removes or ends something (Remove, Unlink).
   final bool danger;
+
+  /// How many lines the words may wrap to at large text (one: a button
+  /// beside others; more for one alone on its line, never cut).
+  final int lines;
+
+  /// How wrapped words line up: centred, or at the start for a button at
+  /// the start of its line.
+  final TextAlign align;
   final String label;
   final String? semantics;
   final VoidCallback? onTap;
@@ -367,7 +375,7 @@ class TkTextButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Center(
                 widthFactor: 1,
-                child: Text(label, maxLines: 1, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink)),
+                child: Text(label, maxLines: lines, textAlign: align, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink)),
               ),
             ),
           ),

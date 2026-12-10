@@ -8408,6 +8408,42 @@
       "text": "ma ọ bụ",
       "reviewed": false
     },
+    "customer.order_confirm": {
+      "text": "Nke a bụ ihe i nyere n'iwu:",
+      "reviewed": false
+    },
+    "customer.order_confirm_reply": {
+      "text": "Zaa EE iji kwado ya, ma ọ bụ gwa anyị ihe a ga-agbanwe.",
+      "reviewed": false
+    },
+    "customer.order_delivery_to": {
+      "text": "Nnyefe na {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "n'efu",
+      "reviewed": false
+    },
+    "customer.order_pickup": {
+      "text": "Ị ga-abịa were ya",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Ndetu: {note}",
+      "reviewed": false
+    },
+    "customer.order_confirm_short": {
+      "text": "Ihe i nyere n'iwu: ihe {count}, {total} n'ozuzu.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Ihe i nyere n'iwu: otu ihe, {total}.",
+      "reviewed": false
+    },
+    "customer.order_yes_hold": {
+      "text": "Daalụ, anyị ga-alaghachikwute gị n'oge na-adịghị anya.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "Ịkwụghị ụgwọ maka {reference} n'oge, ya mere akagburula ya. Degara anyị ka i nye iwu ọzọ.",
       "reviewed": false

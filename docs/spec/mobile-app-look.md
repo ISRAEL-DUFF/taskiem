@@ -177,6 +177,136 @@ around it.
   section (a class's comments and attendance).
 - The drawings, before and after, light and dark: `docs/spec/premium/`.
 
+### The notice and the tip (9 December 2026)
+
+The founder: the old notice (a white box, a thin border, a green or red
+bar down its left, an underlined link and an × on every one, bouncing in
+across the bottom) was "so ugly and unprofessional… it doesn't fit the
+brand". Now as WhatsApp's, iOS's and good banking apps' are
+(`lib/kit/notice.dart`; `showTkToast` keeps its words, `error`, `action`
+and `onAction`, so no screen changed):
+
+- **The notice** (`showTkToast`): a compact dark pill, near-black in the
+  light and a raised grey in the dark, no border, no side bar, a soft
+  shadow, corners 14. Its colours are the web notice's own tokens
+  (`--toast-bg`, `--toast-text`, `--toast-action`, `--toast-danger`,
+  `--toast-shadow` in `web/src/styles.css`, generated into the app as
+  `t.toastBg`…), so the app's and the web's notice are one. Centred, only as wide as
+  its words (up to the screen less 32), 12 above the bottom bar when the
+  bar's page is in front (the bar tells it where it is: `TkNoticeFloor`
+  in `HomeTabs`), else 76 above the phone's own bar, and over the keyboard
+  when one is up.
+- **Its words** 14.5, white (`toastText`), 500, two lines at most (four
+  with large text), wrapping before they are ever cut.
+- **An action** (Undo, View): bold words in lime (`toastAction`) at its
+  end, not underlined, 48 px to a finger; it does it and puts the notice
+  away.
+- **An error**: the same pill with a small red alert mark (`b-alert`,
+  `toastDanger`) before the words; it stays 6 s, a plain one 3 s.
+- **No ×.** It fades by itself; a swipe down or sideways, or a tap on its
+  words, puts it away; a screen reader hears it at once (a live region)
+  and has its **Dismiss**. A new notice takes the place of the one
+  showing: they never stack.
+- **Motion**: up 12 px and in over 220 ms, ease-out; out the same way;
+  there and gone at once when the phone asks for less motion.
+- **The tip** (`showTkTip(context, link:, text:)`, `TkTipBubble`): the same
+  dark pill, small, with a little arrow down to the button it is about,
+  just above it (the button's `CompositedTransformTarget`), for a tap on a
+  button meant to be held. It rises out of the button (from 0.9 at its
+  arrow and 10 px lower, 220 ms ease-out), stays about 2.5 s and fades as
+  the notice does; a touch anywhere puts it away, and a screen reader hears
+  its words at once. `press: true` puts a **pressing finger** before its
+  words (`TkTipPress`): a 22 px ring outlined 2 px in lime (`toastAction`),
+  pressed to 0.7 with a 35 % lime fill and let up, every 1.2 s while the
+  tip shows; still with less motion, and the tip simply appears and goes.
+  (The microphone used it for "Hold to talk, let go to send", with a shake
+  and a ring pulsing out of it, until its tap opened its menu: next.)
+
+### The mic's menu (9 December 2026)
+
+The founder: "the voice button is farther down the page and is not easily
+located". A tap on the bottom bar's microphone opens **a round menu** of
+the voice feature, as drawn in the demo the founder approved
+(`showTkArcMenu`, `lib/kit/arc_menu.dart`, a kit part any round button
+can use):
+
+- **The page** dims and softly blurs behind (the sheets' veil, `tkVeil`,
+  and a 3 px blur over the whole app, bottom bar too: the same cost as a
+  sheet's veil, drawn only while it moves); the bar stays where it is.
+- **The microphone** stays lit over the dim, and its microphone turns into
+  an × (a quarter turn as one fades out and the other in, about 250 ms).
+- **The arc**: five round buttons spring out of the microphone, each 35 ms
+  after the one before (380 ms each, `cubic-bezier(.2,.9,.25,1.25)`, from
+  0.3 of their size at its centre), on an arc of radius 128 from 168° to
+  12° above its centre, left to right: **Talk** (`b-talk`), **To sort**
+  (`b-to-sort`), **Notes** (`b-note`), **Recordings** (`b-wave`),
+  **Settings** (`b-gear`). Each is a 58 px disc, white (a raised dark grey,
+  `toastBg`, in the dark), its icon in the microphone's accent (pine; lime
+  in the dark), a soft shadow; its words under it in white, 12.5, 600, with
+  a faint shadow, on the dim. On a narrow phone the radius shrinks so the
+  arc and its words stay on the screen (124 at 340 wide); the words and
+  the count keep their size with large text, as they would run into the
+  next disc.
+- **To sort's count**: a red pill (`danger`) on its disc's corner with how
+  many wait to be sorted (`VoiceQueue.toSort`: what Today and the Voice
+  list last read from the server, and what came in since); none when none.
+- **The hint**: above the arc, a small dark pill (the notice's colours) with
+  a lime ring and its dot, "Hold the mic to talk"; it rises 8 px as it
+  fades in, after the arc has started.
+- **Each item** closes the menu and opens its place: Talk the sheet that
+  records until Done; To sort, Notes and Recordings the Voice list on its
+  tab (To sort, Notes, Everything), as Today's Voice row opens it; Settings
+  Voice's settings. The ×, a tap on the dim, the back button and Escape
+  close it, folding the arc back into the microphone.
+- **A hold** of the microphone records at once, as before, menu or not:
+  the menu goes and the recording starts.
+- **A screen reader**: the microphone is "Voice", "Tap for the menu, hold
+  to talk", expanded or collapsed; the menu is announced ("Voice menu"),
+  each item is a button with its words ("To sort", "3 to sort"), and the
+  first item has the focus.
+- **Less motion**: no spring and no stagger; the menu fades in where it
+  sits (150 ms), and the × simply fades in.
+- **Kept**: Today's Voice row under More, as a second way in.
+
+### Attach's and Send's arcs (9 December 2026)
+
+The same arc (`showTkArcMenu`) in two more places, as the founder's demo
+drew them (its phones 1 and 2), with the founder's decisions over it:
+**neither button moves**, only what a tap on it does. Both are drawn as the
+mic's (the dim and blur, the 58 px discs, the spring, the button lit over
+the dim with its glyph turning into an ×), but centred on the **screen's
+middle** rather than on the button (from the button they would run off the
+screen; `centre:`), at a radius of 118 (less on a narrow phone), and with
+no pill over them.
+
+- **Attach, in a chat** (the paperclip in the message box, `Composer`;
+  every chat that uses it: the Taskiem chat, people, groups, customers,
+  businesses). A tap opens an arc across the chat just above the box (and
+  above any strip over it: a reply, a file waiting), 176° to 4°, left to
+  right: **Photo** (`b-image`), **Document** (`b-file`, only where the chat
+  takes documents, `FileRules.documents`: not the Taskiem chat), **Camera**
+  (`b-camera`). The clip is drawn over the dim on a white round (the box's
+  own white), turning into an ×. Each item picks as the old list did
+  (`_attach`); the caption, the file waiting, its errors and the camera
+  beside the clip are as before. **The keyboard closes first** when it is
+  up, as WhatsApp's attach does: the arc then sits over the chat, never
+  over the keys, and the keyboard does not come back when the arc closes.
+  To a screen reader the clip stays "Attach", expanded or collapsed; the
+  arc is "Attach menu". The old white list card is gone.
+- **Send, on the Wallet** (the card's round Send, `WalletCard`; You's
+  wallet's Send the same, `WalletSendArc`). A tap opens an arc fanned
+  **downward** across the screen just under the card's round actions,
+  −165° to −15°, left to right: **Bank account** (`b-bank`: the "Pay an
+  account number" form), **Saved person** (`b-person`: Pay someone),
+  **Several people** (`b-group`: Pay several people, `openPayMany`). Bills
+  keeps its own button on the card; paying a Taskiem user is not built yet.
+  Only what the person may use is shown: the two forms as the catalogue
+  offers them (`payFormsOf`), Several people where either is (never on You,
+  whose wallet pays one person at a time). **One way only**: Send opens it
+  at once, no arc of one; **none**: "Sending money is not set up for you.
+  Ask an owner." Send keeps its rule (`money.pay`); the card reads again
+  once one pays. Send's disc is drawn over the dim, turning into an ×; the
+  arc is "Send menu" to a screen reader.
 **The Voice page (9 December 2026).** The founder's screenshot: rows of
 long words heard, cut with "…", the same note four times, "Waiting f…".
 Drawn and agreed: each row leads with what the voice note became ("Sale:
@@ -189,6 +319,157 @@ the same words said again are one row ("Said 4 times"). The person's
 own name is not on their own notes; someone else's is, under the time.
 `test/voice_as_said_test.dart` draws it with words as long as people say
 them, at large text.
+
+### New order (9 December 2026)
+
+From the founder's demo (a tap-through of the Orders tab), with the
+founder's decisions over it: **customers only** (an order to a supplier
+stays in the supplier's chat), **existing customers only** (one the
+business already chats with; a saved person counts only through their
+chat; no chat is made here), **apart from Record a sale** (a walk-in paying
+now), and **Send to them to confirm** as the main finish, **They've already
+agreed** the other. It is the chat's own order (an order draft in the
+customer's thread, the card staff fill in their chat), not a second kind.
+After the review (9 December 2026), three more: **a customer's yes
+confirms the order by itself**; **Stock in and Booking open their pages**;
+**"Add something not in the list" is a one-off line on that order only**,
+never one of the business's products.
+
+- **The round +** (`TkFab`, `kit/fab.dart`): the accent's 56 px round at
+  the Orders tab's bottom right, above the bottom bar, as the mic is drawn.
+  A tap opens the arc (`showTkArcMenu`) fanned up and to the left, 165° to
+  90°, radius 190 (less on a narrow phone): **New order** (`b-cart`, who
+  handles orders), **Record a sale** (`b-receipt`, the counter sale sheet,
+  `showSellSheet`), **Stock in** (`b-box`, the Stock page, where each
+  product's stock is recorded) and **Booking** (`b-calendar`, the Bookings
+  page), each as the person may use it (orders; stock: `table.edit`;
+  bookings: `storefront.manage`) and as the business has its area on
+  (Orders; Stock for the sale and Stock in; the shop for Booking:
+  `auth.me.areas`). One left opens at once; none, no +. The + turns into
+  an × over the dim. There is no item-free Stock in form and no
+  business-side "new booking" form, so those two open their pages.
+- **Who is it for?** (`NewOrderWhoPage`): the search fixed under the head;
+  the business's customer chats (`GET /v1/customer-chats`) that can be
+  written to (not stopped, blocked, archived or erased), the most recent
+  first, each with their face (initials on their own colour,
+  `ChatAvatar`) and "Chatted 3 days ago" (all the list says of them). What
+  is typed filters those loaded at once, and after a moment asks the
+  server (`?q=`, the latest 2,000 customers, matched by name or number as
+  their sealed names are opened), so a customer past the latest 200 is
+  found too; a number typed as written at home ("0803 555 6666") is
+  found as it is kept (+234…). Only the newest answer is shown: one to a
+  search a later one replaced is let go. The server's search reads
+  lightly (the number and the name only) and is limited per person.
+  Nothing found says "No customer found" and "Only your recent chats
+  were searched." Under the list, one quiet line: "Someone paying in
+  front of you is Record a sale." A name wraps, never cut.
+- **The order** (`NewOrderPage`, a `TkPageScreen` with a fixed foot):
+  - **Customer** at the top, with their face and **Change** in green
+    words at the row's end (the row's tap: back to who); the name wraps
+    at large text.
+  - **Products**: the catalogue the thread's order offers (`items` of
+    `GET /v1/customer-chats/{id}/orders`), a grey icon, the name and its
+    line: the price, or "No price yet", and where stock is counted what is
+    left ("₦800 · 3 left", "None left"). **Add** turns into a **− n +**
+    stepper (`TkStepper(max:)`) that stops at what is left; none left, Add
+    is off. A product sold in sizes says "From ₦…" and its Add opens its
+    sizes to pick (`pickOneOf`, those with none left out); each size
+    chosen is its own row under it. A search over them once there are more
+    than six. Rows are the order's lines, by their ids: a second line of
+    one item (put on by the customer's message meanwhile) is a row of its
+    own, never added into the first.
+  - **No price yet:** a line put on with no price says "No price yet ·
+    Give a price" in green; its tap opens a sheet of one price box (the
+    order's `price`, for that line on this order). Send and They've
+    already agreed wait until every line has a price.
+  - **+ Add something not in the list** (for those who handle orders): a
+    sheet of What and Price; the line (`own`) is on this order only, with
+    "₦1,500 · on this order only" under it, stepped as any line. It is
+    never added to the products.
+  - **How it gets to them**: They pick it up (first) or Delivery
+    (`TkChoiceChips`). Delivery takes an address (where their last order
+    went, if one did; **Saved** for a saved place; or typed) and a fee.
+  - **Note to them**, optional, with "Sent to them with the order" under
+    it: it goes to the customer with the order. The chat's card shows it
+    the same way ("Note to them: …").
+  - **The foot**: "2 items + delivery" and the total, the total under the
+    words when both do not fit and shrunk rather than cut when it alone
+    is wider (billions at the largest text), **Send to <name> to confirm**
+    (`TkCta`), and **They've already agreed** in green words.
+- **Saving:** the order starts in their thread as the page opens (an
+  order already being worked on there says so, with Open their chat;
+  their details erased says that, in its own words); each step goes to
+  the server one after another, on the version it answered; what is shown
+  changes at once. The order is kept from the start's own answer, so it
+  is dropped on every way out with nothing on it: back, Change, the list
+  failing after the start (with Try again, which starts afresh), and the
+  page closed. Whether it is empty is looked at again once every step
+  still going has been answered (Add, −, Back at once is dropped too).
+  With lines it stays in their chat, and a notice says so. An empty order
+  staff started never holds up the customer's own words (their next
+  order is read onto it, `api/order_drafts.go`) or the next New order for
+  them (it is taken up again). A customer's order is put onto staff's
+  only while staff's is still empty; one staff filled meanwhile is left
+  as it is, the message for staff to read.
+- **Someone else meanwhile:** a change refused because someone changed the
+  order says "Someone else changed this order. Here it is as it is now."
+  and the page shows it as it is; dropped or confirmed by someone else,
+  the page says "Someone else dropped this order" (or confirmed), with
+  Open their chat and Close.
+- **The stepper's box:** cleared is a number not yet typed: nothing
+  changes, the line stays, and the number comes back when the box is left
+  empty (`TkStepper`, for every screen). A page's Save with the box still
+  empty puts the number it keeps back in the box first, so what is saved
+  is what is shown. A number typed is acted on; 0 takes the line off.
+- **Send:** the whole order goes to them in their chat: its lines, "You
+  pick it up" or "Delivery to <address>" with its fee ("free" when none),
+  the note, the total, and "Reply YES to confirm it, or tell us what to
+  change". Past WhatsApp's 24 hours a message to them is one line of at
+  most 900 characters: an order too long for it goes short ("Your order:
+  30 items, ₦1,142,500 in all."). Their chat opens with its card, which
+  says "Sent to <name>. Their yes confirms it" (the web's card too). An
+  order someone changed while it went is not marked sent: the page shows
+  it as it is now, to send again.
+- **Their yes confirms it** (the founder): "YES", "yes please", "ok",
+  "confirm" and the like in the business's languages (the word lists of
+  `engine/lang`, no model; anything more, "yes but make it 3", is not a
+  yes) make it a confirmed order, as staff confirming would, paid as
+  chosen on it, else by its pay link where the business takes payment on
+  the order's page, else **on delivery** for a delivery (the founder, 10
+  December 2026; they are told "You pay when it arrives.") and as
+  arranged for a pickup. The customer gets the usual confirmation; those
+  who handle orders get a notice ("A customer confirmed their order"; a
+  notice that fails never undoes the yes) and the order is in Orders.
+  Only a yes to the order as sent counts: newer than the send, with no
+  other message of the business's in the chat since (a 👍 to staff's
+  "Should I add a drink?" is not one). Anything else they say (typed, in
+  the app, or a voice note), or such a yes, hands the order back to staff
+  (open, no longer waiting) and is read as before, so a later "ok"
+  confirms nothing until staff send it again. Their WhatsApp message has
+  no buttons, so there is no Confirm to tap.
+- **They've already agreed:** "How are they paying?": Send them a pay link
+  (only where the business takes payment on the order's page), They pay on
+  delivery (only for a delivery), I'll arrange it with them; then it is
+  confirmed, and Orders says "Order confirmed" ("Order confirmed, but not
+  sent to <name>", with why when the server says). There is no "paid in
+  cash already": cash is arranged.
+- **Back in Orders:** **Waiting for the customer**, above the rest: those
+  sent and not yet answered (`GET /v1/order-drafts?status=asked`), who,
+  "2 items · sent 1 hour ago", the total and Waiting in grey words (as
+  the chat's card); a tap opens their chat at the card. Their yes takes
+  it off. One staff changed after sending stays, "Changed since you sent
+  it" in amber, with **Send again** in green words of its own (under the
+  row at large text); the row's tap still opens their chat. Send again
+  asks first, saying what goes ("Send the order to Mama Tunde again?",
+  "They get it as it is now: 1 item, ₦8,400 in all."). The chat's card
+  (app and web) says the same, "Changed since you sent it" with Send
+  again. Their yes to the old one confirms nothing: the order goes back
+  to staff (Needs you), they are told (a notice, "A customer said yes to
+  an order changed since you sent it", opening the chat), and the
+  customer has a short holding reply in their language ("Thanks, we'll
+  get back to you shortly."); so does a yes to one that can no longer be
+  placed as it stands. Confirmed, it leaves the section and is an order
+  as any other. Names and lines wrap at large text, never cut.
 
 **Products (9 December 2026).** The founder's screenshots: Price lists
 shown as a web link in words, Hide or show and Change a price as a bare
@@ -305,6 +586,8 @@ sent ("“Hi”") and a round green Send. More than five says so in a toast.
 | `TkListRow` | One row: a grey line icon (a place to go) or a grey round (initials or an icon, an amber dot when it waits), the title (16.5) and a grey line under it (14), the amount and its status at the end; `danger:` red |
 | `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
+| `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
+| `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu"), Attach's and Send's ("Attach's and Send's arcs") |
 
 ## Motion
 

@@ -36,6 +36,9 @@ export interface OrderLine {
   out?: boolean;
   left?: number;
   ask?: OrderQuestion;
+  /** A one-off line staff put on this order only: a name, a price and
+   *  how many, with no item (never one of the business's products). */
+  own?: boolean;
 }
 
 export type OrderPay = "transfer" | "on_delivery" | "later";
@@ -68,6 +71,11 @@ export interface OrderDraft {
   updated_at: string;
   /** Things asked for that the business does not sell: told with the order. */
   not_sold?: string[];
+  /** Asked: the whole order went to the customer to confirm; their yes
+   *  confirms it. */
+  to_confirm?: boolean;
+  /** Asked, and changed since it was sent: to be sent again. */
+  changed_since_sent?: boolean;
 }
 
 export interface PickItem {
@@ -97,11 +105,36 @@ export const workingOn = (list: OrderDraft[] | undefined) =>
 export const lastConfirmed = (list: OrderDraft[] | undefined) =>
   [...(list ?? [])].reverse().find((d) => d.status === "confirmed");
 
+/** An order sent to the customer to confirm, as its card says it: sent
+ *  (their yes confirms it), or changed since it was sent (Send again); none
+ *  for any other order. */
+export function sentState(
+  d: OrderDraft,
+  name?: string,
+): { kind: "sent" | "changed"; words: string } | undefined {
+  if (d.status !== "asked") return undefined;
+  if (d.changed_since_sent)
+    return { kind: "changed", words: "Changed since you sent it" };
+  if (d.to_confirm)
+    return {
+      kind: "sent",
+      words: `Sent to ${name || "them"}. Their yes confirms it`,
+    };
+  return undefined;
+}
+
+/** What the customer said of when, and the note that goes to them with
+ *  the order, labelled as the New order page labels it. */
+export const saidWords = (d: OrderDraft) =>
+  [d.when, d.note ? `Note to them: ${d.note}` : ""].filter(Boolean).join(" · ");
+
 /** The card's pill: where the order stands, in plain words. */
 export function orderPill(d: OrderDraft): {
   word: string;
   tone: "lime" | "warn" | "danger" | "";
 } {
+  if (d.status === "asked" && d.changed_since_sent)
+    return { word: "Changed", tone: "warn" };
   if (d.status === "asked") return { word: "Waiting for them", tone: "" };
   if (d.status === "dropped") return { word: "Dropped", tone: "" };
   if (d.status === "open") {
@@ -170,7 +203,7 @@ export function payNow(
 /** What a line is, for its row: "2 × Jollof rice plate", or the
  * customer's words when nothing was matched. */
 export function lineWords(l: OrderLine): string {
-  if (!l.item_id) return `“${l.said ?? ""}”`;
+  if (!l.item_id && !l.own) return `“${l.said ?? ""}”`;
   return `${l.quantity && l.quantity > 0 ? `${l.quantity} × ` : ""}${l.name ?? ""}`;
 }
 
@@ -260,13 +293,13 @@ export function askedFor(l: OrderLine): string {
 
 /** What a line comes to, or "" when it has no item, quantity or price. */
 export function lineKobo(l: OrderLine): number | undefined {
-  if (!l.item_id || !l.quantity || l.no_price) return undefined;
+  if ((!l.item_id && !l.own) || !l.quantity || l.no_price) return undefined;
   return (l.price_kobo ?? 0) * l.quantity;
 }
 
 /** A note under a line: why it waits, or what is short. */
 export function lineNote(l: OrderLine): string {
-  if (!l.item_id && !l.ask)
+  if (!l.item_id && !l.own && !l.ask)
     return "Not in your products yet: pick the item, add it, or say you don’t sell it.";
   if (l.no_price) return "No price in your catalogue: give one.";
   if (l.out)

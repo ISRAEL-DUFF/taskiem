@@ -3004,3 +3004,37 @@ for (const scheme of ["light", "dark"] as const)
       await check("a share paid from the wallet", "w10-share-paid");
       expect(found, found.join("\n\n")).toEqual([]);
     });
+
+// The notice after an action (toast.tsx): a dark pill that passes axe in
+// both themes, waits while the pointer is on it, has its Dismiss for the
+// keyboard, and goes with Escape.
+for (const scheme of ["light", "dark"] as const)
+  test(`the notice after an action passes axe, ${scheme} theme`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await signIn(page);
+    await page.goto("/invoices/settings");
+    await page.getByRole("button", { name: "Save settings" }).click();
+    const notice = page.locator(".toast").filter({ hasText: "Settings saved" });
+    await expect(notice).toBeVisible();
+    // Resting on it, it stays past its 3 s.
+    await notice.hover();
+    const vs = await axe(page);
+    expect(vs, describe("/invoices/settings with a notice", vs)).toEqual([]);
+    await page.waitForTimeout(3500);
+    await expect(notice).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    const box = await notice.boundingBox();
+    expect(box && box.x >= 16 && box.x + box.width <= 344).toBe(true);
+    // No ×: its Dismiss is unseen, for the keyboard; Escape takes it away.
+    const dismiss = page.locator(".toasts").getByRole("button", { name: "Dismiss" });
+    await expect(dismiss).toHaveText("");
+    await dismiss.focus();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".toast")).toHaveCount(0);
+    // Away from it, a new one goes by itself.
+    await page.mouse.move(5, 5);
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(notice).toBeVisible();
+    await expect(page.locator(".toast")).toHaveCount(0, { timeout: 6000 });
+  });

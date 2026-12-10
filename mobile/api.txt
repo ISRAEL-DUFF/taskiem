@@ -78,6 +78,16 @@ readCustomerChat
 putCustomerChat
 replyCustomer
 
+# New order from the Orders tab: orders started in a customer's thread,
+# changed, sent to confirm or confirmed, dropped, and those waiting
+listOrderDrafts
+startOrderDraft
+changeOrderDraft
+askOrderDraft
+confirmOrderDraft
+dropOrderDraft
+listAskedOrderDrafts
+
 # Customers in the app, the business's side (taskiem-for-everyone §8, stage 2)
 openAppCustomerChat
 blockCustomer

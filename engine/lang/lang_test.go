@@ -520,3 +520,20 @@ func TestMatchMoneyIn(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchOrderYes(t *testing.T) {
+	tags := []lang.Tag{lang.PCM, lang.EN}
+	for _, yes := range []string{"YES", "yes please", "Yes, please.", "ok", "Okay!", "confirm", "Ok thank you", "please confirm", "abeg confam", "👍", "Yes o"} {
+		if !lang.MatchOrderYes(yes, tags) {
+			t.Errorf("%q is a yes", yes)
+		}
+	}
+	for _, not := range []string{"", "no", "yes but make it 3", "ok what about delivery?", "go", "run it", "please", "is it confirmed", "2 more"} {
+		if lang.MatchOrderYes(not, tags) {
+			t.Errorf("%q is not a yes", not)
+		}
+	}
+	if !lang.MatchOrderYes("Bẹ́ẹ̀ ni", []lang.Tag{lang.YO, lang.EN}) || lang.MatchOrderYes("bẹ́ẹ̀ ni", []lang.Tag{lang.EN}) {
+		t.Error("Yoruba's yes in Yoruba only")
+	}
+}

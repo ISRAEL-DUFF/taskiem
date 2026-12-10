@@ -872,7 +872,7 @@ export function CustomerPane({
           </BubbleShell>
         )}
       />
-      {c && <CustomerOrders chatId={c.id} canSend={canSend} reloadKey={orderForm} voiceDrafts={voiceDrafts} />}
+      {c && <CustomerOrders chatId={c.id} name={customerTitle(c)} canSend={canSend} reloadKey={orderForm} voiceDrafts={voiceDrafts} />}
       {states.length > 0 && (
         <ul className="customer-line-states" aria-label="This customer's lines" data-testid="customer-line-states">
           {states.map((st) => (
