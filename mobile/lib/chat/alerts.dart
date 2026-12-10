@@ -25,6 +25,7 @@ import 'cards.dart' show CardPill;
 import 'chats.dart' show ChatsData;
 import 'stock_card.dart' show LowStockCard;
 import 'give_task.dart';
+import 'money_in_card.dart' show MatchAnswer, MayBeFor, nearestOptions;
 import 'left_page.dart' show openLeft;
 import 'pages_page.dart' show openPage;
 import 'words.dart';
@@ -46,6 +47,8 @@ const alertLook = <String, ({String icon, CardTone tone})>{
   'order_draft': (icon: 'chat', tone: CardTone.lime),
   'page': (icon: 'tables', tone: CardTone.warn),
   'left': (icon: 'orders', tone: CardTone.warn),
+  // Money that came in, as its card in the conversation (money_in_card.dart).
+  'money_in': (icon: 'money', tone: CardTone.lime),
 };
 
 /// alerts.ts ago: "Just now", "3 min ago", "2 h ago", "Yesterday", "9 Nov".
@@ -243,6 +246,10 @@ class _BriefingCardState extends State<BriefingCard> {
         if (school.waiting != null) tile('Waiting for you', '${school.waiting}', 'school:waiting'),
         if (school.yesterday case final y?) tile('Not matched', '${y.unmatched}', 'school:match'),
       ],
+      // Money that came in yesterday, and the payments to match
+      // (ChatStaff.tsx; chat_money_in_card.go moneyInBriefing).
+      if (b.moneyInYesterdayKobo != null && school == null) tile('Money in yesterday', naira(b.moneyInYesterdayKobo!), 'money_in'),
+      if (b.toMatch != null && school == null) tile('To match', '${b.toMatch}', 'to_match'),
       if (b.owedKobo != null && school == null) tile('Owed to you', naira(b.owedKobo!), 'owed'),
       if (b.low != null) tile('Low stock', b.low == 1 ? '1 item' : '${b.low} items', 'stock'),
       if (b.deliveries != null) tile('Deliveries', '${b.deliveries} today', 'deliveries'),
@@ -450,7 +457,11 @@ String? notForInvoiceReply(ChatAlert a, bool Function(String) can) =>
 /// ChatAlerts.tsx AlertCards: the cards in their order, each going once
 /// dealt with.
 class AlertCards extends StatefulWidget {
-  const AlertCards({super.key, required this.alerts, required this.auth, required this.now, this.onChanged, this.onOpen, this.onReply, this.chats});
+  const AlertCards({super.key, required this.alerts, required this.auth, required this.now, this.onChanged, this.onOpen, this.onReply, this.chats, this.onSaid});
+
+  /// A payment matched from its card: the chat's matched message, and the
+  /// money-in cards as they now are (money_in_card.dart).
+  final ValueChanged<List<TaskiemMessage>>? onSaid;
   final List<ChatAlert> alerts;
   final Auth auth;
   final DateTime now;
@@ -475,6 +486,36 @@ class _AlertCardsState extends State<AlertCards> {
   final _gone = <String>{};
 
   bool _busy = false;
+
+  /// What is open to match, read once for an unmatched payment's "May be
+  /// for" (ChatAlerts.tsx AlertCards).
+  List<Map<String, dynamic>>? _options;
+  bool _asked = false;
+
+  void _readOptions() {
+    if (_asked || !widget.auth.can('invoice.manage') || !widget.alerts.any((a) => a.kind == 'unmatched')) return;
+    _asked = true;
+    widget.auth.transport.send('GET', '/v1/chat-alerts/match-options').then(
+      (r) {
+        final list = r is Map && r['options'] is List ? [for (final x in r['options'] as List) if (x is Map) x.cast<String, dynamic>()] : <Map<String, dynamic>>[];
+        if (mounted) setState(() => _options = list);
+      },
+      // Without them, the card's Match it opens the picker as before.
+      onError: (Object _) {},
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _readOptions();
+  }
+
+  @override
+  void didUpdateWidget(AlertCards old) {
+    super.didUpdateWidget(old);
+    _readOptions();
+  }
 
   void _done(ChatAlert a) => _doneAll([a]);
 
@@ -567,7 +608,19 @@ class _AlertCardsState extends State<AlertCards> {
                           if (decided == true) _done(a);
                         },
                       )
-                    : _AlertCard(a: a, auth: widget.auth, onDone: () => _done(a), onOpen: widget.onOpen, onReply: widget.onReply),
+                    : _AlertCard(
+                        a: a,
+                        auth: widget.auth,
+                        onDone: () => _done(a),
+                        onOpen: widget.onOpen,
+                        onReply: widget.onReply,
+                        maybe: a.kind == 'unmatched' ? nearestOptions(_options ?? const [], a.amountKobo, 2) : const [],
+                        onMatched: (out) {
+                          if (out.held) showTkToast(context, 'Sent for a second person to approve');
+                          widget.onSaid?.call(out.said);
+                          _done(a);
+                        },
+                      ),
                 ),
             ], 12),
           ),
@@ -679,8 +732,12 @@ String tasksTile(int today, int late) {
 
 /// ChatAlerts.tsx AlertCard: what it is, and its next step with Later.
 class _AlertCard extends StatefulWidget {
-  const _AlertCard({required this.a, required this.auth, required this.onDone, this.onOpen, this.onReply});
+  const _AlertCard({required this.a, required this.auth, required this.onDone, this.onOpen, this.onReply, this.maybe = const [], this.onMatched});
   final ChatAlert a;
+
+  /// An unmatched payment's likely invoices, inline under "May be for".
+  final List<Map<String, dynamic>> maybe;
+  final ValueChanged<MatchAnswer>? onMatched;
   final Auth auth;
   final VoidCallback onDone;
   final AlertOpen? onOpen;
@@ -750,7 +807,8 @@ class _AlertCardState extends State<_AlertCard> {
       case 'order_draft':
         return (words: 'Open the order', short: null, go: () => open?.call('customer', a));
       case 'unmatched':
-        return can('invoice.manage') ? (words: 'Match it', short: null, go: () => open?.call('match', a)) : null;
+        // With likely invoices inline, the picker is for another.
+        return can('invoice.manage') ? (words: widget.maybe.isNotEmpty ? 'Another invoice' : 'Match it', short: null, go: () => open?.call('match', a)) : null;
       case 'left':
         // People who left an order form today (forms that sell §6.6).
         return (words: 'See who left', short: null, go: () => unawaited(openLeft(context, widget.auth, a.id ?? '', backLabel: 'Back')));
@@ -828,6 +886,13 @@ class _AlertCardState extends State<_AlertCard> {
                 child: DeliveryProof(proof: proof, reference: a.reference ?? ''),
               ),
             ],
+            if (widget.maybe.isNotEmpty && widget.onMatched != null) ...[
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(left: 46, right: 4),
+                child: MayBeFor(auth: widget.auth, entry: a.id ?? '', title: a.title, amountKobo: a.amountKobo, options: widget.maybe, onMatched: widget.onMatched!),
+              ),
+            ],
             if (step != null || give != null) ...[
               const SizedBox(height: 12),
               Padding(
@@ -836,7 +901,16 @@ class _AlertCardState extends State<_AlertCard> {
                   children: [
                     if (step != null)
                       Expanded(
-                        child: TapArea(child: _Pill(label: step.short ?? step.words, said: step.words, named: a.title, height: 34, onTap: _busy ? null : step.go)),
+                        child: TapArea(
+                          child: _Pill(
+                            label: step.short ?? step.words,
+                            said: step.words,
+                            named: a.title,
+                            kind: widget.maybe.isNotEmpty ? 'soft' : 'go',
+                            height: 34,
+                            onTap: _busy ? null : step.go,
+                          ),
+                        ),
                       ),
                     if (give != null) ...[
                       const SizedBox(width: 8),
