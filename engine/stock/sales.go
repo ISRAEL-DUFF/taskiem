@@ -405,6 +405,12 @@ func (s *Stock) GetSale(ctx context.Context, tenant, id uuid.UUID) (CounterSale,
 	return x, err
 }
 
+// SaleTx reads one sale, in tx; pgx.ErrNoRows when the business has none
+// by that id.
+func SaleTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (CounterSale, error) {
+	return scanSale(tx.QueryRow(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND id = $2`, tenant, id))
+}
+
 // SalesTx lists a business's sales between from and to, newest first;
 // sales undone are left out.
 func SalesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) ([]CounterSale, error) {

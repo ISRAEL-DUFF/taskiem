@@ -20801,6 +20801,189 @@ paths:
                     $ref: '#/components/schemas/StockSale'
         default:
           $ref: '#/components/responses/Error'
+  /v1/stock/sales/{id}/receipt:
+    get:
+      operationId: getSaleReceipt
+      tags:
+      - Stock
+      summary: A sale's receipt
+      description: What was sold, for how much, how it was paid, the change and who sold it, with the link to send a buyer who asks for one (empty where this Taskiem has no public address). A sale undone has none (404).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [receipt, url]
+                properties:
+                  receipt:
+                    $ref: '#/components/schemas/SaleReceipt'
+                  url:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/stock/sales/{id}/receipt/pdf:
+    get:
+      operationId: getSaleReceiptPDF
+      tags:
+      - Stock
+      summary: A sale's receipt, as a PDF
+      description: The receipt in the narrow shape of a till roll (80 mm wide, as long as the sale needs).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/stock/sales/{id}/receipt/send:
+    post:
+      operationId: sendSaleReceipt
+      tags:
+      - Stock
+      summary: Send a sale's receipt to the buyer
+      description: 'The receipt''s link sent to a buyer who asked for it. how sms queues a text message from the business, once for a sale and a number; how whatsapp sends nothing and answers open, a link that opens WhatsApp on the seller''s own device with the message written to that number. The number is kept only in the message queued to it (sealed) and is in the audit log masked (`stock.receipt_send`). 409 when text messages are not set up, the month''s allowance is used up, or the number has had many messages in the last hour.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, how]
+              properties:
+                phone:
+                  type: string
+                how:
+                  type: string
+                  enum: [sms, whatsapp]
+      responses:
+        '200':
+          description: Sent, or the link to open
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, to]
+                properties:
+                  sent:
+                    type: string
+                    enum: [sms, whatsapp]
+                  to:
+                    type: string
+                    description: The number, masked
+                  open:
+                    type: string
+                    description: For whatsapp, the link that opens WhatsApp with the message written
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/sale-receipts/{token}:
+    get:
+      operationId: openSaleReceipt
+      tags:
+      - Stock
+      summary: A sale's receipt, by its link
+      description: 'For anyone, signed in or not: the receipt at the signed link a seller sent the buyer, and nothing else of the business''s. 404 for a link that is not signed, a sale undone, or one made more than 90 days ago. Thirty a minute per address.'
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [receipt, pdf]
+                properties:
+                  receipt:
+                    $ref: '#/components/schemas/SaleReceipt'
+                  pdf:
+                    type: string
+                    description: The path of its PDF
+        '404':
+          description: No such receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/sale-receipts/{token}/pdf:
+    get:
+      operationId: openSaleReceiptPDF
+      tags:
+      - Stock
+      summary: A sale's receipt as a PDF, by its link
+      description: The PDF of the receipt at a signed link, for anyone, as the page answers it.
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: No such receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/stock/lookup:
     get:
       operationId: lookupStockCode
@@ -61805,6 +61988,49 @@ components:
           type: string
           format: uuid
           description: The link with the rider's own business on Taskiem, when they have one
+    SaleReceipt:
+      type: object
+      required: [business, reference, sold_at, lines, amount_kobo, paid_how, paid]
+      properties:
+        business:
+          type: string
+        reference:
+          type: string
+        sold_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            type: object
+            required: [item, quantity, price_kobo, line_kobo]
+            properties:
+              item:
+                type: string
+              quantity:
+                type: integer
+              unit:
+                type: string
+              price_kobo:
+                type: integer
+              line_kobo:
+                type: integer
+        amount_kobo:
+          type: integer
+        paid_how:
+          type: string
+          enum: [cash, transfer, pos, credit]
+        paid:
+          type: string
+          enum: [paid, waiting, credit]
+          description: Where the money is; paid (cash, or its money came in), waiting (a transfer or the terminal, not seen yet) or credit (owed)
+        tendered_kobo:
+          type: integer
+        change_kobo:
+          type: integer
+        sold_by:
+          type: string
+          description: The seller by name, when they have one
     StockSale:
       type: object
       required: [id, reference, lines, amount_kobo, paid_how, status, by, sold_at]
