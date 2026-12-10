@@ -48,10 +48,14 @@ const HOWS: { how: PaidHow; words: string }[] = [
 /** Sell: what was sold, and how it was paid. */
 export function SellSheet({
   from,
+  inChat = false,
   onClose,
   onSold,
 }: {
   from?: DOMRect | null;
+  /** Opened from the Taskiem chat: the sale stays there as its Sale card
+   * (ChatSaleCard.tsx), in place of the passing tick. */
+  inChat?: boolean;
   onClose: () => void;
   onSold?: () => void;
 }) {
@@ -109,9 +113,15 @@ export function SellSheet({
           quantity: l.quantity,
         })),
         paid_how: how,
+        ...(inChat ? { in_chat: true } : {}),
       });
-      setDone(`Sold: ${formatPrice(sale.total)}`);
       onSold?.();
+      if (inChat) {
+        // Its card in the chat says it: the sheet goes at once.
+        setShut(true);
+        return;
+      }
+      setDone(`Sold: ${formatPrice(sale.total)}`);
       window.setTimeout(() => setShut(true), 1300);
     } catch (e) {
       setError(e);

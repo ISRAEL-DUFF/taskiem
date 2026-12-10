@@ -514,6 +514,14 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 
 /* "How did we do?": a chart card in the conversation. */
 .tk-chart-row { display: flex; }
+/* The Sale card (ChatSaleCard.tsx): a sale from the chat's Sell sheet. */
+.tk-sale { width: 100%; max-width: 420px; gap: 12px; animation: tk-card-in 0.36s var(--ease) both; }
+.tk-sale-words { display: grid; gap: 4px; min-width: 0; }
+.tk-sale-total { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-sale-line { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-sale-low { font-size: 14px; font-weight: 600; color: var(--tk-warn-ink); overflow-wrap: anywhere; }
+.tk-sale .tk-approve-acts > button { flex: 1; min-width: 0; }
+.tk-sale-when { justify-self: end; font-size: 12px; color: var(--muted); }
 .tk-chart { display: grid; gap: 4px; padding: 16px; border-radius: 22px; background: var(--panel); width: 100%; max-width: 420px;
   box-shadow: 0 10px 30px -18px color-mix(in srgb, var(--brand) 45%, transparent); animation: tk-card-in 0.36s var(--ease) both; }
 .tk-chart-total { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }

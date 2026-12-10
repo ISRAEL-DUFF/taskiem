@@ -5,6 +5,8 @@ import { PayslipChatCard } from "./Payslip";
 import { PayrollAddCard } from "./PayrollTeam";
 import { parseAddCard } from "../lib/payrollteam";
 import { parsePayslipCard } from "../lib/payslip";
+import { SaleChatCard } from "./ChatSaleCard";
+import { parseSaleCard } from "../lib/salecard";
 import { useSavedPicks } from "./SavedPicks";
 import { Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
@@ -706,6 +708,25 @@ export function TaskiemPane({
               return (
                 <div className="tk-chart-row" data-msg={m.id}>
                   <PayslipChatCard id={card.payslip_id} period={card.period} />
+                </div>
+              );
+          }
+          // A sale from the chat's Sell sheet: its card, with See the sale
+          // and Send receipt.
+          if (m.kind === "sale") {
+            const card = parseSaleCard(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <SaleChatCard
+                    card={card}
+                    onDiary={() => afterDiary.current()}
+                    when={
+                      <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
+                        You, {clock(m.created_at)}
+                      </time>
+                    }
+                  />
                 </div>
               );
           }
