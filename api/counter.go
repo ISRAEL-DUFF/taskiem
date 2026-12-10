@@ -66,8 +66,8 @@ func (s *Server) getCounter(w http.ResponseWriter, r *http.Request) {
 	sellable := make([]stock.Item, 0, len(items))
 	known := map[string]bool{}
 	for _, it := range items {
-		if it.Material {
-			continue // counted, not sold
+		if it.Material || !it.Available {
+			continue // counted and not sold, or taken off sale
 		}
 		// Cost and who supplies it are not the counter's to show (§5.4).
 		it.CostKobo, it.Supplier, it.SupplierID, it.Reorder, it.Target = nil, "", nil, nil, nil
@@ -196,7 +196,7 @@ func (s *Server) lookupStockCode(w http.ResponseWriter, r *http.Request) {
 	var found *stock.Item
 	for i := range items {
 		it := &items[i]
-		if it.Code != code || it.Material || it.HasSizes() {
+		if !sameCode(it.Code, code) || it.Material || it.HasSizes() || !it.Available {
 			continue
 		}
 		if found == nil || (it.Uses <= 1 && found.Uses > 1) {
@@ -207,5 +207,24 @@ func (s *Server) lookupStockCode(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no item has that barcode", "code": "code_unknown"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"item": found})
+	out := *found
+	out.CostKobo, out.Supplier, out.SupplierID, out.Reorder, out.Target = nil, "", nil, nil, nil
+	writeJSON(w, http.StatusOK, map[string]any{"item": out})
+}
+
+// sameCode says whether a code read is an item's: whatever its case, as
+// codes are kept apart, and a 12-digit UPC-A as the 13 digits some
+// readers give it (a 0 in front).
+func sameCode(have, read string) bool {
+	if have == "" {
+		return false
+	}
+	norm := func(c string) string {
+		c = strings.ToLower(strings.TrimSpace(c))
+		if len(c) == 13 && c[0] == '0' && strings.Trim(c, "0123456789") == "" {
+			return c[1:]
+		}
+		return c
+	}
+	return norm(have) == norm(read)
 }

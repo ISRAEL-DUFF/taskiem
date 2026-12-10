@@ -59,9 +59,22 @@ void main() {
       ],
       'paid_how': 'cash',
       'via': 'counter',
+      'expect_kobo': 110000,
       'tendered_kobo': 200000,
     });
-    expect(saleBody(rows, items, 'transfer', tenderedKobo: 1, customer: {'name': 'Ada'}).keys, ['lines', 'paid_how', 'via']);
+    expect(saleBody(rows, items, 'transfer', tenderedKobo: 1, customer: {'name': 'Ada'}).keys, ['lines', 'paid_how', 'via', 'expect_kobo']);
+    // The same sale again has the same signature; anything changed is new.
+    expect(saleSignature(rows, 'cash'), saleSignature([...rows], 'cash'));
+    expect(saleSignature(rows, 'cash'), isNot(saleSignature(rows, 'transfer')));
+    expect(saleSignature(rows, 'cash'), isNot(saleSignature(addItem(rows, items[0]), 'cash')));
+    // A new listed price is followed, a manager's kept, what left the shelf dropped.
+    final now = [
+      {...items[0], 'price_kobo': 30000},
+      {...items[1], 'available': false},
+    ];
+    expect([for (final r in repriced(rows, items, now)) '${r.id}:${r.priceKobo}'], ['1:30000']);
+    expect(findByCode([{...items[1], 'code': '036000291452'}], '0036000291452')?['id'], '2', reason: 'a UPC-A read with a 0 in front');
+    expect(sellable(now).map((x) => x['id']), ['1']);
   });
 
   test('a handheld scanner: fast keys ended by Enter, never a person’s typing', () {
@@ -225,7 +238,7 @@ void main() {
     expect(find.text('Change ₦800'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Record sale'));
     await settle(t);
-    expect(r.sent.single, 'POST /v1/stock/sales {"lines":[{"item_id":"1","quantity":2},{"item_id":"2","quantity":1}],"paid_how":"cash","via":"counter","tendered_kobo":200000}');
+    expect(r.sent.single, 'POST /v1/stock/sales {"lines":[{"item_id":"1","quantity":2},{"item_id":"2","quantity":1}],"paid_how":"cash","via":"counter","expect_kobo":120000,"tendered_kobo":200000}');
     expect(find.bySemanticsLabel('Sold ₦1,200'), findsOneWidget);
     expect(find.text('Change'), findsOneWidget);
     expect(find.text('₦800'), findsOneWidget);
@@ -248,7 +261,7 @@ void main() {
     expect(find.text('0123456789'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Record sale'));
     await settle(t);
-    expect(r.sent.last, 'POST /v1/stock/sales {"lines":[{"item_id":"2","quantity":1}],"paid_how":"transfer","via":"counter"}');
+    expect(r.sent.last, 'POST /v1/stock/sales {"lines":[{"item_id":"2","quantity":1}],"paid_how":"transfer","via":"counter","expect_kobo":70000}');
     expect(find.text('Waiting for it to come in'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Next sale'));
     await t.pump();
@@ -294,7 +307,7 @@ void main() {
     expect(find.text('Owes ₦12,500 · …4567'), findsOneWidget);
     await t.tap(find.text('Mama Chidi'));
     await settle(t);
-    expect(r.sent.last, 'POST /v1/stock/sales {"lines":[{"item_id":"1","quantity":1},{"item_id":"4","quantity":2,"price_kobo":400000}],"paid_how":"credit","via":"counter","customer":{"key":"book:1"}}');
+    expect(r.sent.last, 'POST /v1/stock/sales {"lines":[{"item_id":"1","quantity":1},{"item_id":"4","quantity":2,"price_kobo":400000}],"paid_how":"credit","via":"counter","expect_kobo":825000,"customer":{"key":"book:1"}}');
     expect(find.text('Mama Chidi'), findsOneWidget);
     expect(find.text('On credit'), findsOneWidget);
     await t.pump(const Duration(seconds: 6)); // the toast leaves

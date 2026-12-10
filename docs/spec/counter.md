@@ -356,3 +356,39 @@ The founder saw a working demo of the screens first, then asked for the build. W
 | Undo a sale (§5.4) | Not on the counter yet; a sale is undone where it was before |
 
 **Needs a person.** The camera in a real browser and on a real phone, and a real Bluetooth scanner paired to a phone (the two caveats of §6.3), were not tried: the tests stand a camera in and send the scanner's keys. The first shop's first day (§15) is still to do.
+
+## 18. Reviewed for bugs and gaps (10 December 2026)
+
+After main was merged in, the build was read again by a second reader and by its author. Fixed:
+
+| What was wrong | Now |
+| --- | --- |
+| An item with no listed price on a sale switched the amount check off, so a cashier could sell priced items for any amount | The amount may set an unpriced line's money only above what the other lines come to; anything less, or giving it away, needs `sale.price` (`priceChanges`) |
+| The sale's key lived until a sale succeeded, so a sale changed after a try that did not answer was answered with the first sale and the change lost (web and app) | A key for each sale as it stands (`saleSignature`); the server refuses a key sent with other items or another way of paying (409 `key_used`) |
+| Rows could be changed while a sale was on its way, and were then wiped | The sheet stays while a sale is sent (web); adding, stepping and pricing wait (app) |
+| The item list was read once, so a listed price changed during the day was charged without being shown | The screen sends the total it showed (`expect_kobo`); a mismatch is refused (409 `prices_changed`), the list read again, and the rows follow the new prices |
+| Items taken off sale, and sizes retired, were sold at the counter | Not offered, nor found by their code (server and both screens) |
+| The web offered items with no price for a new barcode, putting a ₦0 row on the sale | Only what the counter sells is offered |
+| A handheld scan while a question was open left its digits in the box with the cursor (the amount given, a price) | The web takes them back out and sounds the refusal |
+| A price change went missing from the audit log when the first try's audit was not written | Written on a retry too |
+| The app's cash amounts dropped kobo, so the exact amount of a total with kobo read as short | Kept |
+| Adding a new item for a barcode reused one key for each barcode | A key for each try |
+| The Orders tab's Record a sale still opened the old sheet | It opens the counter |
+| Put away with Not now, a barcode still in the camera's view asked again every second and a half | Not asked again by the camera until the screen is left; a handheld scan still asks |
+| A UPC-A code read by some phones as 13 digits with a 0 in front, or in another case, did not match | Matched (`codeForm`, `sameCode`) |
+| The web's camera read more kinds of code than the app's | The same five |
+| Pressing Enter on a customer's name made a second customer though the first was listed under it | Someone new is made only by its button |
+| API keys made before `sale.price` lost the right to send a price or an amount | The migration gives them `sale.price` where they had `table.edit` |
+| `GET /v1/stock/lookup` answered cost and supplier; on a phone the web's Sold page sat under the item tiles | Left out; the tiles give way |
+
+Also added: a code typed into the web's search box and Enter adds its item (a barcode too worn to read); the Stock page's sale form says the price rule to those it applies to.
+
+**Left as they are, for the founder to decide or for a later phase.**
+
+- **A cashier can still change an item's listed price** (`PATCH /v1/stock/items/{id}` with `price_kobo` needs only `table.edit`, as chat's price commands do), sell at it, and change it back. The change is audited as an item change, not as a sale's. Closing it means deciding who may set prices everywhere, not only at the counter.
+- **Field agents** (`agentPermissions`) and the **builder** role have `table.edit` and not `sale.price`: they can no longer send a price or an amount by the API.
+- **A custom role** with `table.edit` does not get `sale.price` by itself; its owner adds it in the role editor.
+- **In the app, a handheld scan while a sheet is open** types into the sheet's box; the app cannot take the keys back as the web does.
+- **A scanner slower than 60 ms a key** is not taken for a scan. To be tried with real Bluetooth scanners (§15).
+- **No typed code in the app** (the web has it); short numbers are C4.
+- **The app's Stock page sale form** still shows the price and amount boxes to everyone; the server refuses with words.

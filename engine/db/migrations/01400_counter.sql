@@ -14,6 +14,13 @@ ALTER TABLE stock_sales
 -- on credit. Off until the owner turns it on.
 ALTER TABLE stock_settings ADD COLUMN cashier_credit boolean NOT NULL DEFAULT false;
 
+-- An API key made before sale.price existed could change a price with
+-- table.edit alone: it keeps doing so. A key's permissions are still cut
+-- to its owner's, so a cashier's key gains nothing.
+UPDATE api_keys SET permissions = array_append(permissions, 'sale.price')
+  WHERE 'table.edit' = ANY (permissions) AND NOT ('sale.price' = ANY (permissions)) AND revoked_at IS NULL;
+
 -- +goose Down
+UPDATE api_keys SET permissions = array_remove(permissions, 'sale.price') WHERE 'sale.price' = ANY (permissions);
 ALTER TABLE stock_settings DROP COLUMN cashier_credit;
 ALTER TABLE stock_sales DROP CONSTRAINT stock_sales_tendered, DROP COLUMN tendered_kobo, DROP COLUMN via;

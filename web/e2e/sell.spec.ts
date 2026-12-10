@@ -138,16 +138,17 @@ test("a cashier sells three buyers in a row without leaving the screen", async (
   await expect(page.getByTestId("sell-sold")).toContainText("₦800");
   await axeBoth(page, "sold");
   const first = sent.at(-1)!;
-  expect(first.body).toMatchObject({ paid_how: "cash", via: "counter", tendered_kobo: 200000, lines: [{ item_id: "1", quantity: 2 }, { item_id: "2", quantity: 1 }] });
+  expect(first.body).toMatchObject({ paid_how: "cash", via: "counter", tendered_kobo: 200000, expect_kobo: 120000, lines: [{ item_id: "1", quantity: 2 }, { item_id: "2", quantity: 1 }] });
 
-  // Buyer two: tapping a button starts the next sale; sold short is said
-  // before, and the sale still goes through, by transfer.
-  await page.getByTestId("sell-top").first().click();
+  // Buyer two: a scan starts the next sale; sold short is said before, and
+  // the sale still goes through, by transfer.
+  await scanner(page, "6160000890013");
   await expect(page.getByTestId("sell-sold")).toHaveCount(0);
+  await page.getByTestId("sell-search").fill("water");
+  await page.getByTestId("sell-result").click();
   await scanner(page, "6160000890013");
   await scanner(page, "6160000890013");
-  await scanner(page, "6160000890013");
-  await expect(page.getByTestId("sell-row").nth(1)).toContainText("Only 2 in stock");
+  await expect(page.getByTestId("sell-row").first()).toContainText("Only 2 in stock");
   await page.getByTestId("sell-pay").click();
   await page.getByTestId("sell-how-transfer").click();
   await expect(page.getByTestId("sell-transfer")).toContainText("0123456789");

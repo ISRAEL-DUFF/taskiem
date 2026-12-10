@@ -49,8 +49,15 @@ class SaleRow {
 /// counted, and nothing with no price.
 List<Map<String, dynamic>> sellable(List<Map<String, dynamic>> items) => [
   for (final it in items)
-    if (it['material'] != true && !hasSizes(it) && it['price_kobo'] != null) it,
+    if (it['material'] != true && !hasSizes(it) && it['price_kobo'] != null && it['available'] != false) it,
 ];
+
+/// counter.ts codeForm: a code as codes are compared, whatever its case,
+/// and a 12-digit UPC-A as the 13 digits some phones read it (a 0 in front).
+String codeForm(String code) {
+  final c = code.trim().toLowerCase();
+  return RegExp(r'^0\d{12}$').hasMatch(c) ? c.substring(1) : c;
+}
 
 /// counter.ts itemName: a size carries its product's name and its values.
 String itemName(Map<String, dynamic> it, List<Map<String, dynamic>> all) {
@@ -65,9 +72,9 @@ String itemName(Map<String, dynamic> it, List<Map<String, dynamic>> all) {
 /// counter.ts findByCode: the item a barcode is; the one that uses one of
 /// its stock item when a pack shares the code. Never the nearest.
 Map<String, dynamic>? findByCode(List<Map<String, dynamic>> items, String code) {
-  final c = code.trim();
+  final c = codeForm(code);
   if (c.isEmpty) return null;
-  final hits = sellable(items).where((it) => it['code'] == c).toList();
+  final hits = sellable(items).where((it) => _str(it['code']).isNotEmpty && codeForm(_str(it['code'])) == c).toList();
   return hits.where((it) => (_int(it['uses']) ?? 1) <= 1).firstOrNull ?? hits.firstOrNull;
 }
 
@@ -97,8 +104,27 @@ List<Map<String, dynamic>> topItems(List<Map<String, dynamic>> items, List<Strin
 /// counter.ts addItem.
 List<SaleRow> addItem(List<SaleRow> rows, Map<String, dynamic> it) {
   final id = it['id'] as String;
-  if (rows.any((r) => r.id == id)) return [for (final r in rows) r.id == id ? r.copy(quantity: r.quantity + 1) : r];
+  if (rows.any((r) => r.id == id)) return [for (final r in rows) r.id == id ? r.copy(quantity: r.quantity >= maxQuantity ? maxQuantity : r.quantity + 1) : r];
   return [...rows, SaleRow(id, 1, _int(it['price_kobo']) ?? 0)];
+}
+
+/// At most this many of an item in a sale, as the server has it.
+const maxQuantity = 1000000;
+
+/// counter.ts saleSignature: what makes a sale the same sale when it is
+/// sent again. A sale changed after a try that did not answer is new.
+String saleSignature(List<SaleRow> rows, String how, [Map<String, String>? customer]) => '${[for (final r in rows) '${r.id}:${r.quantity}:${r.priceKobo}']}|$how|${customer ?? ''}';
+
+/// counter.ts repriced: rows after the list was read again. A row at the
+/// old listed price follows the new one; a price a manager set stays; what
+/// is no longer sold is dropped.
+List<SaleRow> repriced(List<SaleRow> rows, List<Map<String, dynamic>> was, List<Map<String, dynamic>> now) {
+  final sold = sellable(now);
+  return [
+    for (final r in rows)
+      if (sold.where((it) => it['id'] == r.id).firstOrNull case final it?)
+        r.priceKobo == _int(was.where((x) => x['id'] == r.id).firstOrNull?['price_kobo']) ? r.copy(priceKobo: _int(it['price_kobo'])) : r,
+  ];
 }
 
 int saleTotal(List<SaleRow> rows) => rows.fold(0, (n, r) => n + r.quantity * r.priceKobo);
@@ -141,6 +167,8 @@ Map<String, Object?> saleBody(List<SaleRow> rows, List<Map<String, dynamic>> ite
   ],
   'paid_how': how,
   'via': 'counter',
+  // What the screen showed: a price changed meanwhile is refused, not charged.
+  'expect_kobo': saleTotal(rows),
   if (how == 'cash' && tenderedKobo != null) 'tendered_kobo': tenderedKobo,
   if (how == 'credit' && customer != null) 'customer': customer,
 };
@@ -201,7 +229,12 @@ class _SellScreenState extends State<SellScreen> {
   bool _heard = false;
   Map<String, dynamic>? _sold;
   String? _soldTo;
-  String _key = 'counter-${uuid4()}';
+  // One sale, one key: the same sale tried again is recorded once; a sale
+  // changed after a try that did not answer is new, and has its own.
+  final _saleKeys = <String, String>{};
+  // Codes put away with a new barcode's question: the camera does not ask
+  // about them again while they stay in view.
+  final _putAway = <String>{};
   final _keys = ScanKeys();
   final _rowKeys = <String, GlobalKey>{};
   ({String code, DateTime at})? _lastRead;
@@ -268,6 +301,7 @@ class _SellScreenState extends State<SellScreen> {
     final items = _items;
     if (items == null || _asking || _busy) return;
     final it = findByCode(items, code);
+    if (it == null && _putAway.contains(codeForm(code))) return;
     if (it != null) {
       unawaited(HapticFeedback.lightImpact());
       unawaited(SystemSound.play(SystemSoundType.click));
@@ -279,6 +313,7 @@ class _SellScreenState extends State<SellScreen> {
   }
 
   void _add(Map<String, dynamic> it) {
+    if (_busy) return; // a sale on its way is not added to
     final id = it['id'] as String;
     setState(() {
       _sold = null;
@@ -294,13 +329,15 @@ class _SellScreenState extends State<SellScreen> {
   }
 
   void _setQuantity(String id, int n) => setState(() {
+    if (_busy) return;
+    if (n > maxQuantity) n = maxQuantity;
     _rows = n <= 0 ? [for (final r in _rows) if (r.id != id) r] : [for (final r in _rows) r.id == id ? r.copy(quantity: n) : r];
   });
 
   void _next() => setState(() {
     _sold = null;
     _rows = [];
-    _key = 'counter-${uuid4()}';
+    _saleKeys.clear();
   });
 
   Future<T?> _ask<T>(Future<T?> Function() open) async {
@@ -332,6 +369,7 @@ class _SellScreenState extends State<SellScreen> {
         ],
       ),
     );
+    if (picked == null) _putAway.add(codeForm(code));
     if (picked == null || !mounted) return;
     if (picked == '+new') return _newItem(code);
     final it = open.firstWhere((x) => x['id'] == picked);
@@ -362,7 +400,7 @@ class _SellScreenState extends State<SellScreen> {
         'POST',
         '/v1/stock/items',
         body: {'name': made.name, 'quantity': 0, 'price_kobo': made.kobo},
-        headers: {'Idempotency-Key': 'counter-item-$code'.replaceAll(RegExp('[^A-Za-z0-9_-]'), '-')},
+        headers: {'Idempotency-Key': 'counter-item-${uuid4()}'},
       ) as Map<String, dynamic>;
       final it = Map<String, dynamic>.of(r['item'] as Map<String, dynamic>);
       await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(it['id'] as String)}', body: {'code': code});
@@ -378,6 +416,7 @@ class _SellScreenState extends State<SellScreen> {
   }
 
   Future<void> _price(SaleRow r) async {
+    if (_busy) return;
     final items = _items!;
     final it = items.firstWhere((x) => x['id'] == r.id);
     final name = itemName(it, items);
@@ -433,8 +472,9 @@ class _SellScreenState extends State<SellScreen> {
     final items = _items!;
     final rows = _rows;
     setState(() => _busy = true);
+    final key = _saleKeys[saleSignature(rows, how, customer)] ??= 'counter-${uuid4()}';
     try {
-      final r = await _t.send('POST', '/v1/stock/sales', body: saleBody(rows, items, how, tenderedKobo: tenderedKobo, customer: customer), headers: {'Idempotency-Key': _key}) as Map<String, dynamic>;
+      final r = await _t.send('POST', '/v1/stock/sales', body: saleBody(rows, items, how, tenderedKobo: tenderedKobo, customer: customer), headers: {'Idempotency-Key': key}) as Map<String, dynamic>;
       widget.onSold?.call();
       if (!mounted) return;
       setState(() {
@@ -450,11 +490,24 @@ class _SellScreenState extends State<SellScreen> {
         _sold = (r['sale'] as Map<String, dynamic>?) ?? const {};
         _soldTo = customerName;
         _rows = [];
-        _key = 'counter-${uuid4()}';
+        _saleKeys.clear();
         _busy = false;
       });
     } on Object catch (e) {
       if (!mounted) return;
+      // A price changed since the list was read: it is read again, the rows
+      // follow the new prices, and the cashier sees the new total first.
+      if (e is ApiError && e.status == 409 && e.body['code'] == 'prices_changed') {
+        final was = items;
+        await _load();
+        if (!mounted) return;
+        setState(() {
+          _rows = repriced(rows, was, _items ?? was);
+          _busy = false;
+        });
+        showTkToast(context, 'A price changed since this sale was started. Check the total, then take payment again.', error: true);
+        return;
+      }
       setState(() => _busy = false);
       showTkToast(context, errorWords(e), error: true);
     }
@@ -716,7 +769,7 @@ class _CashSheetState extends State<_CashSheet> {
         TkAnswers(
           label: 'Amounts the buyer may give',
           answers: [
-            for (final k in cashChoices(widget.totalKobo)) (naira(k), () => _given.text = (k ~/ 100).toString()),
+            for (final k in cashChoices(widget.totalKobo)) (naira(k), () => _given.text = k % 100 == 0 ? (k ~/ 100).toString() : (k / 100).toStringAsFixed(2)),
           ],
         ),
         if (kobo != null && !short)

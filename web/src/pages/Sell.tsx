@@ -16,12 +16,16 @@ import {
   addItem,
   cashChoices,
   changeOf,
+  codeForm,
   countWords,
   findByCode,
   itemName,
+  repriced,
   saleBody,
+  saleSignature,
   saleTotal,
   searchItems,
+  sellable,
   setPrice,
   setQuantity,
   stockNote,
@@ -84,7 +88,17 @@ export function SellPage() {
   const [note, setNote] = useState("");
   const [flash, setFlash] = useState<string>();
   const [heard, setHeard] = useState(false);
-  const key = useRef(newKey());
+  // One sale, one key: the same sale tried again is recorded once; a sale
+  // changed after a try that did not answer is new, and has its own.
+  const keys = useRef(new Map<string, string>());
+  const keyOf = useCallback((sig: string) => {
+    let k = keys.current.get(sig);
+    if (!k) keys.current.set(sig, (k = newKey()));
+    return k;
+  }, []);
+  // Codes put away with Not now: the camera does not ask about them again
+  // while they stay in view.
+  const putAway = useRef(new Set<string>());
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -109,10 +123,15 @@ export function SellPage() {
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const scan = useCallback(
-    (code: string) => {
-      if (stepRef.current) return; // a question is open: answer it first
-      setNote("");
+    (code: string, by: "camera" | "keys" = "keys") => {
+      if (stepRef.current) {
+        // A question is open: the scan is not taken, and says so.
+        if (by === "keys") beep(false);
+        return;
+      }
       const it = findByCode(itemsRef.current, code);
+      if (!it && by === "camera" && putAway.current.has(codeForm(code))) return;
+      setNote("");
       beep(!!it);
       if (it) return add(it);
       setSold(undefined);
@@ -131,7 +150,15 @@ export function SellPage() {
       if (code === null) return;
       e.preventDefault();
       setHeard(true);
-      if (document.activeElement === search.current) setQ((v) => withoutCode(v, code));
+      // The scanner typed its code into whatever box had the cursor before
+      // its Enter said it was a scan: it is taken back out.
+      const box = document.activeElement;
+      if (box === search.current) setQ((v) => withoutCode(v, code));
+      else if (box instanceof HTMLInputElement && box.value.endsWith(code)) {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        set?.call(box, withoutCode(box.value, code));
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      }
       scan(code);
     };
     window.addEventListener("keydown", on, true);
@@ -141,15 +168,15 @@ export function SellPage() {
   const next = () => {
     setSold(undefined);
     setRows([]);
-    key.current = newKey();
+    keys.current.clear();
     search.current?.focus();
   };
 
-  const done = (sale: Sold) => {
+  const done = (sale: Sold, sent: SaleRow[]) => {
     // What was sold comes off the counts shown, until the list is read again.
     setItems((all) =>
       all.map((it) => {
-        const r = rows.find((x) => x.id === it.id);
+        const r = sent.find((x) => x.id === it.id);
         return r && it.stock !== null
           ? { ...it, stock: Math.max(0, it.stock - r.quantity * (it.uses && it.uses > 1 ? it.uses : 1)) }
           : it;
@@ -157,8 +184,19 @@ export function SellPage() {
     );
     setStep(undefined);
     setRows([]);
-    key.current = newKey();
+    keys.current.clear();
     setSold(sale);
+  };
+
+  // A price changed since the list was read: it is read again, the rows
+  // follow the new prices, and the cashier sees the new total before
+  // taking payment.
+  const reprice = async () => {
+    const fresh = await get<Counter>("/v1/counter");
+    setRows((r) => repriced(r, itemsRef.current, fresh.items));
+    setItems(fresh.items);
+    setStep(undefined);
+    setNote("A price changed since this sale was started. Check the total, then take payment again.");
   };
 
   if (counter.error) return <ErrorBox error={counter.error} />;
@@ -187,7 +225,7 @@ export function SellPage() {
   };
 
   return (
-    <div className={`sell${rows.length > 0 && !picking ? " sell-has-rows" : ""}`} data-testid="sell">
+    <div className={`sell${(rows.length > 0 || sold) && !picking ? " sell-has-rows" : ""}`} data-testid="sell">
       <PageHeader
         title="Sell"
         actions={
@@ -203,8 +241,16 @@ export function SellPage() {
           Scanner connected
         </p>
       )}
-      {camera && <ScanCamera onCode={scan} onClose={() => setCamera(false)} onProblem={setNote} />}
-      <div className="sell-top">
+      {camera && <ScanCamera onCode={(c) => scan(c, "camera")} onClose={() => setCamera(false)} onProblem={setNote} />}
+      <form
+        className="sell-top"
+        onSubmit={(e) => {
+          // A code typed by hand (a barcode too worn to read), then Enter.
+          e.preventDefault();
+          const it = findByCode(items, q);
+          if (it) add(it);
+        }}
+      >
         <label className="tk-search sell-search">
           <Icon name="search" />
           <span className="sr-only">Search items</span>
@@ -226,7 +272,7 @@ export function SellPage() {
         >
           <Icon name="camera" /> Scan
         </button>
-      </div>
+      </form>
       {note && (
         <p className="sell-note" role="status" data-testid="sell-note">
           {note}
@@ -354,7 +400,9 @@ export function SellPage() {
           rows={rows}
           setRows={setRows}
           may={may}
-          saleKey={key.current}
+          keyOf={keyOf}
+          reprice={reprice}
+          putAway={(code) => putAway.current.add(codeForm(code))}
           add={add}
           done={done}
           say={setNote}
@@ -397,11 +445,16 @@ function ScanCamera({
         if (!live || !v) return;
         v.srcObject = stream;
         await v.play();
-        const detector = new D();
+        // The formats the app reads too, of those this browser has.
+        const want = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"];
+        const have = await (D as unknown as { getSupportedFormats: () => Promise<string[]> })
+          .getSupportedFormats()
+          .catch(() => want);
+        const detector = new D({ formats: want.filter((f) => have.includes(f)) });
         const look = async () => {
           if (!live) return;
           try {
-            const hit = (await detector.detect(v)).find((c) => c.format !== "qr_code" && c.rawValue);
+            const hit = (await detector.detect(v)).find((c) => want.includes(c.format) && c.rawValue);
             const now = Date.now();
             if (hit && (hit.rawValue !== last.code || now - last.at > 1500)) {
               last = { code: hit.rawValue, at: now };
@@ -535,7 +588,9 @@ function Steps({
   rows,
   setRows,
   may,
-  saleKey,
+  keyOf,
+  reprice,
+  putAway,
   add,
   done,
   say,
@@ -548,9 +603,11 @@ function Steps({
   rows: SaleRow[];
   setRows: (r: SaleRow[]) => void;
   may: Counter["may"];
-  saleKey: string;
+  keyOf: (signature: string) => string;
+  reprice: () => Promise<void>;
+  putAway: (code: string) => void;
   add: (it: CounterItem) => void;
-  done: (s: Sold) => void;
+  done: (s: Sold, sent: SaleRow[]) => void;
   say: (words: string) => void;
 }) {
   const total = saleTotal(rows);
@@ -562,7 +619,15 @@ function Steps({
   const [price, setPriceText] = useState("");
   const [who, setWho] = useState("");
   const [customers, setCustomers] = useState<CounterCustomer[]>([]);
-  const close = () => setStep(undefined);
+  // While a sale is being sent the sheet stays: nothing is added to a
+  // sale that is on its way.
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  const close = () => {
+    if (!busyRef.current) setStep(undefined);
+  };
+  // The sheet's own work is done: it goes, busy or not.
+  const shut = () => setStep(undefined);
   const go = (s: Step) => {
     setError(undefined);
     setStep(s);
@@ -595,10 +660,20 @@ function Steps({
   const record = async (how: CounterHow, more: Parameters<typeof saleBody>[3] = {}, customer?: string) => {
     setBusy(true);
     setError(undefined);
+    const sent = rows;
+    const sig = saleSignature(sent, how, more.customer);
     try {
-      const r = await postOnce<{ sale: Sold }>("/v1/stock/sales", saleKey, saleBody(rows, items, how, more));
-      done({ ...r.sale, customer });
+      const r = await postOnce<{ sale: Sold }>("/v1/stock/sales", keyOf(sig), saleBody(sent, items, how, more));
+      done({ ...r.sale, customer }, sent);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && e.body.code === "prices_changed") {
+        try {
+          await reprice();
+          return;
+        } catch {
+          // The list could not be read again: the refusal is shown as it came.
+        }
+      }
       setError(e);
       setBusy(false);
     }
@@ -615,7 +690,7 @@ function Steps({
           x.id === it.id || (it.stock_item_id && x.stock_item_id === it.stock_item_id) ? { ...x, code } : x,
         ),
       );
-      close();
+      shut();
       add(taught);
       say("Barcode saved. Next time it sells with no question.");
     } catch (e) {
@@ -633,13 +708,13 @@ function Steps({
     try {
       const made = await postOnce<{ item: CounterItem }>(
         "/v1/stock/items",
-        `counter-item-${code}`.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 200),
+        `counter-item-${crypto.randomUUID()}`,
         { name: name.trim(), quantity: 0, price_kobo: kobo },
       );
       await patch(`/v1/stock/items/${encodeURIComponent(made.item.id)}`, { code });
       const it = { ...made.item, code, price_kobo: kobo };
       setItems((all) => [...all.filter((x) => x.id !== it.id), it]);
-      close();
+      shut();
       add(it);
       say("Item added with its barcode.");
     } catch (e) {
@@ -664,7 +739,7 @@ function Steps({
   );
 
   if (step.kind === "unknown") {
-    const open = items.filter((it) => !it.code && !it.material && !(it.choices?.length ?? 0));
+    const open = sellable(items).filter((it) => !it.code);
     return (
       <Sheet title="This barcode is new. Which item is it?" onClose={close} testid="sell-unknown">
         <div className="sell-step">
@@ -687,7 +762,14 @@ function Steps({
           <button type="button" className="sell-link" onClick={() => go({ kind: "new", code: step.code })}>
             Add it as a new item
           </button>
-          <button type="button" className="sell-link" onClick={close}>
+          <button
+            type="button"
+            className="sell-link"
+            onClick={() => {
+              putAway(step.code);
+              close();
+            }}
+          >
             Not now
           </button>
         </div>
@@ -904,18 +986,23 @@ function Steps({
         </div>
       </Sheet>
     );
+  const recordNew = () => {
+    if (!who.trim()) return setError(new Error("Give the customer's name."));
+    void record(
+      "credit",
+      { customer: phone.trim() ? { name: who.trim(), phone: phone.trim() } : { name: who.trim() } },
+      who.trim(),
+    );
+  };
   return (
     <Sheet title="On credit: who is buying?" onClose={close} onBack={back} testid="sell-credit">
       <form
         className="sell-step"
         onSubmit={(e) => {
+          // Enter with customers listed under the name picks nobody and
+          // makes nobody: the cashier taps one, or the button for someone new.
           e.preventDefault();
-          if (!who.trim()) return setError(new Error("Give the customer's name."));
-          void record(
-            "credit",
-            { customer: phone.trim() ? { name: who.trim(), phone: phone.trim() } : { name: who.trim() } },
-            who.trim(),
-          );
+          if (customers.length === 0) recordNew();
         }}
       >
         <p className="sub">{naira(total)} goes on their account.</p>
@@ -950,7 +1037,7 @@ function Steps({
           <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
         </label>
         {problem}
-        <button type="submit" className="tk-cta" disabled={busy}>
+        <button type="button" className="tk-cta" disabled={busy} onClick={recordNew}>
           {busy ? "Recording…" : "Record for someone new"}
         </button>
         {another}

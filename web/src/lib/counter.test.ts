@@ -5,7 +5,10 @@ import {
   cashChoices,
   changeOf,
   countWords,
+  codeForm,
   findByCode,
+  repriced,
+  saleSignature,
   itemName,
   saleBody,
   saleTotal,
@@ -100,12 +103,42 @@ describe("the sale so far", () => {
       ],
       paid_how: "cash",
       via: "counter",
+      expect_kobo: 85_000,
       tendered_kobo: 100_000,
     });
     const credit = saleBody(rows, all, "credit", { tenderedKobo: 1, customer: { key: "book:1" } });
     expect(credit.customer).toEqual({ key: "book:1" });
     expect(credit.tendered_kobo).toBeUndefined();
     expect(saleBody(rows, all, "transfer", { customer: { name: "Ada" } }).customer).toBeUndefined();
+  });
+});
+
+describe("a sale sent again, and a list read again", () => {
+  it("is the same sale only while nothing about it changed", () => {
+    const rows = addItem(addItem([], indomie), milk);
+    const sig = saleSignature(rows, "cash");
+    expect(saleSignature(addItem([], indomie).concat(addItem([], milk)), "cash")).toBe(sig);
+    expect(saleSignature(addItem(rows, milk), "cash")).not.toBe(sig);
+    expect(saleSignature(rows, "transfer")).not.toBe(sig);
+    expect(saleSignature(setPrice(rows, "2", 60_000), "cash")).not.toBe(sig);
+    expect(saleSignature(rows, "credit", { key: "book:1" })).not.toBe(saleSignature(rows, "credit", { key: "book:2" }));
+  });
+
+  it("follows a new listed price, keeps a manager's, and drops what left the shelf", () => {
+    const rows = setPrice(addItem(addItem(addItem([], indomie), milk), water), "4", 4_000);
+    const now = [{ ...indomie, price_kobo: 30_000 }, { ...milk, available: false }, { ...water, price_kobo: 6_000 }];
+    expect(repriced(rows, all, now)).toEqual([
+      { id: "1", quantity: 1, price_kobo: 30_000 },
+      { id: "4", quantity: 1, price_kobo: 4_000 },
+    ]);
+  });
+
+  it("matches a code whatever its case, and a UPC-A read with a 0 in front", () => {
+    expect(codeForm(" SNK-42 ")).toBe("snk-42");
+    expect(codeForm("0036000291452")).toBe("036000291452");
+    expect(findByCode(all, "snk-42")?.id).toBe("6");
+    expect(findByCode([{ ...milk, code: "036000291452" }], "0036000291452")?.id).toBe("2");
+    expect(sellable([{ ...milk, available: false }])).toEqual([]);
   });
 });
 

@@ -98,6 +98,10 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		TenderedKobo *int64 `json:"tendered_kobo"`
 		// Customer is who owes for a sale on credit.
 		Customer *saleCustomer `json:"customer"`
+		// ExpectKobo is the total the seller's screen showed: a sale that
+		// comes to another amount (a price changed since the screen read
+		// the list) is refused, 409 prices_changed, and nothing recorded.
+		ExpectKobo *int64 `json:"expect_kobo"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -133,6 +137,20 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: only a manager can change a price: sell at the listed price, or ask a manager", errForbidden))
 		return
 	}
+	if in.ExpectKobo != nil {
+		comes := int64(0)
+		for _, l := range lines {
+			comes += l.PriceKobo * l.Quantity
+		}
+		if in.AmountKobo != nil {
+			comes = *in.AmountKobo
+		}
+		if comes != *in.ExpectKobo {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "A price changed since this sale was started. Check the total, then take payment again.", "code": "prices_changed",
+				"amount_kobo": comes})
+			return
+		}
+	}
 	sale := stock.SaleIn{Lines: lines, AmountKobo: in.AmountKobo, PaidHow: in.PaidHow, Note: in.Note,
 		Actor: p.Actor(), Key: "api-" + key, Entry: in.EntryID, Via: in.Via, TenderedKobo: in.TenderedKobo}
 	if in.PaidHow == stock.Credit {
@@ -154,9 +172,18 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.stockFail(w, r, err)
 		return
 	}
+	// The key again is the same sale again. A key sent with other items or
+	// another way of paying is not answered with the first sale as if this
+	// one were recorded.
+	if x.Replayed && !sameSale(x, lines, in.PaidHow) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "That was sent before as another sale. Send this one with a new Idempotency-Key.", "code": "key_used",
+			"sale": x})
+		return
+	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		detail := map[string]any{"sale_id": x.ID, "amount_kobo": x.AmountKobo, "paid_how": x.PaidHow, "via": x.Via}
-		if len(changes) > 0 && !x.Replayed {
+		// On a retry too: the first try's audit may not have been written.
+		if len(changes) > 0 {
 			detail["price_changes"] = changes
 		}
 		return auditTx(r, tx, "stock.sale", x.Reference, detail)
@@ -198,12 +225,15 @@ func priceChanges(items []stock.Item, lines []stock.SaleLine, amount *int64) []p
 	}
 	var out []priceChange
 	var total int64
-	priced := true
+	// open: a line with no price of its own, listed or given, whose money
+	// is what the amount leaves over the others.
+	open := false
 	for i := range lines {
 		l := &lines[i]
 		it := byID[l.ItemID]
+		total += l.PriceKobo * l.Quantity
 		if it.PriceKobo == nil {
-			priced = false
+			open = open || l.PriceKobo == 0
 			continue
 		}
 		if l.PriceKobo != *it.PriceKobo {
@@ -211,12 +241,39 @@ func priceChanges(items []stock.Item, lines []stock.SaleLine, amount *int64) []p
 			l.ListedKobo = &listed
 			out = append(out, priceChange{Item: l.Item, ListedKobo: listed, SoldKobo: l.PriceKobo})
 		}
-		total += l.PriceKobo * l.Quantity
 	}
-	if amount != nil && priced && *amount != total {
+	// The amount is the lines' total. With a line whose money it sets, it
+	// is more than the others come to: never a way to sell the priced
+	// lines for less.
+	if amount != nil && (*amount < total || (*amount != total && !open) || (*amount == total && open)) {
 		out = append(out, priceChange{ListedKobo: total, SoldKobo: *amount})
 	}
 	return out
+}
+
+// sameSale says whether a sale recorded under a key is the one asked for
+// now: the same items, as many of each, paid the same way.
+func sameSale(x stock.CounterSale, lines []stock.SaleLine, paidHow string) bool {
+	if x.PaidHow != paidHow {
+		return false
+	}
+	count := func(ls []stock.SaleLine) map[string]int64 {
+		m := map[string]int64{}
+		for _, l := range ls {
+			m[l.ItemID] += l.Quantity
+		}
+		return m
+	}
+	was, now := count(x.Lines), count(lines)
+	if len(was) != len(now) {
+		return false
+	}
+	for id, n := range was {
+		if now[id] != n {
+			return false
+		}
+	}
+	return true
 }
 
 // mayCredit says whether p may sell on credit: those who manage invoices,

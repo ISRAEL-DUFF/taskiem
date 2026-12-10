@@ -69,6 +69,27 @@ func TestCounter(t *testing.T) {
 		t.Fatalf("the price change is not audited: %s", audit)
 	}
 
+	// An item with no price does not open the rule: the amount may set its
+	// money, never lower what the priced lines come to, nor give it away.
+	garri := owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Garri", "quantity": 5}, "Idempotency-Key", "add-garri")["item"].(map[string]any)["id"].(string)
+	mixed := []any{line(milk, 1), line(garri, 1)}
+	cashier.must(403, "POST", "/v1/stock/sales", map[string]any{"lines": mixed, "amount_kobo": 100, "paid_how": "cash"}, "Idempotency-Key", "g1")
+	cashier.must(403, "POST", "/v1/stock/sales", map[string]any{"lines": mixed, "amount_kobo": 70000, "paid_how": "cash"}, "Idempotency-Key", "g2")
+	if x := cashier.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": mixed, "amount_kobo": 100000, "paid_how": "pos", "via": "counter"}, "Idempotency-Key", "g3")["sale"].(map[string]any); x["amount_kobo"] != float64(100000) {
+		t.Fatalf("an unpriced item's money: %v", x)
+	}
+
+	// The same key is the same sale; with other items it is refused, not
+	// answered as if recorded. A total the screen did not show is refused.
+	cashier.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": mixed, "amount_kobo": 100000, "paid_how": "pos", "via": "counter"}, "Idempotency-Key", "g3")
+	if e := cashier.must(409, "POST", "/v1/stock/sales", map[string]any{"lines": []any{line(milk, 2)}, "paid_how": "pos", "via": "counter"}, "Idempotency-Key", "g3"); e["code"] != "key_used" {
+		t.Fatalf("a key used for another sale: %v", e)
+	}
+	if e := cashier.must(409, "POST", "/v1/stock/sales", map[string]any{"lines": []any{line(milk, 1)}, "paid_how": "pos", "expect_kobo": 60000}, "Idempotency-Key", "g4"); e["code"] != "prices_changed" || e["amount_kobo"] != float64(70000) {
+		t.Fatalf("a price changed under the screen: %v", e)
+	}
+	cashier.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": []any{line(milk, 1)}, "paid_how": "pos", "via": "counter", "expect_kobo": 70000}, "Idempotency-Key", "g4")
+
 	// Sold out is sold short: the sale is recorded and says so.
 	short := cashier.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": []any{line(paste, 3)}, "paid_how": "pos", "via": "counter"}, "Idempotency-Key", "c9")["sale"].(map[string]any)
 	if toJSON(short["short"]) != `["Closeup"]` {
@@ -108,7 +129,7 @@ func TestCounter(t *testing.T) {
 	// The day says how much was sold where, and the most sold lead the
 	// counter's buttons.
 	day := viewer.must(200, "GET", "/v1/stock/sales", nil)
-	if via := day["by_via"].(map[string]any); via["counter"] != day["total_kobo"] || day["count"] != float64(6) {
+	if via := day["by_via"].(map[string]any); via["counter"] != day["total_kobo"] || day["count"] != float64(8) {
 		t.Fatalf("the day: %v", day)
 	}
 	owner.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": []any{line(milk, 1)}, "paid_how": "cash"}, "Idempotency-Key", "w1")
@@ -126,5 +147,16 @@ func TestCounter(t *testing.T) {
 	if it := viewer.must(200, "GET", "/v1/stock/lookup?code=6151100050014", nil)["item"].(map[string]any); it["id"] != indomie {
 		t.Fatalf("lookup: %v", it)
 	}
+	// The same code as an iPhone reads a UPC-A, and in another case.
+	cashier.must(200, "PATCH", "/v1/stock/items/"+milk, map[string]any{"code": "036000291452"})
+	if it := viewer.must(200, "GET", "/v1/stock/lookup?code=0036000291452", nil)["item"].(map[string]any); it["id"] != milk || it["cost_kobo"] != nil {
+		t.Fatalf("a UPC-A read as 13 digits: %v", it)
+	}
+	// Taken off sale: not at the counter, nor found by its code.
+	owner.must(200, "PATCH", "/v1/stock/items/"+milk, map[string]any{"available": false})
+	if items := toJSON(cashier.must(200, "GET", "/v1/counter", nil)["items"]); strings.Contains(items, "Peak Milk") {
+		t.Fatalf("an item off sale at the counter: %s", items)
+	}
+	cashier.must(404, "GET", "/v1/stock/lookup?code=036000291452", nil)
 	viewer.must(400, "GET", "/v1/stock/lookup", nil)
 }

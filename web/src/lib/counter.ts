@@ -43,7 +43,16 @@ export interface SaleRow {
 /** What can be sold here: not a product that is only its sizes, and not
  * something with no price (the counter never asks a cashier for one). */
 export const sellable = (items: CounterItem[]): CounterItem[] =>
-  items.filter((it) => !it.material && !hasSizes(it) && it.price_kobo !== undefined);
+  items.filter(
+    (it) => !it.material && !hasSizes(it) && it.price_kobo !== undefined && it.available !== false,
+  );
+
+/** A code as codes are compared: whatever its case, and a 12-digit UPC-A
+ * as the 13 digits some readers give it (a 0 in front). */
+export function codeForm(code: string): string {
+  const c = code.trim().toLowerCase();
+  return /^0\d{12}$/.test(c) ? c.slice(1) : c;
+}
 
 /** An item's name as the counter says it: a size carries its product's
  * name and its values, "Sneakers (42, Black)". */
@@ -58,9 +67,9 @@ export function itemName(it: CounterItem, all: CounterItem[]): string {
 /** The item a barcode is, among those sold here. Two products counted by
  * one stock item share its code: the one that uses one of it is sold. */
 export function findByCode(items: CounterItem[], code: string): CounterItem | undefined {
-  const c = code.trim();
+  const c = codeForm(code);
   if (!c) return undefined;
-  const hits = sellable(items).filter((it) => it.code === c);
+  const hits = sellable(items).filter((it) => !!it.code && codeForm(it.code) === c);
   return hits.find((it) => (it.uses ?? 1) <= 1) ?? hits[0];
 }
 
@@ -180,10 +189,34 @@ export function saleBody(
     }),
     paid_how: how,
     via: "counter",
+    // What the screen showed: a price changed meanwhile is refused, not charged.
+    expect_kobo: saleTotal(rows),
   };
   if (how === "cash" && more.tenderedKobo !== undefined) body.tendered_kobo = more.tenderedKobo;
   if (how === "credit" && more.customer) body.customer = more.customer;
   return body;
+}
+
+/** What makes a sale the same sale when it is sent again: its rows, how it
+ * is paid and who owes for it. A sale changed after a try that did not
+ * answer is a new sale, with a new key. */
+export const saleSignature = (
+  rows: SaleRow[],
+  how: CounterHow,
+  customer?: { key: string } | { name: string; phone?: string },
+): string =>
+  JSON.stringify([rows.map((r) => [r.id, r.quantity, r.price_kobo]), how, customer ?? null]);
+
+/** Rows after the list was read again: a row at the old listed price
+ * follows the new one; a price a manager set stays. */
+export function repriced(rows: SaleRow[], was: CounterItem[], now: CounterItem[]): SaleRow[] {
+  return rows
+    .filter((r) => sellable(now).some((it) => it.id === r.id))
+    .map((r) => {
+      const old = was.find((it) => it.id === r.id)?.price_kobo;
+      const listed = now.find((it) => it.id === r.id)?.price_kobo;
+      return r.price_kobo === old && listed !== undefined ? { ...r, price_kobo: listed } : r;
+    });
 }
 
 /** A handheld scanner types a code's characters faster than a person and

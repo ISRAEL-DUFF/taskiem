@@ -20713,7 +20713,7 @@ paths:
       tags:
       - Stock
       summary: Record a sale
-      description: 'Items sold at the counter, the amount (their prices added up when absent) and how it was paid. A cash sale writes its takings into the money log, and may say what the buyer gave (tendered_kobo); a sale by transfer or on the terminal waits for the money the rail reports, matched to it once; a sale on credit names its customer and records what they owe in the customer''s notebook, for those who may manage invoices, or anyone who may sell where the owner allows it (the stock setting cashier_credit). entry_id gives a terminal''s sale with no items its items. Each item''s stock goes down, never below zero; short names the items sold beyond the stock there was. A price that is not the listed one (a line''s price_kobo other than its item''s, or an amount_kobo that is not the lines'' total) needs sale.price, else 403; each is audited with the listed and the sold price, and the line keeps listed_kobo. An item with no listed price is sold at the price given.'
+      description: 'Items sold at the counter, the amount (their prices added up when absent) and how it was paid. A cash sale writes its takings into the money log, and may say what the buyer gave (tendered_kobo); a sale by transfer or on the terminal waits for the money the rail reports, matched to it once; a sale on credit names its customer and records what they owe in the customer''s notebook, for those who may manage invoices, or anyone who may sell where the owner allows it (the stock setting cashier_credit). entry_id gives a terminal''s sale with no items its items. Each item''s stock goes down, never below zero; short names the items sold beyond the stock there was. A price that is not the listed one (a line''s price_kobo other than its item''s, or an amount_kobo that is not the lines'' total) needs sale.price, else 403; each is audited with the listed and the sold price, and the line keeps listed_kobo. An item with no listed price is sold at the price given; an amount may set its money but never lowers what the priced lines come to. The same Idempotency-Key sent with other items or another way of paying is refused (409, code key_used).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -20773,6 +20773,10 @@ paths:
                   type: integer
                   minimum: 1
                   description: What the buyer gave, for cash; the amount or more
+                expect_kobo:
+                  type: integer
+                  minimum: 1
+                  description: The total the seller's screen showed; a sale that comes to another amount is refused (409, code prices_changed, with amount_kobo) and nothing is recorded
                 customer:
                   type: object
                   description: Who owes for a sale on credit; their key (as GET /v1/counter/customers answers), or someone new by name
