@@ -11335,6 +11335,65 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/sale-receipts/{token}:
+    get:
+      operationId: openSaleReceipt
+      tags:
+      - Stock
+      summary: A sale's receipt, by its link
+      description: 'For anyone, signed in or not: a plain printable page of a sale''s receipt (the business, the reference, when, the lines, the total and how it was paid) at the signed link shared from the chat''s Sale card, with a link to its PDF. 404 for a link that is not signed, a sale undone, or a link over 90 days old. Thirty a minute per address.'
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt page
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: No such receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/sale-receipts/{token}/pdf:
+    get:
+      operationId: openSaleReceiptPDF
+      tags:
+      - Stock
+      summary: A sale's receipt as a PDF, by its link
+      description: 'For anyone, signed in or not: the PDF of the receipt at /v1/sale-receipts/{token}. 404 as that page. Thirty a minute per address.'
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: No such receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/pay-limits:
     get:
       operationId: getPayLimits
@@ -20765,17 +20824,64 @@ paths:
                 entry_id:
                   type: string
                   format: uuid
+                in_chat:
+                  type: boolean
+                  description: The Sell sheet was opened from the Taskiem chat. The sale stays there as its Sale card (a chat_history message of kind sale, for the person who sold it, when chat tools are on) in place of its diary line.
       responses:
         '201':
+          description: The sale, and what is left of each item it sold that keeps stock
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sale, left]
+                properties:
+                  sale:
+                    $ref: '#/components/schemas/StockSale'
+                  left:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockSaleLeft'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/stock/sales/{id}:
+    get:
+      operationId: getSale
+      tags:
+      - Stock
+      summary: One sale
+      description: A sale as the day's list has it (See the sale, from the chat's Sale card), the business's name, and the signed link to its receipt to share (empty for a sale undone, or without a public address). 404 for no such sale.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
           description: The sale
           content:
             application/json:
               schema:
                 type: object
-                required: [sale]
+                additionalProperties: false
+                required: [sale, business, receipt_url]
                 properties:
                   sale:
                     $ref: '#/components/schemas/StockSale'
+                  business: {type: string}
+                  receipt_url: {type: string}
+        '404':
+          description: No such sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/stock/counts:
@@ -61649,6 +61755,16 @@ components:
           type: string
           format: uuid
           description: The link with the rider's own business on Taskiem, when they have one
+    StockSaleLeft:
+      type: object
+      additionalProperties: false
+      description: What is left of an item a sale sold, once sold (items that keep stock only).
+      required: [name, unit, left, reorder_level]
+      properties:
+        name: {type: string}
+        unit: {type: string}
+        left: {type: integer}
+        reorder_level: {type: [integer, 'null']}
     StockSale:
       type: object
       required: [id, reference, lines, amount_kobo, paid_how, status, by, sold_at]
@@ -63609,8 +63725,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`).'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`).'
         text:
           type: string
         payment:

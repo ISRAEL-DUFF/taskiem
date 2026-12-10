@@ -89,6 +89,9 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		PaidHow    string     `json:"paid_how"`
 		Note       string     `json:"note"`
 		EntryID    *uuid.UUID `json:"entry_id"`
+		// InChat: the Sell sheet was opened from the Taskiem chat; the
+		// sale stays there as its card (stock_sale_card.go).
+		InChat bool `json:"in_chat"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -121,10 +124,15 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !x.Replayed {
+	left := s.saleLeft(r.Context(), p.TenantID, x.Lines)
+	switch {
+	case x.Replayed:
+	case in.InChat:
+		s.saleCard(r.Context(), p, x, left)
+	default:
 		s.diaryChange(r.Context(), p, saleWords(x.Lines, x.AmountKobo, x.PaidHow))
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"sale": x})
+	writeJSON(w, http.StatusCreated, map[string]any{"sale": x, "left": left})
 }
 
 // saleWords is a sale's diary line: "Sold 2 Rice 50kg, 1 Garri: ₦160,000

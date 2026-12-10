@@ -209,8 +209,8 @@ func cutRunes(s string, n int) string {
 func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channel string, inbound bool, kind, text string, buttons []string) uuid.UUID {
 	// A payroll, payslip or Add someone card is Taskiem's own (ids, a
 	// period, a name), not words to clean: its id is mostly digits
-	// (payroll_runs_chat.go, payroll_add.go).
-	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" {
+	// (payroll_runs_chat.go, payroll_add.go); so is a Sale card (stock_sale_card.go).
+	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
