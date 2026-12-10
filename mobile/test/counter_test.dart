@@ -154,6 +154,7 @@ void main() {
             },
           }, 201);
         }
+        if (p.endsWith('/receipt/send')) return ok({'sent': 'sms', 'to': '•••• 4567'});
         return ok({'item': <String, dynamic>{}});
       }),
       now: () => f.at,
@@ -243,6 +244,17 @@ void main() {
     expect(find.text('Change'), findsOneWidget);
     expect(find.text('₦800'), findsOneWidget);
     await looks(t, 'sell-sold');
+
+    // The buyer wants a receipt: their number typed once, as a text message.
+    await t.tap(find.text('Send a receipt'));
+    await t.pumpAndSettle();
+    await t.enterText(find.descendant(of: find.byType(TkFormSheet), matching: find.byType(EditableText)).first, '0803 123 4567');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Text message'));
+    await settle(t);
+    expect(r.sent.last, 'POST /v1/stock/sales/s/receipt/send {"phone":"0803 123 4567","how":"sms"}');
+    expect(find.text('Sent to •••• 4567 as a text message.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6)); // the toast leaves
 
     // The next buyer: a scan starts the sale; credit is not a cashier's;
     // a transfer shows the account to read out.

@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/links.dart' show openOutside;
 import '../app/session.dart' show uuid4;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show TkMoneyField, errorWords, nairaKobo;
@@ -707,6 +708,15 @@ class _SellScreenState extends State<SellScreen> {
             for (final l in _maps(sale['lines'])) ('${_int(l['quantity']) ?? 0} × ${_str(l['item'])}', naira(_int(l['line_kobo']) ?? 0)),
             ('Reference', _str(sale['reference'])),
           ]),
+          const SizedBox(height: 6),
+          // A receipt is for a buyer who asks: never forced on a sale.
+          Transform.translate(
+            offset: const Offset(-6, 0),
+            child: TkTextButton(
+              label: 'Send a receipt',
+              onTap: _str(sale['id']).isEmpty ? null : () => unawaited(_ask(() => showTkSheet<void>(context, (_) => _ReceiptSheet(auth: widget.auth, sale: sale)))),
+            ),
+          ),
         ],
       ),
     );
@@ -977,6 +987,99 @@ class _CreditSheetState extends State<_CreditSheet> {
             ],
           ),
         TkFormGroup(children: [TkKitField(label: 'Phone number, for someone new', child: TkField(label: 'Phone number, for someone new', controller: _phone, keyboard: TextInputType.phone, hint: 'You can leave this empty'))]),
+      ],
+    );
+  }
+}
+
+/// A receipt for a buyer who asks for one (counter §7): written in
+/// WhatsApp on this phone to their number, or sent as a text message from
+/// the business, or its link copied. The number is asked only here and is
+/// kept nowhere but in the message sent to it.
+class _ReceiptSheet extends StatefulWidget {
+  const _ReceiptSheet({required this.auth, required this.sale});
+  final Auth auth;
+  final Map<String, dynamic> sale;
+
+  @override
+  State<_ReceiptSheet> createState() => _ReceiptSheetState();
+}
+
+class _ReceiptSheetState extends State<_ReceiptSheet> {
+  final _phone = TextEditingController();
+  bool _busy = false;
+
+  String get _id => _str(widget.sale['id']);
+
+  @override
+  void initState() {
+    super.initState();
+    _phone.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
+
+  bool get _ok {
+    final t = _phone.text.trim();
+    return RegExp(r'^[+\d][\d\s-]*$').hasMatch(t) && t.replaceAll(RegExp(r'\D'), '').length >= 10;
+  }
+
+  Future<void> _send(String how) async {
+    setState(() => _busy = true);
+    try {
+      final r = await widget.auth.transport.send('POST', '/v1/stock/sales/$_id/receipt/send', body: {'phone': _phone.text.trim(), 'how': how}) as Map<String, dynamic>;
+      if (!mounted) return;
+      if (how == 'whatsapp') {
+        final open = Uri.tryParse(_str(r['open']));
+        final opened = open != null && await openOutside(open);
+        if (!mounted) return;
+        if (!opened) {
+          setState(() => _busy = false);
+          showTkToast(context, 'WhatsApp could not be opened on this phone. Send it as a text message.', error: true);
+          return;
+        }
+        Navigator.of(context).pop();
+        return;
+      }
+      Navigator.of(context).pop();
+      showTkToast(context, 'Sent to ${_str(r['to'])} as a text message.');
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showTkToast(context, errorWords(e), error: true);
+    }
+  }
+
+  Future<void> _copy() async {
+    try {
+      final r = await widget.auth.transport.send('GET', '/v1/stock/sales/$_id/receipt') as Map<String, dynamic>;
+      final link = _str(r['url']);
+      if (!mounted) return;
+      if (link.isEmpty) return showTkToast(context, 'This receipt has no link to copy.', error: true);
+      await Clipboard.setData(ClipboardData(text: link));
+      if (mounted) showTkToast(context, 'The receipt’s link is copied.');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final go = _ok && !_busy;
+    return TkFormSheet(
+      title: 'Send a receipt',
+      foot: '${naira(_int(widget.sale['amount_kobo']) ?? 0)} · ${_str(widget.sale['reference'])}',
+      action: 'Send on WhatsApp',
+      onAction: go ? () => _send('whatsapp') : null,
+      second: 'Text message',
+      onSecond: go ? () => _send('sms') : null,
+      children: [
+        TkFormGroup(children: [TkKitField(label: 'The buyer’s phone number', child: TkField(label: 'The buyer’s phone number', controller: _phone, keyboard: TextInputType.phone, hint: '0803 123 4567', autofocus: true))]),
+        TkTextButton(label: 'Copy its link', onTap: _busy ? null : _copy),
       ],
     );
   }

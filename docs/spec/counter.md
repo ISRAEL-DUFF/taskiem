@@ -1,6 +1,6 @@
 # The counter: selling at a till, and selling by scanning
 
-Status: **decided 9 December 2026: the founder took every recommendation of §13** ([decision 0076](../decisions/0076-the-counter.md)); **C0 and C1 built 10 December 2026 at the founder's ask ("Build the first two phases"), after a demo of the screens; §17 says what was built and what was not. C2 to C7 are not built.** Written 9 December 2026 at the founder's ask ("a plan for adding barcode scanning to our POS; before that we have to add POS to our app, so dig into the codebase to find what already exists and what to add"), and read against the code on main that day (§3). §13 lists what the founder had to decide, each with the recommendation that is now the decision. Builds on [stock by chat](stock.md) ([0057](../decisions/0057-stock-by-chat.md)), [stock apart from products](what-a-business-buys.md) ([0070](../decisions/0070-stock-apart-from-products.md)), [device fields](device-fields.md) (Scan to count, D2), [chat tools](chat-tools.md) (the cashier's Sell and the handover), [POS terminals](../decisions/0040-pos-terminals.md), [no sheet needed](no-sheet-needed.md) (credit sales) and [voice](voice.md).
+Status: **decided 9 December 2026: the founder took every recommendation of §13** ([decision 0076](../decisions/0076-the-counter.md)); **C0 and C1 built 10 December 2026 at the founder's ask ("Build the first two phases"), after a demo of the screens; §17 says what was built and what was not. C2 (the receipt) built the same day at the founder's ask ("Proceed with the next phase"), §19. C3 to C7 are not built.** Written 9 December 2026 at the founder's ask ("a plan for adding barcode scanning to our POS; before that we have to add POS to our app, so dig into the codebase to find what already exists and what to add"), and read against the code on main that day (§3). §13 lists what the founder had to decide, each with the recommendation that is now the decision. Builds on [stock by chat](stock.md) ([0057](../decisions/0057-stock-by-chat.md)), [stock apart from products](what-a-business-buys.md) ([0070](../decisions/0070-stock-apart-from-products.md)), [device fields](device-fields.md) (Scan to count, D2), [chat tools](chat-tools.md) (the cashier's Sell and the handover), [POS terminals](../decisions/0040-pos-terminals.md), [no sheet needed](no-sheet-needed.md) (credit sales) and [voice](voice.md).
 
 **What Taskiem is for** ([0068, amendment](../decisions/0068-taskiem-for-everyone.md#amendment-2026-11-19-what-taskiem-is-for)): this plan is weighed by the work it takes off a shop. A provisions store or a pharmacy today sells from memory and a calculator, writes the day in a notebook, and learns what is missing when a shelf is empty or the cash is short. After this plan the person at the counter scans or taps what is bought, takes the money, and the stock, the day's takings and the cash to hand over are already right.
 
@@ -392,3 +392,30 @@ Also added: a code typed into the web's search box and Enter adds its item (a ba
 - **A scanner slower than 60 ms a key** is not taken for a scan. To be tried with real Bluetooth scanners (§15).
 - **No typed code in the app** (the web has it); short numbers are C4.
 - **The app's Stock page sale form** still shows the price and amount boxes to everyone; the server refuses with words.
+
+## 19. As built: C2, a receipt (10 December 2026)
+
+**The server** (`api/sale_receipt.go`).
+
+- A sale's receipt is read from the sale itself: the shop's name, the reference and time, the lines, the total, how it was paid, what was given and the change, whether the money has come in (`paid`, `waiting` or `credit`), and the seller by name. A sale undone has none.
+- `GET /v1/stock/sales/{id}/receipt` and `.../receipt/pdf` for those who may see sales. The PDF is one page 80 mm wide and as long as the sale needs, in the fonts the other receipts use (`engine/pdf`).
+- The link is `/receipt/<code>`, where the code is the business and the sale signed with the server's chat key, as a payment's receipt link is. `GET /v1/sale-receipts/{token}` and `.../pdf` answer it to anyone: the receipt and nothing else. It stops when the sale is undone and 90 days after it. The code is kept out of request logs.
+- `POST /v1/stock/sales/{id}/receipt/send` with a phone and `sms` or `whatsapp`. A text message is queued once for a sale and a number, from the business, through the same queue invoices use; the month's allowance and the per-number limits apply and are said in words. `whatsapp` sends nothing: it answers a `wa.me` link with the message written.
+
+**The web.** **Send a receipt** on the Sold page opens a sheet: the buyer's number, **Send on WhatsApp**, **Send as a text message**, **Copy its link**, **Open it as a PDF**. The Sold page also shows the sale's time. The receipt's own page (`pages/SaleReceipt.tsx`, at `/receipt/…`) is a signed-out page with no menu.
+
+**The app.** **Send a receipt** under the Sold page's lines opens a sheet with the number, **Send on WhatsApp** and **Text message**, and **Copy its link**.
+
+**Tests.** `api/sale_receipt_test.go` (`TestSaleReceipt`: the receipt, another business refused, the link alone, a changed link, the PDF's width, one text a sale and a number, WhatsApp queueing nothing, the number masked in the audit); `web/src/lib/receipt.test.ts`; `web/e2e/sell.spec.ts` (sending from the Sold page, and a buyer opening the page signed out, with axe in both themes); `mobile/test/counter_test.dart`.
+
+**Where the build differs from §7 and §11.**
+
+| The plan | As built |
+| --- | --- |
+| "Sends the receipt to their WhatsApp (else SMS)" from the business | WhatsApp is opened on the seller's own device with the message written, and the seller presses send. A message from the business's WhatsApp number to someone who never wrote to it needs a template approved by Meta (§15), which nobody has asked for yet. The text message is sent by the business as planned |
+| A table `sale_receipts` (the sale, a link's hash, where it was sent) | None. The link is signed, not stored, as a payment's receipt link is; where it was sent is in the message queued (sealed) and in the audit log (masked) |
+| "A page of the shop's … proves it is the shop's, as a school's receipt page does" | A page of the Taskiem web app at a signed link, saying the shop recorded it on Taskiem. It is not on the shop's own storefront address and does not carry its theme |
+| The PDF for the buyer | On the receipt's page and on the web's sheet; the app's sheet copies the link and has no PDF button of its own |
+| The Sold page "shows the receipt" | It shows the sale's lines, total, payment, change, reference and time. The shop's name and the seller's are on the receipt itself, not repeated on the Sold page |
+
+**Not tried.** A text message actually delivered to a phone (the test checks it is queued), and WhatsApp opening from the link on a real phone.
