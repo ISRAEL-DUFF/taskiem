@@ -13,6 +13,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
 import '../kit/motion.dart';
+import '../kit/notice.dart' show showTkToast;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/sheet.dart';
@@ -21,6 +22,8 @@ import '../kit/tap_area.dart';
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'cards.dart' show CardPill;
+import 'chats.dart' show ChatsData;
+import 'stock_card.dart' show LowStockCard;
 import 'give_task.dart';
 import 'left_page.dart' show openLeft;
 import 'pages_page.dart' show openPage;
@@ -447,10 +450,14 @@ String? notForInvoiceReply(ChatAlert a, bool Function(String) can) =>
 /// ChatAlerts.tsx AlertCards: the cards in their order, each going once
 /// dealt with.
 class AlertCards extends StatefulWidget {
-  const AlertCards({super.key, required this.alerts, required this.auth, required this.now, this.onChanged, this.onOpen, this.onReply});
+  const AlertCards({super.key, required this.alerts, required this.auth, required this.now, this.onChanged, this.onOpen, this.onReply, this.chats});
   final List<ChatAlert> alerts;
   final Auth auth;
   final DateTime now;
+
+  /// For two or more low-stock cards, shown as one (stock_card.dart): its
+  /// Reorder opens the supplier's order sheet.
+  final ChatsData? chats;
 
   /// Something was dealt with: the list, and the conversation, again.
   final VoidCallback? onChanged;
@@ -467,15 +474,39 @@ class AlertCards extends StatefulWidget {
 class _AlertCardsState extends State<AlertCards> {
   final _gone = <String>{};
 
-  void _done(ChatAlert a) {
-    setState(() => _gone.add(a.key));
+  bool _busy = false;
+
+  void _done(ChatAlert a) => _doneAll([a]);
+
+  void _doneAll(List<ChatAlert> as) {
+    setState(() => _gone.addAll(as.map((a) => a.key)));
     widget.onChanged?.call();
+  }
+
+  /// Later on the grouped card: each of its items put off.
+  Future<void> _laterAll(List<ChatAlert> as) async {
+    setState(() => _busy = true);
+    try {
+      for (final a in as) {
+        await widget.auth.transport.send('POST', '/v1/chat-alerts/later', body: {'key': a.key});
+      }
+      _doneAll(as);
+    } on ApiError catch (e) {
+      if (mounted) showTkToast(context, e.message, error: true);
+    } on Offline {
+      if (mounted) showTkToast(context, 'You’re offline. Try again when you’re back online.', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final shown = widget.alerts.where((a) => !_gone.contains(a.key)).toList();
     if (shown.isEmpty) return const SizedBox.shrink();
+    // Two or more low-stock cards are one, where the first of them is.
+    final low = shown.where((a) => a.kind == 'low_stock').toList();
+    final grouped = low.length >= 2 ? low : const <ChatAlert>[];
     return Align(
       alignment: Alignment.centerLeft,
       child: Semantics(
@@ -495,10 +526,21 @@ class _AlertCardsState extends State<AlertCards> {
               ),
               // chat.css `.tk-alerts > li`: each rises 300 ms after the last.
               for (final (i, a) in shown.indexed)
+                if (!grouped.contains(a) || a == grouped.first)
                 TkIn.cardRise(
-                  key: ValueKey(a.key),
+                  key: ValueKey(grouped.contains(a) ? 'low_stock' : a.key),
                   index: i + 1,
-                  child: a.kind == 'school_approval' && a.school != null
+                  child: grouped.contains(a)
+                    ? LowStockCard(
+                        items: grouped,
+                        auth: widget.auth,
+                        chats: widget.chats,
+                        busy: _busy,
+                        onLater: () => _laterAll(grouped),
+                        onPlaced: (g) => _doneAll(g.items),
+                        onStock: (x) => widget.onOpen?.call('stock', x),
+                      )
+                    : a.kind == 'school_approval' && a.school != null
                     ? _ApprovalCard(
                         a: a,
                         now: widget.now,
@@ -535,6 +577,32 @@ BoxDecoration _cardLook(TkTokens t, bool dark) => BoxDecoration(
   border: dark ? Border.all(color: t.border) : null,
   boxShadow: dark ? null : [BoxShadow(color: cssMix(t.brand, const Color(0x00000000), 0.45), offset: const Offset(0, 10), blurRadius: 30, spreadRadius: -18)],
 );
+
+/// The alert cards' look, for a card drawn beside them (stock_card.dart).
+BoxDecoration alertCardLook(TkTokens t, bool dark) => _cardLook(t, dark);
+
+/// The alert cards' pill, for a card drawn beside them (stock_card.dart).
+typedef AlertPill = _Pill;
+
+/// An alert card's solid square in its kind's colour, with its icon.
+Widget alertTile(BuildContext context, String kind) {
+  final look = alertLook[kind] ?? (icon: 'info', tone: CardTone.plain);
+  final colours = TkLook.of(context);
+  final (tileBg, tileInk) = switch (look.tone) {
+    CardTone.warn => (colours.orange, const Color(0xFFFFFFFF)),
+    CardTone.danger => (colours.red, const Color(0xFFFFFFFF)),
+    CardTone.lime => (const Color(0xFFC8F169), const Color(0xFF0D3B2E)),
+    _ => (colours.teal, const Color(0xFFFFFFFF)),
+  };
+  return Container(
+    width: 34,
+    height: 34,
+    margin: const EdgeInsets.only(top: 2),
+    decoration: BoxDecoration(color: tileBg, borderRadius: BorderRadius.circular(10)),
+    alignment: Alignment.center,
+    child: TkIcon(look.icon, size: 18, stroke: 2, color: tileInk),
+  );
+}
 
 /// `.tk-alert-go`, `.tk-alert-soft`, `.tk-approve-go`: the cards' 52 px pills.
 class _Pill extends StatelessWidget {
@@ -691,14 +759,6 @@ class _AlertCardState extends State<_AlertCard> {
     final t = TkTheme.tokens(context);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final a = widget.a;
-    final look = alertLook[a.kind] ?? (icon: 'info', tone: CardTone.plain);
-    final colours = TkLook.of(context);
-    final (tileBg, tileInk) = switch (look.tone) {
-      CardTone.warn => (colours.orange, const Color(0xFFFFFFFF)),
-      CardTone.danger => (colours.red, const Color(0xFFFFFFFF)),
-      CardTone.lime => (const Color(0xFFC8F169), const Color(0xFF0D3B2E)),
-      _ => (colours.teal, const Color(0xFFFFFFFF)),
-    };
     final step = _step();
     // ChatAlerts.tsx: "Give this to…" a low stock item, for those who give tasks.
     final can = widget.auth.can;
@@ -727,14 +787,7 @@ class _AlertCardState extends State<_AlertCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // As drawn: a solid square in the card's colour.
-                Container(
-                  width: 34,
-                  height: 34,
-                  margin: const EdgeInsets.only(top: 2),
-                  decoration: BoxDecoration(color: tileBg, borderRadius: BorderRadius.circular(10)),
-                  alignment: Alignment.center,
-                  child: TkIcon(look.icon, size: 18, stroke: 2, color: tileInk),
-                ),
+                alertTile(context, a.kind),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

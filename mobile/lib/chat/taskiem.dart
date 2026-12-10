@@ -61,6 +61,7 @@ import 'saved_accounts.dart' show SavedAccountsPage;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'purchases_page.dart' show openPurchase;
 import 'order_sheet.dart' show OrderStart, showOrderSheet;
+import 'stock_card.dart' show LowStockCard, ReorderAnswer, lowStockOf, reorderOf;
 import 'team_pages.dart' show StaffPage, TasksPage, openTasks;
 import 'storefront_orders_page.dart' show DeliveriesPage, openStorefrontOrder, showRiderSheet;
 import 'tool_sheet.dart';
@@ -1129,7 +1130,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
         of: (id: _idOf, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
         arrival: (x) => x.m.kind == 'diary'
             ? TkArrival.diary
-            : x.m.kind == 'chart' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
+            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
             ? TkArrival.card
             : TkArrival.bubble,
         now: d.chats.now(),
@@ -1182,6 +1183,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                   AlertCards(
                     alerts: d.alerts,
                     auth: d.chats.auth,
+                    chats: d.chats,
                     now: d.chats.now(),
                     onChanged: () {
                       d.loadCards();
@@ -1332,6 +1334,35 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           if (m.kind == 'chart') {
             final chart = ChartData.parse(m.text);
             if (chart != null) return ChartCard(chart: chart);
+          }
+          // "stock" answered: the low items as one card; "how many" of a
+          // low item a supplier sells: Reorder under the words
+          // (stock_card.dart).
+          if (m.kind == 'low_stock') {
+            final items = lowStockOf(m.text);
+            if (items != null) {
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: LowStockCard(
+                    key: ValueKey('low-stock-${x.id}'),
+                    items: items,
+                    auth: d.chats.auth,
+                    chats: d.chats,
+                    onStock: (a) {
+                      final tool = tools.where((t) => t.key == 'stock').firstOrNull;
+                      if (tool != null) _openTool(tool, openId: a.id);
+                    },
+                  ),
+                ),
+              );
+            }
+          }
+          if (m.kind == 'reorder') {
+            final r = reorderOf(m.text);
+            if (r != null) return ReorderAnswer(key: ValueKey('reorder-${x.id}'), name: r.name, reorder: r.reorder, chats: d.chats);
           }
           // A payment's (or a batch's) line says how it stands now (H7).
           if (m.kind == 'diary' && (m.payment != null || m.batch != null)) {

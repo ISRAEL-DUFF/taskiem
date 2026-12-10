@@ -72,6 +72,8 @@ import { toast } from "../toast";
 import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
 import { PayChatCard, PayDiaryState, PayReadyCard } from "./PayDiary";
 import { LinkedWords } from "./ChatLinks";
+import { LowStockCard, ReorderAnswer } from "./ChatStockCard";
+import { parseLowStock, parseReorder } from "../lib/lowstock";
 
 // The Taskiem conversation on the web (business links L3, §5.5): the
 // person's own conversation with Taskiem, the one they have on WhatsApp,
@@ -727,6 +729,27 @@ export function TaskiemPane({
                       </time>
                     }
                   />
+                </div>
+              );
+          }
+          // "stock" answered: the low items as one card; "how many" of a
+          // low item a supplier sells: Reorder under the words
+          // (ChatStockCard.tsx).
+          if (m.kind === "low_stock") {
+            const items = parseLowStock(m.text);
+            if (items)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <LowStockCard items={items} openTool={c.openTool} />
+                </div>
+              );
+          }
+          if (m.kind === "reorder") {
+            const r = parseReorder(m.text);
+            if (r)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ReorderAnswer name={r.name} reorder={r.reorder} />
                 </div>
               );
           }
