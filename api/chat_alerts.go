@@ -155,6 +155,18 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"alerts": out})
 		return
 	}
+	// An order whose card is in the person's Taskiem chat is acted on
+	// there: its approval and needs-a-rider alerts are not shown beside it
+	// (chat_page_order.go).
+	var carded, cardedRuns map[uuid.UUID]bool
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		carded, cardedRuns, err = pageOrderShown(ctx, tx, p)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	// Each kind on its own: one that cannot be read leaves the others.
 	for _, kind := range []func(context.Context, *Principal) ([]chatAlert, error){
 		s.lowStockAlerts, s.overdueAlerts, s.newOrderAlerts, s.riderAlerts, s.confirmAlerts, s.unmatchedAlerts, s.approvalAlerts, s.schoolApprovalAlerts, s.dealAlerts, s.orderDraftAlerts,
@@ -165,7 +177,7 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 			s.Logger.Warn("chat alerts", "tenant", p.TenantID, "err", err)
 			continue
 		}
-		for _, a := range got {
+		for _, a := range withoutPageOrders(got, carded, cardedRuns) {
 			if !later[a.Key] {
 				out = append(out, a)
 			}
