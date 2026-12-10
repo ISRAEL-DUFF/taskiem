@@ -279,7 +279,11 @@ void main() {
     await _settle(t);
     expect(sent.last, '/v1/stock/items/moi {"available":true}');
     t.state<NavigatorState>(find.byType(Navigator).first).pop();
-    await _settle(t);
+    // The notice stays 3 s (kit/notice.dart): the page gone within them.
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('Hide or show'), findsNothing);
     await t.tap(find.text('Undo'));
     await _settle(t);

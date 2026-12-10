@@ -1245,6 +1245,9 @@ func (s *Server) doorVoice(person uuid.UUID, chatID string, message uuid.UUID, d
 		}
 		return
 	}
+	if s.confirmOnYes(ctx, tenant, n.chat, message, text) {
+		return
+	}
 	s.answerCustomer(ctx, customerAsk{tenant: tenant, chat: n.chat, message: message, subject: n.subject, records: n.records, line: lineApp, person: &person, words: text, said: said})
 }
 
@@ -1273,6 +1276,10 @@ func (s *Server) doorTyped(person uuid.UUID, chatID string, message uuid.UUID, t
 		a.records, err = s.appOwnSubjectTx(ctx, tx, tenant, &person)
 		return err
 	}); err != nil {
+		return
+	}
+	// Their yes to an order sent to them to confirm confirms it.
+	if s.confirmOnYes(ctx, tenant, a.chat, message, text) {
 		return
 	}
 	s.answerCustomer(ctx, a)

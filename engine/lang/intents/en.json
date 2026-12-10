@@ -84,5 +84,7 @@
     "not_ours": ["sent by mistake", "by mistake", "mistake", "not ours", "not our money", "not for us", "wrong transfer", "to send back", "send back"],
     "not_for_invoice": ["not for an invoice", "not for invoice", "not for any invoice", "no invoice", "not an invoice", "not invoice"]
   },
-  "money_in_lead": ["that was", "this was", "it was", "it's", "it is", "its", "that's", "thats", "that is", "this is", "was"]
+  "money_in_lead": ["that was", "this was", "it was", "it's", "it is", "its", "that's", "thats", "that is", "this is", "was"],
+  "order_yes": ["yes", "y", "yes please", "yeah", "yep", "yup", "ok", "okay", "confirm", "confirmed", "i confirm", "yes confirm", "yes i confirm", "yes confirmed", "go ahead", "yes go ahead", "that's fine", "that is fine", "fine", "correct", "that's correct", "that is correct", "yes correct", "sure", "alright", "all right", "👍", "👌", "✅"],
+  "order_yes_also": ["please", "pls", "plz", "thanks", "thank you", "thankyou", "sir", "ma", "madam", "boss"]
 }

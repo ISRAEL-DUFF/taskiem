@@ -50,7 +50,7 @@ import 'pay_sheet.dart' show openPay;
 import 'pin_pad.dart';
 import 'saved_accounts.dart' show OpenWalletSheet;
 import 'transactions_page.dart' show Movement, TxFilter, openTransaction, openTransactions, showTxExport, txRow;
-import 'wallet_page.dart' show accountWords, copyAccount, walletHidden, walletSend;
+import 'wallet_page.dart' show WalletSendArc, accountWords, copyAccount, walletHidden;
 import 'withdraw.dart' show WithdrawPage, YouWithdrawChanged, YouWithdrawTo;
 import 'words.dart' show naira;
 
@@ -207,6 +207,16 @@ class _YouWalletPageState extends State<YouWalletPage> {
   Auth get _money => widget.auth.you;
   DateTime get _now => (widget.now ?? DateTime.now)();
 
+  /// Send's arc, as the Wallet's: the ways You may pay (a bank account, a
+  /// saved person; never several at once).
+  late final _send = WalletSendArc(
+    auth: () => _money,
+    changed: () {
+      if (mounted) setState(() {});
+    },
+    paid: () => unawaited(_load()),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -216,6 +226,7 @@ class _YouWalletPageState extends State<YouWalletPage> {
 
   @override
   void dispose() {
+    _send.dispose();
     widget.shown?.removeListener(_shownAgain);
     super.dispose();
   }
@@ -296,10 +307,6 @@ class _YouWalletPageState extends State<YouWalletPage> {
 
   Future<void> _withdraw(YouWalletView w) async {
     if (await openYouWithdraw(context, widget.auth, w, now: widget.now)) await _load();
-  }
-
-  Future<void> _send() async {
-    if (await walletSend(context, _money)) await _load();
   }
 
   Future<void> _bills() async {
@@ -404,9 +411,10 @@ class _YouWalletPageState extends State<YouWalletPage> {
             accountLine: a != null ? null : (w.accountProblem ?? 'Your account number is on its way.'),
             onCopy: a == null ? null : () => copyAccount(context, a),
             onShare: a == null ? null : () => shareWords(accountWords(a)),
+            arc: _send.spec,
             actions: [
               (icon: 'b-plus', label: 'Add money', semantics: 'Add money: your account number', onTap: held ? null : () => _addMoney(w)),
-              (icon: 'b-send', label: 'Send', semantics: 'Send money', onTap: off ? null : _send),
+              (icon: 'b-send', label: 'Send', semantics: 'Send money', onTap: off ? null : () {}),
               (icon: 'b-out', label: 'Withdraw', semantics: 'Withdraw to your bank account', onTap: off ? null : () => _withdraw(w)),
               (icon: 'b-bolt', label: 'Bills', semantics: 'Airtime, data and bills', onTap: off ? null : _bills),
             ],

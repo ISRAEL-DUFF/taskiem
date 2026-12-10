@@ -1170,6 +1170,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             CustomerOrders(
                               auth: d.chats.auth,
                               chatId: d.id,
+                              name: customerTitle(c),
                               canSend: canSend,
                               follow: d.follow,
                               reload: d.orderFilled,

@@ -63,6 +63,13 @@
   --net-9mobile-text: #ffffff;
   /* Behind a QR code: white in both themes, so a camera can read it. */
   --qr-ground: #ffffff;
+  /* The notice after an action (toast.tsx): a near-black pill in light, a
+     raised dark grey in dark; its action in the accent that reads on dark. */
+  --toast-bg: #141a17;
+  --toast-text: #ffffff;
+  --toast-action: var(--brand-dark);
+  --toast-danger: #ff7b6b;
+  --toast-shadow: 0 12px 32px -10px rgba(14, 15, 12, 0.4), 0 2px 8px rgba(14, 15, 12, 0.14);
   --radius: 16px;
   --radius-sm: 8px;
   --shadow: 0 1px 2px rgba(14, 15, 12, 0.04);
@@ -82,6 +89,7 @@
   --tint: rgba(200, 241, 105, 0.12); --tint-text: var(--brand-dark); --tint-warn: rgba(253, 176, 34, 0.14); --tint-warn-text: #fdb022;
   --doc-pdf: #f97066; --doc-word: #8ab4f8; --doc-excel: #6fcf97; --doc-powerpoint: #ff9b7a; --doc-other: #9a9d95;
   --chat-wallpaper: #0e1512; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.075); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
+  --toast-bg: #2c2f2b; --toast-danger: #ff8a7d; --toast-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
   color-scheme: dark;
 }
 :root[data-brand="seal"] {
@@ -101,6 +109,7 @@
     --tint: rgba(200, 241, 105, 0.12); --tint-text: var(--brand-dark); --tint-warn: rgba(253, 176, 34, 0.14); --tint-warn-text: #fdb022;
     --doc-pdf: #f97066; --doc-word: #8ab4f8; --doc-excel: #6fcf97; --doc-powerpoint: #ff9b7a; --doc-other: #9a9d95;
     --chat-wallpaper: #0e1512; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.075); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
+  --toast-bg: #2c2f2b; --toast-danger: #ff8a7d; --toast-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
     color-scheme: dark;
   }
 }
@@ -1115,18 +1124,45 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 @keyframes email-pulse { 50% { opacity: 0.3; } }
 .trigger-node .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
 
-/* Toasts (N12): after an action, at the bottom right on a wide screen and above the tab bar on a phone. */
-.toasts { position: fixed; bottom: 16px; right: 16px; z-index: 90; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+/* Toasts (N12): a compact dark pill, as a phone's own notice, at the bottom
+   centre and above the tab bar on a phone; only as wide as its words. One
+   at a time (toast.tsx). No border, no bar, no ×: its Dismiss button covers
+   it unseen. Its colours are the --toast-* tokens above. */
+.toasts { position: fixed; left: 16px; right: 16px; bottom: 24px; z-index: 90; display: flex; justify-content: center; pointer-events: none; }
 .toast {
-  pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: var(--radius-sm); background: var(--panel);
-  color: var(--text); border: 1px solid var(--border-strong); border-left: 4px solid var(--ok); box-shadow: var(--shadow-lg); animation: fade-in 0.15s ease-out;
+  position: relative; pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(480px, 100%); min-height: 46px;
+  padding: 12px 18px; border-radius: 14px; background: var(--toast-bg); color: var(--toast-text); box-shadow: var(--toast-shadow);
+  font-size: 14.5px; font-weight: 500; line-height: 1.35; letter-spacing: -0.005em; touch-action: none; -webkit-user-select: none; user-select: none;
+  animation: toast-in 220ms var(--ease-out) both;
 }
-.toast-error { border-left-color: var(--danger); }
-.toast-info { border-left-color: var(--info); }
-.toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast.leaving { pointer-events: none; animation: toast-out 200ms ease-in forwards; }
+.toast.leaving.swiped { animation: none; opacity: 0; transition: transform 200ms var(--ease-out), opacity 200ms ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
+.toast .toast-dismiss, .toast .toast-dismiss:hover:not(:disabled), .toast .toast-dismiss:active:not(:disabled) {
+  position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: inherit;
+  background: transparent; box-shadow: none; transform: none; cursor: default;
+}
+.toast .toast-dismiss:focus-visible { outline: 2px solid var(--toast-action); outline-offset: 2px; }
+.toast-text { position: relative; pointer-events: none; min-width: 0; overflow-wrap: anywhere; }
+.toast-icon { position: relative; pointer-events: none; flex: none; width: 18px; height: 18px; margin-left: -2px; color: var(--toast-danger); }
+.toast-icon-sign { fill: currentColor; }
+.toast-icon-mark { fill: none; stroke: var(--toast-bg); stroke-width: 2.2; stroke-linecap: round; }
+.toast .toast-action, .toast .toast-action:hover:not(:disabled), .toast .toast-action:hover {
+  position: relative; z-index: 1; flex: none; margin: -8px -10px -8px 4px; padding: 8px 10px; min-height: 0; border: 0; border-radius: 8px;
+  background: transparent; box-shadow: none; color: var(--toast-action); font: inherit; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.toast .toast-action:hover:not(:disabled), .toast .toast-action:hover { background: color-mix(in srgb, var(--toast-text) 9%, transparent); }
+.toast .toast-action:focus-visible { box-shadow: none; outline: 2px solid var(--toast-action); outline-offset: 0; }
+@media (max-width: 860px) { .toasts { bottom: 76px; } }
+/* Motion turned down: nothing moves or fades (motion.css); the notice is
+   simply there, and gone at once (hidden while toast.tsx lets it go). */
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+  .toast.leaving, .toast.leaving.swiped { animation: none; transition: none; visibility: hidden; }
+}
+/* A quiet × on a line of its own (voice, the school pages). */
 .toast-close { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); width: 28px; height: 28px; padding: 0; font-size: 18px; line-height: 1; }
-@media (max-width: 860px) { .toasts { bottom: 76px; right: 16px; left: 16px; width: auto; } }
-@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
 /* The bell (N12): in the sidebar's brand row, and in the top bar on a phone. */
 .bell { position: relative; background: transparent; border-color: transparent; box-shadow: none; color: var(--text); }

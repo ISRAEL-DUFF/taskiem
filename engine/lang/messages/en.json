@@ -10019,6 +10019,51 @@
       "reviewed": true,
       "context": "Joins the last two choices in a question: plate or cooler"
     },
+    "customer.order_confirm": {
+      "text": "Here is your order:",
+      "reviewed": true,
+      "context": "Before the lines of an order a business sends a customer on WhatsApp to confirm"
+    },
+    "customer.order_confirm_reply": {
+      "text": "Reply YES to confirm it, or tell us what to change.",
+      "reviewed": true,
+      "context": "After that order and its total: how the customer answers it"
+    },
+    "customer.order_delivery_to": {
+      "text": "Delivery to {place}",
+      "reviewed": true,
+      "context": "On an order sent to a customer to confirm: where it is delivered, before its fee"
+    },
+    "customer.order_free": {
+      "text": "free",
+      "reviewed": true,
+      "context": "The delivery fee when there is none: \"Delivery to Bodija  free\""
+    },
+    "customer.order_pickup": {
+      "text": "You pick it up",
+      "reviewed": true,
+      "context": "On an order sent to a customer to confirm: they collect it, no delivery"
+    },
+    "customer.order_note": {
+      "text": "Note: {note}",
+      "reviewed": true,
+      "context": "On an order sent to a customer to confirm: the note staff wrote on it"
+    },
+    "customer.order_confirm_short": {
+      "text": "Your order: {count} items, {total} in all.",
+      "reviewed": true,
+      "context": "An order too long for one WhatsApp message (sent after 24 hours): how many things, and the total, before \"Reply YES to confirm it\""
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Your order: 1 item, {total}.",
+      "reviewed": true,
+      "context": "As before, for one thing"
+    },
+    "customer.order_yes_hold": {
+      "text": "Thanks, we'll get back to you shortly.",
+      "reviewed": true,
+      "context": "The customer said yes to an order the business changed since sending it (or one that can no longer be placed): nothing is confirmed yet, and staff will answer"
+    },
     "customer.chat_expired": {
       "text": "Your order {reference} was not paid in time, so it is cancelled. Write to us to order again.",
       "reviewed": true,

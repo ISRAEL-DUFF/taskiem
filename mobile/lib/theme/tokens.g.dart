@@ -125,6 +125,16 @@ class TkTokens {
   final Color net9mobileText;
   /// `--qr-ground`
   final Color qrGround;
+  /// `--toast-bg`
+  final Color toastBg;
+  /// `--toast-text`
+  final Color toastText;
+  /// `--toast-action`
+  final Color toastAction;
+  /// `--toast-danger`
+  final Color toastDanger;
+  /// `--toast-shadow`
+  final List<BoxShadow> toastShadow;
   /// `--shadow`
   final List<BoxShadow> shadow;
   /// `--shadow-md`
@@ -277,6 +287,11 @@ class TkTokens {
     required this.net9mobile,
     required this.net9mobileText,
     required this.qrGround,
+    required this.toastBg,
+    required this.toastText,
+    required this.toastAction,
+    required this.toastDanger,
+    required this.toastShadow,
     required this.shadow,
     required this.shadowMd,
     required this.shadowLg,
@@ -385,6 +400,11 @@ class TkTokens {
     Color? net9mobile,
     Color? net9mobileText,
     Color? qrGround,
+    Color? toastBg,
+    Color? toastText,
+    Color? toastAction,
+    Color? toastDanger,
+    List<BoxShadow>? toastShadow,
     List<BoxShadow>? shadow,
     List<BoxShadow>? shadowMd,
     List<BoxShadow>? shadowLg,
@@ -491,6 +511,11 @@ class TkTokens {
         net9mobile: net9mobile ?? this.net9mobile,
         net9mobileText: net9mobileText ?? this.net9mobileText,
         qrGround: qrGround ?? this.qrGround,
+        toastBg: toastBg ?? this.toastBg,
+        toastText: toastText ?? this.toastText,
+        toastAction: toastAction ?? this.toastAction,
+        toastDanger: toastDanger ?? this.toastDanger,
+        toastShadow: toastShadow ?? this.toastShadow,
         shadow: shadow ?? this.shadow,
         shadowMd: shadowMd ?? this.shadowMd,
         shadowLg: shadowLg ?? this.shadowLg,
@@ -599,6 +624,11 @@ const tkLight = TkTokens(
   net9mobile: Color(0xFF006B3F),
   net9mobileText: Color(0xFFFFFFFF),
   qrGround: Color(0xFFFFFFFF),
+  toastBg: Color(0xFF141A17),
+  toastText: Color(0xFFFFFFFF),
+  toastAction: Color(0xFFC8F169),
+  toastDanger: Color(0xFFFF7B6B),
+  toastShadow: <BoxShadow>[BoxShadow(offset: Offset(0.0, 12.0), blurRadius: 26.85, spreadRadius: -10.0, color: Color(0x660E0F0C)), BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 6.06, spreadRadius: 0.0, color: Color(0x240E0F0C))],
   shadow: <BoxShadow>[BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 0.87, spreadRadius: 0.0, color: Color(0x0A0E0F0C))],
   shadowMd: <BoxShadow>[BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 0.87, spreadRadius: 0.0, color: Color(0x0A0E0F0C)), BoxShadow(offset: Offset(0.0, 4.0), blurRadius: 9.53, spreadRadius: -2.0, color: Color(0x0F0E0F0C))],
   shadowLg: <BoxShadow>[BoxShadow(offset: Offset(0.0, 24.0), blurRadius: 40.7, spreadRadius: -16.0, color: Color(0x380E0F0C)), BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 4.33, spreadRadius: 0.0, color: Color(0x0A0E0F0C))],
@@ -706,6 +736,11 @@ const tkDark = TkTokens(
   net9mobile: Color(0xFF006B3F),
   net9mobileText: Color(0xFFFFFFFF),
   qrGround: Color(0xFFFFFFFF),
+  toastBg: Color(0xFF2C2F2B),
+  toastText: Color(0xFFFFFFFF),
+  toastAction: Color(0xFFC8F169),
+  toastDanger: Color(0xFFFF8A7D),
+  toastShadow: <BoxShadow>[BoxShadow(offset: Offset(0.0, 14.0), blurRadius: 30.31, spreadRadius: -8.0, color: Color(0xB3000000)), BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 6.06, spreadRadius: 0.0, color: Color(0x66000000))],
   shadow: <BoxShadow>[],
   shadowMd: <BoxShadow>[BoxShadow(offset: Offset(0.0, 4.0), blurRadius: 12.99, spreadRadius: 0.0, color: Color(0x59000000))],
   shadowLg: <BoxShadow>[BoxShadow(offset: Offset(0.0, 24.0), blurRadius: 40.7, spreadRadius: 0.0, color: Color(0x80000000))],

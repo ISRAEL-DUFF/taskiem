@@ -1,6 +1,7 @@
 // The box to write in, as the web's (web/src/pages/ChatComposer.tsx
 // ComposerView, AttachMenu.tsx, PendingFile.tsx, VoiceNote.tsx): the tools,
-// the round box with the clip (Photo, Document, Camera) and the camera, and
+// the round box with the clip (its arc: Photo, Document, Camera) and the
+// camera, and
 // the microphone, which becomes Send once there are words or a file. A file
 // chosen waits above the box for its caption; a voice note records while
 // the microphone is held (released, it goes; slid left, it is thrown away)
@@ -19,6 +20,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../app/lock.dart' show stepOut;
+import '../kit/arc_menu.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showComingSoon;
@@ -252,8 +254,10 @@ class Composer extends StatefulWidget {
 class ComposerState extends State<Composer> {
   PickedFile? _file;
   String? _error;
-  final _menu = OverlayPortalController();
   final _clip = LayerLink();
+
+  /// Attach's arc, while open.
+  TkArcMenu? _arc;
   late final Recorder _recorder = widget.recorder ?? Recorder();
 
   /// Recording: the seconds so far (null when not), and whether it is held.
@@ -275,6 +279,9 @@ class ComposerState extends State<Composer> {
 
   @override
   void dispose() {
+    final arc = _arc;
+    _arc = null;
+    arc?.close(now: true);
     widget.text.removeListener(_typed);
     _tick?.cancel();
     if (widget.recorder == null) _recorder.dispose();
@@ -303,8 +310,61 @@ class ComposerState extends State<Composer> {
     });
   }
 
+  /// Attach (the founder, 9 December 2026: the mic's arc): the chat dims
+  /// and blurs, the clip turns into an × and Photo, Document (where the
+  /// chat takes documents) and Camera fan across the chat just above the
+  /// box, centred on the screen (from the clip they would run off it). The
+  /// keyboard goes first, as WhatsApp's attach does: the arc then sits over
+  /// the chat, not over the keys, and it does not come back after.
+  void _toggleAttach(BuildContext clip) {
+    final open = _arc;
+    if (open != null) {
+      open.close();
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    final box = context.findRenderObject();
+    final width = MediaQuery.sizeOf(context).width;
+    // The arc's centre: over the composer (any strip above the box
+    // included), so the lowest words sit just above it.
+    final top = box is RenderBox && box.hasSize ? box.localToGlobal(Offset.zero).dy : null;
+    late final TkArcMenu arc;
+    arc = showTkArcMenu(
+      clip,
+      link: _clip,
+      label: 'Attach menu',
+      centre: top == null ? null : Offset(width / 2, top - 50),
+      from: 176,
+      to: 4,
+      most: 118,
+      anchor: (context, open) => _clipLit(context, open),
+      onClosed: () {
+        if (mounted && identical(_arc, arc)) setState(() => _arc = null);
+      },
+      items: [
+        TkArcItem(label: 'Photo', icon: 'b-image', onTap: () => unawaited(_attach('photo'))),
+        if (widget.rules.documents) TkArcItem(label: 'Document', icon: 'b-file', onTap: () => unawaited(_attach('document'))),
+        TkArcItem(label: 'Camera', icon: 'b-camera', onTap: () => unawaited(_attach('camera'))),
+      ],
+    );
+    setState(() => _arc = arc);
+  }
+
+  /// The clip over the dim while its arc is open: on a round of the box's
+  /// own white, turning into an ×.
+  Widget _clipLit(BuildContext context, Animation<double> open) {
+    final t = TkTheme.tokens(context);
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(color: t.panel, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: TkArcGlyph(icon: 'attach', open: open, size: 20, color: t.muted),
+    );
+  }
+
   Future<void> _attach(String what) async {
-    _menu.hide();
+    _arc?.close(now: true);
     setState(() => _error = null);
     try {
       choose(await switch (what) {
@@ -445,9 +505,10 @@ class ComposerState extends State<Composer> {
   }
 
   Widget _row(TkTokens t, bool dark, PickedFile? file, bool words) {
-    Widget small(String icon, String label, VoidCallback onTap) => TapArea(
+    Widget small(String icon, String label, VoidCallback onTap, {bool? expanded}) => TapArea(
       child: Semantics(
         button: true,
+        expanded: expanded,
         label: label,
         child: TkPress(
           onTap: onTap,
@@ -528,12 +589,10 @@ class ComposerState extends State<Composer> {
                     ),
                   )),
                 ),
-                OverlayPortal(
-                  controller: _menu,
-                  overlayChildBuilder: (context) => _AttachMenu(link: _clip, onChoose: _attach, onClose: _menu.hide, documents: widget.rules.documents),
-                  child: CompositedTransformTarget(
-                    link: _clip,
-                    child: Semantics(expanded: _menu.isShowing, child: small('attach', 'Attach', () => setState(_menu.toggle))),
+                CompositedTransformTarget(
+                  link: _clip,
+                  child: Builder(
+                    builder: (clip) => small('attach', 'Attach', () => _toggleAttach(clip), expanded: _arc != null),
                   ),
                 ),
                 if (file == null) small('camera', 'Take a photo', () => _attach('camera')),
@@ -807,83 +866,6 @@ class _PendingPhotoState extends State<_PendingPhoto> {
           ),
         );
       },
-    );
-  }
-}
-
-/// AttachMenu.tsx `.attach-menu`: above the clip, its left edge at the
-/// clip's: Photo, Document, Camera.
-class _AttachMenu extends StatelessWidget {
-  const _AttachMenu({required this.link, required this.onChoose, required this.onClose, this.documents = true});
-  final LayerLink link;
-
-  /// Document is offered (a business's conversation, not Taskiem's).
-  final bool documents;
-  final void Function(String what) onChoose;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    Widget item(String what, String icon, String label) => Semantics(
-      button: true,
-      label: label,
-      onTap: () => onChoose(what),
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: () => onChoose(what),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            boxShadow: outsideOnly(const [BoxShadow(color: Color(0x0A0E0F0C), offset: Offset(0, 1), blurRadius: 2)]),
-          ),
-          child: Row(
-            children: [
-              TkIcon(icon, size: 18, color: t.text),
-              const SizedBox(width: 10),
-              Flexible(child: Text(label, style: tkText(size: 13.5, weight: 500, lineHeight: 1.2, color: t.text))),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Stack(
-      children: [
-        // A tap elsewhere closes it.
-        Positioned.fill(
-          child: Backdrop(behavior: HitTestBehavior.translucent, onClose: onClose),
-        ),
-        CompositedTransformFollower(
-          link: link,
-          targetAnchor: Alignment.topLeft,
-          followerAnchor: Alignment.bottomLeft,
-          offset: const Offset(0, -6),
-          child: Align(
-            alignment: Alignment.bottomLeft,
-            child: Semantics(
-              container: true,
-              label: 'Attach',
-              child: Container(
-                width: 170,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: t.panel,
-                  border: Border.all(color: t.border),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: t.shadowMd,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [item('photo', 'image', 'Photo'), if (documents) item('document', 'file', 'Document'), item('camera', 'camera', 'Camera')],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

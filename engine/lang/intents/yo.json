@@ -387,5 +387,7 @@
     "not_ours": ["àṣìṣe", "wọ́n fi ránṣẹ́ ní àṣìṣe", "kì í ṣe tiwa", "dá a padà"],
     "not_for_invoice": ["kì í ṣe fún ìwé owó", "kò sí ìwé owó"]
   },
-  "money_in_lead": ["ó jẹ́", "ìyẹn jẹ́", "ìyẹn ni"]
+  "money_in_lead": ["ó jẹ́", "ìyẹn jẹ́", "ìyẹn ni"],
+  "order_yes": ["bẹ́ẹ̀ni", "bẹ́ẹ̀ ni", "ó dáa", "ó dára", "mo gbà", "ó tọ́"],
+  "order_yes_also": ["ẹ jọ̀ọ́", "jọ̀wọ́", "ẹ ṣé"]
 }

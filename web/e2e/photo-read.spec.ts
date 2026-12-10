@@ -194,6 +194,10 @@ for (const width of [390, 360])
       amount_kobo: 4_500_000,
       purpose: "stock",
     });
+    // The form is checked once the notice over its foot has gone by itself
+    // (3 s): the pill is its own Dismiss, so while it shows it covers the
+    // box under it.
+    await expect(page.locator(".toast")).toHaveCount(0, { timeout: 8000 });
     await noAxe(page, "a payment from a photo, prepared", width === 390 ? "pay-sheet-photo-prepared" : undefined);
     reader.neverSent();
   });

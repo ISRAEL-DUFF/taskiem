@@ -257,8 +257,8 @@ func TestOrdersFromCustomersMessages(t *testing.T) {
 
 	// An order started by hand, then dropped; a second one waits.
 	h := cashier.must(201, "POST", "/v1/customer-chats/"+chat+"/orders", nil)
-	cashier.must(409, "POST", "/v1/customer-chats/"+chat+"/orders", nil)
 	h = cashier.must(200, "PUT", "/v1/order-drafts/"+h["id"].(string), map[string]any{"version": h["version"], "op": "add", "item_id": jc, "quantity": 1})
+	cashier.must(409, "POST", "/v1/customer-chats/"+chat+"/orders", nil)
 	if h["lines"].([]any)[0].(map[string]any)["name"] != "Jollof rice cooler" || h["total_kobo"] != float64(3800000) {
 		t.Fatalf("by hand: %s", toJSON(h))
 	}
