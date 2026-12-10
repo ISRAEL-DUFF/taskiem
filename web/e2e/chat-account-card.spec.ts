@@ -86,6 +86,8 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     // Pay: the Pay sheet filled with the account the server reads.
     await card.getByTestId("account-pay").click();
     await expect(page.locator('input[value="0123456789"]')).toBeVisible();
+    // Docked beside the chat on a computer, the sheet hears Esc from inside.
+    await page.locator('input[value="0123456789"]').focus();
     await page.keyboard.press("Escape");
     await expect(page.locator('input[value="0123456789"]')).toHaveCount(0);
 

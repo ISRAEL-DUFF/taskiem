@@ -98,7 +98,7 @@ async function answer(page: Page, alerts: unknown[] = ALERTS) {
   );
   await page.route("**/v1/trade-orders/o1/accept", (r) => remember(r, { order: {} }));
   await page.route("**/v1/riders", (r) =>
-    r.fulfill(json({ riders: [{ id: "rd1", name: "Musa Bello", active: true, zones: ["Lekki"] }, { id: "rd2", name: "Off Duty", active: false, zones: [] }] })),
+    r.fulfill(json({ riders: [{ id: "rd1", name: "Musa Bello", active: true, zones: ["Lekki"], fee_kobo: 150_000, presence: { state: "free" } }, { id: "rd2", name: "Off Duty", active: false, zones: [], fee_kobo: 0, presence: { state: "off" } }] })),
   );
   let offerStatus = "offered";
   await page.route("**/v1/storefront/orders/ADA-1234/offer", (r) => remember(r, { status: offerStatus, rider: offerStatus === "offered" ? "Musa Bello" : undefined }));
