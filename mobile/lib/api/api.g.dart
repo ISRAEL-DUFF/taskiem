@@ -326,6 +326,36 @@ class TaskiemApi {
     return SaveChatExpenseResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Match a payment from a card of the Taskiem chat (`POST /v1/taskiem-chat/money-match`)
+  Future<TaskiemCardsAnswer> taskiemMoneyMatch({required TaskiemMoneyMatchRequest body}) async {
+    final j = await _t.send('POST', '/v1/taskiem-chat/money-match', body: body.toJson());
+    return TaskiemCardsAnswer.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Answer No or Later on a money-in card (`POST /v1/taskiem-chat/money-in/{id}/answer`)
+  Future<TaskiemMoneyInAnswerResponse> taskiemMoneyInAnswer({required TaskiemMoneyInAnswerRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/taskiem-chat/money-in/${Uri.encodeComponent(id)}/answer', body: body.toJson());
+    return TaskiemMoneyInAnswerResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Undo a match from its message in the Taskiem chat (`POST /v1/taskiem-chat/matched/{id}/undo`)
+  Future<TaskiemMatchedUndoResponse> taskiemMatchedUndo({required String id}) async {
+    final j = await _t.send('POST', '/v1/taskiem-chat/matched/${Uri.encodeComponent(id)}/undo');
+    return TaskiemMatchedUndoResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Whether Taskiem recognises the business's own money (`GET /v1/money/settings`)
+  Future<MoneyInSettings> getMoneyInSettings() async {
+    final j = await _t.send('GET', '/v1/money/settings');
+    return MoneyInSettings.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Change the money settings (`PUT /v1/money/settings`)
+  Future<MoneyInSettings> putMoneyInSettings({required PutMoneyInSettingsRequest body}) async {
+    final j = await _t.send('PUT', '/v1/money/settings', body: body.toJson());
+    return MoneyInSettings.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Do an action from a menu outside the Taskiem chat (`POST /v1/chat/actions/{id}/run`)
   Future<RunChatActionResponse> runChatAction({required RunChatActionRequest body, required String id}) async {
     final j = await _t.send('POST', '/v1/chat/actions/${Uri.encodeComponent(id)}/run', body: body.toJson());
@@ -6788,7 +6818,11 @@ class TaskiemMessage {
   /// "what did I spend this month?", its text JSON with `title`, `period`,
   /// `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`,
   /// `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five
-  /// biggest, then Other: `name`, `kobo`, the same three parts, `other`).
+  /// biggest, then Other: `name`, `kobo`, the same three parts, `other`);
+  /// money_in money that came in (its text the MoneyInCard JSON; POST
+  /// /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer);
+  /// matched a match made from a card, with Undo (its text the MatchedCard
+  /// JSON; POST /v1/taskiem-chat/matched/{id}/undo).
   final String kind;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
@@ -6866,13 +6900,16 @@ class TaskiemSayRequest {
 }
 
 class GetChatBriefingResponse {
-  const GetChatBriefingResponse({this.bookings, required this.day, this.deliveries, required this.key, this.low, required this.now, this.owedKobo, required this.part, required this.putOff, required this.ready, this.sales, this.school, this.staff, this.tasks});
+  const GetChatBriefingResponse({this.bookings, required this.day, this.deliveries, required this.key, this.low, this.moneyInYesterdayKobo, required this.now, this.owedKobo, required this.part, required this.putOff, required this.ready, this.sales, this.school, this.staff, this.tasks, this.toMatch});
 
   final int? bookings;
   final String day;
   final int? deliveries;
   final String key;
   final int? low;
+  /// The naira that came in yesterday (Lagos), settled, as Money's totals count
+  /// it (invoice.read)
+  final int? moneyInYesterdayKobo;
   /// The Lagos time its numbers were read at, "14:05".
   final String now;
   final int? owedKobo;
@@ -6893,6 +6930,8 @@ class GetChatBriefingResponse {
   /// Open tasks due today, and late, when there are any (for those who run the
   /// people).
   final GetChatBriefingResponseTasks? tasks;
+  /// How many payments wait in To match (invoice.read)
+  final int? toMatch;
 
   factory GetChatBriefingResponse.fromJson(Map<String, dynamic> j) => GetChatBriefingResponse(
         bookings: j['bookings'] == null ? null : (j['bookings'] as num).toInt(),
@@ -6900,6 +6939,7 @@ class GetChatBriefingResponse {
         deliveries: j['deliveries'] == null ? null : (j['deliveries'] as num).toInt(),
         key: j['key'] as String,
         low: j['low'] == null ? null : (j['low'] as num).toInt(),
+        moneyInYesterdayKobo: j['money_in_yesterday_kobo'] == null ? null : (j['money_in_yesterday_kobo'] as num).toInt(),
         now: j['now'] as String,
         owedKobo: j['owed_kobo'] == null ? null : (j['owed_kobo'] as num).toInt(),
         part: j['part'] as String,
@@ -6909,6 +6949,7 @@ class GetChatBriefingResponse {
         school: j['school'] == null ? null : GetChatBriefingResponseSchool.fromJson(j['school'] as Map<String, dynamic>),
         staff: j['staff'] == null ? null : GetChatBriefingResponseStaff.fromJson(j['staff'] as Map<String, dynamic>),
         tasks: j['tasks'] == null ? null : GetChatBriefingResponseTasks.fromJson(j['tasks'] as Map<String, dynamic>),
+        toMatch: j['to_match'] == null ? null : (j['to_match'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -6917,6 +6958,7 @@ class GetChatBriefingResponse {
         'deliveries': ?deliveries,
         'key': key,
         'low': ?low,
+        'money_in_yesterday_kobo': ?moneyInYesterdayKobo,
         'now': now,
         'owed_kobo': ?owedKobo,
         'part': part,
@@ -6926,6 +6968,7 @@ class GetChatBriefingResponse {
         'school': ?school?.toJson(),
         'staff': ?staff?.toJson(),
         'tasks': ?tasks?.toJson(),
+        'to_match': ?toMatch,
       };
 }
 
@@ -7487,6 +7530,135 @@ class ExpenseCard {
         'state': state,
         'vendor': ?vendor,
         'what': what,
+      };
+}
+
+class TaskiemMoneyMatchRequest {
+  const TaskiemMoneyMatchRequest({required this.entry, this.invoice, this.order, this.suggestion});
+
+  /// The payment (its money log entry)
+  final String entry;
+  /// An invoice's number or id
+  final String? invoice;
+  /// A storefront order's reference
+  final String? order;
+  /// The suggestion a money-in card asks about
+  final String? suggestion;
+
+  factory TaskiemMoneyMatchRequest.fromJson(Map<String, dynamic> j) => TaskiemMoneyMatchRequest(
+        entry: j['entry'] as String,
+        invoice: j['invoice'] == null ? null : j['invoice'] as String,
+        order: j['order'] == null ? null : j['order'] as String,
+        suggestion: j['suggestion'] == null ? null : j['suggestion'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'entry': entry,
+        'invoice': ?invoice,
+        'order': ?order,
+        'suggestion': ?suggestion,
+      };
+}
+
+class TaskiemCardsAnswer {
+  const TaskiemCardsAnswer({required this.cards, required this.messages});
+
+  /// The caller's money-in cards for the payment, as they now are
+  final List<TaskiemMessage> cards;
+  /// What the chat said (the matched message, with Undo)
+  final List<TaskiemMessage> messages;
+
+  factory TaskiemCardsAnswer.fromJson(Map<String, dynamic> j) => TaskiemCardsAnswer(
+        cards: (j['cards'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+        messages: (j['messages'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cards': cards.map((e) => e.toJson()).toList(),
+        'messages': messages.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TaskiemMoneyInAnswerRequest {
+  const TaskiemMoneyInAnswerRequest({required this.answer});
+
+  final String answer;
+
+  factory TaskiemMoneyInAnswerRequest.fromJson(Map<String, dynamic> j) => TaskiemMoneyInAnswerRequest(
+        answer: j['answer'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'answer': answer,
+      };
+}
+
+class TaskiemMoneyInAnswerResponse {
+  const TaskiemMoneyInAnswerResponse({required this.cards});
+
+  final List<TaskiemMessage> cards;
+
+  factory TaskiemMoneyInAnswerResponse.fromJson(Map<String, dynamic> j) => TaskiemMoneyInAnswerResponse(
+        cards: (j['cards'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cards': cards.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TaskiemMatchedUndoResponse {
+  const TaskiemMatchedUndoResponse({required this.card, required this.cards});
+
+  final TaskiemMessage card;
+  final List<TaskiemMessage> cards;
+
+  factory TaskiemMatchedUndoResponse.fromJson(Map<String, dynamic> j) => TaskiemMatchedUndoResponse(
+        card: TaskiemMessage.fromJson(j['card'] as Map<String, dynamic>),
+        cards: (j['cards'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'card': card.toJson(),
+        'cards': cards.map((e) => e.toJson()).toList(),
+      };
+}
+
+class MoneyInSettings {
+  const MoneyInSettings({required this.recognise, required this.showMatchedFromKobo});
+
+  /// Recognise my own money (on by default)
+  final bool recognise;
+  /// Money that matched an invoice or order by itself shows as a card in the
+  /// Taskiem chat from this amount (5000000, ₦50,000, to start); money that
+  /// needs an answer always shows
+  final int showMatchedFromKobo;
+
+  factory MoneyInSettings.fromJson(Map<String, dynamic> j) => MoneyInSettings(
+        recognise: j['recognise'] as bool,
+        showMatchedFromKobo: (j['show_matched_from_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'recognise': recognise,
+        'show_matched_from_kobo': showMatchedFromKobo,
+      };
+}
+
+class PutMoneyInSettingsRequest {
+  const PutMoneyInSettingsRequest({this.recognise, this.showMatchedFromKobo});
+
+  final bool? recognise;
+  final int? showMatchedFromKobo;
+
+  factory PutMoneyInSettingsRequest.fromJson(Map<String, dynamic> j) => PutMoneyInSettingsRequest(
+        recognise: j['recognise'] == null ? null : j['recognise'] as bool,
+        showMatchedFromKobo: j['show_matched_from_kobo'] == null ? null : (j['show_matched_from_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'recognise': ?recognise,
+        'show_matched_from_kobo': ?showMatchedFromKobo,
       };
 }
 

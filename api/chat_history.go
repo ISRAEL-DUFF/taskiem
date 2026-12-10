@@ -211,9 +211,10 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 	// period, a name), not words to clean: its id is mostly digits
 	// (payroll_runs_chat.go, payroll_add.go); so is a Sale card (stock_sale_card.go)
 	// a stock card (chat_stock_cards.go) and an expense or spending card
-	// (chat_expense.go, chat_spending.go), whose amounts and times are digits.
+	// (chat_expense.go, chat_spending.go), whose amounts and times are digits;
+	// and a money-in or matched card (chat_money_in_card.go).
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
-		kind != "expense" && kind != "spending" {
+		kind != "expense" && kind != "spending" && !moneyCardKind(kind) {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -680,6 +681,10 @@ func (s *Server) taskiemChatRoutes(r chi.Router) {
 	r.Post("/taskiem-chat/files", s.taskiemSend)
 	r.Post("/taskiem-chat/menus/{id}/close", s.closeMenu)
 	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/expenses/{id}/save", s.saveExpenseCard) // chat_expense.go
+	// The money-in and matched cards (chat_money_in_card.go).
+	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/money-match", s.postMoneyMatch)
+	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/money-in/{id}/answer", s.postMoneyInAnswer)
+	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/matched/{id}/undo", s.postMatchedUndo)
 }
 
 // webMediaID names a file that came with a web message (chat.upload).
