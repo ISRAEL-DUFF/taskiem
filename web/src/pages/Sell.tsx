@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, get, patch, postOnce, put } from "../api";
+import { ApiError, get, patch, post, postOnce, put } from "../api";
 import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { Sheet } from "../kit";
@@ -40,6 +40,7 @@ import {
 } from "../lib/counter";
 import { canScanWithCamera } from "../lib/forms";
 import { naira } from "../lib/invoices";
+import { phoneLooksRight, receiptWhen } from "../lib/receipt";
 import type { Sale } from "../lib/stock";
 import { EmptyState, ErrorBox, PageHeader, Skeleton, errorText, useLoad } from "../ui";
 
@@ -51,7 +52,8 @@ type Step =
   | { kind: "cash" | "transfer" | "pos" | "credit" }
   | { kind: "unknown" | "new"; code: string }
   | { kind: "price"; id: string }
-  | { kind: "settings" };
+  | { kind: "settings" }
+  | { kind: "receipt"; sale: Sold };
 
 const newKey = () => `counter-${crypto.randomUUID()}`;
 
@@ -318,7 +320,7 @@ export function SellPage() {
         </section>
         <section className="sell-sale" aria-label="The sale so far">
           {sold ? (
-            <SoldCard sale={sold} onNext={next} />
+            <SoldCard sale={sold} onNext={next} onReceipt={() => setStep({ kind: "receipt", sale: sold })} />
           ) : rows.length === 0 ? (
             <p className="sell-none">Scan or pick an item to start a sale.</p>
           ) : (
@@ -390,7 +392,8 @@ export function SellPage() {
       {step?.kind === "settings" && (
         <SettingsSheet onClose={() => setStep(undefined)} onSaved={counter.reload} />
       )}
-      {step && step.kind !== "settings" && (
+      {step?.kind === "receipt" && <ReceiptSheet sale={step.sale} onClose={() => setStep(undefined)} />}
+      {step && step.kind !== "settings" && step.kind !== "receipt" && (
         <Steps
           step={step}
           setStep={setStep}
@@ -533,8 +536,98 @@ function SettingsSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () 
   );
 }
 
+/** A receipt for a buyer who asks for one: sent to their phone as a text
+ * message, or written in WhatsApp on this device, or its link copied, or
+ * opened as a PDF. The number is asked only here and kept nowhere else. */
+function ReceiptSheet({ sale, onClose }: { sale: Sold; onClose: () => void }) {
+  const receipt = useLoad(() => get<{ url: string }>(`/v1/stock/sales/${sale.id}/receipt`), [sale.id]);
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [said, setSaid] = useState("");
+  const ok = phoneLooksRight(phone);
+  const send = async (how: "sms" | "whatsapp") => {
+    setBusy(true);
+    setError(undefined);
+    setSaid("");
+    // WhatsApp opens in a tab of its own: asked for now, while the tap
+    // still counts, and pointed at the chat once the number is checked.
+    const tab = how === "whatsapp" ? window.open("", "_blank") : null;
+    try {
+      const r = await post<{ to: string; open?: string }>(`/v1/stock/sales/${sale.id}/receipt/send`, { phone: phone.trim(), how });
+      if (how === "whatsapp" && r.open) {
+        if (tab) tab.location.href = r.open;
+        else window.location.href = r.open;
+        setSaid("WhatsApp is open with the receipt written. Press send there.");
+      } else setSaid(`Sent to ${r.to} as a text message.`);
+    } catch (e) {
+      tab?.close();
+      setError(e);
+    }
+    setBusy(false);
+  };
+  const link = receipt.data?.url ?? "";
+  return (
+    <Sheet title="Send a receipt" onClose={onClose} testid="sell-receipt-sheet">
+      <div className="sell-step">
+        <p className="sub">
+          {naira(sale.amount_kobo)} · {sale.reference}
+        </p>
+        <label className="sell-field">
+          <span>The buyer's phone number</span>
+          <input
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            inputMode="tel"
+            autoComplete="off"
+            placeholder="0803 123 4567"
+            autoFocus
+            data-testid="sell-receipt-phone"
+          />
+        </label>
+        <button type="button" className="tk-cta" disabled={busy || !ok} onClick={() => void send("whatsapp")} data-testid="sell-receipt-whatsapp">
+          Send on WhatsApp
+        </button>
+        <button type="button" className="sell-link" disabled={busy || !ok} onClick={() => void send("sms")} data-testid="sell-receipt-text">
+          Send as a text message
+        </button>
+        {said && (
+          <p className="sell-note" role="status" data-testid="sell-receipt-said">
+            {said}
+          </p>
+        )}
+        {!!error && (
+          <p className="sell-error" role="alert">
+            {errorText(error)}
+          </p>
+        )}
+        <p className="sub">Or, with no number:</p>
+        <div className="sell-chips">
+          {link && (
+            <button
+              type="button"
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(link)
+                  .then(() => setSaid("The receipt's link is copied."))
+                  .catch(() => setSaid(link))
+              }
+              data-testid="sell-receipt-copy"
+            >
+              Copy its link
+            </button>
+          )}
+          <a className="sell-chip" href={`/v1/stock/sales/${sale.id}/receipt/pdf`} target="_blank" rel="noreferrer">
+            Open it as a PDF
+          </a>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 /** Sold: what was taken and how, the change, and the next buyer. */
-function SoldCard({ sale, onNext }: { sale: Sold; onNext: () => void }) {
+function SoldCard({ sale, onNext, onReceipt }: { sale: Sold; onNext: () => void; onReceipt: () => void }) {
   const facts: [string, string][] = [["Paid by", HOW_WORDS[sale.paid_how]]];
   if (sale.tendered_kobo !== undefined)
     facts.push(["Given", naira(sale.tendered_kobo)], ["Change", naira(sale.tendered_kobo - sale.amount_kobo)]);
@@ -569,9 +662,14 @@ function SoldCard({ sale, onNext }: { sale: Sold; onNext: () => void }) {
           </div>
         ))}
       </dl>
-      <p className="sub">{sale.reference}</p>
+      <p className="sub">
+        {sale.reference} · {receiptWhen(sale.sold_at)}
+      </p>
       <button type="button" className="tk-cta" onClick={onNext} autoFocus data-testid="sell-next">
         Next sale
+      </button>
+      <button type="button" className="sell-link" onClick={onReceipt} data-testid="sell-receipt">
+        Send a receipt
       </button>
     </div>
   );
@@ -595,7 +693,7 @@ function Steps({
   done,
   say,
 }: {
-  step: Exclude<Step, { kind: "settings" }>;
+  step: Exclude<Step, { kind: "settings" } | { kind: "receipt" }>;
   setStep: (s: Step | undefined) => void;
   counter: Counter;
   items: CounterItem[];

@@ -82,8 +82,31 @@ async function shop(page: Page, may: { price: boolean; credit: boolean; add_item
       ),
     );
   });
+  // A receipt: its link, and sending it (api/sale_receipt_test.go reads the real ones).
+  await page.route("**/v1/stock/sales/s/receipt", (r) => r.fulfill(json({ receipt: RECEIPT, url: "https://app.taskiem.test/receipt/abc.def" })));
+  await page.route("**/v1/stock/sales/s/receipt/send", (r) => {
+    keep(r);
+    const b = r.request().postDataJSON() as { how: string };
+    return r.fulfill(json({ sent: b.how, to: "•••• 4567", open: b.how === "whatsapp" ? "about:blank#whatsapp" : undefined }));
+  });
   return sent;
 }
+
+const RECEIPT = {
+  business: "Ada Supermarket",
+  reference: "S-7QX4KD",
+  sold_at: "2026-12-10T09:05:00Z",
+  lines: [
+    { item: "Indomie Chicken 70g", quantity: 2, price_kobo: 25000, line_kobo: 50000 },
+    { item: "Peak Milk tin 160g", quantity: 1, price_kobo: 70000, line_kobo: 70000 },
+  ],
+  amount_kobo: 120000,
+  paid_how: "cash",
+  paid: "paid",
+  tendered_kobo: 200000,
+  change_kobo: 80000,
+  sold_by: "Chi Okafor",
+};
 
 /** A handheld scanner: the code's keys a few milliseconds apart, then Enter. */
 async function scanner(page: Page, code: string) {
@@ -137,7 +160,16 @@ test("a cashier sells three buyers in a row without leaving the screen", async (
   await expect(page.getByTestId("sell-sold")).toContainText("Change");
   await expect(page.getByTestId("sell-sold")).toContainText("₦800");
   await axeBoth(page, "sold");
-  expect(sent.at(-1)?.body).toMatchObject({ paid_how: "cash", via: "counter", tendered_kobo: 200000, expect_kobo: 120000, lines: [{ item_id: "1", quantity: 2 }, { item_id: "2", quantity: 1 }] });
+  // The buyer wants a receipt: their number, typed once, as a text message.
+  await page.getByTestId("sell-receipt").click();
+  await expect(page.getByTestId("sell-receipt-text")).toBeDisabled();
+  await page.getByTestId("sell-receipt-phone").fill("0803 123 4567");
+  await axeBoth(page, "send a receipt");
+  await page.getByTestId("sell-receipt-text").click();
+  await expect(page.getByTestId("sell-receipt-said")).toContainText("Sent to •••• 4567 as a text message.");
+  expect(sent.at(-1)).toMatchObject({ method: "POST", body: { phone: "0803 123 4567", how: "sms" } });
+  await page.getByTestId("sell-receipt-sheet").getByRole("button", { name: "Close" }).click();
+  expect(sent.find((x) => x.url.endsWith("/v1/stock/sales"))?.body).toMatchObject({ paid_how: "cash", via: "counter", tendered_kobo: 200000, expect_kobo: 120000, lines: [{ item_id: "1", quantity: 2 }, { item_id: "2", quantity: 1 }] });
 
   // Buyer two: a scan starts the next sale; sold short is said before, and
   // the sale still goes through, by transfer.
@@ -214,4 +246,28 @@ test("a manager teaches a barcode, changes a price and sells on credit", async (
   await page.evaluate(() => delete (window as unknown as Record<string, unknown>).BarcodeDetector);
   await page.getByTestId("sell-scan").click();
   await expect(page.getByTestId("sell-note")).toContainText("cannot read barcodes with its camera");
+});
+
+test("a buyer opens the receipt by its link alone, signed out", async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await page.route("**/v1/sale-receipts/abcdefghijklmnopqrstuv.wxyz0123456789", (r) =>
+    r.fulfill(json({ receipt: RECEIPT, pdf: "/v1/sale-receipts/abcdefghijklmnopqrstuv.wxyz0123456789/pdf" })),
+  );
+  await page.route("**/v1/sale-receipts/goneabcdefghijklmnopqrstuv.wxyz", (r) => r.fulfill(json({ error: "not found" }, 404)));
+  await page.goto("/receipt/abcdefghijklmnopqrstuv.wxyz0123456789");
+  await expect(page.getByRole("heading", { name: "Ada Supermarket", level: 1 })).toBeVisible();
+  const card = page.getByTestId("receipt-page");
+  await expect(card).toContainText("Receipt S-7QX4KD · 10 Dec 2026, 10:05");
+  await expect(card).toContainText("2 × ₦250");
+  await expect(page.getByTestId("receipt-total")).toHaveText("₦1,200");
+  await expect(card).toContainText("Change");
+  await expect(card).toContainText("₦800");
+  await expect(card).toContainText("Sold by");
+  await expect(card.getByRole("link", { name: "Open it as a PDF" })).toHaveAttribute("href", /\/v1\/sale-receipts\/.+\/pdf$/);
+  // Nothing of the shop but the receipt: no menu, no way in.
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await axeBoth(page, "the receipt's page");
+  await page.goto("/receipt/goneabcdefghijklmnopqrstuv.wxyz");
+  await expect(page.getByTestId("receipt-gone")).toContainText("This receipt is not here");
+  await axeBoth(page, "a receipt that is gone");
 });

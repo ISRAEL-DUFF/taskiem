@@ -15,6 +15,7 @@ import { useOpenFromPush } from "./lib/pushOpen";
 import { PushNotices } from "./pages/PushNotices";
 import { Login } from "./pages/Login";
 import { SellPage } from "./pages/Sell";
+import { SaleReceiptPage } from "./pages/SaleReceipt";
 import { Workflows } from "./pages/Workflows";
 import { NewWorkflow } from "./pages/NewWorkflow";
 import { Editor } from "./pages/Editor";
@@ -329,6 +330,13 @@ function Shell() {
   // The privacy notice and how to delete an account (Google Play asks both), for anyone.
   if (loc.pathname === "/privacy") return alone(<PrivacyPage />);
   if (loc.pathname === "/delete-account") return alone(<DeleteAccountPage />);
+  // A sale's receipt at its own link, for the buyer (pages/SaleReceipt.tsx).
+  if (/^\/receipt\/[A-Za-z0-9_.-]{20,120}$/.test(loc.pathname))
+    return alone(
+      <Routes>
+        <Route path="/receipt/:code" element={<SaleReceiptPage />} />
+      </Routes>,
+    );
   if (/^\/c\/[A-Za-z0-9_-]{32}$/.test(loc.pathname))
     return alone(
       <Routes>

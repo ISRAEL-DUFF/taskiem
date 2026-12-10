@@ -3504,3 +3504,18 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .sell-switch { display: flex; gap: 12px; align-items: flex-start; font-weight: 500; }
 .sell-switch input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
 .sell-switch .sub { display: block; font-weight: 400; }
+/* A sale's receipt: the chips on the Sold page's sheet, and the receipt's
+   own page (pages/SaleReceipt.tsx). */
+.sell-link:disabled { opacity: 0.5; cursor: not-allowed; text-decoration: none; }
+.sell-chips .sell-chip { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--field); color: var(--text); font-weight: 500; text-decoration: none; }
+.receipt-page { text-align: left; }
+.receipt-page h1 { margin-bottom: 4px; overflow-wrap: anywhere; }
+.receipt-lines { width: 100%; border-collapse: collapse; margin: 16px 0 4px; }
+.receipt-lines th, .receipt-lines td { padding: 10px 0; border-bottom: 1px solid var(--border); text-align: left; font-weight: 500; vertical-align: top; }
+.receipt-lines td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.receipt-lines th .sub { display: block; font-weight: 400; }
+.receipt-lines tfoot th, .receipt-lines tfoot td { border-bottom: 0; font-size: 18px; font-weight: 700; }
+.receipt-facts { margin: 8px 0 16px; }
+.receipt-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.receipt-facts dt { color: var(--muted); }
+.receipt-facts dd { margin: 0; font-weight: 500; text-align: right; }

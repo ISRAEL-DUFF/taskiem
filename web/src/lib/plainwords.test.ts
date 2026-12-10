@@ -65,6 +65,8 @@ const OWNER_FILES = [
   // The counter (docs/spec/counter.md).
   "pages/Sell.tsx",
   "lib/counter.ts",
+  "pages/SaleReceipt.tsx",
+  "lib/receipt.ts",
   "pages/SearchEverywhere.tsx",
   "pages/Saved.tsx",
   "pages/SavedSmart.tsx",
