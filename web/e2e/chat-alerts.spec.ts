@@ -109,7 +109,7 @@ async function answer(page: Page, alerts: unknown[] = ALERTS) {
       { kind: "order", number: "ADA-2001", customer: "E•••", due_kobo: 1_500_000 },
     ] })),
   );
-  await page.route("**/v1/money/entries/e1/match", (r) => remember(r, { payments: [] }));
+  await page.route("**/v1/taskiem-chat/money-match", (r) => remember(r, { messages: [] }));
   await page.route("**/v1/approvals/*/ok", async (r) => {
     const body = r.request().postDataJSON() as { decision: string; totp?: string };
     // The rules ask for a code on this one: refused without it.
@@ -194,8 +194,14 @@ for (const [size, viewport] of [
     await expect(riders).toHaveCount(0, { timeout: 5000 });
     expect(sent.find((x) => x.path === "/v1/storefront/orders/ADA-1234/offer")?.body).toEqual({ rider_id: "rd1" });
 
-    // A payment: the open invoices, the same amount first.
-    await card("A payment of ₦9,000 is not matched yet").getByRole("button", { name: /^Match it/ }).click();
+    // A payment: its two likely invoices on the card, the same amount
+    // first, each with its own Match; Another invoice opens them all.
+    const pay = card("A payment of ₦9,000 is not matched yet");
+    const maybe = pay.getByTestId("may-be-for");
+    await expect(maybe).toContainText("INV-0009");
+    await expect(maybe).toContainText("Same amount");
+    await expect(maybe.getByRole("button", { name: /^Match/ })).toHaveCount(2);
+    await pay.getByRole("button", { name: /^Another invoice/ }).click();
     const match = page.getByTestId("match-sheet");
     const rows = match.getByRole("button", { name: /INV-|Order / });
     await expect(rows).toHaveCount(3);
@@ -203,7 +209,7 @@ for (const [size, viewport] of [
     await expect(rows.first()).toContainText("Same amount");
     await rows.first().click();
     await expect(match).toHaveCount(0, { timeout: 5000 });
-    expect(sent.find((x) => x.path === "/v1/money/entries/e1/match")?.body).toEqual({ invoice: "INV-0009" });
+    expect(sent.find((x) => x.path === "/v1/taskiem-chat/money-match")?.body).toEqual({ entry: "e1", invoice: "INV-0009" });
 
     // The approval: confirmed in its sheet.
     await approvalCard.getByRole("button", { name: /^Approve/ }).click();
@@ -291,7 +297,7 @@ test("Not for an invoice on a payment card asks what the money was, in light and
   await page.goto("/chat?with=taskiem");
   const cards = page.getByTestId("chat-alerts");
   const card = cards.getByRole("article", { name: payment.title });
-  await expect(card.getByRole("button", { name: /^Match it/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^(Match it|Another invoice)/ })).toBeVisible();
   // Only on the card that carries its reply.
   await expect(cards.getByRole("article", { name: other.title }).getByRole("button", { name: /^Not for an invoice/ })).toHaveCount(0);
   const nfi = card.getByRole("button", { name: /^Not for an invoice\b.*₦9,000/ });
