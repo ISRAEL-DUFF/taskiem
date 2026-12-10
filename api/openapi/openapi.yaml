@@ -14769,6 +14769,89 @@ paths:
           description: Closed
         default:
           $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/expenses/{id}/save:
+    post:
+      operationId: saveChatExpense
+      tags:
+      - Links
+      summary: Save an expense card of the Taskiem chat
+      description: 'A spend said in the Taskiem chat ("spent 12,000 on diesel at Total") is an expense card to check: Save records it in the money log as POST /v1/money/entries does (the label found by id, or by name found or made), with what Change set (left out, the card''s own), once; the card is then saved with its entry and the chat says it was recorded (messages). A second save answers 409. The person''s own card only. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                label:
+                  type: string
+                  maxLength: 60
+                  description: The label by name, found without case or made
+                label_id:
+                  type: string
+                  format: uuid
+                  description: The label by id (before label)
+                channel:
+                  type: string
+                  description: The account it was paid from, cash or such as gtbank/current
+                occurred_at:
+                  type: string
+                  description: A date (2026-10-23) or a time (RFC 3339)
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [entry_id, card, messages]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  card:
+                    $ref: '#/components/schemas/ExpenseCard'
+                  messages:
+                    type: array
+                    description: What the chat said (Recorded. ₦12,000 out, Fuel.)
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
+        '400':
+          description: The label, account or date cannot be used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such card of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The expense is saved already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/taskiem-chat/files:
     post:
       operationId: taskiemSend
@@ -63727,6 +63810,35 @@ components:
         'on':
           type: string
           format: date
+    ExpenseCard:
+      type: object
+      additionalProperties: false
+      description: An expense card of the Taskiem chat (kind expense)
+      required: [amount_kobo, what, label, channel, occurred_at, state]
+      properties:
+        amount_kobo:
+          type: integer
+        what:
+          type: string
+        vendor:
+          type: string
+        label:
+          type: string
+        label_id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          description: The account it was paid from, cash until changed
+        occurred_at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [draft, saved]
+        entry_id:
+          type: string
+          format: uuid
     TaskiemMessage:
       type: object
       additionalProperties: false
@@ -63743,8 +63855,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s).'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`).'
         text:
           type: string
         payment:

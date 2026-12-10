@@ -677,6 +677,7 @@ func (s *Server) taskiemChatRoutes(r chi.Router) {
 	r.Post("/taskiem-chat", s.taskiemSay)
 	r.Post("/taskiem-chat/files", s.taskiemSend)
 	r.Post("/taskiem-chat/menus/{id}/close", s.closeMenu)
+	r.With(s.need(PermInvoiceManage), s.tenantWide).Post("/taskiem-chat/expenses/{id}/save", s.saveExpenseCard) // chat_expense.go
 }
 
 // webMediaID names a file that came with a web message (chat.upload).

@@ -4119,6 +4119,42 @@
       "text": "Mi ò lè kọ ìyẹn: {reason}",
       "reviewed": false
     },
+    "wa.money.spent": {
+      "text": "{when} ẹ ná {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} ẹ kò ná nǹkankan.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Ẹ kò lè rí owó ní {org}.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Lónìí",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Lánàá",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Ọ̀sẹ̀ yìí",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Ọ̀sẹ̀ tó kọjá",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Oṣù yìí",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Oṣù tó kọjá",
+      "reviewed": false
+    },
     "wa.no_org": {
       "text": "Àkọọ́lẹ̀ Taskiem yín kò ní àjọ kankan tó ń ṣiṣẹ́.",
       "reviewed": false

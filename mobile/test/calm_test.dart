@@ -18,6 +18,7 @@ const _notPages = {
   'customer_orders.dart',
   'door.dart',
   'emoji_panel.dart',
+  'expense_card.dart',
   'live_card.dart',
   'made_tools.dart',
   'menu.dart',

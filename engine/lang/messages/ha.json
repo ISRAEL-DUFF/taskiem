@@ -4119,6 +4119,42 @@
       "text": "Ban iya rubuta wannan ba: {reason}",
       "reviewed": false
     },
+    "wa.money.spent": {
+      "text": "{when} kun kashe {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} ba ku kashe komai ba.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Ba za ku iya ganin kuɗi a {org} ba.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Yau",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Jiya",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Wannan makon",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Makon da ya wuce",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Wannan watan",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Watan da ya wuce",
+      "reviewed": false
+    },
     "wa.no_org": {
       "text": "Asusunka na Taskiem ba shi da wata ƙungiya mai aiki.",
       "reviewed": false

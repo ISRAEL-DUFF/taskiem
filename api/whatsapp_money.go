@@ -364,18 +364,24 @@ func (s *Server) waMoneyStart(ctx context.Context, c *chat, m chatMoney, command
 			return true, err
 		}
 	}
+	var labelID *uuid.UUID
 	if m.Kind == "expense" {
 		// A label the business has already reads in its own spelling.
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 			l, err := spend.FindTx(ctx, tx, c.tenant.ID, m.Label)
 			if err == nil {
-				m.Label = l.Name
+				m.Label, labelID = l.Name, &l.ID
 			} else if errors.Is(err, spend.ErrNoLabel) || errors.Is(err, spend.ErrLabel) {
 				err = nil
 			}
 			return err
 		}); err != nil {
 			return true, err
+		}
+		// In the Taskiem chat on the web and in the app: a card to check,
+		// changed and saved there (chat_expense.go).
+		if c.cards() {
+			return true, s.sayExpenseCard(ctx, c, m, labelID)
 		}
 	}
 	data := chatData{Money: &m, Nonce: uuid.NewString()}

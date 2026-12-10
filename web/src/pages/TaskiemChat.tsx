@@ -25,6 +25,8 @@ import { useAuth } from "../auth";
 import { asksBriefing, showBriefing, type SalesChart } from "../lib/staff";
 import { TasksSheet } from "./Tasks";
 import { CustomersSheet } from "./CustomerChatSettings";
+import { ChatExpenseCard, ChatSpendingCard } from "./ChatExpenseCard";
+import { parseExpense, parseSpending } from "../lib/chatexpense";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
 function parseChart(text: string): SalesChart | undefined {
@@ -760,6 +762,31 @@ export function TaskiemPane({
               return (
                 <div className="tk-chart-row" data-msg={m.id}>
                   <ChartCard chart={chart} />
+                </div>
+              );
+          }
+          // A spend said in words: checked, changed and saved on its card;
+          // "what did I spend?": its bars by label (ChatExpenseCard.tsx).
+          if (m.kind === "expense") {
+            const card = parseExpense(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatExpenseCard
+                    id={m.id}
+                    card={card}
+                    may={can("invoice.manage")}
+                    onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                  />
+                </div>
+              );
+          }
+          if (m.kind === "spending") {
+            const chart = parseSpending(m.text);
+            if (chart)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatSpendingCard chart={chart} />
                 </div>
               );
           }
