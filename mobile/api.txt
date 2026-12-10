@@ -84,6 +84,9 @@ reopenMoneyLeak
 taskiemMoneyMatch
 taskiemMoneyInAnswer
 taskiemMatchedUndo
+# A voice note's recording deleted by who sent it (chat_voice_note.go); played
+# with the transport's bytes (voice_note_card.dart)
+deleteTaskiemVoiceRecording
 # Money settings: from what amount money that matched by itself shows
 getMoneyInSettings
 putMoneyInSettings

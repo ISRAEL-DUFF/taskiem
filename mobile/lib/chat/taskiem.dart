@@ -57,6 +57,7 @@ import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
 import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
 import 'leak_card.dart' show LeakCardData, LeakChatCard;
+import 'voice_note_card.dart' show HeardNote, HeardQuote, TaskiemVoiceNote, VoiceNoteState, deleteTaskiemRecording, heardOf, heardWords, voiceNoteState;
 import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
@@ -1049,14 +1050,34 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
     if (x == null || x.local || x.m.text.isEmpty) return null;
     final m = x.m;
     final auth = widget.data.chats.auth;
-    final first = m.text.split('\n').first;
+    // The person's voice note (voice_note_card.dart): Delete the recording
+    // while it is kept; nothing to copy.
+    final note = voiceNoteState(m);
+    if (note == VoiceNoteState.gone) return null;
+    if (note == VoiceNoteState.play) {
+      return HeldActs(
+        what: 'Your voice note',
+        mine: true,
+        more: [
+          MenuItem('trash', 'Delete the recording', () {
+            unawaited(
+              deleteTaskiemRecording(context, auth, m).then((now) {
+                if (now != null) widget.data.merge([now]);
+              }),
+            );
+          }, danger: true),
+        ],
+      );
+    }
+    final said = heardWords(m);
+    final first = said.split('\n').first;
     return HeldActs(
       what: first.length > 60 ? first.substring(0, 60) : first,
       mine: m.inbound,
-      words: m.text,
+      words: said,
       more: [
         // Save as… (saved objects S1, part 4): in a business, its saved things for whoever may manage them.
-        MenuItem('note', 'Save as…', () => saveFromWords(context, auth, m.text, business: true)),
+        MenuItem('note', 'Save as…', () => saveFromWords(context, auth, said, business: true)),
       ],
     );
   }
@@ -1557,9 +1578,13 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
     final m = widget.x.m;
     final mine = m.inbound;
     final buttons = m.buttons ?? const <TaskiemMessageButtonsItem>[];
+    // A voice note of the person's, with its bars and length; a reply to
+    // one, with what was heard (voice_note_card.dart).
+    final note = voiceNoteState(m, local: widget.x.local);
+    final heard = heardOf(m);
     // The time sits in the corner of the last line when there are no
-    // buttons and it came from here.
-    final inline = m.channel == 'web' && buttons.isEmpty;
+    // buttons and it came from here (under a note's bars, or the beta line).
+    final inline = m.channel == 'web' && buttons.isEmpty && note == VoiceNoteState.words && (heard?.note?.trim() ?? '').isEmpty;
     final meta = mine ? t.chatOutMeta : t.muted;
     final fold = reveal(m.text, _taps);
     final stamp = Row(
@@ -1678,10 +1703,11 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
         style: tkText(size: 15, lineHeight: 1.38, color: t.text),
       ),
     );
-    // TaskiemChat.tsx: a message's menu holds Copy (not one still going).
-    final copyable = !widget.x.local && m.text.isNotEmpty && widget.onHold != null;
+    // TaskiemChat.tsx: a message's menu holds Copy (not one still going);
+    // a voice note's, Delete the recording while it is kept.
+    final copyable = !widget.x.local && m.text.isNotEmpty && widget.onHold != null && note != VoiceNoteState.gone;
     return BubbleHold(
-      label: mine ? 'Your message' : 'Message from Taskiem',
+      label: note != VoiceNoteState.words ? 'Your voice note' : (mine ? 'Your message' : 'Message from Taskiem'),
       onHold: copyable ? (_) => widget.onHold!() : null,
       child: BubbleFrame(
         mine: mine,
@@ -1691,7 +1717,10 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
         children: [
           // As drawn: no name over Taskiem's words; this is its own
           // conversation (a screen reader hears "Message from Taskiem").
-          if (fold.folded)
+          if (heard != null) HeardQuote(heard: heard),
+          if (note != VoiceNoteState.words)
+            TaskiemVoiceNote(auth: widget.auth, id: m.id, voice: m.voice!)
+          else if (fold.folded)
             Semantics(
               button: true,
               label: 'Read more',
@@ -1699,6 +1728,7 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
             )
           else
             words,
+          if (heard != null) HeardNote(heard: heard),
           // The documents it names, each as its card, read now.
           for (final r in cardRefs(m.text, widget.known))
             RefCard(
