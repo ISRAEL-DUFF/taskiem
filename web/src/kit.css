@@ -612,6 +612,23 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-leak-undo { min-height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; font: inherit; font-weight: 700; color: var(--tint-text); cursor: pointer; justify-self: start; }
 .tk-leak-undo:hover:not(:disabled) { text-decoration: underline; background: transparent; color: var(--tint-text); }
 .tk-leak-undo:focus-visible { box-shadow: var(--ring); border-radius: 6px; }
+/* The page order card (ChatPageOrderCard.tsx): the total, what and how it
+   was paid, its steps, then the rider who has it with their own steps and
+   the customer's rating. */
+.tk-chart-row > .tk-page-order { flex: 1; min-width: 0; max-width: 480px; }
+.tk-page-order-total { font-size: 20px; font-variant-numeric: tabular-nums; }
+.tk-page-order-rider { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.tk-page-order-rider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-page-order-rider-head b { flex: none; font-weight: 700; }
+.tk-page-order-rated { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.tk-page-order-rated svg { width: 16px; height: 16px; color: var(--tk-warn-ink); }
+.tk-page-order .tk-approve-acts .tk-alert-go { flex: 1; }
+/* Give to a rider: the fee and rating at each row's end; a rider off or
+   not covering the area last, greyed. */
+.tk-rider-end { flex: none; display: grid; justify-items: end; gap: 2px; font-size: 13.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-rider-rating { font-weight: 500; color: var(--muted); }
+.tk-rider-row.aside .tk-row-name, .tk-rider-row.aside .tk-rider-end { color: var(--muted); }
+.tk-rider-row.aside .tk-row-tile { opacity: 0.5; }
 .tk-expense-pick { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
 .tk-expense-pick legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
 .tk-chips.tk-expense-chips { padding: 0; flex-wrap: wrap; overflow: visible; }

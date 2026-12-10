@@ -84,6 +84,8 @@ reopenMoneyLeak
 taskiemMoneyMatch
 taskiemMoneyInAnswer
 taskiemMatchedUndo
+# A page order card read again after an action from it (chat_page_order.go)
+taskiemPageOrder
 # Money settings: from what amount money that matched by itself shows
 getMoneyInSettings
 putMoneyInSettings

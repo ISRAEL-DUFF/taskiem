@@ -26,6 +26,8 @@ import {
   type ChatAlert,
 } from "../lib/alerts";
 import { subjectWords } from "../lib/approvals";
+import { riderAside, riderEnd, riderRowLine, ridersInOrder } from "../lib/pageorder";
+import type { Rider } from "../lib/riders";
 import { customerKey } from "../lib/customerchat";
 import { chime, soundOn } from "../lib/moments";
 import { formatPrice } from "../lib/storefront";
@@ -682,7 +684,7 @@ function ApprovalNotes({
 /** Approve or Decline, confirmed: what it is, a comment, and the passkey
  * or code its rules ask for (for a decline too); the server refuses it
  * without them, and what it asks for is what the sheet asks next. */
-function ApproveSheet({
+export function ApproveSheet({
   a,
   decision,
   from,
@@ -857,12 +859,6 @@ function ApproveSheet({
   );
 }
 
-interface Rider {
-  id: string;
-  name: string;
-  active: boolean;
-  zones: string[];
-}
 
 /** What an offer came to, in words, when it did not go out to a rider. */
 const offerWords: Record<string, string> = {
@@ -871,14 +867,20 @@ const offerWords: Record<string, string> = {
   asked_owner: "You are asked who takes it",
 };
 
-/** Assign rider: the next in turn, or one by name. */
-function RiderSheet({
+/** Assign rider: the next in turn, or one by name. Each rider's row says
+ * their areas, free or busy and their deliveries today, with their fee and
+ * rating at its end; those off or not covering the order's area (zone, when
+ * known) come last, greyed (decided with the founder, 10 December 2026). */
+export function RiderSheet({
   a,
+  zone,
   from,
   onClose,
   onDone,
 }: {
   a: ChatAlert;
+  /** The order's delivery area. */
+  zone?: string;
   from?: DOMRect;
   onClose: () => void;
   onDone: () => void;
@@ -955,26 +957,41 @@ function RiderSheet({
               </span>
             </button>
           </li>
-          {riders.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                className="tk-row"
-                disabled={act.busy}
-                onClick={() => offer(r)}
-              >
-                <span className="tk-row-tile" aria-hidden="true">
-                  <Icon name="store" />
-                </span>
-                <span className="tk-row-words">
-                  <span className="tk-row-name">{r.name}</span>
-                  <span className="tk-row-sub">
-                    {r.zones.join(", ") || "Any area"}
+          {ridersInOrder(riders, zone).map((r) => {
+            const end = riderEnd(r);
+            return (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  className={`tk-row tk-rider-row${riderAside(r, zone) ? " aside" : ""}`}
+                  disabled={act.busy}
+                  onClick={() => offer(r)}
+                  data-testid="rider-row"
+                >
+                  <span className="tk-row-tile" aria-hidden="true">
+                    <Icon name="store" />
                   </span>
-                </span>
-              </button>
-            </li>
-          ))}
+                  <span className="tk-row-words">
+                    <span className="tk-row-name">{r.name}</span>
+                    <span className="tk-row-sub">{riderRowLine(r)}</span>
+                  </span>
+                  {(end.fee || end.rating) && (
+                    <span className="tk-rider-end">
+                      {end.fee && <span>{end.fee}</span>}
+                      {end.rating && (
+                        <span className="tk-rider-rating">
+                          <span aria-hidden="true">{end.rating}</span>
+                          <span className="sr-only">
+                            rated {end.rating.replace("★ ", "")} of 5
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Sheet>
