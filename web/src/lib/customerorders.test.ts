@@ -13,6 +13,8 @@ import {
   priceKobo,
   priceProblem,
   askedFor,
+  saidWords,
+  sentState,
 } from "./customerorders";
 
 const draft = (o: Partial<OrderDraft>): OrderDraft => ({
@@ -33,6 +35,31 @@ const draft = (o: Partial<OrderDraft>): OrderDraft => ({
 });
 
 describe("customer orders", () => {
+  it("says an order sent to confirm, and one changed since it was sent", () => {
+    const sent = draft({ status: "asked", to_confirm: true, ready: true });
+    expect(sentState(sent, "Bola")).toEqual({
+      kind: "sent",
+      words: "Sent to Bola. Their yes confirms it",
+    });
+    expect(orderPill(sent).word).toBe("Waiting for them");
+    const changed = { ...sent, changed_since_sent: true };
+    expect(sentState(changed, "Bola")).toEqual({
+      kind: "changed",
+      words: "Changed since you sent it",
+    });
+    expect(orderPill(changed)).toEqual({ word: "Changed", tone: "warn" });
+    // Questions asked, or not asked at all: neither.
+    expect(sentState(draft({ status: "asked", questions: 1 }))).toBeUndefined();
+    expect(sentState(draft({ ready: true, to_confirm: true }))).toBeUndefined();
+  });
+
+  it("labels the note as one that goes to them", () => {
+    expect(saidWords(draft({ when: "Friday", note: "Ring at the gate" }))).toBe(
+      "Friday · Note to them: Ring at the gate",
+    );
+    expect(saidWords(draft({}))).toBe("");
+  });
+
   it("finds the one being worked on, and the last confirmed", () => {
     const list = [
       draft({ id: "a", status: "confirmed" }),

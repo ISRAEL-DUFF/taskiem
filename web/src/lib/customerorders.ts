@@ -71,6 +71,11 @@ export interface OrderDraft {
   updated_at: string;
   /** Things asked for that the business does not sell: told with the order. */
   not_sold?: string[];
+  /** Asked: the whole order went to the customer to confirm; their yes
+   *  confirms it. */
+  to_confirm?: boolean;
+  /** Asked, and changed since it was sent: to be sent again. */
+  changed_since_sent?: boolean;
 }
 
 export interface PickItem {
@@ -100,11 +105,36 @@ export const workingOn = (list: OrderDraft[] | undefined) =>
 export const lastConfirmed = (list: OrderDraft[] | undefined) =>
   [...(list ?? [])].reverse().find((d) => d.status === "confirmed");
 
+/** An order sent to the customer to confirm, as its card says it: sent
+ *  (their yes confirms it), or changed since it was sent (Send again); none
+ *  for any other order. */
+export function sentState(
+  d: OrderDraft,
+  name?: string,
+): { kind: "sent" | "changed"; words: string } | undefined {
+  if (d.status !== "asked") return undefined;
+  if (d.changed_since_sent)
+    return { kind: "changed", words: "Changed since you sent it" };
+  if (d.to_confirm)
+    return {
+      kind: "sent",
+      words: `Sent to ${name || "them"}. Their yes confirms it`,
+    };
+  return undefined;
+}
+
+/** What the customer said of when, and the note that goes to them with
+ *  the order, labelled as the New order page labels it. */
+export const saidWords = (d: OrderDraft) =>
+  [d.when, d.note ? `Note to them: ${d.note}` : ""].filter(Boolean).join(" · ");
+
 /** The card's pill: where the order stands, in plain words. */
 export function orderPill(d: OrderDraft): {
   word: string;
   tone: "lime" | "warn" | "danger" | "";
 } {
+  if (d.status === "asked" && d.changed_since_sent)
+    return { word: "Changed", tone: "warn" };
   if (d.status === "asked") return { word: "Waiting for them", tone: "" };
   if (d.status === "dropped") return { word: "Dropped", tone: "" };
   if (d.status === "open") {

@@ -496,6 +496,7 @@ img.tk-live-tile { object-fit: cover; }
 .customer-order-row input, .customer-order-row select { flex: 1; min-width: 0; }
 .customer-order-said { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .customer-order-warn { font-size: 13px; color: var(--tk-warn-ink); }
+.customer-order-changed { color: var(--tk-warn-ink); }
 .customer-order-ask { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--tk-warn-bg); color: var(--tk-warn-ink); }
 .customer-order-ask .tk-chatcard-actions button.small { white-space: normal; text-align: left; }
 .customer-order-tools { justify-content: flex-end; }

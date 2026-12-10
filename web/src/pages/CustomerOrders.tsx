@@ -24,6 +24,8 @@ import {
   askedFor,
   priceKobo,
   priceProblem,
+  saidWords,
+  sentState,
   type OrdersOfChat,
   type PickItem,
 } from "../lib/customerorders";
@@ -31,11 +33,14 @@ import { ErrorBox, useAction, useLoad } from "../ui";
 
 export function CustomerOrders({
   chatId,
+  name,
   canSend,
   reloadKey = 0,
   voiceDrafts = [],
 }: {
   chatId: string;
+  /** The customer's name: "Sent to Bola. Their yes confirms it". */
+  name?: string;
   /** Changed when the form was filled or opened from elsewhere (Change it
    * on an order said by voice): read again, and opened. */
   reloadKey?: number;
@@ -76,6 +81,7 @@ export function CustomerOrders({
           startFolded={voiceDrafts.includes(working.id)}
           openKey={reloadKey}
           data={data}
+          name={name}
           canSend={canSend}
           onChanged={reload}
           onTold={(id, error) => setTold(error ? { id, error } : undefined)}
@@ -177,6 +183,7 @@ function ConfirmedCard({
 function OrderCard({
   d,
   data,
+  name,
   canSend,
   onChanged,
   onTold,
@@ -187,6 +194,7 @@ function OrderCard({
   startFolded?: boolean;
   openKey?: number;
   data: OrdersOfChat;
+  name?: string;
   canSend: boolean;
   onChanged: () => void;
   onTold: (id: string, error?: string) => void;
@@ -244,6 +252,11 @@ function OrderCard({
   const [pay, setPay] = useState(saved);
   useEffect(() => setPay(saved), [saved]);
   const waitsWhy = d.ready ? "" : (d.waits ?? "");
+  // Sent to them to confirm: their yes confirms it; changed since, to be
+  // sent again as it is now.
+  const sent = sentState(d, name);
+  const changed = sent?.kind === "changed";
+  const said = saidWords(d);
 
   return (
     <article
@@ -319,11 +332,7 @@ function OrderCard({
               </label>
             ))}
           </fieldset>
-          {(d.when || d.note) && (
-            <p className="customer-order-said">
-              {[d.when, d.note].filter(Boolean).join(" · ")}
-            </p>
-          )}
+          {said && <p className="customer-order-said">{said}</p>}
           <dl className="customer-order-sums">
             <dt>Items</dt>
             <dd>{naira(d.items_kobo)}</dd>
@@ -351,9 +360,19 @@ function OrderCard({
             Ask them
           </button>
         )}
+        {changed && canSend && (
+          <button
+            type="button"
+            className="small primary"
+            disabled={act.busy || !d.ready}
+            onClick={() => step("ask", "Sent again")}
+          >
+            Send again
+          </button>
+        )}
         <button
           type="button"
-          className="small primary"
+          className={changed ? "small" : "small primary"}
           disabled={act.busy || !d.ready || !canSend}
           aria-describedby={waitsWhy ? `${ids}-why` : undefined}
           onClick={() => step("confirm", "Order confirmed")}
@@ -372,6 +391,14 @@ function OrderCard({
       {waitsWhy && (
         <span className="tk-chatcard-sub" id={`${ids}-why`}>
           {waitsWhy}
+        </span>
+      )}
+      {sent && (
+        <span
+          className={`tk-chatcard-sub${changed ? " customer-order-changed" : ""}`}
+          data-testid="customer-order-sent"
+        >
+          {sent.words}
         </span>
       )}
     </article>
