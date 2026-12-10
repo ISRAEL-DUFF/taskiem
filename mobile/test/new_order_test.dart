@@ -44,6 +44,14 @@ class _Shop {
   bool started = false;
   bool taken = false;
 
+  /// How long a change takes to be answered (Add, −, Back at once).
+  Duration? slow;
+
+  /// The searches asked, by what was typed; [search] answers one (its
+  /// delay and the chats found) in place of the stand-in's own.
+  final searches = <String, int>{};
+  (Duration, List<Map<String, dynamic>>)? Function(String q, int call)? search;
+
   /// The start answered 409 with these words (erased details).
   String? refuse;
 
@@ -127,6 +135,12 @@ class _Shop {
       case ('GET', '/v1/customer-chats'):
         final q = req.url.queryParameters['q']?.toLowerCase();
         if (q == null) return ok({'chats': chats});
+        final call = searches[q] = (searches[q] ?? 0) + 1;
+        final own = search?.call(q, call);
+        if (own != null) {
+          await Future<void>.delayed(own.$1);
+          return ok({'chats': own.$2});
+        }
         return ok({
           'chats': [for (final c in [...chats, ...older]) if ((c['name'] as String).toLowerCase().contains(q)) c],
         });
@@ -150,6 +164,7 @@ class _Shop {
           'items': items,
         });
       case ('PUT', '/v1/order-drafts/OD1'):
+        if (slow != null) await Future<void>.delayed(slow!);
         final b = jsonDecode(req.body) as Map<String, dynamic>;
         if (other != null) {
           if (other == 'changed') {
@@ -616,6 +631,58 @@ void main() {
     expect(shop.lines.single['quantity'], 4);
   });
 
+  testWidgets('Add, −, Back at once: once the changes are answered, the empty order is dropped', (t) async {
+    final shop = await openOrder(t);
+    shop.slow = const Duration(milliseconds: 300);
+    await t.tap(find.bySemanticsLabel('Add Eggs, crate of 30'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('One fewer Eggs, crate of 30'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Back to Who is it for?'));
+    for (var i = 0; i < 4; i++) {
+      await settle(t);
+    }
+    expect(find.text('Who is it for?'), findsOneWidget);
+    expect(shop.changes.last, 'POST /v1/order-drafts/OD1/drop {}');
+    expect(shop.status, 'dropped');
+    expect(find.text('The order is kept in Mama Tunde’s chat'), findsNothing);
+  });
+
+  testWidgets('the note goes to them: labelled so', (t) async {
+    await openOrder(t);
+    await t.scrollUntilVisible(find.text('Note to them'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Note to them'), findsOneWidget);
+    expect(find.text('Sent to them with the order'), findsOneWidget);
+    await looks(t, 'new-order-note');
+  });
+
+  testWidgets('who: an answer to a search a newer one replaced is let go; none found says only recent chats were searched', (t) async {
+    final shop = _Shop();
+    final ada = _Shop.chat('C7', 'Ada Okoro', '2026-11-01T10:00:00Z');
+    final old = _Shop.chat('C8', 'Ada Stale', '2026-11-01T10:00:00Z');
+    // The first "ada" is slow and answers with what no longer is.
+    shop.search = (q, call) => q == 'ada' ? (call == 1 ? (const Duration(milliseconds: 800), [old]) : (Duration.zero, [ada])) : (Duration.zero, const []);
+    await show(t, NewOrderWhoPage(auth: authFor(shop), now: () => now));
+    final box = find.descendant(of: find.byType(TkSearchBox), matching: find.byType(EditableText));
+    await t.enterText(box, 'ada');
+    await t.pump(const Duration(milliseconds: 350));
+    await t.enterText(box, 'adaz');
+    await t.pump(const Duration(milliseconds: 350));
+    await t.enterText(box, 'ada');
+    for (var i = 0; i < 3; i++) {
+      await settle(t);
+    }
+    expect(shop.searches['ada'], 2);
+    expect(find.text('Ada Okoro'), findsOneWidget);
+    expect(find.text('Ada Stale'), findsNothing);
+    // Nothing found.
+    await t.enterText(box, 'zzzz');
+    await settle(t);
+    expect(find.text('No customer found'), findsOneWidget);
+    expect(find.text('Only your recent chats were searched.'), findsOneWidget);
+    await looks(t, 'new-order-none-found');
+  });
+
   testWidgets('stock: what is left shown, the stepper stops at it, none left cannot be added', (t) async {
     final shop = await openOrder(t);
     expect(find.text('₦800 · 3 left'), findsOneWidget);
@@ -686,10 +753,25 @@ void main() {
     expect(t.widget<Text>(find.text('Changed since you sent it')).style?.color, TkLook.of(t.element(find.text('Changed since you sent it'))).orangeInk);
     expect(find.text('Send again'), findsOneWidget);
     expect(find.text('Waiting'), findsNothing);
+    await looks(t, 'orders-waiting-changed');
+    // A tap on the row opens their chat at the order: nothing is sent.
+    final opened = <String>[];
+    Openers.customer = (_, id) => opened.add(id);
+    addTearDown(() => Openers.customer = null);
+    await tap(t, find.text('Mama Tunde'));
+    expect(opened, ['C1']);
+    expect(shop.changes, isEmpty);
+    // Send again asks first, saying what goes; Cancel sends nothing.
+    await tap(t, find.text('Send again'));
+    expect(find.text('Send the order to Mama Tunde again?'), findsOneWidget);
+    expect(find.text('They get it as it is now: 1 item, ₦8,400 in all. Their yes confirms it.'), findsOneWidget);
+    await tap(t, find.text('Cancel'));
+    expect(shop.changes, isEmpty);
     shop.asked = [
       {...shop.draft(), 'customer_name': 'Mama Tunde', 'asked_at': '2026-11-12T12:00:00Z', 'to_confirm': true},
     ];
     await tap(t, find.text('Send again'));
+    await tap(t, find.descendant(of: find.byType(TkCta), matching: find.text('Send again')));
     expect(shop.changes.last, 'POST /v1/order-drafts/OD1/ask {}');
     expect(find.text('Sent again to Mama Tunde'), findsOneWidget);
     expect(find.text('Waiting'), findsOneWidget);
@@ -747,8 +829,9 @@ void main() {
         {...waiting.draft(), 'customer_name': 'Chidi Okafor and Sons Wholesale', 'asked_at': '2026-11-12T11:00:00Z'},
       ];
       await show(t, OrdersTab(auth: authFor(waiting), now: () => now), width: 360, mode: mode);
-      expect(find.text('Changed since you sent it. Tap to send it again'), findsOneWidget);
-      final mine = {'Waiting for the customer', 'Mama Tunde Adebayo-Okonkwo Provisions', 'Chidi Okafor and Sons Wholesale', 'Changed since you sent it. Tap to send it again', 'Waiting', '1 item · sent 1 hour ago', '₦7,200,000,000'};
+      expect(find.text('Changed since you sent it'), findsOneWidget);
+      expect(find.text('Send again'), findsOneWidget);
+      final mine = {'Waiting for the customer', 'Mama Tunde Adebayo-Okonkwo Provisions', 'Chidi Okafor and Sons Wholesale', 'Changed since you sent it', 'Send again', 'Waiting', '1 item · sent 1 hour ago', '₦7,200,000,000'};
       expect(cutWords(t).where(mine.contains), isEmpty);
     });
   }

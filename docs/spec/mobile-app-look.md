@@ -356,8 +356,13 @@ never one of the business's products.
   is typed filters those loaded at once, and after a moment asks the
   server (`?q=`, the latest 2,000 customers, matched by name or number as
   their sealed names are opened), so a customer past the latest 200 is
-  found too. Under the list, one quiet line: "Someone paying in front of
-  you is Record a sale." A name wraps, never cut.
+  found too; a number typed as written at home ("0803 555 6666") is
+  found as it is kept (+234…). Only the newest answer is shown: one to a
+  search a later one replaced is let go. The server's search reads
+  lightly (the number and the name only) and is limited per person.
+  Nothing found says "No customer found" and "Only your recent chats
+  were searched." Under the list, one quiet line: "Someone paying in
+  front of you is Record a sale." A name wraps, never cut.
 - **The order** (`NewOrderPage`, a `TkPageScreen` with a fixed foot):
   - **Customer** at the top, with their face and **Change** in green
     words at the row's end (the row's tap: back to who); the name wraps
@@ -384,7 +389,9 @@ never one of the business's products.
   - **How it gets to them**: They pick it up (first) or Delivery
     (`TkChoiceChips`). Delivery takes an address (where their last order
     went, if one did; **Saved** for a saved place; or typed) and a fee.
-  - **Note**, optional.
+  - **Note to them**, optional, with "Sent to them with the order" under
+    it: it goes to the customer with the order. The chat's card shows it
+    the same way ("Note to them: …").
   - **The foot**: "2 items + delivery" and the total, the total under the
     words when both do not fit and shrunk rather than cut when it alone
     is wider (billions at the largest text), **Send to <name> to confirm**
@@ -396,9 +403,14 @@ never one of the business's products.
   changes at once. The order is kept from the start's own answer, so it
   is dropped on every way out with nothing on it: back, Change, the list
   failing after the start (with Try again, which starts afresh), and the
-  page closed. With lines it stays in their chat, and a notice says so.
-  An empty order staff started never holds up the customer's own words:
-  their next order is read onto it (`api/order_drafts.go`).
+  page closed. Whether it is empty is looked at again once every step
+  still going has been answered (Add, −, Back at once is dropped too).
+  With lines it stays in their chat, and a notice says so. An empty order
+  staff started never holds up the customer's own words (their next
+  order is read onto it, `api/order_drafts.go`) or the next New order for
+  them (it is taken up again). A customer's order is put onto staff's
+  only while staff's is still empty; one staff filled meanwhile is left
+  as it is, the message for staff to read.
 - **Someone else meanwhile:** a change refused because someone changed the
   order says "Someone else changed this order. Here it is as it is now."
   and the page shows it as it is; dropped or confirmed by someone else,
@@ -406,26 +418,35 @@ never one of the business's products.
   Open their chat and Close.
 - **The stepper's box:** cleared is a number not yet typed: nothing
   changes, the line stays, and the number comes back when the box is left
-  empty (`TkStepper`, for every screen). A number typed is acted on; 0
-  takes the line off.
+  empty (`TkStepper`, for every screen). A page's Save with the box still
+  empty puts the number it keeps back in the box first, so what is saved
+  is what is shown. A number typed is acted on; 0 takes the line off.
 - **Send:** the whole order goes to them in their chat: its lines, "You
   pick it up" or "Delivery to <address>" with its fee ("free" when none),
   the note, the total, and "Reply YES to confirm it, or tell us what to
   change". Past WhatsApp's 24 hours a message to them is one line of at
   most 900 characters: an order too long for it goes short ("Your order:
-  30 items, ₦1,142,500 in all."). Their chat opens with its card, and
-  "Sent to <name> to confirm". An order someone changed while it went is
-  not marked sent: the page shows it as it is now, to send again.
+  30 items, ₦1,142,500 in all."). Their chat opens with its card, which
+  says "Sent to <name>. Their yes confirms it" (the web's card too). An
+  order someone changed while it went is not marked sent: the page shows
+  it as it is now, to send again.
 - **Their yes confirms it** (the founder): "YES", "yes please", "ok",
   "confirm" and the like in the business's languages (the word lists of
   `engine/lang`, no model; anything more, "yes but make it 3", is not a
   yes) make it a confirmed order, as staff confirming would, paid as
   chosen on it, else by its pay link where the business takes payment on
-  the order's page, else as arranged. The customer gets the usual
-  confirmation; those who handle orders get a notice ("A customer
-  confirmed their order") and the order is in Orders. Anything else they
-  say goes to staff as before. Their WhatsApp message has no buttons, so
-  there is no Confirm to tap.
+  the order's page, else **on delivery** for a delivery (the founder, 10
+  December 2026; they are told "You pay when it arrives.") and as
+  arranged for a pickup. The customer gets the usual confirmation; those
+  who handle orders get a notice ("A customer confirmed their order"; a
+  notice that fails never undoes the yes) and the order is in Orders.
+  Only a yes to the order as sent counts: newer than the send, with no
+  other message of the business's in the chat since (a 👍 to staff's
+  "Should I add a drink?" is not one). Anything else they say (typed, in
+  the app, or a voice note), or such a yes, hands the order back to staff
+  (open, no longer waiting) and is read as before, so a later "ok"
+  confirms nothing until staff send it again. Their WhatsApp message has
+  no buttons, so there is no Confirm to tap.
 - **They've already agreed:** "How are they paying?": Send them a pay link
   (only where the business takes payment on the order's page), They pay on
   delivery (only for a delivery), I'll arrange it with them; then it is
@@ -437,10 +458,18 @@ never one of the business's products.
   "2 items · sent 1 hour ago", the total and Waiting in grey words (as
   the chat's card); a tap opens their chat at the card. Their yes takes
   it off. One staff changed after sending stays, "Changed since you sent
-  it" in amber, with **Send again** in green, which its tap does; their
-  yes to the old one confirms nothing and the order goes back to staff
-  (Needs you). Confirmed, it leaves the section and is an order as any
-  other. Names and lines wrap at large text, never cut.
+  it" in amber, with **Send again** in green words of its own (under the
+  row at large text); the row's tap still opens their chat. Send again
+  asks first, saying what goes ("Send the order to Mama Tunde again?",
+  "They get it as it is now: 1 item, ₦8,400 in all."). The chat's card
+  (app and web) says the same, "Changed since you sent it" with Send
+  again. Their yes to the old one confirms nothing: the order goes back
+  to staff (Needs you), they are told (a notice, "A customer said yes to
+  an order changed since you sent it", opening the chat), and the
+  customer has a short holding reply in their language ("Thanks, we'll
+  get back to you shortly."); so does a yes to one that can no longer be
+  placed as it stands. Confirmed, it leaves the section and is an order
+  as any other. Names and lines wrap at large text, never cut.
 
 **Products (9 December 2026).** The founder's screenshots: Price lists
 shown as a web link in words, Hide or show and Change a price as a bare

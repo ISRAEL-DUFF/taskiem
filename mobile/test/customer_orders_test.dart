@@ -89,6 +89,7 @@ void main() {
     WidgetTester t,
     List<Map<String, dynamic>> orders, {
     bool canSend = true,
+    String? name,
     Map<String, Object?> confirm = const {},
     Future<http.Response?> Function(http.Request req, List<Map<String, dynamic>> orders)? also,
   }) async {
@@ -133,7 +134,7 @@ void main() {
         home: ColoredBox(
           color: const Color(0xFFFFFFFF),
           child: SafeArea(
-            child: SingleChildScrollView(child: CustomerOrders(auth: chats.auth, chatId: 'C1', canSend: canSend, follow: false)),
+            child: SingleChildScrollView(child: CustomerOrders(auth: chats.auth, chatId: 'C1', canSend: canSend, name: name, follow: false)),
           ),
         ),
       ),
@@ -210,6 +211,28 @@ void main() {
     await settle(t);
     expect(sent.last, 'PUT /v1/order-drafts/OD1 {"version":3,"op":"not_sold","line":2}');
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('sent to them to confirm: their yes confirms it; changed since, said with Send again', (t) async {
+    final asked = _draft(status: 'asked', questions: 0, ready: true, more: {'to_confirm': true, 'note': 'Ring at the gate'});
+    expect(sentState(asked, 'Bola'), (changed: false, words: 'Sent to Bola. Their yes confirms it'));
+    expect(sentState(_draft(status: 'asked'), 'Bola'), isNull, reason: 'questions asked, not the order');
+    expect(saidWords(asked), 'tomorrow · Note to them: Ring at the gate');
+    var sent = await open(t, [asked], name: 'Bola');
+    expect(find.text('Sent to Bola. Their yes confirms it'), findsOneWidget);
+    expect(find.text('Waiting for them'), findsOneWidget);
+    expect(find.text('tomorrow · Note to them: Ring at the gate'), findsOneWidget);
+    expect(find.bySemanticsLabel('Send again'), findsNothing);
+
+    final changed = {...asked, 'changed_since_sent': true};
+    expect(orderPill(changed), (word: 'Changed', tone: CardTone.warn));
+    sent = await open(t, [changed], name: 'Bola');
+    final words = find.text('Changed since you sent it');
+    expect(words, findsOneWidget);
+    expect(t.widget<Text>(words).style?.color, TkTheme.tokens(t.element(words)).tkWarnInk);
+    await t.tap(find.bySemanticsLabel('Send again'));
+    await settle(t);
+    expect(sent.last, 'POST /v1/order-drafts/OD1/ask {"version":3}');
   });
 
   testWidgets('ready: confirmed; a send that failed said, and sent again', (t) async {

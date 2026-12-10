@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart' show ApiError, Offline;
+import 'boxes.dart' show TkBoxes, TkWaitingBox;
 import 'kit.dart';
 import 'sheet.dart';
 import 'tap_area.dart';
@@ -234,9 +235,13 @@ class TkStepper extends StatefulWidget {
   State<TkStepper> createState() => _TkStepperState();
 }
 
-class _TkStepperState extends State<TkStepper> {
+/// A stepper is one of its page's boxes (kit/boxes.dart): its box emptied
+/// and still being typed in, the page's Save first puts the number it keeps
+/// back in the box, so what is saved is what is shown.
+class _TkStepperState extends State<TkStepper> implements TkWaitingBox {
   late final _text = TextEditingController(text: '${widget.value}');
   final _focus = FocusNode();
+  TkBoxes? _boxes;
 
   @override
   void initState() {
@@ -248,6 +253,30 @@ class _TkStepperState extends State<TkStepper> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final b = TkBoxes.of(context);
+    if (!identical(b, _boxes)) {
+      _boxes?.remove(this);
+      _boxes = b..add(this);
+    }
+  }
+
+  @override
+  int get over => 0;
+
+  /// Emptied while being typed in: the number it keeps is not shown.
+  @override
+  bool get busy => _text.text.isEmpty;
+
+  /// The number it keeps, shown again before the page saves it.
+  @override
+  Future<void> settle() async {
+    if (_text.text.isEmpty) _text.text = '${widget.value}';
+    _focus.unfocus();
+  }
+
+  @override
   void didUpdateWidget(TkStepper oldWidget) {
     super.didUpdateWidget(oldWidget);
     final typed = int.tryParse(_text.text);
@@ -256,6 +285,7 @@ class _TkStepperState extends State<TkStepper> {
 
   @override
   void dispose() {
+    _boxes?.remove(this);
     _text.dispose();
     _focus.dispose();
     super.dispose();

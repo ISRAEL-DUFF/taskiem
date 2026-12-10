@@ -38,7 +38,8 @@ import 'purchases_page.dart' show SuppliesPage, openPurchase, purchaseStatus, se
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, orderTotal, orderWhat, relativeAge;
 import '../api/api.g.dart' show AskOrderDraftRequest, OrderDraft;
 import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords, tradeStatus;
-import 'words.dart' show CardTone, Tone;
+import 'groups.dart' show askSure;
+import 'words.dart' show CardTone, Tone, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 Map<String, dynamic> _map(Object? v) => (v as Map?)?.cast<String, dynamic>() ?? const {};
@@ -409,30 +410,45 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
 
   /// Orders sent to customers to confirm, not yet answered: who, what, the
   /// total and Waiting in grey words; a tap opens their chat, the order's
-  /// card in it. One changed since it was sent says so in amber, and its
-  /// tap sends it again. Their yes confirms it, and it leaves.
+  /// card in it. One changed since it was sent says so in amber, with Send
+  /// again beside it, which asks first. Their yes confirms it, and it
+  /// leaves.
   Widget _waitingSection(DateTime now) {
     final look = TkLook.of(context);
+    // At large text Send again beside the name and total would squeeze
+    // the name: it goes on its own line under the row.
     final big = MediaQuery.textScalerOf(context).scale(10) > 13;
+    Widget again(OrderDraft d) => TkTextButton(
+      label: 'Send again',
+      semantics: 'Send the changed order to ${d.customerName ?? 'the customer'} again',
+      lines: 2,
+      align: big ? TextAlign.start : TextAlign.center,
+      onTap: () => unawaited(_sendAgain(d)),
+    );
+    Widget changed(OrderDraft d) => TkListRow(
+      title: d.customerName ?? 'A customer',
+      titleLines: 8,
+      sub: 'Changed since you sent it',
+      subColor: look.orangeInk,
+      subLines: 6,
+      amountKobo: d.totalKobo,
+      chevron: false,
+      merge: false,
+      semanticsLabel: 'Open ${d.customerName ?? 'the customer'}’s chat at the order',
+      onTap: () => Openers.customer?.call(context, d.chatId),
+      trailing: big ? null : again(d),
+    );
     return TkSection(
       title: 'Waiting for the customer',
       children: [
         for (final d in _asked.take(ordersShown))
-          if (d.changedSinceSent == true)
-            TkListRow(
-              title: d.customerName ?? 'A customer',
-              titleLines: 8,
-              // At large text the words beside the total would break
-              // mid-word: Send again is said under them instead.
-              sub: big ? 'Changed since you sent it. Tap to send it again' : 'Changed since you sent it',
-              subColor: look.orangeInk,
-              subLines: 6,
-              amountKobo: d.totalKobo,
-              amountSub: big ? null : 'Send again',
-              amountSubColor: look.accent,
-              semanticsLabel: 'Send the changed order to ${d.customerName ?? 'the customer'} again',
-              onTap: () => unawaited(_sendAgain(d)),
+          if (d.changedSinceSent == true && big)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [changed(d), again(d)],
             )
+          else if (d.changedSinceSent == true)
+            changed(d)
           else
             TkListRow(
               title: d.customerName ?? 'A customer',
@@ -453,9 +469,17 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   }
 
   /// An order changed since it was sent, sent to the customer again as it
-  /// is now.
+  /// is now, once the person says so: what goes is said first.
   Future<void> _sendAgain(OrderDraft d) async {
     final name = d.customerName ?? 'the customer';
+    final n = d.lines.length;
+    final sure = await askSure(
+      context,
+      title: 'Send the order to $name again?',
+      body: 'They get it as it is now: ${n == 1 ? '1 item' : '$n items'}, ${naira(d.totalKobo)} in all. Their yes confirms it.',
+      ok: 'Send again',
+    );
+    if (!sure || !mounted) return;
     try {
       await _auth.api.askOrderDraft(id: d.id, body: AskOrderDraftRequest(version: d.version));
       if (mounted) showTkToast(context, 'Sent again to $name');

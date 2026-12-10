@@ -106,6 +106,10 @@ class _NewOrderWhoPageState extends State<NewOrderWhoPage> {
   String _foundFor = '';
   Timer? _search;
 
+  /// The searches asked, in turn: an answer to one a newer one replaced
+  /// is let go.
+  int _asks = 0;
+
   DateTime get _now => (widget.now ?? DateTime.now)();
 
   @override
@@ -137,17 +141,20 @@ class _NewOrderWhoPageState extends State<NewOrderWhoPage> {
   void _typed() {
     setState(() {});
     _search?.cancel();
+    // Whatever is on its way is now for words no longer typed.
+    final n = ++_asks;
     final q = _q.text.trim();
     if (q.length < 2) return;
-    _search = Timer(const Duration(milliseconds: 300), () => unawaited(_ask(q)));
+    _search = Timer(const Duration(milliseconds: 300), () => unawaited(_ask(q, n)));
   }
 
-  Future<void> _ask(String q) async {
+  Future<void> _ask(String q, int n) async {
     try {
       final r = await widget.auth.api.listCustomerChats(q: q);
-      if (mounted && _q.text.trim() == q) setState(() => (_found = r.chats.where(orderable).toList(), _foundFor = q));
+      if (mounted && n == _asks && _q.text.trim() == q) setState(() => (_found = r.chats.where(orderable).toList(), _foundFor = q));
     } on Object catch (_) {
-      // Those loaded are shown, filtered.
+      // Those loaded are shown, filtered (a search too soon after the
+      // last is refused, and the next pause asks again).
     }
   }
 
@@ -191,7 +198,8 @@ class _NewOrderWhoPageState extends State<NewOrderWhoPage> {
         else if (all.isEmpty && typed.isEmpty)
           const TkEmpty(icon: 'b-chat', title: 'No customers to order for yet', line: 'Customers who write to you show here.')
         else if (shown.isEmpty)
-          const TkEmpty(icon: 'b-search', title: 'No customer has that name', line: 'Try fewer letters, or another part of their name.')
+          // The server reads only the latest chats (its search depth): said.
+          const TkEmpty(icon: 'b-search', title: 'No customer found', line: 'Only your recent chats were searched.')
         else
           TkSection(
             title: typed.isEmpty ? 'Recent' : null,
@@ -433,7 +441,13 @@ class _NewOrderPageState extends State<NewOrderPage> {
       if (change == null) return;
       try {
         final got = await _api.changeOrderDraft(id: d.id, body: change);
-        if (mounted) setState(() => _took(got));
+        // Taken in even once the page is gone: the next change, or the
+        // drop when it is left empty, goes on this version.
+        if (mounted) {
+          setState(() => _took(got));
+        } else {
+          _took(got);
+        }
       } on Object catch (e) {
         await _failed(e);
         return;
@@ -663,32 +677,37 @@ class _NewOrderPageState extends State<NewOrderPage> {
     }
   }
 
+  /// Nothing on the order as the person has it: no line wanted, and no
+  /// line on it (as the server has it) that the page does not know of.
+  bool _empty(OrderDraft d) =>
+      !_qty.values.any((n) => n > 0) && d.lines.every((l) => (l.quantity ?? 0) <= 0 || (l.id != null && _qty.containsKey(l.id)));
+
   /// The page goes (back, Change, closed): an order with nothing on it is
-  /// dropped; one with lines stays in their chat, and [say] says so.
+  /// dropped; one with lines stays in their chat, and [say] says so. Empty
+  /// is looked at again once every change still going has gone (Add, −,
+  /// Back at once): what the server answered by then decides it.
   void _finish({required bool say}) {
     if (_done || _left) return;
     _left = true;
     _typed?.cancel();
     final d = _d;
     if (d == null) return;
-    final empty = !_qty.values.any((n) => n > 0) && d.lines.isEmpty;
     final api = _api;
-    if (empty) {
-      unawaited(_chain.then((_) async {
-        final now = _d ?? d;
-        if (now.lines.isNotEmpty) return;
-        try {
-          await api.dropOrderDraft(id: now.id, body: DropOrderDraftRequest(version: now.version));
-        } on Object catch (_) {
-          // Left as it is: empty, it does not hold up their chat
-          // (api/order_drafts.go), and the chat's card can drop it.
-        }
-      }));
-      return;
-    }
+    final empty = _empty(d);
     // What is shown, saved as it goes.
-    _sync();
-    if (say && mounted) showTkToast(context, 'The order is kept in $_name’s chat');
+    if (!empty) _sync();
+    unawaited(_chain.then((_) async {
+      final now = _d ?? d;
+      if (_done || _gone != null || !_empty(now)) return;
+      try {
+        await api.dropOrderDraft(id: now.id, body: DropOrderDraftRequest(version: now.version));
+      } on Object catch (_) {
+        // Left as it is: empty, it does not hold up their chat or the next
+        // New order for them (api/order_drafts.go), and the chat's card
+        // can drop it.
+      }
+    }));
+    if (!empty && say && mounted) showTkToast(context, 'The order is kept in $_name’s chat');
   }
 
   // --- the page ---
@@ -956,7 +975,8 @@ class _NewOrderPageState extends State<NewOrderPage> {
             ],
           ],
         ),
-        TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500, hint: 'Friday morning, please')),
+        // The note goes to the customer with the order: said so.
+        TkKitField(label: 'Note to them', hint: 'Sent to them with the order', child: TkTextBox(controller: _note, lines: 2, max: 500, hint: 'Friday morning, please')),
       ],
     );
   }
