@@ -326,6 +326,24 @@ class TaskiemApi {
     return SaveChatExpenseResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Close a leak (`POST /v1/money/leaks/{id}/close`)
+  Future<Object?> closeMoneyLeak({required CloseMoneyLeakRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/money/leaks/${Uri.encodeComponent(id)}/close', body: body.toJson());
+    return j;
+  }
+
+  /// Give a leak to a member (`POST /v1/money/leaks/{id}/assign`)
+  Future<MoneyLeak> assignMoneyLeak({required AssignMoneyLeakRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/money/leaks/${Uri.encodeComponent(id)}/assign', body: body.toJson());
+    return MoneyLeak.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Undo a leak's close (`POST /v1/money/leaks/{id}/reopen`)
+  Future<MoneyLeak> reopenMoneyLeak({required String id}) async {
+    final j = await _t.send('POST', '/v1/money/leaks/${Uri.encodeComponent(id)}/reopen');
+    return MoneyLeak.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Do an action from a menu outside the Taskiem chat (`POST /v1/chat/actions/{id}/run`)
   Future<RunChatActionResponse> runChatAction({required RunChatActionRequest body, required String id}) async {
     final j = await _t.send('POST', '/v1/chat/actions/${Uri.encodeComponent(id)}/run', body: body.toJson());
@@ -6788,7 +6806,15 @@ class TaskiemMessage {
   /// "what did I spend this month?", its text JSON with `title`, `period`,
   /// `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`,
   /// `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five
-  /// biggest, then Other: `name`, `kobo`, the same three parts, `other`).
+  /// biggest, then Other: `name`, `kobo`, the same three parts, `other`); leak
+  /// a leak Taskiem found, sent to those who see leaks, its text JSON with
+  /// `leak_id`, `kind` (as MoneyLeak's), `title`, `amount_kobo`, `detail` and,
+  /// as the leak stands when the chat is read, `status`, `recovered_kobo`,
+  /// `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and
+  /// `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone
+  /// within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`,
+  /// their total) stands for the leaks one look found past the first three, to
+  /// see on Money.
   final String kind;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
@@ -7487,6 +7513,142 @@ class ExpenseCard {
         'state': state,
         'vendor': ?vendor,
         'what': what,
+      };
+}
+
+class CloseMoneyLeakRequest {
+  const CloseMoneyLeakRequest({this.explain, this.note, this.recoveredKobo, required this.status});
+
+  final MoneyExplain? explain;
+  final String? note;
+  final int? recoveredKobo;
+  final String status;
+
+  factory CloseMoneyLeakRequest.fromJson(Map<String, dynamic> j) => CloseMoneyLeakRequest(
+        explain: j['explain'] == null ? null : MoneyExplain.fromJson(j['explain'] as Map<String, dynamic>),
+        note: j['note'] == null ? null : j['note'] as String,
+        recoveredKobo: j['recovered_kobo'] == null ? null : (j['recovered_kobo'] as num).toInt(),
+        status: j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'explain': ?explain?.toJson(),
+        'note': ?note,
+        'recovered_kobo': ?recoveredKobo,
+        'status': status,
+      };
+}
+
+/// What money in was, when not for an invoice
+class MoneyExplain {
+  const MoneyExplain({this.always, this.amountKobo, this.note, this.payout, required this.reason, this.words});
+
+  /// Future money from this payer treated the same way (a payer's rule, by the
+  /// paying account where the rail gave one, else the name; one before for the
+  /// same payer is stopped). An owner's: 403 for anyone else; 409 no_payer when
+  /// the rail named no one, and then nothing is explained
+  final bool? always;
+  /// How much of it; all that is left when left out
+  final int? amountKobo;
+  /// Any reason's, such as "Loan from Mama Bisi"
+  final String? note;
+  /// For own_transfer only: the payout (money out of the money log) that sent
+  /// this money to our own account, so the journal debits it to Transfers
+  /// between own accounts and the two cancel. 409 not_a_payout, or paired when
+  /// other money is paired with it already
+  final String? payout;
+  final String reason;
+  /// Other's only, and required for it - what it was in the business's own
+  /// words, such as "Money back from a supplier"
+  final String? words;
+
+  factory MoneyExplain.fromJson(Map<String, dynamic> j) => MoneyExplain(
+        always: j['always'] == null ? null : j['always'] as bool,
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        note: j['note'] == null ? null : j['note'] as String,
+        payout: j['payout'] == null ? null : j['payout'] as String,
+        reason: j['reason'] as String,
+        words: j['words'] == null ? null : j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'always': ?always,
+        'amount_kobo': ?amountKobo,
+        'note': ?note,
+        'payout': ?payout,
+        'reason': reason,
+        'words': ?words,
+      };
+}
+
+class AssignMoneyLeakRequest {
+  const AssignMoneyLeakRequest({this.member});
+
+  final Object? member;
+
+  factory AssignMoneyLeakRequest.fromJson(Map<String, dynamic> j) => AssignMoneyLeakRequest(
+        member: j['member'],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'member': ?member,
+      };
+}
+
+class MoneyLeak {
+  const MoneyLeak({required this.amountKobo, this.assignedTo, this.closedAt, this.closedBy, required this.detail, this.entryId, required this.id, this.invoiceId, required this.kind, this.note, required this.openedAt, this.recoveredKobo, this.reopenedAt, this.reopenedBy, required this.status});
+
+  final int amountKobo;
+  final String? assignedTo;
+  final DateTime? closedAt;
+  final String? closedBy;
+  final String detail;
+  final String? entryId;
+  final String id;
+  final String? invoiceId;
+  final String kind;
+  final String? note;
+  final DateTime openedAt;
+  final int? recoveredKobo;
+  /// The last time a close of it was undone (POST /v1/money/leaks/{id}/reopen)
+  final DateTime? reopenedAt;
+  final String? reopenedBy;
+  final String status;
+
+  factory MoneyLeak.fromJson(Map<String, dynamic> j) => MoneyLeak(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        assignedTo: j['assigned_to'] == null ? null : j['assigned_to'] as String,
+        closedAt: j['closed_at'] == null ? null : DateTime.parse(j['closed_at'] as String),
+        closedBy: j['closed_by'] == null ? null : j['closed_by'] as String,
+        detail: j['detail'] as String,
+        entryId: j['entry_id'] == null ? null : j['entry_id'] as String,
+        id: j['id'] as String,
+        invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
+        kind: j['kind'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        openedAt: DateTime.parse(j['opened_at'] as String),
+        recoveredKobo: j['recovered_kobo'] == null ? null : (j['recovered_kobo'] as num).toInt(),
+        reopenedAt: j['reopened_at'] == null ? null : DateTime.parse(j['reopened_at'] as String),
+        reopenedBy: j['reopened_by'] == null ? null : j['reopened_by'] as String,
+        status: j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'assigned_to': ?assignedTo,
+        'closed_at': ?closedAt?.toUtc().toIso8601String(),
+        'closed_by': ?closedBy,
+        'detail': detail,
+        'entry_id': ?entryId,
+        'id': id,
+        'invoice_id': ?invoiceId,
+        'kind': kind,
+        'note': ?note,
+        'opened_at': openedAt.toUtc().toIso8601String(),
+        'recovered_kobo': ?recoveredKobo,
+        'reopened_at': ?reopenedAt?.toUtc().toIso8601String(),
+        'reopened_by': ?reopenedBy,
+        'status': status,
       };
 }
 

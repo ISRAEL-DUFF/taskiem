@@ -54,6 +54,7 @@ import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
 import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
+import 'leak_card.dart' show LeakCardData, LeakChatCard;
 import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
@@ -1339,6 +1340,12 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
             if (card != null) {
               return ExpenseChatCard(key: ValueKey('expense-${x.id}'), auth: d.chats.auth, id: x.id, card: card, onSaved: () => unawaited(d.pull().catchError((Object _) {})));
             }
+          }
+          // A leak Taskiem found: closed from its card, Undo for 24 hours
+          // (leak_card.dart).
+          if (m.kind == 'leak') {
+            final card = LeakCardData.parse(m.text);
+            if (card != null) return LeakChatCard(key: ValueKey('leak-${x.id}'), auth: d.chats.auth, card: card);
           }
           if (m.kind == 'spending') {
             final chart = SpendingChartData.parse(m.text);

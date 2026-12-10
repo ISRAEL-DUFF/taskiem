@@ -979,6 +979,14 @@ String closedLine(Map<String, dynamic> l, Map<String, String> names, String? me)
   return by.isNotEmpty ? '$how, closed by $by' : how;
 }
 
+/// money.ts reopenedLine: an open leak a person reopened (Undo after a
+/// close), "Reopened by you".
+String reopenedLine(Map<String, dynamic> l, Map<String, String> names, String? me) {
+  if (_str(l['status']) != 'open' || _str(l['reopened_at']).isEmpty) return '';
+  final by = whoWords(_str(l['reopened_by']), names, me);
+  return by.isNotEmpty ? 'Reopened by $by' : 'Reopened';
+}
+
 /// money.ts closeProblem.
 String? closeProblem(String status, String recovered, String note) {
   if (status.isEmpty) return 'Choose how it was closed.';
@@ -1248,6 +1256,8 @@ class _LeakCardState extends State<_LeakCard> {
             ],
           ),
           if (_str(l['note']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Note: ${_str(l['note'])}', style: tkText(size: 12.5, color: t.muted))),
+          if (reopenedLine(l, widget.names, me?.id) case final r when r.isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 4), child: Text('$r on ${dateLabel(_str(l['reopened_at']))}', style: tkText(size: 12.5, color: t.muted))),
           const SizedBox(height: 12),
           if (!open)
             Text(

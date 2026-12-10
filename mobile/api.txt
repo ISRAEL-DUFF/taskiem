@@ -71,6 +71,10 @@ chatActionChoices
 closeChatMenu
 # An expense card saved from the chat (chat_expense.go)
 saveChatExpense
+# A leak card closed, assigned and its close undone from the chat (chat_leaks.go)
+closeMoneyLeak
+assignMoneyLeak
+reopenMoneyLeak
 runChatAction
 
 # Customers' conversations (M3)
