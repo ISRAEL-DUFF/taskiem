@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { TradeOrdersCard } from "./TradeOrders";
+import { WaitingOrders } from "./WaitingOrders";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { customerKey } from "../lib/customerchat";
 import { ApiError, get, post } from "../api";
@@ -183,6 +184,8 @@ export function StorefrontOrders() {
     [],
   );
   useLiveRefresh(list.reload);
+  // Refresh reads Waiting for the customer again too.
+  const [refreshed, setRefreshed] = useState(0);
   // Ages count on between refreshes.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -195,6 +198,9 @@ export function StorefrontOrders() {
     <>
       {header}
       <StorefrontTabs />
+      {(status === "open" || status === "all") && (
+        <WaitingOrders reloadKey={refreshed} />
+      )}
       <DecideWhere />
       <TradeOrdersCard />
       <div className="filters" role="search" aria-label="Filter orders">
@@ -227,7 +233,10 @@ export function StorefrontOrders() {
             </select>
           </label>
         )}
-        <button type="button" onClick={list.reload}>
+        <button
+          type="button"
+          onClick={() => (list.reload(), setRefreshed((n) => n + 1))}
+        >
           Refresh
         </button>
       </div>

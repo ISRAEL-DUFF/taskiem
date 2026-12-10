@@ -470,6 +470,17 @@ never one of the business's products.
   get back to you shortly."); so does a yes to one that can no longer be
   placed as it stands. Confirmed, it leaves the section and is an order
   as any other. Names and lines wrap at large text, never cut.
+- **On the web:** the Orders page (`/storefront/orders`, Open and All) has
+  the same **Waiting for the customer** above the list
+  (`web/src/pages/WaitingOrders.tsx`, words in `lib/waitingorders.ts`),
+  for those with the orders permission: the face in initials on the
+  name's colour, the name and total, "2 items · sent today, 18:03",
+  Waiting in grey or "Changed since you sent it" in amber with **Send
+  again** under the row (asks first, then the draft's `/ask` on the
+  version shown); a row opens the customer's chat at the card. None
+  waiting, no section; not loaded, a quiet line with Try again. Refreshed
+  with the page. Tests: `e2e/orders-waiting.spec.ts` (real server),
+  `accessibility.spec.ts`, `lib/waitingorders.test.ts`.
 
 **Products (9 December 2026).** The founder's screenshots: Price lists
 shown as a web link in words, Hide or show and Change a price as a bare

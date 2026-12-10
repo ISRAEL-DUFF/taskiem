@@ -1412,6 +1412,15 @@ button.money-bar:active:not(:disabled) { transform: none; }
 .list-icon.ok { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); color: color-mix(in srgb, var(--ok) 85%, var(--text)); }
 .list-icon.info { background: color-mix(in srgb, var(--info) 12%, var(--panel)); color: color-mix(in srgb, var(--info) 85%, var(--text)); }
 .list-icon.muted { background: var(--code-bg); color: var(--muted); }
+/* Orders: Waiting for the customer (WaitingOrders.tsx). The face is the
+   customer's initials on their name's colour; where it stands is words,
+   grey while it waits, amber once changed; Send again under the lines. */
+.waiting-face { border-radius: 50%; font-weight: 800; font-size: 15px; letter-spacing: 0.01em; }
+.waiting-state { font-size: 13px; font-weight: 600; color: var(--muted); }
+.waiting-state.changed { color: var(--warn); }
+.row-actions.waiting-again { margin: -8px 0 0; padding: 0 18px 14px 72px; }
+.waiting-error { margin: 0 0 16px; }
+@media (max-width: 860px) { .row-actions.waiting-again { padding: 0 16px 14px 68px; } }
 /* Activity: a panel per day. */
 .day-group { margin-bottom: 16px; overflow: hidden; }
 .day-head { margin: 0; padding: 14px 18px 10px; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.01em; border-bottom: 1px solid var(--border); }
