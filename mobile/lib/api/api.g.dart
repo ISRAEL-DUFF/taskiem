@@ -678,6 +678,18 @@ class TaskiemApi {
     return GetStockResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// One sale (`GET /v1/stock/sales/{id}`)
+  Future<GetSaleResponse> getSale({required String id}) async {
+    final j = await _t.send('GET', '/v1/stock/sales/${Uri.encodeComponent(id)}');
+    return GetSaleResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Tell a change made with a chat tool as a diary line (`POST /v1/chat-diary`)
+  Future<PostChatDiaryResponse> postChatDiary({required PostChatDiaryRequest body}) async {
+    final j = await _t.send('POST', '/v1/chat-diary', body: body.toJson());
+    return PostChatDiaryResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// The Stock page's stock items (`GET /v1/stock/stock-items`)
   Future<ListStockItemsResponse> listStockItems({String? show, String? retired}) async {
     final j = await _t.send('GET', '/v1/stock/stock-items', query: {'show': ?show, 'retired': ?retired});
@@ -6731,7 +6743,11 @@ class TaskiemMessage {
   /// Check and pay on the card); payroll_add the Add someone card ("add musa to
   /// payroll"), its text JSON with `staff` (the staff member's user id, or
   /// `new`), `name`, and `employee` (Payrolla's id) once added from it (POST
-  /// /v1/payroll/team with `card`).
+  /// /v1/payroll/team with `card`); sale the Sale card of a sale recorded from
+  /// the chat's Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON
+  /// with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`,
+  /// `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`,
+  /// `left`, `reorder_level`).
   final String kind;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
@@ -10238,6 +10254,152 @@ class StockItem {
         'uses': ?uses,
         'variant': ?variant,
         'variant_of': ?variantOf,
+      };
+}
+
+class GetSaleResponse {
+  const GetSaleResponse({required this.business, required this.receiptUrl, required this.sale});
+
+  final String business;
+  final String receiptUrl;
+  final StockSale sale;
+
+  factory GetSaleResponse.fromJson(Map<String, dynamic> j) => GetSaleResponse(
+        business: j['business'] as String,
+        receiptUrl: j['receipt_url'] as String,
+        sale: StockSale.fromJson(j['sale'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'business': business,
+        'receipt_url': receiptUrl,
+        'sale': sale.toJson(),
+      };
+}
+
+class StockSale {
+  const StockSale({required this.amountKobo, required this.by, this.entryId, required this.id, this.invoiceId, required this.lines, this.matchedHow, this.note, required this.paidHow, required this.reference, this.short, required this.soldAt, required this.status, this.undoneAt, this.undoneBy});
+
+  final int amountKobo;
+  final String by;
+  final String? entryId;
+  final String id;
+  /// A sale on credit's notebook debt
+  final String? invoiceId;
+  final List<StockSaleLinesItem> lines;
+  final String? matchedHow;
+  final String? note;
+  /// credit for a sale on credit recorded in chat ("sold 3 bags of rice 45,000
+  /// credit to Ada")
+  final String paidHow;
+  final String reference;
+  final List<String>? short;
+  final DateTime soldAt;
+  /// recorded (cash), waiting for its money, matched to it, credit (what the
+  /// customer owes is on invoice_id), or explained (recorded from money in said
+  /// to be a sale with no invoice; entry_id is that money, counted by the
+  /// explanation)
+  final String status;
+  /// An explained sale undone with its explanation, its stock given back
+  final DateTime? undoneAt;
+  final String? undoneBy;
+
+  factory StockSale.fromJson(Map<String, dynamic> j) => StockSale(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        by: j['by'] as String,
+        entryId: j['entry_id'] == null ? null : j['entry_id'] as String,
+        id: j['id'] as String,
+        invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
+        lines: (j['lines'] as List).map((e) => StockSaleLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        matchedHow: j['matched_how'] == null ? null : j['matched_how'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        paidHow: j['paid_how'] as String,
+        reference: j['reference'] as String,
+        short: j['short'] == null ? null : (j['short'] as List).map((e) => e as String).toList(),
+        soldAt: DateTime.parse(j['sold_at'] as String),
+        status: j['status'] as String,
+        undoneAt: j['undone_at'] == null ? null : DateTime.parse(j['undone_at'] as String),
+        undoneBy: j['undone_by'] == null ? null : j['undone_by'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'by': by,
+        'entry_id': ?entryId,
+        'id': id,
+        'invoice_id': ?invoiceId,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'matched_how': ?matchedHow,
+        'note': ?note,
+        'paid_how': paidHow,
+        'reference': reference,
+        'short': ?short?.map((e) => e).toList(),
+        'sold_at': soldAt.toUtc().toIso8601String(),
+        'status': status,
+        'undone_at': ?undoneAt?.toUtc().toIso8601String(),
+        'undone_by': ?undoneBy,
+      };
+}
+
+class StockSaleLinesItem {
+  const StockSaleLinesItem({this.item, this.itemId, this.lineKobo, this.priceKobo, this.quantity, this.unit});
+
+  final String? item;
+  final String? itemId;
+  final int? lineKobo;
+  final int? priceKobo;
+  final int? quantity;
+  final String? unit;
+
+  factory StockSaleLinesItem.fromJson(Map<String, dynamic> j) => StockSaleLinesItem(
+        item: j['item'] == null ? null : j['item'] as String,
+        itemId: j['item_id'] == null ? null : j['item_id'] as String,
+        lineKobo: j['line_kobo'] == null ? null : (j['line_kobo'] as num).toInt(),
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
+        unit: j['unit'] == null ? null : j['unit'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'item': ?item,
+        'item_id': ?itemId,
+        'line_kobo': ?lineKobo,
+        'price_kobo': ?priceKobo,
+        'quantity': ?quantity,
+        'unit': ?unit,
+      };
+}
+
+class PostChatDiaryRequest {
+  const PostChatDiaryRequest({required this.text, required this.where});
+
+  final String text;
+  /// taskiem, or a link's id
+  final String where;
+
+  factory PostChatDiaryRequest.fromJson(Map<String, dynamic> j) => PostChatDiaryRequest(
+        text: j['text'] as String,
+        where: j['where'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'text': text,
+        'where': where,
+      };
+}
+
+class PostChatDiaryResponse {
+  const PostChatDiaryResponse({this.line});
+
+  /// A TaskiemChat message, or a LinkMessage of kind diary
+  final Object? line;
+
+  factory PostChatDiaryResponse.fromJson(Map<String, dynamic> j) => PostChatDiaryResponse(
+        line: j['line'],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'line': ?line,
       };
 }
 

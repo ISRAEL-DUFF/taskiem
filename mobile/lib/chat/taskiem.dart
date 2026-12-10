@@ -42,6 +42,7 @@ import 'tags.dart';
 import 'thread.dart';
 import 'tool_forms.dart' show toolDetail;
 import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
+import 'sale_card.dart' show SaleCardData, SaleChatCard;
 import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'bookings_page.dart' show BookingsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
@@ -713,7 +714,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       return;
     }
     if (tool.key == 'sell') {
-      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed));
+      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed, inChat: true));
       return;
     }
     if (tool.key == 'handover') {
@@ -1319,6 +1320,14 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           if (m.kind == 'payslip') {
             final card = payslipCardOf(m.text);
             if (card != null) return PayslipChatCard(key: ValueKey('payslip-${x.id}'), auth: d.chats.auth, payslip: card.payslip, period: card.period);
+          }
+          // A sale from the chat's Sell sheet: its card, with See the sale
+          // and Send receipt.
+          if (m.kind == 'sale') {
+            final card = SaleCardData.parse(m.text);
+            if (card != null) {
+              return SaleChatCard(key: ValueKey('sale-${x.id}'), auth: d.chats.auth, card: card, when: 'You, ${clock(m.createdAt)}', onDiary: d.pull);
+            }
           }
           if (m.kind == 'chart') {
             final chart = ChartData.parse(m.text);

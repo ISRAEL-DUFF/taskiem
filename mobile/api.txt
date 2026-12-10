@@ -152,6 +152,9 @@ searchCustomerChats
 linkChatItems
 getStorefrontServices
 getStock
+# The chat's Sale card: See the sale, and its receipt's link
+getSale
+postChatDiary
 # The Stock page's stock items, and what a product is counted by (S2)
 listStockItems
 putCountedBy
