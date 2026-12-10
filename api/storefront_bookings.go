@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -168,8 +169,16 @@ func (s *Server) listStorefrontBookings(w http.ResponseWriter, r *http.Request) 
 // cancelStorefrontBooking and moveStorefrontBooking are the owner's
 // changes; the run is moved on and the customer told by the order sweeper.
 func (s *Server) cancelStorefrontBooking(w http.ResponseWriter, r *http.Request) {
+	// Why, told to the customer with the cancellation; optional.
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeBody(r, &req); err != nil && !errors.Is(err, io.EOF) {
+		s.fail(w, r, err)
+		return
+	}
 	s.changeBooking(w, r, func(ctx context.Context, tenant uuid.UUID, ref, actor string) (storefront.Order, error) {
-		return s.Orders.OwnerCancel(ctx, tenant, ref, actor)
+		return s.Orders.OwnerCancel(ctx, tenant, ref, actor, req.Reason)
 	})
 }
 

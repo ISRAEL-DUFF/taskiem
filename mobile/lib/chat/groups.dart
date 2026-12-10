@@ -19,11 +19,12 @@ import '../app/config.dart' show taskiemUrl;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
-import '../kit/load_more.dart';
 import '../kit/mobile.dart';
+import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'chat_pick.dart';
 import 'my_chat.dart' show sayFailure;
 import 'people.dart';
 import 'words.dart' show CardTone;
@@ -265,7 +266,7 @@ typedef ChatsAndGroups = ({List<String> chats, List<String> groups});
 /// person's chat, nor a group you left, can't post in, or one closed);
 /// null when put away.
 Future<ChatsAndGroups?> pickChatsAndGroups(BuildContext context, Auth auth, {required String title, required String what, int max = 5, String? exceptChat, String? exceptGroup}) =>
-    showTkSheet<ChatsAndGroups>(context, (_) => _Forward(auth: auth, title: title, what: what, max: max, exceptChat: exceptChat, exceptGroup: exceptGroup));
+    openChatPick<ChatsAndGroups>(context, _Forward(auth: auth, title: title, what: what, max: max, exceptChat: exceptChat, exceptGroup: exceptGroup));
 
 class _Forward extends StatefulWidget {
   const _Forward({required this.auth, required this.title, required this.what, required this.max, this.exceptChat, this.exceptGroup});
@@ -346,14 +347,12 @@ class _ForwardState extends State<_Forward> {
   }
 
   void _toggle(String key) {
+    if (!_picked.contains(key) && _picked.length >= widget.max) {
+      showTkToast(context, widget.max == 1 ? 'Choose one chat.' : 'At most ${widget.max} chats at once.', error: true);
+      return;
+    }
     setState(() {
-      if (_picked.remove(key)) return;
-      if (_picked.length >= widget.max) {
-        _error = widget.max == 1 ? 'Choose one chat.' : 'At most ${widget.max} chats at once.';
-        return;
-      }
-      _error = null;
-      _picked.add(key);
+      if (!_picked.remove(key)) _picked.add(key);
     });
   }
 
@@ -366,47 +365,29 @@ class _ForwardState extends State<_Forward> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final rows = _rows;
-    return TkAppLook(
-      child: TkSheet(
-        title: widget.title,
-        crumb: widget.max > 1 ? 'Up to ${widget.max} chats' : null,
-        footer: TkCta(label: _picked.isEmpty ? 'Choose a chat' : 'Send', onTap: _picked.isEmpty ? null : _send),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          children: [
-            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text('“${widget.what}”', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkHint(t))),
-            if (_error != null) TkErrorBox(_error!),
-            if (rows == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (rows != null && rows.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats with people yet', line: 'Start one from New chat on your Chats.')]),
-            if (rows != null && rows.isNotEmpty)
-              TkPanel(
-                inset: 66,
-                children: [
-                  for (final c in rows)
-                    () {
-                      final key = '${c.kind} ${c.id}';
-                      final on = _picked.contains(key);
-                      final group = c.kind == 'group';
-                      return Semantics(
-                        checked: on,
-                        child: TkListRow(
-                          title: c.name,
-                          sub: group ? 'Group · ${c.group!.members} members' : '',
-                          leading: TkCheckbox(checked: on),
-                          face: PersonFace(name: c.name, transport: widget.auth.transport, photo: group ? c.group?.photo : c.person?.photo, size: 40),
-                          semanticsLabel: '${c.name}${group ? ', a group' : ''}${on ? ', chosen' : ''}',
-                          onTap: () => _toggle(key),
-                        ),
-                      );
-                    }(),
-                ],
-              ),
-            if (rows != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', onMore: _more),
-          ],
-        ),
-      ),
+    return ChatPickView(
+      transport: widget.auth.transport,
+      title: widget.title,
+      what: widget.what,
+      max: widget.max,
+      error: _error,
+      picked: _picked,
+      onToggle: _toggle,
+      onSend: _send,
+      onMore: _nextOpen != null || _nextAway != null ? _more : null,
+      rows: rows == null
+          ? null
+          : [
+              for (final c in rows)
+                (
+                  key: '${c.kind} ${c.id}',
+                  name: c.name,
+                  sub: [if (c.kind == 'group') 'Group · ${c.group!.members} members', if (c.archived) 'Archived'].join(' · '),
+                  photo: c.kind == 'group' ? c.group?.photo : c.person?.photo,
+                  group: c.kind == 'group',
+                ),
+            ],
     );
   }
 }
