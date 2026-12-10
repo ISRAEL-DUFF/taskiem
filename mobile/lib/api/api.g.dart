@@ -326,6 +326,24 @@ class TaskiemApi {
     return SaveChatExpenseResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Your accountant (`GET /v1/money/accountant`)
+  Future<MoneyAccountant> getMoneyAccountant() async {
+    final j = await _t.send('GET', '/v1/money/accountant');
+    return MoneyAccountant.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Save your accountant (`PUT /v1/money/accountant`)
+  Future<MoneyAccountant> putMoneyAccountant({required MoneyAccountantIn body}) async {
+    final j = await _t.send('PUT', '/v1/money/accountant', body: body.toJson());
+    return MoneyAccountant.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Email the files to your accountant (`POST /v1/money/accountant/send`)
+  Future<MoneyAccountantSent> sendMoneyAccountant({required MoneyAccountantSendRequest body}) async {
+    final j = await _t.send('POST', '/v1/money/accountant/send', body: body.toJson());
+    return MoneyAccountantSent.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Do an action from a menu outside the Taskiem chat (`POST /v1/chat/actions/{id}/run`)
   Future<RunChatActionResponse> runChatAction({required RunChatActionRequest body, required String id}) async {
     final j = await _t.send('POST', '/v1/chat/actions/${Uri.encodeComponent(id)}/run', body: body.toJson());
@@ -6788,7 +6806,13 @@ class TaskiemMessage {
   /// "what did I spend this month?", its text JSON with `title`, `period`,
   /// `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`,
   /// `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five
-  /// biggest, then Other: `name`, `kobo`, the same three parts, `other`).
+  /// biggest, then Other: `name`, `kobo`, the same three parts, `other`);
+  /// money_week Monday's card of last week's money, its text JSON with `from`
+  /// and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`,
+  /// `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`,
+  /// `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET
+  /// /v1/money/exports/log?format=pdf; Send to my accountant: POST
+  /// /v1/money/accountant/send).
   final String kind;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
@@ -7487,6 +7511,94 @@ class ExpenseCard {
         'state': state,
         'vendor': ?vendor,
         'what': what,
+      };
+}
+
+class MoneyAccountant {
+  const MoneyAccountant({required this.email, required this.files, required this.name, required this.saved});
+
+  final String email;
+  final List<String> files;
+  final String name;
+  /// A name and an email were saved (false before any is)
+  final bool saved;
+
+  factory MoneyAccountant.fromJson(Map<String, dynamic> j) => MoneyAccountant(
+        email: j['email'] as String,
+        files: (j['files'] as List).map((e) => e as String).toList(),
+        name: j['name'] as String,
+        saved: j['saved'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'files': files.map((e) => e).toList(),
+        'name': name,
+        'saved': saved,
+      };
+}
+
+class MoneyAccountantIn {
+  const MoneyAccountantIn({required this.email, required this.files, required this.name});
+
+  final String email;
+  final List<String> files;
+  final String name;
+
+  factory MoneyAccountantIn.fromJson(Map<String, dynamic> j) => MoneyAccountantIn(
+        email: j['email'] as String,
+        files: (j['files'] as List).map((e) => e as String).toList(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'files': files.map((e) => e).toList(),
+        'name': name,
+      };
+}
+
+class MoneyAccountantSendRequest {
+  const MoneyAccountantSendRequest({required this.from, required this.to});
+
+  /// The first day, Lagos time
+  final String from;
+  /// The last day, Lagos time (inclusive)
+  final String to;
+
+  factory MoneyAccountantSendRequest.fromJson(Map<String, dynamic> j) => MoneyAccountantSendRequest(
+        from: j['from'] as String,
+        to: j['to'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'from': from,
+        'to': to,
+      };
+}
+
+class MoneyAccountantSent {
+  const MoneyAccountantSent({required this.email, required this.files, required this.messages, required this.name});
+
+  final String email;
+  final List<String> files;
+  /// The diary line "Sent the week's money to `<name>",` as the Taskiem chat
+  /// keeps it
+  final List<TaskiemMessage> messages;
+  final String name;
+
+  factory MoneyAccountantSent.fromJson(Map<String, dynamic> j) => MoneyAccountantSent(
+        email: j['email'] as String,
+        files: (j['files'] as List).map((e) => e as String).toList(),
+        messages: (j['messages'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'files': files.map((e) => e).toList(),
+        'messages': messages.map((e) => e.toJson()).toList(),
+        'name': name,
       };
 }
 

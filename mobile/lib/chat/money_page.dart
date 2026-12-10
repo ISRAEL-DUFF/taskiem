@@ -44,6 +44,7 @@ import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'money_in_settings.dart' show MoneyInSettingsPage;
+import 'money_week_card.dart' show AccountantRow;
 import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, moneyReasons;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
@@ -661,7 +662,8 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
         // merged by those who manage money (what a business buys §5.4);
         // money that is not for an invoice, what Taskiem recognises on its
         // own (money-in-not-for-an-invoice.md §8.4), seen by all who read
-        // invoices.
+        // invoices; Your accountant, emailed the week's files from the
+        // weekly money card (money_week_card.dart).
         if (widget.auth.can('invoice.manage') || widget.auth.can('invoice.read'))
           TkSection(
             title: 'Settings',
@@ -677,6 +679,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                   square: look.teal,
                   onTap: () => _push(context, MoneyInSettingsPage(auth: widget.auth)),
                 ),
+              if (widget.auth.can('invoice.read')) AccountantRow(auth: widget.auth),
             ],
           ),
         if (riders.isNotEmpty)

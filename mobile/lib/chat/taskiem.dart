@@ -54,6 +54,7 @@ import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
 import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
+import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
 import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
@@ -1338,6 +1339,13 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
             final card = ExpenseCardData.parse(m.text);
             if (card != null) {
               return ExpenseChatCard(key: ValueKey('expense-${x.id}'), auth: d.chats.auth, id: x.id, card: card, onSaved: () => unawaited(d.pull().catchError((Object _) {})));
+            }
+          }
+          // Monday's card of last week's money (money_week_card.dart).
+          if (m.kind == 'money_week') {
+            final card = MoneyWeekData.parse(m.text);
+            if (card != null) {
+              return MoneyWeekChatCard(key: ValueKey('money-week-${x.id}'), auth: d.chats.auth, card: card, onSent: () => unawaited(d.pull().catchError((Object _) {})));
             }
           }
           if (m.kind == 'spending') {
