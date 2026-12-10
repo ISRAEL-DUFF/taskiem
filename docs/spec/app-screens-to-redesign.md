@@ -335,3 +335,19 @@ Drawn with the founder and built calm, light and dark in `mobile/test/looks/`.
 | Mark ready or delivered | `chat/order_pickers.dart` `OrdersPickPage(does: move)`, `MarkOrderSheet` | The orders.move action | The open orders; the order with Ready or Delivered | [done 9 Dec] |
 | Cancel a booking, Move a booking | `chat/order_pickers.dart` `BookingsPickPage`, `CancelBookingSheet` | The bookings.cancel and bookings.move actions | The bookings to come by day; who, when, paid, "Cancel and tell …" in red, Move it instead | [done 9 Dec] pictures `pick-bookings`, `pick-booking-cancel` |
 | Forward to, Share with | `chat/chat_pick.dart` `ChatPickView` (from `groups.dart` and `people_cards.dart`) | Forward in a chat; Share with someone | Search, Recent chats, Other chats, round ticks, the chosen names over a round Send | [done 9 Dec] picture `forward-to` |
+
+## 5k. Cards in the Taskiem chat (10 December 2026)
+
+From the website's chat demos, picked by the founder; built calm, light and dark in `mobile/test/looks/` ([mobile-app-look.md](mobile-app-look.md), "Cards in the Taskiem chat").
+
+| Screen | File | Reached from | Holds | Look today |
+| --- | --- | --- | --- | --- |
+| A sale | `chat/sale_card.dart` `SaleChatCard` | The Taskiem chat, after Record a sale | How it was paid, the total, what was sold, items now low, See the sale, Send receipt | [done 10 Dec] picture `sale-card` |
+| Low stock, grouped; reorder answers | `chat/stock_card.dart`, `chat/alerts.dart` | The chat's alerts, "stock", "how many X" | Each item with how full it is, Reorder per supplier, On order, Record stock in, Not now; answer pills | [done 10 Dec] pictures `taskiem-low-stock`, `taskiem-reorder-answer` |
+| Expense and Spending | `chat/expense_card.dart` | A spend said in words; "what did I spend…" | Expense · check it, Change (its form sheet), Save, See it on Money; a bar per label | [done 10 Dec] pictures `expense-card`, `expense-card-saved`, `spending-card` |
+| Money in, May be for, matched by itself, many at once | `chat/money_in_card.dart` | Money that came in; Settings › Money in | Yes/No or Later and Which is it for?, the options with Same amount, held for approval, Undo, the "N more payments came in" card (past 5 in 10 minutes) with See them in To match | [done 10 Dec] pictures `chat-money-in-cards`, `chat-money-in-answered`, `chat-alert-may-be-for`, `chat-matched-message`, `chat-matched-undone`, `money-in-settings` |
+| The week's money, Your accountant | `chat/money_week_card.dart` `MoneyWeekChatCard`, `AccountantSheet`, `AccountantRow` | Monday's card; Money's settings | In and Out tiles, the week's rows, Get the statement, Send to my accountant with the files ticked | [done 10 Dec] pictures `money-week-card`, `money-week-sheet` |
+| A leak | `chat/leak_card.dart` | The chat, when Money finds a leak | Recovered (sheet), Written off, Not a leak, Assign to; closed with Undo for 24 hours; See the leaks | [done 10 Dec] pictures `leak-card`, `leak-card-closed`, `leak-card-reopened`, `leak-recovered-sheet` |
+| An order from the page | `chat/page_order_card.dart`, `chat/order_pickers.dart` (rider rows) | An order placed on the business's page | Who and what, how it is paid, its state, Decline and Accept, Assign rider, the rider's steps and rating | [done 10 Dec] pictures `page-order-new`, `page-order-accepted`, `page-order-riders`, `page-order-rider`, `pick-rider` |
+| An account sent alone | `chat/account_card.dart` | Account details typed or pasted in the chat | The name checked with the bank, Pay, Save as (sheet), Saved | [done 10 Dec] pictures `account-card`, `account-card-saved`, `account-save-sheet` |
+| A voice note and "Heard:" | `chat/voice_note_card.dart` | A voice note sent to the Taskiem chat | Its bars and length, play while kept, Delete the recording; the reply's Heard: quote | [done 10 Dec] pictures `taskiem-voice-note`, `taskiem-voice-note-deleted` |

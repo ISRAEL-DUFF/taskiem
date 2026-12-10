@@ -965,6 +965,97 @@ A document named in the words (`RefCard`) is as it was. These six chat
 screens no longer match the web's pictures; the parity test still builds and
 drives them.
 
+### Cards in the Taskiem chat (10 December 2026)
+
+From the website's chat demos, picked by the founder (eleven of them) and
+built calm from the kit, light and dark in `mobile/test/looks/`. Each is a
+card in the chat's card frame, drawn as the alert cards are, and kept in
+the chat's history (a row with its kind, its text sealed with the member's
+own key), so it is drawn again as it was when the chat is opened later;
+what changed since (a payment, a match approved, a leak closed elsewhere)
+is put on it when it is read. Buttons are `CardButton`s, states
+`CardPill`s, a word after something is done `showTkToast`. The web draws
+the same cards (`web/src/pages/Chat*Card.tsx`).
+
+- **A sale** (`chat/sale_card.dart`, picture `sale-card`): a sale recorded
+  from the chat's Sell sheet stays as a card: how it was paid (Cash,
+  Transfer, On credit), the total, what was sold in one line ("3 Rice,
+  25kg bag at ₦48,000 … and 2 more"), the items now at or under their
+  reorder level ("3 left · you reorder at 5"), **See the sale** and **Send
+  receipt** (its signed link from the phone's share menu; no number asked
+  for or kept).
+- **Low stock, grouped** (`chat/stock_card.dart`, `chat/alerts.dart`,
+  pictures `taskiem-low-stock`, `taskiem-reorder-answer`): two or more
+  low-stock alerts, and the answer to "stock", as one card: each item a
+  row with how full it is, a product in sizes one row; one Reorder per
+  supplier with all that supplier's items in the bag, On order as a pill
+  once ordered; **Record stock in** opens the Stock page (the founder kept
+  it: no counting in the chat) and **Not now** puts off every item on the
+  card. Under "how many X" of a low item a linked supplier sells, the
+  likely answers as `TkAnswers`.
+- **An expense** (`chat/expense_card.dart`, pictures `expense-card`,
+  `expense-card-saved`): a spend said in words ("spent 12,000 on diesel at
+  Total"), "Expense · check it" with Spent, Paid from, Label and When;
+  **Change** opens its form sheet, **Save** turns it to Saved with **See it
+  on Money**. **Spending** ("what did I spend this month?", picture
+  `spending-card`): a bar for each label, as the chat's chart card.
+- **Money in** (`chat/money_in_card.dart`, pictures `chat-money-in-cards`,
+  `chat-money-in-answered`, `chat-alert-may-be-for`,
+  `chat-matched-message`, `chat-matched-undone`): a payment that came in;
+  with a likely invoice or order, No and "Yes, INV-0002"; with none, Later
+  and **Which is it for?** (the match picker). The alert card lists the top
+  options under **May be for**: the number, the customer masked, what is
+  to pay, **Same amount** as a pill when it is, each with its own Match.
+  Answered, the card says what happened and has no buttons. A match that
+  needs a second person (a school's fees over the cash limit) is "Sent for
+  a second person to approve." and stays held until it is decided, then
+  reads "Approved and matched to …" or "The match was not approved.".
+  Money that matched by itself comes as a message with **Undo** (then
+  "Match undone"), only when Settings › Money in says so (Show all money
+  that matched by itself).
+  **Many at once** (kept by the founder, 10 December): past five payments
+  in ten minutes, one card counts the rest ("3 more payments came in",
+  "₦21,000 in all · the last at 10:44") with **See them in To match**,
+  rather than a card each.
+- **The week's money** (`chat/money_week_card.dart`, pictures
+  `money-week-card`, `money-week-sheet`): on Monday, last week's money In
+  and Out as stat tiles, then invoices paid, fees, money not explained and
+  leaks found as rows; **Get the statement (PDF)** and **Send to my
+  accountant**: a form sheet with the accountant (name and email, saved
+  once in Money's settings, where Your accountant is a row) and the files
+  with round ticks (Statement, Invoices, Money log, Accounting journal).
+- **A leak** (`chat/leak_card.dart`, pictures `leak-card`,
+  `leak-card-closed`, `leak-card-reopened`, `leak-recovered-sheet`): a
+  leak Taskiem found, in Money's words, on the alert card's red tile, with
+  Money's leak buttons: **Recovered** (how much came back, the leak's
+  amount to start, and a note), **Written off**, **Not a leak** and
+  **Assign to**. Closed, it says how, by whom and when ("₦150 came back ·
+  closed by you, 10:16"), with Undo for 24 hours ("Leak reopened"). Past
+  three from one look, one card counts the rest with **See the leaks**.
+- **An order from the business's page** (`chat/page_order_card.dart`,
+  pictures `page-order-new`, `page-order-accepted`, `page-order-riders`,
+  `page-order-rider`): who and what ("Chiamaka · 2 Jollof rice, 1 Chicken ·
+  delivery to Yaba"), how it is paid ("Paid by transfer · ₦1,500 delivery
+  inside"), its state as a pill; while new, **Decline** and **Accept**
+  (the order's "Needs your OK"); accepted, **Assign rider** opens Give to
+  a rider (round ticks, free first); then the rider's steps and the
+  customer's rating. Live on the chat's stream; only those who handle
+  orders get these cards.
+- **An account sent alone** (`chat/account_card.dart`, pictures
+  `account-card`, `account-card-saved`, `account-save-sheet`): "Account ·
+  read from your message", the name checked with the bank ("GTBank ••6789
+  · name checked with the bank"), **Pay** (Send money filled with it) and
+  **Save as @francis** (a sheet with the name to call it by); saved, the
+  Saved pill and how to pay it by name. The card never holds the number:
+  Pay reads it from the server when tapped. Two saves at once keep one.
+- **A voice note** (`chat/voice_note_card.dart`, pictures
+  `taskiem-voice-note`, `taskiem-voice-note-deleted`): your voice note
+  drawn with its bars and length, as a people chat draws one, and played
+  while its recording is kept (the business's keeping time, with **Delete
+  the recording** among the held message's actions); once gone, its
+  length and the words. Taskiem's reply quotes what was heard at its top
+  (Heard: "sold three rice cash").
+
 ### One order
 
 Drawn and agreed with the founder, 16 November 2026: the screens behind a
