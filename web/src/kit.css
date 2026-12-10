@@ -458,6 +458,28 @@ button.tk-table-row { display: grid; gap: 2px; width: 100%; padding: 0; border: 
 .tk-approve-head { display: flex; justify-content: space-between; align-items: baseline; }
 .tk-approve-head time { font-size: 13px; color: var(--muted); }
 .tk-approve-ask { font-size: 16px; color: var(--text); }
+/* Low stock grouped (ChatStockCard.tsx): a row per item, its fill bar in
+   the warning colour; an item no supplier sells, its step in small green
+   words. Reorder under a stock answer: answer pills, the total under. */
+.tk-chart-row > .tk-low { flex: 1; min-width: 0; max-width: 480px; }
+.tk-low-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.tk-low-rows > li { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--border); min-width: 0; }
+.tk-low-rows > li:first-child { border-top: 0; padding-top: 0; }
+.tk-low-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.tk-low-head b { font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-low-line { font-size: 13.5px; color: var(--muted); }
+.tk-low-meter { display: block; height: 6px; border-radius: 999px; background: var(--tk-soft); overflow: hidden; margin-top: 2px; }
+.tk-low-meter > span { display: block; height: 100%; min-width: 4px; border-radius: inherit; background: var(--warn); }
+.tk-low-act { justify-self: start; min-height: 32px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent); font-weight: 700; font-size: 14px; cursor: pointer; }
+.tk-low-act:hover { color: var(--accent-hover, var(--accent)); }
+.tk-low-act:focus-visible { box-shadow: var(--ring); border-radius: 6px; }
+.tk-reorder-answer { display: grid; gap: 6px; justify-items: start; max-width: 480px; }
+.tk-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.tk-answer-pill { min-height: 40px; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--tk-soft); color: var(--text); box-shadow: none; font-size: 15px; font-weight: 500; cursor: pointer; text-align: left; }
+.tk-answer-pill:hover:not(:disabled) { background: var(--tk-soft); color: var(--accent); }
+.tk-answer-pill:focus-visible { box-shadow: var(--ring); }
+.tk-answer-pill:active:not(:disabled) { transform: scale(0.95); }
+.tk-reorder-total { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; padding-left: 4px; }
 .tk-approve-money { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px 12px; }
 .tk-approve-money b { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
 .tk-approve-money span { text-align: right; font-size: 14px; color: var(--muted); }

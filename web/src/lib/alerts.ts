@@ -30,6 +30,16 @@ export interface ChatAlert {
    * order read from a customer's message, their thread. */
   id?: string;
   reference?: string;
+  /** Low stock's numbers, for the grouped card's row and its fill bar
+   * (none on a product sold in sizes, told by its line). */
+  name?: string;
+  left?: number;
+  reorder_level?: number;
+  target_level?: number;
+  unit?: string;
+  /** In the answer to "stock": the open order the item is already on
+   * (P-K2M9PA); it has no reorder then. */
+  on_order?: string;
   reorder?: {
     link: string;
     supplier: string;
@@ -74,7 +84,11 @@ export interface AlertProof {
 }
 
 /** Which was read by the phone and which was sent, in words. */
-export function proofWords(p: AlertProof): { where?: string; photo?: string; signed?: string } {
+export function proofWords(p: AlertProof): {
+  where?: string;
+  photo?: string;
+  signed?: string;
+} {
   const where = {
     confirmed_at_door: "Location read by the rider's phone, at the door",
     far_from_address:
@@ -89,7 +103,11 @@ export function proofWords(p: AlertProof): { where?: string; photo?: string; sig
       : p.photo_source === "sent"
         ? "Photo sent by the rider"
         : undefined;
-  return { where, photo, signed: p.signed ? "Signed by the customer" : undefined };
+  return {
+    where,
+    photo,
+    signed: p.signed ? "Signed by the customer" : undefined,
+  };
 }
 
 /** The masked pin on a map: never the coordinates in words. */
@@ -122,7 +140,7 @@ export const reorderWords = (r: NonNullable<ChatAlert["reorder"]>) =>
 
 /** What a reorder comes to: "20 × ₦78,000 = ₦1,560,000". */
 export const reorderTotal = (r: NonNullable<ChatAlert["reorder"]>) =>
-  formatPrice(r.quantity * r.price_kobo);
+  `${r.quantity} × ${formatPrice(r.price_kobo)} = ${formatPrice(r.quantity * r.price_kobo)}`;
 
 /** "Just now", "2 min ago", "3 h ago", "Yesterday", "4 Nov". */
 export function ago(iso: string, now = Date.now()): string {

@@ -33,6 +33,7 @@ import type { ToolKey } from "../lib/tools";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ErrorBox, useAction } from "../ui";
 import { OrderSheet } from "./ChatBuyer";
+import { LowStockCard } from "./ChatStockCard";
 import { VoiceTextarea } from "../voiceType";
 
 // Alerts you can act on (docs/spec/chat-tools.md §6, the Alerts design): the
@@ -149,17 +150,31 @@ export function AlertCards({
   const [sheet, setSheet] = useState<SheetFor>();
   // Dealt with: it leaves with its motion (at once with motion turned
   // down), then the list is read again.
-  const done = (a: ChatAlert) => {
+  const doneAll = (as: ChatAlert[]) => {
+    const keys = as.map((a) => a.key);
     const go = () => {
-      setGone((s) => new Set([...s, a.key]));
+      setGone((s) => new Set([...s, ...keys]));
       onDiary();
       onReload();
     };
     if (reducedMotion()) return go();
-    setLeaving((s) => new Set([...s, a.key]));
+    setLeaving((s) => new Set([...s, ...keys]));
     window.setTimeout(go, 280);
   };
+  const done = (a: ChatAlert) => doneAll([a]);
   const shown = shownAlerts(alerts, gone);
+  // Two or more low-stock cards are one (ChatStockCard.tsx), where the
+  // first of them is.
+  const low = shown.filter((a) => a.kind === "low_stock");
+  const grouped = low.length >= 2 ? low : [];
+  const later = useAction();
+  const laterAll = () =>
+    void later
+      .run(async () => {
+        for (const a of grouped)
+          await post("/v1/chat-alerts/later", { key: a.key });
+      }, false)
+      .then((ok) => ok && doneAll(grouped));
   const close = () => setSheet(undefined);
   const sheets = sheet && (
     <>
@@ -222,29 +237,51 @@ export function AlertCards({
           aria-label="Needs you"
           data-testid="chat-alerts"
         >
-          {shown.map((a) => (
-            <li
-              key={a.key}
-              className={leaving.has(a.key) ? "leaving" : undefined}
-            >
-              {a.kind === "approval" ? (
-                <ApprovalCard
-                  a={a}
-                  onDecide={(decision, from) =>
-                    setSheet({ kind: "approve", a, decision, from })
+          {shown.map((a) =>
+            grouped.includes(a) ? (
+              a === grouped[0] && (
+                <li
+                  key="low_stock"
+                  className={
+                    grouped.every((x) => leaving.has(x.key))
+                      ? "leaving"
+                      : undefined
                   }
-                />
-              ) : (
-                <AlertCard
-                  a={a}
-                  onDone={() => done(a)}
-                  onSheet={(kind, from) => setSheet({ kind, a, from })}
-                  openTool={openTool}
-                  onReply={onReply}
-                />
-              )}
-            </li>
-          ))}
+                >
+                  <LowStockCard
+                    items={grouped}
+                    openTool={openTool}
+                    busy={later.busy}
+                    onLater={laterAll}
+                    onPlaced={(g) => doneAll(g.items)}
+                  />
+                  <ErrorBox error={later.error} />
+                </li>
+              )
+            ) : (
+              <li
+                key={a.key}
+                className={leaving.has(a.key) ? "leaving" : undefined}
+              >
+                {a.kind === "approval" ? (
+                  <ApprovalCard
+                    a={a}
+                    onDecide={(decision, from) =>
+                      setSheet({ kind: "approve", a, decision, from })
+                    }
+                  />
+                ) : (
+                  <AlertCard
+                    a={a}
+                    onDone={() => done(a)}
+                    onSheet={(kind, from) => setSheet({ kind, a, from })}
+                    openTool={openTool}
+                    onReply={onReply}
+                  />
+                )}
+              </li>
+            ),
+          )}
         </ul>
       )}
       {sheets && createPortal(sheets, document.body)}

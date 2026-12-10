@@ -210,7 +210,8 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 	// A payroll, payslip or Add someone card is Taskiem's own (ids, a
 	// period, a name), not words to clean: its id is mostly digits
 	// (payroll_runs_chat.go, payroll_add.go).
-	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" {
+	// So is a stock card (chat_stock_cards.go).
+	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && !stockCardKind(kind) {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
