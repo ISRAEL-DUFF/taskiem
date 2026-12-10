@@ -178,6 +178,14 @@ export const PAY_WORDS: Record<OrderPay, string> = {
   later: "I'll arrange payment with them",
 };
 
+/** How a confirmed order is paid, where staff said so on They've already
+ * agreed (the app's New order): paid in cash, or by transfer into the
+ * business's account, matched when it comes. */
+export const CONFIRMED_PAY_WORDS: Record<string, string> = {
+  cash: "Paid in cash",
+  bank_transfer: "Paying by transfer · matched when it comes in",
+};
+
 /** The ways to pay this order can offer: the page only when the business
  * has one; at the door only for a delivery. */
 export function payChoices(

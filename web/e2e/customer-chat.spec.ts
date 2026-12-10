@@ -598,6 +598,70 @@ test("a link that no longer works, and a business not taking chats, pass axe in 
   }
 });
 
+// An order the business sent to confirm (the founder's New order demo;
+// api/order_buttons.go): Confirm and Confirm and pay under that message
+// only, none under any other; Confirm and pay posts its signed button to
+// the chat's orders/confirm and offers the pay page; gone once confirmed.
+test("a person's chat: Confirm and Confirm and pay under an order sent to confirm, in both themes", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 800 });
+  const w = world();
+  const at = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  let confirmed = false;
+  const asked = {
+    id: "m20",
+    mine: false,
+    kind: "text",
+    body: "Here is your order:\n2 × Chapman  ₦3,000\nDelivery to Shop 14, Bodija market  ₦2,500\nTotal  ₦5,500\n\nReply YES to confirm it, or tell us what to change.",
+    sender_name: "Ngozi",
+    read_at: null,
+    created_at: at(2),
+  };
+  const others = [{ id: "m19", mine: false, kind: "text", body: "We have chapman", sender_name: "Ngozi", read_at: null, created_at: at(3) }];
+  const confirm = { draft_id: "d1", button: "oc1.yes.sig", pay_button: "oc1.pay.sig" };
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route("**/v1/me/push/key", (r) => r.fulfill(json({ public_key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\/|$|\?)/, w.handle);
+  await page.route("**/v1/me/chats/c1/messages", (r) =>
+    r.request().method() === "GET"
+      ? r.fulfill(json({ messages: [...others, confirmed ? asked : { ...asked, confirm }], more: false }))
+      : r.fallback(),
+  );
+  const pressed: unknown[] = [];
+  await page.route("**/v1/me/chats/c1/orders/confirm", (r) => {
+    pressed.push(r.request().postDataJSON());
+    confirmed = true;
+    return r.fulfill(
+      json({
+        status: "confirmed",
+        reference: "MK-12",
+        url: "https://pay.example.test/MK-12",
+        message: { id: "m21", mine: true, kind: "text", body: "Confirm and pay", read_at: null, created_at: new Date().toISOString() },
+      }),
+    );
+  });
+
+  await page.goto("/you");
+  await page.getByTestId("person-chat").click();
+  const buttons = page.getByTestId("order-confirm");
+  await expect(buttons).toHaveCount(1);
+  await expect(page.getByTestId("person-message").filter({ hasText: "Here is your order" }).getByTestId("order-confirm")).toBeVisible();
+  await expect(buttons.getByRole("button", { name: "Confirm", exact: true })).toBeVisible();
+  await check(page, "an order to confirm", 390);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.evaluate((s) => (s === "dark" ? (document.documentElement.dataset.theme = "dark") : delete document.documentElement.dataset.theme), scheme);
+    await page.waitForTimeout(150);
+    if (scheme === "dark") expect((await axe(page)).map((v) => v.id)).toEqual([]);
+    await page.getByTestId("person-message").filter({ hasText: "Here is your order" }).screenshot({ path: `test-results/order-confirm-${scheme}.png` });
+  }
+  await page.evaluate(() => delete document.documentElement.dataset.theme);
+  await buttons.getByRole("button", { name: "Confirm and pay" }).click();
+  await expect.poll(() => pressed).toEqual([{ button: "oc1.pay.sig", client_id: "confirm:d1:pay" }]);
+  await expect(page.getByRole("link", { name: "Pay now" })).toHaveAttribute("href", "https://pay.example.test/MK-12");
+  await expect(page.getByTestId("order-confirm")).toHaveCount(0);
+});
+
 // Saved things in a person's chat with a business (saved objects S1): Save
 // as… on the business's words (an account read from them) and on its
 // Menu.pdf (kept as a file of their own); a saved photo picked with "@"

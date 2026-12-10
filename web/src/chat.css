@@ -616,6 +616,10 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 /* Under a business's message asking for a transfer to an account. */
 .pc-transfer-warn { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .pc-transfer-warn svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+/* Confirm and Confirm and pay under an order sent to confirm (api/order_buttons.go): as WhatsApp's reply buttons. */
+.pc-confirm { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 20px; }
+.pc-confirm .tk-btn { flex: 1 1 auto; min-height: 40px; white-space: nowrap; }
+.pc-confirm .tk-btn:not(.primary) { background: var(--tk-tile); }
 /* The header's line of what the business has proved. */
 .pc-trust { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-push-line { margin: 0; padding: 4px 12px 6px; font-size: 13px; color: var(--muted); text-align: center; }
