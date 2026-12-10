@@ -653,6 +653,18 @@ export function BriefingCard({
         </button>
       )}
       <span className="tk-brief-tiles">
+        {b.money_in_yesterday_kobo !== undefined && (
+          <Link to="/money" className="tk-brief-tile">
+            <span>Money in yesterday</span>
+            <b>{formatPrice(b.money_in_yesterday_kobo)}</b>
+          </Link>
+        )}
+        {b.to_match !== undefined && (
+          <Link to="/invoices/match" className="tk-brief-tile">
+            <span>To match</span>
+            <b>{b.to_match}</b>
+          </Link>
+        )}
         {b.owed_kobo !== undefined && (
           <Link to="/invoices" className="tk-brief-tile">
             <span>Owed to you</span>

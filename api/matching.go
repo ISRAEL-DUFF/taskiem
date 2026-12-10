@@ -53,6 +53,10 @@ func (s *Server) matcher() *matching.Matcher {
 	if m.Suggested == nil {
 		m.Suggested = s.MatchSuggested
 	}
+	// The Taskiem chat's money-in card (chat_money_in_card.go).
+	if m.Considered == nil {
+		m.Considered = s.MoneyInConsidered
+	}
 	// Money that went back voids the receipts of the parts it undoes
 	// (schools_cash.go).
 	return s.schoolMatcher(&m)

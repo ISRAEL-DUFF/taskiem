@@ -31,6 +31,8 @@ import { ChatMoneyWeekCard } from "./ChatMoneyWeekCard";
 import { parseMoneyWeek } from "../lib/moneyweek";
 import { ChatLeakCard } from "./ChatLeakCard";
 import { parseLeak } from "../lib/chatleak";
+import { MatchedMessage, MoneyInChatCard } from "./ChatMoneyInCard";
+import { parseMatched, parseMoneyIn } from "../lib/moneyincard";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
 function parseChart(text: string): SalesChart | undefined {
@@ -799,6 +801,22 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // Money that came in, and a match made from a card with Undo
+          // (ChatMoneyInCard.tsx).
+          if (m.kind === "money_in") {
+            const card = parseMoneyIn(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <MoneyInChatCard
+                    id={m.id}
+                    card={card}
+                    may={can("invoice.manage")}
+                    onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                  />
+                </div>
+              );
+          }
           // A leak Taskiem found: closed from its card, Undo for 24 hours
           // (ChatLeakCard.tsx).
           if (m.kind === "leak" && parseLeak(m.text))
@@ -807,6 +825,19 @@ export function TaskiemPane({
                 <ChatLeakCard text={m.text} />
               </div>
             );
+          if (m.kind === "matched") {
+            const card = parseMatched(m.text);
+            if (card)
+              return (
+                <MatchedMessage
+                  m={m}
+                  card={card}
+                  first={first}
+                  may={can("invoice.manage")}
+                  onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                />
+              );
+          }
           if (m.kind === "spending") {
             const chart = parseSpending(m.text);
             if (chart)

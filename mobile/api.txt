@@ -80,6 +80,13 @@ sendMoneyAccountant
 closeMoneyLeak
 assignMoneyLeak
 reopenMoneyLeak
+# Money in: matched from a card, No or Later, a match undone (chat_money_in_card.go)
+taskiemMoneyMatch
+taskiemMoneyInAnswer
+taskiemMatchedUndo
+# Money settings: from what amount money that matched by itself shows
+getMoneyInSettings
+putMoneyInSettings
 runChatAction
 
 # Customers' conversations (M3)

@@ -35,6 +35,14 @@ import { ErrorBox, useAction } from "../ui";
 import { OrderSheet } from "./ChatBuyer";
 import { LowStockCard } from "./ChatStockCard";
 import { VoiceTextarea } from "../voiceType";
+import { toast } from "../toast";
+import { MayBeFor, type MatchAnswer } from "./ChatMoneyInCard";
+import {
+  MONEY_MATCH_PATH,
+  matchBody,
+  nearestOptions,
+  type MatchOption,
+} from "../lib/moneyincard";
 
 // Alerts you can act on (docs/spec/chat-tools.md §6, the Alerts design): the
 // Taskiem conversation ends with what needs the person now, each a card with
@@ -163,6 +171,19 @@ export function AlertCards({
   };
   const done = (a: ChatAlert) => doneAll([a]);
   const shown = shownAlerts(alerts, gone);
+  // An unmatched payment's likely invoices, inline on its card: what is
+  // open, read once for all the cards (the picker's list).
+  const { can } = useAuth();
+  const unmatched =
+    can("invoice.manage") && shown.some((a) => a.kind === "unmatched");
+  const [options, setOptions] = useState<MatchOption[]>();
+  useEffect(() => {
+    if (!unmatched) return;
+    get<{ options: MatchOption[] }>("/v1/chat-alerts/match-options").then(
+      (r) => setOptions(r.options),
+      () => setOptions([]),
+    );
+  }, [unmatched, alerts]);
   // Two or more low-stock cards are one (ChatStockCard.tsx), where the
   // first of them is.
   const low = shown.filter((a) => a.kind === "low_stock");
@@ -277,6 +298,7 @@ export function AlertCards({
                     onSheet={(kind, from) => setSheet({ kind, a, from })}
                     openTool={openTool}
                     onReply={onReply}
+                    options={a.kind === "unmatched" ? options : undefined}
                   />
                 )}
               </li>
@@ -297,12 +319,15 @@ function AlertCard({
   onSheet,
   openTool,
   onReply,
+  options,
 }: {
   a: ChatAlert;
   onDone: () => void;
   onSheet: (kind: "order" | "rider" | "match", from: DOMRect) => void;
   openTool: Open;
   onReply?: (reply: string, text: string) => void;
+  /** An unmatched payment's open invoices and orders (match-options). */
+  options?: MatchOption[];
 }) {
   const { can } = useAuth();
   const nav = useNavigate();
@@ -310,6 +335,11 @@ function AlertCard({
   const card = useRef<HTMLElement>(null);
   const look = ALERT_LOOK[a.kind];
   const from = () => card.current?.getBoundingClientRect() ?? new DOMRect();
+  // Which is it for? The top two, nearest the amount first.
+  const maybe =
+    a.kind === "unmatched" && can("invoice.manage") && options
+      ? nearestOptions(options, a.amount_kobo, 2)
+      : [];
   const later = () =>
     void act
       .run(() => post("/v1/chat-alerts/later", { key: a.key }), false)
@@ -408,8 +438,12 @@ function AlertCard({
           go: () => nav("/schools/payments?status=pending"),
         };
       case "unmatched":
+        // With likely invoices inline, the picker is for another.
         return can("invoice.manage")
-          ? { words: "Match it", go: () => onSheet("match", from()) }
+          ? {
+              words: maybe.length > 0 ? "Another invoice" : "Match it",
+              go: () => onSheet("match", from()),
+            }
           : undefined;
       case "left":
         // People who left an order form today (forms that sell §6.6).
@@ -449,11 +483,22 @@ function AlertCard({
         </span>
       </span>
       {a.proof && <ProofOf proof={a.proof} reference={a.reference ?? ""} />}
+      {maybe.length > 0 && (
+        <MayBeFor
+          a={a}
+          options={maybe}
+          onMatched={(out?: MatchAnswer) => {
+            if (out?.code === "needs_approval")
+              toast("Sent for a second person to approve");
+            onDone();
+          }}
+        />
+      )}
       <span className="tk-alert-acts">
         {step && (
           <button
             type="button"
-            className="tk-alert-go"
+            className={maybe.length > 0 ? "tk-alert-soft" : "tk-alert-go"}
             disabled={act.busy}
             onClick={step.go}
           >
@@ -936,16 +981,10 @@ function RiderSheet({
   );
 }
 
-interface MatchOption {
-  kind: "invoice" | "order";
-  number: string;
-  customer: string;
-  due_kobo: number;
-}
-
 /** Match a payment: every open invoice and order, the same amount first;
- * found by number, amount or name. */
-function MatchSheet({
+ * found by number, amount or name. Matched through the Taskiem chat, so
+ * the chat says "Matched to …" with Undo (ChatMoneyInCard.tsx). */
+export function MatchSheet({
   a,
   from,
   onClose,
@@ -954,7 +993,7 @@ function MatchSheet({
   a: ChatAlert;
   from?: DOMRect;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (out?: MatchAnswer) => void;
 }) {
   const [list, setList] = useState<MatchOption[]>();
   const [error, setError] = useState<unknown>();
@@ -988,9 +1027,9 @@ function MatchSheet({
   );
   const match = (x: MatchOption) =>
     void act.run(async () => {
-      const out = await post<{ code?: string }>(
-        `/v1/money/entries/${encodeURIComponent(a.id ?? "")}/match`,
-        x.kind === "order" ? { order: x.number } : { invoice: x.number },
+      const out = await post<MatchAnswer>(
+        MONEY_MATCH_PATH,
+        matchBody(a.id ?? "", x),
       );
       // Held for a second person (a school's cash threshold).
       setSaved(
@@ -1000,7 +1039,7 @@ function MatchSheet({
       );
       window.setTimeout(() => {
         setShut(true);
-        onDone();
+        onDone(out);
       }, 1200);
     }, false);
   return (

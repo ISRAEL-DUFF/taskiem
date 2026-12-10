@@ -49,6 +49,7 @@ import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'bills_page.dart' show BillsPage, openBill;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
+import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
 import 'payments_page.dart' show SentPaymentsPage;
 import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
 import 'payroll_links.dart' show payrollPageOf;
@@ -400,6 +401,12 @@ class TaskiemData extends ChangeNotifier {
     }
     if (out.messages.isEmpty) return;
     _merge(out.messages);
+  }
+
+  /// What a card's answer said (a matched message, the cards as they now
+  /// are), kept as the history keeps them.
+  void merge(List<TaskiemMessage> add) {
+    if (add.isNotEmpty) _merge(add);
   }
 
   void _merge(List<TaskiemMessage> add) {
@@ -1133,7 +1140,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
         of: (id: _idOf, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
         arrival: (x) => x.m.kind == 'diary'
             ? TkArrival.diary
-            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
+            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
             ? TkArrival.card
             : TkArrival.bubble,
         now: d.chats.now(),
@@ -1164,6 +1171,10 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                             push(BookingsPage(auth: auth));
                           case 'owed':
                             push(InvoicesPage(auth: auth));
+                          case 'money_in':
+                            push(MoneyPage(auth: auth, backLabel: 'Back to Taskiem'));
+                          case 'to_match':
+                            push(InvoiceMatchPage(auth: auth));
                           case 'staff':
                             push(StaffPage(auth: auth));
                           case 'tasks':
@@ -1192,6 +1203,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                       d.loadCards();
                       d.pull();
                     },
+                    onSaid: d.merge,
                     // Not for an invoice: said as a reply button is.
                     onReply: (reply, words) => unawaited(d.say(reply: reply, text: words)),
                     onOpen: (what, a) {
@@ -1224,6 +1236,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                             entry: a.id!,
                             amount: a.amountKobo,
                             line: a.line,
+                            onMatched: (out) => d.merge(out.said),
                             onDone: () {
                               d.loadCards();
                               unawaited(d.pull().catchError((Object _) {}));
@@ -1354,6 +1367,20 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           if (m.kind == 'leak') {
             final card = LeakCardData.parse(m.text);
             if (card != null) return LeakChatCard(key: ValueKey('leak-${x.id}'), auth: d.chats.auth, card: card);
+          }
+          // Money that came in, and a match made from its card with Undo
+          // (money_in_card.dart).
+          if (m.kind == 'money_in') {
+            final card = MoneyInData.parse(m.text);
+            if (card != null) {
+              return MoneyInChatCard(key: ValueKey('money-in-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now, onSaid: d.merge);
+            }
+          }
+          if (m.kind == 'matched') {
+            final card = MatchedData.parse(m.text);
+            if (card != null) {
+              return MatchedMessage(key: ValueKey('matched-${x.id}'), auth: d.chats.auth, m: m, card: card, first: prev == null || prev.m.inbound, onSaid: d.merge);
+            }
           }
           if (m.kind == 'spending') {
             final chart = SpendingChartData.parse(m.text);
