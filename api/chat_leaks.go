@@ -52,7 +52,9 @@ type leakCard struct {
 	Status        string     `json:"status,omitempty"`
 	RecoveredKobo *int64     `json:"recovered_kobo,omitempty"`
 	AssignedTo    *uuid.UUID `json:"assigned_to,omitempty"`
-	ClosedAt      *time.Time `json:"closed_at,omitempty"`
+	// AssignedName is the name of the member it is assigned to.
+	AssignedName string     `json:"assigned_name,omitempty"`
+	ClosedAt     *time.Time `json:"closed_at,omitempty"`
 	// ClosedBy is who closed it (a member's id, system:…), and
 	// ClosedByName the member's name.
 	ClosedBy     string `json:"closed_by,omitempty"`
@@ -173,9 +175,11 @@ func attachLeakState(ctx context.Context, tx pgx.Tx, p *Principal, msgs []Taskie
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT l.id, l.kind, l.amount_kobo, l.detail, l.status, l.assigned_to, l.recovered_kobo, l.closed_at, COALESCE(l.closed_by, ''), COALESCE(u.name, '')
+	rows, err := tx.Query(ctx, `SELECT l.id, l.kind, l.amount_kobo, l.detail, l.status, l.assigned_to, l.recovered_kobo, l.closed_at, COALESCE(l.closed_by, ''), COALESCE(u.name, ''), COALESCE(au.name, '')
 		FROM money_leaks l LEFT JOIN memberships ms ON ms.tenant_id = l.tenant_id AND ms.user_id::text = l.closed_by
 		LEFT JOIN users u ON u.id = ms.user_id
+		LEFT JOIN memberships am ON am.tenant_id = l.tenant_id AND am.user_id = l.assigned_to
+		LEFT JOIN users au ON au.id = am.user_id
 		WHERE l.tenant_id = $1 AND l.id = ANY ($2)`, p.TenantID, ids)
 	if err != nil {
 		return err
@@ -183,7 +187,7 @@ func attachLeakState(ctx context.Context, tx pgx.Tx, p *Principal, msgs []Taskie
 	now := map[uuid.UUID]leakCard{}
 	for rows.Next() {
 		var c leakCard
-		if err := rows.Scan(&c.LeakID, &c.Kind, &c.AmountKobo, &c.Detail, &c.Status, &c.AssignedTo, &c.RecoveredKobo, &c.ClosedAt, &c.ClosedBy, &c.ClosedByName); err != nil {
+		if err := rows.Scan(&c.LeakID, &c.Kind, &c.AmountKobo, &c.Detail, &c.Status, &c.AssignedTo, &c.RecoveredKobo, &c.ClosedAt, &c.ClosedBy, &c.ClosedByName, &c.AssignedName); err != nil {
 			rows.Close()
 			return err
 		}

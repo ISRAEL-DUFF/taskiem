@@ -68,6 +68,7 @@ import {
   leakSentence,
   leakStatus,
   leaksPath,
+  reopenedLine,
   moneyAccess,
   onlyOptionalMissing,
   rateWords,
@@ -597,6 +598,15 @@ function LeakCard({
           <>
             <dt>Assigned to</dt>
             <dd data-testid="assigned">{l.assigned_to ? whoWords(l.assigned_to, names, me?.id) : <span className="hint">No one</span>}</dd>
+          </>
+        )}
+        {open && l.reopened_at && (
+          <>
+            <dt>Reopened</dt>
+            <dd data-testid="reopened">
+              {reopenedLine(l, names, me?.id)}
+              <span className="hint"> on {dateLabel(l.reopened_at)}</span>
+            </dd>
           </>
         )}
         {!open && (

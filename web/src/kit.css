@@ -574,6 +574,17 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-expense-rows dd { margin: 0; min-width: 0; font-weight: 600; color: var(--text); text-align: right; overflow-wrap: anywhere; }
 .tk-expense .tk-alert-acts, .tk-spend .tk-alert-acts { margin-top: 10px; }
 .tk-expense .tk-alert-acts .tk-alert-soft { flex: 1; }
+/* The leak card (ChatLeakCard.tsx): a red tile, Recovered wide, Written off and Not a leak side by side, Assign to and Undo as green words. */
+.tk-alert-tile.danger { background: var(--tk-danger-bg); color: var(--tk-danger-ink); }
+.tk-leak-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tk-leak-acts { display: grid; gap: 10px; }
+.tk-leak-acts .tk-alert-go { width: 100%; }
+.tk-leak-pair { display: flex; gap: 10px; }
+.tk-leak-pair .tk-alert-soft { flex: 1; padding: 0 12px; min-width: 0; }
+.tk-leak-closed { display: grid; gap: 2px; font-size: 14px; color: var(--muted); }
+.tk-leak-undo { min-height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; font: inherit; font-weight: 700; color: var(--tint-text); cursor: pointer; justify-self: start; }
+.tk-leak-undo:hover:not(:disabled) { text-decoration: underline; background: transparent; color: var(--tint-text); }
+.tk-leak-undo:focus-visible { box-shadow: var(--ring); border-radius: 6px; }
 .tk-expense-pick { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
 .tk-expense-pick legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
 .tk-chips.tk-expense-chips { padding: 0; flex-wrap: wrap; overflow: visible; }

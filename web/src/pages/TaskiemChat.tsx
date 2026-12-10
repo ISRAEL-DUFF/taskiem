@@ -27,6 +27,8 @@ import { TasksSheet } from "./Tasks";
 import { CustomersSheet } from "./CustomerChatSettings";
 import { ChatExpenseCard, ChatSpendingCard } from "./ChatExpenseCard";
 import { parseExpense, parseSpending } from "../lib/chatexpense";
+import { ChatLeakCard } from "./ChatLeakCard";
+import { parseLeak } from "../lib/chatleak";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
 function parseChart(text: string): SalesChart | undefined {
@@ -781,6 +783,14 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // A leak Taskiem found: closed from its card, Undo for 24 hours
+          // (ChatLeakCard.tsx).
+          if (m.kind === "leak" && parseLeak(m.text))
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <ChatLeakCard text={m.text} />
+              </div>
+            );
           if (m.kind === "spending") {
             const chart = parseSpending(m.text);
             if (chart)

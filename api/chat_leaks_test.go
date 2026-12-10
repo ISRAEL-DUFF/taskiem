@@ -104,6 +104,11 @@ func TestLeakCardInTaskiemChat(t *testing.T) {
 	if c = leakCards(t, owner)[0]; c["status"] != "open" || c["closed_at"] != nil || c["recovered_kobo"] != nil {
 		t.Fatalf("reopened card: %v", c)
 	}
+	// Assigned from the card: the card names who has it.
+	owner.must(200, "POST", "/v1/money/leaks/"+id+"/assign", map[string]any{"member": me["id"]})
+	if c = leakCards(t, owner)[0]; c["assigned_to"] != me["id"] || c["assigned_name"] == "" || c["assigned_name"] == nil {
+		t.Fatalf("assigned card: %v", c)
+	}
 	// Money's list says it was reopened.
 	var listed map[string]any
 	for _, x := range viewer.must(200, "GET", "/v1/money/leaks", nil)["leaks"].([]any) {
