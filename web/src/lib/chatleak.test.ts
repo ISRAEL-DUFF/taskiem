@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { canUndo, cardFromLeak, closedWords, leakKicker, leakLine, leakOutcome, moreLine, moreTitle, parseLeak, type LeakCard } from "./chatleak";
 import { reopenedLine } from "./money";
 
+const DETAIL = "a fee of ₦450 on ₦30,000 through paystack/main, where the agreed rate makes ₦300";
 const fee: LeakCard = {
   leak_id: "l-1",
   kind: "fee",
   title: "₦150 more in fees than agreed",
   amount_kobo: 15000,
-  detail: "a fee of ₦450 on ₦30,000 through paystack/main, where the agreed rate makes ₦300",
+  detail: DETAIL,
   status: "open",
 };
 
@@ -47,10 +48,10 @@ describe("the leak card", () => {
   });
 
   it("follows Money's answer after a close or a reopen", () => {
-    const closed = cardFromLeak(fee, { id: "l-1", kind: "fee", amount_kobo: 15000, detail: fee.detail!, status: "not_a_leak", opened_at: "", closed_at: "2026-12-10T09:16:00Z", closed_by: "u-me" });
+    const closed = cardFromLeak(fee, { id: "l-1", kind: "fee", amount_kobo: 15000, detail: DETAIL, status: "not_a_leak", opened_at: "", closed_at: "2026-12-10T09:16:00Z", closed_by: "u-me" });
     expect(closed.status).toBe("not_a_leak");
     expect(closed.title).toBe(fee.title);
-    const open = cardFromLeak(closed, { id: "l-1", kind: "fee", amount_kobo: 15000, detail: fee.detail!, status: "open", opened_at: "" });
+    const open = cardFromLeak(closed, { id: "l-1", kind: "fee", amount_kobo: 15000, detail: DETAIL, status: "open", opened_at: "" });
     expect(open.status).toBe("open");
     expect(open.closed_at).toBeUndefined();
   });
