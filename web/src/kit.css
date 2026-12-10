@@ -574,6 +574,15 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-expense-rows dd { margin: 0; min-width: 0; font-weight: 600; color: var(--text); text-align: right; overflow-wrap: anywhere; }
 .tk-expense .tk-alert-acts, .tk-spend .tk-alert-acts { margin-top: 10px; }
 .tk-expense .tk-alert-acts .tk-alert-soft { flex: 1; }
+/* The weekly money card: In and Out as two tiles (ChatMoneyWeekCard.tsx). */
+.tk-week-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.tk-week-tiles > div { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--tk-tile); }
+.tk-week-tiles span { font-size: 13px; color: var(--muted); }
+.tk-week-tiles b { font-size: 18px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tk-week-tiles b.in { color: var(--ok); }
+.tk-week .tk-alert-acts { margin-top: 10px; }
+.tk-week .tk-alert-acts .tk-alert-soft { flex: 1; text-decoration: none; }
+.tk-accountant-files .switch-line { display: flex; gap: 10px; align-items: center; min-height: 40px; }
 .tk-expense-pick { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
 .tk-expense-pick legend { padding: 0; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
 .tk-chips.tk-expense-chips { padding: 0; flex-wrap: wrap; overflow: visible; }

@@ -27,6 +27,8 @@ import { TasksSheet } from "./Tasks";
 import { CustomersSheet } from "./CustomerChatSettings";
 import { ChatExpenseCard, ChatSpendingCard } from "./ChatExpenseCard";
 import { parseExpense, parseSpending } from "../lib/chatexpense";
+import { ChatMoneyWeekCard } from "./ChatMoneyWeekCard";
+import { parseMoneyWeek } from "../lib/moneyweek";
 
 /** A chart message's numbers, or undefined when they cannot be read. */
 function parseChart(text: string): SalesChart | undefined {
@@ -776,6 +778,20 @@ export function TaskiemPane({
                     id={m.id}
                     card={card}
                     may={can("invoice.manage")}
+                    onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
+                  />
+                </div>
+              );
+          }
+          // Monday's card of last week's money (ChatMoneyWeekCard.tsx).
+          if (m.kind === "money_week") {
+            const card = parseMoneyWeek(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatMoneyWeekCard
+                    card={card}
+                    may={can("invoice.read")}
                     onSaid={(said) => setMessages((cur) => mergeTaskiem(cur ?? [], said))}
                   />
                 </div>

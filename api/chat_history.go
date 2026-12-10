@@ -211,9 +211,10 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 	// period, a name), not words to clean: its id is mostly digits
 	// (payroll_runs_chat.go, payroll_add.go); so is a Sale card (stock_sale_card.go)
 	// a stock card (chat_stock_cards.go) and an expense or spending card
-	// (chat_expense.go, chat_spending.go), whose amounts and times are digits.
+	// (chat_expense.go, chat_spending.go) and the weekly money card
+	// (chat_money_week.go), whose amounts and times are digits.
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
-		kind != "expense" && kind != "spending" {
+		kind != "expense" && kind != "spending" && kind != "money_week" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {

@@ -433,6 +433,8 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.RunApprovalBell(ctx)
 	// Payroll's morning check of Payrolla's wallet (payroll_payment_chat.go).
 	go s.runPayrollFunds(ctx)
+	// Monday's weekly money card in the Taskiem chat (chat_money_week.go).
+	go s.runMoneyWeek(ctx)
 	if s.Invoices == nil {
 		<-ctx.Done()
 		return nil

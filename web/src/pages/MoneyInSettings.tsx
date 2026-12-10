@@ -39,6 +39,7 @@ import {
 import { EmptyState, ErrorBox, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { MoneyTabs } from "./Money";
 import { useMemberNames } from "./MoneyIn";
+import { AccountantSettings } from "./MoneyAccountant";
 
 export function MoneyInSettings() {
   const { can, me } = useAuth();
@@ -60,6 +61,7 @@ export function MoneyInSettings() {
         <OurAccounts change={access.change} />
         <PayerRules change={access.change} reveal={access.reveal} />
         <OwnWords manage={access.words} />
+        <AccountantSettings />
       </div>
     </>
   );

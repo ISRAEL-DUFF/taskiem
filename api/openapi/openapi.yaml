@@ -2726,6 +2726,113 @@ paths:
                 $ref: '#/components/schemas/MoneyInSettings'
         default:
           $ref: '#/components/responses/Error'
+  /v1/money/accountant:
+    get:
+      operationId: getMoneyAccountant
+      tags:
+      - Invoices
+      summary: Your accountant
+      description: "The accountant saved in Money's settings: a name, an email and the files to send them (statement, log, invoices, journal). Before any is saved, `saved` is false, the name and email empty, and the files the first three."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      responses:
+        '200':
+          description: The accountant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyAccountant'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putMoneyAccountant
+      tags:
+      - Invoices
+      summary: Save your accountant
+      description: "Saves the business's accountant: a name (1 to 100 characters), one email address and at least one of the files. Audited (money.accountant), with the email's domain only."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoneyAccountantIn'
+      responses:
+        '200':
+          description: The accountant as saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyAccountant'
+        '400':
+          description: No name, not one email address, or no file chosen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/accountant/send:
+    post:
+      operationId: sendMoneyAccountant
+      tags:
+      - Invoices
+      summary: Email the files to your accountant
+      description: "Emails the saved accountant the chosen files of a period (at most 31 days; the weekly money card's week) as attachments, made as GET /v1/money/exports makes them and never with customers' names, from Taskiem's address in the business's name, with Reply-To the person who sent them. Limited to a few a minute per person and 10 a day per business. Kept and audited (money.accountant_sent); the Taskiem chat gets the diary line it answers with."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoneyAccountantSendRequest'
+      responses:
+        '200':
+          description: Emailed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyAccountantSent'
+        '400':
+          description: Not a period of days, longer than 31 days, or more transactions than one statement holds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: No accountant saved yet, or this Taskiem cannot send email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Sent too often (by the person, or 10 times today by the business)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The mail server did not take the email (provider); nothing was kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/money/own-accounts:
     get:
       operationId: listMoneyOwnAccounts
@@ -63855,8 +63962,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`).'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).'
         text:
           type: string
         payment:
@@ -68780,6 +68887,68 @@ components:
         account:
           type: string
           description: The journal account it credits
+    MoneyAccountant:
+      type: object
+      additionalProperties: false
+      required: [name, email, files, saved]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+            enum: [statement, log, invoices, journal]
+        saved:
+          type: boolean
+          description: A name and an email were saved (false before any is)
+    MoneyAccountantIn:
+      type: object
+      required: [name, email, files]
+      properties:
+        name:
+          type: string
+          maxLength: 300
+        email:
+          type: string
+          maxLength: 254
+        files:
+          type: array
+          items:
+            type: string
+            enum: [statement, log, invoices, journal]
+    MoneyAccountantSendRequest:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date
+          description: The first day, Lagos time
+        to:
+          type: string
+          format: date
+          description: The last day, Lagos time (inclusive)
+    MoneyAccountantSent:
+      type: object
+      additionalProperties: false
+      required: [name, email, files, messages]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+        messages:
+          type: array
+          description: The diary line "Sent the week's money to <name>", as the Taskiem chat keeps it
+          items:
+            $ref: '#/components/schemas/TaskiemMessage'
     MoneyInSettings:
       type: object
       required: [recognise]
