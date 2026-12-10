@@ -149,11 +149,31 @@ func TestAccountCardInTaskiemChat(t *testing.T) {
 	if st, body := owner.do("POST", "/v1/taskiem-chat/accounts/"+msg2["id"].(string)+"/save", map[string]any{"name": "bayo"}); st != 409 || body["error"] != "That name is taken: choose another." {
 		t.Fatalf("taken: %d %v", st, body)
 	}
-
 	// WhatsApp keeps the words, with the name free in Saved.
 	const on = "+2348010000047"
 	w.bind(t, owner, on)
 	if r := w.say(t, on, "0123456789 Access Bank"); !strings.Contains(r, "That is BAYO RICE MILLS's account") || !strings.Contains(r, "send save bayo-m") {
 		t.Fatalf("whatsapp: %q", r)
 	}
+	// Refused, the card may be saved again; two Saves at once keep it once
+	// (a double tap, or a name changed between taps).
+	type res struct {
+		st   int
+		body map[string]any
+	}
+	got := make(chan res, 2)
+	for _, name := range []string{"bayo-m", "access-b"} {
+		go func() {
+			st, body := owner.do("POST", "/v1/taskiem-chat/accounts/"+msg2["id"].(string)+"/save", map[string]any{"name": name})
+			got <- res{st, body}
+		}()
+	}
+	a, b := <-got, <-got
+	if a.st+b.st != 200+409 {
+		t.Fatalf("two saves at once: %d %v; %d %v", a.st, a.body, b.st, b.body)
+	}
+	if list := stringOf(owner.must(200, "GET", "/v1/saved", nil)); strings.Contains(list, "bayo-m") == strings.Contains(list, "access-b") {
+		t.Fatalf("kept twice, or not at all: %s", list)
+	}
+
 }

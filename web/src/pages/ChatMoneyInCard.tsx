@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { post } from "../api";
 import { Icon } from "../icons";
@@ -68,8 +69,15 @@ export function MoneyInChatCard({
   const [picking, setPicking] = useState<DOMRect>();
   const act = useAction();
   const ref = useRef<HTMLElement>(null);
-  // The history read again (an answer on another device): the card as kept.
-  useEffect(() => setNow(card), [card]);
+  // The history read again (an answer on another device): the card as
+  // kept. By what it says, not by the object: the chat parses its text
+  // again on every draw, and a held answer must not ask again.
+  const [kept, setKept] = useState(() => JSON.stringify(card));
+  const said = JSON.stringify(card);
+  if (said !== kept) {
+    setKept(said);
+    setNow(card);
+  }
   const took = (out: MatchAnswer | undefined) => {
     const cards = out?.cards ?? [];
     const mine = cards.find((m) => m.id === id);
@@ -120,7 +128,7 @@ export function MoneyInChatCard({
             onClick={() =>
               void act.run(async () => {
                 const out = await post<MatchAnswer>(MONEY_MATCH_PATH, { entry: now.entry_id, suggestion: s.id });
-                if (out?.code === "needs_approval") {
+                if (out?.code === "needs_approval" && !out.cards?.length) {
                   setNow({ ...now, state: "held", done: "Sent for a second person to approve." });
                   return;
                 }
@@ -153,6 +161,13 @@ export function MoneyInChatCard({
           </button>
         </span>
       )}
+      {now.state === "more" && may && (
+        <span className="tk-alert-acts">
+          <Link className="tk-alert-go" to="/invoices/match">
+            See them in To match
+          </Link>
+        </span>
+      )}
       {picking &&
         createPortal(
           <MatchSheet
@@ -160,7 +175,7 @@ export function MoneyInChatCard({
             from={picking}
             onClose={() => setPicking(undefined)}
             onDone={(out) => {
-              if (out?.code === "needs_approval") setNow({ ...now, state: "held", done: "Sent for a second person to approve." });
+              if (out?.code === "needs_approval" && !out.cards?.length) setNow({ ...now, state: "held", done: "Sent for a second person to approve." });
               else took(out);
             }}
           />,
@@ -187,7 +202,13 @@ export function MatchedMessage({
 }) {
   const [now, setNow] = useState(card);
   const act = useAction();
-  useEffect(() => setNow(card), [card]);
+  // As the card above: the kept card again, by what it says.
+  const [kept, setKept] = useState(() => JSON.stringify(card));
+  const said = JSON.stringify(card);
+  if (said !== kept) {
+    setKept(said);
+    setNow(card);
+  }
   const undo = () =>
     void act
       .run(async () => {

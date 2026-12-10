@@ -9,7 +9,7 @@ import { DELIVERY_STEPS, ORDER_STEPS, type Tone } from "./cardframe";
 import { lagosTime } from "./bookings";
 import type { Approval } from "../api";
 import type { Rider } from "./riders";
-import { formatPrice } from "./storefront";
+import { naira } from "./invoices";
 
 export interface PageOrderRider {
   name: string;
@@ -104,7 +104,7 @@ export function pageOrderPaid(c: PageOrderCard): string {
   else if (c.payment === "after_accept") how = "Pays after you accept";
   else if (c.payment === "at_order") how = "Not paid yet";
   else how = "No online payment";
-  return c.delivery_kobo ? `${how} · ${formatPrice(c.delivery_kobo)} delivery inside` : how;
+  return c.delivery_kobo ? `${how} · ${naira(c.delivery_kobo)} delivery inside` : how;
 }
 
 /** The rider's state as the owner reads it (cardframe's delivery words). */
@@ -171,7 +171,7 @@ export function riderRowLine(r: Rider): string {
 /** The row's end: the rider's fee and rating ("★ 4.8"), each when known. */
 export function riderEnd(r: Rider): { fee: string; rating: string } {
   return {
-    fee: r.fee_kobo > 0 ? formatPrice(r.fee_kobo) : "",
+    fee: r.fee_kobo > 0 ? naira(r.fee_kobo) : "",
     rating: r.rating != null && r.ratings ? `★ ${r.rating.toFixed(1)}` : "",
   };
 }

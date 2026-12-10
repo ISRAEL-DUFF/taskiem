@@ -936,6 +936,9 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		if err := s.attachPageOrderState(r.Context(), tx, p, out.Messages); err != nil { // chat_page_order.go
 			return err
 		}
+		if err := s.attachMoneyInHeld(r.Context(), tx, p, out.Messages); err != nil { // chat_money_in_card.go
+			return err
+		}
 		return s.attachLiveButtons(r.Context(), tx, p, out.Messages)
 	})
 	if err != nil {
@@ -1002,6 +1005,9 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		return nil, err
 	}
 	if err := s.attachPageOrderState(ctx, tx, p, out); err != nil { // chat_page_order.go
+		return nil, err
+	}
+	if err := s.attachMoneyInHeld(ctx, tx, p, out); err != nil { // chat_money_in_card.go
 		return nil, err
 	}
 	return out, s.attachLiveButtons(ctx, tx, p, out)

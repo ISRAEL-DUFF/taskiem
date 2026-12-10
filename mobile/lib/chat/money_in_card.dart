@@ -13,12 +13,13 @@ import '../api/api.g.dart' show TaskiemMessage;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
+import '../kit/mobile.dart' show TkRoute;
 import '../kit/notice.dart' show showTkToast;
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 import 'alerts.dart' show AlertPill, alertCardLook, alertTile;
 import 'expense_card.dart' show expenseWhen;
-import 'invoice_match.dart' show showMatchSheet;
+import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'thread.dart' show BubbleFrame;
 import 'words.dart' show CardTone, clock, naira;
 import '../kit/list.dart' show TkPill;
@@ -54,6 +55,8 @@ class MoneyInData {
     this.suggestion,
     this.number,
     this.done,
+    this.more = 0,
+    this.text = '',
   });
 
   final String entryId;
@@ -66,13 +69,21 @@ class MoneyInData {
   final String into;
   final String at;
 
-  /// ask | none | auto | matched | declined | later | held | undone.
+  /// ask | none | auto | matched | declined | later | held | undone | more.
   final String state;
   final MoneyInSuggestion? suggestion;
   final String? number;
 
   /// What happened, once answered (or matched by itself).
   final String? done;
+
+  /// On more: how many payments came in past the first few at once
+  /// (amountKobo their total), to see in To match.
+  final int more;
+
+  /// The text it was read from: a card is the same card when it says the
+  /// same (the chat reads it again on every pull).
+  final String text;
 
   /// moneyincard.ts parseMoneyIn: null when it cannot be read.
   static MoneyInData? parse(String text) {
@@ -98,6 +109,8 @@ class MoneyInData {
             : null,
         number: _str(j['number']),
         done: _str(j['done']),
+        more: _int(j['more']),
+        text: text,
       );
     } on Object {
       return null;
@@ -118,7 +131,10 @@ class MoneyInData {
 
 /// A matched message as the chat keeps it.
 class MatchedData {
-  const MatchedData({required this.amountKobo, required this.kind, required this.number, required this.words, required this.state});
+  const MatchedData({required this.amountKobo, required this.kind, required this.number, required this.words, required this.state, this.text = ''});
+
+  /// The text it was read from (as MoneyInData.text).
+  final String text;
   final int amountKobo;
   final String kind;
   final String number;
@@ -138,6 +154,7 @@ class MatchedData {
         number: _str(j['number']) ?? '',
         words: j['words'] as String,
         state: j['state'] as String,
+        text: text,
       );
     } on Object {
       return null;
@@ -167,12 +184,14 @@ class MatchAnswer {
 }
 
 /// moneyincard.ts moneyInTitle: "₦85,000 came in".
-String moneyInTitle(MoneyInData c) => '${naira(c.amountKobo)} came in';
+String moneyInTitle(MoneyInData c) =>
+    c.state == 'more' ? '${c.more} more ${c.more == 1 ? 'payment' : 'payments'} came in' : '${naira(c.amountKobo)} came in';
 
 /// moneyincard.ts moneyInLine: "From A••• · into Paystack (main) · 10:42",
 /// the day too when not today, and "fits no invoice" when it fits none.
 String moneyInLine(MoneyInData c, DateTime now) {
   final when = expenseWhen(c.at, now).replaceFirst(RegExp('^Today, '), '');
+  if (c.state == 'more') return '${naira(c.amountKobo)} in all · the last at $when';
   return [
     if (c.from.isNotEmpty) 'From ${c.from}',
     if (c.into.isNotEmpty) 'into ${c.into}',
@@ -225,17 +244,16 @@ class MoneyInChatCard extends StatefulWidget {
 class _MoneyInChatCardState extends State<MoneyInChatCard> {
   late MoneyInData _now = widget.card;
   bool _busy = false;
-  String? _error;
 
   @override
   void didUpdateWidget(MoneyInChatCard old) {
     super.didUpdateWidget(old);
     // The history read again (an answer on another device): as kept.
-    if (old.card != widget.card) _now = widget.card;
+    if (old.card.text != widget.card.text) _now = widget.card;
   }
 
   void _took(MatchAnswer out) {
-    if (out.held) {
+    if (out.held && out.cards.isEmpty) {
       setState(() => _now = _now.held());
       return;
     }
@@ -249,12 +267,12 @@ class _MoneyInChatCardState extends State<MoneyInChatCard> {
   }
 
   Future<void> _run(String path, Map<String, dynamic> body) async {
-    setState(() => (_busy = true, _error = null));
+    setState(() => _busy = true);
     try {
       final out = await widget.auth.transport.send('POST', path, body: body);
       if (mounted) _took(MatchAnswer.of(out));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -308,7 +326,6 @@ class _MoneyInChatCardState extends State<MoneyInChatCard> {
                 ),
                 if (ask) Padding(padding: const EdgeInsets.only(top: 10), child: Text(moneyInQuestion(s), style: tkText(size: 15, lineHeight: 1.35, color: t.text))),
                 if (c.done != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(c.done!, style: tkText(size: 14.5, weight: 600, lineHeight: 1.35, color: t.text))),
-                if (_error != null) TkErrorBox(_error!),
                 if (ask)
                   buttons([
                     TapArea(
@@ -344,6 +361,19 @@ class _MoneyInChatCardState extends State<MoneyInChatCard> {
                       ),
                     ),
                   ]),
+                // Many at once: To match holds them, each to answer there.
+                if (may && c.state == 'more')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: TapArea(
+                      child: AlertPill(
+                        label: 'See them in To match',
+                        named: title,
+                        height: 44,
+                        onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => InvoiceMatchPage(auth: widget.auth))),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -371,16 +401,15 @@ class MatchedMessage extends StatefulWidget {
 class _MatchedMessageState extends State<MatchedMessage> {
   late MatchedData _now = widget.card;
   bool _busy = false;
-  String? _error;
 
   @override
   void didUpdateWidget(MatchedMessage old) {
     super.didUpdateWidget(old);
-    if (old.card != widget.card) _now = widget.card;
+    if (old.card.text != widget.card.text) _now = widget.card;
   }
 
   Future<void> _undo() async {
-    setState(() => (_busy = true, _error = null));
+    setState(() => _busy = true);
     try {
       final out = await widget.auth.transport.send('POST', matchedUndoPath(widget.m.id));
       if (!mounted) return;
@@ -394,7 +423,7 @@ class _MatchedMessageState extends State<MatchedMessage> {
       widget.onSaid?.call([?card, ...MatchAnswer.of(out).cards]);
       showTkToast(context, 'Match undone');
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -419,7 +448,6 @@ class _MatchedMessageState extends State<MatchedMessage> {
               padding: EdgeInsets.only(right: may ? 0 : 44),
               child: Text(_now.words, style: tkText(size: 15, lineHeight: 1.38, color: t.text)),
             ),
-            if (_error != null) TkErrorBox(_error!),
             if (may)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
@@ -455,15 +483,14 @@ class MayBeFor extends StatefulWidget {
 
 class _MayBeForState extends State<MayBeFor> {
   String? _busyOn;
-  String? _error;
 
   Future<void> _match(Map<String, dynamic> x) async {
-    setState(() => (_busyOn = _str(x['number']), _error = null));
+    setState(() => _busyOn = _str(x['number']));
     try {
       final out = await widget.auth.transport.send('POST', moneyMatchPath, body: matchBody(widget.entry, x));
       if (mounted) widget.onMatched(MatchAnswer.of(out));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
       if (mounted) setState(() => _busyOn = null);
     }
@@ -521,7 +548,6 @@ class _MayBeForState extends State<MayBeFor> {
               ],
             ),
           ),
-        if (_error != null) TkErrorBox(_error!),
       ],
     );
   }

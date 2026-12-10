@@ -157,15 +157,19 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 	}
 	// An order whose card is in the person's Taskiem chat is acted on
 	// there: its approval and needs-a-rider alerts are not shown beside it
-	// (chat_page_order.go).
+	// (chat_page_order.go). Only for those who work the orders: a card
+	// of someone who no longer may is only its reference, so its alerts
+	// stay. Not read, the alerts show as before rather than none at all.
 	var carded, cardedRuns map[uuid.UUID]bool
-	if err := s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		carded, cardedRuns, err = pageOrderShown(ctx, tx, p)
-		return err
-	}); err != nil {
-		s.fail(w, r, err)
-		return
+	if p.Can(PermOrders) {
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			var err error
+			carded, cardedRuns, err = pageOrderShown(ctx, tx, p)
+			return err
+		}); err != nil {
+			s.Logger.Warn("chat alerts: the page order cards", "tenant", p.TenantID, "err", err)
+			carded, cardedRuns = nil, nil
+		}
 	}
 	// Each kind on its own: one that cannot be read leaves the others.
 	for _, kind := range []func(context.Context, *Principal) ([]chatAlert, error){

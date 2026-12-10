@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -77,6 +78,12 @@ type moneyInCard struct {
 	Number string `json:"number,omitempty"`
 	// Done says what happened, once answered (or matched by itself).
 	Done string `json:"done,omitempty"`
+	// HeldRequest is the approval a held match waits on: once it is
+	// decided, the chat brings the card up to date (attachMoneyInHeld).
+	HeldRequest *uuid.UUID `json:"held_request,omitempty"`
+	// More, on a card of state more, is how many payments came in past
+	// the first few at once (AmountKobo their total), to see in To match.
+	More int `json:"more,omitempty"`
 }
 
 // matchedCard is a matched row's text: what a match from a card did, with
@@ -151,6 +158,14 @@ func (s *Server) moneyInCards(ctx context.Context, tenant, entryID uuid.UUID) er
 		if p, _ := s.principalOf(ctx, tenant, u); p == nil || !p.Can(PermInvoiceManage) {
 			continue
 		}
+		// Many at once (a statement uploaded, a bank's backlog): past the
+		// first few, one card counts the rest, to see in To match.
+		if more, err := s.moneyInMore(ctx, tenant, u, entryID, card); err != nil || more {
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		id := s.keepHistory(ctx, tenant, u, "web", false, "money_in", string(b), nil)
 		if id == uuid.Nil {
 			// Not kept: no card that could never be answered.
@@ -164,6 +179,59 @@ func (s *Server) moneyInCards(ctx context.Context, tenant, entryID uuid.UUID) er
 		}
 	}
 	return nil
+}
+
+// moneyInCardsAtOnce is the most money-in cards a person gets in
+// moneyInBurst; past them, one card says how many more came in.
+const (
+	moneyInCardsAtOnce = 5
+	moneyInBurst       = 10 * time.Minute
+)
+
+// moneyInMore counts a payment on the person's "more came in" card when
+// they have had moneyInCardsAtOnce cards in the last moneyInBurst: the
+// card of this burst, made on the first payment past them. It reports
+// whether the payment was counted there (and so gets no card of its own).
+func (s *Server) moneyInMore(ctx context.Context, tenant, user, entryID uuid.UUID, card *moneyInCard) (bool, error) {
+	counted := false
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		// One burst at a time for a person: two payments at once count once each.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('money_in_more:' || $1::text || ':' || $2::text, 0))`, tenant, user); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT card_id FROM money_in_cards WHERE tenant_id = $1 AND user_id = $2 AND created_at > now() - $3::interval
+			GROUP BY card_id ORDER BY max(created_at) DESC`, tenant, user, moneyInBurst.String())
+		if err != nil {
+			return err
+		}
+		recent, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil || len(recent) < moneyInCardsAtOnce {
+			return err
+		}
+		var more moneyInCard
+		last := recent[0]
+		if _, err := s.readCardRow(ctx, tx, tenant, user, last, "money_in", &more); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if more.State == "more" {
+			more.More++
+			more.AmountKobo += card.AmountKobo
+			more.At = card.At
+			if _, err := s.writeCardRow(ctx, tx, tenant, user, last, more); err != nil {
+				return err
+			}
+		} else {
+			more = moneyInCard{State: "more", More: 1, AmountKobo: card.AmountKobo, At: card.At}
+			b, _ := json.Marshal(more)
+			if last = s.keepHistory(ctx, tenant, user, "web", false, "money_in", string(b), nil); last == uuid.Nil {
+				return nil // not kept: the payment gets its own card
+			}
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO money_in_cards (tenant_id, entry_id, user_id, card_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, tenant, entryID, user, last)
+		counted = err == nil
+		return err
+	})
+	return counted, err
 }
 
 // moneyInOf is the card a payment gets now, nil when it gets none: one
@@ -257,6 +325,9 @@ func (s *Server) topSuggestion(ctx context.Context, tx pgx.Tx, tenant, entryID u
 		if s.Orders != nil {
 			if o, err := s.Orders.GetOrder(ctx, tx, tenant, ref); err == nil {
 				out.Customer = maskName(o.Customer.Name)
+				// What is left to pay, as the match picker says it (not the
+				// whole order when part is paid, or the price was changed).
+				out.DueKobo = o.AskedKobo()
 			} else if !errors.Is(err, storefront.ErrNoOrder) {
 				return nil, err
 			}
@@ -302,6 +373,9 @@ func (s *Server) readCardRow(ctx context.Context, tx pgx.Tx, tenant, user, id uu
 		return at, err
 	}
 	v, err := openText(ctx, s.Store.PII, tx, tenant, env)
+	if errors.Is(err, pii.ErrErased) {
+		return at, pgx.ErrNoRows // its member erased: skipped, as a card that is not there
+	}
 	if err != nil {
 		return at, err
 	}
@@ -346,6 +420,9 @@ func (s *Server) answerMoneyIn(ctx context.Context, tx pgx.Tx, tenant, caller, e
 		}
 		if err != nil {
 			return nil, err
+		}
+		if c.State == "more" {
+			continue // the count of many: it stands as it is
 		}
 		change(&c)
 		text, err := s.writeCardRow(ctx, tx, tenant, p.user, p.card, c)
@@ -427,16 +504,20 @@ func (s *Server) postMoneyMatch(w http.ResponseWriter, r *http.Request) {
 	}
 	var held *matching.Held
 	if errors.As(err, &held) {
-		// Waits for a second person: the cards say so.
+		// Waits for a second person: the cards say so, and the answer
+		// carries them, so the card does not ask again.
+		var cards []TaskiemMessage
 		if terr := s.tx(r, func(tx pgx.Tx) error {
-			_, err := s.answerMoneyIn(ctx, tx, p.TenantID, p.UserID, in.Entry, func(c *moneyInCard) {
-				c.State, c.Done = "held", "Sent for a second person to approve."
+			var err error
+			cards, err = s.answerMoneyIn(ctx, tx, p.TenantID, p.UserID, in.Entry, func(c *moneyInCard) {
+				req := held.RequestID
+				c.State, c.Done, c.HeldRequest = "held", "Sent for a second person to approve.", &req
 			})
 			return err
 		}); terr != nil {
 			s.Logger.Warn("chat: the money-in card", "tenant", p.TenantID, "err", terr)
 		}
-		s.matchHeld(w, r, err)
+		s.matchHeldWith(w, r, err, map[string]any{"cards": cards})
 		return
 	}
 	if err != nil {
@@ -692,4 +773,68 @@ func moneyInBriefing(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, today tim
 		waiting[x.EntryID] = true
 	}
 	return sum.InSettled, len(waiting), nil
+}
+
+// attachMoneyInHeld brings a held money-in card up to date once the second
+// person has decided: approved, it says what the payment matched; not
+// approved, it asks again (or says so when nothing is left to ask). Every
+// member's card of that payment is written, so the answer stands for all.
+func (s *Server) attachMoneyInHeld(ctx context.Context, tx pgx.Tx, p *Principal, msgs []TaskiemMessage) error {
+	for i, m := range msgs {
+		if m.Kind != "money_in" {
+			continue
+		}
+		var c moneyInCard
+		if json.Unmarshal([]byte(m.Text), &c) != nil || c.State != "held" || c.HeldRequest == nil {
+			continue
+		}
+		var status string
+		err := tx.QueryRow(ctx, `SELECT status FROM school_pending_postings WHERE tenant_id = $1 AND id = $2`, p.TenantID, *c.HeldRequest).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if status == schools.StatePending {
+			continue
+		}
+		var change func(*moneyInCard)
+		if status == schools.StatePosted {
+			number, err := matchedNumber(ctx, tx, p.TenantID, c.EntryID)
+			if err != nil {
+				return err
+			}
+			change = func(x *moneyInCard) {
+				x.State, x.Number, x.HeldRequest = "matched", number, nil
+				x.Done = "Approved and matched."
+				if number != "" {
+					x.Done = "Approved and matched to " + number + "."
+				}
+			}
+		} else {
+			fresh, err := s.moneyInOf(ctx, tx, p.TenantID, c.EntryID)
+			if err != nil {
+				return err
+			}
+			change = func(x *moneyInCard) {
+				x.HeldRequest = nil
+				if fresh != nil && (fresh.State == "ask" || fresh.State == "none") {
+					x.State, x.Suggestion, x.Done = fresh.State, fresh.Suggestion, ""
+					return
+				}
+				x.State, x.Done = "declined", "The match was not approved."
+			}
+		}
+		cards, err := s.answerMoneyIn(ctx, tx, p.TenantID, p.UserID, c.EntryID, change)
+		if err != nil {
+			return err
+		}
+		for _, x := range cards {
+			if x.ID == m.ID {
+				msgs[i].Text = x.Text
+			}
+		}
+	}
+	return nil
 }

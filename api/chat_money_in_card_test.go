@@ -251,3 +251,64 @@ func TestMoneyInCards(t *testing.T) {
 		t.Fatalf("briefing: in %v, to match %v", b["money_in_yesterday_kobo"], b["to_match"])
 	}
 }
+
+// Many payments at once (a statement uploaded, a backlog): the first few
+// are cards of their own, the rest one card that counts them and their
+// total, to see in To match; answering a payment leaves that count be.
+func TestMoneyInManyAtOnce(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	log := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test", MoneyLog: log,
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	owner := w.tenant(t, "Ada Foods", "ada@adafoods.test")
+	tenant := tenantIDNamed(t, w.world, "Ada Foods")
+	m := &matching.Matcher{Invoices: w.srv.Invoices, PII: w.env.Vault, Considered: w.srv.MoneyInConsidered}
+	owner.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": true})
+	for i := range 8 {
+		kobo := int64(100000 * (i + 1))
+		if _, err := log.RecordEvent(ctx, tenant, "prod", "paystack", "main", "virtual_account.credited",
+			map[string]any{"credit_id": "C-" + string(rune('a'+i)), "reference": "VB-" + string(rune('a'+i)), "amount_kobo": kobo, "payer_name": "SOMEONE"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cards := moneyCards(t, owner, "money_in")
+	if len(cards) != 6 {
+		t.Fatalf("cards: %d %v", len(cards), cards)
+	}
+	singles, more := 0, map[string]any(nil)
+	for _, c := range cards {
+		if cardOf(c)["state"] == "more" {
+			more = cardOf(c)
+		} else {
+			singles++
+		}
+	}
+	if singles != 5 || more == nil || more["more"] != float64(3) {
+		t.Fatalf("singles %d, more %v", singles, more)
+	}
+	var total float64
+	for _, c := range cards {
+		if cardOf(c)["state"] != "more" {
+			total += cardOf(c)["amount_kobo"].(float64)
+		}
+	}
+	if total+more["amount_kobo"].(float64) != float64(100000*(1+2+3+4+5+6+7+8)) {
+		t.Fatalf("totals: %v + %v", total, more["amount_kobo"])
+	}
+	// Later on a card of its own: the count stands.
+	for _, c := range cards {
+		if cardOf(c)["state"] == "none" {
+			owner.must(200, "POST", "/v1/taskiem-chat/money-in/"+c["id"].(string)+"/answer", map[string]any{"answer": "later"})
+			break
+		}
+	}
+	for _, c := range moneyCards(t, owner, "money_in") {
+		if cardOf(c)["state"] == "more" && cardOf(c)["more"] != float64(3) {
+			t.Fatalf("the count changed: %v", cardOf(c))
+		}
+	}
+}

@@ -25,11 +25,14 @@ export interface MoneyInCard {
   /** The account it came into: Paystack (main), cash. */
   into: string;
   at: string;
-  state: "ask" | "none" | "auto" | "matched" | "declined" | "later" | "held" | "undone";
+  state: "ask" | "none" | "auto" | "matched" | "declined" | "later" | "held" | "undone" | "more";
   suggestion?: MoneyInSuggestion;
   number?: string;
   /** What happened, once answered (or matched by itself). */
   done?: string;
+  /** On more: how many payments came in past the first few at once
+   * (amount_kobo their total), to see in To match. */
+  more?: number;
 }
 
 /** A matched message as the chat keeps it. */
@@ -77,12 +80,16 @@ export function parseMatched(text: string): MatchedCard | undefined {
 }
 
 /** The card's title: "₦85,000 came in". */
-export const moneyInTitle = (c: MoneyInCard) => `${naira(c.amount_kobo)} came in`;
+export const moneyInTitle = (c: MoneyInCard) =>
+  c.state === "more"
+    ? `${c.more ?? 0} more ${c.more === 1 ? "payment" : "payments"} came in`
+    : `${naira(c.amount_kobo)} came in`;
 
 /** The card's line: "From A••• · into Paystack (main) · 10:42", the day
  * too when not today, and "fits no invoice" when it fits none. */
 export function moneyInLine(c: MoneyInCard, now = new Date()): string {
   const when = expenseWhen(c.at, now).replace(/^Today, /, "");
+  if (c.state === "more") return `${naira(c.amount_kobo)} in all · the last at ${when}`;
   return [c.from && `From ${c.from}`, c.into && `into ${c.into}`, when, c.state === "none" && "fits no invoice"].filter(Boolean).join(" · ");
 }
 

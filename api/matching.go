@@ -401,6 +401,11 @@ func (s *Server) matchEntry(w http.ResponseWriter, r *http.Request) {
 // needs_approval with the request, as a cash posting at the desk does.
 // ok is false for other errors.
 func (s *Server) matchHeld(w http.ResponseWriter, r *http.Request, err error) bool {
+	return s.matchHeldWith(w, r, err, nil)
+}
+
+// matchHeldWith is matchHeld with more in the answer (the chat's cards).
+func (s *Server) matchHeldWith(w http.ResponseWriter, r *http.Request, err error, extra map[string]any) bool {
 	var held *matching.Held
 	if !errors.As(err, &held) {
 		return false
@@ -416,7 +421,17 @@ func (s *Server) matchHeld(w http.ResponseWriter, r *http.Request, err error) bo
 		s.fail(w, r, err)
 		return true
 	}
-	approvalNeeded(w, &schools.ApprovalNeeded{Request: req})
+	if extra == nil {
+		approvalNeeded(w, &schools.ApprovalNeeded{Request: req})
+		return true
+	}
+	an := &schools.ApprovalNeeded{Request: req}
+	maskPosting(&an.Request)
+	body := map[string]any{"error": schools.Plain(an), "code": "needs_approval", "request": an.Request}
+	for k, v := range extra {
+		body[k] = v
+	}
+	writeJSON(w, http.StatusAccepted, body)
 	return true
 }
 

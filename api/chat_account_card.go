@@ -51,6 +51,9 @@ type accountCard struct {
 	// State is read or saved; SavedName the @name it was saved under.
 	State     string `json:"state"`
 	SavedName string `json:"saved_name,omitempty"`
+	// SavingSince, while a Save is under way: a second Save meanwhile is
+	// refused rather than saving the account twice (saveAccountCard).
+	SavingSince *time.Time `json:"saving_since,omitempty"`
 	// Kept, never shown: the bank as the message gave it, its code, and
 	// the number sealed (pii, account_number).
 	BankName string         `json:"bank_name,omitempty"`
@@ -286,6 +289,36 @@ func (s *Server) getAccountCard(w http.ResponseWriter, r *http.Request) {
 // errAccountSaved answers a second Save.
 var errAccountSaved = fmt.Errorf("%w: that account is saved already", errConflict)
 
+// accountSaveClaim is how long a Save under way holds the card: past it
+// (the server stopped part way), the card may be saved again.
+const accountSaveClaim = time.Minute
+
+// claimAccountCard marks the card as being saved, or refuses: saved
+// already, or a Save of it under way. undo hands it back after a failed
+// save.
+func (s *Server) claimAccountCard(ctx context.Context, tx pgx.Tx, p *Principal, id uuid.UUID, undo bool) (accountCard, string, error) {
+	card, number, err := s.accountCardOf(ctx, tx, p, id, true)
+	if err != nil {
+		return card, number, err
+	}
+	if undo {
+		card.SavingSince = nil
+	} else {
+		if card.State == "saved" || card.SavingSince != nil && time.Since(*card.SavingSince) < accountSaveClaim {
+			return card, number, errAccountSaved
+		}
+		now := time.Now().UTC()
+		card.SavingSince = &now
+	}
+	b, _ := json.Marshal(card)
+	sealed, err := s.sealMemberText(ctx, tx, p.TenantID, p.UserID, string(b))
+	if err != nil {
+		return card, number, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE chat_history SET body = $2 WHERE id = $1 AND tenant_id = $3`, id, sealed, p.TenantID)
+	return card, number, err
+}
+
 // saveAccountCard serves POST /v1/taskiem-chat/accounts/{id}/save {name}:
 // the person's own account card's account kept in the business's saved
 // things under name, as POST /v1/saved keeps one (the bank checks the
@@ -316,16 +349,27 @@ func (s *Server) saveAccountCard(w http.ResponseWriter, r *http.Request) {
 	}
 	var card accountCard
 	var number string
+	// Claimed first, under the row's lock: a second tap waits, then finds
+	// it saved (or being saved) rather than saving it again.
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		card, number, err = s.accountCardOf(ctx, tx, p, id, false)
-		if err == nil && card.State == "saved" {
-			return errAccountSaved
-		}
+		card, number, err = s.claimAccountCard(ctx, tx, p, id, false)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	kept := false
+	defer func() {
+		if kept {
+			return
+		}
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			_, _, err := s.claimAccountCard(ctx, tx, p, id, true)
+			return err
+		}); err != nil {
+			s.Logger.Warn("chat: the account card's save", "tenant", p.TenantID, "err", err)
+		}
+	}()
 	title := strings.TrimSpace(card.Name)
 	if title == "" {
 		title = card.Bank + " " + card.Account
@@ -345,7 +389,7 @@ func (s *Server) saveAccountCard(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		now.State, now.SavedName = "saved", x.Name
+		now.State, now.SavedName, now.SavingSince = "saved", x.Name, nil
 		card = now
 		b, _ := json.Marshal(now)
 		sealed, err := s.sealMemberText(ctx, tx, p.TenantID, p.UserID, string(b))
@@ -358,6 +402,7 @@ func (s *Server) saveAccountCard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	kept = true
 	out := map[string]any{"card": card.view(), "saved": x.view(o, true)}
 	if problem.Words != "" {
 		out["check_problem"] = problem.Words

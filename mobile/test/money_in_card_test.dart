@@ -158,6 +158,37 @@ void main() {
     expect(matchBody('e', {'kind': 'invoice', 'number': 'INV-1'}), {'entry': 'e', 'invoice': 'INV-1'});
     final a = MatchAnswer.of({'code': 'needs_approval'});
     expect(a.held, isTrue);
+    // Many at once: one card counts the rest.
+    final more = MoneyInData.parse(
+      jsonEncode({'entry_id': '00000000-0000-0000-0000-000000000000', 'amount_kobo': 2100000, 'from': '', 'into': '', 'at': '2026-12-10T09:44:00Z', 'state': 'more', 'more': 3}),
+    )!;
+    expect(moneyInTitle(more), '3 more payments came in');
+    expect(moneyInLine(more, _now), '₦21,000 in all · the last at 10:44');
+  });
+
+  testWidgets('A held answer keeps the card held when the chat draws it again', (t) async {
+    phone(t);
+    final api = _Api();
+    final held = {..._ask, 'state': 'held', 'done': 'Sent for a second person to approve.', 'held_request': 'r-1'};
+    api.routes['POST /v1/taskiem-chat/money-match'] = (_) => http.Response(
+      jsonEncode({'code': 'needs_approval', 'error': 'Waits for a second person', 'cards': [_msg('c-1', 'money_in', held)]}),
+      202,
+      headers: _json,
+    );
+    final auth = api.auth();
+    Widget page(MoneyInData c) => TaskiemApp(
+      mode: TkMode.light,
+      home: TkPageScreen(title: 'Taskiem', children: [MoneyInChatCard(auth: auth, id: 'c-1', card: c, now: () => _now)]),
+    );
+    await t.pumpWidget(page(MoneyInData.parse(jsonEncode(_ask))!));
+    await settle(t);
+    await t.tap(find.text('Yes, INV-0002'));
+    await settle(t);
+    expect(find.text('Sent for a second person to approve.'), findsOneWidget);
+    // The chat reads the same kept card again: a new object, the same words.
+    await t.pumpWidget(page(MoneyInData.parse(jsonEncode(_ask))!));
+    await settle(t);
+    expect(find.text('Yes, INV-0002'), findsNothing);
   });
 
   testWidgets('The money-in cards: Yes matches, Later waits; answered, no buttons', (t) async {

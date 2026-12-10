@@ -15217,11 +15217,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaskiemCardsAnswer'
         '202':
-          description: Waits for a second person to approve (as POST /v1/money/entries/{id}/match answers)
+          description: Waits for a second person to approve (as POST /v1/money/entries/{id}/match answers), with the caller's money-in cards of the payment as they now are (held)
           content:
             application/json:
               schema:
                 type: object
+                properties:
+                  cards:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
         '400':
           description: Not one of suggestion, invoice or order; or a suggestion of another payment
           content:
@@ -64375,7 +64380,7 @@ components:
     MoneyInCard:
       type: object
       additionalProperties: false
-      description: 'A money_in message''s text (JSON): money that came in. ask has a suggestion (No and Yes); none fits no invoice (Later and Which is it for?); auto matched by itself (shown from the business''s amount); matched, declined, later, held and undone are answered, with done saying what happened.'
+      description: 'A money_in message''s text (JSON): money that came in. ask has a suggestion (No and Yes); none fits no invoice (Later and Which is it for?); auto matched by itself (shown from the business''s amount); matched, declined, later, held and undone are answered, with done saying what happened; more counts the payments past the first few at once (more, with amount_kobo their total), to see in To match.'
       required: [entry_id, amount_kobo, from, into, at, state]
       properties:
         entry_id:
@@ -64394,7 +64399,7 @@ components:
           format: date-time
         state:
           type: string
-          enum: [ask, none, auto, matched, declined, later, held, undone]
+          enum: [ask, none, auto, matched, declined, later, held, undone, more]
         suggestion:
           type: object
           additionalProperties: false
@@ -64419,6 +64424,13 @@ components:
         done:
           type: string
           description: What happened, once answered or matched by itself
+        held_request:
+          type: string
+          format: uuid
+          description: On held, the approval it waits on; once decided, the chat brings the card up to date
+        more:
+          type: integer
+          description: On more, how many payments it counts
     MatchedCard:
       type: object
       additionalProperties: false

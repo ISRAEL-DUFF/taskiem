@@ -59,6 +59,13 @@ describe("money in, in the chat", () => {
     expect(matchBody("e1", { kind: "order", number: "AK-1" })).toEqual({ entry: "e1", order: "AK-1" });
   });
 
+  it("counts many at once on one card", () => {
+    const more: MoneyInCard = { entry_id: "00000000-0000-0000-0000-000000000000", amount_kobo: 2100000, from: "", into: "", at: "2026-12-10T09:44:00Z", state: "more", more: 3 };
+    expect(moneyInTitle(more)).toBe("3 more payments came in");
+    expect(moneyInLine(more, new Date("2026-12-10T10:00:00Z"))).toBe("₦21,000 in all · the last at 10:44");
+    expect(moneyInTitle({ ...more, more: 1 })).toBe("1 more payment came in");
+  });
+
   it("says the setting in plain words", () => {
     expect(showMatchedWords(5000000)).toBe("Show money that matched by itself from ₦50,000");
     expect(showMatchedWords(0)).toBe("Show all money that matched by itself");
