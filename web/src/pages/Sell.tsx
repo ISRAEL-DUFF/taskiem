@@ -639,7 +639,6 @@ function Steps({
       setPriceText(r ? String(r.price_kobo / 100) : "");
     }
     // Only when the step changes: typing must not reset it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.kind]);
 
   // On credit: the customers a name finds, as it is typed.

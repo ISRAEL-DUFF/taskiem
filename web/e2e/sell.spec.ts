@@ -63,9 +63,9 @@ async function shop(page: Page, may: { price: boolean; credit: boolean; add_item
     keep(r);
     const b = r.request().postDataJSON() as { lines: { item_id: string; quantity: number; price_kobo?: number }[]; paid_how: string; tendered_kobo?: number };
     const lines = b.lines.map((l) => {
-      const it = ITEMS.find((x) => x.id === l.item_id)!;
-      const price = l.price_kobo ?? it.price_kobo;
-      return { item_id: it.id, item: it.name, quantity: l.quantity, price_kobo: price, line_kobo: price * l.quantity };
+      const it = ITEMS.find((x) => x.id === l.item_id);
+      const price = l.price_kobo ?? it?.price_kobo ?? 0;
+      return { item_id: l.item_id, item: it?.name ?? "", quantity: l.quantity, price_kobo: price, line_kobo: price * l.quantity };
     });
     const amount = lines.reduce((n, l) => n + l.line_kobo, 0);
     return r.fulfill(
@@ -137,8 +137,7 @@ test("a cashier sells three buyers in a row without leaving the screen", async (
   await expect(page.getByTestId("sell-sold")).toContainText("Change");
   await expect(page.getByTestId("sell-sold")).toContainText("₦800");
   await axeBoth(page, "sold");
-  const first = sent.at(-1)!;
-  expect(first.body).toMatchObject({ paid_how: "cash", via: "counter", tendered_kobo: 200000, expect_kobo: 120000, lines: [{ item_id: "1", quantity: 2 }, { item_id: "2", quantity: 1 }] });
+  expect(sent.at(-1)?.body).toMatchObject({ paid_how: "cash", via: "counter", tendered_kobo: 200000, expect_kobo: 120000, lines: [{ item_id: "1", quantity: 2 }, { item_id: "2", quantity: 1 }] });
 
   // Buyer two: a scan starts the next sale; sold short is said before, and
   // the sale still goes through, by transfer.
@@ -188,7 +187,7 @@ test("a manager teaches a barcode, changes a price and sells on credit", async (
   await expect(page.getByTestId("sell-note")).toContainText("Barcode saved");
   await expect(page.getByTestId("sell-row")).toContainText("Kings Vegetable Oil 1L");
   expect(sent.at(-1)).toMatchObject({ method: "PATCH", body: { code: "6159000077410" } });
-  expect(sent.at(-1)!.url).toMatch(/\/v1\/stock\/items\/4$/);
+  expect(sent.at(-1)?.url).toMatch(/\/v1\/stock\/items\/4$/);
   // Scanned again: no question.
   await scanner(page, "6159000077410");
   await expect(page.getByTestId("sell-unknown")).toHaveCount(0);
@@ -209,7 +208,7 @@ test("a manager teaches a barcode, changes a price and sells on credit", async (
   await axeBoth(page, "on credit");
   await page.getByTestId("sell-customer").click();
   await expect(page.getByTestId("sell-sold")).toContainText("Mama Chidi");
-  expect(sent.at(-1)!.body).toMatchObject({ paid_how: "credit", customer: { key: "book:1" }, lines: [{ item_id: "4", quantity: 2, price_kobo: 400000 }] });
+  expect(sent.at(-1)?.body).toMatchObject({ paid_how: "credit", customer: { key: "book:1" }, lines: [{ item_id: "4", quantity: 2, price_kobo: 400000 }] });
 
   // A browser with no barcode reader of its own says so.
   await page.evaluate(() => delete (window as unknown as Record<string, unknown>).BarcodeDetector);
