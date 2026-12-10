@@ -603,6 +603,13 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-accountant-files .switch-line { display: flex; gap: 10px; align-items: center; min-height: 40px; }
 /* The leak card (ChatLeakCard.tsx): a red tile, Recovered wide, Written off and Not a leak side by side, Assign to and Undo as green words. */
 .tk-alert-tile.danger { background: var(--tk-danger-bg); color: var(--tk-danger-ink); }
+/* The account card (ChatAccountCard.tsx): the bank's name for the account
+   large in the accent, Pay and Save as; saved, how to pay it by name. */
+.tk-chart-row > .tk-account { flex: 1; min-width: 0; max-width: 480px; }
+.tk-account-name { font-size: 21px; font-weight: 700; line-height: 1.25; color: var(--accent); overflow-wrap: anywhere; }
+.tk-account-acts .tk-alert-soft { flex: 1; min-width: 0; padding: 0 12px; }
+.tk-account-acts .tk-alert-go { flex: 2; min-width: 0; }
+.tk-account-saved { margin: 0; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
 .tk-leak-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .tk-leak-acts { display: grid; gap: 10px; }
 .tk-leak-acts .tk-alert-go { width: 100%; }

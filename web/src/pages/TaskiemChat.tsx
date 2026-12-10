@@ -31,6 +31,8 @@ import { ChatMoneyWeekCard } from "./ChatMoneyWeekCard";
 import { parseMoneyWeek } from "../lib/moneyweek";
 import { ChatLeakCard } from "./ChatLeakCard";
 import { parseLeak } from "../lib/chatleak";
+import { ChatAccountCard } from "./ChatAccountCard";
+import { parseAccountCard } from "../lib/chataccount";
 import { MatchedMessage, MoneyInChatCard } from "./ChatMoneyInCard";
 import { parseMatched, parseMoneyIn } from "../lib/moneyincard";
 
@@ -825,6 +827,17 @@ export function TaskiemPane({
                 <ChatLeakCard text={m.text} />
               </div>
             );
+          // Account details sent alone: Pay and Save as on their card
+          // (ChatAccountCard.tsx).
+          if (m.kind === "account_read") {
+            const card = parseAccountCard(m.text);
+            if (card)
+              return (
+                <div className="tk-chart-row" data-msg={m.id}>
+                  <ChatAccountCard id={m.id} card={card} />
+                </div>
+              );
+          }
           if (m.kind === "matched") {
             const card = parseMatched(m.text);
             if (card)
