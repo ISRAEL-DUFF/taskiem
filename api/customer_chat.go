@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/notices"
+	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/saved"
@@ -539,6 +541,7 @@ func (s *Server) customerName(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if s.Invoices == nil {
 		return fallback, nil
 	}
+	customerHeavyRead(tenant, "book")
 	c, err := s.Invoices.BookCustomerByCustomer(ctx, tx, tenant, subject)
 	if errors.Is(err, invoicing.ErrNotFound) || (err == nil && c.Name == "") {
 		return fallback, nil
@@ -566,6 +569,27 @@ type customerChatRaw struct {
 	lastBody []byte
 	// personBlocked: the customer blocked the business (app).
 	personBlocked bool
+	// light: read for a search (customerChatLightCols), its name from the
+	// book read for every row at once (bookName, "" when not there).
+	light    bool
+	bookName string
+}
+
+// customerChatLightCols are customerChatCols for a search: no unread count
+// and no last message, which the list of found customers never shows.
+const customerChatLightCols = `c.id, c.subject_id, c.who, c.last_inbound_at, c.last_message_at, c.stopped_at, c.archived, c.muted,
+	c.line, c.person_id, c.person_blocked_at IS NOT NULL, c.blocked_at IS NOT NULL, c.linked_to, c.number_changed_at,
+	0::bigint, NULL::record`
+
+// customerHeavyHook is told of each read a search must not make per
+// thread (a last message opened, the book read for one customer): tests
+// count them (customer_search_export_test.go).
+var customerHeavyHook atomic.Pointer[func(uuid.UUID, string)]
+
+func customerHeavyRead(tenant uuid.UUID, what string) {
+	if f := customerHeavyHook.Load(); f != nil {
+		(*f)(tenant, what)
+	}
 }
 
 func scanCustomerChatRaw(r pgx.Row) (customerChatRaw, error) {
@@ -617,13 +641,23 @@ func (s *Server) openCustomerRow(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 		}
 	}
 	v.Phone = phone
-	if v.Name, err = s.customerName(ctx, tx, tenant, x.subject, profile, phone); err != nil {
-		return v, err
+	switch {
+	case x.light && x.bookName != "":
+		v.Name = x.bookName
+	case x.light && profile != "":
+		v.Name = profile
+	case x.light:
+		v.Name = phone
+	default:
+		if v.Name, err = s.customerName(ctx, tx, tenant, x.subject, profile, phone); err != nil {
+			return v, err
+		}
 	}
 	if v.Name == "" {
 		v.Name = "A customer"
 	}
 	if x.lastMine != nil {
+		customerHeavyRead(tenant, "last")
 		v.LastMine = *x.lastMine
 		if v.Last, err = s.openCustomerText(ctx, tx, tenant, x.lastBody); err != nil {
 			return v, err
@@ -659,27 +693,34 @@ func (s *Server) openCustomerRow(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 // listCustomerChats lists the business's customers' threads, the latest
 // first (archived ones with ?archived=1). With ?q= (2 to 100 characters),
 // those whose name has every word typed, or whose number has its digits
-// (four or more), from the latest customerNameSearchDepth threads: their
-// names are sealed, so each is opened and matched here, never in SQL.
+// (four or more, a local 0 read as 234), from the latest
+// customerNameSearchDepth threads: their names are sealed, so each is
+// opened and matched here, never in SQL. A search reads lightly (only the
+// number and the name; the book once for all, no last message or unread
+// count) and is limited per person, as it runs on each pause in typing.
 func (s *Server) listCustomerChats(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	archived := r.URL.Query().Get("archived") == "1"
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if q != "" && (len([]rune(q)) < 2 || len(q) > 100) {
+	if q != "" && (utf8.RuneCountInString(q) < 2 || utf8.RuneCountInString(q) > 100) {
 		writeErr(w, http.StatusBadRequest, "q is 2 to 100 characters")
+		return
+	}
+	if q != "" && !s.limiter("customer-search:"+p.Actor(), 500*time.Millisecond, 20).Allow() {
+		writeErr(w, http.StatusTooManyRequests, "slow down: a moment between searches")
 		return
 	}
 	out := []customerChatView{}
 	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		// One row per customer: a WhatsApp thread joined with an app thread
 		// is shown with it (§11).
-		limit := 200
-		if q != "" {
-			limit = customerNameSearchDepth
-		}
-		all, _, err := s.customerThreadsTx(r.Context(), tx, p.TenantID, `AND c.archived = $2`, []any{archived}, limit)
-		if err != nil || q == "" {
+		if q == "" {
+			all, _, err := s.customerThreadsTx(r.Context(), tx, p.TenantID, `AND c.archived = $2`, []any{archived}, 200)
 			out = all
+			return err
+		}
+		all, _, err := s.customerThreadsWith(r.Context(), tx, p.TenantID, `AND c.archived = $2`, []any{archived}, customerNameSearchDepth, true)
+		if err != nil {
 			return err
 		}
 		for _, v := range all {
@@ -705,7 +746,8 @@ const (
 
 // customerNamed reports whether a thread's customer has every word of q
 // in their name (each word the start of one of theirs, or within it), or
-// q's digits (four or more) in a number of theirs.
+// q's digits (four or more) in a number of theirs: a number typed as it
+// is written at home (0803 555 6666) read as it is kept (+234…).
 func customerNamed(v customerChatView, q string) bool {
 	q = strings.ToLower(q)
 	digits := strings.Map(func(r rune) rune {
@@ -719,8 +761,10 @@ func customerNamed(v customerChatView, q string) bool {
 		for _, l := range v.Lines {
 			phones += " " + l.Phone
 		}
-		if strings.Contains(phones, digits) {
-			return true
+		for _, d := range typedNumber(q, digits) {
+			if strings.Contains(phones, d) {
+				return true
+			}
 		}
 	}
 	name := strings.ToLower(v.Name)
@@ -731,6 +775,23 @@ func customerNamed(v customerChatView, q string) bool {
 		}
 	}
 	return len(words) > 0
+}
+
+// typedNumber is a number typed in a search as the forms it is kept in:
+// a whole number by the one rule for numbers (phone.Normalise: a leading 0
+// is 234, spaces and dashes dropped); part of one with its leading 0 as
+// 234 too; and its digits as typed.
+func typedNumber(q, digits string) []string {
+	out := []string{digits}
+	if strings.Trim(q, "0123456789+ -()") == "" {
+		if n, err := phonenum.Normalise(q); err == nil {
+			out = append(out, strings.TrimPrefix(n, "+"))
+		}
+	}
+	if rest, ok := strings.CutPrefix(digits, "0"); ok && !strings.HasPrefix(rest, "0") {
+		out = append(out, "234"+rest)
+	}
+	return out
 }
 
 // customerChatIn reads the thread a request names, opened, with its

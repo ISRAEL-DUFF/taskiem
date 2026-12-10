@@ -16944,7 +16944,7 @@ paths:
       tags:
       - Customers
       summary: Customers' conversations
-      description: 'One thread per customer who wrote to the business''s own WhatsApp number, the latest first (200 at most). Archived ones with archived=1. With q, those whose name has every word typed, or whose number has its digits (four or more), from the latest 2,000 (50 at most): names are sealed, so they are matched as opened.'
+      description: 'One thread per customer who wrote to the business''s own WhatsApp number, the latest first (200 at most). Archived ones with archived=1. With q, those whose name has every word typed, or whose number has its digits (four or more; a number typed with a leading 0 is read as +234), from the latest 2,000 (50 at most): names are sealed, so they are matched as opened. A search reads lightly: each found thread has no last message (last is empty) and no unread count (0). Searches are limited per person (429 when too many come at once).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -16958,7 +16958,7 @@ paths:
           enum: ['1']
       - name: q
         in: query
-        description: A name, part of one, or four or more digits of a number.
+        description: A name, part of one, or four or more digits of a number; 2 to 100 characters (counted as characters, not bytes).
         schema:
           type: string
           minLength: 2

@@ -8442,6 +8442,10 @@
       "text": "Ọjà rẹ: nǹkan kan, {total}.",
       "reviewed": false
     },
+    "customer.order_yes_hold": {
+      "text": "Ẹ ṣé, a ó padà sọ́dọ̀ yín láìpẹ́.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "O kò sanwó fún {reference} lásìkò, nítorí náà a ti fagilé e. Kọ sí wa láti béèrè lẹ́ẹ̀kan sí i.",
       "reviewed": false

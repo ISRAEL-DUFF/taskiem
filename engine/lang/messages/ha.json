@@ -8441,6 +8441,10 @@
       "text": "Odarka: abu ɗaya, {total}.",
       "reviewed": false
     },
+    "customer.order_yes_hold": {
+      "text": "Mun gode, za mu dawo gare ka nan ba da jimawa ba.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "Ba ka biya odar ka {reference} a kan lokaci ba, don haka an soke ta. Rubuto mana don sake yin oda.",
       "reviewed": false

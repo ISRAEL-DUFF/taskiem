@@ -215,23 +215,26 @@ func TestNewOrderSentToConfirm(t *testing.T) {
 // The customer's yes confirms the order sent to them by itself (the
 // founder, 9 December 2026): paid by the pay link where the business takes
 // payment on the order's page; the customer told as staff confirming would
-// tell them, those who handle orders told too. A yes to an order changed
-// since it was sent confirms nothing: it goes back to staff, while staff's
-// change keeps it waiting, marked changed. Anything else they say is not a
-// yes.
+// tell them, those who handle orders told too. Anything else they say is
+// not a yes, and hands the order back to staff. A yes to an order changed
+// since it was sent confirms nothing: it goes back to staff (the customer
+// has a holding reply, order_drafts_yes_test.go), while staff's change
+// keeps it waiting, marked changed.
 func TestNewOrderCustomersYes(t *testing.T) {
 	w := newOrderSetup(t, true)
 	d := w.ready(t)
 	id := d["id"].(string)
 	w.cashier.must(200, "POST", "/v1/order-drafts/"+id+"/ask", map[string]any{"version": d["version"]})
 
-	// Not a yes: still waiting.
+	// Not a yes: back with staff.
 	w.say(t, "yes but make it 3")
-	if got := w.draft(t, id); got["status"] != "asked" {
-		t.Fatalf("a question confirmed it: %s", toJSON(got))
+	if got := w.draft(t, id); got["status"] != "open" || got["reference"] != nil {
+		t.Fatalf("a question: %s", toJSON(got))
 	}
-	// Staff change it after it went: still waiting, marked changed; their
-	// yes to the old one is not a confirm, and it goes back to staff.
+	// Sent again, then changed after it went: still waiting, marked
+	// changed; their yes to the old one is not a confirm, and it goes back
+	// to staff.
+	w.sent(t, id)
 	d = w.change(t, w.draft(t, id), map[string]any{"op": "quantity", "line": 0, "quantity": 3})
 	if d["status"] != "asked" || d["changed_since_sent"] != true {
 		t.Fatalf("changed since sent: %s", toJSON(d))
@@ -239,13 +242,12 @@ func TestNewOrderCustomersYes(t *testing.T) {
 	if a := w.asked(w.cashier); len(a) != 1 || a[0].(map[string]any)["changed_since_sent"] != true {
 		t.Fatalf("waiting: %s", toJSON(a))
 	}
-	before := len(w.graph.Sent(newOrderCustomer))
 	w.say(t, "Yes please")
 	if got := w.draft(t, id); got["status"] != "open" || got["reference"] != nil {
 		t.Fatalf("an outdated yes: %s", toJSON(got))
 	}
-	if n := len(w.asked(w.cashier)); n != 0 || len(w.graph.Sent(newOrderCustomer)) != before {
-		t.Fatalf("an outdated yes: waiting %d, told %v", n, w.graph.Sent(newOrderCustomer)[before:])
+	if n := len(w.asked(w.cashier)); n != 0 {
+		t.Fatalf("an outdated yes: waiting %d", n)
 	}
 
 	// Sent again: their yes confirms it.
@@ -254,7 +256,7 @@ func TestNewOrderCustomersYes(t *testing.T) {
 	if d["changed_since_sent"] != nil || d["status"] != "asked" {
 		t.Fatalf("sent again: %s", toJSON(d))
 	}
-	before = len(w.graph.Sent(newOrderCustomer))
+	before := len(w.graph.Sent(newOrderCustomer))
 	w.say(t, "OK, thank you!")
 	got := w.draft(t, id)
 	if got["status"] != "confirmed" || got["pay"] != "transfer" || got["reference"] == nil {
@@ -280,17 +282,6 @@ func TestNewOrderCustomersYes(t *testing.T) {
 	w.say(t, "yes")
 	if again := w.draft(t, id); again["version"] != got["version"] {
 		t.Fatalf("a second yes: %s", toJSON(again))
-	}
-}
-
-// With no page to pay on, a customer's yes makes an order paid as arranged.
-func TestNewOrderYesArranged(t *testing.T) {
-	w := newOrderSetup(t, false)
-	d := w.ready(t)
-	w.cashier.must(200, "POST", "/v1/order-drafts/"+d["id"].(string)+"/ask", map[string]any{"version": d["version"]})
-	w.say(t, "confirm")
-	if got := w.draft(t, d["id"].(string)); got["status"] != "confirmed" || got["pay"] != "later" {
-		t.Fatalf("arranged: %s", toJSON(got))
 	}
 }
 

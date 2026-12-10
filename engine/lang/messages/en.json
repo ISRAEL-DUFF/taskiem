@@ -10059,6 +10059,11 @@
       "reviewed": true,
       "context": "As before, for one thing"
     },
+    "customer.order_yes_hold": {
+      "text": "Thanks, we'll get back to you shortly.",
+      "reviewed": true,
+      "context": "The customer said yes to an order the business changed since sending it (or one that can no longer be placed): nothing is confirmed yet, and staff will answer"
+    },
     "customer.chat_expired": {
       "text": "Your order {reference} was not paid in time, so it is cancelled. Write to us to order again.",
       "reviewed": true,

@@ -460,20 +460,27 @@ func (s *Server) readOrderByModel(ctx context.Context, tenant uuid.UUID, model a
 // draftFromSaid puts what a customer's message says onto their thread's
 // order: answers onto the open draft, or a new draft of its lines.
 func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.UUID, said read.Said, askedIDs []string, items []storefront.Item, open *draftRow) error {
-	onto := func(tx pgx.Tx, id uuid.UUID, said read.Said, asked []string) error {
+	// onto puts said onto the thread's draft; merged, as another message's
+	// lines, only onto one the reader made or one still empty.
+	onto := func(tx pgx.Tx, id uuid.UUID, said read.Said, asked []string, merged bool) (bool, error) {
 		d, err := s.draftTx(ctx, tx, tenant, id.String(), true)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if d.status != "open" && d.status != "asked" {
-			return nil
+			return false, nil
+		}
+		if merged && d.madeBy != "reader" && len(d.body.Lines) > 0 {
+			// Staff's order, filled since this message was read: their
+			// order is left as it is, and the message for staff to read.
+			return false, nil
 		}
 		if !read.ApplyAnswers(&d.body.Draft, said, items, asked) {
-			return nil
+			return false, nil
 		}
 		// Lines they added, said in another unit: converted, or asked.
 		if err := convertDraftUnits(ctx, tx, tenant, &d.body.Draft, items); err != nil {
-			return err
+			return false, err
 		}
 		d.body.keepNotSold(items)
 		read.Refresh(&d.body.Draft, items, d.body.priced)
@@ -481,11 +488,12 @@ func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.U
 			// Every question answered: back with staff.
 			d.status = "open"
 		}
-		return s.saveDraftTx(ctx, tx, &d, "reader")
+		return true, s.saveDraftTx(ctx, tx, &d, "reader")
 	}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		if open != nil {
-			return onto(tx, open.id, said, askedIDs)
+			_, err := onto(tx, open.id, said, askedIDs, false)
+			return err
 		}
 		// Words staff gave an item before ("malt" is Malta Guinness here).
 		if err := withOrderWords(ctx, tx, tenant, &said, items); err != nil {
@@ -525,7 +533,10 @@ func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.U
 		return err
 	}
 	// Another message of theirs made the thread's order meanwhile (an order
-	// sent in two messages): this one's lines go onto it.
+	// sent in two messages): this one's lines go onto it. Staff's own order
+	// takes them only while it is still empty (an order staff started and
+	// have not filled): one they filled meanwhile is theirs, and the
+	// message is left for them to read.
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var id uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT id FROM order_drafts WHERE tenant_id = $1 AND conversation_id = $2 AND status IN ('open', 'asked')`, tenant, chat).Scan(&id); err != nil {
@@ -534,10 +545,11 @@ func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.U
 			}
 			return err
 		}
-		if err := markActedTx(ctx, tx, tenant, &message); err != nil {
+		put, err := onto(tx, id, read.Said{Lines: said.Lines, Fulfilment: said.Fulfilment, Address: said.Address, When: said.When}, nil, true)
+		if err != nil || !put {
 			return err
 		}
-		return onto(tx, id, read.Said{Lines: said.Lines, Fulfilment: said.Fulfilment, Address: said.Address, When: said.When}, nil)
+		return markActedTx(ctx, tx, tenant, &message)
 	})
 }
 
@@ -813,7 +825,8 @@ func pickable(items []storefront.Item) []pickItem {
 }
 
 // startOrderDraft answers POST /v1/customer-chats/{id}/orders: an order
-// staff start by hand in a customer's thread, with nothing in it yet.
+// staff start by hand in a customer's thread, with nothing in it yet; an
+// empty one staff started and left is taken up again, never a refusal.
 func (s *Server) startOrderDraft(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	ctx := r.Context()
@@ -827,7 +840,28 @@ func (s *Server) startOrderDraft(w http.ResponseWriter, r *http.Request) {
 			return customerSendErr{http.StatusConflict, "this customer's details were erased"}
 		}
 		d = draftRow{id: uuid.Must(uuid.NewV7()), chat: chat.ID, tenant: p.TenantID, status: "open", subject: subject}
-		if err := s.insertDraftTx(ctx, tx, &d, p.Actor()); err != nil {
+		err = s.insertDraftTx(ctx, tx, &d, p.Actor())
+		if errors.Is(err, errDraftOpen) {
+			// The thread's order is an empty one staff started (a New order
+			// left before it was dropped): it is this one, started afresh.
+			// Anything on it, or the reader's, is being worked on.
+			var id uuid.UUID
+			if err := tx.QueryRow(ctx, `SELECT id FROM order_drafts WHERE tenant_id = $1 AND conversation_id = $2 AND status = 'open' AND made_by <> 'reader'`,
+				p.TenantID, chat.ID).Scan(&id); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return errDraftOpen
+				}
+				return err
+			}
+			if d, err = s.draftTx(ctx, tx, p.TenantID, id.String(), true); err != nil {
+				return err
+			}
+			if len(d.body.Lines) > 0 || d.body.ToConfirm {
+				return errDraftOpen
+			}
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 		d, err = s.draftTx(ctx, tx, p.TenantID, d.id.String(), false)
@@ -1457,13 +1491,12 @@ func staffPay(payPage bool, fulfilment string) string {
 }
 
 // yesPay is how an order the customer confirmed with their yes is paid
-// when staff chose nothing (the founder, 9 December 2026): the pay link
-// where the business takes payment on the order's page, else arranged.
-func yesPay(payPage bool, _ string) string {
-	if payPage {
-		return storefront.ChatPayTransfer
-	}
-	return storefront.ChatPayLater
+// when staff chose nothing (the founder, 9 and 10 December 2026): the pay
+// link where the business takes payment on the order's page, else on
+// delivery for a delivery, else (a pickup) as arranged.
+func yesPay(payPage bool, fulfilment string) string {
+	// As staff confirming with no choice made (staffPay).
+	return staffPay(payPage, fulfilment)
 }
 
 // placeDraftTx makes a ready draft an order of the kind chat, confirmed by
@@ -1768,30 +1801,48 @@ func (s *Server) ChatNotify(ctx context.Context, tenant uuid.UUID, ord storefron
 
 // --- the customer's yes ---
 
-// confirmOnYes confirms the order a business sent a customer to confirm
-// when their whole message says yes (the founder, 9 December 2026): "YES",
-// "yes please", "ok", "confirm" and the like in the business's languages
-// (lang.MatchOrderYes, no model). It becomes a confirmed order as staff
-// confirming it would make it, paid as staff chose on it, else by the pay
-// link where the business takes payment on the order's page, else as
-// arranged (yesPay); the customer gets the usual confirmation, and those
-// who handle orders a notice. A yes to an order changed since it was sent
-// confirms nothing: the order goes back to staff (Needs you), as does one
-// that can no longer be placed as it stands (stock gone). It reports
-// whether the message was a yes to such an order; anything else the
-// customer says is read as before.
+// confirmOnYes takes a customer's message to a thread whose order was sent
+// to them whole to confirm (the founder, 9 December 2026). Their plain yes
+// ("YES", "yes please", "ok", "confirm" and the like in the business's
+// languages: lang.MatchOrderYes, no model) confirms it, as staff confirming
+// it would make it, paid as staff chose on it, else by the pay link where
+// the business takes payment on the order's page, else on delivery for a
+// delivery and as arranged for a pickup (yesPay); the customer gets the
+// usual confirmation, and those who handle orders a notice.
+//
+// Only a yes to the order as sent confirms it: newer than the ask, with no
+// other message of the business's in the thread since the order went (a
+// yes to staff's "Should I add a drink?" is not one). Anything else they
+// say, or such a yes, hands the order back to staff (open, no longer
+// waiting on a yes) and is read as before, so a later "ok" confirms nothing
+// staff did not send again. A yes to an order changed since it was sent,
+// or one that cannot be placed as it stands (stock gone), confirms nothing
+// either: the order goes back to staff, who get a notice, and the customer
+// a short holding reply. It reports whether the message was taken as such a
+// yes; false, it is read as before.
 func (s *Server) confirmOnYes(ctx context.Context, tenant, chat, message uuid.UUID, text string) bool {
-	if s.Orders == nil || !lang.MatchOrderYes(text, s.yesTags(ctx, tenant)) {
+	if s.Orders == nil {
 		return false
 	}
-	items, err := s.catalogueFor(ctx, tenant)
-	if err != nil {
-		s.Logger.Warn("orders: a customer's yes: the catalogue", "tenant", tenant, "err", err)
-		return false
+	yes := lang.MatchOrderYes(text, s.yesTags(ctx, tenant))
+	var items []storefront.Item
+	var itemsErr error
+	if yes {
+		if items, itemsErr = s.catalogueFor(ctx, tenant); itemsErr != nil {
+			s.Logger.Warn("orders: a customer's yes: the catalogue", "tenant", tenant, "err", itemsErr)
+		}
 	}
 	var d draftRow
-	var found, placed bool
-	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+	var placed, held bool
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		// Most messages come to a thread with no order waiting on them:
+		// looked at first, before anything sealed is opened.
+		var waiting bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_drafts d WHERE d.tenant_id = $1 AND d.status = 'asked' AND d.conversation_id IN
+			(SELECT c.id FROM customer_conversations c WHERE c.tenant_id = $1 AND (c.id = $2 OR c.linked_to = $2
+			OR c.id = (SELECT x.linked_to FROM customer_conversations x WHERE x.tenant_id = $1 AND x.id = $2))))`, tenant, chat).Scan(&waiting); err != nil || !waiting {
+			return err
+		}
 		t, err := s.customerThreadIn(ctx, tx, tenant, chat.String())
 		if err != nil {
 			return err
@@ -1811,11 +1862,22 @@ func (s *Server) confirmOnYes(ctx context.Context, tenant, chat, message uuid.UU
 		if d.status != "asked" || !d.body.ToConfirm || len(d.body.Open()) > 0 {
 			return nil
 		}
-		found = true
+		if yes {
+			if yes, err = yesToSentTx(ctx, tx, tenant, t.ids(), d, message); err != nil {
+				return err
+			}
+		}
+		if !yes {
+			// Not a yes to the order as sent: back with staff, and the
+			// message read as before.
+			d.status, d.body.ToConfirm = "open", false
+			return s.saveDraftTx(ctx, tx, &d, byCustomer)
+		}
 		if err := markActedTx(ctx, tx, tenant, &message); err != nil {
 			return err
 		}
-		if !d.changedSinceSent() {
+		why := "changed"
+		if !d.changedSinceSent() && itemsErr == nil {
 			// Placed in a savepoint: an order that cannot be placed now
 			// goes back to staff instead.
 			sp, err := tx.Begin(ctx)
@@ -1823,35 +1885,109 @@ func (s *Server) confirmOnYes(ctx context.Context, tenant, chat, message uuid.UU
 				return err
 			}
 			try := d
-			if perr := s.placeDraftTx(ctx, sp, &try, items, byCustomer, yesPay); perr == nil {
+			perr := s.placeDraftTx(ctx, sp, &try, items, byCustomer, yesPay)
+			if perr == nil {
 				if err := sp.Commit(ctx); err != nil {
 					return err
 				}
 				d, placed = try, true
-				return s.tellOrderConfirmedTx(ctx, tx, tenant, d)
-			} else if err := sp.Rollback(ctx); err != nil {
+				// The bell in its own savepoint: a notice that fails never
+				// undoes the customer's yes.
+				s.savepoint(ctx, tx, "orders: telling of a customer's yes", func(sp pgx.Tx) error {
+					return s.tellOrderConfirmedTx(ctx, sp, tenant, d)
+				})
+				return nil
+			}
+			if err := sp.Rollback(ctx); err != nil {
 				return err
-			} else if !errors.As(perr, new(customerSendErr)) && !errors.Is(perr, storefront.ErrInvalid) && !errors.Is(perr, storefront.ErrNoPage) {
+			}
+			if !errors.As(perr, new(customerSendErr)) && !errors.Is(perr, storefront.ErrInvalid) && !errors.Is(perr, storefront.ErrNoPage) {
 				return perr
 			}
+			why = "unplaced"
 		}
 		// A yes to the order as it was before staff changed it (or one
-		// that cannot be placed now): staff decide, in Needs you.
+		// that cannot be placed now): staff decide, in Needs you, told so.
 		d.status, d.body.ToConfirm = "open", false
-		return s.saveDraftTx(ctx, tx, &d, byCustomer)
+		if err := s.saveDraftTx(ctx, tx, &d, byCustomer); err != nil {
+			return err
+		}
+		held = true
+		s.savepoint(ctx, tx, "orders: telling of a yes to a changed order", func(sp pgx.Tx) error {
+			return s.tellYesHeldTx(ctx, sp, tenant, t.view.ID, why)
+		})
+		return nil
 	})
 	if err != nil {
 		s.Logger.Warn("orders: a customer's yes", "tenant", tenant, "err", err)
-		return found
+		return false
 	}
-	if !placed {
-		return found
+	switch {
+	case held:
+		// The customer is not left without an answer.
+		l := s.Orders.CustomerLanguage(ctx, tenant)
+		if _, _, err := s.sendCustomer(context.WithoutCancel(ctx), tenant, chat.String(), customerSend{Text: tr(l, "customer.order_yes_hold"),
+			ClientID: fmt.Sprintf("yes-hold:%s:%d", d.id, d.version), SenderID: "system:orders"}); err != nil {
+			s.Logger.Warn("orders: a holding reply to a customer's yes", "tenant", tenant, "err", err)
+		}
+		return true
+	case placed:
+		s.lowerDraftStock(ctx, tenant, d)
+		if err := s.tellChatOrder(context.WithoutCancel(ctx), tenant, "system:orders", "", d); err != nil {
+			s.Logger.Warn("orders: telling a customer their confirmed order", "tenant", tenant, "reference", d.reference, "err", err)
+		}
+		return true
 	}
-	s.lowerDraftStock(ctx, tenant, d)
-	if err := s.tellChatOrder(context.WithoutCancel(ctx), tenant, "system:orders", "", d); err != nil {
-		s.Logger.Warn("orders: telling a customer their confirmed order", "tenant", tenant, "reference", d.reference, "err", err)
+	return false
+}
+
+// yesToSentTx reports whether a customer's yes (message) answers the order
+// as it was sent to them: newer than the ask, and no other message of the
+// business's in the thread between the order's own message and the yes.
+func yesToSentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, chats []uuid.UUID, d draftRow, message uuid.UUID) (bool, error) {
+	if d.askedAt == nil {
+		return false, nil
 	}
-	return true
+	var at time.Time
+	if err := tx.QueryRow(ctx, `SELECT created_at FROM customer_messages WHERE tenant_id = $1 AND id = $2`, tenant, message).Scan(&at); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	if !at.After(*d.askedAt) {
+		return false, nil
+	}
+	// The order's own message (askOrderDraft's client id, on the version
+	// sent), else the ask itself.
+	var other bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM customer_messages m WHERE m.tenant_id = $1 AND m.conversation_id = ANY ($2) AND m.mine
+		AND m.created_at < $3 AND m.created_at > COALESCE((SELECT min(c.created_at) FROM customer_messages c WHERE c.tenant_id = $1 AND c.conversation_id = ANY ($2)
+		AND c.client_id = $4), $5))`, tenant, chats, at, fmt.Sprintf("ask:%s:%d", d.id, d.body.SentVersion-1), *d.askedAt).Scan(&other)
+	return !other, err
+}
+
+// tellYesHeldTx tells those who handle orders (else the owners) that a
+// customer said yes to an order changed since it was sent to them (why
+// "changed"), or one that could not be placed as it stood ("unplaced"):
+// the order is back with them. Nothing of the customer's is in it (their
+// name is sealed): the chat, opened, says who.
+func (s *Server) tellYesHeldTx(ctx context.Context, tx pgx.Tx, tenant, chat uuid.UUID, why string) error {
+	users, err := holdersTx(ctx, tx, PermOrders)
+	if err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		if users, err = ownersTx(ctx, tx); err != nil {
+			return err
+		}
+	}
+	title, body := "A customer said yes to an order changed since you sent it", "Look at it in their chat, and send it again."
+	if why == "unplaced" {
+		title, body = "A customer said yes to an order that cannot be placed now", "Something on it ran out or changed. Look at it in their chat."
+	}
+	return notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: title, Body: body,
+		Link: "/chat?with=c-" + chat.String(), Group: "order-yes:" + chat.String()})
 }
 
 // byCustomer is who confirmed an order the customer said yes to.
