@@ -70,6 +70,7 @@ func (s *Server) customerDoorRoutes(r chi.Router) {
 	r.Post("/me/chats/{id}/orders", s.doorPlaceOrder)
 	r.Post("/me/chats/{id}/bookings", s.doorBook)
 	r.Get("/me/chats/{id}/orders/{reference}/pay", s.doorPay)
+	r.Post("/me/chats/{id}/orders/confirm", s.personConfirmOrder)
 	r.Get("/me/chats/{id}/invoices/{invoice}/transfer", s.getCustomerTransfer)
 	r.Post("/me/chats/{id}/invoices/{invoice}/transfer", s.askCustomerTransfer)
 }
@@ -219,6 +220,9 @@ type personMessage struct {
 	// business to play until, its words, the answer, or the quiet line
 	// "Sent to …" (docs/spec/voice.md §36).
 	Voice json.RawMessage `json:"voice,omitempty"`
+	// Confirm: an order the business sent them to confirm, still waiting
+	// on their yes: its Confirm and Confirm and pay (order_buttons.go).
+	Confirm *orderConfirmView `json:"confirm,omitempty"`
 }
 
 const personChatCols = `c.id, c.tenant_id, c.last_message_at, c.muted, c.archived, c.blocked_at IS NOT NULL, c.business_blocked_at IS NOT NULL, c.offers,
@@ -826,6 +830,8 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	// Pay from my wallet, where the card is the person's to pay now.
 	s.markCardsPayable(ctx, person, business, out)
+	// Confirm, under an order sent to them to confirm.
+	s.markToConfirm(ctx, business, out)
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
 }
 

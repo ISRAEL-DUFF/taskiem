@@ -8445,6 +8445,22 @@
       "text": "Mun gode, za mu dawo gare ka nan ba da jimawa ba.",
       "reviewed": false
     },
+    "customer.order_button_confirm": {
+      "text": "Tabbatar",
+      "reviewed": false
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Tabbatar ka biya",
+      "reviewed": false
+    },
+    "customer.chat_paid_cash": {
+      "text": "An biya da tsabar kuɗi, mun gode.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "Za ka biya ta hanyar tura kuɗi zuwa asusun mu, kamar yadda muka amince.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "Ba ka biya odar ka {reference} a kan lokaci ba, don haka an soke ta. Rubuto mana don sake yin oda.",
       "reviewed": false

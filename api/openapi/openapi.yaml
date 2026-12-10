@@ -18136,7 +18136,8 @@ paths:
                   type: integer
                 pay:
                   type: string
-                  enum: [transfer, on_delivery, later, '']
+                  enum: [transfer, on_delivery, later, cash, bank_transfer, '']
+                  description: 'How they pay: transfer, by the pay link (only where the business has a page to pay on); on_delivery (a delivery only); later, as arranged; cash, paid in cash as it is confirmed (recorded as cash in, the order paid); bank_transfer, into the business''s own account, matched when it comes (To match).'
       responses:
         '200':
           description: The order
@@ -18246,6 +18247,36 @@ paths:
       - Customers
       summary: Send a confirmed order to the customer again
       description: 'Once: the same send is not repeated.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-drafts/{id}/cash/undo:
+    post:
+      operationId: undoOrderDraftCash
+      tags:
+      - Customers
+      summary: Undo an order's payment in cash
+      description: 'An order confirmed paid in cash by mistake: its payment is taken off it (back to confirmed, not paid; refused when the order went on) and its cash in the money log is reversed. It stays, paid as arranged, so money that comes in for it is still matched. 409 when it is not recorded as paid in cash.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -31946,6 +31977,63 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/orders/confirm:
+    post:
+      operationId: confirmMyChatOrder
+      tags:
+      - You
+      summary: Confirm an order the business sent you
+      description: 'Confirm or Confirm and pay under an order the business sent to confirm (a message''s `confirm`). The press is kept as your message ("Confirm") and is your yes: confirmed once (a second press answers already), with its reference and, for Confirm and pay, its pay link to open; held when the order changed since it was sent (the business has it, and answers you). 400 for a button that is not for this chat.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [button]
+              properties:
+                button:
+                  type: string
+                  description: The message's confirm.button or confirm.pay_button.
+                client_id:
+                  type: string
+                  maxLength: 80
+      responses:
+        '200':
+          description: What the press did
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message]
+                properties:
+                  status:
+                    type: string
+                    enum: [confirmed, already, held]
+                  reference:
+                    type: string
+                    description: The order it became (confirmed, already).
+                  url:
+                    type: string
+                    description: 'Confirm and pay, paid by its pay link: the page to pay on.'
+                  message:
+                    $ref: '#/components/schemas/PersonMessage'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/orders/{reference}/pay:
@@ -64407,6 +64495,19 @@ components:
         offer:
           type: boolean
           description: An offer (marked Offer, with Stop offers under it).
+        confirm:
+          type: object
+          additionalProperties: false
+          required: [draft_id, button]
+          description: 'An order the business sent you to confirm, still waiting on your yes: show Confirm (button) and, when given, Confirm and pay (pay_button) under it; POST /v1/me/chats/{id}/orders/confirm.'
+          properties:
+            draft_id:
+              type: string
+              format: uuid
+            button:
+              type: string
+            pay_button:
+              type: string
         warn_transfer:
           type: boolean
           description: 'The business''s message asks for a transfer to an account (ten digits standing alone with a banking word): warn that paying is only ever through Taskiem''s pay links (§15).'
@@ -66859,7 +66960,11 @@ components:
             type: string
         pay:
           type: string
-          enum: [transfer, on_delivery, later]
+          enum: [transfer, on_delivery, later, cash, bank_transfer]
+        cash_payment_id:
+          type: string
+          format: uuid
+          description: 'Confirmed paid in cash: the order''s payment, undone (with its cash in the money log) by POST /v1/order-drafts/{id}/cash/undo.'
         items_kobo:
           type: integer
         total_kobo:

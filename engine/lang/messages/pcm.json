@@ -8697,6 +8697,24 @@
       "text": "Thank you, we go get back to you soon.",
       "reviewed": false
     },
+    "customer.order_button_confirm": {
+      "text": "Confirm",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Confirm and pay",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.chat_paid_cash": {
+      "text": "You don pay cash, thank you.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "You go pay by bank transfer, as we don agree.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "You no pay for your order {reference} on time, so we don cancel am. Write us make you order again.",
       "reviewed": false

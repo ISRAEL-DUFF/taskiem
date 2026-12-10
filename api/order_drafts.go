@@ -26,10 +26,12 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/orders/read"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // Orders from customers' messages (docs/spec/chat-five-more-flows.md, flow
@@ -65,6 +67,11 @@ type draftBody struct {
 	// sent it", and their yes to the old one confirms nothing.
 	ToConfirm   bool `json:"to_confirm,omitempty"`
 	SentVersion int  `json:"sent_version,omitempty"`
+	// CashPayment and CashEntry: confirmed paid in cash (Pay cash), the
+	// order's payment and the money log's cash in that it counts, both
+	// undone by Undo (POST /v1/order-drafts/{id}/cash/undo).
+	CashPayment *uuid.UUID `json:"cash_payment,omitempty"`
+	CashEntry   *uuid.UUID `json:"cash_entry,omitempty"`
 }
 
 func (b draftBody) total() int64 {
@@ -123,6 +130,9 @@ type orderDraftView struct {
 	// ChangedSinceSent: changed since, so it waits to be sent again.
 	ToConfirm        bool `json:"to_confirm,omitempty"`
 	ChangedSinceSent bool `json:"changed_since_sent,omitempty"`
+	// CashPaymentID: confirmed paid in cash, still undoable by
+	// POST /v1/order-drafts/{id}/cash/undo.
+	CashPaymentID *uuid.UUID `json:"cash_payment_id,omitempty"`
 }
 
 // draftRow is a draft as read, opened.
@@ -241,6 +251,9 @@ func (d draftRow) view() orderDraftView {
 	if d.status == "asked" {
 		v.ToConfirm = d.body.ToConfirm
 		v.ChangedSinceSent = d.changedSinceSent()
+	}
+	if d.status == "confirmed" && d.body.Pay == storefront.ChatPayCash {
+		v.CashPaymentID = d.body.CashPayment
 	}
 	if why := d.ready(); why != "" {
 		if d.status == "open" || d.status == "asked" {
@@ -637,6 +650,7 @@ func (s *Server) orderDraftRoutes(r chi.Router) {
 	r.With(s.need(PermOrders), s.tenantWide).Post("/order-drafts/{id}/confirm", s.confirmOrderDraft)
 	r.With(s.need(PermOrders), s.tenantWide).Post("/order-drafts/{id}/tell", s.tellOrderDraft)
 	r.With(s.need(PermOrders), s.tenantWide).Post("/order-drafts/{id}/drop", s.dropOrderDraft)
+	r.With(s.need(PermOrders), s.tenantWide).Post("/order-drafts/{id}/cash/undo", s.undoDraftCash)
 }
 
 func (s *Server) orderDraftFail(w http.ResponseWriter, r *http.Request, err error) {
@@ -1127,10 +1141,10 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 		}
 		if c.Pay != nil {
 			switch *c.Pay {
-			case storefront.ChatPayTransfer, storefront.ChatPayOnDelivery, storefront.ChatPayLater, "":
+			case storefront.ChatPayTransfer, storefront.ChatPayOnDelivery, storefront.ChatPayLater, storefront.ChatPayCash, storefront.ChatPayBankTransfer, "":
 				b.Pay = *c.Pay
 			default:
-				return badDraft("paid by transfer, when it arrives, or later")
+				return badDraft("paid by transfer, when it arrives, in cash, by bank transfer, or later")
 			}
 		}
 	case "own":
@@ -1238,12 +1252,16 @@ func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	var d draftRow
 	var chat customerChatView
+	var opts draftOptions
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		var err error
 		if d, err = s.draftTx(ctx, tx, p.TenantID, chi.URLParam(r, "id"), false); err != nil {
 			return err
 		}
-		chat, _, err = s.customerChatIn(ctx, tx, p.TenantID, d.chat.String())
+		if chat, _, err = s.customerChatIn(ctx, tx, p.TenantID, d.chat.String()); err != nil {
+			return err
+		}
+		opts, err = s.draftOptionsTx(ctx, tx, p.TenantID)
 		return err
 	})
 	if err != nil {
@@ -1265,15 +1283,19 @@ func (s *Server) askOrderDraft(w http.ResponseWriter, r *http.Request) {
 	l := s.Orders.CustomerLanguage(ctx, p.TenantID)
 	text := s.customerQuestions(l, d.body.Draft)
 	toConfirm := len(d.body.Open()) == 0
+	var buttons []whatsapp.Button
 	if toConfirm {
 		// Nothing to ask: the whole order, for them to confirm (the app's
 		// New order, "Send to them to confirm"). Past WhatsApp's 24 hours
 		// it goes as one line of the template: a long order then goes
-		// short, its count and total.
+		// short, its count and total. Inside them, with its Confirm (and
+		// Confirm and pay) buttons for the version it is sent as
+		// (order_buttons.go); in the app, the person's side shows them.
 		text = s.customerToConfirm(l, d.body, chat.Line == lineWhatsApp && !chat.WindowOpen)
+		buttons = s.orderButtons(l, p.TenantID, d, d.version+1, opts.PayPage)
 	}
 	if _, _, err := s.sendCustomer(ctx, p.TenantID, d.chat.String(), customerSend{Text: text, ClientID: fmt.Sprintf("ask:%s:%d", d.id, d.version),
-		SenderID: p.Actor(), SenderName: s.memberFirstName(ctx, p)}); err != nil {
+		SenderID: p.Actor(), SenderName: s.memberFirstName(ctx, p), Buttons: buttons}); err != nil {
 		s.orderDraftFail(w, r, err)
 		return
 	}
@@ -1557,7 +1579,41 @@ func (s *Server) placeDraftTx(ctx context.Context, tx pgx.Tx, d *draftRow, items
 	d.body.Pay = how
 	d.status = "confirmed"
 	d.order, d.reference, d.orderStatus = &ord.ID, ord.Reference, ord.Status
+	if how == storefront.ChatPayCash {
+		if err := s.paidInCashTx(ctx, tx, d, ord, by); err != nil {
+			return err
+		}
+	}
 	return s.saveDraftTx(ctx, tx, d, by)
+}
+
+// paidInCashTx records an order confirmed paid in cash (They've already
+// agreed, Paid in cash) as any cash taken is: cash in, settled, in the
+// money log (Money's takings), counted towards the order (paid) by the
+// same path matching counts money by (storefront.CountPayment). Both are
+// kept on the draft for Undo. The order's paid flow is not run: its stock
+// goes as a confirmed order's does (lowerDraftStock), and the customer's
+// confirmation says it was paid in cash (tellChatOrder).
+func (s *Server) paidInCashTx(ctx context.Context, tx pgx.Tx, d *draftRow, ord storefront.Order, by string) error {
+	amount := ord.Payable()
+	entry, _, err := s.moneyLog().RecordTx(ctx, tx, d.tenant, moneylog.Entry{Direction: "in", Kind: "cash", Status: "settled", Channel: "cash",
+		Reference: "order-cash:" + ord.Reference, AmountKobo: &amount, Source: "entered", Description: "Cash for order " + ord.Reference, EnteredBy: by})
+	if err != nil {
+		return err
+	}
+	// The cash is the order's: the matcher never offers it elsewhere.
+	if _, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state) VALUES ($1, $2, 'matched')
+		ON CONFLICT (entry_id) DO UPDATE SET state = 'matched', considered_at = now()`, entry, d.tenant); err != nil {
+		return err
+	}
+	c, err := s.Orders.CountPayment(ctx, tx, d.tenant, ord.Reference, storefront.PaymentIn{EntryID: &entry, AmountKobo: amount, How: "manual", By: by,
+		Reasons: []string{"paid in cash when the order was confirmed"}})
+	if err != nil {
+		return err
+	}
+	d.body.CashEntry, d.body.CashPayment = &entry, &c.PaymentID
+	d.orderStatus = c.Order.Status
+	return nil
 }
 
 // lowerDraftStock lowers a confirmed order's stock now when it is paid
@@ -1642,10 +1698,56 @@ func (s *Server) tellChatOrder(ctx context.Context, tenant uuid.UUID, senderID, 
 		}
 	case storefront.ChatPayOnDelivery:
 		b.WriteString("\n\n" + t("customer.chat_pay_door"))
+	case storefront.ChatPayCash:
+		b.WriteString("\n\n" + t("customer.chat_paid_cash"))
+	case storefront.ChatPayBankTransfer:
+		b.WriteString("\n\n" + t("customer.chat_pay_bank"))
 	}
 	_, _, err := s.sendCustomer(ctx, tenant, d.chat.String(), customerSend{Text: b.String(), ClientID: "order:" + d.reference,
 		SenderID: senderID, SenderName: senderName})
 	return err
+}
+
+// undoDraftCash answers POST /v1/order-drafts/{id}/cash/undo: an order
+// confirmed paid in cash by mistake (the toast's Undo). The payment is
+// taken off the order (back to confirmed, not paid: storefront's
+// UndoPayment, refused once the order went on) and the cash in the money
+// log is reversed (moneylog.UndoEnteredTx), as undoing a cash sale does;
+// the order stays, paid as arranged (later), so money that comes in for
+// it is still matched. 409 when it was not paid in cash, or was undone.
+func (s *Server) undoDraftCash(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	ctx := r.Context()
+	var d draftRow
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		var err error
+		if d, err = s.draftTx(ctx, tx, p.TenantID, chi.URLParam(r, "id"), true); err != nil {
+			return err
+		}
+		if d.status != "confirmed" || d.body.Pay != storefront.ChatPayCash || d.body.CashPayment == nil || d.body.CashEntry == nil {
+			return customerSendErr{http.StatusConflict, "this order is not recorded as paid in cash"}
+		}
+		ord, _, err := s.Orders.UndoPayment(ctx, tx, p.TenantID, *d.body.CashPayment, p.Actor())
+		if err != nil {
+			return err
+		}
+		if _, err := s.moneyLog().UndoEnteredTx(ctx, tx, p.TenantID, *d.body.CashEntry, p.Actor(), false); err != nil {
+			return err
+		}
+		d.body.Pay, d.body.CashPayment, d.body.CashEntry = storefront.ChatPayLater, nil, nil
+		d.orderStatus = ord.Status
+		return s.saveDraftTx(ctx, tx, &d, p.Actor())
+	})
+	switch {
+	case errors.Is(err, storefront.ErrDecision), errors.Is(err, moneylog.ErrNotUndoable):
+		msg := strings.TrimPrefix(err.Error(), storefront.ErrDecision.Error()+": ")
+		writeErr(w, http.StatusConflict, strings.TrimPrefix(msg, moneylog.ErrNotUndoable.Error()+": "))
+		return
+	case err != nil:
+		s.orderDraftFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d.view())
 }
 
 // dropOrderDraft answers POST /v1/order-drafts/{id}/drop: staff drop a
@@ -1821,10 +1923,20 @@ func (s *Server) ChatNotify(ctx context.Context, tenant uuid.UUID, ord storefron
 // a short holding reply. It reports whether the message was taken as such a
 // yes; false, it is read as before.
 func (s *Server) confirmOnYes(ctx context.Context, tenant, chat, message uuid.UUID, text string) bool {
+	return s.confirmYes(ctx, tenant, chat, message, text, nil).Taken
+}
+
+// confirmYes is confirmOnYes, for a typed yes (pressed nil) or a press of
+// the order's Confirm or Confirm and pay (order_buttons.go): a press is a
+// yes whatever its words, to the order it names (in this thread), at the
+// version it names; one to an order no longer waiting on it is held (or,
+// confirmed already, nothing more), and it is never read as anything else.
+func (s *Server) confirmYes(ctx context.Context, tenant, chat, message uuid.UUID, text string, pressed *orderButton) yesOutcome {
+	var out yesOutcome
 	if s.Orders == nil {
-		return false
+		return out
 	}
-	yes := lang.MatchOrderYes(text, s.yesTags(ctx, tenant))
+	yes := pressed != nil || lang.MatchOrderYes(text, s.yesTags(ctx, tenant))
 	var items []storefront.Item
 	var itemsErr error
 	if yes {
@@ -1837,47 +1949,81 @@ func (s *Server) confirmOnYes(ctx context.Context, tenant, chat, message uuid.UU
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		// Most messages come to a thread with no order waiting on them:
 		// looked at first, before anything sealed is opened.
-		var waiting bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_drafts d WHERE d.tenant_id = $1 AND d.status = 'asked' AND d.conversation_id IN
-			(SELECT c.id FROM customer_conversations c WHERE c.tenant_id = $1 AND (c.id = $2 OR c.linked_to = $2
-			OR c.id = (SELECT x.linked_to FROM customer_conversations x WHERE x.tenant_id = $1 AND x.id = $2))))`, tenant, chat).Scan(&waiting); err != nil || !waiting {
-			return err
+		if pressed == nil {
+			var waiting bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_drafts d WHERE d.tenant_id = $1 AND d.status = 'asked' AND d.conversation_id IN
+				(SELECT c.id FROM customer_conversations c WHERE c.tenant_id = $1 AND (c.id = $2 OR c.linked_to = $2
+				OR c.id = (SELECT x.linked_to FROM customer_conversations x WHERE x.tenant_id = $1 AND x.id = $2))))`, tenant, chat).Scan(&waiting); err != nil || !waiting {
+				return err
+			}
 		}
 		t, err := s.customerThreadIn(ctx, tx, tenant, chat.String())
 		if err != nil {
 			return err
 		}
-		var id uuid.UUID
-		err = tx.QueryRow(ctx, `SELECT id FROM order_drafts WHERE tenant_id = $1 AND conversation_id = ANY ($2) AND status = 'asked'
-			ORDER BY asked_at DESC NULLS LAST LIMIT 1`, tenant, t.ids()).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		id := uuid.Nil
+		if pressed != nil {
+			id = pressed.Draft
+		} else {
+			err = tx.QueryRow(ctx, `SELECT id FROM order_drafts WHERE tenant_id = $1 AND conversation_id = ANY ($2) AND status = 'asked'
+				ORDER BY asked_at DESC NULLS LAST LIMIT 1`, tenant, t.ids()).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+		d, err = s.draftTx(ctx, tx, tenant, id.String(), true)
+		if pressed != nil && (errors.Is(err, errDraftNone) || err == nil && !slices.Contains(t.ids(), d.chat)) {
+			// Not an order of this thread's.
+			out.Taken, out.Refused = true, true
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if d, err = s.draftTx(ctx, tx, tenant, id.String(), true); err != nil {
-			return err
-		}
-		if d.status != "asked" || !d.body.ToConfirm || len(d.body.Open()) > 0 {
+		if pressed != nil {
+			out.Taken = true
+			switch {
+			case d.status == "confirmed":
+				// Pressed again, or after their typed yes: confirmed once.
+				out.Already = true
+				return nil
+			case d.status != "asked" || !d.body.ToConfirm || len(d.body.Open()) > 0:
+				// No longer waiting on them (back with staff, dropped):
+				// held, as a yes to an order changed since it was sent.
+				held = true
+				s.savepoint(ctx, tx, "orders: telling of a press on an order no longer sent", func(sp pgx.Tx) error {
+					return s.tellYesHeldTx(ctx, sp, tenant, t.view.ID, "changed")
+				})
+				return markActedTx(ctx, tx, tenant, &message)
+			}
+		} else if d.status != "asked" || !d.body.ToConfirm || len(d.body.Open()) > 0 {
 			return nil
 		}
 		if yes {
-			if yes, err = yesToSentTx(ctx, tx, tenant, t.ids(), d, message); err != nil {
+			if yes, err = yesToSentTx(ctx, tx, tenant, t.ids(), d, message, pressed != nil); err != nil {
 				return err
 			}
 		}
 		if !yes {
+			if pressed != nil {
+				// A press older than the ask (read late): nothing.
+				return nil
+			}
 			// Not a yes to the order as sent: back with staff, and the
 			// message read as before.
 			d.status, d.body.ToConfirm = "open", false
 			return s.saveDraftTx(ctx, tx, &d, byCustomer)
 		}
+		out.Taken = true
 		if err := markActedTx(ctx, tx, tenant, &message); err != nil {
 			return err
 		}
 		why := "changed"
-		if !d.changedSinceSent() && itemsErr == nil {
+		outdated := d.changedSinceSent() || pressed != nil && pressed.Version != d.body.SentVersion
+		if !outdated && itemsErr == nil {
 			// Placed in a savepoint: an order that cannot be placed now
 			// goes back to staff instead.
 			sp, err := tx.Begin(ctx)
@@ -1920,31 +2066,34 @@ func (s *Server) confirmOnYes(ctx context.Context, tenant, chat, message uuid.UU
 	})
 	if err != nil {
 		s.Logger.Warn("orders: a customer's yes", "tenant", tenant, "err", err)
-		return false
+		return yesOutcome{Taken: pressed != nil}
 	}
+	out.d = d
 	switch {
 	case held:
+		out.Held = true
 		// The customer is not left without an answer.
 		l := s.Orders.CustomerLanguage(ctx, tenant)
 		if _, _, err := s.sendCustomer(context.WithoutCancel(ctx), tenant, chat.String(), customerSend{Text: tr(l, "customer.order_yes_hold"),
 			ClientID: fmt.Sprintf("yes-hold:%s:%d", d.id, d.version), SenderID: "system:orders"}); err != nil {
 			s.Logger.Warn("orders: a holding reply to a customer's yes", "tenant", tenant, "err", err)
 		}
-		return true
 	case placed:
+		out.Placed = true
 		s.lowerDraftStock(ctx, tenant, d)
 		if err := s.tellChatOrder(context.WithoutCancel(ctx), tenant, "system:orders", "", d); err != nil {
 			s.Logger.Warn("orders: telling a customer their confirmed order", "tenant", tenant, "reference", d.reference, "err", err)
 		}
-		return true
 	}
-	return false
+	return out
 }
 
 // yesToSentTx reports whether a customer's yes (message) answers the order
 // as it was sent to them: newer than the ask, and no other message of the
 // business's in the thread between the order's own message and the yes.
-func yesToSentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, chats []uuid.UUID, d draftRow, message uuid.UUID) (bool, error) {
+// A press of the order's own button (pressed) names the order it answers:
+// newer than the ask is enough.
+func yesToSentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, chats []uuid.UUID, d draftRow, message uuid.UUID, pressed bool) (bool, error) {
 	if d.askedAt == nil {
 		return false, nil
 	}
@@ -1957,6 +2106,9 @@ func yesToSentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, chats []uuid.
 	}
 	if !at.After(*d.askedAt) {
 		return false, nil
+	}
+	if pressed {
+		return true, nil
 	}
 	// The order's own message (askOrderDraft's client id, on the version
 	// sent), else the ask itself.

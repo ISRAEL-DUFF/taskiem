@@ -386,9 +386,13 @@ never one of the business's products.
     sheet of What and Price; the line (`own`) is on this order only, with
     "₦1,500 · on this order only" under it, stepped as any line. It is
     never added to the products.
-  - **How it gets to them**: They pick it up (first) or Delivery
-    (`TkChoiceChips`). Delivery takes an address (where their last order
-    went, if one did; **Saved** for a saved place; or typed) and a fee.
+  - **How it gets to them**: They pick it up or Delivery
+    (`TkChoiceChips`); **Delivery is chosen as the page opens** (the
+    demo, 10 December 2026). Delivery takes an address (where their last
+    order went, if one did, filled in; **Saved** for a saved place; or
+    typed) and a fee, empty (₦0, "free" to them) until typed: the business
+    has no one delivery fee to start from (its delivery areas each have
+    their own, and the page sets no area).
   - **Note to them**, optional, with "Sent to them with the order" under
     it: it goes to the customer with the order. The chat's card shows it
     the same way ("Note to them: …").
@@ -445,14 +449,51 @@ never one of the business's products.
   "Should I add a drink?" is not one). Anything else they say (typed, in
   the app, or a voice note), or such a yes, hands the order back to staff
   (open, no longer waiting) and is read as before, so a later "ok"
-  confirms nothing until staff send it again. Their WhatsApp message has
-  no buttons, so there is no Confirm to tap.
-- **They've already agreed:** "How are they paying?": Send them a pay link
-  (only where the business takes payment on the order's page), They pay on
-  delivery (only for a delivery), I'll arrange it with them; then it is
-  confirmed, and Orders says "Order confirmed" ("Order confirmed, but not
-  sent to <name>", with why when the server says). There is no "paid in
-  cash already": cash is arranged.
+  confirms nothing until staff send it again.
+- **Confirm and Confirm and pay** (the demo; `api/order_buttons.go`):
+  the customer can tap rather than type. On WhatsApp, inside the 24
+  hours, the order's message carries reply buttons, **Confirm** and,
+  where the business has a page to pay on and staff chose the pay link or
+  nothing, **Confirm and pay**; the words still end "Reply YES…", and
+  past the 24 hours (the template, which takes no buttons) or for an
+  order longer than WhatsApp lets buttons carry, they go alone, as
+  before. In the customer's own app and on the web (their chat with the
+  business on You), the same two sit under that message while it waits
+  on them (`confirm` on the person's message), and go once it is
+  confirmed, changed or handed back. A tap is their yes: kept in the chat
+  as their message ("Confirm"), and taken by the same path and checks
+  as a typed yes (still sent to confirm, the version sent, after the
+  send); a second tap, or a tap and a typed yes, confirms once; a tap on
+  an order changed since (or sent again since) is held as an outdated yes
+  is (the holding reply, and staff told). Confirm and pay then opens its
+  pay page (the app; on the web, "Pay now" on the notice; on WhatsApp the
+  confirmation carries the link, as for any yes). Each button is signed
+  and names the business, the order and the version sent, so it cannot
+  be forged or pressed onto another order or in another chat.
+- **They've already agreed:** "How are they paying?" (`pickOneOf`, each
+  in plain words with one line): **Send them a pay link** ("They pay on
+  its page"; only where the business takes payment on the order's page),
+  **Paid in cash** ("Counted in Money now"), **Paying by transfer**
+  ("Matched when it comes in"), **They pay on delivery** ("At the door";
+  only for a delivery), **I'll arrange it with them** ("As you agree");
+  then it is confirmed, and Orders says "Order confirmed" ("Order
+  confirmed, but not sent to <name>", with why when the server says).
+  - **Paid in cash** records the cash as any cash taken is: cash in,
+    settled, in the money log (Money's takings), counted to the order by
+    the path matching counts money by, so the order is paid ("Paid" on
+    its card, the customer told "Paid in cash, thank you."). The toast,
+    "Order confirmed, paid in cash", has **Undo**: the payment taken off
+    the order and the cash reversed in the money log (refused once the
+    order went on); the order stays, as arranged.
+  - **Paying by transfer** is confirmed and waits for its money, as any
+    order taken without online payment does: To match offers it, and a
+    transfer of its amount that comes in is suggested for it (by the
+    amount, the payer's name against the customer's, the day) and pays it
+    once confirmed. Nothing more was needed for the matching; the way is
+    recorded on the order ("Paying by transfer · matched when it comes in"
+    on the chat's card) and the customer is told "You pay by bank
+    transfer, as agreed with us." (the business's account is theirs to
+    give: there is no account number for it to send).
 - **Back in Orders:** **Waiting for the customer**, above the rest: those
   sent and not yet answered (`GET /v1/order-drafts?status=asked`), who,
   "2 items · sent 1 hour ago", the total and Waiting in grey words (as
