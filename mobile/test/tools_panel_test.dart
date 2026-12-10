@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/chat/counter.dart' show SellScreen;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/prefs.dart';
 import 'package:taskiem/app/session.dart';
@@ -188,7 +189,7 @@ void main() {
     await settle(t);
     await t.tap(tile('Sell'));
     await settle(t);
-    expect(find.bySemanticsLabel('Search items'), findsOneWidget);
+    expect(find.byType(SellScreen), findsOneWidget);
     expect(find.text('Search sell'), findsNothing);
   });
 
