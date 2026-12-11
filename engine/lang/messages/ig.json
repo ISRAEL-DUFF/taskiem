@@ -2585,6 +2585,10 @@
       "text": "Arịrịo adịla otutu site na nomba a. Biko nwaa ozo ma emechaa.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Ozi olu ka nọ na nnwale (beta), ya mere biko lelee nke a.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "Anụghị m okwu ọ bụla n'ozi olu ahụ. Biko pịnye ozi gị.",
       "reviewed": false
@@ -4116,6 +4120,42 @@
     },
     "wa.money.refused": {
       "text": "Enweghị m ike ide nke ahụ: {reason}",
+      "reviewed": false
+    },
+    "wa.money.spent": {
+      "text": "{when} unu jiri {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} unu ejighị ego ọ bụla.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Unu enweghị ike ịhụ ego na {org}.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Taa",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Ụnyahụ",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Izu a",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Izu gara aga",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Ọnwa a",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Ọnwa gara aga",
       "reviewed": false
     },
     "wa.no_org": {

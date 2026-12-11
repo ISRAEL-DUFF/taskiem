@@ -320,6 +320,101 @@ class TaskiemApi {
     await _t.send('POST', '/v1/taskiem-chat/menus/${Uri.encodeComponent(id)}/close', body: body.toJson());
   }
 
+  /// Save an expense card of the Taskiem chat (`POST /v1/taskiem-chat/expenses/{id}/save`)
+  Future<SaveChatExpenseResponse> saveChatExpense({required SaveChatExpenseRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/taskiem-chat/expenses/${Uri.encodeComponent(id)}/save', body: body.toJson());
+    return SaveChatExpenseResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The account of an account card, to pay (`GET /v1/taskiem-chat/accounts/{id}`)
+  Future<GetChatAccountResponse> getChatAccount({required String id}) async {
+    final j = await _t.send('GET', '/v1/taskiem-chat/accounts/${Uri.encodeComponent(id)}');
+    return GetChatAccountResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Save the account of an account card (`POST /v1/taskiem-chat/accounts/{id}/save`)
+  Future<SaveChatAccountResponse> saveChatAccount({required SaveChatAccountRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/taskiem-chat/accounts/${Uri.encodeComponent(id)}/save', body: body.toJson());
+    return SaveChatAccountResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Your accountant (`GET /v1/money/accountant`)
+  Future<MoneyAccountant> getMoneyAccountant() async {
+    final j = await _t.send('GET', '/v1/money/accountant');
+    return MoneyAccountant.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Save your accountant (`PUT /v1/money/accountant`)
+  Future<MoneyAccountant> putMoneyAccountant({required MoneyAccountantIn body}) async {
+    final j = await _t.send('PUT', '/v1/money/accountant', body: body.toJson());
+    return MoneyAccountant.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Email the files to your accountant (`POST /v1/money/accountant/send`)
+  Future<MoneyAccountantSent> sendMoneyAccountant({required MoneyAccountantSendRequest body}) async {
+    final j = await _t.send('POST', '/v1/money/accountant/send', body: body.toJson());
+    return MoneyAccountantSent.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Close a leak (`POST /v1/money/leaks/{id}/close`)
+  Future<Object?> closeMoneyLeak({required CloseMoneyLeakRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/money/leaks/${Uri.encodeComponent(id)}/close', body: body.toJson());
+    return j;
+  }
+
+  /// Give a leak to a member (`POST /v1/money/leaks/{id}/assign`)
+  Future<MoneyLeak> assignMoneyLeak({required AssignMoneyLeakRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/money/leaks/${Uri.encodeComponent(id)}/assign', body: body.toJson());
+    return MoneyLeak.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Undo a leak's close (`POST /v1/money/leaks/{id}/reopen`)
+  Future<MoneyLeak> reopenMoneyLeak({required String id}) async {
+    final j = await _t.send('POST', '/v1/money/leaks/${Uri.encodeComponent(id)}/reopen');
+    return MoneyLeak.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Match a payment from a card of the Taskiem chat (`POST /v1/taskiem-chat/money-match`)
+  Future<TaskiemCardsAnswer> taskiemMoneyMatch({required TaskiemMoneyMatchRequest body}) async {
+    final j = await _t.send('POST', '/v1/taskiem-chat/money-match', body: body.toJson());
+    return TaskiemCardsAnswer.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Answer No or Later on a money-in card (`POST /v1/taskiem-chat/money-in/{id}/answer`)
+  Future<TaskiemMoneyInAnswerResponse> taskiemMoneyInAnswer({required TaskiemMoneyInAnswerRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/taskiem-chat/money-in/${Uri.encodeComponent(id)}/answer', body: body.toJson());
+    return TaskiemMoneyInAnswerResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Undo a match from its message in the Taskiem chat (`POST /v1/taskiem-chat/matched/{id}/undo`)
+  Future<TaskiemMatchedUndoResponse> taskiemMatchedUndo({required String id}) async {
+    final j = await _t.send('POST', '/v1/taskiem-chat/matched/${Uri.encodeComponent(id)}/undo');
+    return TaskiemMatchedUndoResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A page order card in the Taskiem chat, as the order stands now (`GET /v1/taskiem-chat/page-orders/{id}`)
+  Future<TaskiemPageOrderResponse> taskiemPageOrder({required String id}) async {
+    final j = await _t.send('GET', '/v1/taskiem-chat/page-orders/${Uri.encodeComponent(id)}');
+    return TaskiemPageOrderResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Delete a voice note's recording in the Taskiem chat (`DELETE /v1/taskiem-chat/{id}/recording`)
+  Future<void> deleteTaskiemVoiceRecording({required String id}) async {
+    await _t.send('DELETE', '/v1/taskiem-chat/${Uri.encodeComponent(id)}/recording');
+  }
+
+  /// Whether Taskiem recognises the business's own money (`GET /v1/money/settings`)
+  Future<MoneyInSettings> getMoneyInSettings() async {
+    final j = await _t.send('GET', '/v1/money/settings');
+    return MoneyInSettings.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Change the money settings (`PUT /v1/money/settings`)
+  Future<MoneyInSettings> putMoneyInSettings({required PutMoneyInSettingsRequest body}) async {
+    final j = await _t.send('PUT', '/v1/money/settings', body: body.toJson());
+    return MoneyInSettings.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Do an action from a menu outside the Taskiem chat (`POST /v1/chat/actions/{id}/run`)
   Future<RunChatActionResponse> runChatAction({required RunChatActionRequest body, required String id}) async {
     final j = await _t.send('POST', '/v1/chat/actions/${Uri.encodeComponent(id)}/run', body: body.toJson());
@@ -676,6 +771,18 @@ class TaskiemApi {
   Future<GetStockResponse> getStock() async {
     final j = await _t.send('GET', '/v1/stock');
     return GetStockResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// One sale (`GET /v1/stock/sales/{id}`)
+  Future<GetSaleResponse> getSale({required String id}) async {
+    final j = await _t.send('GET', '/v1/stock/sales/${Uri.encodeComponent(id)}');
+    return GetSaleResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Tell a change made with a chat tool as a diary line (`POST /v1/chat-diary`)
+  Future<PostChatDiaryResponse> postChatDiary({required PostChatDiaryRequest body}) async {
+    final j = await _t.send('POST', '/v1/chat-diary', body: body.toJson());
+    return PostChatDiaryResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// The Stock page's stock items (`GET /v1/stock/stock-items`)
@@ -5101,7 +5208,7 @@ class GetChatAlertsResponse {
 
 /// An alert as a chat card, with what its next step needs.
 class ChatAlert {
-  const ChatAlert({this.amountKobo, this.approval, required this.at, this.id, required this.key, required this.kind, required this.line, this.notForInvoice, this.proof, this.reference, this.reorder, this.school, required this.title, this.who});
+  const ChatAlert({this.amountKobo, this.approval, required this.at, this.id, required this.key, required this.kind, this.left, required this.line, this.name, this.notForInvoice, this.onOrder, this.proof, this.reference, this.reorder, this.reorderLevel, this.school, this.targetLevel, required this.title, this.unit, this.who});
 
   final int? amountKobo;
   final Approval? approval;
@@ -5111,11 +5218,18 @@ class ChatAlert {
   /// The alert's key, for Later (its kind and what it is about)
   final String key;
   final String kind;
+  /// low_stock: how many are left (none on a product sold in sizes)
+  final int? left;
   final String line;
+  /// low_stock: the item's name
+  final String? name;
   /// On a payment not matched, for those who may match money - what to send the
   /// Taskiem chat as its reply (POST /v1/taskiem-chat) to say the money was not
   /// for an invoice; the reasons come back as buttons
   final String? notForInvoice;
+  /// low_stock in the answer to "stock": the open order the item is already on
+  /// (P-K2M9PA); it has no reorder then
+  final String? onOrder;
   /// confirm: the delivery's proof from a form step (docs/spec/device-fields.md
   /// §6, riders@1 record_proof): the pin at its masked point (about 100 m,
   /// never the exact place), the latest photo, and which was read by the phone
@@ -5123,12 +5237,18 @@ class ChatAlert {
   final ChatAlertProof? proof;
   final String? reference;
   final ChatAlertReorder? reorder;
+  /// low_stock: the level it is reordered at
+  final int? reorderLevel;
   /// school_approval: a school's request waiting for a second person (cash at
   /// the desk, a discount), the student's name masked; for those with
   /// school.approve, never their own. Decided with POST
   /// /v1/schools/approvals/{id}.
   final SchoolPosting? school;
+  /// low_stock: the level it is filled up to, when set
+  final int? targetLevel;
   final String title;
+  /// low_stock: the item's unit (bag)
+  final String? unit;
   /// Who asked for the approval ("Tunde (cashier)")
   final String? who;
 
@@ -5139,13 +5259,19 @@ class ChatAlert {
         id: j['id'] == null ? null : j['id'] as String,
         key: j['key'] as String,
         kind: j['kind'] as String,
+        left: j['left'] == null ? null : (j['left'] as num).toInt(),
         line: j['line'] as String,
+        name: j['name'] == null ? null : j['name'] as String,
         notForInvoice: j['not_for_invoice'] == null ? null : j['not_for_invoice'] as String,
+        onOrder: j['on_order'] == null ? null : j['on_order'] as String,
         proof: j['proof'] == null ? null : ChatAlertProof.fromJson(j['proof'] as Map<String, dynamic>),
         reference: j['reference'] == null ? null : j['reference'] as String,
         reorder: j['reorder'] == null ? null : ChatAlertReorder.fromJson(j['reorder'] as Map<String, dynamic>),
+        reorderLevel: j['reorder_level'] == null ? null : (j['reorder_level'] as num).toInt(),
         school: j['school'] == null ? null : SchoolPosting.fromJson(j['school'] as Map<String, dynamic>),
+        targetLevel: j['target_level'] == null ? null : (j['target_level'] as num).toInt(),
         title: j['title'] as String,
+        unit: j['unit'] == null ? null : j['unit'] as String,
         who: j['who'] == null ? null : j['who'] as String,
       );
 
@@ -5156,13 +5282,19 @@ class ChatAlert {
         'id': ?id,
         'key': key,
         'kind': kind,
+        'left': ?left,
         'line': line,
+        'name': ?name,
         'not_for_invoice': ?notForInvoice,
+        'on_order': ?onOrder,
         'proof': ?proof?.toJson(),
         'reference': ?reference,
         'reorder': ?reorder?.toJson(),
+        'reorder_level': ?reorderLevel,
         'school': ?school?.toJson(),
+        'target_level': ?targetLevel,
         'title': title,
+        'unit': ?unit,
         'who': ?who,
       };
 }
@@ -6714,13 +6846,17 @@ class TaskiemChat {
 }
 
 class TaskiemMessage {
-  const TaskiemMessage({this.batch, this.buttons, required this.channel, required this.createdAt, required this.id, required this.inbound, required this.kind, this.payment, this.paymentKind, this.paymentStatus, required this.text});
+  const TaskiemMessage({this.batch, this.buttons, required this.channel, required this.createdAt, this.heard, required this.id, required this.inbound, required this.kind, this.payment, this.paymentKind, this.paymentStatus, required this.text, this.voice});
 
   /// The batch of payments a diary line is about
   final String? batch;
   final List<TaskiemMessageButtonsItem>? buttons;
   final String channel;
   final DateTime createdAt;
+  /// On Taskiem's reply to a voice note in the Taskiem chat, what was heard,
+  /// drawn as a quote at the top of the reply (its text the answer alone); on
+  /// WhatsApp and Telegram the words say it instead
+  final TaskiemMessageHeard? heard;
   final String id;
   /// The person said it (else Taskiem did)
   final bool inbound;
@@ -6731,7 +6867,44 @@ class TaskiemMessage {
   /// Check and pay on the card); payroll_add the Add someone card ("add musa to
   /// payroll"), its text JSON with `staff` (the staff member's user id, or
   /// `new`), `name`, and `employee` (Payrolla's id) once added from it (POST
-  /// /v1/payroll/team with `card`).
+  /// /v1/payroll/team with `card`); sale the Sale card of a sale recorded from
+  /// the chat's Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON
+  /// with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`,
+  /// `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`,
+  /// `left`, `reorder_level`); low_stock the grouped low-stock card under the
+  /// answer to "stock", its text JSON `{items}`, each a ChatAlert of kind
+  /// low_stock (with `on_order`, the open order's reference, for an item
+  /// already ordered); reorder Reorder under the answer to how many of a low
+  /// item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert's);
+  /// expense a spend said in words, to check and save (its text the ExpenseCard
+  /// JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to
+  /// "what did I spend this month?", its text JSON with `title`, `period`,
+  /// `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`,
+  /// `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five
+  /// biggest, then Other: `name`, `kobo`, the same three parts, `other`);
+  /// money_week Monday's card of last week's money, its text JSON with `from`
+  /// and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`,
+  /// `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`,
+  /// `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET
+  /// /v1/money/exports/log?format=pdf; Send to my accountant: POST
+  /// /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who
+  /// see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak's), `title`,
+  /// `amount_kobo`, `detail` and, as the leak stands when the chat is read,
+  /// `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`,
+  /// `closed_by` and `closed_by_name`; closed with POST
+  /// /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak
+  /// card with `more` (and `amount_kobo`, their total) stands for the leaks one
+  /// look found past the first three, to see on Money.; money_in money that
+  /// came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match
+  /// and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a
+  /// card, with Undo (its text the MatchedCard JSON; POST
+  /// /v1/taskiem-chat/matched/{id}/undo); account_read account details sent
+  /// alone, the name checked with the bank (its text the AccountReadCard JSON,
+  /// never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as:
+  /// POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the
+  /// business's page, sent to those who work the orders, its text the
+  /// PageOrderCard JSON, the order as it stands when the chat is read (GET
+  /// /v1/taskiem-chat/page-orders/{id} reads it again).
   final String kind;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
@@ -6743,12 +6916,20 @@ class TaskiemMessage {
   /// (prepared) or done
   final String? paymentStatus;
   final String text;
+  /// On the person's own voice note sent in the Taskiem chat on the web or in
+  /// the app, its recording as kept now; none on a note whose recording was
+  /// never kept. Kept as a voice command's recording is, for the business's
+  /// keeping time for voice recordings; played with GET
+  /// /v1/taskiem-chat/{id}/recording and deleted with DELETE on it, by the
+  /// person who sent it only
+  final TaskiemMessageVoice? voice;
 
   factory TaskiemMessage.fromJson(Map<String, dynamic> j) => TaskiemMessage(
         batch: j['batch'] == null ? null : j['batch'] as String,
         buttons: j['buttons'] == null ? null : (j['buttons'] as List).map((e) => TaskiemMessageButtonsItem.fromJson(e as Map<String, dynamic>)).toList(),
         channel: j['channel'] as String,
         createdAt: DateTime.parse(j['created_at'] as String),
+        heard: j['heard'] == null ? null : TaskiemMessageHeard.fromJson(j['heard'] as Map<String, dynamic>),
         id: j['id'] as String,
         inbound: j['inbound'] as bool,
         kind: j['kind'] as String,
@@ -6756,6 +6937,7 @@ class TaskiemMessage {
         paymentKind: j['payment_kind'] == null ? null : j['payment_kind'] as String,
         paymentStatus: j['payment_status'] == null ? null : j['payment_status'] as String,
         text: j['text'] as String,
+        voice: j['voice'] == null ? null : TaskiemMessageVoice.fromJson(j['voice'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -6763,6 +6945,7 @@ class TaskiemMessage {
         'buttons': ?buttons?.map((e) => e.toJson()).toList(),
         'channel': channel,
         'created_at': createdAt.toUtc().toIso8601String(),
+        'heard': ?heard?.toJson(),
         'id': id,
         'inbound': inbound,
         'kind': kind,
@@ -6770,6 +6953,7 @@ class TaskiemMessage {
         'payment_kind': ?paymentKind,
         'payment_status': ?paymentStatus,
         'text': text,
+        'voice': ?voice?.toJson(),
       };
 }
 
@@ -6791,6 +6975,54 @@ class TaskiemMessageButtonsItem {
       };
 }
 
+/// On Taskiem's reply to a voice note in the Taskiem chat, what was heard,
+/// drawn as a quote at the top of the reply (its text the answer alone); on
+/// WhatsApp and Telegram the words say it instead
+class TaskiemMessageHeard {
+  const TaskiemMessageHeard({this.note, required this.words});
+
+  /// The line under the answer ("Voice notes are in beta, so please check
+  /// this."); none when the reply is that line alone
+  final String? note;
+  /// What was heard (masked, at most 300 characters)
+  final String words;
+
+  factory TaskiemMessageHeard.fromJson(Map<String, dynamic> j) => TaskiemMessageHeard(
+        note: j['note'] == null ? null : j['note'] as String,
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': ?note,
+        'words': words,
+      };
+}
+
+/// On the person's own voice note sent in the Taskiem chat on the web or in the
+/// app, its recording as kept now; none on a note whose recording was never
+/// kept. Kept as a voice command's recording is, for the business's keeping
+/// time for voice recordings; played with GET /v1/taskiem-chat/{id}/recording
+/// and deleted with DELETE on it, by the person who sent it only
+class TaskiemMessageVoice {
+  const TaskiemMessageVoice({required this.playable, required this.seconds});
+
+  /// The recording is still kept (else it was deleted or is past its keeping
+  /// time)
+  final bool playable;
+  /// How long it is, kept after the recording goes
+  final int seconds;
+
+  factory TaskiemMessageVoice.fromJson(Map<String, dynamic> j) => TaskiemMessageVoice(
+        playable: j['playable'] as bool,
+        seconds: (j['seconds'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'playable': playable,
+        'seconds': seconds,
+      };
+}
+
 class TaskiemSayRequest {
   const TaskiemSayRequest({this.reply, this.text});
 
@@ -6809,13 +7041,16 @@ class TaskiemSayRequest {
 }
 
 class GetChatBriefingResponse {
-  const GetChatBriefingResponse({this.bookings, required this.day, this.deliveries, required this.key, this.low, required this.now, this.owedKobo, required this.part, required this.putOff, required this.ready, this.sales, this.school, this.staff, this.tasks});
+  const GetChatBriefingResponse({this.bookings, required this.day, this.deliveries, required this.key, this.low, this.moneyInYesterdayKobo, required this.now, this.owedKobo, required this.part, required this.putOff, required this.ready, this.sales, this.school, this.staff, this.tasks, this.toMatch});
 
   final int? bookings;
   final String day;
   final int? deliveries;
   final String key;
   final int? low;
+  /// The naira that came in yesterday (Lagos), settled, as Money's totals count
+  /// it (invoice.read)
+  final int? moneyInYesterdayKobo;
   /// The Lagos time its numbers were read at, "14:05".
   final String now;
   final int? owedKobo;
@@ -6836,6 +7071,8 @@ class GetChatBriefingResponse {
   /// Open tasks due today, and late, when there are any (for those who run the
   /// people).
   final GetChatBriefingResponseTasks? tasks;
+  /// How many payments wait in To match (invoice.read)
+  final int? toMatch;
 
   factory GetChatBriefingResponse.fromJson(Map<String, dynamic> j) => GetChatBriefingResponse(
         bookings: j['bookings'] == null ? null : (j['bookings'] as num).toInt(),
@@ -6843,6 +7080,7 @@ class GetChatBriefingResponse {
         deliveries: j['deliveries'] == null ? null : (j['deliveries'] as num).toInt(),
         key: j['key'] as String,
         low: j['low'] == null ? null : (j['low'] as num).toInt(),
+        moneyInYesterdayKobo: j['money_in_yesterday_kobo'] == null ? null : (j['money_in_yesterday_kobo'] as num).toInt(),
         now: j['now'] as String,
         owedKobo: j['owed_kobo'] == null ? null : (j['owed_kobo'] as num).toInt(),
         part: j['part'] as String,
@@ -6852,6 +7090,7 @@ class GetChatBriefingResponse {
         school: j['school'] == null ? null : GetChatBriefingResponseSchool.fromJson(j['school'] as Map<String, dynamic>),
         staff: j['staff'] == null ? null : GetChatBriefingResponseStaff.fromJson(j['staff'] as Map<String, dynamic>),
         tasks: j['tasks'] == null ? null : GetChatBriefingResponseTasks.fromJson(j['tasks'] as Map<String, dynamic>),
+        toMatch: j['to_match'] == null ? null : (j['to_match'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -6860,6 +7099,7 @@ class GetChatBriefingResponse {
         'deliveries': ?deliveries,
         'key': key,
         'low': ?low,
+        'money_in_yesterday_kobo': ?moneyInYesterdayKobo,
         'now': now,
         'owed_kobo': ?owedKobo,
         'part': part,
@@ -6869,6 +7109,7 @@ class GetChatBriefingResponse {
         'school': ?school?.toJson(),
         'staff': ?staff?.toJson(),
         'tasks': ?tasks?.toJson(),
+        'to_match': ?toMatch,
       };
 }
 
@@ -7342,6 +7583,803 @@ class CloseChatMenuRequest {
 
   Map<String, dynamic> toJson() => {
         'chose': ?chose,
+      };
+}
+
+class SaveChatExpenseRequest {
+  const SaveChatExpenseRequest({this.channel, this.label, this.labelId, this.occurredAt});
+
+  /// The account it was paid from, cash or such as gtbank/current
+  final String? channel;
+  /// The label by name, found without case or made
+  final String? label;
+  /// The label by id (before label)
+  final String? labelId;
+  /// A date (2026-10-23) or a time (RFC 3339)
+  final String? occurredAt;
+
+  factory SaveChatExpenseRequest.fromJson(Map<String, dynamic> j) => SaveChatExpenseRequest(
+        channel: j['channel'] == null ? null : j['channel'] as String,
+        label: j['label'] == null ? null : j['label'] as String,
+        labelId: j['label_id'] == null ? null : j['label_id'] as String,
+        occurredAt: j['occurred_at'] == null ? null : j['occurred_at'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'channel': ?channel,
+        'label': ?label,
+        'label_id': ?labelId,
+        'occurred_at': ?occurredAt,
+      };
+}
+
+class SaveChatExpenseResponse {
+  const SaveChatExpenseResponse({required this.card, required this.entryId, required this.messages});
+
+  final ExpenseCard card;
+  final String entryId;
+  /// What the chat said (Recorded. ₦12,000 out, Fuel.)
+  final List<TaskiemMessage> messages;
+
+  factory SaveChatExpenseResponse.fromJson(Map<String, dynamic> j) => SaveChatExpenseResponse(
+        card: ExpenseCard.fromJson(j['card'] as Map<String, dynamic>),
+        entryId: j['entry_id'] as String,
+        messages: (j['messages'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'card': card.toJson(),
+        'entry_id': entryId,
+        'messages': messages.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// An expense card of the Taskiem chat (kind expense)
+class ExpenseCard {
+  const ExpenseCard({required this.amountKobo, required this.channel, this.entryId, required this.label, this.labelId, required this.occurredAt, required this.state, this.vendor, required this.what});
+
+  final int amountKobo;
+  /// The account it was paid from, cash until changed
+  final String channel;
+  final String? entryId;
+  final String label;
+  final String? labelId;
+  final DateTime occurredAt;
+  final String state;
+  final String? vendor;
+  final String what;
+
+  factory ExpenseCard.fromJson(Map<String, dynamic> j) => ExpenseCard(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        channel: j['channel'] as String,
+        entryId: j['entry_id'] == null ? null : j['entry_id'] as String,
+        label: j['label'] as String,
+        labelId: j['label_id'] == null ? null : j['label_id'] as String,
+        occurredAt: DateTime.parse(j['occurred_at'] as String),
+        state: j['state'] as String,
+        vendor: j['vendor'] == null ? null : j['vendor'] as String,
+        what: j['what'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'channel': channel,
+        'entry_id': ?entryId,
+        'label': label,
+        'label_id': ?labelId,
+        'occurred_at': occurredAt.toUtc().toIso8601String(),
+        'state': state,
+        'vendor': ?vendor,
+        'what': what,
+      };
+}
+
+class GetChatAccountResponse {
+  const GetChatAccountResponse({required this.accountNumber, this.bankCode, required this.bankName, required this.found, required this.name, this.payee});
+
+  final String accountNumber;
+  final String? bankCode;
+  final String bankName;
+  final bool found;
+  /// The bank's name for the account
+  final String name;
+  /// The @name (without the @) it was saved under from the card
+  final String? payee;
+
+  factory GetChatAccountResponse.fromJson(Map<String, dynamic> j) => GetChatAccountResponse(
+        accountNumber: j['account_number'] as String,
+        bankCode: j['bank_code'] == null ? null : j['bank_code'] as String,
+        bankName: j['bank_name'] as String,
+        found: j['found'] as bool,
+        name: j['name'] as String,
+        payee: j['payee'] == null ? null : j['payee'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_number': accountNumber,
+        'bank_code': ?bankCode,
+        'bank_name': bankName,
+        'found': found,
+        'name': name,
+        'payee': ?payee,
+      };
+}
+
+class SaveChatAccountRequest {
+  const SaveChatAccountRequest({required this.name});
+
+  /// The name to call it up by: small letters, numbers and -, 2 to 32
+  /// characters (an @ before it is dropped)
+  final String name;
+
+  factory SaveChatAccountRequest.fromJson(Map<String, dynamic> j) => SaveChatAccountRequest(
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+      };
+}
+
+class SaveChatAccountResponse {
+  const SaveChatAccountResponse({required this.card, this.checkProblem, required this.saved});
+
+  final AccountReadCard card;
+  final String? checkProblem;
+  final SavedObject saved;
+
+  factory SaveChatAccountResponse.fromJson(Map<String, dynamic> j) => SaveChatAccountResponse(
+        card: AccountReadCard.fromJson(j['card'] as Map<String, dynamic>),
+        checkProblem: j['check_problem'] == null ? null : j['check_problem'] as String,
+        saved: SavedObject.fromJson(j['saved'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'card': card.toJson(),
+        'check_problem': ?checkProblem,
+        'saved': saved.toJson(),
+      };
+}
+
+/// An account card of the Taskiem chat (kind account_read): account details
+/// sent alone, the name checked with the bank. Never the full number.
+class AccountReadCard {
+  const AccountReadCard({required this.account, required this.bank, required this.name, required this.saveAs, this.savedName, required this.state});
+
+  /// The number masked (••6789)
+  final String account;
+  /// The bank's short name (GTBank)
+  final String bank;
+  /// The bank's name for the account (FRANCIS OBI)
+  final String name;
+  /// The name offered for Save as, the holder's first name (francis), with the
+  /// surname's initial (francis-o) or a number when the business uses it
+  final String saveAs;
+  /// The name it was saved under from the card
+  final String? savedName;
+  final String state;
+
+  factory AccountReadCard.fromJson(Map<String, dynamic> j) => AccountReadCard(
+        account: j['account'] as String,
+        bank: j['bank'] as String,
+        name: j['name'] as String,
+        saveAs: j['save_as'] as String,
+        savedName: j['saved_name'] == null ? null : j['saved_name'] as String,
+        state: j['state'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account': account,
+        'bank': bank,
+        'name': name,
+        'save_as': saveAs,
+        'saved_name': ?savedName,
+        'state': state,
+      };
+}
+
+/// A saved thing (saved objects S0), as its owner's people see it. A bank
+/// account's number is only ever masked here.
+class SavedObject {
+  const SavedObject({required this.check, this.choices, required this.createdAt, required this.details, this.files, required this.hint, required this.id, required this.kind, this.kindId, this.kindName, required this.name, required this.owner, this.parts, this.picked, this.shareSensitive, required this.title, required this.toChange, required this.updatedAt, this.values});
+
+  final SavedObjectCheck check;
+  /// On resolve with `need`, the parts to choose between when it takes none.
+  final List<SavedPart>? choices;
+  final DateTime createdAt;
+  /// The kind's fields that are not sensitive. A bank account's (bank_name,
+  /// bank_code, code_from, account_number masked); a person's (phone, email,
+  /// address, birthday); a place's (line, area, landmark, phone); a text's
+  /// (body); an account with a provider's (type, provider, number, name_on_it);
+  /// and every kind's note.
+  final SavedObjectDetails details;
+  /// A made-up kind's file fields, each its file's name, type and size (GET
+  /// …/saved/{id}/file?field= opens it).
+  final Map<String, dynamic>? files;
+  /// What a list shows ("GTBank ••6789").
+  final String hint;
+  final String id;
+  /// custom is one of the owner's own kinds (kind_id); smart a Smarto, holding
+  /// no details, only its parts.
+  final String kind;
+  final String? kindId;
+  /// A made-up kind's name ("Car").
+  final String? kindName;
+  /// What it is called up by after @, lowercase.
+  final String name;
+  final String owner;
+  /// A Smarto's parts, in their order (docs/spec/saved-smart-objects.md).
+  final List<SavedPart>? parts;
+  /// On resolve with `need`, the part of a Smarto it takes.
+  final SavedObject? picked;
+  /// Sharing it in a chat shares what is sensitive (an account number, a phone,
+  /// an email), so the sender is asked first.
+  final bool? shareSensitive;
+  final String title;
+  /// The person may change or remove it.
+  final bool toChange;
+  final DateTime updatedAt;
+  /// A made-up kind's values by field key; each sensitive one masked
+  /// (••3456), in full only by reveal.
+  final Map<String, dynamic>? values;
+
+  factory SavedObject.fromJson(Map<String, dynamic> j) => SavedObject(
+        check: SavedObjectCheck.fromJson(j['check'] as Map<String, dynamic>),
+        choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => SavedPart.fromJson(e as Map<String, dynamic>)).toList(),
+        createdAt: DateTime.parse(j['created_at'] as String),
+        details: SavedObjectDetails.fromJson(j['details'] as Map<String, dynamic>),
+        files: j['files'] == null ? null : j['files'] as Map<String, dynamic>,
+        hint: j['hint'] as String,
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        kindId: j['kind_id'] == null ? null : j['kind_id'] as String,
+        kindName: j['kind_name'] == null ? null : j['kind_name'] as String,
+        name: j['name'] as String,
+        owner: j['owner'] as String,
+        parts: j['parts'] == null ? null : (j['parts'] as List).map((e) => SavedPart.fromJson(e as Map<String, dynamic>)).toList(),
+        picked: j['picked'] == null ? null : SavedObject.fromJson(j['picked'] as Map<String, dynamic>),
+        shareSensitive: j['share_sensitive'] == null ? null : j['share_sensitive'] as bool,
+        title: j['title'] as String,
+        toChange: j['to_change'] as bool,
+        updatedAt: DateTime.parse(j['updated_at'] as String),
+        values: j['values'] == null ? null : j['values'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'check': check.toJson(),
+        'choices': ?choices?.map((e) => e.toJson()).toList(),
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'details': details.toJson(),
+        'files': ?files,
+        'hint': hint,
+        'id': id,
+        'kind': kind,
+        'kind_id': ?kindId,
+        'kind_name': ?kindName,
+        'name': name,
+        'owner': owner,
+        'parts': ?parts?.map((e) => e.toJson()).toList(),
+        'picked': ?picked?.toJson(),
+        'share_sensitive': ?shareSensitive,
+        'title': title,
+        'to_change': toChange,
+        'updated_at': updatedAt.toUtc().toIso8601String(),
+        'values': ?values,
+      };
+}
+
+class SavedObjectCheck {
+  const SavedObjectCheck({this.accountName, this.at, this.problem, required this.state, this.via});
+
+  /// The bank's name for the account.
+  final Object? accountName;
+  final Object? at;
+  /// Why it will not be checked until the account changes (the bank has no such
+  /// account; the payments account does not list its bank by that name). Null
+  /// while checked or only waiting.
+  final Object? problem;
+  /// A bank account's name check; none for every other kind.
+  final String state;
+  /// The payments connection that gave it ("iswallet/taskiem").
+  final Object? via;
+
+  factory SavedObjectCheck.fromJson(Map<String, dynamic> j) => SavedObjectCheck(
+        accountName: j['account_name'],
+        at: j['at'],
+        problem: j['problem'],
+        state: j['state'] as String,
+        via: j['via'],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': ?accountName,
+        'at': ?at,
+        'problem': ?problem,
+        'state': state,
+        'via': ?via,
+      };
+}
+
+/// A part of a Smarto, as a list shows it (masked).
+class SavedPart {
+  const SavedPart({required this.hint, required this.id, required this.kind, required this.label, required this.main, required this.name, required this.title});
+
+  final String hint;
+  final String id;
+  final String kind;
+  /// What it is called in the Smarto ("GTB", "home", "MTN").
+  final String label;
+  /// The main one of its kind, taken when none is said.
+  final bool main;
+  final String name;
+  final String title;
+
+  factory SavedPart.fromJson(Map<String, dynamic> j) => SavedPart(
+        hint: j['hint'] as String,
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        label: j['label'] as String,
+        main: j['main'] as bool,
+        name: j['name'] as String,
+        title: j['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'hint': hint,
+        'id': id,
+        'kind': kind,
+        'label': label,
+        'main': main,
+        'name': name,
+        'title': title,
+      };
+}
+
+/// The kind's fields that are not sensitive. A bank account's (bank_name,
+/// bank_code, code_from, account_number masked); a person's (phone, email,
+/// address, birthday); a place's (line, area, landmark, phone); a text's
+/// (body); an account with a provider's (type, provider, number, name_on_it);
+/// and every kind's note.
+class SavedObjectDetails {
+  const SavedObjectDetails({this.accountNumber, this.address, this.area, this.bankCode, this.bankName, this.birthday, this.body, this.codeFrom, this.email, this.file, this.fileName, this.fileSize, this.fileType, this.landmark, this.line, this.nameOnIt, this.note, this.number, this.phone, this.provider, this.type});
+
+  /// Masked (••6789).
+  final String? accountNumber;
+  final String? address;
+  final String? area;
+  final String? bankCode;
+  final String? bankName;
+  final String? birthday;
+  final String? body;
+  final String? codeFrom;
+  final String? email;
+  /// A file's (GET …/saved/{id}/file opens it).
+  final String? file;
+  final String? fileName;
+  final int? fileSize;
+  final String? fileType;
+  final String? landmark;
+  final String? line;
+  final String? nameOnIt;
+  final String? note;
+  final String? number;
+  final String? phone;
+  final String? provider;
+  final String? type;
+
+  factory SavedObjectDetails.fromJson(Map<String, dynamic> j) => SavedObjectDetails(
+        accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
+        address: j['address'] == null ? null : j['address'] as String,
+        area: j['area'] == null ? null : j['area'] as String,
+        bankCode: j['bank_code'] == null ? null : j['bank_code'] as String,
+        bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        birthday: j['birthday'] == null ? null : j['birthday'] as String,
+        body: j['body'] == null ? null : j['body'] as String,
+        codeFrom: j['code_from'] == null ? null : j['code_from'] as String,
+        email: j['email'] == null ? null : j['email'] as String,
+        file: j['file'] == null ? null : j['file'] as String,
+        fileName: j['file_name'] == null ? null : j['file_name'] as String,
+        fileSize: j['file_size'] == null ? null : (j['file_size'] as num).toInt(),
+        fileType: j['file_type'] == null ? null : j['file_type'] as String,
+        landmark: j['landmark'] == null ? null : j['landmark'] as String,
+        line: j['line'] == null ? null : j['line'] as String,
+        nameOnIt: j['name_on_it'] == null ? null : j['name_on_it'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        number: j['number'] == null ? null : j['number'] as String,
+        phone: j['phone'] == null ? null : j['phone'] as String,
+        provider: j['provider'] == null ? null : j['provider'] as String,
+        type: j['type'] == null ? null : j['type'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_number': ?accountNumber,
+        'address': ?address,
+        'area': ?area,
+        'bank_code': ?bankCode,
+        'bank_name': ?bankName,
+        'birthday': ?birthday,
+        'body': ?body,
+        'code_from': ?codeFrom,
+        'email': ?email,
+        'file': ?file,
+        'file_name': ?fileName,
+        'file_size': ?fileSize,
+        'file_type': ?fileType,
+        'landmark': ?landmark,
+        'line': ?line,
+        'name_on_it': ?nameOnIt,
+        'note': ?note,
+        'number': ?number,
+        'phone': ?phone,
+        'provider': ?provider,
+        'type': ?type,
+      };
+}
+
+class MoneyAccountant {
+  const MoneyAccountant({required this.email, required this.files, required this.name, required this.saved});
+
+  final String email;
+  final List<String> files;
+  final String name;
+  /// A name and an email were saved (false before any is)
+  final bool saved;
+
+  factory MoneyAccountant.fromJson(Map<String, dynamic> j) => MoneyAccountant(
+        email: j['email'] as String,
+        files: (j['files'] as List).map((e) => e as String).toList(),
+        name: j['name'] as String,
+        saved: j['saved'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'files': files.map((e) => e).toList(),
+        'name': name,
+        'saved': saved,
+      };
+}
+
+class MoneyAccountantIn {
+  const MoneyAccountantIn({required this.email, required this.files, required this.name});
+
+  final String email;
+  final List<String> files;
+  final String name;
+
+  factory MoneyAccountantIn.fromJson(Map<String, dynamic> j) => MoneyAccountantIn(
+        email: j['email'] as String,
+        files: (j['files'] as List).map((e) => e as String).toList(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'files': files.map((e) => e).toList(),
+        'name': name,
+      };
+}
+
+class MoneyAccountantSendRequest {
+  const MoneyAccountantSendRequest({required this.from, required this.to});
+
+  /// The first day, Lagos time
+  final String from;
+  /// The last day, Lagos time (inclusive)
+  final String to;
+
+  factory MoneyAccountantSendRequest.fromJson(Map<String, dynamic> j) => MoneyAccountantSendRequest(
+        from: j['from'] as String,
+        to: j['to'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'from': from,
+        'to': to,
+      };
+}
+
+class MoneyAccountantSent {
+  const MoneyAccountantSent({required this.email, required this.files, required this.messages, required this.name});
+
+  final String email;
+  final List<String> files;
+  /// The diary line "Sent the week's money to `<name>",` as the Taskiem chat
+  /// keeps it
+  final List<TaskiemMessage> messages;
+  final String name;
+
+  factory MoneyAccountantSent.fromJson(Map<String, dynamic> j) => MoneyAccountantSent(
+        email: j['email'] as String,
+        files: (j['files'] as List).map((e) => e as String).toList(),
+        messages: (j['messages'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'files': files.map((e) => e).toList(),
+        'messages': messages.map((e) => e.toJson()).toList(),
+        'name': name,
+      };
+}
+
+class CloseMoneyLeakRequest {
+  const CloseMoneyLeakRequest({this.explain, this.note, this.recoveredKobo, required this.status});
+
+  final MoneyExplain? explain;
+  final String? note;
+  final int? recoveredKobo;
+  final String status;
+
+  factory CloseMoneyLeakRequest.fromJson(Map<String, dynamic> j) => CloseMoneyLeakRequest(
+        explain: j['explain'] == null ? null : MoneyExplain.fromJson(j['explain'] as Map<String, dynamic>),
+        note: j['note'] == null ? null : j['note'] as String,
+        recoveredKobo: j['recovered_kobo'] == null ? null : (j['recovered_kobo'] as num).toInt(),
+        status: j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'explain': ?explain?.toJson(),
+        'note': ?note,
+        'recovered_kobo': ?recoveredKobo,
+        'status': status,
+      };
+}
+
+/// What money in was, when not for an invoice
+class MoneyExplain {
+  const MoneyExplain({this.always, this.amountKobo, this.note, this.payout, required this.reason, this.words});
+
+  /// Future money from this payer treated the same way (a payer's rule, by the
+  /// paying account where the rail gave one, else the name; one before for the
+  /// same payer is stopped). An owner's: 403 for anyone else; 409 no_payer when
+  /// the rail named no one, and then nothing is explained
+  final bool? always;
+  /// How much of it; all that is left when left out
+  final int? amountKobo;
+  /// Any reason's, such as "Loan from Mama Bisi"
+  final String? note;
+  /// For own_transfer only: the payout (money out of the money log) that sent
+  /// this money to our own account, so the journal debits it to Transfers
+  /// between own accounts and the two cancel. 409 not_a_payout, or paired when
+  /// other money is paired with it already
+  final String? payout;
+  final String reason;
+  /// Other's only, and required for it - what it was in the business's own
+  /// words, such as "Money back from a supplier"
+  final String? words;
+
+  factory MoneyExplain.fromJson(Map<String, dynamic> j) => MoneyExplain(
+        always: j['always'] == null ? null : j['always'] as bool,
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        note: j['note'] == null ? null : j['note'] as String,
+        payout: j['payout'] == null ? null : j['payout'] as String,
+        reason: j['reason'] as String,
+        words: j['words'] == null ? null : j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'always': ?always,
+        'amount_kobo': ?amountKobo,
+        'note': ?note,
+        'payout': ?payout,
+        'reason': reason,
+        'words': ?words,
+      };
+}
+
+class AssignMoneyLeakRequest {
+  const AssignMoneyLeakRequest({this.member});
+
+  final Object? member;
+
+  factory AssignMoneyLeakRequest.fromJson(Map<String, dynamic> j) => AssignMoneyLeakRequest(
+        member: j['member'],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'member': ?member,
+      };
+}
+
+class MoneyLeak {
+  const MoneyLeak({required this.amountKobo, this.assignedTo, this.closedAt, this.closedBy, required this.detail, this.entryId, required this.id, this.invoiceId, required this.kind, this.note, required this.openedAt, this.recoveredKobo, this.reopenedAt, this.reopenedBy, required this.status});
+
+  final int amountKobo;
+  final String? assignedTo;
+  final DateTime? closedAt;
+  final String? closedBy;
+  final String detail;
+  final String? entryId;
+  final String id;
+  final String? invoiceId;
+  final String kind;
+  final String? note;
+  final DateTime openedAt;
+  final int? recoveredKobo;
+  /// The last time a close of it was undone (POST /v1/money/leaks/{id}/reopen)
+  final DateTime? reopenedAt;
+  final String? reopenedBy;
+  final String status;
+
+  factory MoneyLeak.fromJson(Map<String, dynamic> j) => MoneyLeak(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        assignedTo: j['assigned_to'] == null ? null : j['assigned_to'] as String,
+        closedAt: j['closed_at'] == null ? null : DateTime.parse(j['closed_at'] as String),
+        closedBy: j['closed_by'] == null ? null : j['closed_by'] as String,
+        detail: j['detail'] as String,
+        entryId: j['entry_id'] == null ? null : j['entry_id'] as String,
+        id: j['id'] as String,
+        invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
+        kind: j['kind'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        openedAt: DateTime.parse(j['opened_at'] as String),
+        recoveredKobo: j['recovered_kobo'] == null ? null : (j['recovered_kobo'] as num).toInt(),
+        reopenedAt: j['reopened_at'] == null ? null : DateTime.parse(j['reopened_at'] as String),
+        reopenedBy: j['reopened_by'] == null ? null : j['reopened_by'] as String,
+        status: j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'assigned_to': ?assignedTo,
+        'closed_at': ?closedAt?.toUtc().toIso8601String(),
+        'closed_by': ?closedBy,
+        'detail': detail,
+        'entry_id': ?entryId,
+        'id': id,
+        'invoice_id': ?invoiceId,
+        'kind': kind,
+        'note': ?note,
+        'opened_at': openedAt.toUtc().toIso8601String(),
+        'recovered_kobo': ?recoveredKobo,
+        'reopened_at': ?reopenedAt?.toUtc().toIso8601String(),
+        'reopened_by': ?reopenedBy,
+        'status': status,
+      };
+}
+
+class TaskiemMoneyMatchRequest {
+  const TaskiemMoneyMatchRequest({required this.entry, this.invoice, this.order, this.suggestion});
+
+  /// The payment (its money log entry)
+  final String entry;
+  /// An invoice's number or id
+  final String? invoice;
+  /// A storefront order's reference
+  final String? order;
+  /// The suggestion a money-in card asks about
+  final String? suggestion;
+
+  factory TaskiemMoneyMatchRequest.fromJson(Map<String, dynamic> j) => TaskiemMoneyMatchRequest(
+        entry: j['entry'] as String,
+        invoice: j['invoice'] == null ? null : j['invoice'] as String,
+        order: j['order'] == null ? null : j['order'] as String,
+        suggestion: j['suggestion'] == null ? null : j['suggestion'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'entry': entry,
+        'invoice': ?invoice,
+        'order': ?order,
+        'suggestion': ?suggestion,
+      };
+}
+
+class TaskiemCardsAnswer {
+  const TaskiemCardsAnswer({required this.cards, required this.messages});
+
+  /// The caller's money-in cards for the payment, as they now are
+  final List<TaskiemMessage> cards;
+  /// What the chat said (the matched message, with Undo)
+  final List<TaskiemMessage> messages;
+
+  factory TaskiemCardsAnswer.fromJson(Map<String, dynamic> j) => TaskiemCardsAnswer(
+        cards: (j['cards'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+        messages: (j['messages'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cards': cards.map((e) => e.toJson()).toList(),
+        'messages': messages.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TaskiemMoneyInAnswerRequest {
+  const TaskiemMoneyInAnswerRequest({required this.answer});
+
+  final String answer;
+
+  factory TaskiemMoneyInAnswerRequest.fromJson(Map<String, dynamic> j) => TaskiemMoneyInAnswerRequest(
+        answer: j['answer'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'answer': answer,
+      };
+}
+
+class TaskiemMoneyInAnswerResponse {
+  const TaskiemMoneyInAnswerResponse({required this.cards});
+
+  final List<TaskiemMessage> cards;
+
+  factory TaskiemMoneyInAnswerResponse.fromJson(Map<String, dynamic> j) => TaskiemMoneyInAnswerResponse(
+        cards: (j['cards'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cards': cards.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TaskiemMatchedUndoResponse {
+  const TaskiemMatchedUndoResponse({required this.card, required this.cards});
+
+  final TaskiemMessage card;
+  final List<TaskiemMessage> cards;
+
+  factory TaskiemMatchedUndoResponse.fromJson(Map<String, dynamic> j) => TaskiemMatchedUndoResponse(
+        card: TaskiemMessage.fromJson(j['card'] as Map<String, dynamic>),
+        cards: (j['cards'] as List).map((e) => TaskiemMessage.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'card': card.toJson(),
+        'cards': cards.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TaskiemPageOrderResponse {
+  const TaskiemPageOrderResponse({required this.message});
+
+  final TaskiemMessage message;
+
+  factory TaskiemPageOrderResponse.fromJson(Map<String, dynamic> j) => TaskiemPageOrderResponse(
+        message: TaskiemMessage.fromJson(j['message'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'message': message.toJson(),
+      };
+}
+
+class MoneyInSettings {
+  const MoneyInSettings({required this.recognise, required this.showMatchedFromKobo});
+
+  /// Recognise my own money (on by default)
+  final bool recognise;
+  /// Money that matched an invoice or order by itself shows as a card in the
+  /// Taskiem chat from this amount (5000000, ₦50,000, to start); money that
+  /// needs an answer always shows
+  final int showMatchedFromKobo;
+
+  factory MoneyInSettings.fromJson(Map<String, dynamic> j) => MoneyInSettings(
+        recognise: j['recognise'] as bool,
+        showMatchedFromKobo: (j['show_matched_from_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'recognise': recognise,
+        'show_matched_from_kobo': showMatchedFromKobo,
+      };
+}
+
+class PutMoneyInSettingsRequest {
+  const PutMoneyInSettingsRequest({this.recognise, this.showMatchedFromKobo});
+
+  final bool? recognise;
+  final int? showMatchedFromKobo;
+
+  factory PutMoneyInSettingsRequest.fromJson(Map<String, dynamic> j) => PutMoneyInSettingsRequest(
+        recognise: j['recognise'] == null ? null : j['recognise'] as bool,
+        showMatchedFromKobo: j['show_matched_from_kobo'] == null ? null : (j['show_matched_from_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'recognise': ?recognise,
+        'show_matched_from_kobo': ?showMatchedFromKobo,
       };
 }
 
@@ -10238,6 +11276,152 @@ class StockItem {
         'uses': ?uses,
         'variant': ?variant,
         'variant_of': ?variantOf,
+      };
+}
+
+class GetSaleResponse {
+  const GetSaleResponse({required this.business, required this.receiptUrl, required this.sale});
+
+  final String business;
+  final String receiptUrl;
+  final StockSale sale;
+
+  factory GetSaleResponse.fromJson(Map<String, dynamic> j) => GetSaleResponse(
+        business: j['business'] as String,
+        receiptUrl: j['receipt_url'] as String,
+        sale: StockSale.fromJson(j['sale'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'business': business,
+        'receipt_url': receiptUrl,
+        'sale': sale.toJson(),
+      };
+}
+
+class StockSale {
+  const StockSale({required this.amountKobo, required this.by, this.entryId, required this.id, this.invoiceId, required this.lines, this.matchedHow, this.note, required this.paidHow, required this.reference, this.short, required this.soldAt, required this.status, this.undoneAt, this.undoneBy});
+
+  final int amountKobo;
+  final String by;
+  final String? entryId;
+  final String id;
+  /// A sale on credit's notebook debt
+  final String? invoiceId;
+  final List<StockSaleLinesItem> lines;
+  final String? matchedHow;
+  final String? note;
+  /// credit for a sale on credit recorded in chat ("sold 3 bags of rice 45,000
+  /// credit to Ada")
+  final String paidHow;
+  final String reference;
+  final List<String>? short;
+  final DateTime soldAt;
+  /// recorded (cash), waiting for its money, matched to it, credit (what the
+  /// customer owes is on invoice_id), or explained (recorded from money in said
+  /// to be a sale with no invoice; entry_id is that money, counted by the
+  /// explanation)
+  final String status;
+  /// An explained sale undone with its explanation, its stock given back
+  final DateTime? undoneAt;
+  final String? undoneBy;
+
+  factory StockSale.fromJson(Map<String, dynamic> j) => StockSale(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        by: j['by'] as String,
+        entryId: j['entry_id'] == null ? null : j['entry_id'] as String,
+        id: j['id'] as String,
+        invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
+        lines: (j['lines'] as List).map((e) => StockSaleLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        matchedHow: j['matched_how'] == null ? null : j['matched_how'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        paidHow: j['paid_how'] as String,
+        reference: j['reference'] as String,
+        short: j['short'] == null ? null : (j['short'] as List).map((e) => e as String).toList(),
+        soldAt: DateTime.parse(j['sold_at'] as String),
+        status: j['status'] as String,
+        undoneAt: j['undone_at'] == null ? null : DateTime.parse(j['undone_at'] as String),
+        undoneBy: j['undone_by'] == null ? null : j['undone_by'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'by': by,
+        'entry_id': ?entryId,
+        'id': id,
+        'invoice_id': ?invoiceId,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'matched_how': ?matchedHow,
+        'note': ?note,
+        'paid_how': paidHow,
+        'reference': reference,
+        'short': ?short?.map((e) => e).toList(),
+        'sold_at': soldAt.toUtc().toIso8601String(),
+        'status': status,
+        'undone_at': ?undoneAt?.toUtc().toIso8601String(),
+        'undone_by': ?undoneBy,
+      };
+}
+
+class StockSaleLinesItem {
+  const StockSaleLinesItem({this.item, this.itemId, this.lineKobo, this.priceKobo, this.quantity, this.unit});
+
+  final String? item;
+  final String? itemId;
+  final int? lineKobo;
+  final int? priceKobo;
+  final int? quantity;
+  final String? unit;
+
+  factory StockSaleLinesItem.fromJson(Map<String, dynamic> j) => StockSaleLinesItem(
+        item: j['item'] == null ? null : j['item'] as String,
+        itemId: j['item_id'] == null ? null : j['item_id'] as String,
+        lineKobo: j['line_kobo'] == null ? null : (j['line_kobo'] as num).toInt(),
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
+        unit: j['unit'] == null ? null : j['unit'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'item': ?item,
+        'item_id': ?itemId,
+        'line_kobo': ?lineKobo,
+        'price_kobo': ?priceKobo,
+        'quantity': ?quantity,
+        'unit': ?unit,
+      };
+}
+
+class PostChatDiaryRequest {
+  const PostChatDiaryRequest({required this.text, required this.where});
+
+  final String text;
+  /// taskiem, or a link's id
+  final String where;
+
+  factory PostChatDiaryRequest.fromJson(Map<String, dynamic> j) => PostChatDiaryRequest(
+        text: j['text'] as String,
+        where: j['where'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'text': text,
+        'where': where,
+      };
+}
+
+class PostChatDiaryResponse {
+  const PostChatDiaryResponse({this.line});
+
+  /// A TaskiemChat message, or a LinkMessage of kind diary
+  final Object? line;
+
+  factory PostChatDiaryResponse.fromJson(Map<String, dynamic> j) => PostChatDiaryResponse(
+        line: j['line'],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'line': ?line,
       };
 }
 
@@ -15863,244 +17047,6 @@ class ListSavedResponse {
         'can_check': ?canCheck,
         'limit': limit,
         'saved': saved.map((e) => e.toJson()).toList(),
-      };
-}
-
-/// A saved thing (saved objects S0), as its owner's people see it. A bank
-/// account's number is only ever masked here.
-class SavedObject {
-  const SavedObject({required this.check, this.choices, required this.createdAt, required this.details, this.files, required this.hint, required this.id, required this.kind, this.kindId, this.kindName, required this.name, required this.owner, this.parts, this.picked, this.shareSensitive, required this.title, required this.toChange, required this.updatedAt, this.values});
-
-  final SavedObjectCheck check;
-  /// On resolve with `need`, the parts to choose between when it takes none.
-  final List<SavedPart>? choices;
-  final DateTime createdAt;
-  /// The kind's fields that are not sensitive. A bank account's (bank_name,
-  /// bank_code, code_from, account_number masked); a person's (phone, email,
-  /// address, birthday); a place's (line, area, landmark, phone); a text's
-  /// (body); an account with a provider's (type, provider, number, name_on_it);
-  /// and every kind's note.
-  final SavedObjectDetails details;
-  /// A made-up kind's file fields, each its file's name, type and size (GET
-  /// …/saved/{id}/file?field= opens it).
-  final Map<String, dynamic>? files;
-  /// What a list shows ("GTBank ••6789").
-  final String hint;
-  final String id;
-  /// custom is one of the owner's own kinds (kind_id); smart a Smarto, holding
-  /// no details, only its parts.
-  final String kind;
-  final String? kindId;
-  /// A made-up kind's name ("Car").
-  final String? kindName;
-  /// What it is called up by after @, lowercase.
-  final String name;
-  final String owner;
-  /// A Smarto's parts, in their order (docs/spec/saved-smart-objects.md).
-  final List<SavedPart>? parts;
-  /// On resolve with `need`, the part of a Smarto it takes.
-  final SavedObject? picked;
-  /// Sharing it in a chat shares what is sensitive (an account number, a phone,
-  /// an email), so the sender is asked first.
-  final bool? shareSensitive;
-  final String title;
-  /// The person may change or remove it.
-  final bool toChange;
-  final DateTime updatedAt;
-  /// A made-up kind's values by field key; each sensitive one masked
-  /// (••3456), in full only by reveal.
-  final Map<String, dynamic>? values;
-
-  factory SavedObject.fromJson(Map<String, dynamic> j) => SavedObject(
-        check: SavedObjectCheck.fromJson(j['check'] as Map<String, dynamic>),
-        choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => SavedPart.fromJson(e as Map<String, dynamic>)).toList(),
-        createdAt: DateTime.parse(j['created_at'] as String),
-        details: SavedObjectDetails.fromJson(j['details'] as Map<String, dynamic>),
-        files: j['files'] == null ? null : j['files'] as Map<String, dynamic>,
-        hint: j['hint'] as String,
-        id: j['id'] as String,
-        kind: j['kind'] as String,
-        kindId: j['kind_id'] == null ? null : j['kind_id'] as String,
-        kindName: j['kind_name'] == null ? null : j['kind_name'] as String,
-        name: j['name'] as String,
-        owner: j['owner'] as String,
-        parts: j['parts'] == null ? null : (j['parts'] as List).map((e) => SavedPart.fromJson(e as Map<String, dynamic>)).toList(),
-        picked: j['picked'] == null ? null : SavedObject.fromJson(j['picked'] as Map<String, dynamic>),
-        shareSensitive: j['share_sensitive'] == null ? null : j['share_sensitive'] as bool,
-        title: j['title'] as String,
-        toChange: j['to_change'] as bool,
-        updatedAt: DateTime.parse(j['updated_at'] as String),
-        values: j['values'] == null ? null : j['values'] as Map<String, dynamic>,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'check': check.toJson(),
-        'choices': ?choices?.map((e) => e.toJson()).toList(),
-        'created_at': createdAt.toUtc().toIso8601String(),
-        'details': details.toJson(),
-        'files': ?files,
-        'hint': hint,
-        'id': id,
-        'kind': kind,
-        'kind_id': ?kindId,
-        'kind_name': ?kindName,
-        'name': name,
-        'owner': owner,
-        'parts': ?parts?.map((e) => e.toJson()).toList(),
-        'picked': ?picked?.toJson(),
-        'share_sensitive': ?shareSensitive,
-        'title': title,
-        'to_change': toChange,
-        'updated_at': updatedAt.toUtc().toIso8601String(),
-        'values': ?values,
-      };
-}
-
-class SavedObjectCheck {
-  const SavedObjectCheck({this.accountName, this.at, this.problem, required this.state, this.via});
-
-  /// The bank's name for the account.
-  final Object? accountName;
-  final Object? at;
-  /// Why it will not be checked until the account changes (the bank has no such
-  /// account; the payments account does not list its bank by that name). Null
-  /// while checked or only waiting.
-  final Object? problem;
-  /// A bank account's name check; none for every other kind.
-  final String state;
-  /// The payments connection that gave it ("iswallet/taskiem").
-  final Object? via;
-
-  factory SavedObjectCheck.fromJson(Map<String, dynamic> j) => SavedObjectCheck(
-        accountName: j['account_name'],
-        at: j['at'],
-        problem: j['problem'],
-        state: j['state'] as String,
-        via: j['via'],
-      );
-
-  Map<String, dynamic> toJson() => {
-        'account_name': ?accountName,
-        'at': ?at,
-        'problem': ?problem,
-        'state': state,
-        'via': ?via,
-      };
-}
-
-/// A part of a Smarto, as a list shows it (masked).
-class SavedPart {
-  const SavedPart({required this.hint, required this.id, required this.kind, required this.label, required this.main, required this.name, required this.title});
-
-  final String hint;
-  final String id;
-  final String kind;
-  /// What it is called in the Smarto ("GTB", "home", "MTN").
-  final String label;
-  /// The main one of its kind, taken when none is said.
-  final bool main;
-  final String name;
-  final String title;
-
-  factory SavedPart.fromJson(Map<String, dynamic> j) => SavedPart(
-        hint: j['hint'] as String,
-        id: j['id'] as String,
-        kind: j['kind'] as String,
-        label: j['label'] as String,
-        main: j['main'] as bool,
-        name: j['name'] as String,
-        title: j['title'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'hint': hint,
-        'id': id,
-        'kind': kind,
-        'label': label,
-        'main': main,
-        'name': name,
-        'title': title,
-      };
-}
-
-/// The kind's fields that are not sensitive. A bank account's (bank_name,
-/// bank_code, code_from, account_number masked); a person's (phone, email,
-/// address, birthday); a place's (line, area, landmark, phone); a text's
-/// (body); an account with a provider's (type, provider, number, name_on_it);
-/// and every kind's note.
-class SavedObjectDetails {
-  const SavedObjectDetails({this.accountNumber, this.address, this.area, this.bankCode, this.bankName, this.birthday, this.body, this.codeFrom, this.email, this.file, this.fileName, this.fileSize, this.fileType, this.landmark, this.line, this.nameOnIt, this.note, this.number, this.phone, this.provider, this.type});
-
-  /// Masked (••6789).
-  final String? accountNumber;
-  final String? address;
-  final String? area;
-  final String? bankCode;
-  final String? bankName;
-  final String? birthday;
-  final String? body;
-  final String? codeFrom;
-  final String? email;
-  /// A file's (GET …/saved/{id}/file opens it).
-  final String? file;
-  final String? fileName;
-  final int? fileSize;
-  final String? fileType;
-  final String? landmark;
-  final String? line;
-  final String? nameOnIt;
-  final String? note;
-  final String? number;
-  final String? phone;
-  final String? provider;
-  final String? type;
-
-  factory SavedObjectDetails.fromJson(Map<String, dynamic> j) => SavedObjectDetails(
-        accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
-        address: j['address'] == null ? null : j['address'] as String,
-        area: j['area'] == null ? null : j['area'] as String,
-        bankCode: j['bank_code'] == null ? null : j['bank_code'] as String,
-        bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
-        birthday: j['birthday'] == null ? null : j['birthday'] as String,
-        body: j['body'] == null ? null : j['body'] as String,
-        codeFrom: j['code_from'] == null ? null : j['code_from'] as String,
-        email: j['email'] == null ? null : j['email'] as String,
-        file: j['file'] == null ? null : j['file'] as String,
-        fileName: j['file_name'] == null ? null : j['file_name'] as String,
-        fileSize: j['file_size'] == null ? null : (j['file_size'] as num).toInt(),
-        fileType: j['file_type'] == null ? null : j['file_type'] as String,
-        landmark: j['landmark'] == null ? null : j['landmark'] as String,
-        line: j['line'] == null ? null : j['line'] as String,
-        nameOnIt: j['name_on_it'] == null ? null : j['name_on_it'] as String,
-        note: j['note'] == null ? null : j['note'] as String,
-        number: j['number'] == null ? null : j['number'] as String,
-        phone: j['phone'] == null ? null : j['phone'] as String,
-        provider: j['provider'] == null ? null : j['provider'] as String,
-        type: j['type'] == null ? null : j['type'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'account_number': ?accountNumber,
-        'address': ?address,
-        'area': ?area,
-        'bank_code': ?bankCode,
-        'bank_name': ?bankName,
-        'birthday': ?birthday,
-        'body': ?body,
-        'code_from': ?codeFrom,
-        'email': ?email,
-        'file': ?file,
-        'file_name': ?fileName,
-        'file_size': ?fileSize,
-        'file_type': ?fileType,
-        'landmark': ?landmark,
-        'line': ?line,
-        'name_on_it': ?nameOnIt,
-        'note': ?note,
-        'number': ?number,
-        'phone': ?phone,
-        'provider': ?provider,
-        'type': ?type,
       };
 }
 

@@ -739,6 +739,7 @@ export function ComposerView<R>({
       {c.tool?.key === "sell" && (
         <SellSheet
           from={c.tool.from}
+          inChat={c.o.diaryWhere === "taskiem"}
           onClose={() => c.setTool(undefined)}
           onSold={() => c.o.onDiary?.(undefined)}
         />

@@ -106,7 +106,7 @@ Future<(ChatsData, List<String>)> _app(WidgetTester t, Widget Function(ChatsData
           '/v1/riders' => ok({
             'riders': [
               {'id': 'r2', 'name': 'Emeka', 'active': true, 'zones': ['Ikeja'], 'presence': {'state': 'busy', 'until': '2026-12-09T10:40:00Z'}, 'today': 1},
-              {'id': 'r1', 'name': 'Bayo', 'active': true, 'zones': ['Yaba'], 'presence': {'state': 'free'}, 'today': 3},
+              {'id': 'r1', 'name': 'Bayo', 'active': true, 'zones': ['Yaba'], 'presence': {'state': 'free'}, 'today': 3, 'fee_kobo': 150000, 'rating': 4.8, 'ratings': 21},
               {'id': 'r3', 'name': 'Kemi', 'active': true, 'zones': <String>[], 'presence': {'state': 'off'}},
             ],
             'zones': <Object>[],
@@ -210,7 +210,14 @@ void main() {
     await t.tap(find.text('Tunde Bakare'));
     await _settle(t);
     expect(find.text('Free · 3 deliveries today · covers Yaba'), findsOneWidget);
-    expect(find.text('Busy till 11:40 · 1 delivery today · Ikeja'), findsOneWidget);
+    expect(find.text('Busy till 11:40 · 1 delivery today · covers Ikeja'), findsOneWidget);
+    expect(find.text('Off now · any area'), findsOneWidget);
+    // Bayo covers Yaba and is free: first, with his fee and rating; Emeka
+    // (Ikeja only) and Kemi (off) after him.
+    final ys = [for (final n in ['Bayo', 'Emeka', 'Kemi']) t.getTopLeft(find.text(n)).dy];
+    expect(ys[0] < ys[1] && ys[1] < ys[2], isTrue);
+    expect(find.text('₦1,500'), findsOneWidget);
+    expect(find.text('★ 4.8'), findsOneWidget);
     expect(find.text('Give to the next free rider'), findsOneWidget);
     await t.tap(find.text('Bayo'));
     await t.pump();

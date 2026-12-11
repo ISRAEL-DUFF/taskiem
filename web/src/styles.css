@@ -3307,6 +3307,12 @@ label.field > span.record-count.over { color: var(--danger); }
 .bubble.mine .cv-clock { color: var(--chat-out-meta); }
 .cv-failed { flex-basis: 100%; font-size: 12px; color: var(--danger); }
 .cv-play:has(.cv-failed) { flex-wrap: wrap; }
+/* The Taskiem chat's voice note and the reply's "Heard:" quote
+   (ChatVoiceNote.tsx): the quote at the top of the reply, the beta line
+   muted under the answer. */
+.tk-voice-note { min-width: min(240px, 62vw); }
+.bubble .quote.tk-heard { overflow-wrap: anywhere; }
+.tk-heard-note { display: block; margin-top: 4px; font-size: 13px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 .cv-words { font-size: 14.2px; line-height: 1.38; white-space: pre-wrap; }
 .cv-sub { font-size: 12px; color: var(--muted); }
 .bubble.mine .cv-sub { color: var(--chat-out-meta); }

@@ -178,6 +178,8 @@ const OWNER_FILES = [
   "pages/CustomerOrders.tsx",
   "pages/ChatMoney.tsx",
   "pages/ChatRefCard.tsx",
+  "pages/ChatSaleCard.tsx",
+  "lib/salecard.ts",
   "pages/Staff.tsx",
   "pages/StaffPerson.tsx",
   "pages/Payroll.tsx",

@@ -98,7 +98,7 @@ async function answer(page: Page, alerts: unknown[] = ALERTS) {
   );
   await page.route("**/v1/trade-orders/o1/accept", (r) => remember(r, { order: {} }));
   await page.route("**/v1/riders", (r) =>
-    r.fulfill(json({ riders: [{ id: "rd1", name: "Musa Bello", active: true, zones: ["Lekki"] }, { id: "rd2", name: "Off Duty", active: false, zones: [] }] })),
+    r.fulfill(json({ riders: [{ id: "rd1", name: "Musa Bello", active: true, zones: ["Lekki"], fee_kobo: 150_000, presence: { state: "free" } }, { id: "rd2", name: "Off Duty", active: false, zones: [], fee_kobo: 0, presence: { state: "off" } }] })),
   );
   let offerStatus = "offered";
   await page.route("**/v1/storefront/orders/ADA-1234/offer", (r) => remember(r, { status: offerStatus, rider: offerStatus === "offered" ? "Musa Bello" : undefined }));
@@ -109,7 +109,7 @@ async function answer(page: Page, alerts: unknown[] = ALERTS) {
       { kind: "order", number: "ADA-2001", customer: "E•••", due_kobo: 1_500_000 },
     ] })),
   );
-  await page.route("**/v1/money/entries/e1/match", (r) => remember(r, { payments: [] }));
+  await page.route("**/v1/taskiem-chat/money-match", (r) => remember(r, { messages: [] }));
   await page.route("**/v1/approvals/*/ok", async (r) => {
     const body = r.request().postDataJSON() as { decision: string; totp?: string };
     // The rules ask for a code on this one: refused without it.
@@ -131,7 +131,10 @@ for (const [size, viewport] of [
     const { sent } = await answer(page);
     await page.goto("/chat?with=taskiem");
     const cards = page.getByTestId("chat-alerts");
-    await expect(cards.getByTestId("chat-alert")).toHaveCount(6);
+    // The two low items are one card (decided 10 December 2026); the
+    // other five are a card each.
+    await expect(cards.getByTestId("chat-alert")).toHaveCount(4);
+    await expect(cards.getByTestId("low-stock-card")).toHaveCount(1);
     await expect(cards.getByTestId("chat-approval")).toHaveCount(1);
     const approvalCard = cards.getByTestId("chat-approval");
     await expect(approvalCard).toContainText("Needs your OK");
@@ -146,8 +149,11 @@ for (const [size, viewport] of [
     }
     const card = (title: string) => cards.getByRole("article", { name: title });
 
-    // Low stock: Reorder opens the Order sheet with the quantity in the bag.
-    await card("Rice, 25kg bag is running low").getByRole("button", { name: /^Reorder 20 from Bayo Rice Mills/ }).click();
+    // Low stock, as one card: Reorder from the supplier opens the Order
+    // sheet with the quantity in the bag.
+    const low = cards.getByTestId("low-stock-card");
+    await expect(low).toContainText("2 items are running low");
+    await low.getByRole("button", { name: /^Reorder 20 from Bayo Rice Mills/ }).click();
     const order = page.getByTestId("order-sheet");
     await expect(order.getByRole("heading", { name: "Order from Bayo Rice Mills" })).toBeVisible();
     await expect(order.getByRole("group", { name: "How many Rice, 25kg bag" })).toContainText("20");
@@ -156,7 +162,7 @@ for (const [size, viewport] of [
     await expect(order).toHaveCount(0);
 
     // Low, with no supplier on Taskiem: Record stock in, at its form.
-    await card("Garri, Ijebu is running low").getByRole("button", { name: /^Record stock in/ }).click();
+    await low.getByRole("button", { name: /^Record stock in.*Garri, Ijebu/ }).click();
     const sheet = page.getByTestId("tool-sheet");
     await expect(sheet.getByRole("heading", { name: "Garri, Ijebu" })).toBeVisible();
     await sheet.getByRole("button", { name: /^Close/ }).click();
@@ -188,8 +194,14 @@ for (const [size, viewport] of [
     await expect(riders).toHaveCount(0, { timeout: 5000 });
     expect(sent.find((x) => x.path === "/v1/storefront/orders/ADA-1234/offer")?.body).toEqual({ rider_id: "rd1" });
 
-    // A payment: the open invoices, the same amount first.
-    await card("A payment of ₦9,000 is not matched yet").getByRole("button", { name: /^Match it/ }).click();
+    // A payment: its two likely invoices on the card, the same amount
+    // first, each with its own Match; Another invoice opens them all.
+    const pay = card("A payment of ₦9,000 is not matched yet");
+    const maybe = pay.getByTestId("may-be-for");
+    await expect(maybe).toContainText("INV-0009");
+    await expect(maybe).toContainText("Same amount");
+    await expect(maybe.getByRole("button", { name: /^Match/ })).toHaveCount(2);
+    await pay.getByRole("button", { name: /^Another invoice/ }).click();
     const match = page.getByTestId("match-sheet");
     const rows = match.getByRole("button", { name: /INV-|Order / });
     await expect(rows).toHaveCount(3);
@@ -197,7 +209,7 @@ for (const [size, viewport] of [
     await expect(rows.first()).toContainText("Same amount");
     await rows.first().click();
     await expect(match).toHaveCount(0, { timeout: 5000 });
-    expect(sent.find((x) => x.path === "/v1/money/entries/e1/match")?.body).toEqual({ invoice: "INV-0009" });
+    expect(sent.find((x) => x.path === "/v1/taskiem-chat/money-match")?.body).toEqual({ entry: "e1", invoice: "INV-0009" });
 
     // The approval: confirmed in its sheet.
     await approvalCard.getByRole("button", { name: /^Approve/ }).click();
@@ -285,7 +297,7 @@ test("Not for an invoice on a payment card asks what the money was, in light and
   await page.goto("/chat?with=taskiem");
   const cards = page.getByTestId("chat-alerts");
   const card = cards.getByRole("article", { name: payment.title });
-  await expect(card.getByRole("button", { name: /^Match it/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^(Match it|Another invoice)/ })).toBeVisible();
   // Only on the card that carries its reply.
   await expect(cards.getByRole("article", { name: other.title }).getByRole("button", { name: /^Not for an invoice/ })).toHaveCount(0);
   const nfi = card.getByRole("button", { name: /^Not for an invoice\b.*₦9,000/ });
@@ -354,7 +366,9 @@ test("the Taskiem row says how many things need you", async ({ browser }) => {
 test("Give this to… on a low stock card makes a task about the item", async ({ browser }) => {
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await owner(page);
-  await answer(page);
+  // One low item alone keeps its own card, with Give this to… (several
+  // are one card, without it).
+  await answer(page, ALERTS.filter((a) => a.key !== "low_stock:s1"));
   const given: unknown[] = [];
   await page.route("**/v1/staff/tasks", (r) =>
     r.request().method() === "POST"
@@ -378,7 +392,7 @@ test("a question asked over the cards gets its answer in view, not left above th
   await owner(page);
   await answer(page);
   await page.goto("/chat?with=taskiem");
-  await expect(page.getByTestId("chat-alerts").getByTestId("chat-alert")).toHaveCount(6);
+  await expect(page.getByTestId("chat-alerts").getByTestId("chat-alert")).toHaveCount(4);
   const box = page.getByLabel("Message to Taskiem");
   await box.fill("who is in");
   await box.press("Enter");
