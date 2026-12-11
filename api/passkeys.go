@@ -655,7 +655,7 @@ func (s *Server) factorsOf(ctx context.Context, tenant, user uuid.UUID) (factorS
 // proveFactor checks the proof and answers the request when it falls
 // short. A member with a passkey or authenticator proves themselves with a
 // fresh assertion or code; one with neither, with their password once
-// their email is confirmed (where email can be sent); one with none of these (signed in by SSO only) has nothing more to give. A
+// their email is confirmed (where email can be sent); one with none of these proves by a sign-in of their own moments ago (never one by single sign-on, which is a business's word). A
 // passkey assertion must be for a challenge asked for "account.reauth"
 // and action (passkey.add, totp.setup, ...).
 //
@@ -724,7 +724,13 @@ func (s *Server) proveFactor(w http.ResponseWriter, r *http.Request, proof facto
 	default:
 		// No factor of their own (signed up through SSO): the proof is a
 		// sign-in moments ago, so a session someone took cannot enrol a
-		// passkey that outlives it (Atlas part D findings).
+		// passkey that outlives it (Atlas part D findings). A sign-in by
+		// single sign-on is the business's word, not the person's: it adds
+		// or changes no factor of the account, which opens every business
+		// of theirs and their own side (security audit AUTH-10).
+		if p.AuthMethod == "sso" {
+			return need("you signed in with your organisation's single sign-on, which cannot add or change how you sign in: sign in yourself first (with a code to your phone, or a password you chose from a link to your email)", "sign_in")
+		}
 		if time.Since(p.SignedInAt) > recentSignIn {
 			return need("sign in again to confirm it is you, then try again", "sign_in")
 		}
