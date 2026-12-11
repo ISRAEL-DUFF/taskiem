@@ -15,6 +15,15 @@ Four documents in the relay brand ([brand](../../brand/README.md)), written from
 
 The [card maker](https://claude.ai/artifact/8cR1TFT5U9RiVB6RpwiruJ) makes both cards for one person, with a PDF download; `make-cards.mjs` makes them for a whole list. Both use one design, `cards/card-maker.html`: see [cards](cards/README.md).
 
+## Social media calendar
+
+`social/taskiem-social-calendar.xlsx` is a year of posts (52 weeks, 208 posts, four a week) that shows every built feature of Taskiem: the chat, workflows and all 107 templates, the 48 services, orders, invoices, getting paid and paying out, stock, riders, schools, business links, staff, reports, trust and the partner side. Each post has its hook, caption, call to action, hashtags, a visual brief in the brand and the doc it was checked against. `social/taskiem-social-calendar.csv` has the same rows for a scheduler.
+
+- **Start here** sets the start date (the Calendar's dates follow it).
+- **Claim check** marks 49 posts "Hold until …" (shaded amber): each says something not true yet, such as Taskiem's WhatsApp number, the AI describe-it, the wallet, the app in stores, people chats, or storefronts switched on. Post them only when the condition is met.
+- **Coverage** lists all 606 rows of the feature list with the posts that show each one. Container steps are left out until they run in production.
+- **Upcoming** holds five e-commerce posts. E-commerce is planned, not built ([spec](../../spec/ecommerce.md)), so they are not on the calendar.
+
 ## Editing them
 
 The editable originals are Claude artifacts owned by the founder's account: the [pitch deck](https://claude.ai/artifact/1BccFeT6bA8771ELKzSrVF) (downloads as .pptx or PDF, with speaker notes) and the [positioning brief](https://claude.ai/artifact/VkLbjT1r236nHn5VNtnUvy). The guide and the onboarding playbook are edited in Word. When one changes, replace its file here.
