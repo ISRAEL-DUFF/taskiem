@@ -170,7 +170,7 @@ func newSlackWorld(t *testing.T) *slackWorld {
 	mux.Handle("/", specCheck(t, srv.Handler()))
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
-	return &slackWorld{world: &world{env: e, base: ts.URL, srv: srv}, fake: fake, hook: ts.URL + "/channels/slack/interactions"}
+	return &slackWorld{world: known(&world{env: e, base: ts.URL, srv: srv}), fake: fake, hook: ts.URL + "/channels/slack/interactions"}
 }
 
 // click posts a button press as Slack does: a form whose payload is JSON,

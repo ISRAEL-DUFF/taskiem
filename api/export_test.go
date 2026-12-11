@@ -15,6 +15,9 @@ import (
 // Internals the external tests reach.
 var SafeReturn = safeReturn
 
+// HashPassword hashes a password as the API keeps it.
+var HashPassword = hashPassword
+
 // BillOut is a bill as link@1 gives it to a workflow.
 var BillOut = billOut
 

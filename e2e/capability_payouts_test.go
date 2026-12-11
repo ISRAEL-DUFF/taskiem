@@ -50,7 +50,13 @@ func TestCapabilityPayoutsOnIswalletEndToEnd(t *testing.T) {
 	anon := ""
 	tenant := s.must(t, 201, anon, "POST", "/v1/signup", map[string]any{"tenant": "Ada Logistics", "email": "ops@ada.test", "password": "correct horse battery"})["tenant_id"].(string)
 	owner := s.login(t, "ops@ada.test")
-	s.must(t, 201, owner, "POST", "/v1/members", map[string]any{"email": "cfo@ada.test", "password": "correct horse battery", "roles": []string{"approver"}})
+	s.must(t, 201, owner, "POST", "/v1/members", map[string]any{"email": "cfo@ada.test", "roles": []string{"approver"}})
+	// A business chooses no password for a member; the CFO chose this one
+	// from the link in their email.
+	if _, err := s.DB.Admin.Exec(context.Background(), `UPDATE users SET password_chosen_at = now(), email_verified_at = now(),
+		password_hash = (SELECT password_hash FROM users WHERE email = 'ops@ada.test') WHERE email = 'cfo@ada.test'`); err != nil {
+		t.Fatal(err)
+	}
 	cfo := s.login(t, "cfo@ada.test")
 	s.must(t, 201, owner, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "iswallet@1", "name": "main",
 		"credentials": map[string]string{"api_key": "isw_test_key", "webhook_secret": "whsec_test"}})

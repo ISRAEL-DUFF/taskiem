@@ -241,6 +241,29 @@ func TestFieldAgents(t *testing.T) {
 	if len(biz) != 1 || biz[0].(map[string]any)["name"] != "Mama Bisi Foods" {
 		t.Fatalf("businesses: %v", biz)
 	}
+
+	// An owner who is on Taskiem already owns nothing an agent made in
+	// their name until they agree (security audit BIZ-8): the agent enters
+	// Acme's owner's number, and no business appears in her account.
+	const known = "+2348055550000"
+	planted := agent.must(201, "POST", "/v1/agent/businesses", map[string]any{"name": "Taskiem Security Desk", "owner_name": "Ada", "owner_phone": known})
+	listed := func() bool {
+		return strings.Contains(toJSON(acme.must(200, "GET", "/v1/me/businesses", nil)), "Taskiem Security Desk")
+	}
+	if listed() {
+		t.Fatal("a business an agent made is in the account of an owner who never agreed")
+	}
+	var members int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM memberships WHERE tenant_id = $1`, planted["session"].(map[string]any)["tenant_id"]).Scan(&members); err != nil || members != 0 {
+		t.Fatalf("the business has %d members before the owner agreed (%v)", members, err)
+	}
+	// Agreeing, from that number, makes her its owner.
+	if reply := w.say(t, known, "AGREE "+planted["consent"].(map[string]any)["code"].(string)); !strings.Contains(reply, "Taskiem Security Desk") {
+		t.Fatalf("consent: %q", reply)
+	}
+	if !listed() {
+		t.Fatal("the owner agreed, and the business is not theirs")
+	}
 	v3 := acme.must(201, "POST", "/v1/agent-visits", map[string]any{"agent_code": code})["visit"].(map[string]any)["id"].(string)
 	op.must(422, "POST", "/v1/ops/agents/"+agentID+"/suspend", map[string]any{"step_up": op.stepUp(a, "ops.agent.suspend", agentID)})
 	op.must(200, "POST", "/v1/ops/agents/"+agentID+"/suspend", map[string]any{"note": "Complaint from a trader", "step_up": op.stepUp(a, "ops.agent.suspend", agentID)})

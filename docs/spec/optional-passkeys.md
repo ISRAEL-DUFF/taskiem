@@ -95,7 +95,11 @@ or, with a passkey already, is told to sign in with it.
   - Removing the last passkey turns the setting off. Removing a passkey already needs
     a passkey or authenticator code, so the setting cannot be dodged this way.
   - A reset by an owner (`DELETE /v1/members/{id}/passkeys`) or an operator
-    (`taskiem passkeys reset`) turns it off, as recovery.
+    (`taskiem passkeys reset`) turns it off, as recovery. An owner's reset removes
+    passkeys only of someone who belongs to that business alone. For someone who is
+    also in another business, or has a side of their own (a wallet, an account by
+    phone), it removes nothing: it only lifts the business's own rule for them for
+    seven days (governance.md, Lost passkeys).
 - **Each change** is audited (`auth.passkey_only`), and told to the person's chat and
   confirmed email, like a chat sign-in (chat-sign-in.md §7).
 - **API:**

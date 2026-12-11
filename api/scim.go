@@ -459,17 +459,24 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 		invited := false
 		err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, email).Scan(&user)
 		if errors.Is(err, pgx.ErrNoRows) {
+			// No account yet: one is made with no password and no way in
+			// (the person claims it by proving the mailbox, or signs in
+			// through the tenant's SSO).
 			user = uuid.Must(uuid.NewV7())
 			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name) VALUES ($1, $2, $3)`, user, email, displayName(&in)); err != nil {
 				return err
 			}
 		} else if err != nil {
 			return err
-		} else if direct, err := joinsDirectly(ctx, tx, user, email); err != nil {
+		}
+		// The tenant speaks only for addresses on its verified domains.
+		// Anyone else, with an account already or just made one, is
+		// provisioned but holds nothing until they accept: SCIM does not
+		// put a stranger's address inside the business (security audit
+		// GAP-8).
+		if direct, err := s.joinsDirectly(ctx, tx, user, email); err != nil {
 			return err
 		} else if !direct {
-			// Someone with an account of their own, off the tenant's verified
-			// domains: provisioned, but holding nothing until they accept.
 			invited = true
 			if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, source, invited_by) VALUES ($1, $2, 'scim', $3)
 				ON CONFLICT (tenant_id, user_id) DO UPDATE SET source = 'scim'`, p.TenantID, user, p.Actor()); err != nil {

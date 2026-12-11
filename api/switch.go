@@ -94,16 +94,22 @@ func (s *Server) switchBusiness(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if target == nil {
-		s.switchToPersonal(w, r, p, tok, tenants)
-		return
-	}
 	// Single sign-on vouches for a person in one business, through its own
 	// identity provider: carried into another, it would stand in for that
-	// business's own rules (its passkey requirement skips SSO sessions).
-	// A person who signed in that way signs in to the other business.
+	// business's own rules (its passkey requirement skips SSO sessions);
+	// carried to the person's own side, it would open their wallet and
+	// chats to whoever runs that provider. A person who signed in that way
+	// signs in again, themselves.
 	if p.AuthMethod == "sso" {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "you signed in with your organisation's single sign-on: sign in to that business instead", "sign_in": true})
+		msg := "you signed in with your organisation's single sign-on: sign in to that business instead"
+		if target == nil {
+			msg = "you signed in with your organisation's single sign-on, which opens that business only: sign in yourself for your own side"
+		}
+		writeJSON(w, http.StatusConflict, map[string]any{"error": msg, "sign_in": true})
+		return
+	}
+	if target == nil {
+		s.switchToPersonal(w, r, p, tok, tenants)
 		return
 	}
 	if !slices.Contains(tenants, *target) {

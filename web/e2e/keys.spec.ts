@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { confirmEmail } from "./confirm";
+import { chooseMemberPassword } from "./confirm";
 import { totp } from "./totp";
 
 async function signIn(page: Page, email: string) {
@@ -14,11 +14,11 @@ test("encryption keys: rotate the tenant key with step-up, and a customer key is
   // A second owner, so this test's authenticator stays its own.
   await signIn(page, "owner@e2e.test");
   const r = await page.request.post("/v1/members", {
-    data: { email: "keys@e2e.test", password: "correct horse battery", roles: ["owner"] },
+    data: { email: "keys@e2e.test", roles: ["owner"] },
     headers: { "X-Taskiem-Request": "1" },
   });
   expect(r.ok(), `add member: ${r.status()} ${await r.text()}`).toBeTruthy();
-  confirmEmail("keys@e2e.test");
+  chooseMemberPassword("keys@e2e.test");
 
   const ctx = await browser.newContext();
   const keys = await ctx.newPage();

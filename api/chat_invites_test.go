@@ -191,7 +191,7 @@ func TestSlackInviteAndAskToJoin(t *testing.T) {
 		t.Fatalf("joined: %v", s)
 	}
 	if v := w.scalar(t, `SELECT u.email || '|' || (u.email_verified_at IS NULL) || '|' || m.role FROM slack_bindings b JOIN users u ON u.id = b.user_id
-		JOIN memberships m ON m.user_id = u.id AND m.tenant_id = b.tenant_id WHERE b.slack_user_id = 'U0BEN' AND b.verified_at IS NOT NULL`); v != "ben@acme.test|true|viewer" {
+		JOIN memberships m ON m.user_id = u.id AND m.tenant_id = b.tenant_id WHERE b.slack_user_id = 'U0BEN' AND b.verified_at IS NOT NULL`); !strings.HasSuffix(strings.SplitN(v.(string), "|", 2)[0], "@slack.taskiem.invalid") || !strings.HasSuffix(v.(string), "|true|viewer") {
 		t.Fatalf("Ben: %v", v)
 	}
 	n := len(w.fake.to("U0BEN"))

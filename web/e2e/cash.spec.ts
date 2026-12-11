@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
+import { chooseMemberPassword } from "./confirm";
 
 // Cash at the desk, approvals and receipts (docs/spec/schools.md B5;
 // docs/schools.md "Cash and transfers", "Receipts"): a posting under the
@@ -73,8 +74,9 @@ function sql(text: string): string {
 /** A second owner, signed in on a page of their own. */
 async function secondOwner(browser: Browser, page: Page): Promise<Page> {
   const email = `second-${Date.now()}@cashschool.test`;
-  const added = await page.request.post("/v1/members", { headers: H, data: { email, password: PASSWORD, roles: ["owner"] } });
+  const added = await page.request.post("/v1/members", { headers: H, data: { email, roles: ["owner"] } });
   expect(added.status(), await added.text()).toBe(201);
+  chooseMemberPassword(email);
   const ctx = await browser.newContext();
   const other = await ctx.newPage();
   const login = await other.request.post("/v1/auth/login", { headers: H, data: { email, password: PASSWORD } });

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axe } from "./a11y";
 import { doneWithStep } from "./builder";
-import { confirmEmail } from "./confirm";
+import { chooseMemberPassword } from "./confirm";
 
 // Your tools (made tools M1, decision 0073): an owner makes a workflow
 // started by hand a tool in the builder (Use it from chat), publishes it,
@@ -185,9 +185,9 @@ test("a list's Assign to me opens its tool filled in, once: the next person is t
     },
     steps: [{ id: "find", type: "transform", config: { output: { tickets: [{ ref: "T-1", title: "Printer jam" }, { ref: "T-2", title: "No Wi-Fi" }] } } }],
   });
-  const add = await page.request.post("/v1/members", { ...H, data: { email: "tools-bo@e2e.test", password: "correct horse battery", roles: ["operator"] } });
+  const add = await page.request.post("/v1/members", { ...H, data: { email: "tools-bo@e2e.test", roles: ["operator"] } });
   expect(add.ok(), await add.text()).toBeTruthy();
-  confirmEmail("tools-bo@e2e.test");
+  chooseMemberPassword("tools-bo@e2e.test");
 
   // The owner lists the tickets and takes No Wi-Fi.
   let sheet = await openTool(page, "open-tickets", "Open tickets");

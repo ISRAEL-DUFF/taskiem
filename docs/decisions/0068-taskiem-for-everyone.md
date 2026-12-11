@@ -126,3 +126,16 @@ This is the founder's statement of 19 November 2026, made because this entry can
 
 Nothing agreed above is changed: no point is withdrawn and nothing built is undone. This says what the points are for. Words for the public (store listings, the website, the privacy notice) follow it: they describe a way to do business, not a replacement for a chat app.
 
+## Amendment, 2026-12-11: a single sign-on session is a business session only
+
+The security audit of 11 December 2026 (findings AUTHZ-1 and AUTH-10) showed that a session made by a business's identity provider reached the person's own side: their wallet, their private chats, a change of their phone number, and, for someone with no factor, a passkey of the provider's choosing. Whoever runs a business's identity provider could so take a person's account.
+
+The founder approved this change (fix plan, package B3):
+
+- A session made by single sign-on reaches the business it signed in to, and nothing of the person's own side. Of the person's own routes it may read who it is and their list of businesses, answer the terms, and sign out.
+- It does not move to **You**, as it already did not move to another business.
+- It is no proof for adding or changing a way of signing in.
+
+One thing follows from the last point, and is for the founder to confirm. An administrator who signed in by single sign-on, and has no passkey, used to be confined to adding one. Such a session can no longer add one, so it is no longer confined.
+
+This replaces "it may go to **You**" in the spec (§6, switching). A person who wants their own side signs in themselves.

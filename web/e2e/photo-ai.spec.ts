@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Browser, type BrowserContext, type Page, type Request, type Route } from "@playwright/test";
 import { axe, describe } from "./a11y";
 import { ocrBase } from "../scripts/ocr-version.mjs";
+import { chooseMemberPassword } from "./confirm";
 
 test.use({ bypassCSP: true });
 
@@ -209,8 +210,9 @@ test("Settings: an owner turns reading handwriting with AI on and off; an admin 
 
   // An admin sees it as it is, and cannot change it (nor can the API).
   const admin = `admin-${letters()}@photo-ai.test`;
-  const made = await page.request.post("/v1/members", { headers: H, data: { email: admin, password: PASSWORD, roles: ["admin"] } });
+  const made = await page.request.post("/v1/members", { headers: H, data: { email: admin, roles: ["admin"] } });
   expect(made.status(), await made.text()).toBe(201);
+  chooseMemberPassword(admin);
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const other = await ctx.newPage();
   await followTheme(other);

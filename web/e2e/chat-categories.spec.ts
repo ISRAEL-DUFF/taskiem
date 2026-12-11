@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
+import { chooseMemberPassword } from "./confirm";
 
 // Product categories (docs/spec/chat-categories-and-variants.md, phase 1):
 // "@" with a category's name offers it first, and a tap opens its items;
@@ -347,9 +348,10 @@ test("staff who may not order are not offered a supplier's categories", async ({
   const email = `shift-${letters()}@cat.test`;
   const added = await buyer.request.post("/v1/members", {
     headers: H,
-    data: { email, password: "correct horse battery", roles: ["shift_manager"] },
+    data: { email, roles: ["shift_manager"] },
   });
   expect(added.status(), await added.text()).toBe(201);
+  chooseMemberPassword(email);
   const staff = await (await browser.newContext({ viewport })).newPage();
   expect(
     (

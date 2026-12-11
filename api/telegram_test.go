@@ -51,7 +51,7 @@ func newTGWorld(t *testing.T) *tgWorld {
 	mux.Handle("/", specCheck(t, srv.Handler()))
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
-	return &tgWorld{world: &world{env: e, base: ts.URL, srv: srv}, bot: bot, tg: tg, hook: ts.URL + "/channels/telegram"}
+	return &tgWorld{world: known(&world{env: e, base: ts.URL, srv: srv}), bot: bot, tg: tg, hook: ts.URL + "/channels/telegram"}
 }
 
 // deliver posts an update with a secret token; it returns the status.

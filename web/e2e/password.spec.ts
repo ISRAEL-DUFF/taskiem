@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
+import { chooseMemberPassword } from "./confirm";
 
 // Forgot password → email → reset → sign in → change it under Account.
 // Mail goes to a small SMTP sink on the port serve.sh points Taskiem at.
@@ -56,9 +57,10 @@ test("forgot password, reset it from the email, then change it", async ({ page }
   await signIn(page, "owner@e2e.test", "correct horse battery");
   const added = await page.request.post("/v1/members", {
     headers: { "X-Taskiem-Request": "1" },
-    data: { email, password: "correct horse battery", roles: ["viewer"] },
+    data: { email, roles: ["viewer"] },
   });
   expect(added.status()).toBe(201);
+  chooseMemberPassword(email);
   await page.context().clearCookies();
 
   await page.goto("/login?with=email");

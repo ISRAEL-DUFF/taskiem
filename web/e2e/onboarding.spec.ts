@@ -56,7 +56,7 @@ test("sign up, set up a template, and run it once", async ({ page }) => {
   // Inviting waits for the confirmed email.
   const invite = await page.request.post("/v1/members", {
     headers: { "X-Taskiem-Request": "1" },
-    data: { email: `op-${started}@stores.test`, password: "correct horse battery", roles: ["operator"] },
+    data: { email: `op-${started}@stores.test`, roles: ["operator"] },
   });
   expect(invite.status()).toBe(403);
 });

@@ -735,12 +735,11 @@ func (s *Server) signupMake(ctx context.Context, sc *signupChat, st *signupState
 		case "telegram":
 			nb.OwnerEmail = telegramPlaceholderEmail(sc.tg.FromID)
 		case "slack":
-			// Slack's email, unconfirmed, unless it is someone's account.
-			email, err := s.slackOwnerEmail(ctx, sc.slack)
-			if err != nil {
-				return err
-			}
-			nb.OwnerEmail = email
+			// Never the email Slack reports: a workspace can say anything
+			// there, and an account under an address is its owner's to
+			// make (security audit CHAN-11). The person adds their email
+			// and confirms it by its link ("email" in the chat, Account).
+			nb.OwnerEmail = slackPlaceholderEmail(sc.slack.team, sc.slack.user)
 		}
 		var found uuid.UUID
 		err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, nb.OwnerEmail).Scan(&found)
@@ -1008,6 +1007,11 @@ type newBusiness struct {
 	// Then runs last in the same transaction (the agent's session, the
 	// chat's binding and terms).
 	Then func(tx pgx.Tx, tenant, owner uuid.UUID) error
+	// OwnerOnConsent makes the business with no owner yet: Owner, who has
+	// an account already and has not agreed to anything, becomes its owner
+	// when they consent (a field agent's sign-up, agents.go; 01562). Until
+	// then nothing of it shows in their account.
+	OwnerOnConsent bool
 	// Kind is what the tenant starts as (areas.TenantBusiness, the
 	// default, or TenantWorkflows, whose Name may be empty: it is then
 	// named after its owner).
@@ -1036,6 +1040,11 @@ func (s *Server) makeBusiness(ctx context.Context, nb newBusiness) (tenant, owne
 		}
 		if _, err := insertTenantTx(ctx, tx, tenant, owner, nb.Name, nb.Kind); err != nil {
 			return err
+		}
+		if nb.OwnerOnConsent && !newOwner {
+			if _, err := tx.Exec(ctx, `DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2`, tenant, owner); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO tenant_onboarding (tenant_id, source, signed_up_by, channel_hash) VALUES ($1, $2, $3, $4)`,
 			tenant, nb.Source, owner, nb.ChannelHash); err != nil {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseMemberPassword } from "./confirm";
 
 // Invitations: the members page lists pending ones and withdraws them; a
 // person with an account but no organisation signs in to answer theirs,
@@ -15,8 +16,9 @@ async function signIn(page: Page, email: string) {
 
 /** Makes someone with an account who belongs nowhere, then invites them. */
 async function inviteLeaver(page: Page, email: string) {
-  const added = await page.request.post("/v1/members", { headers: H, data: { email, password: "correct horse battery", roles: ["viewer"] } });
+  const added = await page.request.post("/v1/members", { headers: H, data: { email, roles: ["viewer"] } });
   expect(added.status()).toBe(201);
+  chooseMemberPassword(email);
   const { user_id } = (await added.json()) as { user_id: string };
   expect((await page.request.delete(`/v1/members/${user_id}/roles/viewer`, { headers: H })).status()).toBe(204);
   const invited = await page.request.post("/v1/members", { headers: H, data: { email, roles: ["builder"] } });

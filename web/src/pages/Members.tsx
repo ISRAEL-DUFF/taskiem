@@ -313,7 +313,6 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
   const { me, can } = useAuth();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
   const [roles, setRoles] = useState<string[]>(["viewer"]);
   const [custom, setCustom] = useState("");
   const act = useAction();
@@ -323,20 +322,17 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
         onSubmit={(e) => {
           e.preventDefault();
           const all = [...roles, ...custom.split(",").map(roleName).filter(Boolean)];
-          void act.run(async () => (await post("/v1/members", { email, name, password, roles: all }), onDone()), "Member added");
+          void act.run(async () => (await post("/v1/members", { email, name, roles: all }), onDone()), "Member added");
         }}
       >
-        <Field label="Email">
+        <Field
+          label="Email"
+          hint="Someone new gets an email with a link to choose their own password; you never set it for them. Someone who already has a Taskiem account is invited instead, and appears here once they accept (unless their email is on a domain you verified for single sign-on)."
+        >
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field
-          label="Initial password"
-          hint="For someone new (12+ characters; leave empty if they sign in with single sign-on). Someone who already has a Taskiem account is invited instead, and appears here once they accept (unless their email is on a domain you verified for single sign-on)."
-        >
-          <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Field label="Roles">
           <div>

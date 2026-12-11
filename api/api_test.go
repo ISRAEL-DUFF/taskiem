@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -25,6 +26,78 @@ type client struct {
 }
 
 func (c *client) do(method, path string, body any, hdr ...string) (int, map[string]any) {
+	c.t.Helper()
+	var claim func()
+	if method == "POST" && path == "/v1/members" {
+		body, claim = memberWithPassword(c, body)
+	}
+	st, out := c.send(method, path, body, hdr...)
+	if claim != nil && st == http.StatusCreated {
+		claim()
+	}
+	return st, out
+}
+
+// worlds are the test worlds by their address, so a client can reach its
+// world's database.
+var worlds sync.Map
+
+func known(w *world) *world {
+	worlds.Store(w.base, w)
+	return w
+}
+
+// memberWithPassword lets a test say the password a new member ends up
+// with. The API takes none: a business chooses nothing of how a person
+// signs in, and a member made by POST /v1/members has no password until
+// they choose one from the link sent to their mailbox (security audit
+// AUTH-1; TestBusinessChoosesNoPasswordForAMember walks that link). A test
+// that gives "password" has it taken out of what is sent, and, once the
+// member is made, the person's part is played for them: the password is
+// theirs, chosen from their mailbox, which so counts as confirmed. Only an
+// account with no password is touched, so someone who had an account is
+// left as they were.
+func memberWithPassword(c *client, body any) (any, func()) {
+	m, ok := body.(map[string]any)
+	if !ok {
+		return body, nil
+	}
+	pw, ok := m["password"].(string)
+	if !ok {
+		return body, nil
+	}
+	sent := map[string]any{}
+	for k, v := range m {
+		if k != "password" {
+			sent[k] = v
+		}
+	}
+	if pw == "" {
+		return sent, nil
+	}
+	return sent, func() {
+		c.t.Helper()
+		v, ok := worlds.Load(c.base)
+		if !ok {
+			c.t.Fatalf("no world at %s to choose the member's password in", c.base)
+		}
+		w := v.(*world)
+		if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE users SET password_hash = $2, password_chosen_at = now(),
+			email_verified_at = COALESCE(email_verified_at, now()) WHERE lower(email) = lower($1) AND password_hash IS NULL`, m["email"], api.HashPassword(pw)); err != nil {
+			c.t.Fatal(err)
+		}
+		// The link they chose it from is not among the emails tests expect.
+		if w.srv.Alerts != nil {
+			if mail, ok := w.srv.Alerts.Mailer.(*fakeMail); ok {
+				w.srv.WaitBackground()
+				mail.drop("Subject: You were added to")
+			}
+		}
+	}
+}
+
+// send makes the request.
+func (c *client) send(method, path string, body any, hdr ...string) (int, map[string]any) {
 	c.t.Helper()
 	var rd io.Reader
 	if body != nil {
@@ -78,7 +151,7 @@ func newWorld(t *testing.T) *world {
 	// Every answer is checked against the OpenAPI document (openapi_test.go).
 	ts := httptest.NewServer(specCheck(t, srv.Handler()))
 	t.Cleanup(ts.Close)
-	return &world{env: e, base: ts.URL, srv: srv}
+	return known(&world{env: e, base: ts.URL, srv: srv})
 }
 
 // tenant signs up a new tenant and returns its owner's client. The

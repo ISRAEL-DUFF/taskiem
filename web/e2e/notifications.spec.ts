@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
+import { chooseMemberPassword } from "./confirm";
 
 // Settings > Notifications (docs/alerts.md, docs/money-reports.md): the
 // money summaries are a group of their own, on for owners by default, off
@@ -26,8 +27,9 @@ async function openSettings(page: Page) {
 }
 
 async function asMember(browser: Browser, owner: Page, email: string, role: string) {
-  const made = await owner.request.post("/v1/members", { headers: H, data: { email, password: PASSWORD, roles: [role] } });
+  const made = await owner.request.post("/v1/members", { headers: H, data: { email, roles: [role] } });
   expect(made.status(), await made.text()).toBe(201);
+  chooseMemberPassword(email);
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await signIn(page, email);

@@ -462,11 +462,20 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// resetPasskeys removes every passkey of a member who lost theirs. The
-// caller needs the standing to grant all of the member's roles. Passkeys
-// are the person's, in every tenant, so a tenant resets only those of
-// people who belong to it alone; others go to an operator (taskiem
-// passkeys reset).
+// passkeyWaiver is how long a business's own passkey rule lets in a
+// member whose passkeys it may not remove (resetPasskeys).
+const passkeyWaiver = 7 * 24 * time.Hour
+
+// resetPasskeys helps a member who lost their passkeys. The caller needs
+// the standing to grant all of the member's roles. Passkeys are the
+// person's, in every tenant and on their own side, so a tenant removes
+// only those of people who belong to it alone: no other business, no
+// money space (their You wallet), no account by phone of their own
+// (taskiem_auth_member_elsewhere). For anyone else it removes only its
+// own hold (security audit AUTHZ-3): for seven days its "passkeys for
+// administrators" rule lets them sign in to this business another way,
+// their passkeys and their sessions untouched; they remove their own, or
+// an operator resets them (taskiem passkeys reset).
 func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 	user, err := uuid.Parse(chi.URLParam(r, "user"))
 	if err != nil {
@@ -474,7 +483,9 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	var lifted *time.Time
 	err = s.tx(r, func(tx pgx.Tx) error {
+		lifted = nil
 		rows, err := tx.Query(r.Context(), `SELECT role FROM memberships WHERE user_id = $1`, user)
 		if err != nil {
 			return err
@@ -494,7 +505,14 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if elsewhere {
-			return fmt.Errorf("%w: this person also belongs to another organisation, so their passkeys are not this one's to remove; they can remove their own, or a Taskiem operator can reset them (taskiem passkeys reset)", errForbidden)
+			until := time.Now().Add(passkeyWaiver)
+			if _, err := tx.Exec(r.Context(), `INSERT INTO passkey_hold_waivers (tenant_id, user_id, until, granted_by) VALUES ($1, $2, $3, $4)
+				ON CONFLICT (tenant_id, user_id) DO UPDATE SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, created_at = now()`,
+				p.TenantID, user, until, p.Actor()); err != nil {
+				return err
+			}
+			lifted = &until
+			return auditTx(r, tx, "passkey.hold.lift", user.String(), map[string]any{"until": until.UTC(), "reason": "belongs elsewhere"})
 		}
 		tag, err := tx.Exec(r.Context(), `DELETE FROM webauthn_credentials WHERE user_id = $1`, user)
 		if err != nil {
@@ -512,6 +530,11 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if lifted != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"passkeys_removed": false, "hold_lifted_until": lifted.UTC(),
+			"status": "This person also uses Taskiem outside this business (another business, or their own side), so their passkeys are theirs to remove, not this business's. For 7 days this business's passkey rule lets them sign in another way. They can remove their own passkeys, or a Taskiem operator can reset them."})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -655,7 +678,7 @@ func (s *Server) factorsOf(ctx context.Context, tenant, user uuid.UUID) (factorS
 // proveFactor checks the proof and answers the request when it falls
 // short. A member with a passkey or authenticator proves themselves with a
 // fresh assertion or code; one with neither, with their password once
-// their email is confirmed (where email can be sent); one with none of these (signed in by SSO only) has nothing more to give. A
+// their email is confirmed (where email can be sent); one with none of these proves by a sign-in of their own moments ago (never one by single sign-on, which is a business's word). A
 // passkey assertion must be for a challenge asked for "account.reauth"
 // and action (passkey.add, totp.setup, ...).
 //
@@ -724,7 +747,13 @@ func (s *Server) proveFactor(w http.ResponseWriter, r *http.Request, proof facto
 	default:
 		// No factor of their own (signed up through SSO): the proof is a
 		// sign-in moments ago, so a session someone took cannot enrol a
-		// passkey that outlives it (Atlas part D findings).
+		// passkey that outlives it (Atlas part D findings). A sign-in by
+		// single sign-on is the business's word, not the person's: it adds
+		// or changes no factor of the account, which opens every business
+		// of theirs and their own side (security audit AUTH-10).
+		if p.AuthMethod == "sso" {
+			return need("you signed in with your organisation's single sign-on, which cannot add or change how you sign in: sign in yourself first (with a code to your phone, or a password you chose from a link to your email)", "sign_in")
+		}
 		if time.Since(p.SignedInAt) > recentSignIn {
 			return need("sign in again to confirm it is you, then try again", "sign_in")
 		}

@@ -496,22 +496,6 @@ func slackPlaceholderEmail(team, user string) string {
 	return fmt.Sprintf("owner+%x@slack.taskiem.invalid", h[:8])
 }
 
-// slackOwnerEmail is the account's email for an installer: Slack's, kept
-// unconfirmed, unless it is someone's account already (never merged).
-func (s *Server) slackOwnerEmail(ctx context.Context, ss *slackSignup) (string, error) {
-	if ss.email == "" {
-		return slackPlaceholderEmail(ss.team, ss.user), nil
-	}
-	err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, ss.email).Scan(new(uuid.UUID))
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return ss.email, nil
-	case err != nil:
-		return "", err
-	}
-	return slackPlaceholderEmail(ss.team, ss.user), nil
-}
-
 // slackInstallSweep gives back the tokens of installs no business took in
 // a day, at most once an hour per replica (WhatsAppTick). A token a
 // business already shares stays theirs.

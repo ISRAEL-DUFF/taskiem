@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Browser, type Page, type Route } from "@playwright/test";
 import { axe, describe } from "./a11y";
+import { chooseMemberPassword } from "./confirm";
 
 // Chat tools, phase 5 (docs/spec/chat-tools.md §7): staff use chat as
 // their app, and the owner gets the 8am card. A cashier's tools are Sell,
@@ -31,8 +32,9 @@ async function people(browser: Browser, role?: string, viewport = { width: 390, 
   await owner.request.put("/v1/settings/chat-tools", { headers: H, data: { chat_tools: true } });
   if (!role) return { owner, member: owner };
   const email = `${role}-${letters()}-${Math.random().toString(36).slice(2, 6)}@staff.test`;
-  const added = await owner.request.post("/v1/members", { headers: H, data: { email, password: PASSWORD, roles: [role] } });
+  const added = await owner.request.post("/v1/members", { headers: H, data: { email, roles: [role] } });
   expect(added.status(), await added.text()).toBe(201);
+  chooseMemberPassword(email);
   const member = await (await browser.newContext({ viewport })).newPage();
   const login = await member.request.post("/v1/auth/login", { headers: H, data: { email, password: PASSWORD } });
   expect(login.status(), await login.text()).toBe(200);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { confirmEmail } from "./confirm";
+import { chooseMemberPassword } from "./confirm";
 import { totp } from "./totp";
 
 async function signIn(page: Page, email: string) {
@@ -34,10 +34,9 @@ test("a policy routes an approval that needs an authenticator code", async ({
   };
   await api("POST", "/v1/members", {
     email: "ann@e2e.test",
-    password: "correct horse battery",
     roles: ["approver", "treasury"],
   });
-  confirmEmail("ann@e2e.test");
+  chooseMemberPassword("ann@e2e.test");
 
   // The owner writes the policy on the Policies page.
   await page.getByRole("link", { name: "Approval policies" }).click();

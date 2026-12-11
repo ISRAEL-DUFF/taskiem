@@ -463,10 +463,14 @@ Until then, your account keeps the sign-in it has. If you did not ask for this, 
 	}
 }
 
-// emailAddable says why a person cannot add an email ("" when they can):
-// one already confirmed is changed on the web, not replaced from a link.
-func emailAddable(current string, verified bool) bool {
-	return emailPlaceholder(current) || !verified
+// emailAddable says whether a person can add an email: one already
+// confirmed is changed on the web, not replaced from a link; and a real
+// one nobody has proved is not swapped for another mailbox (unproved,
+// accountUnproved): whoever holds such an account would make it theirs,
+// and carry what was meant for the address's owner with it (security
+// audit AUTH-1).
+func emailAddable(current string, verified, unproved bool) bool {
+	return emailPlaceholder(current) || (!verified && !unproved)
 }
 
 // addEmail sends a confirmation link to an email the signed-in person
@@ -484,6 +488,7 @@ func (s *Server) addEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Email string `json:"email"`
+		factorProof
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -498,20 +503,44 @@ func (s *Server) addEmail(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: that is not an email address Taskiem can use", errBadRequest))
 		return
 	}
+	// One confirmed already is not replaced from a link (409), whatever
+	// proof is given; asked before the proof, and again with the link.
+	addable := func(tx pgx.Tx) error {
+		var current string
+		var verified bool
+		if err := tx.QueryRow(r.Context(), `SELECT email, email_verified_at IS NOT NULL FROM users WHERE id = $1`, p.UserID).Scan(&current, &verified); err != nil {
+			return err
+		}
+		if !emailAddable(current, verified, false) {
+			return fmt.Errorf("%w: your account's email is confirmed already", errConflict)
+		}
+		return nil
+	}
+	if err := s.tx(r, addable); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	unproved, _, err := s.accountUnproved(r.Context(), p.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if unproved {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": unprovedMsg, "verify_email": true})
+		return
+	}
+	if !s.proveForEmail(w, r, req.factorProof) {
+		return
+	}
 	if !s.limiter("email-add:"+p.UserID.String(), 20*time.Minute, 3).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "a link was sent a moment ago: check your inbox, or try again in a while")
 		return
 	}
 	first := s.firstWayDevice(r)
 	var link string
-	err := s.tx(r, func(tx pgx.Tx) error {
-		var current string
-		var verified bool
-		if err := tx.QueryRow(r.Context(), `SELECT email, email_verified_at IS NOT NULL FROM users WHERE id = $1`, p.UserID).Scan(&current, &verified); err != nil {
+	err = s.tx(r, func(tx pgx.Tx) error {
+		if err := addable(tx); err != nil {
 			return err
-		}
-		if !emailAddable(current, verified) {
-			return fmt.Errorf("%w: your account's email is confirmed already", errConflict)
 		}
 		var err error
 		link, err = s.issueEmailChange(r.Context(), tx, p.TenantID, p.UserID, email)
@@ -526,6 +555,47 @@ func (s *Server) addEmail(w http.ResponseWriter, r *http.Request) {
 	// device it was added on, let in without one, is proved now.
 	s.proveFirstWay(r.Context(), r, p.UserID, first, "email")
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "A link is on its way to " + email + ". Open it to confirm; it works once, for 24 hours."})
+}
+
+// proveForEmail checks that whoever asks to add an email is the person,
+// not only a holder of their session: an email, once confirmed, proves new
+// devices and resets the password, so a session someone took must not
+// attach a mailbox of theirs (security audit AUTH-8). The proof is the
+// strongest the account has: a fresh passkey assertion or authenticator
+// code (proveFactor, action email.add); else the password; else, for an
+// account with none of these (one born by phone or in a chat), a sign-in
+// of their own moments ago, which was a code to their phone or chat. A
+// sign-in by single sign-on is a business's word and proves nothing here.
+// It answers the request when the proof falls short.
+func (s *Server) proveForEmail(w http.ResponseWriter, r *http.Request, proof factorProof) bool {
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	f, hash, err := s.factorsOf(ctx, p.TenantID, p.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return false
+	}
+	need := func(msg string, methods ...string) bool {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "reauth": methods})
+		return false
+	}
+	switch {
+	case f.Passkey || f.TOTP:
+		return s.proveFactor(w, r, proof, "email.add")
+	case f.Password:
+		if !s.loginLimiter("reauth:" + p.UserID.String()).Allow() {
+			writeErr(w, http.StatusTooManyRequests, "too many attempts")
+			return false
+		}
+		if proof.Password == "" || !checkPassword(hash, proof.Password) {
+			return need("enter your password to confirm it is you", "password")
+		}
+	case p.AuthMethod == "sso":
+		return need("you signed in with your organisation's single sign-on, which cannot add or change how you sign in: sign in yourself first", "sign_in")
+	case time.Since(p.SignedInAt) > recentSignIn:
+		return need("sign in again to confirm it is you, then add your email", "sign_in")
+	}
+	return true
 }
 
 // confirmEmailChange confirms an added email from its link, signed in or
@@ -608,7 +678,11 @@ func (s *Server) waEmail(ctx context.Context, c *chat, arg string) error {
 	}); err != nil {
 		return err
 	}
-	if !emailAddable(current, verified) {
+	unproved, _, err := s.accountUnproved(ctx, c.p.UserID)
+	if err != nil {
+		return err
+	}
+	if !emailAddable(current, verified, unproved) {
 		return c.say(ctx, s, c.t("door.email_is", "email", current))
 	}
 	if strings.TrimSpace(arg) == "" {

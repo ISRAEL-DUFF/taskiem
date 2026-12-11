@@ -75,6 +75,15 @@ func personalAllowed(method, path string) bool {
 		customerToolPersonRoutes.MatchString(route)
 }
 
+// ssoAllowed are the only person routes a session made by single sign-on
+// reaches: who it is, their businesses, the terms, and signing out. (Switching
+// answers for itself, switch.go.) Such a session is a business session only:
+// the identity provider is the business's, so what it vouches for stops at
+// that business (security audit AUTHZ-1).
+var ssoAllowed = map[string]bool{
+	"GET /v1/me": true, "GET /v1/me/businesses": true, "POST /v1/me/terms": true, "POST /v1/me/switch": true, "POST /v1/auth/logout": true,
+}
+
 // deviceCookie names a browser, so a second proof made there holds for it
 // (§5.4). It carries nothing but a random name, kept as a hash.
 const deviceCookie = "taskiem_device"
