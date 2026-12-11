@@ -235,22 +235,39 @@ func TestChatStreamNeedsASessionAndIsCapped(t *testing.T) {
 	if resp.StatusCode != 401 {
 		t.Errorf("without a session: %d", resp.StatusCode)
 	}
-	// A business holds twelve open, and the thirteenth is told to poll instead.
+	refused := func(c *client, what string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", c.base+"/v1/chat/stream", nil)
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != 429 || resp.Header.Get("Retry-After") == "" {
+			t.Errorf("%s: %d", what, resp.StatusCode)
+		}
+	}
+	// One person holds four open (security review CHAN-10: one member's
+	// tabs no longer take the whole business's twelve), and the fifth is
+	// told to poll instead.
 	var closers []func()
-	for i := 0; i < 12; i++ {
+	for i := 0; i < 4; i++ {
 		_, closeOne := chatStream(t, seller, "")
 		closers = append(closers, closeOne)
 	}
-	req, _ = http.NewRequest("GET", seller.base+"/v1/chat/stream", nil)
-	req.Header.Set("Authorization", "Bearer "+seller.token)
-	resp, err = http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	refused(seller, "one person's fifth")
+	// A business holds twelve open, and the thirteenth is told to poll instead.
+	for _, name := range []string{"bisi", "chidi"} {
+		seller.must(201, "POST", "/v1/members", map[string]any{"email": name + "@bills.test", "password": testPassword, "roles": []string{"admin"}})
+		m := w.login(t, name+"@bills.test", testPassword)
+		for i := 0; i < 4; i++ {
+			_, closeOne := chatStream(t, m, "")
+			closers = append(closers, closeOne)
+		}
 	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != 429 || resp.Header.Get("Retry-After") == "" {
-		t.Errorf("the thirteenth: %d", resp.StatusCode)
-	}
+	seller.must(201, "POST", "/v1/members", map[string]any{"email": "dayo@bills.test", "password": testPassword, "roles": []string{"admin"}})
+	refused(w.login(t, "dayo@bills.test", testPassword), "the thirteenth")
 	// One closed, another may open.
 	closers[0]()
 	time.Sleep(500 * time.Millisecond)
@@ -286,9 +303,18 @@ func TestChatStreamLoad(t *testing.T) {
 	}()
 	for i := 0; i < n; i++ {
 		c := w.tenant(t, fmt.Sprintf("Load %d", i), fmt.Sprintf("load%d@stream.test", i))
-		for k := 0; k < 12; k++ {
-			_, closeOne := chatStream(t, c, "")
-			closers = append(closers, closeOne)
+		// Three people with four streams each: one person holds four.
+		for m := 0; m < 3; m++ {
+			who := c
+			if m > 0 {
+				email := fmt.Sprintf("load%d-%d@stream.test", i, m)
+				c.must(201, "POST", "/v1/members", map[string]any{"email": email, "password": testPassword, "roles": []string{"admin"}})
+				who = w.login(t, email, testPassword)
+			}
+			for k := 0; k < 4; k++ {
+				_, closeOne := chatStream(t, who, "")
+				closers = append(closers, closeOne)
+			}
 		}
 	}
 	events, closeBuyer := chatStream(t, buyer, "")

@@ -235,6 +235,9 @@ func (s *Server) peopleLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.liveClose(person, conn)
+	// Signed in again every so often (streamStill): a phone signed out, or
+	// "sign out everywhere", closes its connection.
+	still := s.streamViewerOf(r)
 	ping := s.ChatStreamPing
 	if ping <= 0 {
 		ping = chatStreamPing
@@ -283,6 +286,9 @@ func (s *Server) peopleLive(w http.ResponseWriter, r *http.Request) {
 	tick := time.NewTicker(liveEvery)
 	defer tick.Stop()
 	for time.Now().Before(deadline) {
+		if !s.streamStill(r, still) {
+			return
+		}
 		if time.Since(beatAt) >= liveBeatEvery {
 			ok, err := s.liveBeat(ctx, person, conn)
 			if err != nil || !ok {

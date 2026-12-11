@@ -105,6 +105,12 @@ type Server struct {
 	diary         diaryQueue
 	// chatGate caps the open Chat page streams (chat_stream.go).
 	chatGate chatStreamGate
+	// chatActorGate caps them per person or API key, so one member's tabs
+	// do not take the whole business's.
+	chatActorGate chatStreamGate
+	// runGate caps the open run streams per person, key or end user
+	// (stream.go).
+	runGate chatStreamGate
 	// liveGate caps the open live connections of You (people_live.go), per
 	// person and per server.
 	liveGate chatStreamGate

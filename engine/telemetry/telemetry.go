@@ -77,7 +77,7 @@ var (
 		Buckets: []float64{.05, .1, .25, .5, 1, 2.5, 5, 10},
 	})
 	ChatStreamRefused = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "taskiem_chat_stream_refused_total", Help: "Chat streams refused for the cap (business: its twelve are open; server: the server's are), which the page answers by polling.",
+		Name: "taskiem_chat_stream_refused_total", Help: "Chat streams refused for the cap (business: its twelve are open; person: their four are; server: the server's are), which the page answers by polling.",
 	}, []string{"cap"})
 	TimersFired = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "taskiem_timers_fired_total", Help: "Timers fired by the scheduler.",
