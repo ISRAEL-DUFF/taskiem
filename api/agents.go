@@ -280,7 +280,11 @@ func (s *Server) consentOut(code string, expires time.Time) map[string]any {
 // agentNewBusiness signs a business up for its owner, who is there with
 // the agent: the business and (if they have no account) the owner's
 // account are made at once, and the agent may work on it once the owner
-// sends the code shown from their WhatsApp number.
+// sends the code shown from their WhatsApp number. An owner who has an
+// account already owns nothing until then: the business is made with no
+// owner, and their consent makes them its owner
+// (taskiem_agent_session_consent), so an agent cannot plant a business in
+// the account of someone who never asked (security audit BIZ-8).
 func (s *Server) agentNewBusiness(w http.ResponseWriter, r *http.Request) {
 	a := agentFrom(r.Context())
 	ctx := r.Context()
@@ -336,7 +340,7 @@ func (s *Server) agentNewBusiness(w http.ResponseWriter, r *http.Request) {
 		owner = uuid.Nil // made with the business
 	}
 	tenant, _, err := s.makeBusiness(ctx, newBusiness{Name: req.Name, OwnerName: req.OwnerName, Owner: owner, OwnerEmail: ownerPlaceholderEmail(number),
-		Source: "agent", ActorType: "agent", Actor: actor,
+		OwnerOnConsent: true, Source: "agent", ActorType: "agent", Actor: actor,
 		Detail: map[string]any{"agent": a.Code, "owner": whatsapp.MaskNumber(number), "new_owner": newOwner, "ip": clientIP(r)},
 		Then: func(tx pgx.Tx, tenant, owner uuid.UUID) error {
 			return tx.QueryRow(ctx, `SELECT taskiem_agent_session_open($1, $2, 'onboarding', $3, $4, $5, $6)`, a.ID, tenant, owner, expires, number, consentHash(number, code)).Scan(&session)
