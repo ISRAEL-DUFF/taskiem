@@ -673,6 +673,8 @@ Easy paying from a message is also easy paying of a scammer's message, so these 
 | A payroll approved, locked or paid again from a chat message | Payrolla's own code, sent to the person's own phone or authenticator, for one action on one run, within 5 minutes; never kept by Taskiem ([confirming with Payrolla's code](#confirming-with-payrollas-code)) |
 | Something goes wrong later | Every payment is in the money log and the audit log with who prepared, who approved and who confirmed it, and why |
 
+**A saved account removed and saved again is a changed account (11 December 2026).** The memory of where a payee was last paid is kept by the payee, not by the saved account's row. A business's saved account is the same payee as one since removed that had its name or its title. If the payee's last payment went through a removed account, the account now saved is a changed account, whatever its number: the owner is told so, the PIN and the fingerprint do not pay it, staff's payment to it waits for the owner, and a batch approval leaves it for the owner to look at alone. One payment confirmed with a passkey settles it. Removing and adding a saved account still needs no passkey; the stop is at the payment (`api/payments.go`, `preparePayment`; test `TestSavedAccountAddedAgainIsAChangedAccount`). A person's own saved accounts (Mine) are not covered: only that person can remove them.
+
 ### A payment prepared in the Taskiem chat is a card (4 December 2026)
 
 The founder asked why paying from the app's chat went to the web at all.
