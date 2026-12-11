@@ -27,6 +27,12 @@ function sql(text: string): string {
 }
 
 async function check(page: Page, where: string) {
+  // The notice after an action (toast.tsx) sits over the foot of a phone's
+  // screen for a few seconds, over whatever is there (a dialog's last
+  // field): let it go first, as the accessibility run's own toast test does.
+  const dismiss = page.locator(".toasts").getByRole("button", { name: "Dismiss" });
+  for (let i = 0; i < 5 && (await dismiss.count()) > 0; i++) await dismiss.first().click({ timeout: 2000 }).catch(() => undefined);
+  await expect(page.locator(".toast")).toHaveCount(0, { timeout: 8000 });
   const found: string[] = [];
   for (const scheme of ["dark", "light"] as const)
     for (const width of [360, 390]) {
