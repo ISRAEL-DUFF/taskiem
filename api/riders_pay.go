@@ -277,7 +277,7 @@ func (s *Server) payRiders(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		version, err = deployedVersion(ctx, tx, *wf, "prod")
+		version, err = s.managedVersionTx(ctx, tx, s.remakeFor(r), *wf)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: paying riders waits to be published", errConflict)
 		}

@@ -863,7 +863,10 @@ type managedWorkflow struct {
 // its next version, and publishes it: or, with four-eyes on publishing,
 // asks for it to be published, which a second person approves.
 func (s *Server) managedWorkflowTx(r *http.Request, tx pgx.Tx, mw managedWorkflow, doc []byte, have *uuid.UUID, fourEyes bool) (uuid.UUID, int, error) {
-	ctx := r.Context()
+	// Taskiem's own writing: the one writer of a managed workflow's
+	// versions, and the one publisher of a paying workflow that needs no
+	// owner's passkey (managed.go, moneyguard.go).
+	ctx := managedWrite(r.Context())
 	p := principalFrom(ctx)
 	var wf uuid.UUID
 	var err error
@@ -883,6 +886,9 @@ func (s *Server) managedWorkflowTx(r *http.Request, tx pgx.Tx, mw managedWorkflo
 		if _, err := tx.Exec(ctx, `UPDATE workflow_versions SET template_id = $3 WHERE workflow_id = $1 AND version = $2`, wf, v, mw.Template); err != nil {
 			return uuid.Nil, 0, err
 		}
+	}
+	if err := recordManagedTx(ctx, tx, p.TenantID, wf, v, mw.Name, doc); err != nil {
+		return uuid.Nil, 0, err
 	}
 	detail := map[string]any{"name": mw.Name, "version": v, "state": "draft", "via": "receive_money"}
 	if mw.Template != "" {
@@ -1103,7 +1109,7 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 	var version int
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		version, err = deployedVersion(r.Context(), tx, *m.WithdrawWorkflow, "prod")
+		version, err = s.managedVersionTx(r.Context(), tx, s.remakeFor(r), *m.WithdrawWorkflow)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)

@@ -927,7 +927,7 @@ func (s *Server) startBillPay(ctx context.Context, tenant uuid.UUID, bill string
 		if st.WorkflowID == nil {
 			return fmt.Errorf("%w: set up paying bills first: choose the payments account they are paid from", errConflict)
 		}
-		version, err = deployedVersion(ctx, tx, *st.WorkflowID, "prod")
+		version, err = s.managedVersionTx(ctx, tx, nil, *st.WorkflowID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: paying bills waits to be published", errConflict)
 		}

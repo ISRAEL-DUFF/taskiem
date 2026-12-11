@@ -1383,7 +1383,7 @@ func (s *Server) sendPayment(r *http.Request, x payment, needs string, p *Princi
 		if wf, err = s.payWorkflowTx(r, tx, *rl); err != nil {
 			return err
 		}
-		version, err = deployedVersion(ctx, tx, wf, "prod")
+		version, err = s.managedVersionTx(ctx, tx, s.remakeFor(r), wf)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return refusePay(http.StatusConflict, "waiting_publish", "Paying people waits for a second person to approve publishing it.")
 		}

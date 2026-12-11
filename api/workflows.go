@@ -469,6 +469,13 @@ func insertMadeVersionTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v
 	if makers == nil {
 		makers = []uuid.UUID{}
 	}
+	// A workflow Taskiem keeps takes versions from Taskiem alone, whoever
+	// writes: the editor, Git, the AI builder, a repair (managed.go).
+	if !isManagedWrite(ctx) {
+		if err := refuseManaged(ctx, tx, wf); err != nil {
+			return err
+		}
+	}
 	sum := sha256.Sum256(doc)
 	var lay any
 	if len(layout) > 0 {
@@ -903,6 +910,10 @@ func (s *Server) publishToTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUI
 	}
 	if state != "draft" {
 		return nil, "", false, fmt.Errorf("%w: version %d is %s", errConflict, v, state)
+	}
+	// Of a workflow Taskiem keeps, only the newest version Taskiem wrote.
+	if err := managedPublishable(ctx, tx, wf, v); err != nil {
+		return nil, "", false, err
 	}
 	if probs = s.checkVersion(ctx, tx, tenant, wf, v, def); len(probs) > 0 {
 		return probs, "", false, errInvalid

@@ -998,7 +998,7 @@ func (s *Server) sendBillRun(r *http.Request, x payment, rl invoicing.Rail, need
 		if wf, err = s.billWorkflowTx(r, tx, rl); err != nil {
 			return err
 		}
-		version, err = deployedVersion(ctx, tx, wf, "prod")
+		version, err = s.managedVersionTx(ctx, tx, s.remakeFor(r), wf)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return refusePay(http.StatusConflict, "waiting_publish", "Buying bills waits for a second person to approve publishing it.")
 		}
