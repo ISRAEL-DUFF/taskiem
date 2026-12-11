@@ -821,6 +821,12 @@ class TaskiemApi {
     return ExploreResult.fromJson(j as Map<String, dynamic>);
   }
 
+  /// One business's page in Find a business (`GET /v1/explore/{business}`)
+  Future<ExploreProfile> exploreProfile({required String business}) async {
+    final j = await _t.send('GET', '/v1/explore/${Uri.encodeComponent(business)}');
+    return ExploreProfile.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Tasks for staff (`GET /v1/staff/tasks`)
   Future<ListStaffTasksResponse> listStaffTasks({String? all}) async {
     final j = await _t.send('GET', '/v1/staff/tasks', query: {'all': ?all});
@@ -11874,6 +11880,58 @@ class ExploreResultCategoriesItem {
         'key': key,
         'n': n,
         'name': name,
+      };
+}
+
+/// A business's page in Find a business (GET /v1/explore/{business}).
+class ExploreProfile {
+  const ExploreProfile({this.address, required this.card, this.hasBook, this.hasShop, this.hours, this.line, this.listed, this.mapLink, this.openNow, this.shop});
+
+  final String? address;
+  final ExploreCard card;
+  /// Book is offered, as in Discover
+  final bool? hasBook;
+  /// Their shop is offered, as in Discover
+  final bool? hasShop;
+  /// Opening hours, Monday first (as a storefront's), only for a business that
+  /// keeps hours
+  final Map<String, dynamic>? hours;
+  /// The line under its name ("Open now, closes at 18:00"), only beside hours
+  final String? line;
+  /// Its Discover listing may be shown now; the fields beside it come from that
+  /// listing, and a report on it (POST /v1/discover/{business}/report) reaches
+  /// Taskiem's moderators
+  final bool? listed;
+  final String? mapLink;
+  /// Open now by its hours, only beside hours
+  final bool? openNow;
+  /// Its published storefront's address
+  final String? shop;
+
+  factory ExploreProfile.fromJson(Map<String, dynamic> j) => ExploreProfile(
+        address: j['address'] == null ? null : j['address'] as String,
+        card: ExploreCard.fromJson(j['card'] as Map<String, dynamic>),
+        hasBook: j['has_book'] == null ? null : j['has_book'] as bool,
+        hasShop: j['has_shop'] == null ? null : j['has_shop'] as bool,
+        hours: j['hours'] == null ? null : j['hours'] as Map<String, dynamic>,
+        line: j['line'] == null ? null : j['line'] as String,
+        listed: j['listed'] == null ? null : j['listed'] as bool,
+        mapLink: j['map_link'] == null ? null : j['map_link'] as String,
+        openNow: j['open_now'] == null ? null : j['open_now'] as bool,
+        shop: j['shop'] == null ? null : j['shop'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'card': card.toJson(),
+        'has_book': ?hasBook,
+        'has_shop': ?hasShop,
+        'hours': ?hours,
+        'line': ?line,
+        'listed': ?listed,
+        'map_link': ?mapLink,
+        'open_now': ?openNow,
+        'shop': ?shop,
       };
 }
 

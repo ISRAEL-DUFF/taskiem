@@ -19129,6 +19129,33 @@ paths:
                 $ref: '#/components/schemas/ExploreResult'
         default:
           $ref: '#/components/responses/Error'
+  /v1/explore/{business}:
+    get:
+      operationId: exploreProfile
+      tags:
+      - Links
+      summary: One business's page in Find a business
+      description: Its card, as Explore's sections give it (our link with it included), and what its Discover listing shows the public, when it has one that may be shown now (Their shop and Book offered, its storefront's address, its hours with whether it is open now and the line under its name, its address and map link); each of those is left out when there is none. The same 404 as the logo for a business that may not be shown (not findable and not linked with us, a suspended page, one reported and not yet looked at) or ourselves.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The business's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExploreProfile'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/explore/{business}/logo:
     get:
       operationId: exploreLogo
@@ -70849,6 +70876,40 @@ components:
           type: string
           enum: [free, busy, "off"]
           description: A delivery business's state, when a business uses it as a rider
+    ExploreProfile:
+      type: object
+      additionalProperties: false
+      required: [card]
+      description: A business's page in Find a business (GET /v1/explore/{business}).
+      properties:
+        card:
+          $ref: '#/components/schemas/ExploreCard'
+        listed:
+          type: boolean
+          description: Its Discover listing may be shown now; the fields beside it come from that listing, and a report on it (POST /v1/discover/{business}/report) reaches Taskiem's moderators
+        has_shop:
+          type: boolean
+          description: Their shop is offered, as in Discover
+        has_book:
+          type: boolean
+          description: Book is offered, as in Discover
+        shop:
+          type: string
+          description: Its published storefront's address
+        hours:
+          type: object
+          additionalProperties: true
+          description: Opening hours, Monday first (as a storefront's), only for a business that keeps hours
+        open_now:
+          type: boolean
+          description: Open now by its hours, only beside hours
+        line:
+          type: string
+          description: The line under its name ("Open now, closes at 18:00"), only beside hours
+        address:
+          type: string
+        map_link:
+          type: string
     ExploreResult:
       type: object
       additionalProperties: false
