@@ -32,7 +32,7 @@ Each folder holds the same files:
 | `wordmark-mono.svg` | Black, for print |
 | `og.png` | The picture a shared link shows (1200 × 630) |
 
-Relay's and signal's wordmarks draw the i's dot themselves, placed where signal's square is: relay's is round, pine on light backgrounds and lime on pine (the reversed wordmark), so lime stays on pine. The wordmarks' letters are outlines of Plus Jakarta Sans ExtraBold (SIL Open Font License), so they look the same everywhere without the font. `make.py` draws every SVG from the font, all three brands at once; change it and rerun it rather than editing the files by hand. The PNGs are the SVGs rendered at size.
+Relay's and signal's wordmarks draw the i's dot themselves, placed where signal's square is: relay's is round, pine on light backgrounds and lime on pine (the reversed wordmark), so lime stays on pine. The wordmarks' letters are outlines of Inter Tight ExtraBold (SIL Open Font License; Plus Jakarta Sans until 11 December 2026), so they look the same everywhere without the font. Inter Tight is the website's title face and the tight cut of Inter, the app's font. `make.py` draws every SVG from the font, all three brands at once; change it and rerun it rather than editing the files by hand. The PNGs are the SVGs rendered at size.
 
 The web app serves its copies from `web/public/brand/<brand>/` (the tab icon, the phone home-screen icon, the mark, the wordmark). For relay it also serves the install icons the app's manifest (`web/public/manifest.json`) names: `icon-192.png` and `mark-512.png` from `mark.svg`, and `maskable-192.png` and `maskable-512.png` from `avatar.svg`, whose square background lets a phone cut its own shape; the "t" and the dot sit inside the middle 80% a phone keeps.
 
