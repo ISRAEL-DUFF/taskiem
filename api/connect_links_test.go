@@ -86,17 +86,35 @@ func TestConnectFromWhatsApp(t *testing.T) {
 	if st != 200 || view["business"] != "Ada Foods" || view["connector"].(map[string]any)["id"] != "paystack" || view["back"] != "https://wa.me/15550001111" {
 		t.Fatalf("view: %d %v", st, view)
 	}
-	if st, out := connectPage(t, w.world, "POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "pk_test_public000000"}}); st != 400 || !strings.Contains(fmt.Sprint(out["error"]), "public key") {
+	// The link alone connects nothing (security review GAP-6): whoever
+	// sends the key is signed in as the person who asked. Someone who saw
+	// the link, and another member of the business, attach no key of theirs.
+	if view["sign_in"] != true {
+		t.Fatalf("the page does not ask a stranger to sign in: %v", view)
+	}
+	if v := owner.must(200, "GET", "/v1/connect/"+tok, nil); v["sign_in"] != false {
+		t.Fatalf("the asker is asked to sign in: %v", v)
+	}
+	eve := w.member(t, owner, "eve@foods.test", "admin")
+	for who, c := range map[string]*client{"a stranger": {t: t, base: w.base}, "another member": eve} {
+		if st, out := c.do("POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 401 || out["sign_in"] != true {
+			t.Fatalf("%s used the link: %d %v", who, st, out)
+		}
+	}
+	if conns := owner.must(200, "GET", "/v1/connections", nil)["connections"].([]any); len(conns) != 0 {
+		t.Fatalf("a connection was made: %v", conns)
+	}
+	if st, out := owner.do("POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "pk_test_public000000"}}); st != 400 || !strings.Contains(fmt.Sprint(out["error"]), "public key") {
 		t.Fatalf("a public key: %d %v", st, out)
 	}
-	if st, out := connectPage(t, w.world, "POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_wrong000000000"}}); st != 400 && st != 502 {
+	if st, out := owner.do("POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_wrong000000000"}}); st != 400 && st != 502 {
 		t.Fatalf("a key the service refuses: %d %v", st, out)
 	}
 	before := len(w.graph.Sent(ada))
-	if st, out := connectPage(t, w.world, "POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 201 || out["connected"] != "Paystack" || out["name"] != "main" {
+	if st, out := owner.do("POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 201 || out["connected"] != "Paystack" || out["name"] != "main" {
 		t.Fatalf("connected: %d %v", st, out)
 	}
-	if st, _ := connectPage(t, w.world, "POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 410 {
+	if st, _ := owner.do("POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 410 {
 		t.Fatalf("used twice: %d", st)
 	}
 	if st, _ := connectPage(t, w.world, "GET", "/v1/connect/"+tok, nil); st != 410 {
@@ -239,6 +257,11 @@ func TestConnectByOAuthFromChat(t *testing.T) {
 	raw, _ := json.Marshal(map[string]any{})
 	req, _ := http.NewRequest("POST", w.base+"/v1/connect/"+tok+"/oauth", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
+	// Without the asker's session the consent does not start (GAP-6).
+	if st, out := connectPage(t, w.world, "POST", "/v1/connect/"+tok+"/oauth", map[string]any{}); st != 401 || out["sign_in"] != true {
+		t.Fatalf("a stranger started the consent: %d %v", st, out)
+	}
+	req.Header.Set("Authorization", "Bearer "+owner.token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -303,7 +326,7 @@ func TestConnectCarriesOn(t *testing.T) {
 	}
 	tok := connectLinkRe.FindStringSubmatch(w.say(t, ada, "connect paystack"))[1]
 	before := len(w.graph.Sent(ada))
-	if st, out := connectPage(t, w.world, "POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 201 {
+	if st, out := owner.do("POST", "/v1/connect/"+tok, map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 201 {
 		t.Fatalf("connected: %d %v", st, out)
 	}
 	w.srv.WaitBackground()

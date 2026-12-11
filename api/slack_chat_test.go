@@ -138,7 +138,10 @@ func TestSlackConnect(t *testing.T) {
 		t.Fatalf("no link button: %v", got[0])
 	}
 	before = len(w.fake.to("U0OWNER"))
-	if st, out := connectPage(t, w.world, "POST", "/v1/connect/"+m[1], map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 201 {
+	if st, out := connectPage(t, w.world, "POST", "/v1/connect/"+m[1], map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 401 {
+		t.Fatalf("a stranger used the link: %d %v", st, out)
+	}
+	if st, out := owner.do("POST", "/v1/connect/"+m[1], map[string]any{"credentials": map[string]string{"secret_key": "sk_test_good0000000000"}}); st != 201 {
 		t.Fatalf("connected: %d %v", st, out)
 	}
 	w.srv.WaitBackground()

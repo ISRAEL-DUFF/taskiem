@@ -27149,8 +27149,10 @@ paths:
       - Connectors
       summary: What a connect link connects
       description: A connect link sent from chat (docs/spec/chat-way-in.md 7) names one service, one business and one person,
-        for 15 minutes; the token is the authority. Answers the business, the connector (as GET /v1/connectors lists it) and
-        where to go back to. 410 when the link is used or expired; 403 when the person can no longer manage connections.
+        for 15 minutes. Answers the business, the connector (as GET /v1/connectors lists it) and where to go back to, and
+        whether the caller must sign in first (`sign_in`), for the link is used only by the person who asked, signed in
+        with their session cookie or token. 410 when the link is used or expired; 403 when the person can no longer
+        manage connections.
       security: []
       parameters:
       - name: token
@@ -27187,6 +27189,9 @@ paths:
                   mini_app:
                     type: boolean
                     description: On Telegram the key form needs the Mini App's initData.
+                  sign_in:
+                    type: boolean
+                    description: The caller is not signed in as the person the link was made for, and must be to use it.
         '410':
           description: Used or expired.
           content:
@@ -27201,8 +27206,10 @@ paths:
       - Connectors
       summary: Connect a key-based service through a connect link
       description: Checks the keys as the web's form does (their starts, the mode, and with the service) and saves the
-        connection as the link's person, in prod; the link is spent, and the chat is told. On Telegram, `init_data` must be
-        the Mini App's, signed for the bot, for the account the link was sent to.
+        connection as the link's person, in prod; the link is spent, and the chat is told. The caller is signed in as
+        that person (their session cookie with the `X-Taskiem-Request` header, or their token); 401 with `sign_in`
+        otherwise. On Telegram, `init_data` must be the Mini App's, signed for the bot, for the account the link was sent
+        to, and no session is needed.
       security: []
       parameters:
       - name: token
@@ -27274,7 +27281,7 @@ paths:
       - Connectors
       summary: Start a service's consent from a connect link
       description: As POST /v1/connections/oauth/start, for the link's person and service; the callback ends on the connect
-        page and spends the link.
+        page and spends the link. The caller is signed in as that person, on every channel; 401 with `sign_in` otherwise.
       security: []
       parameters:
       - name: token

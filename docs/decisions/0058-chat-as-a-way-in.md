@@ -56,6 +56,14 @@ Built in six milestones on one branch (the plan's §6.7, §7.5, §8.1, §9.1, §
 - **The model** routes a stranger's free text to sign-up and nothing else, on the platform's account; members' routing gained connect and plan.
 - **Not built:** the account a sign-in connected as, in the chat's "connected" message.
 
+## Amendment, 2026-12-11: a connect link is used only by the person who asked
+
+Point 5 said a connect link needs no web sign-in. A security review (finding GAP-6) showed what that allows. Anyone who sees a live link can attach their own account at the provider to the business, so its money or data goes to them. And a member can send a link to someone outside the business, on Taskiem's real address, to collect that person's key.
+
+Point 5 now reads: **a connect link is for one connection, and only the person who asked can use it.** The key form and the start of a provider's consent are taken only from that person's own Taskiem session (`401` with `sign_in` otherwise). The page asks them to sign in first; an owner whose chat is their only way in signs in with a code sent to that chat. Telegram's key form is unchanged: the Mini App's signed `initData` already says who opened it. A provider's consent started from Telegram needs the session too, since it opens in a browser.
+
+The rest of point 5 stands: one service, one business, one person, 15 minutes, spent when the connection is made.
+
 ## Provenance
 
 From the founder on 29 October 2026, after stock by chat (0057) merged: "write the plan for whatsapp as the way in. but don't remove the current way in today, they should coexists if possible. Also, whatever implementation we do for whatsapp, we should also do for telegram too. (and we should also consider doing them for Slack as well, is this even possible?)".

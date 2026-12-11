@@ -12,6 +12,8 @@ interface LinkView {
   expires_at: string;
   back?: string;
   mini_app?: boolean;
+  /** The link is used only by the person who asked: they sign in first. */
+  sign_in?: boolean;
 }
 
 /** The Telegram Mini App's signed data, which Telegram puts in the page's
@@ -22,7 +24,8 @@ export function telegramInitData(hash: string): string {
 
 /**
  * A connect link sent from chat (docs/spec/chat-way-in.md 7): one service,
- * one business, no sign-in. A key is typed here, never in the chat, and
+ * one business, used only by the person who asked, signed in (on Telegram
+ * the Mini App says who opened it). A key is typed here, never in the chat, and
  * checked with the service before it is saved; a service that signs in
  * starts its consent. Afterwards the chat carries on.
  */
@@ -62,6 +65,29 @@ export function ConnectPage() {
         back={done.back}
         webhooks={done.webhooks}
       />
+    );
+  if (view.sign_in)
+    return (
+      <div className="login card" data-testid="connect-sign-in">
+        <h1>
+          Connect {c.name} to {view.business}
+        </h1>
+        <p>
+          Sign in to Taskiem first. This link works only for the person who
+          asked for it in the chat.
+        </p>
+        <a
+          className="button primary"
+          style={{ width: "100%" }}
+          href={`/login?next=${encodeURIComponent(`/c/${token}`)}`}
+        >
+          Sign in
+        </a>
+        <p className="hint">
+          If you are signed in as someone else, sign out first, then open the
+          link from your chat again.
+        </p>
+      </div>
     );
   const modes = modesOf(c);
   const chosen = mode || modes.find((m) => m.available)?.mode || "";
