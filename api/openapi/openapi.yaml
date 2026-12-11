@@ -21432,7 +21432,7 @@ paths:
       tags:
       - Stock
       summary: Record a sale
-      description: Items sold at the counter, the amount (their prices added up when absent) and how it was paid. A cash sale writes its takings into the money log; a sale by transfer or on the terminal waits for the money the rail reports, matched to it once. entry_id gives a terminal's sale with no items its items. Each item's stock goes down, never below zero; short names the items sold beyond the stock there was.
+      description: 'Items sold at the counter, the amount (their prices added up when absent) and how it was paid. A cash sale writes its takings into the money log, and may say what the buyer gave (tendered_kobo); a sale by transfer or on the terminal waits for the money the rail reports, matched to it once; a sale on credit names its customer and records what they owe in the customer''s notebook, for those who may manage invoices, or anyone who may sell where the owner allows it (the stock setting cashier_credit). entry_id gives a terminal''s sale with no items its items. Each item''s stock goes down, never below zero; short names the items sold beyond the stock there was. A price that is not the listed one (a line''s price_kobo other than its item''s, or an amount_kobo that is not the lines'' total) needs sale.price, else 403; each is audited with the listed and the sold price, and the line keeps listed_kobo. An item with no listed price is sold at the price given; an amount may set its money but never lowers what the priced lines come to. The same Idempotency-Key sent with other items or another way of paying is refused (409, code key_used).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -21477,13 +21477,43 @@ paths:
                   minimum: 1
                 paid_how:
                   type: string
-                  enum: [cash, transfer, pos]
+                  enum: [cash, transfer, pos, credit]
                 note:
                   type: string
                   maxLength: 200
                 entry_id:
                   type: string
                   format: uuid
+                via:
+                  type: string
+                  enum: [counter, web]
+                  description: Where the sale is made; counter from the Sell screen, web when absent
+                tendered_kobo:
+                  type: integer
+                  minimum: 1
+                  description: What the buyer gave, for cash; the amount or more
+                offline:
+                  type: boolean
+                  description: 'The phone made the sale with no connection and sends it now. It stands at the prices the phone showed: every line gives its price_kobo, and a price that is no longer the listed one is taken without sale.price, audited, and told to the owner in the morning summary. With via counter and sold_at; not with credit, an amount_kobo or an entry_id.'
+                sold_at:
+                  type: string
+                  format: date-time
+                  description: When a sale made offline was made; within the last 14 days. Only with offline.
+                expect_kobo:
+                  type: integer
+                  minimum: 1
+                  description: The total the seller's screen showed; a sale that comes to another amount is refused (409, code prices_changed, with amount_kobo) and nothing is recorded
+                customer:
+                  type: object
+                  description: Who owes for a sale on credit; their key (as GET /v1/counter/customers answers), or someone new by name
+                  properties:
+                    key:
+                      type: string
+                    name:
+                      type: string
+                      maxLength: 120
+                    phone:
+                      type: string
                 in_chat:
                   type: boolean
                   description: The Sell sheet was opened from the Taskiem chat. The sale stays there as its Sale card (a chat_history message of kind sale, for the person who sold it, when chat tools are on) in place of its diary line.
@@ -21542,6 +21572,193 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/stock/sales/{id}/receipt/send:
+    post:
+      operationId: sendSaleReceipt
+      tags:
+      - Stock
+      summary: Send a sale's receipt to the buyer
+      description: 'The link to a sale''s receipt (the page GET /v1/sale-receipts/{token} answers) sent to a buyer who asked for it. how sms queues a text message from the business, once for a sale and a number; how whatsapp sends nothing and answers open, a link that opens WhatsApp on the seller''s own device with the message written to that number. The number is kept only in the message queued to it (sealed) and is in the audit log masked (`stock.receipt_send`). 409 when text messages are not set up, the month''s allowance is used up, or the number has had many messages in the last hour.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, how]
+              properties:
+                phone:
+                  type: string
+                how:
+                  type: string
+                  enum: [sms, whatsapp]
+      responses:
+        '200':
+          description: Sent, or the link to open
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, to]
+                properties:
+                  sent:
+                    type: string
+                    enum: [sms, whatsapp]
+                  to:
+                    type: string
+                    description: The number, masked
+                  open:
+                    type: string
+                    description: For whatsapp, the link that opens WhatsApp with the message written
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/stock/lookup:
+    get:
+      operationId: lookupStockCode
+      tags:
+      - Stock
+      summary: An item by its barcode
+      description: The item a barcode is, for a client that does not hold the whole list. A code is its stock item's; the product that uses one of it is answered. 404 (code code_unknown) when no item has it.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      parameters:
+      - name: code
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+      responses:
+        '200':
+          description: The item
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: '#/components/schemas/StockItem'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/counter:
+    get:
+      operationId: getCounter
+      tags:
+      - Stock
+      summary: What the Sell screen opens with
+      description: 'The counter (selling one buyer after another): the items to sell, each with its barcode and price, the ids of the most sold in the last 14 days (the screen''s buttons), what the caller may do beyond selling at the listed price, and the shop''s account to read out for a transfer, when it has one. A sale is recorded with POST /v1/stock/sales, via counter.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      responses:
+        '200':
+          description: The counter
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keeps_stock, items, top, may]
+                properties:
+                  keeps_stock:
+                    type: boolean
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockItem'
+                  top:
+                    type: array
+                    description: The ids of the most sold items, the most sold first; at most 12
+                    items:
+                      type: string
+                  may:
+                    type: object
+                    required: [price, credit, add_item]
+                    properties:
+                      price:
+                        type: boolean
+                        description: May change a line's price (sale.price)
+                      credit:
+                        type: boolean
+                        description: May sell on credit
+                      add_item:
+                        type: boolean
+                        description: May add an item the shop does not keep yet, with its price
+                  account:
+                    type: object
+                    description: The shop's account a buyer transfers to
+                    required: [name, number, bank]
+                    properties:
+                      name:
+                        type: string
+                      number:
+                        type: string
+                      bank:
+                        type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/counter/customers:
+    get:
+      operationId: counterCustomers
+      tags:
+      - Stock
+      summary: The customers a sale on credit may name
+      description: The customers a name finds (at most nine), each with what they owe now and the end of their phone number. For those who may sell on credit (403 otherwise).
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 120
+      responses:
+        '200':
+          description: The customers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customers]
+                properties:
+                  customers:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, name, owes_kobo]
+                      properties:
+                        key:
+                          type: string
+                        name:
+                          type: string
+                        phone:
+                          type: string
+                        owes_kobo:
+                          type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/stock/counts:
@@ -21996,7 +22213,7 @@ paths:
       tags:
       - Stock
       summary: Stock settings
-      description: 'purchase_limit_kobo (null: the owner sends any order), above which a purchase order is sent only by a person other than the one who drafted it, and count_limit_kobo (null: ₦5,000), above which a count''s loss at cost is a leak. Those left out stay as they are.'
+      description: 'purchase_limit_kobo (null: the owner sends any order), above which a purchase order is sent only by a person other than the one who drafted it, and count_limit_kobo (null: ₦5,000), above which a count''s loss at cost is a leak; cashier_credit lets a cashier sell on credit. Those left out stay as they are.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -62532,12 +62749,25 @@ components:
                 type: integer
               line_kobo:
                 type: integer
+              listed_kobo:
+                type: integer
+                description: The listed price, when the line was sold at another
         amount_kobo:
           type: integer
+        via:
+          type: string
+          enum: [counter, chat, voice, web, workflow]
+          description: Where the sale was made; absent on a sale recorded before sales said
+        tendered_kobo:
+          type: integer
+          description: What the buyer gave for a cash sale, when the seller said; the change is this less the amount
+        offline:
+          type: boolean
+          description: Made on a phone with no connection and sent later, at the prices the phone showed
         paid_how:
           type: string
           enum: [cash, transfer, pos, credit]
-          description: credit for a sale on credit recorded in chat ("sold 3 bags of rice 45,000 credit to Ada")
+          description: credit for a sale on credit ("sold 3 bags of rice 45,000 credit to Ada" in chat, or with a customer from the counter)
         status:
           type: string
           enum: [recorded, waiting, matched, credit, explained]
@@ -62588,6 +62818,17 @@ components:
           type: object
           additionalProperties:
             type: integer
+        by_via:
+          type: object
+          description: The total by where the sales were made (counter, chat, voice, web, workflow); sales that say none are left out
+          additionalProperties:
+            type: integer
+        offline_priced:
+          type: integer
+          description: How many sales were made offline at a price that was no longer the listed one when they were sent
+        offline_priced_kobo:
+          type: integer
+          description: What those sales came to
         count:
           type: integer
         waiting:
@@ -62745,6 +62986,9 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: A count's loss worth more than this at cost is a leak (null, ₦5,000)
+        cashier_credit:
+          type: boolean
+          description: Whether those who sell but may not manage invoices (a cashier) may sell on credit; false until turned on
     PurchaseOrder:
       type: object
       required: [id, reference, supplier_id, supplier, lines, total_kobo, status, drafted_by, received_kobo, paid_kobo, owed_kobo, created_at]

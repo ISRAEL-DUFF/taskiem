@@ -777,6 +777,13 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermTableRead)).Get("/stock/sales", s.getSales)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales", s.recordSale)
 			r.With(s.need(PermTableRead)).Get("/stock/sales/{id}", s.getSale)
+			// The counter (counter.go; docs/spec/counter.md): a receipt sent
+			// to a buyer's number (sale_receipt.go), an item by its barcode,
+			// and what the Sell screen opens with.
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales/{id}/receipt/send", s.sendSaleReceipt)
+			r.With(s.need(PermTableRead)).Get("/stock/lookup", s.lookupStockCode)
+			r.With(s.need(PermTableEdit)).Get("/counter", s.getCounter)
+			r.With(s.need(PermTableEdit)).Get("/counter/customers", s.counterCustomers)
 			// Counts and shrinkage (stock_counts.go, K4).
 			r.With(s.need(PermTableRead)).Get("/stock/counts", s.listCounts)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/counts", s.recordCount)

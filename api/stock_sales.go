@@ -13,8 +13,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
+	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
@@ -89,6 +91,25 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		PaidHow    string     `json:"paid_how"`
 		Note       string     `json:"note"`
 		EntryID    *uuid.UUID `json:"entry_id"`
+		// Via is where the sale is made: "counter" from the Sell screen,
+		// else it is the web's.
+		Via string `json:"via"`
+		// TenderedKobo is what the buyer gave, for cash.
+		TenderedKobo *int64 `json:"tendered_kobo"`
+		// Customer is who owes for a sale on credit.
+		Customer *saleCustomer `json:"customer"`
+		// ExpectKobo is the total the seller's screen showed: a sale that
+		// comes to another amount (a price changed since the screen read
+		// the list) is refused, 409 prices_changed, and nothing recorded.
+		ExpectKobo *int64 `json:"expect_kobo"`
+		// Offline: the phone made the sale with no connection, at SoldAt,
+		// and sends it now (the counter §8). It stands at the prices the
+		// phone showed: a line's price that is no longer the listed one is
+		// taken without sale.price, audited, and told to the owner in the
+		// morning. Not for credit, an amount of its own, or a terminal's
+		// sale given its items.
+		Offline bool       `json:"offline"`
+		SoldAt  *time.Time `json:"sold_at"`
 		// InChat: the Sell sheet was opened from the Taskiem chat; the
 		// sale stays there as its card (stock_sale_card.go).
 		InChat bool `json:"in_chat"`
@@ -97,7 +118,85 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	switch in.Via {
+	case "":
+		in.Via = stock.ViaWeb
+		if in.InChat {
+			in.Via = stock.ViaChat // the Taskiem chat's Sell sheet
+		}
+	case stock.ViaCounter, stock.ViaWeb:
+	default:
+		s.fail(w, r, fmt.Errorf("%w: via is counter or web", errBadRequest))
+		return
+	}
 	p := principalFrom(r.Context())
+	// Sent before (the answer was lost, or a phone's queue sent it twice):
+	// answered with the sale as it was recorded, before today's items,
+	// prices or clock are asked. A price changed or an item removed since
+	// must not refuse a sale that is already made.
+	if was, ok, err := s.Stock.SaleByKey(r.Context(), p.TenantID, "api-"+key); err != nil {
+		s.stockFail(w, r, err)
+		return
+	} else if ok {
+		asked := make([]stock.SaleLine, 0, len(in.Lines))
+		for _, l := range in.Lines {
+			asked = append(asked, stock.SaleLine{ItemID: l.ItemID, Quantity: l.Quantity})
+		}
+		if !sameSale(was, asked, in.PaidHow) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "That was sent before as another sale. Send this one with a new Idempotency-Key.", "code": "key_used",
+				"sale": was})
+			return
+		}
+		// The first try's audit may not have been written: again, from the
+		// sale as it stands.
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			detail := map[string]any{"sale_id": was.ID, "amount_kobo": was.AmountKobo, "paid_how": was.PaidHow, "via": was.Via}
+			var changes []priceChange
+			for _, l := range was.Lines {
+				if l.ListedKobo != nil {
+					changes = append(changes, priceChange{Item: l.Item, ListedKobo: *l.ListedKobo, SoldKobo: l.PriceKobo})
+				}
+			}
+			if len(changes) > 0 {
+				detail["price_changes"] = changes
+			}
+			if was.Offline {
+				detail["offline"] = true
+			}
+			return auditTx(r, tx, "stock.sale", was.Reference, detail)
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"sale": was, "left": s.saleLeft(r.Context(), p.TenantID, was.Lines)})
+		return
+	}
+	var soldAt time.Time
+	if in.Offline {
+		switch {
+		case in.Via != stock.ViaCounter:
+			err = fmt.Errorf("%w: only a sale made at the counter is sent as made offline", errBadRequest)
+		case in.PaidHow == stock.Credit || in.Customer != nil:
+			err = fmt.Errorf("%w: a sale on credit needs a connection", errBadRequest)
+		case in.AmountKobo != nil || in.EntryID != nil:
+			err = fmt.Errorf("%w: a sale made offline is its lines at their prices, with no amount of its own", errBadRequest)
+		case in.SoldAt == nil || in.SoldAt.After(time.Now().Add(5*time.Minute)) || time.Since(*in.SoldAt) > offlineSaleDays*24*time.Hour:
+			err = fmt.Errorf("%w: sold_at is when the sale was made, within the last %d days", errBadRequest, offlineSaleDays)
+		}
+		for _, l := range in.Lines {
+			if err == nil && l.PriceKobo == nil {
+				err = fmt.Errorf("%w: a sale made offline gives each line the price the phone showed", errBadRequest)
+			}
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		soldAt = *in.SoldAt
+	} else if in.SoldAt != nil {
+		s.fail(w, r, fmt.Errorf("%w: sold_at is for a sale made offline", errBadRequest))
+		return
+	}
 	_, items, err := s.stockItems(r.Context(), p.TenantID)
 	if err != nil {
 		s.stockFail(w, r, err)
@@ -112,14 +211,66 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.stockFail(w, r, err)
 		return
 	}
-	x, err := s.Stock.RecordSale(r.Context(), p.TenantID, stock.SaleIn{Lines: lines, AmountKobo: in.AmountKobo, PaidHow: in.PaidHow, Note: in.Note,
-		Actor: p.Actor(), Key: "api-" + key, Entry: in.EntryID}, s.moneyLog())
+	// A price other than the listed one is for those who may (§5.4). A
+	// terminal's sale given its items is for the money that came.
+	changes := priceChanges(items, lines, in.AmountKobo)
+	if len(changes) > 0 && in.EntryID == nil && !in.Offline && !p.Can(PermSalePrice) {
+		s.fail(w, r, fmt.Errorf("%w: only a manager can change a price: sell at the listed price, or ask a manager", errForbidden))
+		return
+	}
+	if in.ExpectKobo != nil && !in.Offline {
+		comes := int64(0)
+		for _, l := range lines {
+			comes += l.PriceKobo * l.Quantity
+		}
+		if in.AmountKobo != nil {
+			comes = *in.AmountKobo
+		}
+		if comes != *in.ExpectKobo {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "A price changed since this sale was started. Check the total, then take payment again.", "code": "prices_changed",
+				"amount_kobo": comes})
+			return
+		}
+	}
+	sale := stock.SaleIn{Lines: lines, AmountKobo: in.AmountKobo, PaidHow: in.PaidHow, Note: in.Note,
+		Actor: p.Actor(), Key: "api-" + key, Entry: in.EntryID, Via: in.Via, TenderedKobo: in.TenderedKobo, Offline: in.Offline, SoldAt: soldAt}
+	if in.PaidHow == stock.Credit {
+		if err := s.creditFromAPI(r, p, key, in.Customer, &sale); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	x, err := s.Stock.RecordSale(r.Context(), p.TenantID, sale, s.moneyLog())
+	if errors.Is(err, invoicing.ErrNotFound) {
+		s.fail(w, r, fmt.Errorf("%w: no such customer", errBadRequest))
+		return
+	}
+	if errors.Is(err, invoicing.ErrInvalid) {
+		s.fail(w, r, fmt.Errorf("%w: %s", errBadRequest, strings.TrimPrefix(err.Error(), "invoicing: invalid: ")))
+		return
+	}
 	if err != nil {
 		s.stockFail(w, r, err)
 		return
 	}
+	// The key again is the same sale again. A key sent with other items or
+	// another way of paying is not answered with the first sale as if this
+	// one were recorded.
+	if x.Replayed && !sameSale(x, lines, in.PaidHow) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "That was sent before as another sale. Send this one with a new Idempotency-Key.", "code": "key_used",
+			"sale": x})
+		return
+	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		return auditTx(r, tx, "stock.sale", x.Reference, map[string]any{"sale_id": x.ID, "amount_kobo": x.AmountKobo, "paid_how": x.PaidHow})
+		detail := map[string]any{"sale_id": x.ID, "amount_kobo": x.AmountKobo, "paid_how": x.PaidHow, "via": x.Via}
+		// On a retry too: the first try's audit may not have been written.
+		if len(changes) > 0 {
+			detail["price_changes"] = changes
+		}
+		if x.Offline {
+			detail["offline"] = true
+		}
+		return auditTx(r, tx, "stock.sale", x.Reference, detail)
 	}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -133,6 +284,150 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.diaryChange(r.Context(), p, saleWords(x.Lines, x.AmountKobo, x.PaidHow))
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"sale": x, "left": left})
+}
+
+// offlineSaleDays is how old a sale made offline may be when its phone
+// sends it: a phone away for a long weekend, not one found in a drawer.
+const offlineSaleDays = 14
+
+// saleCustomer is who owes for a sale on credit: a customer of the book by
+// their key (as GET /v1/counter/customers answers), or someone new by
+// name, with a phone when there is one.
+type saleCustomer struct {
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+}
+
+// priceChange is a price sold that is not the listed one, for the audit
+// log: a line's, or (Item "") the sale's amount against its lines.
+type priceChange struct {
+	Item       string `json:"item,omitempty"`
+	ListedKobo int64  `json:"listed_kobo"`
+	SoldKobo   int64  `json:"sold_kobo"`
+}
+
+// priceChanges finds where a sale leaves the catalogue's prices: a line
+// sold at another price than its item's (the listed price is then kept on
+// the line), and an amount that is not its lines' total. An item with no
+// listed price has none to leave.
+func priceChanges(items []stock.Item, lines []stock.SaleLine, amount *int64) []priceChange {
+	byID := make(map[string]stock.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	var out []priceChange
+	var total int64
+	// open: a line with no price of its own, listed or given, whose money
+	// is what the amount leaves over the others.
+	open := false
+	for i := range lines {
+		l := &lines[i]
+		it := byID[l.ItemID]
+		total += l.PriceKobo * l.Quantity
+		if it.PriceKobo == nil {
+			open = open || l.PriceKobo == 0
+			continue
+		}
+		if l.PriceKobo != *it.PriceKobo {
+			listed := *it.PriceKobo
+			l.ListedKobo = &listed
+			out = append(out, priceChange{Item: l.Item, ListedKobo: listed, SoldKobo: l.PriceKobo})
+		}
+	}
+	// The amount is the lines' total. With a line whose money it sets, it
+	// is more than the others come to: never a way to sell the priced
+	// lines for less.
+	if amount != nil && (*amount < total || (*amount != total && !open) || (*amount == total && open)) {
+		out = append(out, priceChange{ListedKobo: total, SoldKobo: *amount})
+	}
+	return out
+}
+
+// sameSale says whether a sale recorded under a key is the one asked for
+// now: the same items, as many of each, paid the same way.
+func sameSale(x stock.CounterSale, lines []stock.SaleLine, paidHow string) bool {
+	if x.PaidHow != paidHow {
+		return false
+	}
+	count := func(ls []stock.SaleLine) map[string]int64 {
+		m := map[string]int64{}
+		for _, l := range ls {
+			m[l.ItemID] += l.Quantity
+		}
+		return m
+	}
+	was, now := count(x.Lines), count(lines)
+	if len(was) != len(now) {
+		return false
+	}
+	for id, n := range was {
+		if now[id] != n {
+			return false
+		}
+	}
+	return true
+}
+
+// mayCredit says whether p may sell on credit: those who manage invoices,
+// and those who sell where the owner lets them (stock settings).
+func (s *Server) mayCredit(r *http.Request, p *Principal) (bool, error) {
+	if p.Can(PermInvoiceManage) {
+		return true, nil
+	}
+	if !p.Can(PermTableEdit) {
+		return false, nil
+	}
+	var set stock.Settings
+	err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		set, err = stock.SettingsTx(r.Context(), tx, p.TenantID)
+		return err
+	})
+	return set.CashierCredit, err
+}
+
+// creditFromAPI makes a sale on credit's debt: the customer's notebook
+// line, written in the sale's transaction as chat's is.
+func (s *Server) creditFromAPI(r *http.Request, p *Principal, key string, c *saleCustomer, sale *stock.SaleIn) error {
+	if s.Invoices == nil {
+		return fmt.Errorf("%w: selling on credit is not available on this platform", errConflict)
+	}
+	ok, err := s.mayCredit(r, p)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: only a manager can sell on credit here", errForbidden)
+	}
+	if c == nil || (c.Key == "" && strings.TrimSpace(c.Name) == "") {
+		return fmt.Errorf("%w: a sale on credit names the customer: their key, or a name", errBadRequest)
+	}
+	phone := ""
+	if c.Key == "" && strings.TrimSpace(c.Phone) != "" {
+		if phone, err = sender.NormalisePhone(strings.TrimSpace(c.Phone), s.smsCountries()); err != nil {
+			return fmt.Errorf("%w: the phone number is a Nigerian mobile number, like 0803 123 4567", errBadRequest)
+		}
+	}
+	tenant, actor := p.TenantID, p.Actor()
+	sale.OnCredit = func(ctx context.Context, tx pgx.Tx, lines []stock.SaleLine, amount int64) (uuid.UUID, error) {
+		var cust invoicing.BookCustomer
+		var err error
+		switch {
+		case c.Key == "":
+			cust, err = s.Invoices.NewBookCustomer(ctx, tx, tenant, c.Name, phone, actor)
+		case strings.HasPrefix(c.Key, invoicing.SentRefPrefix):
+			cust, err = s.Invoices.AdoptCustomer(ctx, tx, tenant, strings.TrimPrefix(c.Key, invoicing.SentRefPrefix), actor)
+		default:
+			cust, err = s.Invoices.BookCustomerByKey(ctx, tx, tenant, c.Key)
+		}
+		if err != nil {
+			return uuid.Nil, err
+		}
+		inv, err := s.Invoices.RecordCredit(ctx, tx, tenant, "sale:api-"+key, cust, creditDraft(lines, amount), actor)
+		return inv.ID, err
+	}
+	return nil
 }
 
 // saleWords is a sale's diary line: "Sold 2 Rice 50kg, 1 Garri: ₦160,000
@@ -322,7 +617,13 @@ func salesDailyLine(l lang.Tag, d stock.Day) string {
 	if d.Count == 0 {
 		return ""
 	}
-	return tr(l, "money.daily.sales", "total", storefront.FormatNaira(d.TotalKobo), "count", strconv.Itoa(d.Count), "by", salesBy(l, d))
+	line := tr(l, "money.daily.sales", "total", storefront.FormatNaira(d.TotalKobo), "count", strconv.Itoa(d.Count), "by", salesBy(l, d))
+	// Sold with no connection at a price that had changed by the time the
+	// phone sent it: the sale stands, and the owner is told.
+	if d.OfflinePriced > 0 {
+		line += "\n" + tr(l, "money.daily.offline_prices", "count", strconv.Itoa(d.OfflinePriced), "total", storefront.FormatNaira(d.OfflinePricedKobo))
+	}
+	return line
 }
 
 // lowDailyLine is the items at or below their reorder level, each with

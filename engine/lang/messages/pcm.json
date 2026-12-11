@@ -5414,6 +5414,10 @@
       "text": "Sales wey you record: {total} from {count} sales ({by}).",
       "reviewed": false
     },
+    "money.daily.offline_prices": {
+      "text": "Wetin dem sell offline for price wey don change: {count}, {total} altogether. Check dem for Stock page.",
+      "reviewed": false
+    },
     "money.daily.low": {
       "text": "Wetin don low for stock: {list}.",
       "reviewed": false

@@ -3455,3 +3455,86 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
   .tx-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
   .tx-pair > .card { margin: 0 0 16px; }
 }
+
+/* The counter (pages/Sell.tsx; docs/spec/counter.md §5): search and Scan on
+   top, the sale so far, the total and Take payment at the bottom. On a
+   wide screen the items stay beside the sale. */
+.sell { display: flex; flex-direction: column; gap: 12px; min-height: calc(100dvh - 190px); }
+.sell-heard { margin: -8px 0 0; }
+.sell-top { display: flex; gap: 8px; align-items: stretch; }
+.sell-top .sell-search { flex: 1; min-width: 0; margin: 0; background: var(--field); }
+.sell-scan { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--tint); color: var(--tint-text); font-weight: 600; box-shadow: none; }
+.sell-scan svg { width: 18px; height: 18px; }
+.sell-scan[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); }
+.sell-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--tint-warn); color: var(--tint-warn-text); font-size: 13px; }
+.sell-camera { position: relative; border-radius: var(--radius); overflow: hidden; background: var(--text); max-height: 30vh; }
+.sell-camera video { display: block; width: 100%; max-height: 30vh; object-fit: cover; }
+.sell-camera button { position: absolute; top: 8px; right: 8px; }
+.sell-panes { flex: 1; display: grid; gap: 12px; align-content: start; }
+.sell-has-rows .sell-pick { display: none; }
+.sell:not(.sell-has-rows) .sell-sale:not(:has(.sell-sold)) { display: none; }
+.sell-label { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.sell-tops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sell-tile { display: grid; align-content: space-between; justify-items: start; gap: 6px; min-height: 84px; padding: 14px 12px; border: 0; border-radius: 14px; background: var(--panel); text-align: left; box-shadow: none; }
+.sell-tile:hover:not(:disabled), .sell-tile:active { background: var(--tint); }
+.sell-name { display: block; font-size: 15px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.sell-money { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.sell-none { margin: 0; padding: 28px 0; text-align: center; color: var(--muted); }
+.sell-results { list-style: none; margin: 0; padding: 0; }
+.sell-results li { border-bottom: 1px solid var(--border); }
+.sell-results li:last-child { border-bottom: 0; }
+.sell-results button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 10px 0; border: 0; border-radius: 0; background: none; text-align: left; box-shadow: none; }
+.sell-results button:hover:not(:disabled) { background: none; color: var(--accent); }
+.sell-results .sub { display: block; }
+.sell-rows { list-style: none; margin: 0; padding: 0; }
+.sell-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.sell-rows li.flash { animation: sell-flash 0.7s ease; }
+@keyframes sell-flash { from { background: var(--tint); } to { background: transparent; } }
+.sell-line { text-align: right; font-size: 15px; }
+.sell-warn { grid-column: 1 / -1; font-size: 13px; font-weight: 500; color: var(--warn); }
+.sell-price { justify-self: start; min-height: 36px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; box-shadow: none; }
+.sell-price:hover:not(:disabled) { background: none; text-decoration: underline; }
+.sell-price s { color: var(--muted); font-weight: 400; }
+.sell-foot { position: sticky; bottom: 0; display: grid; gap: 10px; margin: 0 -16px; padding: 10px 16px 12px; border-top: 1px solid var(--border); background: var(--bg); }
+.sell-total { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); }
+.sell-total b { font-size: 24px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.sell-sold { display: grid; gap: 12px; justify-items: start; padding: 8px 0; }
+.sell-sold h2 { margin: 0; font-size: 22px; }
+.sell-sold dl { width: 100%; margin: 0; }
+.sell-sold dl div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sell-sold dt { color: var(--muted); }
+.sell-sold dd { margin: 0; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.sell-tick { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--tint); color: var(--tint-text); }
+.sell-tick svg { width: 28px; height: 28px; stroke-width: 2.4; }
+.sell-amount { margin: 0; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sell-step { display: grid; gap: 12px; padding: 0 20px 20px; }
+.sell-step > p { margin: 0; }
+.sell-field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.sell-field input { min-height: 48px; font-size: 16px; }
+.sell-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sell-chips button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--field); font-weight: 500; font-variant-numeric: tabular-nums; box-shadow: none; }
+.sell-change { display: flex; justify-content: space-between; align-items: baseline; margin: 0; }
+.sell-change b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.sell-change.short b { color: var(--danger); }
+.sell-error { margin: 0; color: var(--danger); font-size: 13px; }
+.sell-link { justify-self: center; min-height: 44px; border: 0; background: none; color: var(--accent); font-weight: 600; box-shadow: none; }
+.sell-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.sell-account { display: grid; gap: 2px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--field); }
+.sell-account b { font-size: 20px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .sell-foot { bottom: calc(56px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 861px) {
+  .sell-panes { grid-template-columns: minmax(0, 1fr) minmax(320px, 42%); align-items: start; }
+  .sell-has-rows .sell-pick, .sell:not(.sell-has-rows) .sell-sale:not(:has(.sell-sold)) { display: block; }
+  .sell-sale { padding-left: 16px; border-left: 1px solid var(--border); min-height: 240px; }
+  .sell-tops { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sell-foot { margin: 0; padding: 12px 0; }
+}
+@media (prefers-reduced-motion: reduce) { .sell-rows li.flash { animation: none; } }
+.sell-switch { display: flex; gap: 12px; align-items: flex-start; font-weight: 500; }
+.sell-switch input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
+.sell-switch .sub { display: block; font-weight: 400; }
+/* A sale's receipt: the chips on the Sold page's sheet. */
+.sell-link:disabled { opacity: 0.5; cursor: not-allowed; text-decoration: none; }
+.sell-chips .sell-chip { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--field); color: var(--text); font-weight: 500; text-decoration: none; }

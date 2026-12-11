@@ -46,7 +46,8 @@ import '../app/store.dart' show KeptOut;
 import '../kit/sheet.dart' show TkCta, TkSheet, showTkSheet;
 import 'composer.dart';
 import 'edits.dart';
-import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
+import 'counter.dart' show openSell;
+import 'sell_sheet.dart' show showHandoverSheet;
 import 'tool_sheet.dart';
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'trade_orders_page.dart' show openTradeOrder;
@@ -1055,7 +1056,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       return;
     }
     if (tool.key == 'sell') {
-      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed));
+      unawaited(openSell(context, auth: widget.data.chats.auth, onSold: landed));
       return;
     }
     if (tool.key == 'handover') {

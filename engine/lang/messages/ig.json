@@ -5258,6 +5258,10 @@
       "text": "Ire i dekọrọ: {total} site na ire {count} ({by}).",
       "reviewed": false
     },
+    "money.daily.offline_prices": {
+      "text": "E rere na-enweghị ịntanetị n'ọnụ ahịa gbanwerela: {count}, ngụkọta {total}. Lee ha na peeji Stock.",
+      "reviewed": false
+    },
     "money.daily.low": {
       "text": "Ngwa ahịa dị ala: {list}.",
       "reviewed": false

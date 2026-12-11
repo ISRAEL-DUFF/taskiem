@@ -6139,6 +6139,11 @@
       "reviewed": true,
       "context": "The morning summary: the sales recorded by chat or the web that day"
     },
+    "money.daily.offline_prices": {
+      "text": "Sold offline at a price that has changed since: {count}, {total} in all. See them on the Stock page.",
+      "reviewed": true,
+      "context": "The morning summary: sales a phone made with no connection, at prices no longer the listed ones when it sent them"
+    },
     "money.daily.low": {
       "text": "Low on stock: {list}.",
       "reviewed": true,

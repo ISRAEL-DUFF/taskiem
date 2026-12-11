@@ -11394,7 +11394,7 @@ class GetSaleResponse {
 }
 
 class StockSale {
-  const StockSale({required this.amountKobo, required this.by, this.entryId, required this.id, this.invoiceId, required this.lines, this.matchedHow, this.note, required this.paidHow, required this.reference, this.short, required this.soldAt, required this.status, this.undoneAt, this.undoneBy});
+  const StockSale({required this.amountKobo, required this.by, this.entryId, required this.id, this.invoiceId, required this.lines, this.matchedHow, this.note, this.offline, required this.paidHow, required this.reference, this.short, required this.soldAt, required this.status, this.tenderedKobo, this.undoneAt, this.undoneBy, this.via});
 
   final int amountKobo;
   final String by;
@@ -11405,8 +11405,11 @@ class StockSale {
   final List<StockSaleLinesItem> lines;
   final String? matchedHow;
   final String? note;
-  /// credit for a sale on credit recorded in chat ("sold 3 bags of rice 45,000
-  /// credit to Ada")
+  /// Made on a phone with no connection and sent later, at the prices the phone
+  /// showed
+  final bool? offline;
+  /// credit for a sale on credit ("sold 3 bags of rice 45,000 credit to Ada" in
+  /// chat, or with a customer from the counter)
   final String paidHow;
   final String reference;
   final List<String>? short;
@@ -11416,9 +11419,14 @@ class StockSale {
   /// to be a sale with no invoice; entry_id is that money, counted by the
   /// explanation)
   final String status;
+  /// What the buyer gave for a cash sale, when the seller said; the change is
+  /// this less the amount
+  final int? tenderedKobo;
   /// An explained sale undone with its explanation, its stock given back
   final DateTime? undoneAt;
   final String? undoneBy;
+  /// Where the sale was made; absent on a sale recorded before sales said
+  final String? via;
 
   factory StockSale.fromJson(Map<String, dynamic> j) => StockSale(
         amountKobo: (j['amount_kobo'] as num).toInt(),
@@ -11429,13 +11437,16 @@ class StockSale {
         lines: (j['lines'] as List).map((e) => StockSaleLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
         matchedHow: j['matched_how'] == null ? null : j['matched_how'] as String,
         note: j['note'] == null ? null : j['note'] as String,
+        offline: j['offline'] == null ? null : j['offline'] as bool,
         paidHow: j['paid_how'] as String,
         reference: j['reference'] as String,
         short: j['short'] == null ? null : (j['short'] as List).map((e) => e as String).toList(),
         soldAt: DateTime.parse(j['sold_at'] as String),
         status: j['status'] as String,
+        tenderedKobo: j['tendered_kobo'] == null ? null : (j['tendered_kobo'] as num).toInt(),
         undoneAt: j['undone_at'] == null ? null : DateTime.parse(j['undone_at'] as String),
         undoneBy: j['undone_by'] == null ? null : j['undone_by'] as String,
+        via: j['via'] == null ? null : j['via'] as String,
       );
 
   Map<String, dynamic> toJson() => {
@@ -11447,22 +11458,27 @@ class StockSale {
         'lines': lines.map((e) => e.toJson()).toList(),
         'matched_how': ?matchedHow,
         'note': ?note,
+        'offline': ?offline,
         'paid_how': paidHow,
         'reference': reference,
         'short': ?short?.map((e) => e).toList(),
         'sold_at': soldAt.toUtc().toIso8601String(),
         'status': status,
+        'tendered_kobo': ?tenderedKobo,
         'undone_at': ?undoneAt?.toUtc().toIso8601String(),
         'undone_by': ?undoneBy,
+        'via': ?via,
       };
 }
 
 class StockSaleLinesItem {
-  const StockSaleLinesItem({this.item, this.itemId, this.lineKobo, this.priceKobo, this.quantity, this.unit});
+  const StockSaleLinesItem({this.item, this.itemId, this.lineKobo, this.listedKobo, this.priceKobo, this.quantity, this.unit});
 
   final String? item;
   final String? itemId;
   final int? lineKobo;
+  /// The listed price, when the line was sold at another
+  final int? listedKobo;
   final int? priceKobo;
   final int? quantity;
   final String? unit;
@@ -11471,6 +11487,7 @@ class StockSaleLinesItem {
         item: j['item'] == null ? null : j['item'] as String,
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
         lineKobo: j['line_kobo'] == null ? null : (j['line_kobo'] as num).toInt(),
+        listedKobo: j['listed_kobo'] == null ? null : (j['listed_kobo'] as num).toInt(),
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         quantity: j['quantity'] == null ? null : (j['quantity'] as num).toInt(),
         unit: j['unit'] == null ? null : j['unit'] as String,
@@ -11480,6 +11497,7 @@ class StockSaleLinesItem {
         'item': ?item,
         'item_id': ?itemId,
         'line_kobo': ?lineKobo,
+        'listed_kobo': ?listedKobo,
         'price_kobo': ?priceKobo,
         'quantity': ?quantity,
         'unit': ?unit,

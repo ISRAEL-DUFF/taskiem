@@ -38,6 +38,10 @@ typedef KeptVoice = ({String id, DateTime at, Map<String, dynamic> json, Uint8Li
 /// A waiting recording as listed: all but its sound.
 typedef VoiceWaiting = ({String id, DateTime at, Map<String, dynamic> json});
 
+/// A counter sale made with no connection, waiting to be sent: its key,
+/// when it was made, and its body and what the screen shows of it.
+typedef SaleWaiting = ({String id, DateTime at, Map<String, dynamic> json});
+
 class LocalStore implements PageKeep {
   LocalStore._(this.scope, this._db, this._mediaDir, {this.mediaLimit = 300 << 20, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -126,6 +130,7 @@ class LocalStore implements PageKeep {
         CREATE INDEX IF NOT EXISTS msg_at ON msg (conv, at);
         CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, conv TEXT NOT NULL, at TEXT NOT NULL, j TEXT NOT NULL, file BLOB);
         CREATE TABLE IF NOT EXISTS voice_out (id TEXT PRIMARY KEY, at TEXT NOT NULL, j TEXT NOT NULL, file BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS sale_out (id TEXT PRIMARY KEY, at TEXT NOT NULL, j TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS media (k TEXT PRIMARY KEY, name TEXT NOT NULL, bytes INTEGER NOT NULL, used INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS pages (k TEXT PRIMARY KEY, body TEXT NOT NULL, etag TEXT, used INTEGER NOT NULL);
       ''');
@@ -294,6 +299,36 @@ class LocalStore implements PageKeep {
     _db.execute('DELETE FROM voice_out WHERE id = ?', [id]);
   }
 
+  // --- counter sales waiting to be sent (docs/spec/counter.md §8) ---
+
+  /// Sales made at the counter with no connection and not yet on the
+  /// server, oldest first: each under its own key (the sale's
+  /// Idempotency-Key), with what is sent and what the screen shows of it.
+  /// Like the recordings, they are not a copy of the server's and are
+  /// never cleared by the store's [storeLife].
+  List<SaleWaiting> salesWaiting() {
+    if (_closed) return const [];
+    return [
+      for (final r in _db.select('SELECT id, at, j FROM sale_out ORDER BY at, id'))
+        (id: r['id'] as String, at: DateTime.parse(r['at'] as String), json: (jsonDecode(r['j'] as String) as Map).cast<String, dynamic>()),
+    ];
+  }
+
+  /// How many sales wait, without reading them.
+  int saleCount() => _closed ? 0 : _db.select('SELECT count(*) AS n FROM sale_out').first['n'] as int;
+
+  /// Keeps a sale to send, or writes over the one kept under its key (it
+  /// was refused: why is kept with it).
+  void keepSale(SaleWaiting v) {
+    if (_closed) return;
+    _db.execute('INSERT INTO sale_out (id, at, j) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET j = excluded.j', [v.id, v.at.toUtc().toIso8601String(), jsonEncode(v.json)]);
+  }
+
+  void dropSale(String id) {
+    if (_closed) return;
+    _db.execute('DELETE FROM sale_out WHERE id = ?', [id]);
+  }
+
   // --- pages (Today, Money, Orders, the tools' lists: K4) ---
 
   /// How many pages are kept, the least lately read going first.
@@ -375,7 +410,7 @@ class LocalStore implements PageKeep {
   }
 
   void _clear({bool keepVoice = false}) {
-    _db.execute('DELETE FROM kv; DELETE FROM msg; DELETE FROM outbox; ${keepVoice ? '' : 'DELETE FROM voice_out; '}DELETE FROM media; DELETE FROM pages;');
+    _db.execute('DELETE FROM kv; DELETE FROM msg; DELETE FROM outbox; ${keepVoice ? '' : 'DELETE FROM voice_out; DELETE FROM sale_out; '}DELETE FROM media; DELETE FROM pages;');
     try {
       if (_mediaDir.existsSync()) {
         for (final f in _mediaDir.listSync()) {
@@ -397,11 +432,17 @@ class LocalStore implements PageKeep {
   /// but [except] (already open): asked before signing out, which loses
   /// them all (docs/spec/voice.md §13). A store that will not open counts
   /// nothing.
+  /// The counter sales waiting in those other stores, as last counted by
+  /// [voiceWaitingElsewhere] (one pass opens each store once).
+  static int salesElsewhere = 0;
+
   static Future<int> voiceWaitingElsewhere(KeyStore keys, {LocalStore? except}) async {
     if (!enabled) return 0;
     final data = await dataRoot();
     if (!data.existsSync()) return 0;
     var n = 0;
+    var sales = 0;
+    salesElsewhere = 0;
     for (final f in data.listSync()) {
       final name = f.uri.pathSegments.where((p) => p.isNotEmpty).last;
       if (!name.endsWith('.db')) continue;
@@ -413,6 +454,13 @@ class LocalStore implements PageKeep {
         final db = _openWith(f.path, key);
         try {
           n += db.select('SELECT count(*) AS n FROM voice_out').first['n'] as int;
+          // The counter's sales made offline wait the same way (older
+          // stores have no such table yet).
+          try {
+            sales += db.select('SELECT count(*) AS n FROM sale_out').first['n'] as int;
+          } on Object {
+            // No sales kept there.
+          }
         } finally {
           db.close();
         }
@@ -420,6 +468,7 @@ class LocalStore implements PageKeep {
         // Not readable: nothing counted.
       }
     }
+    salesElsewhere = sales;
     return n;
   }
 
