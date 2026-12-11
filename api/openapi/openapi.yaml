@@ -31111,6 +31111,40 @@ paths:
                     type: integer
                   needs_old_code:
                     type: boolean
+                  reauth:
+                    type: array
+                    description: The fresh proofs the person gives with the change, where they have one (then
+                      `needs_old_code` is false).
+                    items:
+                      type: string
+                      enum: [passkey, totp, password]
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/phone/passkey/options:
+    post:
+      operationId: phoneChangePasskeyOptions
+      tags:
+      - Account
+      summary: A passkey challenge for changing your phone number
+      description: WebAuthn assertion options (`publicKey`) for the person's own passkeys, good only for changing their
+        phone (POST /v1/me/phone/verify with `passkey`). 409 `no_passkey` without one; 403 for an API key.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    type: object
+                    additionalProperties: true
         default:
           $ref: '#/components/responses/Error'
   /v1/me/phone/verify:
@@ -31119,11 +31153,14 @@ paths:
       tags:
       - Account
       summary: Confirm your new phone number
-      description: 'The code sent to the new number (`phone` may be left out: the pending one), and `old_code` where
-        `needs_old_code` said so (403 `old_code_required` without it). 401 `code_wrong` for a wrong or expired code; 409
-        when the number belongs to another account. The account keeps everything; WhatsApp and Telegram bindings are not
-        moved. Every other session of the person ends, and every other device must give a second proof again. Audited as
-        `auth.phone_change` in each of the person''s businesses.'
+      description: 'The code sent to the new number (`phone` may be left out: the pending one), with a fresh proof that
+        it is the person: a session alone never moves the phone, however it was made. A person with a passkey or an
+        authenticator gives one (`passkey`, an assertion for a challenge from POST /v1/me/phone/passkey/options, or
+        `totp`); one with only a password gives `password` (403 with `reauth` without it). A person with none of these
+        gives `old_code`, a code to the old number (403 `old_code_required` without it). 401 `code_wrong` for a wrong or
+        expired code; 409 when the number belongs to another account. The account keeps everything; WhatsApp and
+        Telegram bindings are not moved. Every other session of the person ends, and every other device must give a
+        second proof again. Audited as `auth.phone_change` in each of the person''s businesses.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -31143,6 +31180,13 @@ paths:
                   type: string
                 old_code:
                   type: string
+                password:
+                  type: string
+                totp:
+                  type: string
+                passkey:
+                  type: object
+                  additionalProperties: true
       responses:
         '200':
           description: Changed

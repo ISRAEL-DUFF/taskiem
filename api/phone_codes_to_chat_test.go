@@ -192,7 +192,13 @@ func TestPhoneCodesTestModeTaskiemChat(t *testing.T) {
 		t.Fatalf("pay key: %v", out)
 	}
 
-	// A new number and the old: both to the chat, each named.
+	// A new number and the old: both to the chat, each named. The old
+	// number's code is what a person with no passkey, authenticator or
+	// password gives (AUTH-2); one with a password gives that instead
+	// (TestPhoneChangeAsksThePassword).
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE users SET password_hash = NULL WHERE id = $1`, ada); err != nil {
+		t.Fatal(err)
+	}
 	out = owner.must(202, "POST", "/v1/me/phone/start", map[string]any{"phone": next, "confirm_old": true})
 	if out["sent_via"] != "taskiem_chat" || out["old_sent_via"] != "taskiem_chat" || out["test_code"] != nil || out["old_test_code"] != nil {
 		t.Fatalf("change: %v", out)

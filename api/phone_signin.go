@@ -450,29 +450,102 @@ var (
 
 // --- changing one's phone (§5.5) ---
 
-// needsOldCode is whether a phone change needs a code to the old number: a
-// person who has one, in a session made by a code to their phone or chat,
-// on a device that has not proved itself another way.
-func (s *Server) needsOldCode(r *http.Request, p *Principal) (bool, string, error) {
-	var old *string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_phone_of($1)`, p.UserID).Scan(&old); err != nil {
-		return false, "", err
-	}
-	if old == nil {
-		return false, "", nil
-	}
-	if p.AuthMethod != "phone" && p.AuthMethod != "chat" {
-		return false, *old, nil
-	}
-	st, err := s.proofStateOf(r, p)
-	if err != nil {
-		return false, *old, err
-	}
-	return !st.deviceProved, *old, nil
+// phoneChangeNeeds is what a phone change asks besides the new number's
+// code (§5.5, security review AUTH-2). A session alone never moves the
+// account's phone, however it was made: whoever took one would make the
+// number theirs, sign in by its code from then on and set the PIN with it.
+//
+//   - A person with a passkey, an authenticator or a usable password gives
+//     one, fresh (proveFactor, "phone.change").
+//   - A person with none of those, and a phone, gives a code sent to the
+//     old number.
+//   - A person with neither (adding a first phone) signed in moments ago
+//     (proveFactor's last case).
+type phoneChangeNeeds struct {
+	old     string   // the person's phone now, "" when they have none
+	factor  bool     // a fresh passkey, authenticator code or password
+	oldCode bool     // a code to the old number
+	methods []string // which of passkey, totp, password they could give
 }
 
+func (s *Server) phoneChangeNeedsOf(r *http.Request, p *Principal) (phoneChangeNeeds, error) {
+	var n phoneChangeNeeds
+	var old *string
+	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_phone_of($1)`, p.UserID).Scan(&old); err != nil {
+		return n, err
+	}
+	if old != nil {
+		n.old = *old
+	}
+	f, _, err := s.factorsOf(r.Context(), p.TenantID, p.UserID)
+	if err != nil {
+		return n, err
+	}
+	switch {
+	case f.Passkey || f.TOTP:
+		if f.Passkey {
+			n.methods = append(n.methods, "passkey")
+		}
+		if f.TOTP {
+			n.methods = append(n.methods, "totp")
+		}
+	case f.Password && (f.EmailVerified || !s.mailOn()):
+		// A password on an email no one confirmed proves nothing yet
+		// (proveFactor): such a person is asked as one with no factor is.
+		n.methods = []string{"password"}
+	}
+	n.factor = len(n.methods) > 0
+	n.oldCode = !n.factor && n.old != ""
+	return n, nil
+}
+
+// phoneChangePasskeyOptions is POST /v1/me/phone/passkey/options: a
+// challenge for one of the person's passkeys, good only for changing
+// their phone (a personal session has no /v1/me/step-up/options).
+func (s *Server) phoneChangePasskeyOptions(w http.ResponseWriter, r *http.Request) {
+	if !s.passkeysOn(w) {
+		return
+	}
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.Agent != nil {
+		writeErr(w, http.StatusForbidden, "a phone belongs to a person, not an API key")
+		return
+	}
+	if !s.limiter("challenge:"+limitIP(r), time.Second, 30).Allow() {
+		writeErr(w, http.StatusTooManyRequests, "too many requests")
+		return
+	}
+	var ids [][]byte
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_passkey_ids($1)`, p.UserID).Scan(&ids); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(ids) == 0 {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "You have no passkey.", "no_passkey": true})
+		return
+	}
+	user := p.UserID
+	ch, err := s.issueChallenge(ctx, "step_up", &user, stepUpScope("account.reauth", phoneChangeAction))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	allow := make([]any, len(ids))
+	for i, id := range ids {
+		allow[i] = map[string]any{"type": "public-key", "id": b64.EncodeToString(id)}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"publicKey": map[string]any{
+		"challenge": b64.EncodeToString(ch), "rpId": s.WebAuthn.RPID, "allowCredentials": allow, "userVerification": "required", "timeout": 60000}})
+}
+
+// phoneChangeAction is what a fresh proof for a phone change is bound to.
+const phoneChangeAction = "phone.change"
+
 // phoneChangeStart is POST /v1/me/phone/start ({phone, via?, confirm_old?}):
-// a code to the new number and, with confirm_old, one to the old.
+// a code to the new number and, with confirm_old, one to the old. It says
+// what the change will ask for besides: needs_old_code, or reauth (the
+// fresh proofs the person could give: passkey, totp, password).
 func (s *Server) phoneChangeStart(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.Agent != nil {
@@ -500,11 +573,12 @@ func (s *Server) phoneChangeStart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	needsOld, old, err := s.needsOldCode(r, p)
+	needs, err := s.phoneChangeNeedsOf(r, p)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	old := needs.old
 	if number == old {
 		s.fail(w, r, fmt.Errorf("%w: that is your phone number already", errConflict))
 		return
@@ -517,9 +591,9 @@ func (s *Server) phoneChangeStart(w http.ResponseWriter, r *http.Request) {
 	if !sent.ok() {
 		return
 	}
-	out := map[string]any{"expires_in": int(phoneCodeTTL.Seconds()), "needs_old_code": needsOld}
+	out := map[string]any{"expires_in": int(phoneCodeTTL.Seconds()), "needs_old_code": needs.oldCode, "reauth": nonNil(needs.methods)}
 	sent.put(out, "")
-	if req.ConfirmOld && old != "" {
+	if req.ConfirmOld && needs.oldCode {
 		oldSent := s.issuePhoneCode(w, r, old, "change_old", &user, req.Via)
 		if !oldSent.ok() {
 			return
@@ -529,9 +603,12 @@ func (s *Server) phoneChangeStart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, out)
 }
 
-// phoneChangeVerify is POST /v1/me/phone/verify ({code, old_code?, phone?}):
-// the new number becomes the person's phone. old_code is needed where
-// needs_old_code said so.
+// phoneChangeVerify is POST /v1/me/phone/verify ({code, old_code?, phone?,
+// password? | totp? | passkey?}): the new number becomes the person's
+// phone. A person with a passkey, an authenticator or a password gives one
+// with it, fresh (403 reauth; the passkey for a challenge from POST
+// /v1/me/phone/passkey/options); anyone else with a phone gives old_code,
+// a code to the old number (phoneChangeNeeds).
 func (s *Server) phoneChangeVerify(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p := principalFrom(ctx)
@@ -547,6 +624,7 @@ func (s *Server) phoneChangeVerify(w http.ResponseWriter, r *http.Request) {
 		Phone   string `json:"phone"`
 		Code    string `json:"code"`
 		OldCode string `json:"old_code"`
+		factorProof
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -571,21 +649,24 @@ func (s *Server) phoneChangeVerify(w http.ResponseWriter, r *http.Request) {
 		}
 		number = *pending
 	}
-	needsOld, old, err := s.needsOldCode(r, p)
+	needs, err := s.phoneChangeNeedsOf(r, p)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	needsOld, old := needs.oldCode, needs.old
 	user := p.UserID
 	if needsOld {
 		if strings.TrimSpace(req.OldCode) == "" {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "confirm with a code to your old number (ask with confirm_old), or prove this device another way first",
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "confirm with a code to your old number (ask with confirm_old)",
 				"old_code_required": true})
 			return
 		}
 		if !s.checkPhoneCode(w, r, old, "change_old", &user, req.OldCode, nil) {
 			return
 		}
+	} else if !s.proveFactor(w, r, req.factorProof, phoneChangeAction) {
+		return
 	}
 	if !s.checkPhoneCode(w, r, number, "change_new", &user, req.Code, nil) {
 		return
