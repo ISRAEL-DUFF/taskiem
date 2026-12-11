@@ -27695,18 +27695,22 @@ class ReceiveMoneySweep {
 }
 
 class ReceiveMoneyWithdrawTo {
-  const ReceiveMoneyWithdrawTo({required this.accountName, required this.accountNumber, required this.bankCode, this.bankName});
+  const ReceiveMoneyWithdrawTo({required this.accountName, required this.accountNumber, required this.bankCode, this.bankName, this.withdrawFrom});
 
   final String accountName;
   final String accountNumber;
   final String bankCode;
   final String? bankName;
+  /// Withdrawals and the sweep reach this account from then, 24 hours after it
+  /// replaced another; absent once they can, and for the first account saved
+  final DateTime? withdrawFrom;
 
   factory ReceiveMoneyWithdrawTo.fromJson(Map<String, dynamic> j) => ReceiveMoneyWithdrawTo(
         accountName: j['account_name'] as String,
         accountNumber: j['account_number'] as String,
         bankCode: j['bank_code'] as String,
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        withdrawFrom: j['withdraw_from'] == null ? null : DateTime.parse(j['withdraw_from'] as String),
       );
 
   Map<String, dynamic> toJson() => {
@@ -27714,6 +27718,7 @@ class ReceiveMoneyWithdrawTo {
         'account_number': accountNumber,
         'bank_code': bankCode,
         'bank_name': ?bankName,
+        'withdraw_from': ?withdrawFrom?.toUtc().toIso8601String(),
       };
 }
 
@@ -27755,13 +27760,16 @@ class ListReceiveMoneyBanksResponse {
 }
 
 class PutReceiveMoneySweepRequest {
-  const PutReceiveMoneySweepRequest({this.aboveKobo, this.day, this.keepKobo, required this.mode, this.time});
+  const PutReceiveMoneySweepRequest({this.aboveKobo, this.day, this.keepKobo, required this.mode, this.passkey, this.time});
 
   /// For above, at least 100000 (NGN 1,000)
   final int? aboveKobo;
   final String? day;
   final int? keepKobo;
   final String mode;
+  /// A passkey assertion for a challenge asked for receive_money.sweep on the
+  /// account the sweep pays; needed to turn it on or loosen it
+  final Map<String, dynamic>? passkey;
   /// HH:MM, Lagos time
   final String? time;
 
@@ -27770,6 +27778,7 @@ class PutReceiveMoneySweepRequest {
         day: j['day'] == null ? null : j['day'] as String,
         keepKobo: j['keep_kobo'] == null ? null : (j['keep_kobo'] as num).toInt(),
         mode: j['mode'] as String,
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
         time: j['time'] == null ? null : j['time'] as String,
       );
 
@@ -27778,16 +27787,20 @@ class PutReceiveMoneySweepRequest {
         'day': ?day,
         'keep_kobo': ?keepKobo,
         'mode': mode,
+        'passkey': ?passkey,
         'time': ?time,
       };
 }
 
 class PutReceiveMoneyWithdrawalsRequest {
-  const PutReceiveMoneyWithdrawalsRequest({required this.accountNumber, required this.bankCode, this.bankName, this.twoApproversAboveKobo});
+  const PutReceiveMoneyWithdrawalsRequest({required this.accountNumber, required this.bankCode, this.bankName, this.passkey, this.twoApproversAboveKobo});
 
   final String accountNumber;
   final String bankCode;
   final String? bankName;
+  /// A passkey assertion for a challenge asked for receive_money.account on
+  /// this account; needed for an account other than the one saved
+  final Map<String, dynamic>? passkey;
   /// Withdrawals of this much or more take two owners; 0 for one.
   final int? twoApproversAboveKobo;
 
@@ -27795,6 +27808,7 @@ class PutReceiveMoneyWithdrawalsRequest {
         accountNumber: j['account_number'] as String,
         bankCode: j['bank_code'] as String,
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
         twoApproversAboveKobo: j['two_approvers_above_kobo'] == null ? null : (j['two_approvers_above_kobo'] as num).toInt(),
       );
 
@@ -27802,6 +27816,7 @@ class PutReceiveMoneyWithdrawalsRequest {
         'account_number': accountNumber,
         'bank_code': bankCode,
         'bank_name': ?bankName,
+        'passkey': ?passkey,
         'two_approvers_above_kobo': ?twoApproversAboveKobo,
       };
 }

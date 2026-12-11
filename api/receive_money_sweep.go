@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/templates"
 )
@@ -22,6 +24,12 @@ import (
 // business's Taskiem wallet holds, sent to its saved bank account weekly,
 // or whenever the wallet holds more than an amount (checked hourly),
 // keeping an amount the owner chooses and room for the payout's fee.
+//
+// Turning it on, or loosening it (another mode or time, less kept, a
+// lower amount to hold), takes the owner's passkey asked for the account
+// it pays, and every owner is told (security audit PAY-3); turning it off
+// or tightening it takes none. It pays an account that replaced another
+// only 24 hours on (its first step, payments@1 payout_account).
 //
 // The sweep has no approval step: the founder chose it so (the plan's §10).
 // It is safe without one because of what it cannot do. The bank account
@@ -79,6 +87,17 @@ func (s *Server) payoutFeeKobo() int64 {
 		return s.ReceivePayoutFeeKobo
 	}
 	return defaultPayoutFeeKobo
+}
+
+// looser reports whether set sends money the sweep was did not: on from
+// off, in another mode or at another time, keeping less, or from a lower
+// amount held. Off, the same again, and only keeping or holding more are
+// not.
+func (set sweepSettings) looser(was sweepSettings) bool {
+	if set.Mode == "off" {
+		return false
+	}
+	return was.Mode != set.Mode || was.Day != set.Day || was.Time != set.Time || set.KeepKobo < was.KeepKobo || set.AboveKobo < was.AboveKobo
 }
 
 // check refuses settings the sweep cannot keep.
@@ -176,18 +195,25 @@ func stopSweepTx(r *http.Request, tx pgx.Tx, wf uuid.UUID) error {
 // sweep's mode, schedule and the amount kept. It needs the bank account
 // saved under withdrawals, which it pays. Turning it off takes it out of
 // prod at once; turning it on or changing it publishes a new version, held
-// by four-eyes publishing like the withdrawal workflow.
+// by four-eyes publishing like the withdrawal workflow. Turning it on or
+// loosening it is confirmed with the owner's passkey, asked for
+// receive_money.sweep and "<tenant>/<bank_code>/<account_number>" of the
+// account it pays (403 step_up otherwise), and every owner is told.
 func (s *Server) putSweep(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if !slices.Contains(p.Roles, "owner") {
 		writeErr(w, http.StatusForbidden, "only an owner chooses when money is sent to the bank")
 		return
 	}
-	var set sweepSettings
-	if err := decodeBody(r, &set); err != nil {
+	var req struct {
+		sweepSettings
+		Passkey *credentialJSON `json:"passkey,omitempty"`
+	}
+	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	set := req.sweepSettings
 	if set.Mode != "weekly" {
 		set.Day, set.Time = "", ""
 	}
@@ -202,16 +228,49 @@ func (s *Server) putSweep(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// On, or looser than it is: the owner's passkey, asked for the account
+	// it pays.
+	var was sweepSettings
+	var wasBank, wasAccount *string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var day, at *string
+		if err := tx.QueryRow(r.Context(), `SELECT sweep_mode, sweep_day, sweep_time, sweep_above_kobo, sweep_keep_kobo, payout_bank_code, payout_account_number
+			FROM receive_money WHERE tenant_id = $1`, p.TenantID).Scan(&was.Mode, &day, &at, &was.AboveKobo, &was.KeepKobo, &wasBank, &wasAccount); err != nil {
+			return err
+		}
+		was.Day, was.Time = deref(day), deref(at)
+		return nil
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	proved := false
+	if set.looser(was) && wasAccount != nil {
+		if !s.payoutPasskey(w, r, req.Passkey, sweepStepUp, payoutTarget(p.TenantID, deref(wasBank), *wasAccount)) {
+			return
+		}
+		proved = true
+	}
 	var view receiveMoneyView
+	var tell func()
 	err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		// One change at a time, and with withdrawals: the account is read
 		// under the same lock putWithdrawals takes.
 		var m receiveMoney
 		var have *uuid.UUID
-		if err := tx.QueryRow(ctx, `SELECT wallet_id, payout_bank_code, payout_account_number, payout_account_name, sweep_workflow_id
-			FROM receive_money WHERE tenant_id = $1 FOR UPDATE`, p.TenantID).Scan(&m.WalletID, &m.PayoutBankCode, &m.PayoutAccount, &m.PayoutName, &have); err != nil {
+		var now sweepSettings
+		var day, at *string
+		if err := tx.QueryRow(ctx, `SELECT wallet_id, payout_bank_code, payout_account_number, payout_account_name, sweep_workflow_id,
+			sweep_mode, sweep_day, sweep_time, sweep_above_kobo, sweep_keep_kobo
+			FROM receive_money WHERE tenant_id = $1 FOR UPDATE`, p.TenantID).Scan(&m.WalletID, &m.PayoutBankCode, &m.PayoutAccount, &m.PayoutName, &have,
+			&now.Mode, &day, &at, &now.AboveKobo, &now.KeepKobo); err != nil {
 			return err
+		}
+		now.Day, now.Time = deref(day), deref(at)
+		// What the passkey was asked against is still what is saved.
+		if now != was || deref(m.PayoutAccount) != deref(wasAccount) || deref(m.PayoutBankCode) != deref(wasBank) {
+			return fmt.Errorf("%w: the sweep or the account it pays was changed meanwhile: look at it, then save again", errConflict)
 		}
 		wf, v := have, 0
 		if set.Mode == "off" {
@@ -257,16 +316,33 @@ func (s *Server) putSweep(w http.ResponseWriter, r *http.Request) {
 		if v > 0 {
 			detail["version"] = v
 		}
+		if proved {
+			detail["step_up"] = "passkey"
+		}
 		if err := auditTx(r, tx, "settings.receive_money.sweep", receiveChannel, detail); err != nil {
 			return err
 		}
 		var err error
+		if proved {
+			how := "every " + set.Day + " at " + set.Time
+			if set.Mode == "above" {
+				how = "whenever the wallet holds more than " + invoicing.Naira(set.AboveKobo)
+			}
+			body := fmt.Sprintf("%s set your money to be sent to your bank by itself, %s, keeping %s: to %s, %s. If no owner did this, turn it off in Settings, Payments and sign out your other devices.",
+				cmp.Or(personName(ctx, tx, p), "An owner"), how, invoicing.Naira(set.KeepKobo), deref(m.PayoutName), deref(m.PayoutAccount))
+			if tell, err = s.tellOwnersTx(ctx, tx, p.TenantID, "Sending your money to your bank by itself was changed", body); err != nil {
+				return err
+			}
+		}
 		view, err = s.receiveMoneyView(ctx, tx, p.TenantID)
 		return err
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if tell != nil {
+		tell()
 	}
 	writeJSON(w, http.StatusOK, view)
 }

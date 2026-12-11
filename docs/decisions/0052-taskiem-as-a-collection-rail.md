@@ -49,3 +49,15 @@ Everything above holds, with these differences:
 - **The sweep to the bank** (built later, [plan N2](../spec/iswallet-account-numbers.md#102-the-sweep-to-the-bank-n2)): weekly, or whenever the wallet holds more than an amount (checked hourly), what the wallet holds less an amount kept and room for the bank's fee goes to the saved bank account **with no approval**, by the founder's choice. It is a workflow Taskiem keeps (not a library template: the library's payouts always take an approval), with the bank account written in and versioned with the withdrawal workflow under the same four-eyes rules; the amount comes from the balance, never from input; each scheduled time pays once; turning it off takes it out of prod at once.
 - **Pay by transfer on the storefront** (built later, [plan N3](../spec/iswallet-account-numbers.md#103-pay-by-transfer-on-the-storefront-n3)): an order's status page gets a one-time account number on the form's rail, the business's Taskiem wallet among them; an order paid that way is refunded by the owner from their bank and marked refunded, by the founder's choice.
 
+
+## Amendment, 2026-12-11: a passkey and a wait on where the money goes
+
+The security audit of 11 December 2026 (finding PAY-3) found that an owner's session alone could change the withdrawal account and turn the sweep on. The founder approved the fix.
+
+- Changing the withdrawal account needs the owner's passkey, asked for that account.
+- Turning the sweep on, or loosening it, needs the owner's passkey too.
+- Every owner is told of each such change.
+- An account that replaces another is paid nothing for 24 hours, by a withdrawal or by the sweep.
+- Each approver of a withdrawal confirms with a passkey.
+
+The sweep still has no approval step. The details are in `docs/spec/iswallet-account-numbers.md`, section 11.

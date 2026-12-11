@@ -85,7 +85,7 @@ func TestSweepAboveAnAmount(t *testing.T) {
 	balance := func(kobo int, sweep string) wdtest.Case {
 		var c wdtest.Case
 		if err := json.Unmarshal([]byte(`{"name":"b","trigger":{"scheduled_time":"2026-10-30T16:07:00Z"},
-			"mocks":{"balance":{"output":{"available_kobo":`+itoa(kobo)+`,"currency":"NGN"}},
+			"mocks":{"check_account":{"output":{"ok":true,"withdraw_from":""}},"balance":{"output":{"available_kobo":`+itoa(kobo)+`,"currency":"NGN"}},
 			"check_name":{"output":{"account_name":"ADA"}},"sweep":{"output":{"payout_id":"p","status":"settled"}},"tell_done":{"output":{"people":1}}},
 			"expect":{"status":"completed","steps":{"sweep":"`+sweep+`"}}}`), &c); err != nil {
 			t.Fatal(err)

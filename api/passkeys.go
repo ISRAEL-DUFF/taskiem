@@ -527,6 +527,10 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 //	                      password.change, whatsapp.link, whatsapp.pin
 //	key.rotate, key.byok.enable, key.byok.credentials, key.byok.disable
 //	                      <tenant id>
+//	receive_money.account, receive_money.sweep
+//	                      <tenant id>/<bank code>/<account number>
+//	receive_money.withdraw
+//	                      <tenant id>
 //
 // An assertion for one operation and target passes no other.
 var stepUpOps = map[string]bool{
@@ -535,7 +539,8 @@ var stepUpOps = map[string]bool{
 	riderOpBank:  true,
 	"pii.erase":  true,
 	payOpConfirm: true, payOpApprove: true, payOpBatch: true, staffOpAccount: true,
-	payrollOpReveal: true,
+	payrollOpReveal:     true,
+	payoutAccountStepUp: true, sweepStepUp: true, withdrawStepUp: true,
 }
 
 // stepUpScope is what a step-up challenge is bound to.

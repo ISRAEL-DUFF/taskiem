@@ -8,6 +8,12 @@
         "scheduled_time": "2026-10-30T16:00:00Z"
       },
       "mocks": {
+        "check_account": {
+          "output": {
+            "ok": true,
+            "withdraw_from": ""
+          }
+        },
         "balance": {
           "output": {
             "available_kobo": 15000000,
@@ -58,6 +64,12 @@
         "scheduled_time": "2026-10-30T16:00:00Z"
       },
       "mocks": {
+        "check_account": {
+          "output": {
+            "ok": true,
+            "withdraw_from": ""
+          }
+        },
         "balance": {
           "output": {
             "available_kobo": 15000000,
@@ -106,6 +118,12 @@
         "scheduled_time": "2026-10-30T16:00:00Z"
       },
       "mocks": {
+        "check_account": {
+          "output": {
+            "ok": true,
+            "withdraw_from": ""
+          }
+        },
         "balance": {
           "output": {
             "available_kobo": 2100000,
@@ -128,6 +146,12 @@
         "scheduled_time": "2026-10-30T16:00:00Z"
       },
       "mocks": {
+        "check_account": {
+          "output": {
+            "ok": true,
+            "withdraw_from": ""
+          }
+        },
         "balance": {
           "output": {
             "available_kobo": 15000000,
@@ -159,6 +183,34 @@
           "tell_failed": {
             "message": "Sending NGN 129900 to your bank could not be paid; nothing left your wallet. It is tried again next time."
           }
+        }
+      }
+    },
+    {
+      "name": "an account that replaced another less than a day ago is sent nothing, whatever the wallet holds",
+      "trigger": {
+        "scheduled_time": "2026-10-30T16:00:00Z"
+      },
+      "mocks": {
+        "check_account": {
+          "output": {
+            "ok": false,
+            "withdraw_from": "2026-10-31T09:00:00Z"
+          }
+        },
+        "balance": {
+          "output": {
+            "available_kobo": 15000000,
+            "currency": "NGN"
+          }
+        }
+      },
+      "expect": {
+        "status": "completed",
+        "steps": {
+          "check_name": "skipped",
+          "sweep": "skipped",
+          "tell_done": "skipped"
         }
       }
     }

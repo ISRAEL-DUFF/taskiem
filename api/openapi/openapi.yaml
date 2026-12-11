@@ -47923,8 +47923,14 @@ paths:
       summary: Where withdrawals go, and who approves them
       description: |
         Owners only. The bank account withdrawals go to, its name found by the bank and kept; and the amount at which a withdrawal
-        takes two owners instead of one (the approval rule taskiem_withdrawals). The first time, the workflow that withdraws is made
-        from the withdraw-to-bank template and published.
+        takes two owners instead of one (the approval rule taskiem_withdrawals, whose approvers each confirm with a passkey). The
+        first time, the workflow that withdraws is made from the withdraw-to-bank template and published. An account other than the
+        one saved is confirmed with the owner's `passkey`, asked for receive_money.account and `{tenant}/{bank_code}/{account_number}`
+        (POST /v1/me/step-up/options): with none, 403 step_up required with `methods` (`passkey`, or empty for an owner who has
+        none yet), its operation and target; an authenticator code or a PIN does not do. Every owner is told of the new account, in
+        the app and in chat. An account that replaces another is paid nothing for 24 hours, by a withdrawal or by the sweep
+        (`withdraw_to.withdraw_from` says from when); the first account ever saved does not wait. 409 when the account was changed
+        by someone else meanwhile.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -47951,6 +47957,10 @@ paths:
                   format: int64
                   minimum: 0
                   description: Withdrawals of this much or more take two owners; 0 for one.
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for receive_money.account on this account; needed for an account other than the one saved
       responses:
         '200':
           description: The setting now.
@@ -47970,7 +47980,11 @@ paths:
         Owners only. Weekly on a day and at a time, or whenever the wallet holds more than an amount (checked hourly), keeping an
         amount; the rest, less room for the bank's fee and at least NGN 1,000, goes to the bank account saved for withdrawals, with
         no approval. It needs that account. Turning it off takes it out of prod at once; turning it on or changing it publishes the
-        sweep's workflow, which four-eyes publishing holds for a second person.
+        sweep's workflow, which four-eyes publishing holds for a second person. Turning it on, or loosening it (another mode, day
+        or time, keeping less, or a lower amount held), is confirmed with the owner's `passkey`, asked for receive_money.sweep and
+        `{tenant}/{bank_code}/{account_number}` of the account it pays: with none, 403 step_up required with `methods`, its
+        operation and target; and every owner is told. Turning it off, or only keeping or holding more, asks for none. It pays an
+        account that replaced another only 24 hours on. 409 when the sweep or the account was changed by someone else meanwhile.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -48003,6 +48017,10 @@ paths:
                   type: integer
                   format: int64
                   minimum: 0
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for receive_money.sweep on the account the sweep pays; needed to turn it on or loosen it
       responses:
         '200':
           description: The setting now.
@@ -49125,6 +49143,8 @@ paths:
         wrong PINs count with every other PIN try, five in 15 minutes lock it: 403 pin_wrong, pin_locked, no_pin), or a passkey or
         authenticator code for the step-up receive_money.withdraw on the business. With none, 403 step_up required names the ways
         the person has (pin first) with its operation and target. An API key is not asked: the approval rule holds what it starts.
+        409 `bank_account_new` while the account withdrawals go to replaced another less than 24 hours ago (a run started any other
+        way fails at its first step for the same reason). Each approver confirms with a passkey.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -57688,6 +57708,10 @@ components:
               type: string
             account_name:
               type: string
+            withdraw_from:
+              type: string
+              format: date-time
+              description: Withdrawals and the sweep reach this account from then, 24 hours after it replaced another; absent once they can, and for the first account saved
         two_approvers_above_kobo:
           type: integer
           format: int64
@@ -60869,11 +60893,15 @@ components:
           - money.pay.batch
           - staff.account
           - payroll.reveal
+          - receive_money.account
+          - receive_money.sweep
+          - receive_money.withdraw
         target:
           type: string
           maxLength: 200
           description: 'What the passkey confirms: `{run}/{step}/{decision}` for an approval, the action (`passkey.add`,
-            `totp.setup`, `password.change`) for `account.reauth`, the rider''s id for `rider.bank`, the subject id for `pii.erase`, `payment:{id}` for `money.pay`.'
+            `totp.setup`, `password.change`) for `account.reauth`, the rider''s id for `rider.bank`, the subject id for `pii.erase`, `payment:{id}` for `money.pay`,
+            `{tenant}/{bank_code}/{account_number}` for `receive_money.account` and `receive_money.sweep` (the account withdrawals go to), the tenant''s id for `receive_money.withdraw`.'
       additionalProperties: false
     PasskeyLoginRequest:
       type: object

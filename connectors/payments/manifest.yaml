@@ -70,6 +70,24 @@ actions:
         status:     { type: string }
     pii:
       - { field: account_number, category: account_number }
+  payout_account:
+    title: Check the business's withdrawal account may be paid yet
+    description: For Taskiem's own withdrawal and sweep workflows (Receive money with Taskiem), before they pay. A bank account that replaced another as where the business's money goes is paid nothing for 24 hours, so the other owners, who are all told, can see a change that was not theirs. Answers ok false with when it may be paid; with refuse, fails the run instead.
+    class: read
+    input:
+      type: object
+      required: [bank_code, account_number]
+      properties:
+        bank_code:      { type: string }
+        account_number: { type: string }
+        refuse:         { type: boolean, description: Fail the run while the account may not be paid }
+    output:
+      type: object
+      properties:
+        ok:            { type: boolean, description: The account may be paid now }
+        withdraw_from: { type: string, description: "When it may be paid (RFC 3339), while it may not; empty otherwise" }
+    pii:
+      - { field: account_number, category: account_number }
   finish:
     title: Record a payment's outcome
     description: For Taskiem's own pay-person and buy-bill workflows only (the run the payment was sent with; any other is refused). Records how a payment ended (paid, failed, rejected when not approved, or unknown when the money went and the bank never said); the same outcome twice changes nothing.

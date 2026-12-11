@@ -1920,6 +1920,12 @@ export interface PaymentsFinishInput {
   /** A bill bought: what the token buys (45.2 kWh) */
   units?: Val<string>;
 }
+export interface PaymentsPayoutAccountInput {
+  account_number: Val<string>;
+  bank_code: Val<string>;
+  /** Fail the run while the account may not be paid */
+  refuse?: Val<boolean>;
+}
 export interface PaymentsPrepareInput {
   amount_kobo: Val<number>;
   /** Sent with the transfer where the provider allows it */
@@ -1934,6 +1940,8 @@ export const payments = {
   check: (input: PaymentsCheckInput, extra?: ConnectorExtra): StepSpec => connector("payments@1", "check", input, extra),
   /** Record a payment's outcome (idempotent_write) */
   finish: (input: PaymentsFinishInput, extra?: ConnectorExtra): StepSpec => connector("payments@1", "finish", input, extra),
+  /** Check the business's withdrawal account may be paid yet (read) */
+  payout_account: (input: PaymentsPayoutAccountInput, extra?: ConnectorExtra): StepSpec => connector("payments@1", "payout_account", input, extra),
   /** Prepare a payment (idempotent_write) */
   prepare: (input: PaymentsPrepareInput, extra?: ConnectorExtra): StepSpec => connector("payments@1", "prepare", input, extra),
 };
@@ -4030,7 +4038,7 @@ export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "notify@1": ["message", "tell", "text"],
   "opay@1": ["close_payment", "create_bank_transfer_payment", "create_cashier_payment", "get_payment", "get_refund", "refund_payment", "verify_callback"],
   "opay_business@1": ["get_balance", "get_payment_request", "get_terminal", "get_transaction", "list_terminal_transactions", "request_payment"],
-  "payments@1": ["check", "finish", "prepare"],
+  "payments@1": ["check", "finish", "payout_account", "prepare"],
   "payrolla@1": ["create_payslip_link", "get_approval_link", "get_company", "get_employee", "get_run", "get_run_lines", "list_employees", "list_events", "list_runs"],
   "paystack@1": ["check_balance", "create_dedicated_account", "create_recipient", "initialize_transaction", "list_banks", "list_payments", "list_transactions", "list_transfers", "pay_with_transfer", "refund_status", "refund_transaction", "resolve_account", "transfer", "verify_charge", "verify_transfer"],
   "postgres@1": ["execute", "query"],
