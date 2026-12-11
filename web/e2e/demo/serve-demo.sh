@@ -43,6 +43,7 @@ export TASKIEM_PUBLIC_URL=http://localhost:18090 TASKIEM_REQUIRE_ADMIN_PASSKEYS=
 export TASKIEM_ALERT_FROM=taskiem@demo.test
 # Messages to people outside a business (customers, riders).
 export TASKIEM_MESSAGE_HASH_KEY=cnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnI=
+export TASKIEM_PIN_KEY=cGluIGtleSBwaW4ga2V5IHBpbiBrZXkgcGluIGtleSE=
 # The seed signs up and signs in many times from one address.
 export TASKIEM_LOGIN_BURST=1000 TASKIEM_ALLOW_SIGNUP=true TASKIEM_SIGNUP_PER_ADDRESS=1000
 # Tables, stock, the catalogue and photos live in Xenibase: a fake one

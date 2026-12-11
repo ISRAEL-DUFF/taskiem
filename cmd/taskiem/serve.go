@@ -186,6 +186,10 @@ type config struct {
 	// decision 0052): with a mode's key, any business can receive money
 	// with Taskiem in that mode.
 	ISWallet platformClient
+	// PinKey keys people's PINs (TASKIEM_PIN_KEY: 32 bytes, base64). It is
+	// held here and in the vault, never in the database; unset, no PIN
+	// can be set or checked (docs/spec/transaction-pin.md).
+	PinKey []byte
 	// Keys tunes customer keys and the key job (TASKIEM_BYOK_*,
 	// TASKIEM_KEY_*; docs/byok.md).
 	Keys KeysConfig
@@ -572,6 +576,13 @@ func loadConfig() (config, error) {
 	// The platform's Xenibase is also the connector's default server.
 	c.Connectors.XenibaseURL = c.Xenibase.URL
 	c.ISWallet = platformClientFrom("ISWALLET")
+	if v := os.Getenv("TASKIEM_PIN_KEY"); v != "" {
+		k, err := base64.StdEncoding.DecodeString(v)
+		if err != nil || len(k) != secrets.PinKeyLen {
+			return c, errors.New("TASKIEM_PIN_KEY must be 32 bytes, base64 (openssl rand -base64 32)")
+		}
+		c.PinKey = k
+	}
 	// Administrators are held to passkeys wherever passkeys can work.
 	if c.HooksURL == "" && c.PublicURL != "" {
 		c.HooksURL = c.PublicURL + "/hooks"
@@ -890,7 +901,10 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	vault := &secrets.Vault{Pool: pool, KMS: kms, RootKey: cfg.KMSKey,
 		BYOK:         &byok.Factory{Guard: &egress.Guard{Logger: log}, AllowPrivate: cfg.Keys.AllowPrivate},
 		BYOKCacheTTL: cfg.Keys.CacheTTL, DestroyAfter: cfg.Keys.DestroyAfter,
-		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}}
+		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}, PinKey: cfg.PinKey}
+	if len(cfg.PinKey) == 0 {
+		log.Warn("TASKIEM_PIN_KEY is unset: no PIN can be set or checked")
+	}
 	e := &engine{cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
 		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, PayoutSent: bills, HooksURL: cfg.HooksURL,
 			WakeInterval: cfg.Wake.Interval, WakeInTx: cfg.Wake.InTx}}

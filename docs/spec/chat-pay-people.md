@@ -844,6 +844,30 @@ The founder answered the open questions. Where the text above says otherwise, th
 | 6 | Does the person paid see it in the chat? | **Yes**, as a card in the conversation, as bill payments do. Posted only when the provider confirms; a failed or reversed payment updates the same card. It shows the amount, what for, the date and the last four digits of their own account; not who approved, the payer's balance or the fee. Not for wages, an owner paying their own saved account, or refunds to customers. **Tell them in the chat** is a tick on the Pay sheet, on by default. A payee not on Taskiem gets nothing unless the payer picks **Send them a receipt** |
 | 7 | Banks only, or wallets too? | **Banks, and Taskiem wallet to Taskiem wallet** where both sides have one: at once, with no bank between. Taskiem chooses the route and the sheet says so ("Taskiem wallet · arrives at once"); it falls back to the bank otherwise. The same checks apply. OPay, PalmPay and Moniepoint accounts are paid as banks, by their account numbers. Mobile money by phone number comes later |
 
+## Amendment, 2026-12-11: the PIN is four digits, with a stronger lock
+
+Settled row 3 named a six-digit PIN. **The PIN is four digits everywhere**
+(the server, the web, the app and WhatsApp's form). This is the founder's
+decision after the security audit of 11 December 2026.
+
+The reason: a stronger lock was chosen instead of a longer PIN. Four
+digits are easy to type on a phone, and people keep them. What makes four
+digits safe is how few tries a guesser gets, so the lock was made strict
+([transaction-pin.md](transaction-pin.md#after-the-security-audit-11-december-2026)):
+
+- Five wrong tries lock the PIN for 15 minutes. Five more lock it for an
+  hour. Five more lock it for a day. Five more switch the PIN off.
+- A PIN that is switched off pays and approves nothing. The person sets a
+  new one with a passkey, an authenticator code, or a code to their phone.
+- A PIN set after only a code to the phone waits 24 hours before it pays
+  or approves.
+- The person is told on their own chat apps, by email and on their phones
+  when the PIN is first locked and when it is switched off.
+- The PIN is kept under a key that the database does not hold.
+
+The PIN's money limits stay: ₦100,000 a payment and ₦200,000 a day.
+"Locked after 5 wrong tries" in row 3 now means the lock above.
+
 ## As built (H7, 24 November 2026)
 
 [build-plan-gaps.md](build-plan-gaps.md) H7 finished paying one person, built and tested against the stand-in payments account (never a real provider), as P1 to P4 were. Migration `00650_pay_people_h7.sql`.

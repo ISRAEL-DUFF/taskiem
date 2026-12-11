@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/x509"
@@ -15,6 +17,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
 )
 
 // The fingerprint as its own way to confirm a payment (docs/spec/
@@ -22,13 +26,59 @@ import (
 // secure hardware (Android Keystore, the iPhone's Secure Enclave), usable
 // only after the phone's fingerprint or face check. The phone keeps the
 // private key; its public key is kept here, for that person and that phone
-// (one key a phone; turning it on again replaces it). Turning it on takes
-// what setting the PIN takes: a passkey or an authenticator, the PIN, or a
-// code to the person's phone. Paying with it is payments_fingerprint.go.
-// The web has no fingerprint: it lists and removes the phones only.
+// (one key a phone; turning it on again replaces it). Paying with it is
+// payments_fingerprint.go. The web has no fingerprint: it lists and
+// removes the phones only.
+//
+// Turning it on takes a passkey and nothing else (the security audit of
+// 11 December 2026, PAY-6). The key pays five times what the PIN pays, so
+// nothing weaker than it may make one: not the PIN, not a code to the
+// phone, not an authenticator code. Where the phone's secure hardware
+// says what the key is (its attestation), that is kept beside the key
+// (MOB-11); it is recorded, not yet required.
 
-// payKeyCodePurpose is the phone code's purpose that proves turning it on.
-const payKeyCodePurpose = "pay_key"
+// Attestation formats a phone may send with its key.
+const (
+	attestAndroidKey = "android-key"     // Android Key Attestation: the key's certificate chain, DER, leaf first
+	attestApple      = "apple-appattest" // App Attest: the attestation object
+	attestMaxBytes   = 32 * 1024
+)
+
+// payKeyAttestation is what the phone's secure hardware says of the key.
+type payKeyAttestation struct {
+	Format string `json:"format"`
+	// Statement, base64: for android-key the certificate chain (DER
+	// certificates one after another, the key's own first); for
+	// apple-appattest the attestation object.
+	Statement string `json:"statement"`
+}
+
+// parse reads an attestation sent with the public key der. An Android
+// chain must be of that very key: its first certificate carries it.
+func (a *payKeyAttestation) parse(der []byte) (string, []byte, error) {
+	if a == nil {
+		return "", nil, nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(a.Statement))
+	if err != nil || len(raw) == 0 || len(raw) > attestMaxBytes {
+		return "", nil, errors.New("attestation.statement is base64, at most 32 KB")
+	}
+	switch a.Format {
+	case attestAndroidKey:
+		certs, err := x509.ParseCertificates(raw)
+		if err != nil || len(certs) == 0 {
+			return "", nil, errors.New("attestation.statement is the key's certificate chain")
+		}
+		leaf, err := x509.MarshalPKIXPublicKey(certs[0].PublicKey)
+		if err != nil || !bytes.Equal(leaf, der) {
+			return "", nil, errors.New("attestation.statement is not of this public key")
+		}
+	case attestApple:
+	default:
+		return "", nil, errors.New("attestation.format is android-key or apple-appattest")
+	}
+	return a.Format, raw, nil
+}
 
 // fingerprintDevice is one phone a person pays with by fingerprint.
 type fingerprintDevice struct {
@@ -50,15 +100,27 @@ func fingerprintPerson(w http.ResponseWriter, p *Principal) bool {
 	return true
 }
 
+// personRow reads one row of a function that answers only its own
+// person (taskiem_person_only): the PIN's, the pay keys', the bindings'.
+func (s *Server) personRow(ctx context.Context, user uuid.UUID, sql string, args []any, dest ...any) error {
+	return db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, sql, args...).Scan(dest...)
+	})
+}
+
 func (s *Server) fingerprintDevices(r *http.Request, user uuid.UUID) ([]fingerprintDevice, error) {
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT id, device_id, device_name, platform, created_at, last_used_at FROM taskiem_pay_keys($1)`, user)
-	if err != nil {
-		return nil, err
-	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (fingerprintDevice, error) {
-		var d fingerprintDevice
-		err := row.Scan(&d.ID, &d.DeviceID, &d.Name, &d.Platform, &d.CreatedAt, &d.LastUsedAt)
-		return d, err
+	var out []fingerprintDevice
+	err := db.InPersonTx(r.Context(), s.Store.Pool, user, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT id, device_id, device_name, platform, created_at, last_used_at FROM taskiem_pay_keys($1)`, user)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (fingerprintDevice, error) {
+			var d fingerprintDevice
+			err := row.Scan(&d.ID, &d.DeviceID, &d.Name, &d.Platform, &d.CreatedAt, &d.LastUsedAt)
+			return d, err
+		})
+		return err
 	})
 	if out == nil {
 		out = []fingerprintDevice{}
@@ -66,36 +128,17 @@ func (s *Server) fingerprintDevices(r *http.Request, user uuid.UUID) ([]fingerpr
 	return out, err
 }
 
-// fingerprintProofs are the ways p may prove turning it on: passkey,
-// totp, pin and code (a code to their phone), those they have.
-func (s *Server) fingerprintProofs(r *http.Request, p *Principal) ([]string, string, error) {
-	passkey, totp, err := s.pinFactors(r.Context(), p)
-	if err != nil {
-		return nil, "", err
+// fingerprintProofs are the ways p may prove turning it on: "passkey",
+// when they have one.
+func (s *Server) fingerprintProofs(r *http.Request, p *Principal) ([]string, error) {
+	var passkey bool
+	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_has_passkey($1)`, p.UserID).Scan(&passkey); err != nil {
+		return nil, err
 	}
-	info, err := s.waPinInfo(r.Context(), p.UserID)
-	if err != nil {
-		return nil, "", err
-	}
-	var phone *string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_phone_of($1)`, p.UserID).Scan(&phone); err != nil {
-		return nil, "", err
-	}
-	ways := []string{}
 	if passkey {
-		ways = append(ways, "passkey")
+		return []string{"passkey"}, nil
 	}
-	if totp {
-		ways = append(ways, "totp")
-	}
-	if info.Set {
-		ways = append(ways, "pin")
-	}
-	number := ""
-	if phone != nil && s.canSendPhoneCodes() {
-		ways, number = append(ways, "code"), *phone
-	}
-	return ways, number, nil
+	return []string{}, nil
 }
 
 // getMeFingerprint is GET /v1/me/fingerprint: the person's phones that pay
@@ -111,7 +154,7 @@ func (s *Server) getMeFingerprint(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	ways, _, err := s.fingerprintProofs(r, p)
+	ways, err := s.fingerprintProofs(r, p)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -125,118 +168,38 @@ func (s *Server) getMeFingerprint(w http.ResponseWriter, r *http.Request) {
 		"left_today_kobo": max(int64(fpPayDayKobo)-today, 0), "proofs": ways})
 }
 
-// fingerprintCode is POST /v1/me/fingerprint/code {via?}: a code to the
-// person's phone, to prove turning the fingerprint on.
-func (s *Server) fingerprintCode(w http.ResponseWriter, r *http.Request) {
-	p := principalFrom(r.Context())
-	if !fingerprintPerson(w, p) {
-		return
-	}
-	var req struct {
-		Via string `json:"via"`
-	}
-	if err := decodeBody(r, &req); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if req.Via != "" && req.Via != "whatsapp" && req.Via != "sms" {
-		s.fail(w, r, fmt.Errorf("%w: via is whatsapp or sms", errBadRequest))
-		return
-	}
-	if !s.limiter("fingerprint-code:"+p.UserID.String(), time.Hour, 10).Allow() {
-		writeErr(w, http.StatusTooManyRequests, "too many codes asked for; try again later")
-		return
-	}
-	var phone *string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_phone_of($1)`, p.UserID).Scan(&phone); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if phone == nil {
-		s.fail(w, r, fmt.Errorf("%w: add your phone number first, or confirm with your passkey or PIN", errConflict))
-		return
-	}
-	user := p.UserID
-	sent := s.issuePhoneCode(w, r, *phone, payKeyCodePurpose, &user, req.Via)
-	if !sent.ok() {
-		return
-	}
-	out := map[string]any{"expires_in": int(phoneCodeTTL.Seconds())}
-	sent.put(out, "")
-	writeJSON(w, http.StatusAccepted, out)
-}
-
 // fingerprintProof checks what proves turning the fingerprint on: a fresh
-// passkey or authenticator code, the PIN (its wrong tries counted with
-// every other use of it), or the code sent to the person's phone. It
-// answers how, or "" when it answered the request.
-func (s *Server) fingerprintProof(w http.ResponseWriter, r *http.Request, proof factorProof, pin, code string) string {
+// passkey assertion asked for account.reauth on fingerprint.add. It
+// answers "passkey", or "" when it answered the request.
+func (s *Server) fingerprintProof(w http.ResponseWriter, r *http.Request, proof *credentialJSON) string {
 	ctx := r.Context()
 	p := principalFrom(ctx)
 	if s.refuseUnproved(w, r) {
 		return ""
 	}
-	ways, number, err := s.fingerprintProofs(r, p)
+	ways, err := s.fingerprintProofs(r, p)
 	if err != nil {
 		s.fail(w, r, err)
 		return ""
-	}
-	has := func(m string) bool {
-		for _, w := range ways {
-			if w == m {
-				return true
-			}
-		}
-		return false
 	}
 	refused := func(msg string) string {
 		writeJSON(w, http.StatusForbidden, map[string]any{"code": "proof_needed", "reauth": ways, "error": msg})
 		return ""
 	}
-	switch {
-	case proof.Passkey != nil && has("passkey"):
-		if _, err := s.verifyPasskey(ctx, *proof.Passkey, "step_up", &p.UserID, stepUpScope("account.reauth", "fingerprint.add")); err != nil {
-			if passkeyRefused(err) {
-				return refused("That passkey response is not valid; try again.")
-			}
-			s.fail(w, r, err)
-			return ""
-		}
-		return "passkey"
-	case proof.TOTP != "" && has("totp"):
-		ok, err := s.verifyTOTP(ctx, p.TenantID, p.UserID, proof.TOTP)
-		if err != nil || !ok {
-			s.totpRefused(w, r, err, map[string]any{"code": "proof_needed", "error": "that authenticator code is not right, or was already used", "reauth": ways})
-			return ""
-		}
-		return "totp"
-	case pin != "" && has("pin"):
-		t, err := s.tryPin(ctx, p.UserID, pin)
-		switch {
-		case err != nil:
-			s.fail(w, r, err)
-			return ""
-		case t.LockedUntil != nil:
-			return refused("Your PIN is locked after too many wrong tries. Confirm another way.")
-		case !t.Right:
-			if err := s.auditEverywhere(ctx, p.UserID, "fingerprint.pin.fail", map[string]any{"failures": t.Failures, "ip": clientIP(r)}); err != nil {
-				s.fail(w, r, err)
-				return ""
-			}
-			if t.NowLocked {
-				return refused("Too many wrong PINs: your PIN is locked for 15 minutes. Confirm another way.")
-			}
-			return refused(fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures))
-		}
-		return "pin"
-	case code != "" && has("code"):
-		user := p.UserID
-		if !s.checkPhoneCode(w, r, number, payKeyCodePurpose, &user, code, nil) {
-			return ""
-		}
-		return "code"
+	if len(ways) == 0 {
+		return refused("Paying by fingerprint is turned on with your passkey. Add a passkey first, under Settings.")
 	}
-	return refused("To turn on paying by fingerprint, confirm it is you: your passkey, your PIN or a code to your phone.")
+	if proof == nil {
+		return refused("To turn on paying by fingerprint, confirm it is you with your passkey.")
+	}
+	if _, err := s.verifyPasskey(ctx, *proof, "step_up", &p.UserID, stepUpScope("account.reauth", "fingerprint.add")); err != nil {
+		if passkeyRefused(err) {
+			return refused("That passkey response is not valid; try again.")
+		}
+		s.fail(w, r, err)
+		return ""
+	}
+	return "passkey"
 }
 
 // parsePayKey reads a phone's public key: base64 DER SubjectPublicKeyInfo
@@ -258,20 +221,19 @@ func parsePayKey(s string) ([]byte, *ecdsa.PublicKey, error) {
 }
 
 // putMeFingerprint is POST /v1/me/fingerprint {public_key, device: {id,
-// name, platform}, passkey? | totp? | pin? | code?}: this phone pays by
+// name, platform}, passkey, attestation?}: this phone pays by
 // fingerprint, replacing its earlier key. 403 proof_needed with the ways
-// to prove when none is given.
+// to prove (the passkey, for a person who has one) without it.
 func (s *Server) putMeFingerprint(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if !fingerprintPerson(w, p) {
 		return
 	}
 	var req struct {
-		PublicKey string     `json:"public_key"`
-		Device    *deviceReq `json:"device"`
-		Pin       string     `json:"pin"`
-		Code      string     `json:"code"`
-		factorProof
+		PublicKey   string             `json:"public_key"`
+		Device      *deviceReq         `json:"device"`
+		Passkey     *credentialJSON    `json:"passkey"`
+		Attestation *payKeyAttestation `json:"attestation"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -299,16 +261,28 @@ func (s *Server) putMeFingerprint(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: device.name is 1 to 80 characters", errBadRequest))
 		return
 	}
-	via := s.fingerprintProof(w, r, req.factorProof, req.Pin, req.Code)
+	format, statement, err := req.Attestation.parse(der)
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("%w: %w", errBadRequest, err))
+		return
+	}
+	via := s.fingerprintProof(w, r, req.Passkey)
 	if via == "" {
 		return
 	}
 	var id uuid.UUID
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_pay_key_put($1, $2, $3, $4, $5)`, p.UserID, d.ID, d.Name, d.Platform, der).Scan(&id); err != nil {
+	var formatArg *string
+	if format != "" {
+		formatArg = &format
+	}
+	if err := db.InPersonTx(r.Context(), s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `SELECT taskiem_pay_key_put($1, $2, $3, $4, $5, $6, $7)`, p.UserID, d.ID, d.Name, d.Platform, der, formatArg, statement).Scan(&id)
+	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.auditEverywhere(r.Context(), p.UserID, "fingerprint.add", map[string]any{"key": id, "device": d.Name, "platform": d.Platform, "via": via, "ip": clientIP(r)}); err != nil {
+	if err := s.auditEverywhere(r.Context(), p.UserID, "fingerprint.add", map[string]any{"key": id, "device": d.Name, "platform": d.Platform, "via": via,
+		"attestation": format, "ip": clientIP(r)}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -339,7 +313,9 @@ func (s *Server) removeMeFingerprint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var name *string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_pay_key_remove($1, $2)`, p.UserID, id).Scan(&name); err != nil {
+	if err := db.InPersonTx(r.Context(), s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `SELECT taskiem_pay_key_remove($1, $2)`, p.UserID, id).Scan(&name)
+	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}

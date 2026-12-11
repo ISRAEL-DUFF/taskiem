@@ -1799,6 +1799,30 @@ func (o *payOps) Prepare(ctx context.Context, tenant, run uuid.UUID, in payconn.
 		"needs_ok": map[bool]string{true: "changed"}[x.ChangedAccount]}, nil
 }
 
+// PayoutAccount answers whether the business's withdrawal account may be
+// paid yet (PAY-3): not while it is the account saved and replaced another
+// less than payoutCooling ago. An account that is not the one saved now is
+// the one before, still in force while the new one waits for a second
+// person: it is paid as before.
+func (o *payOps) PayoutAccount(ctx context.Context, tenant uuid.UUID, bankCode, accountNumber string) (bool, string, error) {
+	var changed *time.Time
+	err := db.InTenantTx(ctx, o.s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT payout_changed_at FROM receive_money WHERE tenant_id = $1 AND payout_bank_code = $2 AND payout_account_number = $3`,
+			tenant, bankCode, accountNumber).Scan(&changed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		return false, "", err
+	}
+	if from := payoutFrom(changed); from != nil {
+		return false, from.UTC().Format(time.RFC3339), nil
+	}
+	return true, "", nil
+}
+
 // Check holds the pay-person run to its payment, before it pays: the
 // payment was sent with this very run (only sendPayment starts one and
 // records it), the run's input is the payment's own, and it was approved

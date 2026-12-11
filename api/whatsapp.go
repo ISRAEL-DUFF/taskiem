@@ -129,8 +129,10 @@ func (s *Server) startWhatsAppBinding(w http.ResponseWriter, r *http.Request) {
 	}
 	code := otpCode()
 	var outcome string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_wa_otp_issue($1, $2, $3, $4::interval, $5)`,
-		p.UserID, number, code, waOTPTTL.String(), waOTPMaxSends).Scan(&outcome); err != nil {
+	if err := db.InPersonTx(r.Context(), s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `SELECT taskiem_wa_otp_issue($1, $2, $3, $4::interval, $5)`,
+			p.UserID, number, code, waOTPTTL.String(), waOTPMaxSends).Scan(&outcome)
+	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -218,7 +220,9 @@ func (s *Server) waVerifyCode(ctx context.Context, user uuid.UUID, code, channel
 	}
 	var outcome string
 	var number *string
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT outcome, number FROM taskiem_wa_otp_verify($1, $2, $3)`, user, code, waOTPMaxFailures).Scan(&outcome, &number); err != nil {
+	if err := db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT outcome, number FROM taskiem_wa_otp_verify($1, $2, $3)`, user, code, waOTPMaxFailures).Scan(&outcome, &number)
+	}); err != nil {
 		return "", err
 	}
 	switch outcome {
@@ -235,7 +239,8 @@ func (s *Server) waVerifyCode(ctx context.Context, user uuid.UUID, code, channel
 	// The PIN goes with the number: a new number starts without one (F53).
 	removed := false
 	if before != nil && *before != *number {
-		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_wa_pin_remove($1)`, user).Scan(&removed); err != nil {
+		var err error
+		if removed, err = s.removePin(ctx, user); err != nil {
 			return *number, err
 		}
 	}
@@ -256,7 +261,9 @@ func (s *Server) unbindWhatsApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var number *string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_wa_unbind($1)`, p.UserID).Scan(&number); err != nil {
+	if err := db.InPersonTx(r.Context(), s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `SELECT taskiem_wa_unbind($1)`, p.UserID).Scan(&number)
+	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -265,7 +272,7 @@ func (s *Server) unbindWhatsApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The PIN goes with the number: a new number starts without one.
-	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_wa_pin_remove($1)`, p.UserID); err != nil {
+	if _, err := s.removePin(r.Context(), p.UserID); err != nil {
 		s.fail(w, r, err)
 		return
 	}

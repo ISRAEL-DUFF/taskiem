@@ -582,7 +582,6 @@ func (s *Server) Handler() http.Handler {
 			// Paying by fingerprint: the person's phones with a key (fingerprint_me.go).
 			r.Get("/me/fingerprint", s.getMeFingerprint)
 			r.Post("/me/fingerprint", s.putMeFingerprint)
-			r.Post("/me/fingerprint/code", s.fingerprintCode)
 			r.Delete("/me/fingerprint/{id}", s.removeMeFingerprint)
 			// Money on You: the person's own wallet, its money log, statement
 			// and daily limit, in their money space (you_wallet.go).
@@ -1233,6 +1232,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 			msg = msg[:i]
 		}
 		writeErr(w, http.StatusConflict, msg)
+	case errors.Is(err, secrets.ErrNoPinKey):
+		// No key to keep or check a PIN under: nothing falls back.
+		s.Logger.Error("the PIN key is not set (TASKIEM_PIN_KEY): no PIN can be set or checked")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "PINs are not set up on this Taskiem. Use your passkey.", "code": "pin_unavailable"})
 	case errors.Is(err, secrets.ErrKeyUnavailable):
 		// The tenant's customer key is revoked, disabled or unreachable (or
 		// the KMS is down): nothing can be encrypted or decrypted for it.

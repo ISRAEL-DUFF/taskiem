@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -97,7 +98,7 @@ func (w *youPayWorld) number(t *testing.T, tenant uuid.UUID) string {
 // pin sets a person's PIN.
 func (w *youPayWorld) pin(t *testing.T, person uuid.UUID) {
 	t.Helper()
-	if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, person, pinHash(fpPin)); err != nil {
+	if err := w.srv.SetPin(context.Background(), person, fpPin); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -279,10 +280,20 @@ func TestYouConfirmAndLimits(t *testing.T) {
 		return c.must(201, "POST", "/v1/me/payments", map[string]any{"account_number": chidi, "bank_name": "Access Bank", "amount_kobo": kobo})["payment"].(map[string]any)["id"].(string)
 	}
 
-	// The fingerprint, turned on with the PIN: a challenge for the payment,
-	// signed by the phone; ₦500,000 a time at most.
+	// The fingerprint, on for this phone already (it is turned on with a
+	// passkey, which a session on You alone cannot ask for: see
+	// TestFingerprintTurnOn): a challenge for the payment, signed by the
+	// phone; ₦500,000 a time at most.
 	k := newPhoneKey(t)
-	keyID := tolu.must(201, "POST", "/v1/me/fingerprint", k.body(t, map[string]any{"pin": fpPin}))["device"].(map[string]any)["id"].(string)
+	keyDER, err := base64.StdEncoding.DecodeString(k.public(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keyID string
+	if err := w.env.DB.Admin.QueryRow(ctx, `INSERT INTO pay_keys (user_id, device_id, device_name, platform, public_key)
+		VALUES ($1, $2, 'Tolu''s Pixel', 'android', $3) RETURNING id::text`, toluID, k.device, keyDER).Scan(&keyID); err != nil {
+		t.Fatal(err)
+	}
 	id := prep(tolu, 2_000_000)
 	c := tolu.must(200, "POST", "/v1/me/payments/"+id+"/fingerprint", map[string]any{"key_id": keyID})
 	words := c["challenge"].(string)

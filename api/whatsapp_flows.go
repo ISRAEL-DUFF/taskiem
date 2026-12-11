@@ -40,12 +40,6 @@ const (
 	flowSignatureBad  = 432
 )
 
-// Wrong PINs before the PIN locks, and for how long.
-const (
-	waPinMaxFailures = 5
-	waPinWindow      = 15 * time.Minute
-)
-
 // flowRow is a Flow sent.
 type flowRow struct {
 	hash     []byte
@@ -443,7 +437,7 @@ func (s *Server) waSendPinFlow(ctx context.Context, c *chat, tenant tenantRef, p
 		return false, nil
 	}
 	pin, err := s.waPinInfo(ctx, p.UserID)
-	if err != nil || !pin.Set || pin.LockedUntil != nil {
+	if err != nil || !pin.usable() || pin.PaysFrom != nil {
 		return false, err
 	}
 	var wf, env string
@@ -526,27 +520,23 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 		return finish("refused", m, m)
 	}
 	pin, _ := req.Data["pin"].(string)
-	t, err := s.tryPin(ctx, user, pin)
-	switch {
-	case err != nil:
+	t, err := s.tryPin(ctx, user, pin, true)
+	if err != nil {
 		s.Logger.Error("whatsapp: checking a PIN", "err", err)
 		return screen("Something went wrong; try again.")
-	case t.None:
-		const m = "You have no WhatsApp PIN set. Decide in Taskiem instead."
-		return finish("refused", m, m)
-	case t.LockedUntil != nil:
-		m := "Your PIN is locked after too many wrong tries, until " + t.LockedUntil.UTC().Format("15:04") + " UTC. Decide in Taskiem instead."
-		return finish("refused", m, m)
 	}
-	ok, failures, nowLocked := t.Right, t.Failures, t.NowLocked
-	if !ok {
-		audit("whatsapp.pin.fail", map[string]any{"failures": failures})
-		if nowLocked {
-			audit("whatsapp.pin.locked", map[string]any{"minutes": int(waPinWindow.Minutes())})
-			m := "Too many wrong PINs: your PIN is locked for 15 minutes. Decide in Taskiem instead."
-			return finish("refused", m, m)
+	if !t.Right {
+		if t.Wrong {
+			audit("whatsapp.pin.fail", map[string]any{"failures": t.Failures})
+			if t.NowLocked || t.Off {
+				audit("whatsapp.pin.locked", map[string]any{"until": t.nowUntil, "off": t.Off})
+			}
 		}
-		return screen(fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-failures))
+		code, m := t.refusal("Decide in Taskiem instead.")
+		if code == "pin_wrong" {
+			return screen(m)
+		}
+		return finish("refused", m, m)
 	}
 	// The decision the form is bound to, if the request is still there.
 	var status string

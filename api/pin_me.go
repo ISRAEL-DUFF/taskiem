@@ -25,7 +25,11 @@ import (
 //   - a fresh passkey assertion (account.reauth / pin.set);
 //   - an authenticator code, in a business's session.
 //
-// Whichever it is, the PIN pays at once: there is no 24-hour hold.
+// Behind a passkey or an authenticator code the PIN pays at once. After
+// only a code to the phone it pays and approves nothing for 24 hours
+// (pinHoldAfterCode; pays_from says when): a number that changed hands,
+// or a code read off a lock screen, does not reach the money. That is
+// also how a PIN switched off after too many wrong tries comes back.
 // Removing it takes no proof. A session made by a code on a new device,
 // of someone who has a passkey or an authenticator, changes nothing until
 // its second proof (refuseUnproved), as for every other factor.
@@ -35,6 +39,12 @@ type mePin struct {
 	Set         bool       `json:"set"`
 	SetAt       *time.Time `json:"set_at,omitempty"`
 	LockedUntil *time.Time `json:"locked_until,omitempty"`
+	// PaysFrom: set after only a code to the phone, the PIN pays and
+	// approves nothing until then.
+	PaysFrom *time.Time `json:"pays_from,omitempty"`
+	// Off: switched off after too many wrong tries; setting it again
+	// brings it back.
+	Off bool `json:"switched_off,omitempty"`
 	// Digits: how long a PIN is.
 	Digits int `json:"digits"`
 	// Ways: what may confirm setting or changing it now: "code" (to
@@ -146,7 +156,7 @@ func (s *Server) mePinOf(r *http.Request, p *Principal) (mePin, error) {
 	if err != nil {
 		return mePin{}, err
 	}
-	out := mePin{Set: info.Set, SetAt: info.SetAt, LockedUntil: info.LockedUntil, Digits: whatsapp.PinLength}
+	out := mePin{Set: info.Set, SetAt: info.SetAt, LockedUntil: info.LockedUntil, PaysFrom: info.PaysFrom, Off: info.Off, Digits: whatsapp.PinLength}
 	ways, number, err := s.pinWays(ctx, p)
 	if err != nil {
 		return mePin{}, err
@@ -156,7 +166,9 @@ func (s *Server) mePinOf(r *http.Request, p *Principal) (mePin, error) {
 		out.CodeTo = whatsapp.MaskNumber(number)
 	}
 	if !info.Set {
-		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pin_renew($1)`, p.UserID).Scan(&out.Renew); err != nil {
+		if err := db.InPersonTx(ctx, s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT taskiem_pin_renew($1)`, p.UserID).Scan(&out.Renew)
+		}); err != nil {
 			return mePin{}, err
 		}
 	}
@@ -219,7 +231,9 @@ func (s *Server) getMePin(w http.ResponseWriter, r *http.Request) {
 
 // putMePin is PUT /v1/me/pin {pin, code? | passkey? | totp?}: the
 // person's PIN set or changed, confirmed by a code from POST
-// /v1/me/pin/code, a passkey or an authenticator code; it pays at once.
+// /v1/me/pin/code, a passkey or an authenticator code. Behind a passkey
+// or an authenticator it pays at once; after only a code, 24 hours on
+// (pays_from).
 // Otherwise 403 proof_needed with the ways to prove (reauth).
 func (s *Server) putMePin(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
@@ -248,11 +262,15 @@ func (s *Server) putMePin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_pin_set_hold($1, $2, '0'::interval)`, p.UserID, hashPassword(req.Pin)); err != nil {
+	var hold time.Duration
+	if via == "code" {
+		hold = pinHoldAfterCode
+	}
+	if err := s.setPin(r.Context(), p.UserID, req.Pin, hold); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.auditEverywhere(r.Context(), p.UserID, "pin.set", map[string]any{"via": via, "ip": clientIP(r)}); err != nil {
+	if err := s.auditEverywhere(r.Context(), p.UserID, "pin.set", map[string]any{"via": via, "hold_hours": int(hold.Hours()), "ip": clientIP(r)}); err != nil {
 		s.fail(w, r, err)
 		return
 	}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -23,6 +24,8 @@ import (
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/schools"
@@ -86,14 +89,17 @@ type receiveMoney struct {
 	PayoutName       *string
 	TwoAboveKobo     int64
 	WithdrawWorkflow *uuid.UUID
+	// PayoutChangedAt: when the withdrawal account replaced another (nil
+	// for the first one saved).
+	PayoutChangedAt *time.Time
 }
 
 func loadReceiveMoney(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*receiveMoney, error) {
 	var m receiveMoney
 	err := tx.QueryRow(ctx, `SELECT connection_id, mode, wallet_id, owner_type, account_reference, account_number, bank_name, account_name, account_problem,
-		payout_bank_code, payout_bank_name, payout_account_number, payout_account_name, two_approvers_above_kobo, withdraw_workflow_id
+		payout_bank_code, payout_bank_name, payout_account_number, payout_account_name, two_approvers_above_kobo, withdraw_workflow_id, payout_changed_at
 		FROM receive_money WHERE tenant_id = $1`, tenant).Scan(&m.ConnectionID, &m.Mode, &m.WalletID, &m.OwnerType, &m.Reference, &m.AccountNumber, &m.BankName,
-		&m.AccountName, &m.AccountProblem, &m.PayoutBankCode, &m.PayoutBankName, &m.PayoutAccount, &m.PayoutName, &m.TwoAboveKobo, &m.WithdrawWorkflow)
+		&m.AccountName, &m.AccountProblem, &m.PayoutBankCode, &m.PayoutBankName, &m.PayoutAccount, &m.PayoutName, &m.TwoAboveKobo, &m.WithdrawWorkflow, &m.PayoutChangedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -126,6 +132,106 @@ type withdrawTo struct {
 	BankName      string `json:"bank_name,omitempty"`
 	AccountNumber string `json:"account_number"`
 	AccountName   string `json:"account_name"`
+	// WithdrawFrom: withdrawals and the sweep reach this account from
+	// then, 24 hours after it replaced another (absent once they can, and
+	// for the first account ever saved).
+	WithdrawFrom *time.Time `json:"withdraw_from,omitempty"`
+}
+
+// payoutCooling is how long after a change of the account withdrawals go
+// to nothing is paid to the new one (security audit PAY-3): time for the
+// other owners, who are all told, to see a change that was not theirs. As
+// a person's own bank account on You (youBankCooling).
+const payoutCooling = youBankCooling
+
+// The step-ups an owner confirms with a passkey, each asked for the
+// business and the very account ("<tenant>/<bank code>/<account
+// number>"): choosing where withdrawals go, and turning the sweep to it
+// on or loosening it.
+const (
+	payoutAccountStepUp = "receive_money.account"
+	sweepStepUp         = "receive_money.sweep"
+)
+
+// payoutTarget is what a passkey for a withdrawal account is asked for.
+func payoutTarget(tenant uuid.UUID, bankCode, account string) string {
+	return tenant.String() + "/" + bankCode + "/" + account
+}
+
+// payoutFrom is when an account changed at changed is paid from, while
+// that is still to come.
+func payoutFrom(changed *time.Time) *time.Time {
+	if changed == nil {
+		return nil
+	}
+	t := changed.Add(payoutCooling)
+	if !t.After(time.Now()) {
+		return nil
+	}
+	return &t
+}
+
+// payoutPasskey holds a change of where a business's money goes to an
+// owner's passkey asked for op and that account: a passkey only, no
+// authenticator code and no PIN (PAY-3). It answers the request and
+// returns false when the proof is missing or wrong; with none it answers
+// 403 step_up required, naming the passkey when the person has one.
+func (s *Server) payoutPasskey(w http.ResponseWriter, r *http.Request, proof *credentialJSON, op, target string) bool {
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "where a business's money goes is changed by an owner who confirms with a passkey, not with an API key", "step_up": "required"})
+		return false
+	}
+	if proof == nil {
+		var has bool
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_has_passkey($1)`, p.UserID).Scan(&has); err != nil {
+			s.fail(w, r, err)
+			return false
+		}
+		methods, msg := []string{}, "add a passkey under Account first: changing where your money goes needs one"
+		if has {
+			methods, msg = []string{"passkey"}, "confirm with your passkey"
+		}
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": op, "target": target})
+		return false
+	}
+	if !s.passkeysOn(w) {
+		return false
+	}
+	if _, err := s.verifyPasskey(ctx, *proof, "step_up", &p.UserID, stepUpScope(op, target)); err != nil {
+		if passkeyRefused(err) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "that passkey response is not valid for this; try again", "step_up": "passkey", "operation": op, "target": target})
+			return false
+		}
+		s.fail(w, r, err)
+		return false
+	}
+	return true
+}
+
+// tellOwnersTx tells every owner of the business, whoever made the
+// change included (a session someone took is not its owner's doing), of
+// a change to where its money goes: in the bell, in the change's own
+// transaction, so no change is kept that nobody was told of; and, once
+// that commits, in each owner's chat (the func it returns).
+func (s *Server) tellOwnersTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, title, body string) (func(), error) {
+	owners, err := ownersTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if err := notices.AddTx(ctx, tx, tenant, owners, notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: title, Body: body, Link: "/settings/payments"}); err != nil {
+		return nil, err
+	}
+	to, err := chatsOfTx(ctx, tx, owners)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		s.background(ctx, "receive money: telling owners", func(ctx context.Context) {
+			s.sendTold(ctx, tenant, to, func(lang.Tag) (string, string) { return title, body }, nil, nil)
+		})
+	}, nil
 }
 
 // receiveMoneyView answers GET /v1/settings/receive-money.
@@ -173,7 +279,8 @@ func (s *Server) receiveMoneyView(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	}
 	out.AccountProblem = deref(m.AccountProblem)
 	if m.PayoutAccount != nil {
-		out.WithdrawTo = &withdrawTo{BankCode: deref(m.PayoutBankCode), BankName: deref(m.PayoutBankName), AccountNumber: *m.PayoutAccount, AccountName: deref(m.PayoutName)}
+		out.WithdrawTo = &withdrawTo{BankCode: deref(m.PayoutBankCode), BankName: deref(m.PayoutBankName), AccountNumber: *m.PayoutAccount, AccountName: deref(m.PayoutName),
+			WithdrawFrom: payoutFrom(m.PayoutChangedAt)}
 	}
 	out.TwoAboveKobo, out.WithdrawWorkflow = m.TwoAboveKobo, m.WithdrawWorkflow
 	if out.WithdrawWaiting, err = withdrawWaiting(ctx, tx, m.WithdrawWorkflow); err != nil {
@@ -610,11 +717,19 @@ type withdrawalsReq struct {
 	// TwoAboveKobo: withdrawals of this much or more take two owners (0:
 	// one).
 	TwoAboveKobo int64 `json:"two_approvers_above_kobo"`
+	// Passkey confirms an account other than the one saved: an assertion
+	// for a challenge asked for receive_money.account and
+	// "<tenant>/<bank_code>/<account_number>".
+	Passkey *credentialJSON `json:"passkey,omitempty"`
 }
 
 // putWithdrawals answers PUT /v1/settings/receive-money/withdrawals
 // (owners): the bank account withdrawals go to, its name found by name
-// enquiry, and the approval rule. The account is written into the
+// enquiry, and the approval rule. An account other than the one saved is
+// confirmed with the owner's passkey, asked for that very account (403
+// step_up otherwise: a session alone moves no money's destination, PAY-3);
+// every owner is told of it; and one that replaces another is paid
+// nothing for 24 hours (payoutCooling), by a withdrawal or by the sweep. The account is written into the
 // withdrawal workflow itself (made from the withdraw-to-bank template the
 // first time, a new version after), so a run's starter cannot send the
 // money elsewhere and its approver sees where it goes. The business's
@@ -645,9 +760,17 @@ func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: the amount for two owners cannot be below zero", errBadRequest))
 		return
 	}
-	_, c, err := s.receiveOn(r)
+	was, c, err := s.receiveOn(r)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	// Another account than the one saved: the owner's passkey, asked for
+	// it. Refused here, before the bank is asked, when there is none.
+	target := payoutTarget(p.TenantID, req.BankCode, req.AccountNumber)
+	changed := was.PayoutAccount == nil || *was.PayoutAccount != req.AccountNumber || deref(was.PayoutBankCode) != req.BankCode
+	if changed && req.Passkey == nil {
+		s.payoutPasskey(w, r, nil, payoutAccountStepUp, target)
 		return
 	}
 	if req.TwoAboveKobo > 0 {
@@ -683,15 +806,26 @@ func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: withdrawals are not available here", errConflict))
 		return
 	}
+	// The passkey last, once the bank has named the account.
+	if changed && !s.payoutPasskey(w, r, req.Passkey, payoutAccountStepUp, target) {
+		return
+	}
 	var view receiveMoneyView
+	var tell func()
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		// One change at a time: two owners saving at once make one workflow.
 		var m receiveMoney
-		if err := tx.QueryRow(ctx, `SELECT wallet_id, withdraw_workflow_id FROM receive_money WHERE tenant_id = $1 FOR UPDATE`, p.TenantID).
-			Scan(&m.WalletID, &m.WithdrawWorkflow); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT wallet_id, withdraw_workflow_id, payout_bank_code, payout_account_number FROM receive_money WHERE tenant_id = $1 FOR UPDATE`, p.TenantID).
+			Scan(&m.WalletID, &m.WithdrawWorkflow, &m.PayoutBankCode, &m.PayoutAccount); err != nil {
 			return err
 		}
+		// What the passkey was asked against is still what is saved: an
+		// account saved meanwhile by another owner is not replaced unseen.
+		if (m.PayoutAccount == nil) != (was.PayoutAccount == nil) || deref(m.PayoutAccount) != deref(was.PayoutAccount) || deref(m.PayoutBankCode) != deref(was.PayoutBankCode) {
+			return fmt.Errorf("%w: the account withdrawals go to was changed meanwhile: look at it, then save again", errConflict)
+		}
+		replaced := changed && was.PayoutAccount != nil
 		g, err := governanceTx(ctx, tx)
 		if err != nil {
 			return err
@@ -712,14 +846,30 @@ func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 		if err := s.resweepTx(r, tx, m.WalletID, to, wait); err != nil {
 			return err
 		}
+		// An account that replaces another is paid nothing for a day.
 		if _, err := tx.Exec(ctx, `UPDATE receive_money SET payout_bank_code = $2, payout_bank_name = NULLIF($3, ''), payout_account_number = $4, payout_account_name = $5,
-			two_approvers_above_kobo = $6, withdraw_workflow_id = $7, updated_at = now() WHERE tenant_id = $1`,
-			p.TenantID, req.BankCode, strings.TrimSpace(req.BankName), req.AccountNumber, name, req.TwoAboveKobo, wf); err != nil {
+			two_approvers_above_kobo = $6, withdraw_workflow_id = $7, payout_changed_at = CASE WHEN $8 THEN now() ELSE payout_changed_at END, updated_at = now() WHERE tenant_id = $1`,
+			p.TenantID, req.BankCode, strings.TrimSpace(req.BankName), req.AccountNumber, name, req.TwoAboveKobo, wf, replaced); err != nil {
 			return err
 		}
-		if err := auditTx(r, tx, "settings.receive_money.withdrawals", receiveChannel, map[string]any{"bank_code": req.BankCode,
-			"account_number": req.AccountNumber, "account_name": name, "two_approvers_above_kobo": req.TwoAboveKobo, "workflow_id": wf, "version": v}); err != nil {
+		detail := map[string]any{"bank_code": req.BankCode,
+			"account_number": req.AccountNumber, "account_name": name, "two_approvers_above_kobo": req.TwoAboveKobo, "workflow_id": wf, "version": v}
+		if changed {
+			detail["step_up"], detail["replaced"] = "passkey", replaced
+		}
+		if err := auditTx(r, tx, "settings.receive_money.withdrawals", receiveChannel, detail); err != nil {
 			return err
+		}
+		if changed {
+			body := fmt.Sprintf("%s set the bank account withdrawals and the automatic sending go to: %s, %s (%s).", cmp.Or(personName(ctx, tx, p), "An owner"), name, req.AccountNumber,
+				cmp.Or(strings.TrimSpace(req.BankName), req.BankCode))
+			if replaced {
+				body += " Nothing is paid to it until " + time.Now().Add(payoutCooling).In(lagosTZ).Format("2 Jan, 15:04") + "."
+			}
+			body += " If no owner did this, change it back in Settings, Payments and sign out your other devices."
+			if tell, err = s.tellOwnersTx(ctx, tx, p.TenantID, "The bank account your money goes to was changed", body); err != nil {
+				return err
+			}
 		}
 		view, err = s.receiveMoneyView(ctx, tx, p.TenantID)
 		return err
@@ -728,6 +878,9 @@ func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if tell != nil {
+		tell()
+	}
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -735,17 +888,19 @@ func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 // approves; at or above twoAbove kobo, two different owners do. Whoever
 // asked for a withdrawal does not approve it while another owner can; a
 // one-owner business, where nobody else can, approves its own, recorded as
-// self-approved (the sole-approver rule). With four-eyes on approval rules,
-// a changed rule waits for a second person, as one written by hand does.
+// self-approved (the sole-approver rule). Every approver confirms with a
+// passkey (PAY-3): an owner's session alone approves no withdrawal, their
+// own least of all. With four-eyes on approval rules, a changed rule
+// waits for a second person, as one written by hand does.
 func writeWithdrawPolicyTx(r *http.Request, tx pgx.Tx, tenant uuid.UUID, twoAbove int64, fourEyes bool, by string) error {
 	ctx := r.Context()
 	yes := true
 	pol := policy.Policy{Constraints: policy.Constraints{ForbidSelfApproval: &yes, DistinctApprovers: &yes, AllowSoleApprover: &yes}, Timeout: "48h", OnTimeout: "reject",
 		Description: "Withdrawals to the business's bank (Receive money with Taskiem)"}
 	if twoAbove > 0 {
-		pol.Rules = append(pol.Rules, policy.Rule{When: fmt.Sprintf("=subject.amount_kobo >= %d", twoAbove), Levels: []policy.Level{{Role: "owner"}, {Role: "owner"}}})
+		pol.Rules = append(pol.Rules, policy.Rule{When: fmt.Sprintf("=subject.amount_kobo >= %d", twoAbove), Levels: []policy.Level{{Role: "owner"}, {Role: "owner"}}, StepUp: "passkey"})
 	}
-	pol.Rules = append(pol.Rules, policy.Rule{Levels: []policy.Level{{Role: "owner"}}})
+	pol.Rules = append(pol.Rules, policy.Rule{Levels: []policy.Level{{Role: "owner"}}, StepUp: "passkey"})
 	raw, err := json.Marshal(pol)
 	if err != nil {
 		return err
@@ -841,11 +996,47 @@ func withdrawDefinition(tpl *templates.Template, wallet string, to withdrawTo) (
 	return canonical(patched)
 }
 
+// payoutCheckStep is the first step of a business's withdrawal: it asks
+// Taskiem whether the bank account written into the workflow may be paid
+// yet (payments@1 payout_account), and fails the run, before anyone is
+// asked to approve it, while the account is newer than payoutCooling. So
+// the wait holds however the run was started.
+const payoutCheckStep = "check_account"
+
+// businessWithdrawDefinition is withdrawDefinition for a business: the
+// same, behind payoutCheckStep.
+func businessWithdrawDefinition(tpl *templates.Template, wallet string, to withdrawTo) ([]byte, error) {
+	raw, err := withdrawDefinition(tpl, wallet, to)
+	if err != nil {
+		return nil, err
+	}
+	var def map[string]any
+	if err := json.Unmarshal(raw, &def); err != nil {
+		return nil, err
+	}
+	steps, _ := def["steps"].([]any)
+	for _, x := range steps {
+		if st, _ := x.(map[string]any); st != nil && st["type"] != "approval" {
+			if _, has := st["needs"]; !has {
+				st["needs"] = []any{payoutCheckStep}
+			}
+		}
+	}
+	def["steps"] = append([]any{map[string]any{"id": payoutCheckStep, "type": "connector", "name": "Check the bank account may be paid yet",
+		"connector": "payments@1", "action": "payout_account",
+		"input": map[string]any{"bank_code": to.BankCode, "account_number": to.AccountNumber, "refuse": true}}}, steps...)
+	patched, err := json.Marshal(def)
+	if err != nil {
+		return nil, err
+	}
+	return canonical(patched)
+}
+
 // withdrawWorkflowTx makes the workflow that withdraws (or its next
 // version, for a new account) and publishes it: or, with four-eyes on
 // publishing, asks for it to be published, which a second person approves.
 func (s *Server) withdrawWorkflowTx(r *http.Request, tx pgx.Tx, tpl *templates.Template, wallet string, have *uuid.UUID, to withdrawTo, fourEyes bool) (uuid.UUID, int, error) {
-	doc, err := withdrawDefinition(tpl, wallet, to)
+	doc, err := businessWithdrawDefinition(tpl, wallet, to)
 	if err != nil {
 		return uuid.Nil, 0, err
 	}
@@ -1003,32 +1194,29 @@ func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withd
 	}
 	target := p.TenantID.String()
 	if req.PIN != "" {
-		t, err := s.tryPin(r.Context(), p.UserID, req.PIN)
-		switch {
-		case err != nil:
+		t, err := s.tryPin(r.Context(), p.UserID, req.PIN, true)
+		if err != nil {
 			s.fail(w, r, err)
 			return "", false
-		case t.None:
-			s.payFail(w, r, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Set one under Settings, or confirm with your passkey."))
-			return "", false
-		case t.LockedUntil != nil:
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+t.LockedUntil.In(lagosTZ).Format("15:04")+". Use your passkey instead."))
-			return "", false
-		case !t.Right:
-			if err := s.tx(r, func(tx pgx.Tx) error {
-				if err := auditTx(r, tx, "receive_money.withdraw.pin_fail", target, map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked {
-					return err
+		}
+		if !t.Right {
+			if t.Wrong {
+				if err := s.tx(r, func(tx pgx.Tx) error {
+					if err := auditTx(r, tx, "receive_money.withdraw.pin_fail", target, map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked && !t.Off {
+						return err
+					}
+					return auditTx(r, tx, "receive_money.withdraw.pin_locked", target, map[string]any{"until": t.nowUntil, "off": t.Off, "via": p.AuthMethod})
+				}); err != nil {
+					s.fail(w, r, err)
+					return "", false
 				}
-				return auditTx(r, tx, "receive_money.withdraw.pin_locked", target, map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
-			}); err != nil {
-				s.fail(w, r, err)
-				return "", false
 			}
-			if t.NowLocked {
-				s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead."))
-				return "", false
+			other := "Use your passkey instead."
+			if t.None {
+				other = "Set one under Settings, or confirm with your passkey."
 			}
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures)))
+			code, words := t.refusal(other)
+			s.payFail(w, r, refusePay(http.StatusForbidden, code, words))
 			return "", false
 		}
 		return payStepUpPIN, true
@@ -1086,6 +1274,12 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.PayoutAccount == nil || m.WithdrawWorkflow == nil {
 		s.fail(w, r, fmt.Errorf("%w: choose the bank account withdrawals go to first", errConflict))
+		return
+	}
+	// A changed account is paid nothing for a day (the run refuses too).
+	if from := payoutFrom(m.PayoutChangedAt); from != nil {
+		s.payFail(w, r, refusePay(http.StatusConflict, "bank_account_new", "The bank account withdrawals go to was changed less than 24 hours ago: withdrawals reach it from "+
+			from.In(lagosTZ).Format("2 Jan, 15:04")+". This keeps your money safe if someone else changed it."))
 		return
 	}
 	with, ok := s.withdrawProof(w, r, req)

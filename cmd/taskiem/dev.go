@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -77,6 +78,8 @@ func devCmd(ctx context.Context, args []string, stdout io.Writer) error {
 		"TASKIEM_REQUIRE_ADMIN_PASSKEYS": "false",
 		"TASKIEM_ARCHIVE_DIR":            filepath.Join(*dir, "archive"),
 		"TASKIEM_KMS":                    "local",
+		// The PIN key, made from this directory's own root key.
+		"TASKIEM_PIN_KEY": devPinKey(st.KMSKey),
 	} {
 		if err := os.Setenv(k, v); err != nil {
 			return err
@@ -405,4 +408,11 @@ func portOf(listen string) string {
 		return listen[i:]
 	}
 	return ""
+}
+
+// devPinKey is the development PIN key: its own key, derived from the
+// development root key so it is the same each time dev starts.
+func devPinKey(root string) string {
+	sum := sha256.Sum256([]byte("taskiem dev pin key\x00" + root))
+	return base64.StdEncoding.EncodeToString(sum[:])
 }

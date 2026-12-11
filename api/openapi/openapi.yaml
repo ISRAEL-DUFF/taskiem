@@ -10896,7 +10896,7 @@ paths:
       tags:
       - Payments
       summary: Send a prepared payment, with a passkey or the person's PIN
-      description: 'A passkey asked for `money.pay` on `payment:{id}` (an authenticator code does not pay: 403 `passkey`, the code not spent), or `pin`: the person''s one PIN (the one set for WhatsApp approvals), typed in the app''s own pad, as the passkey''s fallback. The PIN pays at most ₦100,000 a payment and ₦200,000 a day across the person''s PIN-confirmed payments (Lagos''s day), the role''s own limits too; never a payment to a changed account or one that would wait for the owner''s OK, and never a batch. PIN refusals (403, with `code`): `pin_limit` over its limits, `pin_passkey_only` a changed account or the owner''s OK, `no_pin`, `pin_wrong` (tries left said; counted with the approvals'': five wrong in 15 minutes lock it for 15 minutes) and `pin_locked`. With no proof, 403 `step_up` lists `pin` in `methods`, with `pin_limit_kobo` (what the PIN may still pay in one payment now), when the person''s PIN can confirm this payment; when it cannot, `pin_why` says why (`no_pin`, `pin_locked`, `pin_limit`, `pin_passkey_only`) with `pin_words`, its words, so the app can say why the passkey is asked for. Within the payer''s limit (an owner has none) it is sent at once (`sending`), the passkey being its approval; over the limit, or (for staff) to an account changed since it was last paid or never paid, it waits for the owner''s OK in Approvals (`waiting_ok`, `needs_ok` saying why). An owner''s own passkey is the OK for a changed account they pay (`changed_account` on the payment says it before they confirm). 403 `step_up` without the proof (`methods`: `passkey`, and `pin` when the PIN can confirm it); 409 `pay_again` for the same payment in the last day without `again`, `not_prepared` once sent; 409 `account_changed` when the payee''s account (the saved account''s number or bank, the account a staff member is linked to, a rider''s bank) is not the one it was prepared to, and `provider_changed` when the business''s payments account is not the one it was prepared on: either way the payment is cancelled, to be prepared again. 409 `not_approved` when the run started but the payer''s own OK did not reach it: nothing is paid, and the payer confirming it again (it is then `sending`) gives it.'
+      description: 'A passkey asked for `money.pay` on `payment:{id}` (an authenticator code does not pay: 403 `passkey`, the code not spent), or `pin`: the person''s one PIN (the one set for WhatsApp approvals), typed in the app''s own pad, as the passkey''s fallback. The PIN pays at most ₦100,000 a payment and ₦200,000 a day across the person''s PIN-confirmed payments (Lagos''s day), the role''s own limits too; never a payment to a changed account or one that would wait for the owner''s OK, and never a batch. PIN refusals (403, with `code`): `pin_limit` over its limits, `pin_passkey_only` a changed account or the owner''s OK, `no_pin`, `pin_wrong` (tries left said; counted with the approvals'' since the last right PIN: the fifth wrong one locks it for 15 minutes, the tenth for an hour, the fifteenth for a day), `pin_locked`, `pin_off` (the twentieth wrong one switches the PIN off until it is set again) and `pin_held` (a PIN set after only a code to the phone pays nothing for 24 hours). With no proof, 403 `step_up` lists `pin` in `methods`, with `pin_limit_kobo` (what the PIN may still pay in one payment now), when the person''s PIN can confirm this payment; when it cannot, `pin_why` says why (`no_pin`, `pin_off`, `pin_locked`, `pin_held`, `pin_limit`, `pin_passkey_only`) with `pin_words`, its words, so the app can say why the passkey is asked for. Within the payer''s limit (an owner has none) it is sent at once (`sending`), the passkey being its approval; over the limit, or (for staff) to an account changed since it was last paid or never paid, it waits for the owner''s OK in Approvals (`waiting_ok`, `needs_ok` saying why). An owner''s own passkey is the OK for a changed account they pay (`changed_account` on the payment says it before they confirm). 403 `step_up` without the proof (`methods`: `passkey`, and `pin` when the PIN can confirm it); 409 `pay_again` for the same payment in the last day without `again`, `not_prepared` once sent; 409 `account_changed` when the payee''s account (the saved account''s number or bank, the account a staff member is linked to, a rider''s bank) is not the one it was prepared to, and `provider_changed` when the business''s payments account is not the one it was prepared on: either way the payment is cancelled, to be prepared again. 409 `not_approved` when the run started but the payer''s own OK did not reach it: nothing is paid, and the payer confirming it again (it is then `sending`) gives it.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -10924,7 +10924,7 @@ paths:
                   type: string
                 pin:
                   type: string
-                  description: The person's six-digit PIN, typed in the app's own pad (never sent in a message)
+                  description: The person's four-digit PIN, typed in the app's own pad (never sent in a message)
                 again:
                   type: boolean
                 tell_payee:
@@ -25451,7 +25451,7 @@ paths:
         when it went by SMS, asked for or because WhatsApp refused it; a person who gets nothing on WhatsApp asks again
         with `via: "sms"`. docs/spec/taskiem-for-everyone.md §5.1. In staging''s test mode (TASKIEM_PHONE_CODES_TO_CHAT=staging,
         docs/messages.md; never production) no code goes by WhatsApp or SMS, on this and every other phone code
-        (/v1/me/phone/start, /v1/me/pin/code, /v1/me/fingerprint/code, /v1/me/delete/start): `sent_via: taskiem_chat` when
+        (/v1/me/phone/start, /v1/me/pin/code, /v1/me/delete/start): `sent_via: taskiem_chat` when
         it was put in the Taskiem chat of the number''s account (or the signed-in person) on a device that is signed in;
         `sent_via: test` with `test_code`, the code itself, for a number with no account, an account in no business (it
         has no Taskiem chat) or one signed in nowhere.'
@@ -37109,7 +37109,7 @@ paths:
       tags:
       - People
       summary: Save your bank account for being paid back
-      description: 'Kept on your side, sealed under your key; used by share cards that name no other account, and by withdrawals from your wallet once checked. With bank_code the bank''s name is the one in the list of banks and the bank finds the account''s name, kept instead of the ones typed (`checked: true`); where Taskiem cannot ask banks it is kept as typed, unchecked. The first account the bank names is saved as is; once one was, a change needs `pin` or `passkey` (asked for you.bank_account; 403 `step_up` otherwise, `pin_wrong`, `pin_locked`, `no_pin`, `passkey_wrong`), is audited and pushed, and withdrawals reach the new account 24 hours later (`withdraw_from`). With a wallet, an account the bank names in another name is refused (409 `not_your_name`). 400 for a missing bank or name, an account number that is not 10 digits, `no_such_bank` (not in the list), or `no_such_account` (only when the bank says there is none); 429 `slow_down` (too many lookups: 20 a minute, 30 a day); 502 `provider` for any other failure.'
+      description: 'Kept on your side, sealed under your key; used by share cards that name no other account, and by withdrawals from your wallet once checked. With bank_code the bank''s name is the one in the list of banks and the bank finds the account''s name, kept instead of the ones typed (`checked: true`); where Taskiem cannot ask banks it is kept as typed, unchecked. The first account the bank names is saved as is; once one was, a change needs `pin` or `passkey` (asked for you.bank_account; 403 `step_up` otherwise, `pin_wrong`, `pin_locked`, `pin_off`, `pin_held`, `no_pin`, `passkey_wrong`), is audited and pushed, and withdrawals reach the new account 24 hours later (`withdraw_from`). With a wallet, an account the bank names in another name is refused (409 `not_your_name`). 400 for a missing bank or name, an account number that is not 10 digits, `no_such_bank` (not in the list), or `no_such_account` (only when the bank says there is none); 429 `slow_down` (too many lookups: 20 a minute, 30 a day); 502 `provider` for any other failure.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -37319,7 +37319,7 @@ paths:
       tags:
       - Account
       summary: Withdraw from your wallet to your bank account
-      description: 'Only to Your bank account (PUT /v1/me/payout-account with a bank_code: the bank named it), and not within 24 hours of a change to it. Confirmed with the PIN (the same caps as paying, across You and every business: ₦100,000 a time and ₦200,000 a day), the fingerprint (₦500,000 a time; `fingerprint`, from a challenge asked first) or a passkey asked for you.withdraw (POST /v1/me/wallet/step-up/options); with none, 403 `step_up` with `methods` (`pin`, `passkey`, `fingerprint` for a person with a phone that has it on), `pin_limit_kobo` and `fingerprint_limit_kobo`. The day''s limits count withdrawals, payments and bills from the wallet together. No approval: there is no one else. The Idempotency-Key (made when left out) is the withdrawal''s and is looked up first: asking again with it answers the withdrawal it made (200), with its own amount and bank account, without the limits or the PIN again; another amount with it is refused (409 `key_reused`). How it ends is pushed to the person once, and GET /v1/me/wallet/withdrawals/{run} follows it. Refusals (`code`): 400 `amount`, `pin_or_passkey`, `key_too_long`, `fingerprint`; 403 `step_up`, `pin_wrong`, `pin_locked`, `no_pin`, `pin_limit`, `passkey_wrong`, `fingerprint_limit`, `fingerprint_expired`, `fingerprint_wrong`; 409 `no_wallet`, `no_number`, `no_bank_account`, `bank_account_unchecked` (saved, but not named by the bank), `bank_account_new` (changed less than 24 hours ago), `bank_account_changed` (it changed while this was asked), `not_enough` (the balance; the bank''s fee comes on top), `tier_limit` (the wallet''s tier), `over_daily_limit` (the person''s own), `key_reused`, `wallet_closed`; 423 `on_hold`; 401 second_proof_required on a new device.'
+      description: 'Only to Your bank account (PUT /v1/me/payout-account with a bank_code: the bank named it), and not within 24 hours of a change to it. Confirmed with the PIN (the same caps as paying, across You and every business: ₦100,000 a time and ₦200,000 a day), the fingerprint (₦500,000 a time; `fingerprint`, from a challenge asked first) or a passkey asked for you.withdraw (POST /v1/me/wallet/step-up/options); with none, 403 `step_up` with `methods` (`pin`, `passkey`, `fingerprint` for a person with a phone that has it on), `pin_limit_kobo` and `fingerprint_limit_kobo`. The day''s limits count withdrawals, payments and bills from the wallet together. No approval: there is no one else. The Idempotency-Key (made when left out) is the withdrawal''s and is looked up first: asking again with it answers the withdrawal it made (200), with its own amount and bank account, without the limits or the PIN again; another amount with it is refused (409 `key_reused`). How it ends is pushed to the person once, and GET /v1/me/wallet/withdrawals/{run} follows it. Refusals (`code`): 400 `amount`, `pin_or_passkey`, `key_too_long`, `fingerprint`; 403 `step_up`, `pin_wrong`, `pin_locked`, `pin_off`, `pin_held`, `no_pin`, `pin_limit`, `passkey_wrong`, `fingerprint_limit`, `fingerprint_expired`, `fingerprint_wrong`; 409 `no_wallet`, `no_number`, `no_bank_account`, `bank_account_unchecked` (saved, but not named by the bank), `bank_account_new` (changed less than 24 hours ago), `bank_account_changed` (it changed while this was asked), `not_enough` (the balance; the bank''s fee comes on top), `tier_limit` (the wallet''s tier), `over_daily_limit` (the person''s own), `key_reused`, `wallet_closed`; 423 `on_hold`; 401 second_proof_required on a new device.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -37661,7 +37661,7 @@ paths:
       tags:
       - Account
       summary: Set your own daily limit
-      description: 'At least ₦1; null for none. It holds for withdrawals now, and for payments and bills from the wallet too. Lowering it needs nothing more; raising it, or taking it away, needs `pin` or `passkey` (asked for you.pay_limit; 403 `step_up` otherwise, `pin_wrong`, `pin_locked`, `no_pin`, `passkey_wrong`). 409 `no_wallet` before the wallet is opened, `changed` when it changed meanwhile; 401 second_proof_required on a new device. Audited.'
+      description: 'At least ₦1; null for none. It holds for withdrawals now, and for payments and bills from the wallet too. Lowering it needs nothing more; raising it, or taking it away, needs `pin` or `passkey` (asked for you.pay_limit; 403 `step_up` otherwise, `pin_wrong`, `pin_locked`, `pin_off`, `pin_held`, `no_pin`, `passkey_wrong`). 409 `no_wallet` before the wallet is opened, `changed` when it changed meanwhile; 401 second_proof_required on a new device. Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -37900,7 +37900,7 @@ paths:
       tags:
       - Payments
       summary: Send a prepared payment, with a passkey or the person's PIN
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. No owner''s OK is ever asked: the person is the owner of their money. The PIN''s caps are shared with every business of the person''s; the wallet''s tier and the person''s own daily limit are checked again under the money space''s lock (409 `tier_limit`, `over_daily_limit`). Asked again of a payment the person already confirmed: 200 with it as it stands (`already`), nothing sent again. 401 second_proof_required on a device not proved. A passkey asked for `money.pay` on `payment:{id}` (an authenticator code does not pay: 403 `passkey`, the code not spent), or `pin`: the person''s one PIN (the one set for WhatsApp approvals), typed in the app''s own pad, as the passkey''s fallback. The PIN pays at most ₦100,000 a payment and ₦200,000 a day across the person''s PIN-confirmed payments (Lagos''s day), the role''s own limits too; never a payment to a changed account or one that would wait for the owner''s OK, and never a batch. PIN refusals (403, with `code`): `pin_limit` over its limits, `pin_passkey_only` a changed account or the owner''s OK, `no_pin`, `pin_wrong` (tries left said; counted with the approvals'': five wrong in 15 minutes lock it for 15 minutes) and `pin_locked`. With no proof, 403 `step_up` lists `pin` in `methods`, with `pin_limit_kobo` (what the PIN may still pay in one payment now), when the person''s PIN can confirm this payment; when it cannot, `pin_why` says why (`no_pin`, `pin_locked`, `pin_limit`, `pin_passkey_only`) with `pin_words`, its words, so the app can say why the passkey is asked for. Within the payer''s limit (an owner has none) it is sent at once (`sending`), the passkey being its approval; over the limit, or (for staff) to an account changed since it was last paid or never paid, it waits for the owner''s OK in Approvals (`waiting_ok`, `needs_ok` saying why). An owner''s own passkey is the OK for a changed account they pay (`changed_account` on the payment says it before they confirm). 403 `step_up` without the proof (`methods`: `passkey`, and `pin` when the PIN can confirm it); 409 `pay_again` for the same payment in the last day without `again`, `not_prepared` once sent; 409 `account_changed` when the payee''s account (the saved account''s number or bank, the account a staff member is linked to, a rider''s bank) is not the one it was prepared to, and `provider_changed` when the business''s payments account is not the one it was prepared on: either way the payment is cancelled, to be prepared again. 409 `not_approved` when the run started but the payer''s own OK did not reach it: nothing is paid, and the payer confirming it again (it is then `sending`) gives it. A payment of an order, an invoice or a share card (`pays`) is checked again once the proof (passkey, PIN, fingerprint) is checked, before it is sent (a confirm with no proof, or a wrong one, reads and cancels nothing): when what is due, or where it goes, is not what it was prepared with (its account number expired, the amount changed), or it is no longer theirs, it is cancelled and refused, 409 `changed`; 409 `already_paid` / `closed` as preparing says them; 409 `being_paid` when another payment of it from a Taskiem wallet is on its way (one at a time, whoever pays).'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. No owner''s OK is ever asked: the person is the owner of their money. The PIN''s caps are shared with every business of the person''s; the wallet''s tier and the person''s own daily limit are checked again under the money space''s lock (409 `tier_limit`, `over_daily_limit`). Asked again of a payment the person already confirmed: 200 with it as it stands (`already`), nothing sent again. 401 second_proof_required on a device not proved. A passkey asked for `money.pay` on `payment:{id}` (an authenticator code does not pay: 403 `passkey`, the code not spent), or `pin`: the person''s one PIN (the one set for WhatsApp approvals), typed in the app''s own pad, as the passkey''s fallback. The PIN pays at most ₦100,000 a payment and ₦200,000 a day across the person''s PIN-confirmed payments (Lagos''s day), the role''s own limits too; never a payment to a changed account or one that would wait for the owner''s OK, and never a batch. PIN refusals (403, with `code`): `pin_limit` over its limits, `pin_passkey_only` a changed account or the owner''s OK, `no_pin`, `pin_wrong` (tries left said; counted with the approvals'' since the last right PIN: the fifth wrong one locks it for 15 minutes, the tenth for an hour, the fifteenth for a day), `pin_locked`, `pin_off` (the twentieth wrong one switches the PIN off until it is set again) and `pin_held` (a PIN set after only a code to the phone pays nothing for 24 hours). With no proof, 403 `step_up` lists `pin` in `methods`, with `pin_limit_kobo` (what the PIN may still pay in one payment now), when the person''s PIN can confirm this payment; when it cannot, `pin_why` says why (`no_pin`, `pin_off`, `pin_locked`, `pin_held`, `pin_limit`, `pin_passkey_only`) with `pin_words`, its words, so the app can say why the passkey is asked for. Within the payer''s limit (an owner has none) it is sent at once (`sending`), the passkey being its approval; over the limit, or (for staff) to an account changed since it was last paid or never paid, it waits for the owner''s OK in Approvals (`waiting_ok`, `needs_ok` saying why). An owner''s own passkey is the OK for a changed account they pay (`changed_account` on the payment says it before they confirm). 403 `step_up` without the proof (`methods`: `passkey`, and `pin` when the PIN can confirm it); 409 `pay_again` for the same payment in the last day without `again`, `not_prepared` once sent; 409 `account_changed` when the payee''s account (the saved account''s number or bank, the account a staff member is linked to, a rider''s bank) is not the one it was prepared to, and `provider_changed` when the business''s payments account is not the one it was prepared on: either way the payment is cancelled, to be prepared again. 409 `not_approved` when the run started but the payer''s own OK did not reach it: nothing is paid, and the payer confirming it again (it is then `sending`) gives it. A payment of an order, an invoice or a share card (`pays`) is checked again once the proof (passkey, PIN, fingerprint) is checked, before it is sent (a confirm with no proof, or a wrong one, reads and cancels nothing): when what is due, or where it goes, is not what it was prepared with (its account number expired, the amount changed), or it is no longer theirs, it is cancelled and refused, 409 `changed`; 409 `already_paid` / `closed` as preparing says them; 409 `being_paid` when another payment of it from a Taskiem wallet is on its way (one at a time, whoever pays).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -37926,7 +37926,7 @@ paths:
                   type: string
                 pin:
                   type: string
-                  description: The person's six-digit PIN, typed in the app's own pad (never sent in a message)
+                  description: The person's four-digit PIN, typed in the app's own pad (never sent in a message)
                 again:
                   type: boolean
                 tell_payee:
@@ -41480,7 +41480,7 @@ paths:
       tags:
       - Account
       summary: Your phones that pay by fingerprint
-      description: 'The person''s phones with a fingerprint key (docs/spec/fingerprint-key.md), never the keys; the fingerprint''s limits and what it may still pay today; and `proofs`, the ways they can prove turning it on (`passkey`, `totp`, `pin`, `code` to their phone).'
+      description: 'The person''s phones with a fingerprint key (docs/spec/fingerprint-key.md), never the keys; the fingerprint''s limits and what it may still pay today; and `proofs`, the ways they can prove turning it on: `passkey` when they have one, and nothing else.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -41499,7 +41499,7 @@ paths:
       tags:
       - Account
       summary: Pay by fingerprint on this phone
-      description: 'Keeps this phone''s public key (an ECDSA P-256 key made in its secure hardware, usable only after its fingerprint or face check; DER SubjectPublicKeyInfo, base64) for the person and this phone (`device.id`, the app''s install), replacing its earlier one. Proved as setting the PIN is: a passkey (asked for `account.reauth` / `fingerprint.add`), an authenticator code, the PIN (wrong tries counted with every use of it) or the code from POST /v1/me/fingerprint/code. Otherwise 403 `proof_needed` with `reauth` (the ways to prove); 401 `code_wrong` for a wrong code. A session made by a code on a new device of someone with a passkey proves itself first (401 second_proof_required). Audited.'
+      description: 'Keeps this phone''s public key (an ECDSA P-256 key made in its secure hardware, usable only after its fingerprint or face check; DER SubjectPublicKeyInfo, base64) for the person and this phone (`device.id`, the app''s install), replacing its earlier one. Proved with a passkey (asked for `account.reauth` / `fingerprint.add`) and nothing weaker: the key pays more than the PIN does, so the PIN, an authenticator code and a code to the phone do not turn it on. Otherwise 403 `proof_needed` with `reauth` (`passkey`, or nothing for a person with no passkey yet). `attestation` is what the phone''s secure hardware says of the key, kept beside it when sent: `android-key` (the key''s certificate chain, DER certificates one after another, the key''s own first; 400 when it is not of this key) or `apple-appattest`. A session made by a code on a new device of someone with a passkey proves itself first (401 second_proof_required). Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -41524,9 +41524,15 @@ paths:
                     name: {type: string}
                     platform: {type: string, enum: [android, ios]}
                 passkey: {type: object}
-                totp: {type: string}
-                pin: {type: string}
-                code: {type: string}
+                attestation:
+                  type: object
+                  additionalProperties: false
+                  required: [format, statement]
+                  properties:
+                    format: {type: string, enum: [android-key, apple-appattest]}
+                    statement:
+                      type: string
+                      description: Base64, at most 32 KB.
       responses:
         '201':
           description: On for this phone
@@ -41538,42 +41544,6 @@ paths:
                 properties:
                   device:
                     $ref: '#/components/schemas/FingerprintDevice'
-        default:
-          $ref: '#/components/responses/Error'
-  /v1/me/fingerprint/code:
-    post:
-      operationId: fingerprintCode
-      tags:
-      - Account
-      summary: A code to your phone, to turn on paying by fingerprint
-      description: 'A one-time code to the person''s verified phone number (its own purpose), by WhatsApp or SMS. 409 when they have no phone number; 429 for too many codes.'
-      security:
-      - sessionCookie: []
-        csrfHeader: []
-      - sessionToken: []
-      - apiKey: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                via: {type: string, enum: [whatsapp, sms]}
-      responses:
-        '202':
-          description: Sent
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [sent_via, expires_in]
-                properties:
-                  sent_via: {type: string, enum: [whatsapp, sms, taskiem_chat, test]}
-                  test_code:
-                    type: string
-                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
-                  expires_in: {type: integer}
         default:
           $ref: '#/components/responses/Error'
   /v1/me/fingerprint/{id}:
@@ -42317,7 +42287,7 @@ paths:
       tags:
       - Account
       summary: Set or change your PIN
-      description: 'Four digits, not one repeated nor a run. Confirmed by a `code` from POST /v1/me/pin/code, a passkey (asked for `account.reauth` / `pin.set`) or an authenticator code; it pays at once. Otherwise 403 `proof_needed` with `reauth` (the ways to prove); a wrong or expired code 401 `code_wrong`, too many 429 `locked`. A session made by a code on a new device of someone with a passkey proves itself first (401 second_proof_required). Audited (`pin.set`, with `via`).'
+      description: 'Four digits, not one repeated nor a run. Confirmed by a `code` from POST /v1/me/pin/code, a passkey (asked for `account.reauth` / `pin.set`) or an authenticator code. Behind a passkey or an authenticator code it pays at once; after only a `code` to the phone it pays and approves nothing for 24 hours (`pays_from`). Setting it again is also how a PIN switched off after twenty wrong tries (`switched_off`) comes back. 503 `pin_unavailable` when this Taskiem holds no PIN key. Otherwise 403 `proof_needed` with `reauth` (the ways to prove); a wrong or expired code 401 `code_wrong`, too many 429 `locked`. A session made by a code on a new device of someone with a passkey proves itself first (401 second_proof_required). Audited (`pin.set`, with `via`).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -47962,8 +47932,14 @@ paths:
       summary: Where withdrawals go, and who approves them
       description: |
         Owners only. The bank account withdrawals go to, its name found by the bank and kept; and the amount at which a withdrawal
-        takes two owners instead of one (the approval rule taskiem_withdrawals). The first time, the workflow that withdraws is made
-        from the withdraw-to-bank template and published.
+        takes two owners instead of one (the approval rule taskiem_withdrawals, whose approvers each confirm with a passkey). The
+        first time, the workflow that withdraws is made from the withdraw-to-bank template and published. An account other than the
+        one saved is confirmed with the owner's `passkey`, asked for receive_money.account and `{tenant}/{bank_code}/{account_number}`
+        (POST /v1/me/step-up/options): with none, 403 step_up required with `methods` (`passkey`, or empty for an owner who has
+        none yet), its operation and target; an authenticator code or a PIN does not do. Every owner is told of the new account, in
+        the app and in chat. An account that replaces another is paid nothing for 24 hours, by a withdrawal or by the sweep
+        (`withdraw_to.withdraw_from` says from when); the first account ever saved does not wait. 409 when the account was changed
+        by someone else meanwhile.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -47990,6 +47966,10 @@ paths:
                   format: int64
                   minimum: 0
                   description: Withdrawals of this much or more take two owners; 0 for one.
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for receive_money.account on this account; needed for an account other than the one saved
       responses:
         '200':
           description: The setting now.
@@ -48009,7 +47989,11 @@ paths:
         Owners only. Weekly on a day and at a time, or whenever the wallet holds more than an amount (checked hourly), keeping an
         amount; the rest, less room for the bank's fee and at least NGN 1,000, goes to the bank account saved for withdrawals, with
         no approval. It needs that account. Turning it off takes it out of prod at once; turning it on or changing it publishes the
-        sweep's workflow, which four-eyes publishing holds for a second person.
+        sweep's workflow, which four-eyes publishing holds for a second person. Turning it on, or loosening it (another mode, day
+        or time, keeping less, or a lower amount held), is confirmed with the owner's `passkey`, asked for receive_money.sweep and
+        `{tenant}/{bank_code}/{account_number}` of the account it pays: with none, 403 step_up required with `methods`, its
+        operation and target; and every owner is told. Turning it off, or only keeping or holding more, asks for none. It pays an
+        account that replaced another only 24 hours on. 409 when the sweep or the account was changed by someone else meanwhile.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -48042,6 +48026,10 @@ paths:
                   type: integer
                   format: int64
                   minimum: 0
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for receive_money.sweep on the account the sweep pays; needed to turn it on or loosen it
       responses:
         '200':
           description: The setting now.
@@ -49161,9 +49149,11 @@ paths:
         Starts a run of the withdrawal workflow for the amount, to the kept bank account; nothing is paid until the approval rule's
         approvers approve. The Idempotency-Key (one is made when it is left out) is the payment's key: asking again with it answers
         the same run and never pays twice. A person confirms it (the founder, 2 December 2026): with their PIN (the phone's pad;
-        wrong PINs count with every other PIN try, five in 15 minutes lock it: 403 pin_wrong, pin_locked, no_pin), or a passkey or
+        wrong PINs count with every other PIN try and the lock lengthens: 403 pin_wrong, pin_locked, pin_off, pin_held, no_pin), or a passkey or
         authenticator code for the step-up receive_money.withdraw on the business. With none, 403 step_up required names the ways
         the person has (pin first) with its operation and target. An API key is not asked: the approval rule holds what it starts.
+        409 `bank_account_new` while the account withdrawals go to replaced another less than 24 hours ago (a run started any other
+        way fails at its first step for the same reason). Each approver confirms with a passkey.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -57727,6 +57717,10 @@ components:
               type: string
             account_name:
               type: string
+            withdraw_from:
+              type: string
+              format: date-time
+              description: Withdrawals and the sweep reach this account from then, 24 hours after it replaced another; absent once they can, and for the first account saved
         two_approvers_above_kobo:
           type: integer
           format: int64
@@ -60908,11 +60902,15 @@ components:
           - money.pay.batch
           - staff.account
           - payroll.reveal
+          - receive_money.account
+          - receive_money.sweep
+          - receive_money.withdraw
         target:
           type: string
           maxLength: 200
           description: 'What the passkey confirms: `{run}/{step}/{decision}` for an approval, the action (`passkey.add`,
-            `totp.setup`, `password.change`) for `account.reauth`, the rider''s id for `rider.bank`, the subject id for `pii.erase`, `payment:{id}` for `money.pay`.'
+            `totp.setup`, `password.change`) for `account.reauth`, the rider''s id for `rider.bank`, the subject id for `pii.erase`, `payment:{id}` for `money.pay`,
+            `{tenant}/{bank_code}/{account_number}` for `receive_money.account` and `receive_money.sweep` (the account withdrawals go to), the tenant''s id for `receive_money.withdraw`.'
       additionalProperties: false
     PasskeyLoginRequest:
       type: object
@@ -63620,6 +63618,13 @@ components:
         set: {type: boolean}
         set_at: {type: string, format: date-time}
         locked_until: {type: string, format: date-time}
+        pays_from:
+          type: string
+          format: date-time
+          description: Set after only a code to the phone, the PIN pays and approves nothing until then (24 hours).
+        switched_off:
+          type: boolean
+          description: Switched off after twenty wrong tries; setting it again brings it back.
         digits:
           type: integer
           description: How many digits a PIN is (4)
@@ -77262,6 +77267,12 @@ components:
         locked_until:
           $ref: '#/components/schemas/Timestamp'
           description: Wrong PINs lock it until then.
+        pays_from:
+          $ref: '#/components/schemas/Timestamp'
+          description: Set after only a code to the phone, it pays and approves nothing until then.
+        switched_off:
+          type: boolean
+          description: Switched off after twenty wrong tries, until it is set again.
       additionalProperties: false
     WhatsAppBinding:
       type: object

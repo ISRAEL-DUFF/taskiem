@@ -446,8 +446,23 @@ class _WithdrawConfirmPageState extends State<WithdrawConfirmPage> {
   }
 }
 
+/// [call], and when the server asks for the owner's passkey first (403
+/// step_up required, naming the passkey: another withdrawal account, or
+/// automatic transfers turned on or loosened), the passkey asked for what
+/// it names and [call] again with it.
+Future<T> _withOwnerPasskey<T>(Auth auth, Future<T> Function(Map<String, dynamic>? passkey) call) async {
+  try {
+    return await call(null);
+  } on ApiError catch (e) {
+    final methods = e.body['methods'];
+    if (e.status != 403 || e.body['step_up'] != 'required' || methods is! List || !methods.contains('passkey')) rethrow;
+    return call(await passkeyProof(auth, '${e.body['operation']}', '${e.body['target']}'));
+  }
+}
+
 /// The withdrawal account (owners): the bank, the number, from how much
-/// two owners approve; saved, the bank's name for it. Closes with the
+/// two owners approve; saved, the bank's name for it, once the owner's
+/// passkey confirmed another account than the one before. Closes with the
 /// setting saved.
 class WithdrawalAccountPage extends StatefulWidget {
   const WithdrawalAccountPage({super.key, required this.auth, required this.setting});
@@ -505,12 +520,23 @@ class _WithdrawalAccountPageState extends State<WithdrawalAccountPage> {
     setState(() => (_busy = true, _error = null));
     try {
       final two = dealKobo(_two.text);
-      final r = await widget.auth.api.putReceiveMoneyWithdrawals(
-        body: PutReceiveMoneyWithdrawalsRequest(bankCode: _bankCode!, bankName: _bankName, accountNumber: _digits, twoApproversAboveKobo: _two.text.trim().isEmpty ? 0 : two),
+      final r = await _withOwnerPasskey(
+        widget.auth,
+        (passkey) => widget.auth.api.putReceiveMoneyWithdrawals(
+          body: PutReceiveMoneyWithdrawalsRequest(
+            bankCode: _bankCode!,
+            bankName: _bankName,
+            accountNumber: _digits,
+            twoApproversAboveKobo: _two.text.trim().isEmpty ? 0 : two,
+            passkey: passkey,
+          ),
+        ),
       );
       if (!mounted) return;
       setState(() => _saved = r);
       if ((r.withdrawWaiting ?? '').isEmpty) showTkToast(context, 'Saved: withdrawals go to ${r.withdrawTo?.accountName ?? 'this account'}');
+    } on PasskeyCancelled {
+      // Closed the phone's passkey sheet: nothing saved.
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     } finally {
@@ -640,13 +666,17 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
   Future<void> _save() async {
     setState(() => (_busy = true, _error = null));
     try {
-      final r = await widget.auth.api.putReceiveMoneySweep(
-        body: PutReceiveMoneySweepRequest(
-          mode: _mode,
-          day: _mode == 'weekly' ? _day : null,
-          time: _mode == 'weekly' ? _time.text.trim() : null,
-          aboveKobo: _mode == 'above' ? dealKobo(_above.text) : null,
-          keepKobo: _mode == 'off' ? null : (dealKobo(_keep.text) ?? 0),
+      final r = await _withOwnerPasskey(
+        widget.auth,
+        (passkey) => widget.auth.api.putReceiveMoneySweep(
+          body: PutReceiveMoneySweepRequest(
+            mode: _mode,
+            day: _mode == 'weekly' ? _day : null,
+            time: _mode == 'weekly' ? _time.text.trim() : null,
+            aboveKobo: _mode == 'above' ? dealKobo(_above.text) : null,
+            keepKobo: _mode == 'off' ? null : (dealKobo(_keep.text) ?? 0),
+            passkey: passkey,
+          ),
         ),
       );
       if (!mounted) return;
@@ -654,6 +684,8 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
       final waiting = r.sweep?.waiting ?? '';
       showTkToast(context, waiting.isEmpty ? 'Saved: ${sweepWords(r.sweep)}' : 'Saved: it starts once a second person agrees');
       Navigator.of(context).pop(r);
+    } on PasskeyCancelled {
+      // Closed the phone's passkey sheet: nothing saved.
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     } finally {

@@ -30,6 +30,8 @@ export interface ReceiveMoney {
     bank_name?: string;
     account_number: string;
     account_name: string;
+    /** Nothing is paid to it until then: 24 hours after it replaced another. */
+    withdraw_from?: string;
   };
   two_approvers_above_kobo: number;
   withdraw_workflow_id?: string;

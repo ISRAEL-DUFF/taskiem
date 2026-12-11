@@ -2,7 +2,7 @@
   "id": "receive-money-sweep",
   "title": "Send my money to my bank",
   "summary": "Move what the business's Taskiem wallet holds to its saved bank account, weekly or whenever it holds more than an amount, keeping an amount the owner chooses, and tell the owner how it went.",
-  "description": "Made by Settings > Payments for a business that receives money with Taskiem (docs/spec/iswallet-account-numbers.md N2), not offered in the library: it pays without an approval step, which the library never does. It reads what the wallet holds, keeps the amount chosen and room for the bank's fee, and pays the rest, once per scheduled time, when that is at least the smallest amount, only to the bank account written into it. The owner is told when the bank confirms, or that it could not be paid.",
+  "description": "Made by Settings > Payments for a business that receives money with Taskiem (docs/spec/iswallet-account-numbers.md N2), not offered in the library: it pays without an approval step, which the library never does. It reads what the wallet holds, keeps the amount chosen and room for the bank's fee, and pays the rest, once per scheduled time, when that is at least the smallest amount, only to the bank account written into it, and not while that account replaced another less than 24 hours ago. The owner is told when the bank confirms, or that it could not be paid.",
   "category": "payments",
   "tags": [
     "payments",
@@ -23,6 +23,7 @@
   ],
   "connectors": [
     "notify@1",
+    "payments@1",
     "capability:balance",
     "capability:pay_bank",
     "capability:resolve_account"
@@ -148,6 +149,17 @@
     },
     "steps": [
       {
+        "id": "check_account",
+        "type": "connector",
+        "name": "Check the bank account may be paid yet",
+        "connector": "payments@1",
+        "action": "payout_account",
+        "input": {
+          "bank_code": "{{bank_code}}",
+          "account_number": "{{account_number}}"
+        }
+      },
+      {
         "id": "balance",
         "type": "capability",
         "uses": "balance",
@@ -162,12 +174,13 @@
         "type": "transform",
         "name": "Work out what to send",
         "needs": [
-          "balance"
+          "balance",
+          "check_account"
         ],
         "config": {
           "output": {
             "amount_kobo": "=int(steps.balance.output.available_kobo) - {{keep:kobo}} - {{fee_allowance:kobo}}",
-            "send": "=int(steps.balance.output.available_kobo) > {{above:kobo}} && int(steps.balance.output.available_kobo) - {{keep:kobo}} - {{fee_allowance:kobo}} >= {{minimum:kobo}}"
+            "send": "=steps.check_account.output.ok && int(steps.balance.output.available_kobo) > {{above:kobo}} && int(steps.balance.output.available_kobo) - {{keep:kobo}} - {{fee_allowance:kobo}} >= {{minimum:kobo}}"
           }
         }
       },

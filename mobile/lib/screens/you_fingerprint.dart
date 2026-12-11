@@ -6,8 +6,9 @@
 // - Settings › Fingerprint ([FingerprintScreen]): this phone on or off, what
 //   it pays, and every phone the person turned it on for, each with Remove.
 // - Turning it on ([FingerprintOnSheet], also offered on the Pay sheet)
-//   makes the key, then proves it is the person as setting the PIN does:
-//   the PIN, a passkey, a code to their phone, or an authenticator code.
+//   makes the key, then proves it is the person with their passkey and
+//   nothing weaker: the key pays more than the PIN does, so the PIN, a
+//   code to the phone and an authenticator code do not turn it on.
 
 import 'dart:async';
 
@@ -18,25 +19,19 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
 import '../app/pay_key.dart';
-import '../chat/approve.dart' show TkTextBox;
 import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show TkSwitch;
-import '../kit/kit.dart' show TkLink, TkSmallButton, TkTextButton;
+import '../kit/kit.dart' show TkTextButton;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart';
-import '../kit/sheet.dart' show TkKitField, showTkSheet;
+import '../kit/sheet.dart' show showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'sign_in.dart' show CodeBoxes;
-import 'test_code.dart';
-import 'you_pin.dart' show PinScreen, pinDigits, whatWentWrong;
-
-/// The PIN's length, as the PIN screen's (you_pin.dart).
-const payPinLength = pinDigits;
+import 'you_pin.dart' show whatWentWrong;
 
 /// What it is for, behind the page's (i).
 const fingerprintUses = 'Pay with this phone’s fingerprint or face, without your passkey or PIN: up to ₦500,000 a payment and ₦1,000,000 a day. '
@@ -68,80 +63,31 @@ class FingerprintOnSheet extends StatefulWidget {
 
 class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
   MeFingerprint? _me;
-  List<String> _ways = const [];
-  String? _way;
-  final _pin = TextEditingController();
-  final _code = TextEditingController();
-  final _totp = TextEditingController();
-  bool _sent = false;
 
-  /// How the code went, and in staging's test mode the code itself.
-  String? _sentVia, _testCode;
+  /// Whether the person has a passkey to turn it on with.
+  bool _passkey = false;
   bool _busy = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    for (final c in [_pin, _code, _totp]) {
-      c.addListener(() => setState(() {}));
-    }
     _load();
-  }
-
-  @override
-  void dispose() {
-    _pin.dispose();
-    _code.dispose();
-    _totp.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
     try {
       final me = await widget.auth.api.getMeFingerprint();
-      // The PIN first: it is what people type on a phone; then a code to
-      // the phone, then an authenticator. Never a passkey: it does not work
-      // in the app yet, and turning the fingerprint on must not need one.
-      final ways = [
-        if (me.proofs.contains('pin')) 'pin',
-        if (me.proofs.contains('code')) 'code',
-        if (me.proofs.contains('totp')) 'totp',
-      ];
-      if (mounted) setState(() => (_me = me, _ways = ways, _way = ways.isEmpty ? null : ways.first));
+      if (mounted) setState(() => (_me = me, _passkey = me.proofs.contains('passkey')));
     } on Object catch (e) {
       if (mounted) setState(() => _error = _say(e));
     }
   }
-
-  Future<void> _sendCode() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      final r = await widget.auth.api.fingerprintCode(body: const FingerprintCodeRequest());
-      if (mounted) setState(() => (_sent = true, _sentVia = r.sentVia, _testCode = r.testCode));
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = _say(e));
-    }
-    if (mounted) setState(() => _busy = false);
-  }
-
-  bool get _ready => switch (_way) {
-    'pin' => _pin.text.length == payPinLength,
-    'code' => _sent && _code.text.length == 6,
-    'totp' => _totp.text.trim().length == 6,
-    'passkey' => true,
-    _ => false,
-  };
 
   Future<void> _on() async {
     setState(() => (_busy = true, _error = null));
     try {
-      final proof = switch (_way) {
-        'pin' => FingerprintProof(pin: _pin.text),
-        'code' => FingerprintProof(code: _code.text),
-        'totp' => FingerprintProof(totp: _totp.text.trim()),
-        _ => FingerprintProof(passkey: await passkeyProof(widget.auth, 'account.reauth', 'fingerprint.add')),
-      };
+      final proof = FingerprintProof(passkey: await passkeyProof(widget.auth, 'account.reauth', 'fingerprint.add'));
       await turnOnFingerprint(widget.auth, proof);
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -151,23 +97,10 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
     } on FingerprintCancelled {
       // Put away: nothing to say.
     } on Object catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = _say(e);
-          _pin.clear();
-          if (e is ApiError && e.body['code_wrong'] == true) _code.clear();
-        });
-      }
+      if (mounted) setState(() => _error = _say(e));
     }
     if (mounted) setState(() => _busy = false);
   }
-
-  static String _other(String way) => switch (way) {
-    'pin' => 'Use my PIN instead',
-    'passkey' => 'Use my passkey instead',
-    'code' => 'Send a code to my phone instead',
-    _ => 'Use my authenticator app instead',
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -181,86 +114,26 @@ class _FingerprintOnSheetState extends State<FingerprintOnSheet> {
         subLines: 4,
         color: look.lime,
       ),
-      if (me != null && _way == null) ...[
+      if (me != null && !_passkey)
         TkCallout(
           leading: TkSquare('b-key', color: look.violet),
-          title: 'Set your PIN first',
-          sub: 'Turning it on is confirmed with your 4-digit PIN or a code to your phone.',
+          title: 'Add a passkey first',
+          sub: 'Turning it on is confirmed with your passkey. Add one under Settings.',
           subLines: 4,
           color: look.violet,
-        ),
-        Center(
-          child: TkLink(
-            label: 'Set my PIN',
-            bold: true,
-            onTap: () async {
-              await tkPush<void>(context, PinScreen(auth: widget.auth));
-              await _load();
-            },
-          ),
-        ),
-      ],
-      if (_way == 'pin')
-        TkFormGroup(
-          title: 'Confirm it is you',
-          children: [
-            TkKitField(
-              label: 'Your PIN',
-              field: false,
-              child: CodeBoxes(key: const ValueKey('fingerprint-pin'), controller: _pin, length: payPinLength, obscure: true, hint: 'Your PIN'),
-            ),
-          ],
-        ),
-      if (_way == 'code' && _sent && _testCode != null) TestCodeCallout(code: _testCode!, onFill: _busy ? null : () => setState(() => _code.text = _testCode!)),
-      if (_way == 'code')
-        TkFormGroup(
-          title: 'Confirm it is you',
-          children: [
-            if (_sent)
-              TkKitField(
-                label: 'The code sent to your phone',
-                hint: testModeVia(_sentVia) ? '${sentToWords(_sentVia, 'your phone')}. It works for 10 minutes.' : null,
-                field: false,
-                child: CodeBoxes(key: const ValueKey('fingerprint-code'), controller: _code),
-              )
-            else
-              TkKitField(
-                label: 'A code to your phone',
-                hint: 'By WhatsApp, or by SMS. It works for 10 minutes.',
-                field: false,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TkSmallButton(label: 'Send the code', icon: 'b-send', primary: true, onPressed: _busy ? null : _sendCode),
-                ),
-              ),
-          ],
-        ),
-      if (_way == 'totp')
-        TkFormGroup(
-          title: 'Confirm it is you',
-          children: [TkKitField(label: 'A code from your authenticator app', child: TkTextBox(key: const ValueKey('fingerprint-totp'), controller: _totp, digits: 6))],
         ),
       if (_error != null)
         Semantics(
           liveRegion: true,
           child: TkCallout(leading: TkSquare('b-x', color: look.red), title: 'Not turned on', sub: _error, subLines: 4, color: look.red),
         ),
-      for (final w in _ways)
-        if (w != _way && !_busy)
-          Center(
-            child: TkLink(
-              label: _other(w),
-              bold: true,
-              onTap: () => setState(() => (_way = w, _error = null)),
-            ),
-          ),
     ];
     return TkFormSheet(
       title: 'Pay by fingerprint',
       crumb: widget.crumb,
       action: _busy ? 'Turning on…' : 'Turn it on',
       actionIcon: 'fingerprint',
-      onAction: !_busy && _ready ? _on : null,
+      onAction: !_busy && _passkey ? _on : null,
       second: 'Not now',
       onSecond: _busy ? null : () => Navigator.of(context).pop(false),
       children: children,

@@ -43,7 +43,7 @@ func payPinWorld(t *testing.T) (*waWorld, *client) {
 		"credentials": map[string]string{"secret_key": "sk_test_good"}})
 	owner.must(201, "POST", "/v1/saved", map[string]any{"name": "bayo", "title": "Bayo Rice Mills", "kind": "bank_account",
 		"bank_name": "Access Bank", "account_number": "0123456789"})
-	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, owner), pinHash("4829")); err != nil {
+	if err := w.srv.SetPin(ctx, userID(t, owner), "4829"); err != nil {
 		t.Fatal(err)
 	}
 	pinAge(t, w, owner, "2 days")
@@ -117,7 +117,7 @@ func TestPayByPin(t *testing.T) {
 	// The passkey still pays it.
 	owner.must(202, "POST", "/v1/payments/"+over+"/confirm", map[string]any{"passkey": stepUp(t, owner, key, "money.pay", "payment:"+over)})
 
-	// A PIN set a minute ago is offered at once: there is no hold
+	// A PIN set a minute ago behind a passkey is offered at once: no hold
 	// (transaction-pin.md).
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE payments SET confirmed_at = now() - interval '2 days' WHERE confirmed_with = 'pin'`); err != nil {
 		t.Fatal(err)
@@ -187,7 +187,7 @@ func TestPayByPin(t *testing.T) {
 	}
 
 	// No PIN: said.
-	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_wa_pin_remove($1)`, userID(t, owner)); err != nil {
+	if _, err := w.env.DB.Admin.Exec(ctx, `DELETE FROM whatsapp_pins WHERE user_id = $1`, userID(t, owner)); err != nil {
 		t.Fatal(err)
 	}
 	if _, e := confirm(small, map[string]any{"pin": "4829"}); e["code"] != "no_pin" {
@@ -267,8 +267,9 @@ func TestPayByPinWhatsAppFlow(t *testing.T) {
 
 // The PIN set or changed in the app and on the web (pin_me.go,
 // transaction-pin.md): four digits, confirmed by a code to the person's
-// phone, a passkey or an authenticator, and paying at once; with none of
-// those it is refused; removing it takes nothing.
+// phone, a passkey or an authenticator; behind a passkey it pays at
+// once, after only a code a day on; with none of those it is refused;
+// removing it takes nothing.
 func TestMePin(t *testing.T) {
 	ctx := context.Background()
 	w := newWAWorld(t)
@@ -337,15 +338,17 @@ func TestMePin(t *testing.T) {
 	if got["set"] != true {
 		t.Fatalf("set by a code: %v", got)
 	}
+	// After only a code, it pays a day on (TestPinSetByAPhoneCodeWaitsADayToPay).
 	var paysFrom time.Time
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT pays_from FROM whatsapp_pins WHERE user_id = $1`, me).Scan(&paysFrom); err != nil || time.Until(paysFrom) > time.Second {
-		t.Fatalf("it pays from %v (%v)", paysFrom, err)
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT pays_from FROM whatsapp_pins WHERE user_id = $1`, me).Scan(&paysFrom); err != nil ||
+		time.Until(paysFrom) < 23*time.Hour || time.Until(paysFrom) > 25*time.Hour || got["pays_from"] == nil {
+		t.Fatalf("it pays from %v (%v): %v", paysFrom, err, got)
 	}
 	// A code is used once.
 	if e := ada.must(401, "PUT", "/v1/me/pin", map[string]any{"pin": "5903", "code": code}); e["code_wrong"] != true {
 		t.Fatalf("a code used again: %v", e)
 	}
-	// Changed with a new code: at once again.
+	// Changed with a new code.
 	ada.must(202, "POST", "/v1/me/pin/code", map[string]any{"via": "sms"})
 	ada.must(200, "PUT", "/v1/me/pin", map[string]any{"pin": "5903", "code": sms.code(t, number)})
 
@@ -354,7 +357,9 @@ func TestMePin(t *testing.T) {
 	if got := ada.must(200, "GET", "/v1/me/pin", nil); ways(got) != stringOf([]any{"code", "passkey"}) {
 		t.Fatalf("with a passkey: %v", got)
 	}
-	ada.must(200, "PUT", "/v1/me/pin", map[string]any{"pin": "7205", "passkey": stepUp(t, ada, key, "account.reauth", "pin.set")})
+	if got := ada.must(200, "PUT", "/v1/me/pin", map[string]any{"pin": "7205", "passkey": stepUp(t, ada, key, "account.reauth", "pin.set")}); got["pays_from"] != nil {
+		t.Fatalf("behind a passkey: %v", got)
+	}
 	var vias []string
 	rows, err := w.env.DB.Admin.Query(ctx, `SELECT detail->>'via' FROM audit_log WHERE action = 'pin.set' ORDER BY id`)
 	if err != nil {

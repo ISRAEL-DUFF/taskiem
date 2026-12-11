@@ -53,6 +53,10 @@ type Vault struct {
 	// Platform is Taskiem's own provider clients (decision 0052): what a
 	// connection made under one is handed for its mode.
 	Platform PlatformClients
+	// PinKey keys people's PINs (PinMAC): 32 bytes from the process's own
+	// configuration (TASKIEM_PIN_KEY), never kept in the database. Unset,
+	// no PIN can be set or checked.
+	PinKey []byte
 
 	keks      sync.Map // "tenant/version" -> cachedKey
 	pseudo    sync.Map // tenant -> cachedKey

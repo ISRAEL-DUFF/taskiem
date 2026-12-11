@@ -233,3 +233,16 @@ Storefront checkout is Paystack by name: `PaystackPayments` calls `paystack@1`'s
 | N3 | Pay by transfer on the storefront; refunds by hand | L | A customer pays an order and a booking by transfer to a one-time number from the status page on iswallet and on Paystack; it is paid within the tick and once; an expired order's payment reaches To match; a transfer-paid order is marked refunded by the owner and the customer told; card payments unchanged |
 
 Order: N1, N2, N3. Tests as §5: conformance fixtures for the fee on a one-time number; `api` and engine tests for the receipt's figures, the sweep's amounts, keys, versioning and four-eyes, an order's number issued, paid and refunded by hand; Playwright for the sweep's settings and paying an order by transfer, with axe in both themes.
+
+## 11. After the security audit (11 December 2026)
+
+The audit found that an owner's session alone could choose where a business's money goes (finding PAY-3). A stolen session could set a new bank account, turn the sweep on and take the whole balance. Fixed as below.
+
+- **A passkey for the account.** `PUT /v1/settings/receive-money/withdrawals` with an account other than the one saved needs the owner's passkey. The passkey is asked for that very account (`receive_money.account`, target `<tenant>/<bank code>/<account number>`), so it confirms no other. An authenticator code or a PIN does not do. Saving the same account again, to change only the approval rule, asks for nothing.
+- **A passkey for the sweep.** `PUT /v1/settings/receive-money/sweep` needs the owner's passkey (`receive_money.sweep`, the same target) to turn the sweep on or to loosen it. Looser means another mode, day or time, less kept, or a lower amount held. Turning it off, or only keeping or holding more, asks for nothing.
+- **Every owner is told.** A new account, and a sweep turned on or loosened, puts a notice in every owner's bell in the same transaction, and a message in each owner's chat. The owner who made the change is told too: a stolen session is not its owner's doing.
+- **A changed account waits 24 hours.** An account that replaces another is paid nothing for 24 hours (`receive_money.payout_changed_at`, migration 01520), as a person's own bank account on You. The first account ever saved does not wait. The wait holds where the money moves: the withdrawal workflow's first step and the sweep's first step ask Taskiem whether the account may be paid yet (`payments@1 payout_account`). A withdrawal run fails there, before anyone is asked to approve it, however it was started. A sweep run sends nothing and ends quietly. `POST /v1/receive-money/withdraw` answers 409 `bank_account_new` before any run starts. The Payments page says until when.
+- **A passkey to approve.** The approval rule `taskiem_withdrawals` asks each approver for a passkey. An owner's session alone approves no withdrawal.
+- **A fix on the way.** `receive_money.withdraw` was missing from the operations a passkey can be asked for, so a withdrawal could be confirmed by an authenticator code or a PIN but not by a passkey. It is there now.
+
+An owner with no passkey cannot change the account or turn the sweep on until they add one under Account.

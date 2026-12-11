@@ -49,6 +49,10 @@ type Ops interface {
 	// and units) on the purchase of the run, before Finish records its
 	// end (docs/spec/bills-airtime.md).
 	Bill(ctx context.Context, tenant, run, payment uuid.UUID, token, units string) error
+	// PayoutAccount says whether the business's own withdrawal account
+	// may be paid yet: not while it replaced another less than 24 hours
+	// ago (ok false, with when it may: withdraw_from).
+	PayoutAccount(ctx context.Context, tenant uuid.UUID, bankCode, accountNumber string) (ok bool, from string, err error)
 }
 
 // CheckIn is what the pay-person run is about to pay, as its input says.
@@ -75,6 +79,8 @@ func New(ops Ops) *connector.Connector {
 		"prepare": connector.ActionFunc(a.prepare),
 		"finish":  connector.ActionFunc(a.finish),
 		"check":   connector.ActionFunc(a.check),
+
+		"payout_account": connector.ActionFunc(a.payoutAccount),
 	}}
 }
 
@@ -187,6 +193,28 @@ func (a *actions) check(ctx context.Context, req connector.Request) (connector.R
 	return connector.Response{Output: out}, nil
 }
 
+// payoutAccount answers whether the business's withdrawal account may be
+// paid yet; with refuse it fails the run instead of answering ok false.
+func (a *actions) payoutAccount(ctx context.Context, req connector.Request) (connector.Response, error) {
+	c, err := a.caller(ctx)
+	if err != nil {
+		return connector.Response{}, err
+	}
+	bank, _ := req.Input["bank_code"].(string)
+	account, _ := req.Input["account_number"].(string)
+	if bank == "" || account == "" {
+		return connector.Response{}, fmt.Errorf("bank_code and account_number are the account to be paid: %w", effects.ErrFatal)
+	}
+	ok, from, err := a.ops.PayoutAccount(ctx, c.Tenant, bank, account)
+	if err != nil {
+		return connector.Response{}, fatal(err)
+	}
+	if refuse, _ := req.Input["refuse"].(bool); refuse && !ok {
+		return connector.Response{}, fmt.Errorf("the bank account your money goes to was changed less than 24 hours ago: it is paid from %s: %w", from, effects.ErrFatal)
+	}
+	return connector.Response{Output: map[string]any{"ok": ok, "withdraw_from": from}}, nil
+}
+
 // Late binds the operations once the server that does them is made.
 type Late struct {
 	mu  sync.RWMutex
@@ -239,4 +267,13 @@ func (l *Late) Check(ctx context.Context, tenant, run, payment uuid.UUID, in Che
 		return nil, err
 	}
 	return ops.Check(ctx, tenant, run, payment, in)
+}
+
+// PayoutAccount calls the bound operations.
+func (l *Late) PayoutAccount(ctx context.Context, tenant uuid.UUID, bankCode, accountNumber string) (bool, string, error) {
+	ops, err := l.get()
+	if err != nil {
+		return false, "", err
+	}
+	return ops.PayoutAccount(ctx, tenant, bankCode, accountNumber)
 }

@@ -141,13 +141,11 @@ Future<String?> payKeyHere(Auth auth) async {
   return auth.store.keys.read('paykey:$user');
 }
 
-/// What proves turning it on, as the server takes it (one of them).
+/// What proves turning it on, as the server takes it: a passkey, and
+/// nothing weaker (the key pays more than the PIN does).
 class FingerprintProof {
-  const FingerprintProof({this.pin, this.code, this.passkey, this.totp});
-  final String? pin;
-  final String? code;
-  final Map<String, dynamic>? passkey;
-  final String? totp;
+  const FingerprintProof({required this.passkey});
+  final Map<String, dynamic> passkey;
 }
 
 /// Turns paying by fingerprint on for this phone: a new key behind the
@@ -165,10 +163,7 @@ Future<FingerprintDevice> turnOnFingerprint(Auth auth, FingerprintProof proof) a
       body: AddMeFingerprintRequest(
         publicKey: public,
         device: AddMeFingerprintRequestDevice(id: phone.id, name: phone.name, platform: phone.platform),
-        pin: proof.pin,
-        code: proof.code,
         passkey: proof.passkey,
-        totp: proof.totp,
       ),
     )).device;
   } on Object {

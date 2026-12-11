@@ -50,7 +50,7 @@ func (s *Server) bindingGate(ctx context.Context, c *chat, user uuid.UUID) (bool
 		if err != nil {
 			return true, err
 		}
-		if pin.Set && pin.LockedUntil == nil {
+		if pin.usable() {
 			c.tenant = c.tenants[0]
 			sent, err := s.waSendChatPinFlow(ctx, c, user, "pin_wake", c.t("dormant.form_title"), c.t("dormant.prove", "days", days))
 			if sent || err != nil {
@@ -165,7 +165,8 @@ func (s *Server) waFlowChatPin(ctx context.Context, row flowRow, req whatsapp.Fl
 		}
 		// Only when none is set: one set meanwhile is not replaced from
 		// here. The form reached the chat's own number, as a code to the
-		// phone would: the PIN pays at once (docs/spec/transaction-pin.md).
+		// phone would: the PIN pays and approves 24 hours on
+		// (docs/spec/transaction-pin.md).
 		if pinNow, err := s.waPinInfo(ctx, user); err != nil {
 			s.Logger.Error("whatsapp: a chat PIN", "err", err)
 			return screen(wrong)
@@ -173,32 +174,29 @@ func (s *Server) waFlowChatPin(ctx context.Context, row flowRow, req whatsapp.Fl
 			const m = "You have a PIN already. To change it, open Settings › PIN in the Taskiem app or the web app: we send a code to this number first."
 			return finish("refused", m)
 		}
-		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_pin_set_hold($1, $2, '0'::interval)`, user, hashPassword(pin)); err != nil {
+		if err := s.setPin(ctx, user, pin, pinHoldAfterCode); err != nil {
 			s.Logger.Error("whatsapp: setting a chat PIN", "err", err)
 			return screen(wrong)
 		}
-		audit("whatsapp.pin.set", map[string]any{"via": "chat"})
-		return finish("done", "Your chat PIN is set. Keep it to yourself: it proves this chat is yours.")
+		audit("whatsapp.pin.set", map[string]any{"via": "chat", "hold_hours": int(pinHoldAfterCode.Hours())})
+		return finish("done", "Your chat PIN is set. Keep it to yourself: it proves this chat is yours. It pays and approves from this time tomorrow.")
 	}
-	t, err := s.tryPin(ctx, user, pin)
-	switch {
-	case err != nil:
+	// Waking the chat moves no money and approves nothing: a PIN inside
+	// its hold proves the chat too.
+	t, err := s.tryPin(ctx, user, pin, false)
+	if err != nil {
 		s.Logger.Error("whatsapp: checking a PIN", "err", err)
 		return screen(wrong)
-	case t.None:
-		const m = "You have no chat PIN. Link this number again from the web app."
-		return finish("refused", m)
-	case t.LockedUntil != nil:
-		m := "Your PIN is locked after too many wrong tries, until " + t.LockedUntil.UTC().Format("15:04") + " UTC."
-		return finish("refused", m)
 	}
-	ok, failures, nowLocked := t.Right, t.Failures, t.NowLocked
-	if !ok {
-		audit("whatsapp.pin.fail", map[string]any{"failures": failures, "via": "wake"})
-		if nowLocked {
-			return finish("refused", "Too many wrong PINs: your PIN is locked for 15 minutes.")
+	if !t.Right {
+		if t.Wrong {
+			audit("whatsapp.pin.fail", map[string]any{"failures": t.Failures, "via": "wake"})
 		}
-		return screen(fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-failures))
+		code, m := t.refusal("Link this number again from the web app.")
+		if code == "pin_wrong" {
+			return screen(m)
+		}
+		return finish("refused", m)
 	}
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_binding_wake('whatsapp', $1)`, user); err != nil {
 		s.Logger.Error("whatsapp: waking a binding", "err", err)

@@ -1,6 +1,7 @@
 package runtimetest
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"net/netip"
@@ -86,7 +87,7 @@ func New(t testing.TB) *Env {
 	reg.SetTenantSource(src.Connectors)
 	reg.SetVersionSource(src.Version)
 	guard := &egress.Guard{Blocked: func(a netip.Addr) bool { return !a.IsLoopback() && egress.BlockedAddr(a) }}
-	vault := &secrets.Vault{Pool: d.App, KMS: kms, RootKey: "root"}
+	vault := &secrets.Vault{Pool: d.App, KMS: kms, RootKey: "root", PinKey: bytes.Repeat([]byte{7}, secrets.PinKeyLen)}
 	e := &Env{DB: d, Store: &runtime.Store{Pool: d.App, Registry: reg, PII: vault, HooksURL: "https://hooks.test/hooks"}, Registry: reg, Provider: prov, Tenant: tn.ID,
 		Secrets: runtime.MapSecrets{}, Vault: vault, Egress: guard, Connectors: src}
 	// Before the database is dropped (cleanups run last-registered first).

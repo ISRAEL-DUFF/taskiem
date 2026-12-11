@@ -338,6 +338,17 @@ function Withdrawals({
                 <span className="block">
                   {approvalLine(r.two_approvers_above_kobo)}
                 </span>
+                {r.withdraw_to.withdraw_from && (
+                  <span className="block" data-testid="withdraw-from">
+                    Changed less than 24 hours ago: nothing is paid to it
+                    until{" "}
+                    {new Date(r.withdraw_to.withdraw_from).toLocaleString(
+                      "en-NG",
+                      { dateStyle: "medium", timeStyle: "short" },
+                    )}
+                    . This keeps your money safe if someone else changed it.
+                  </span>
+                )}
               </span>
             }
             testid="withdraw-to"
@@ -401,9 +412,12 @@ function SweepToBank({
     s?.keep_kobo ? String(s.keep_kobo / 100) : "",
   );
   const act = useAction();
+  // Turning it on or loosening it is confirmed with the owner's passkey.
+  const step = useStepUp();
   const fee = s ? naira(s.fee_allowance_kobo) : "";
   return (
     <section className="card" aria-labelledby="sweep-h" data-testid="sweep">
+      {step.modal}
       <h2 id="sweep-h">Send money to your bank automatically</h2>
       {s?.waiting && (
         <div className="warning" role="note" data-testid="sweep-waiting">
@@ -506,8 +520,14 @@ function SweepToBank({
                 void act.run(async () => {
                   const req = sweepRequest(mode, day, time, above, keep);
                   if (!req.body) throw new Error(req.problem);
-                  await plainly(
-                    put("/v1/settings/receive-money/sweep", req.body),
+                  const body = req.body;
+                  await step.request("send money to your bank", (proof) =>
+                    plainly(
+                      put("/v1/settings/receive-money/sweep", {
+                        ...body,
+                        ...proof,
+                      }),
+                    ),
                   );
                   setEditing(false);
                   onDone(
@@ -550,9 +570,13 @@ function WithdrawTo({ r, onDone }: { r: ReceiveMoney; onDone: () => void }) {
     r.two_approvers_above_kobo ? String(r.two_approvers_above_kobo / 100) : "",
   );
   const act = useAction();
+  // Another account than the one saved is confirmed with the owner's
+  // passkey, asked for that account.
+  const step = useStepUp();
   const problem = number ? accountProblem(number) : "";
   return (
     <div data-testid="withdraw-to-form">
+      {step.modal}
       <ErrorBox error={banks.error} />
       <div className="saved-fill-line">
         <SavedFill
@@ -622,13 +646,16 @@ function WithdrawTo({ r, onDone }: { r: ReceiveMoney; onDone: () => void }) {
                   "The amount for two owners is a number of naira, such as 500000.",
                 );
               const bank = list.find((b) => b.code === code);
-              await plainly(
-                put("/v1/settings/receive-money/withdrawals", {
-                  bank_code: code,
-                  bank_name: bank?.name ?? "",
-                  account_number: number,
-                  two_approvers_above_kobo: twoKobo,
-                }),
+              await step.request("where withdrawals go", (proof) =>
+                plainly(
+                  put("/v1/settings/receive-money/withdrawals", {
+                    bank_code: code,
+                    bank_name: bank?.name ?? "",
+                    account_number: number,
+                    two_approvers_above_kobo: twoKobo,
+                    ...proof,
+                  }),
+                ),
               );
               onDone();
             }, false)

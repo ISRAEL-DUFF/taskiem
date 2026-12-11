@@ -522,23 +522,38 @@ func (s *Server) tellHoldersSent(ctx context.Context, tenant uuid.UUID, perms []
 		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: link, Group: group}); err != nil {
 			return err
 		}
-		for _, channel := range []string{"whatsapp", "telegram", "slack"} {
-			addrs, err := chatAddrsTx(ctx, tx, channel, users)
-			if err != nil {
-				return err
-			}
-			for _, u := range users {
-				if a, ok := addrs[u]; ok && !slices.ContainsFunc(to, func(t linkTold) bool { return t.addr == a }) {
-					to = append(to, linkTold{channel: channel, addr: a, user: u})
-				}
-			}
-		}
-		return nil
+		to, err = chatsOfTx(ctx, tx, users)
+		return err
 	})
 	if err != nil {
 		s.Logger.Warn("links: telling a business", "tenant", tenant, "err", err)
 		return
 	}
+	s.sendTold(ctx, tenant, to, words, buttons, sent)
+}
+
+// chatsOfTx is where each of users is reached in chat (WhatsApp, Telegram,
+// Slack), each address once.
+func chatsOfTx(ctx context.Context, tx pgx.Tx, users []uuid.UUID) ([]linkTold, error) {
+	var to []linkTold
+	for _, channel := range []string{"whatsapp", "telegram", "slack"} {
+		addrs, err := chatAddrsTx(ctx, tx, channel, users)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			if a, ok := addrs[u]; ok && !slices.ContainsFunc(to, func(t linkTold) bool { return t.addr == a }) {
+				to = append(to, linkTold{channel: channel, addr: a, user: u})
+			}
+		}
+	}
+	return to, nil
+}
+
+// sendTold sends words to each chat of to, in its reader's language, with
+// buttons when given, hearing of each message sent.
+func (s *Server) sendTold(ctx context.Context, tenant uuid.UUID, to []linkTold, words func(lang.Tag) (string, string),
+	buttons func(lang.Tag) []whatsapp.Button, sent func(channel, addr, id string)) {
 	for _, t := range to {
 		ch, err := s.chatChannelFor(ctx, t.channel, tenant)
 		if err != nil {

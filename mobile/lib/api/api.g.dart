@@ -2740,12 +2740,6 @@ class TaskiemApi {
     return AddMeFingerprintResponse.fromJson(j as Map<String, dynamic>);
   }
 
-  /// A code to your phone, to turn on paying by fingerprint (`POST /v1/me/fingerprint/code`)
-  Future<FingerprintCodeResponse> fingerprintCode({required FingerprintCodeRequest body}) async {
-    final j = await _t.send('POST', '/v1/me/fingerprint/code', body: body.toJson());
-    return FingerprintCodeResponse.fromJson(j as Map<String, dynamic>);
-  }
-
   /// Stop paying by fingerprint on a phone (`DELETE /v1/me/fingerprint/{id}`)
   Future<void> removeMeFingerprint({required String id}) async {
     await _t.send('DELETE', '/v1/me/fingerprint/${Uri.encodeComponent(id)}');
@@ -12565,23 +12559,32 @@ class WhatsAppBindingPending {
 }
 
 class WhatsAppPin {
-  const WhatsAppPin({this.lockedUntil, required this.set, this.setAt});
+  const WhatsAppPin({this.lockedUntil, this.paysFrom, required this.set, this.setAt, this.switchedOff});
 
   /// Wrong PINs lock it until then.
   final DateTime? lockedUntil;
+  /// Set after only a code to the phone, it pays and approves nothing until
+  /// then.
+  final DateTime? paysFrom;
   final bool set;
   final DateTime? setAt;
+  /// Switched off after twenty wrong tries, until it is set again.
+  final bool? switchedOff;
 
   factory WhatsAppPin.fromJson(Map<String, dynamic> j) => WhatsAppPin(
         lockedUntil: j['locked_until'] == null ? null : DateTime.parse(j['locked_until'] as String),
+        paysFrom: j['pays_from'] == null ? null : DateTime.parse(j['pays_from'] as String),
         set: j['set'] as bool,
         setAt: j['set_at'] == null ? null : DateTime.parse(j['set_at'] as String),
+        switchedOff: j['switched_off'] == null ? null : j['switched_off'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
         'locked_until': ?lockedUntil?.toUtc().toIso8601String(),
+        'pays_from': ?paysFrom?.toUtc().toIso8601String(),
         'set': set,
         'set_at': ?setAt?.toUtc().toIso8601String(),
+        'switched_off': ?switchedOff,
       };
 }
 
@@ -19121,7 +19124,7 @@ class ConfirmPaymentRequest {
 
   final bool? again;
   final Map<String, dynamic>? passkey;
-  /// The person's six-digit PIN, typed in the app's own pad (never sent in a
+  /// The person's four-digit PIN, typed in the app's own pad (never sent in a
   /// message)
   final String? pin;
   /// The sheet's Send them a receipt, as it is confirmed
@@ -19799,18 +19802,23 @@ class PutStaffPayAccountResponse {
 }
 
 class MePin {
-  const MePin({this.codeTo, required this.digits, this.lockedUntil, this.renew, required this.set, this.setAt, required this.ways});
+  const MePin({this.codeTo, required this.digits, this.lockedUntil, this.paysFrom, this.renew, required this.set, this.setAt, this.switchedOff, required this.ways});
 
   /// The phone a code goes to, masked; only with `code` among the ways
   final String? codeTo;
   /// How many digits a PIN is (4)
   final int digits;
   final DateTime? lockedUntil;
+  /// Set after only a code to the phone, the PIN pays and approves nothing
+  /// until then (24 hours).
+  final DateTime? paysFrom;
   /// The last PIN was removed when PINs became four digits, and none is set
   /// since
   final bool? renew;
   final bool set;
   final DateTime? setAt;
+  /// Switched off after twenty wrong tries; setting it again brings it back.
+  final bool? switchedOff;
   /// What may confirm setting or changing the PIN now
   final List<String> ways;
 
@@ -19818,9 +19826,11 @@ class MePin {
         codeTo: j['code_to'] == null ? null : j['code_to'] as String,
         digits: (j['digits'] as num).toInt(),
         lockedUntil: j['locked_until'] == null ? null : DateTime.parse(j['locked_until'] as String),
+        paysFrom: j['pays_from'] == null ? null : DateTime.parse(j['pays_from'] as String),
         renew: j['renew'] == null ? null : j['renew'] as bool,
         set: j['set'] as bool,
         setAt: j['set_at'] == null ? null : DateTime.parse(j['set_at'] as String),
+        switchedOff: j['switched_off'] == null ? null : j['switched_off'] as bool,
         ways: (j['ways'] as List).map((e) => e as String).toList(),
       );
 
@@ -19828,9 +19838,11 @@ class MePin {
         'code_to': ?codeTo,
         'digits': digits,
         'locked_until': ?lockedUntil?.toUtc().toIso8601String(),
+        'pays_from': ?paysFrom?.toUtc().toIso8601String(),
         'renew': ?renew,
         'set': set,
         'set_at': ?setAt?.toUtc().toIso8601String(),
+        'switched_off': ?switchedOff,
         'ways': ways.map((e) => e).toList(),
       };
 }
@@ -27386,31 +27398,43 @@ class FingerprintDevice {
 }
 
 class AddMeFingerprintRequest {
-  const AddMeFingerprintRequest({this.code, required this.device, this.passkey, this.pin, required this.publicKey, this.totp});
+  const AddMeFingerprintRequest({this.attestation, required this.device, this.passkey, required this.publicKey});
 
-  final String? code;
+  final AddMeFingerprintRequestAttestation? attestation;
   final AddMeFingerprintRequestDevice device;
   final Map<String, dynamic>? passkey;
-  final String? pin;
   final String publicKey;
-  final String? totp;
 
   factory AddMeFingerprintRequest.fromJson(Map<String, dynamic> j) => AddMeFingerprintRequest(
-        code: j['code'] == null ? null : j['code'] as String,
+        attestation: j['attestation'] == null ? null : AddMeFingerprintRequestAttestation.fromJson(j['attestation'] as Map<String, dynamic>),
         device: AddMeFingerprintRequestDevice.fromJson(j['device'] as Map<String, dynamic>),
         passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
-        pin: j['pin'] == null ? null : j['pin'] as String,
         publicKey: j['public_key'] as String,
-        totp: j['totp'] == null ? null : j['totp'] as String,
       );
 
   Map<String, dynamic> toJson() => {
-        'code': ?code,
+        'attestation': ?attestation?.toJson(),
         'device': device.toJson(),
         'passkey': ?passkey,
-        'pin': ?pin,
         'public_key': publicKey,
-        'totp': ?totp,
+      };
+}
+
+class AddMeFingerprintRequestAttestation {
+  const AddMeFingerprintRequestAttestation({required this.format, required this.statement});
+
+  final String format;
+  /// Base64, at most 32 KB.
+  final String statement;
+
+  factory AddMeFingerprintRequestAttestation.fromJson(Map<String, dynamic> j) => AddMeFingerprintRequestAttestation(
+        format: j['format'] as String,
+        statement: j['statement'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'format': format,
+        'statement': statement,
       };
 }
 
@@ -27445,43 +27469,6 @@ class AddMeFingerprintResponse {
 
   Map<String, dynamic> toJson() => {
         'device': device.toJson(),
-      };
-}
-
-class FingerprintCodeRequest {
-  const FingerprintCodeRequest({this.via});
-
-  final String? via;
-
-  factory FingerprintCodeRequest.fromJson(Map<String, dynamic> j) => FingerprintCodeRequest(
-        via: j['via'] == null ? null : j['via'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'via': ?via,
-      };
-}
-
-class FingerprintCodeResponse {
-  const FingerprintCodeResponse({required this.expiresIn, required this.sentVia, this.testCode});
-
-  final int expiresIn;
-  final String sentVia;
-  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
-  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
-  /// present otherwise.
-  final String? testCode;
-
-  factory FingerprintCodeResponse.fromJson(Map<String, dynamic> j) => FingerprintCodeResponse(
-        expiresIn: (j['expires_in'] as num).toInt(),
-        sentVia: j['sent_via'] as String,
-        testCode: j['test_code'] == null ? null : j['test_code'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'expires_in': expiresIn,
-        'sent_via': sentVia,
-        'test_code': ?testCode,
       };
 }
 
@@ -27704,18 +27691,22 @@ class ReceiveMoneySweep {
 }
 
 class ReceiveMoneyWithdrawTo {
-  const ReceiveMoneyWithdrawTo({required this.accountName, required this.accountNumber, required this.bankCode, this.bankName});
+  const ReceiveMoneyWithdrawTo({required this.accountName, required this.accountNumber, required this.bankCode, this.bankName, this.withdrawFrom});
 
   final String accountName;
   final String accountNumber;
   final String bankCode;
   final String? bankName;
+  /// Withdrawals and the sweep reach this account from then, 24 hours after it
+  /// replaced another; absent once they can, and for the first account saved
+  final DateTime? withdrawFrom;
 
   factory ReceiveMoneyWithdrawTo.fromJson(Map<String, dynamic> j) => ReceiveMoneyWithdrawTo(
         accountName: j['account_name'] as String,
         accountNumber: j['account_number'] as String,
         bankCode: j['bank_code'] as String,
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        withdrawFrom: j['withdraw_from'] == null ? null : DateTime.parse(j['withdraw_from'] as String),
       );
 
   Map<String, dynamic> toJson() => {
@@ -27723,6 +27714,7 @@ class ReceiveMoneyWithdrawTo {
         'account_number': accountNumber,
         'bank_code': bankCode,
         'bank_name': ?bankName,
+        'withdraw_from': ?withdrawFrom?.toUtc().toIso8601String(),
       };
 }
 
@@ -27764,13 +27756,16 @@ class ListReceiveMoneyBanksResponse {
 }
 
 class PutReceiveMoneySweepRequest {
-  const PutReceiveMoneySweepRequest({this.aboveKobo, this.day, this.keepKobo, required this.mode, this.time});
+  const PutReceiveMoneySweepRequest({this.aboveKobo, this.day, this.keepKobo, required this.mode, this.passkey, this.time});
 
   /// For above, at least 100000 (NGN 1,000)
   final int? aboveKobo;
   final String? day;
   final int? keepKobo;
   final String mode;
+  /// A passkey assertion for a challenge asked for receive_money.sweep on the
+  /// account the sweep pays; needed to turn it on or loosen it
+  final Map<String, dynamic>? passkey;
   /// HH:MM, Lagos time
   final String? time;
 
@@ -27779,6 +27774,7 @@ class PutReceiveMoneySweepRequest {
         day: j['day'] == null ? null : j['day'] as String,
         keepKobo: j['keep_kobo'] == null ? null : (j['keep_kobo'] as num).toInt(),
         mode: j['mode'] as String,
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
         time: j['time'] == null ? null : j['time'] as String,
       );
 
@@ -27787,16 +27783,20 @@ class PutReceiveMoneySweepRequest {
         'day': ?day,
         'keep_kobo': ?keepKobo,
         'mode': mode,
+        'passkey': ?passkey,
         'time': ?time,
       };
 }
 
 class PutReceiveMoneyWithdrawalsRequest {
-  const PutReceiveMoneyWithdrawalsRequest({required this.accountNumber, required this.bankCode, this.bankName, this.twoApproversAboveKobo});
+  const PutReceiveMoneyWithdrawalsRequest({required this.accountNumber, required this.bankCode, this.bankName, this.passkey, this.twoApproversAboveKobo});
 
   final String accountNumber;
   final String bankCode;
   final String? bankName;
+  /// A passkey assertion for a challenge asked for receive_money.account on
+  /// this account; needed for an account other than the one saved
+  final Map<String, dynamic>? passkey;
   /// Withdrawals of this much or more take two owners; 0 for one.
   final int? twoApproversAboveKobo;
 
@@ -27804,6 +27804,7 @@ class PutReceiveMoneyWithdrawalsRequest {
         accountNumber: j['account_number'] as String,
         bankCode: j['bank_code'] as String,
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
         twoApproversAboveKobo: j['two_approvers_above_kobo'] == null ? null : (j['two_approvers_above_kobo'] as num).toInt(),
       );
 
@@ -27811,6 +27812,7 @@ class PutReceiveMoneyWithdrawalsRequest {
         'account_number': accountNumber,
         'bank_code': bankCode,
         'bank_name': ?bankName,
+        'passkey': ?passkey,
         'two_approvers_above_kobo': ?twoApproversAboveKobo,
       };
 }
@@ -28513,7 +28515,7 @@ class YouConfirmPaymentRequest {
 
   final bool? again;
   final Map<String, dynamic>? passkey;
-  /// The person's six-digit PIN, typed in the app's own pad (never sent in a
+  /// The person's four-digit PIN, typed in the app's own pad (never sent in a
   /// message)
   final String? pin;
   /// The sheet's Send them a receipt, as it is confirmed
