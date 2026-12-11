@@ -437,8 +437,8 @@ func TestSSOAdminsAreNotConfinedToEnrolling(t *testing.T) {
 		t.Fatalf("an SSO administrator without a passkey: %v", me)
 	}
 	ada.must(200, "GET", "/v1/workflows", nil)
-	if st, body := ada.do("POST", "/v1/me/passkeys/options", nil); st != 403 || toJSON(body["reauth"]) != `["sign_in"]` {
-		t.Fatalf("an SSO session was offered a passkey to add: %d %v", st, body)
+	if st, body := ada.do("POST", "/v1/me/totp", nil); st != 403 || toJSON(body["reauth"]) != `["sign_in"]` {
+		t.Fatalf("an SSO session set up a factor: %d %v", st, body)
 	}
 	// A member without administrative permissions is not held.
 	idp.Claims = map[string]any{"sub": "u-bob", "email": "bob@bank.test", "email_verified": true}
