@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/code_scanner.dart';
+import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/counter.dart';
 import 'package:taskiem/chat/sale_queue.dart';
 import 'package:taskiem/kit/kit.dart';
@@ -37,6 +38,7 @@ List<Map<String, dynamic>> _items() => [
 class _Net {
   bool down = false;
   String? refuse;
+  bool fault = false;
 }
 
 void main() {
@@ -102,7 +104,7 @@ void main() {
     expect(keys.press('Enter', at + 8), isNull, reason: 'short: a person');
   });
 
-  Future<({List<String> sent, void Function(String) camera})> open(WidgetTester t, {bool manager = false, _Net? net}) async {
+  Future<({List<String> sent, void Function(String) camera, Auth auth})> open(WidgetTester t, {bool manager = false, _Net? net}) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -138,6 +140,7 @@ void main() {
           };
         }
         if (net?.down ?? false) throw http.ClientException('no network');
+        if (p == '/v1/stock/sales' && (net?.fault ?? false)) return ok({'error': 'Something went wrong.'}, 500);
         if (p == '/v1/stock/sales' && net?.refuse != null) {
           sent.add('refused ${req.headers['Idempotency-Key']}');
           return ok({'error': net!.refuse}, 400);
@@ -178,7 +181,7 @@ void main() {
       await t.pump();
     }
     await t.pumpAndSettle();
-    return (sent: sent, camera: (String code) => seen!(ScannedCode(code, 'ean_13')));
+    return (sent: sent, camera: (String code) => seen!(ScannedCode(code, 'ean_13')), auth: chats.auth);
   }
 
   Future<void> settle(WidgetTester t) async {
@@ -461,6 +464,46 @@ void main() {
     await settle(t);
     expect(r.sent.last, startsWith('POST /v1/stock/sales {"lines":[{"item_id":"2","quantity":1,"price_kobo":70000}]'));
     expect(find.textContaining('Waiting to send ('), findsNothing);
+    await t.pump(const Duration(minutes: 2));
+  });
+
+  testWidgets('two barcodes in the camera\'s view are one item each, and a server at fault does not hold the day behind it', (t) async {
+    final net = _Net();
+    final r = await open(t, net: net);
+    await t.tap(find.bySemanticsLabel('Scan'));
+    await t.pump();
+    for (var i = 0; i < 6; i++) {
+      r.camera('6151100050014');
+      r.camera('6156000061122');
+    }
+    await t.pump();
+    expect(find.text('2 items'), findsOneWidget);
+    expect(find.bySemanticsLabel('Take payment ₦950'), findsOneWidget);
+
+    // Kept with no connection; then the server answers with a fault of its
+    // own, again and again: after five the sale is shown, to try or put away.
+    net.down = true;
+    await t.tap(find.bySemanticsLabel('Take payment ₦950'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Terminal'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Record sale'));
+    await settle(t);
+    expect(find.text('Waiting to send (1)'), findsOneWidget);
+    net
+      ..down = false
+      ..fault = true;
+    final queue = SaleQueue.of(r.auth);
+    for (var i = 0; i < saleFaults; i++) {
+      await t.runAsync(queue.send);
+      await t.pump();
+    }
+    expect(queue.held?.refused, 'The server could not take this sale (500). Try again later.');
+    expect(find.text('A sale could not be sent'), findsOneWidget);
+    net.fault = false;
+    await t.runAsync(() => queue.retry(queue.held!.id));
+    await t.pump();
+    expect(queue.count, 0);
     await t.pump(const Duration(minutes: 2));
   });
 }

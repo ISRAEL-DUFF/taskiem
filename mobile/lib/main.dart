@@ -24,6 +24,7 @@ import 'app/shortcuts.dart';
 import 'app/sound.dart' show chime;
 import 'app/store.dart' show LocalStore;
 import 'api/api.g.dart';
+import 'chat/sale_queue.dart';
 import 'chat/bills_page.dart' show openBill;
 import 'voice/voice_list.dart';
 import 'voice/voice_mic.dart' show VoiceMicButton;
@@ -506,6 +507,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // Voice: the microphone's settings read, and what waits on the phone
     // sent (docs/spec/voice.md §13).
     _voice.start();
+    // Counter sales made with no connection (docs/spec/counter.md §8) go
+    // when the network is back, whether or not the counter is opened again.
+    unawaited(SaleQueue.of(widget.auth).send());
     // Typing by voice in long boxes (docs/spec/voice.md §31): while voice
     // is on for the business, and the person has not turned it off.
     VoiceTyping.attach(this, transport: widget.auth.transport, voiceOn: _voice.mic, prefs: widget.prefs);

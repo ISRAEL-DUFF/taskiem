@@ -10,7 +10,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/transport.dart' show ApiError, Offline;
 import '../app/auth.dart';
-import '../app/store.dart' show SaleWaiting;
+import '../app/store.dart' show LocalStore, SaleWaiting;
 
 /// How long to wait before trying again after a send that did not get
 /// through: 5, 15 and 30 seconds, then every minute while the app is open.
@@ -20,6 +20,10 @@ const saleRetryEvery = Duration(minutes: 1);
 /// The most sales that wait on a phone: past it the counter asks for a
 /// connection first, so a day's selling is never only on one phone.
 const saleMaxWaiting = 200;
+
+/// How many faults of the server's in a row on one sale before it is shown
+/// as held.
+const saleFaults = 5;
 
 /// Whether the server refused a sale as it is (it can never go unchanged):
 /// what was sent is wrong, not allowed, about something gone, or its key
@@ -57,18 +61,25 @@ class SaleQueue extends ChangeNotifier {
   bool _sending = false;
   bool _stopped = false;
   int _tries = 0;
+  // The store the queue was made with: what it keeps and drops is there,
+  // though the session's own store changes under it (another business).
+  LocalStore? _bound;
+  LocalStore? get _local => _bound ??= auth.local;
+  // How often in a row the server answered the first sale with something
+  // that is neither a yes nor a refusal (a fault of its own).
+  int _faults = 0;
   Timer? _again;
 
   /// The sales waiting, oldest first.
-  List<SaleWaiting> get waiting => auth.local?.salesWaiting() ?? List.unmodifiable(auth.salesKept);
-  int get count => auth.local?.saleCount() ?? auth.salesKept.length;
+  List<SaleWaiting> get waiting => _local?.salesWaiting() ?? List.unmodifiable(auth.salesKept);
+  int get count => _local?.saleCount() ?? auth.salesKept.length;
   bool get full => count >= saleMaxWaiting;
 
   /// The first sale the server refused, which holds the others behind it.
   SaleWaiting? get held => waiting.where((s) => s.refused != null).firstOrNull;
 
   void _keep(SaleWaiting s) {
-    final local = auth.local;
+    final local = _local;
     if (local != null) {
       local.keepSale(s);
     } else {
@@ -82,7 +93,7 @@ class SaleQueue extends ChangeNotifier {
   }
 
   void _drop(String id) {
-    auth.local?.dropSale(id);
+    _local?.dropSale(id);
     auth.salesKept.removeWhere((x) => x.id == id);
   }
 
@@ -136,15 +147,29 @@ class SaleQueue extends ChangeNotifier {
         if (all.isEmpty || all.first.refused != null) break;
         final s = all.first;
         try {
-          await auth.transport.send('POST', '/v1/stock/sales', body: s.json['body'], headers: {'Idempotency-Key': s.id});
+          // A session that ended is not the queue's to end: the sales stay
+          // on the phone until the person signs in again or signs out.
+          await auth.transport.send('POST', '/v1/stock/sales', body: s.json['body'], headers: {'Idempotency-Key': s.id}, endsSession: false);
+          if (_stopped) break;
           _drop(s.id);
           _tries = 0;
+          _faults = 0;
           notifyListeners();
         } on ApiError catch (e) {
+          if (_stopped) break;
           if (!saleRefused(e.status)) {
             _tries++;
+            // A fault that does not pass must not hold the day's sales
+            // behind it with no way out: after five, it is shown as held,
+            // to try again or put away.
+            if (e.status != 401 && e.status != 429 && ++_faults >= saleFaults) {
+              _faults = 0;
+              _keep((id: s.id, at: s.at, json: {...s.json, 'refused': 'The server could not take this sale (${e.status}). Try again later.'}));
+              notifyListeners();
+            }
             break;
           }
+          _faults = 0;
           // Refused as it is: kept with why, and the rest wait behind it.
           _keep((id: s.id, at: s.at, json: {...s.json, 'refused': e.message}));
           notifyListeners();

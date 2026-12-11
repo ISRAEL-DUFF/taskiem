@@ -254,7 +254,11 @@ class _SellScreenState extends State<SellScreen> {
   final _putAway = <String>{};
   final _keys = ScanKeys();
   final _rowKeys = <String, GlobalKey>{};
-  ({String code, DateTime at})? _lastRead;
+  // When the camera last gave each code: two codes in view are each one
+  // item, not one on every frame.
+  final _lastRead = <String, DateTime>{};
+  // A code being saved on an item: not asked about again meanwhile.
+  String? _teaching;
 
   Transport get _t => widget.auth.transport;
   late final SaleQueue _queue = SaleQueue.of(widget.auth);
@@ -317,9 +321,9 @@ class _SellScreenState extends State<SellScreen> {
   // the same code counts again after a second and a half.
   void _fromCamera(ScannedCode c) {
     final now = DateTime.now();
-    final last = _lastRead;
-    if (last != null && last.code == c.text && now.difference(last.at) < const Duration(milliseconds: 1500)) return;
-    _lastRead = (code: c.text, at: now);
+    final last = _lastRead[c.text];
+    _lastRead[c.text] = now; // still in view: it counts again 1.5 s after it was last seen
+    if (last != null && now.difference(last) < const Duration(milliseconds: 1500)) return;
     _scan(c.text);
   }
 
@@ -327,7 +331,7 @@ class _SellScreenState extends State<SellScreen> {
     final items = _items;
     if (items == null || _asking || _busy) return;
     final it = findByCode(items, code);
-    if (it == null && _putAway.contains(codeForm(code))) return;
+    if (it == null && (_putAway.contains(codeForm(code)) || _teaching == codeForm(code))) return;
     if (it != null) {
       unawaited(HapticFeedback.lightImpact());
       unawaited(SystemSound.play(SystemSoundType.click));
@@ -399,6 +403,7 @@ class _SellScreenState extends State<SellScreen> {
     if (picked == null || !mounted) return;
     if (picked == '+new') return _newItem(code);
     final it = open.firstWhere((x) => x['id'] == picked);
+    _teaching = codeForm(code);
     try {
       await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(picked)}', body: {'code': code});
       if (!mounted) return;
@@ -410,7 +415,12 @@ class _SellScreenState extends State<SellScreen> {
       _add(it);
       showTkToast(context, 'Barcode saved. Next time it sells with no question.');
     } on Object catch (e) {
+      // Not saved (no connection): not asked again on every pass of the
+      // camera; the item sells by name meanwhile.
+      _putAway.add(codeForm(code));
       if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      _teaching = null;
     }
   }
 
@@ -512,8 +522,9 @@ class _SellScreenState extends State<SellScreen> {
   }
 
   Future<void> _record(String how, {int? tenderedKobo, Map<String, String>? customer, String? customerName}) async {
-    final items = _items!;
+    final items = _items;
     final rows = _rows;
+    if (!mounted || items == null) return;
     setState(() => _busy = true);
     final key = _saleKeys[saleSignature(rows, how, customer)] ??= 'counter-${uuid4()}';
     try {
@@ -532,21 +543,32 @@ class _SellScreenState extends State<SellScreen> {
       // No connection (or none in time): the sale is kept on the phone
       // under the same key and sent when the network is back. Sent twice,
       // it is one sale. Credit never comes here: it is refused before.
-      if (!mounted) return;
+      // Kept before anything else: the screen may be gone by now (the
+      // cashier went back while it was sending), the sale is not.
       if (how == 'credit' || _queue.full) {
+        if (!mounted) return;
         setState(() => _busy = false);
         showTkToast(context, how == 'credit' ? 'On credit needs a connection. Try again when you are back online.' : 'Connect first: $saleMaxWaiting sales are waiting to be sent.', error: true);
         return;
       }
       final at = DateTime.now();
       final total = saleTotal(rows);
-      _queue.add(
-        key: key,
-        at: at,
-        totalKobo: total,
-        words: [for (final r in rows) '${r.quantity} × ${itemName(items.firstWhere((x) => x['id'] == r.id, orElse: () => const {}), items)}'].join(', '),
-        body: offlineSaleBody(rows, how, at, tenderedKobo: tenderedKobo),
-      );
+      try {
+        _queue.add(
+          key: key,
+          at: at,
+          totalKobo: total,
+          words: [for (final r in rows) '${r.quantity} × ${itemName(items.firstWhere((x) => x['id'] == r.id, orElse: () => const {}), items)}'].join(', '),
+          body: offlineSaleBody(rows, how, at, tenderedKobo: tenderedKobo),
+        );
+      } on Object {
+        // The phone could not keep it (its storage): said, not hidden.
+        if (!mounted) return;
+        setState(() => _busy = false);
+        showTkToast(context, 'This phone could not keep the sale. Try again when you are back online.', error: true);
+        return;
+      }
+      if (!mounted) return;
       setState(() {
         _takeStock(rows, items);
         _sold = {
@@ -1203,7 +1225,7 @@ class _WaitingSheetState extends State<_WaitingSheet> {
     final go = await askSure(
       context,
       title: 'Remove this sale of ${naira(s.totalKobo)}?',
-      body: 'It was never sent, so it will be in no record. Do this only if the sale did not happen.',
+      body: 'The server has not taken it, so it will be in no record. Do this only if the sale did not happen.',
       ok: 'Remove',
       danger: true,
     );
