@@ -24526,6 +24526,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       requestBody:
         content:
           application/json:
@@ -24559,6 +24560,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -24583,6 +24585,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -24648,6 +24651,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       requestBody:
         content:
           application/json:
@@ -24681,6 +24685,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -24726,6 +24731,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -24772,6 +24778,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: member.manage
+      x-taskiem-all-environments: true
       requestBody:
         required: true
         content:
@@ -28499,6 +28506,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: connection.manage
+      x-taskiem-all-environments: true
       requestBody:
         content:
           application/json:
@@ -45779,6 +45787,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: policy.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: name
         in: path
@@ -45831,6 +45840,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: policy.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: name
         in: path
@@ -50516,6 +50526,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: connector.manage
+      x-taskiem-all-environments: true
       requestBody:
         required: true
         content:
@@ -50573,6 +50584,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: connector.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -52247,6 +52259,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit,connection.manage
+      x-taskiem-all-environments: true
       requestBody:
         required: true
         content:
@@ -53482,6 +53495,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       requestBody:
         required: true
         content:
@@ -53575,6 +53589,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53625,6 +53640,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53686,6 +53702,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53751,6 +53768,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53882,6 +53900,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -54004,6 +54023,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -54073,6 +54093,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -54130,6 +54151,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
