@@ -194,7 +194,7 @@ func TestOperatorSessionsAreSeparate(t *testing.T) {
 	if st, _ := owner.do("GET", "/v1/ops/me", nil); st != 401 {
 		t.Errorf("tenant session on operator routes: %d", st)
 	}
-	apiKey := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "k", "permissions": []string{"workflow.read"}})["key"].(string)
+	apiKey := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "k", "permissions": []string{"workflow.read"}})["key"].(string)
 	if st, _ := (&client{t: t, base: w.base, token: apiKey}).do("GET", "/v1/ops/tenants", nil); st != 401 {
 		t.Errorf("tenant API key on operator routes: %d", st)
 	}

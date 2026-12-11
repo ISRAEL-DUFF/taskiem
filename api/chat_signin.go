@@ -695,7 +695,8 @@ func emailDomain(email string) string {
 }
 
 // waSignOutEverywhere answers "sign out everywhere": every web session of
-// the person's ends, in every business; chat is not a session and goes on.
+// the person's ends, in every business, and every API key they made
+// (AUTH-6); chat is not a session and goes on.
 func (s *Server) waSignOutEverywhere(ctx context.Context, c *chat) error {
 	tenants, err := s.userTenants(ctx, c.p.UserID)
 	if err != nil {
@@ -711,6 +712,9 @@ func (s *Server) waSignOutEverywhere(ctx context.Context, c *chat) error {
 		// Their own side's sessions too, which no business scope reaches
 		// (not counted: the count is of their businesses' sessions).
 		if _, err := tx.Exec(ctx, `SELECT taskiem_auth_revoke_sessions($1, NULL)`, c.p.UserID); err != nil {
+			return err
+		}
+		if err := endKeysTx(ctx, tx, c.p.UserID, tenants, "signout_everywhere", ""); err != nil {
 			return err
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "auth.signout_everywhere", c.p.UserID.String(), map[string]any{"sessions": n})

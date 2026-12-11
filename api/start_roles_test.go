@@ -38,7 +38,7 @@ func TestStartRoles(t *testing.T) {
 	op.must(201, "POST", "/v1/workflows/"+wf+"/runs", start)
 	owner.must(201, "POST", "/v1/workflows/"+wf+"/runs", start)
 	// A key acts as its owner.
-	key := &client{t: t, base: w.base, token: owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ci", "permissions": []string{"run.start"}})["key"].(string)}
+	key := &client{t: t, base: w.base, token: owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ci", "permissions": []string{"run.start"}})["key"].(string)}
 	key.must(201, "POST", "/v1/workflows/"+wf+"/runs", start)
 
 	// The chat: the builder is told who may; the operator gets to yes.

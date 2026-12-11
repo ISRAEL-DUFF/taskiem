@@ -282,7 +282,8 @@ func devKey(ctx context.Context, base string, st *devState) (string, error) {
 	var key struct {
 		Key string `json:"key"`
 	}
-	err := post("/v1/api-keys", login.Token, map[string]any{"name": "taskiem dev", "expires_days": 365,
+	// Making a key asks for a fresh proof: the password just signed in with.
+	err := post("/v1/api-keys", login.Token, map[string]any{"name": "taskiem dev", "expires_days": 365, "password": st.Password,
 		"permissions": []string{"workflow.read", "workflow.edit", "workflow.publish", "run.read", "run.start", "run.cancel"}}, &key)
 	if err != nil {
 		return "", fmt.Errorf("dev: API key: %w", err)

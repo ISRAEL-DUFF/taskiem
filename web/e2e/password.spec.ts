@@ -116,7 +116,7 @@ test("an invited person joins a sub-tenant with a passkey from the emailed link"
     return (await res.json()) as T;
   };
   const login = await post<{ token: string }>("/v1/auth/login", "", { email: "owner@e2e.test", password: "correct horse battery", bearer: true });
-  const key = (await post<{ key: string }>("/v1/api-keys", login.token, { name: `onboarding ${Date.now()}`, permissions: ["partner.read", "partner.manage"] })).key;
+  const key = (await post<{ key: string }>("/v1/api-keys", login.token, { name: `onboarding ${Date.now()}`, password: "correct horse battery", permissions: ["partner.read", "partner.manage"] })).key;
   const company = `Company ${Date.now()}`;
   const sub = (await post<{ id: string }>("/v1/partner/sub-tenants", key, { name: company })).id;
   const email = `holder-${Date.now()}@e2e.test`;

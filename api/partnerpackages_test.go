@@ -169,7 +169,7 @@ func TestWorkflowPackages(t *testing.T) {
 	}
 
 	// A read-only key installs nothing; unsharing stops new installs.
-	ro := &client{t: t, base: w.base, token: p.owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ro", "permissions": []string{"partner.read"}})["key"].(string)}
+	ro := &client{t: t, base: w.base, token: p.owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ro", "permissions": []string{"partner.read"}})["key"].(string)}
 	ro.must(403, "POST", "/v1/partner/sub-tenants/"+other+"/workflows", map[string]any{"package": pkg})
 	p.key.must(200, "DELETE", "/v1/partner/workflows/"+pkg+"/share", nil)
 	p.key.must(404, "DELETE", "/v1/partner/workflows/"+pkg+"/share", nil)

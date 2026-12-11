@@ -24771,7 +24771,9 @@ paths:
       - Members
       summary: Create an API key
       description: Issues a key with the permissions given (no more than the caller holds), optionally limited to
-        one environment. The answer holds the key; it is never shown again. Needs a confirmed email.
+        one environment. The answer holds the key; it is never shown again. Needs a confirmed email, and a fresh
+        proof that it is the person, as FactorProof describes (a passkey assertion is for `account.reauth` and
+        `api_key.create`); 403 with `reauth` without it. Made by a person who is signed in, never with an API key.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -60669,6 +60671,13 @@ components:
         expires_days:
           type: integer
           description: 1 to 365; default 90.
+        password:
+          type: string
+          description: The proof, for a person with no passkey or authenticator.
+        totp:
+          type: string
+        passkey:
+          $ref: '#/components/schemas/PasskeyCredential'
     ApiKeyCreated:
       type: object
       required:

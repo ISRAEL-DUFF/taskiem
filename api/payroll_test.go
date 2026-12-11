@@ -209,7 +209,7 @@ func TestPayrollLeavers(t *testing.T) {
 	}
 
 	// Deprovisioned by the business's SCIM provider.
-	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "SCIM", "permissions": []string{"scim.provision"}})["key"].(string)
+	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "SCIM", "permissions": []string{"scim.provision"}})["key"].(string)
 	scim := &client{t: t, base: w.base, token: key}
 	ct := []string{"Content-Type", "application/scim+json"}
 	kemi := idOf(t, w.member(t, owner, "kemi@leavers.test", "cashier"))

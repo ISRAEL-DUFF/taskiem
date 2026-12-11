@@ -152,7 +152,7 @@ func TestBundleRoomAndPublishing(t *testing.T) {
 	owner.must(409, "POST", "/v1/page-builds/"+b["id"].(string)+"/make", map[string]any{"publish": true})
 
 	// An API key under four-eyes: drafts, said so, and no publish request.
-	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ci", "permissions": []string{"page.edit", "page.publish", "table.read", "table.edit", "workflow.edit", "workflow.publish"}})
+	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ci", "permissions": []string{"page.edit", "page.publish", "table.read", "table.edit", "workflow.edit", "workflow.publish"}})
 	kc := &client{t: t, base: w.base, token: key["key"].(string)}
 	var before int
 	_ = w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM publish_requests WHERE tenant_id = $1`, tenant).Scan(&before)

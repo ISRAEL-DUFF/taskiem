@@ -228,7 +228,7 @@ func TestWhatsAppBinding(t *testing.T) {
 		t.Error("audit shows the full number")
 	}
 	// API keys have no number.
-	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "k", "permissions": []string{"run.read"}})["key"].(string)
+	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "k", "permissions": []string{"run.read"}})["key"].(string)
 	(&client{t: t, base: w.base, token: key}).must(403, "POST", "/v1/me/whatsapp", map[string]any{"number": "+2348011112222"})
 }
 

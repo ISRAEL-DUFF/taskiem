@@ -21,13 +21,13 @@ func rolesOf(t *testing.T, c *client, email string) string {
 func TestSCIMProvisioning(t *testing.T) {
 	w := newWorld(t)
 	owner := w.tenant(t, "Bank", "owner@bank.test")
-	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "Okta SCIM", "permissions": []string{"scim.provision"}})["key"].(string)
+	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "Okta SCIM", "permissions": []string{"scim.provision"}})["key"].(string)
 	scim := &client{t: t, base: w.base, token: key}
 	ct := []string{"Content-Type", "application/scim+json"}
 
 	// Keys only, and only with scim.provision.
 	owner.must(401, "GET", "/scim/v2/Users", nil)
-	other := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "runs", "permissions": []string{"run.read"}})["key"].(string)
+	other := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "runs", "permissions": []string{"run.read"}})["key"].(string)
 	if out := (&client{t: t, base: w.base, token: other}).must(403, "GET", "/scim/v2/Users", nil); out["schemas"] == nil {
 		t.Errorf("not a SCIM error: %v", out)
 	}
@@ -131,7 +131,7 @@ func TestSCIMProvisioning(t *testing.T) {
 
 	// Another tenant's provider sees none of this.
 	owner2 := w.tenant(t, "Other", "owner@other.test")
-	key2 := owner2.must(201, "POST", "/v1/api-keys", map[string]any{"name": "SCIM", "permissions": []string{"scim.provision"}})["key"].(string)
+	key2 := owner2.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "SCIM", "permissions": []string{"scim.provision"}})["key"].(string)
 	scim2 := &client{t: t, base: w.base, token: key2}
 	scim2.must(404, "GET", "/scim/v2/Users/"+bobID, nil)
 	if out := scim2.must(200, "GET", "/scim/v2/Users", nil); out["totalResults"] != float64(0) {
@@ -163,7 +163,7 @@ func TestSCIMKeyHeldToOwnersStanding(t *testing.T) {
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "adm@bank.test", "password": "correct horse battery", "roles": []string{"admin"}})
 	owner.must(200, "PUT", "/v1/scim", map[string]any{"default_roles": []string{"viewer"}, "group_roles": map[string]any{"Finance": []string{"finance"}}})
 	adm := w.login(t, "adm@bank.test", "correct horse battery")
-	key := adm.must(201, "POST", "/v1/api-keys", map[string]any{"name": "mine", "permissions": []string{"scim.provision"}})["key"].(string)
+	key := adm.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "mine", "permissions": []string{"scim.provision"}})["key"].(string)
 	scim := &client{t: t, base: w.base, token: key}
 
 	// Stripping: deactivating the bookkeeper would take finance away.
@@ -187,7 +187,7 @@ func TestSCIMKeyHeldToOwnersStanding(t *testing.T) {
 	}
 
 	// The owner's key does both.
-	okey := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "Okta", "permissions": []string{"scim.provision"}})["key"].(string)
+	okey := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "Okta", "permissions": []string{"scim.provision"}})["key"].(string)
 	oscim := &client{t: t, base: w.base, token: okey}
 	oscim.must(200, "PATCH", "/scim/v2/Groups/"+grp["id"].(string), map[string]any{"Operations": []any{map[string]any{"op": "replace", "value": map[string]any{"displayName": "Finance"}}}}, ct...)
 	if got := rolesOf(t, owner, "adm@bank.test"); got != "admin,finance,viewer" {

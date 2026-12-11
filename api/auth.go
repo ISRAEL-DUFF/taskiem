@@ -1117,10 +1117,17 @@ type keyReq struct {
 	Permissions []string `json:"permissions"`
 	Environment string   `json:"environment,omitempty"`
 	ExpiresDays int      `json:"expires_days,omitempty"`
+	factorProof
 }
 
 // createKey issues a scoped API key and shows it once. A key cannot carry a
 // permission its creator lacks.
+//
+// A key lasts up to a year and outlives the session that made it, so a
+// session alone does not make one (security review AUTH-6): a person
+// makes it, with a fresh proof as a factor change has (proveFactor,
+// account.reauth and api_key.create). An API key makes no key: a leaked
+// one would otherwise mint others that survive its own revocation.
 func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 	var req keyReq
 	if err := decodeBody(r, &req); err != nil {
@@ -1132,6 +1139,10 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil || p.Agent != nil {
+		writeErr(w, http.StatusForbidden, "an API key is made by a person who is signed in, not with an API key")
+		return
+	}
 	for _, perm := range req.Permissions {
 		if !p.Can(perm) {
 			s.fail(w, r, fmt.Errorf("%w: cannot grant %s", errForbidden, perm))
@@ -1142,13 +1153,15 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: name and permissions are required", errBadRequest))
 		return
 	}
-	// A key made with a key limited to one environment is limited to it too.
 	env, err := keyEnvironment(p, req.Environment)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	req.Environment = env
+	if !s.proveFactor(w, r, req.factorProof, "api_key.create") {
+		return
+	}
 	days := req.ExpiresDays
 	if days <= 0 || days > 365 {
 		days = 90

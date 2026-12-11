@@ -237,6 +237,11 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		if used == nil || *used != *user {
 			return errResetLink
 		}
+		// A reset is what a person does when someone else may hold their
+		// account: the API keys they made end with their sessions (AUTH-6).
+		if err := endKeysTx(ctx, tx, *user, tenants, "password_reset", clientIP(r)); err != nil {
+			return err
+		}
 		// Only a link that reached the mailbox proves the mailbox: one
 		// sent in chat ("password") confirms no email and clears nothing.
 		var origin *string
@@ -301,6 +306,35 @@ func (s *Server) setPassword(ctx context.Context, user uuid.UUID, hash string, k
 		return nil
 	})
 	return email, err
+}
+
+// endKeysTx ends every API key the person made, in each of their
+// businesses (tx reaches them all), and records it where there were any
+// (auth.api_keys_ended). A password reset and "sign out everywhere" call
+// it: a key otherwise outlives both, for up to a year (AUTH-6).
+func endKeysTx(ctx context.Context, tx pgx.Tx, user uuid.UUID, tenants []uuid.UUID, why, ip string) error {
+	rows, err := tx.Query(ctx, `UPDATE api_keys SET revoked_at = now() WHERE owner_id = $1 AND revoked_at IS NULL RETURNING tenant_id`, user)
+	if err != nil {
+		return err
+	}
+	ended, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	n := map[uuid.UUID]int{}
+	for _, t := range ended {
+		n[t]++
+	}
+	for _, t := range tenants {
+		if n[t] == 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'auth.api_keys_ended', $2, jsonb_build_object('why', $3::text, 'ip', $4::text, 'keys', $5::bigint))`,
+			t, user.String(), why, ip, n[t]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // choosePassword records that the person chose their password themselves

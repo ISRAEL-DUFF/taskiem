@@ -136,7 +136,7 @@ func TestStartSomething(t *testing.T) {
 	again.must(200, "GET", "/v1/me", nil)
 
 	// An API key is not a person.
-	key := again.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ci", "permissions": []string{"run.read"}})
+	key := again.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ci", "permissions": []string{"run.read"}})
 	if st, _ := (&client{t: t, base: w.base, token: key["key"].(string)}).do("POST", "/v1/me/start", map[string]any{"kind": "workflows"}); st != 403 {
 		t.Errorf("an API key: %d", st)
 	}

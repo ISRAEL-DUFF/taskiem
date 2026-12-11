@@ -168,7 +168,7 @@ func TestSCIMInvitesExistingPeople(t *testing.T) {
 	w := newWorld(t)
 	acme := w.tenant(t, "Acme", "owner@acme.test")
 	bank := w.tenant(t, "Bank", "owner@bank.test")
-	key := &client{t: t, base: w.base, token: bank.must(201, "POST", "/v1/api-keys", map[string]any{"name": "idp", "permissions": []string{"scim.provision"}})["key"].(string)}
+	key := &client{t: t, base: w.base, token: bank.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "idp", "permissions": []string{"scim.provision"}})["key"].(string)}
 	created := key.must(201, "POST", "/scim/v2/Users", map[string]any{"schemas": []string{"urn:ietf:params:scim:schemas:core:2.0:User"},
 		"userName": "owner@acme.test", "emails": []map[string]any{{"value": "owner@acme.test", "primary": true}}})
 	if strings.Contains(toJSON(bank.must(200, "GET", "/v1/members", nil)), "owner@acme.test") {
@@ -275,7 +275,7 @@ func TestSignInTakesOnlyJSON(t *testing.T) {
 func TestSuspendedTenantsAndDisabledUsers(t *testing.T) {
 	w := newWorld(t)
 	owner := w.tenant(t, "Acme", "owner@acme.test")
-	key := &client{t: t, base: w.base, token: owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "k", "permissions": []string{"run.read"}})["key"].(string)}
+	key := &client{t: t, base: w.base, token: owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "k", "permissions": []string{"run.read"}})["key"].(string)}
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "ada@acme.test", "password": testPassword, "roles": []string{"viewer"}})
 	ada := w.login(t, "ada@acme.test", testPassword)
 	key.must(200, "GET", "/v1/runs", nil)
