@@ -129,6 +129,48 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: via is counter or web", errBadRequest))
 		return
 	}
+	p := principalFrom(r.Context())
+	// Sent before (the answer was lost, or a phone's queue sent it twice):
+	// answered with the sale as it was recorded, before today's items,
+	// prices or clock are asked. A price changed or an item removed since
+	// must not refuse a sale that is already made.
+	if was, ok, err := s.Stock.SaleByKey(r.Context(), p.TenantID, "api-"+key); err != nil {
+		s.stockFail(w, r, err)
+		return
+	} else if ok {
+		asked := make([]stock.SaleLine, 0, len(in.Lines))
+		for _, l := range in.Lines {
+			asked = append(asked, stock.SaleLine{ItemID: l.ItemID, Quantity: l.Quantity})
+		}
+		if !sameSale(was, asked, in.PaidHow) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "That was sent before as another sale. Send this one with a new Idempotency-Key.", "code": "key_used",
+				"sale": was})
+			return
+		}
+		// The first try's audit may not have been written: again, from the
+		// sale as it stands.
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			detail := map[string]any{"sale_id": was.ID, "amount_kobo": was.AmountKobo, "paid_how": was.PaidHow, "via": was.Via}
+			var changes []priceChange
+			for _, l := range was.Lines {
+				if l.ListedKobo != nil {
+					changes = append(changes, priceChange{Item: l.Item, ListedKobo: *l.ListedKobo, SoldKobo: l.PriceKobo})
+				}
+			}
+			if len(changes) > 0 {
+				detail["price_changes"] = changes
+			}
+			if was.Offline {
+				detail["offline"] = true
+			}
+			return auditTx(r, tx, "stock.sale", was.Reference, detail)
+		}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"sale": was, "left": s.saleLeft(r.Context(), p.TenantID, was.Lines)})
+		return
+	}
 	var soldAt time.Time
 	if in.Offline {
 		switch {
@@ -155,7 +197,6 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: sold_at is for a sale made offline", errBadRequest))
 		return
 	}
-	p := principalFrom(r.Context())
 	_, items, err := s.stockItems(r.Context(), p.TenantID)
 	if err != nil {
 		s.stockFail(w, r, err)

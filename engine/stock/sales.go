@@ -411,6 +411,27 @@ func (s *Stock) GetSale(ctx context.Context, tenant, id uuid.UUID) (CounterSale,
 	return x, err
 }
 
+// SaleByKey reads the sale recorded under a key, when there is one: a
+// request sent again is answered with it before anything about today's
+// items or prices is asked.
+func (s *Stock) SaleByKey(ctx context.Context, tenant uuid.UUID, key string) (CounterSale, bool, error) {
+	var x CounterSale
+	err := s.inTx(ctx, tenant, func(tx pgx.Tx) error {
+		var err error
+		x, err = scanSale(tx.QueryRow(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND key = $2`, tenant, key))
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return x, false, nil
+	}
+	if err != nil {
+		return x, false, err
+	}
+	x.Replayed = true
+	x, err = s.withShort(ctx, tenant, x)
+	return x, err == nil, err
+}
+
 // SalesTx lists a business's sales between from and to, newest first;
 // sales undone are left out.
 func SalesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) ([]CounterSale, error) {
@@ -599,8 +620,8 @@ type Day struct {
 	// ByVia is the total by where the sales were made (counter, chat,
 	// voice, web, workflow); sales that say none are left out.
 	ByVia map[string]int64 `json:"by_via"`
-	// OfflinePriced is the sales made offline at a price that was no
-	// longer the listed one when they were sent, and what they came to:
+	// OfflinePriced is the sales made offline that the phone sent on this
+	// day at a price that was no longer the listed one, and what they came to:
 	// for the owner to look at (the counter §8).
 	OfflinePriced     int   `json:"offline_priced"`
 	OfflinePricedKobo int64 `json:"offline_priced_kobo"`
@@ -637,6 +658,15 @@ func DayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time) (Day
 	if d.Sales, err = SalesTx(ctx, tx, tenant, from, to); err != nil {
 		return d, err
 	}
+	// Sales made offline are counted on the day the phone sent them, not
+	// the day they were made: one sent days late is still told to the
+	// owner, the morning after it came.
+	if err = tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(amount_kobo), 0) FROM stock_sales s
+		WHERE s.tenant_id = $1 AND s.offline AND s.created_at >= $2 AND s.created_at < $3 AND s.undone_at IS NULL
+		  AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.lines) l WHERE l ? 'listed_kobo')`,
+		tenant, from, to).Scan(&d.OfflinePriced, &d.OfflinePricedKobo); err != nil {
+		return d, err
+	}
 	top := map[string]*TopItem{}
 	var order []string
 	for _, x := range d.Sales {
@@ -648,15 +678,6 @@ func DayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time) (Day
 		d.Count++
 		if x.Status == "waiting" {
 			d.Waiting++
-		}
-		if x.Offline {
-			for _, l := range x.Lines {
-				if l.ListedKobo != nil {
-					d.OfflinePriced++
-					d.OfflinePricedKobo += x.AmountKobo
-					break
-				}
-			}
 		}
 		for _, l := range x.Lines {
 			t := top[l.ItemID]

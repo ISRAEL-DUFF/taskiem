@@ -320,7 +320,7 @@ On 9 December 2026 the founder took each recommendation below as the decision ([
 | The cashier's day | Open, sell, take cash out, close short and over; the managers told past the amount; a cashier-only session refused every other route |
 | Returns | Goods back to stock or not; cash, transfer and credit given back; the sale unchanged; the cash-up nets it |
 | The app and the web | The counter at 360 and 390 px, light and dark, with axe; the app's screens in the calm look, in the parity and looks tests; every word against the plain-words list |
-| End to end | A cashier with a Bluetooth scanner opens with a float, scans six items, takes cash and gives change, sends the receipt, sells two more on credit offline, closes the shift, and the owner's morning summary has all of it |
+| End to end | A cashier with a Bluetooth scanner opens with a float, scans six items, takes cash and gives change, sends the receipt, sells two more offline, closes the shift, and the owner's morning summary has all of it |
 
 ## 17. As built: C0 and C1 (10 December 2026)
 
@@ -468,4 +468,38 @@ Decided with the founder on 11 December: a sale made offline **stands at the pri
 | Send to terminal needs a connection | Send to terminal is C6; nothing to refuse yet |
 
 **Not tried.** A real phone in flight mode, the app closed and opened again with sales waiting, and a phone whose clock is wrong by more than five minutes (its sales would be refused and shown with the reason).
+
+## 22. C0 to C3 reviewed for bugs and gaps (11 December 2026)
+
+Two independent readings (the server, the phone app) and one of the web, after C3.
+
+**Fixed.**
+
+| What was wrong | Now |
+| --- | --- |
+| A sale sent again (its answer lost) was refused when a price had changed, the item was gone, or it had aged past 14 days, though it was already recorded; the cashier would take payment again | The key is looked up first: a sale sent before is answered as it was recorded, before today's items, prices or clock are asked (`Stock.SaleByKey`) |
+| The owner's summary counted an offline sale on the day it was made, so one sent a day or more late was never told | Counted on the day the phone sent it (`created_at`) |
+| The app lost a sale when the cashier left the counter while it was sending and the send then failed | Kept on the phone first, whether or not the screen is still there |
+| A session ended elsewhere: the queue's own send signed the phone out, which wipes its store and the sales waiting | The queue's sends do not end the session (`endsSession: false`, as voice) |
+| Waiting sales were sent only once the counter was opened again | The queue starts with the app's home |
+| A sale the server kept failing on (a fault of its own) held every sale behind it, with no way out | After five such answers it is shown as held, to try again or remove |
+| Two barcodes in the camera's view added an item on every frame | Each code is remembered by itself |
+| An unknown barcode was asked about again while its item was being saved, and on every pass after a failed save | Not asked while saving; put away after a failed save |
+| The queue read whichever store the session had at the moment | It keeps to the store it began with |
+| The phone's store failing to keep a sale left the screen on "Recording…" | Said in a notice; the sale stays on the screen |
+| The web showed the general offline words, not that the sale is not recorded | Fixed, with a browser test that drops the connection and records again under the same key |
+
+**Left, for the founder.**
+
+- **Offline is a way round the price rule.** The server cannot tell a sale truly made offline from one sent with `offline: true`. Anyone who may sell can send any price that way, dated up to 14 days back. It is audited and in the owner's summary (now on the day it arrives), but not refused. Closing it needs the server to know what prices the phone could have shown: a history of each item's price, checked against `sold_at`.
+- **A sale dated in the past** puts its cash in that past day's totals after the summary went out, and lowers stock now. A count taken between the sale and its sending books the gap as loss, then the sale lowers stock again.
+- **A session that ends by any other request's 401, or at app start,** still signs the phone out and wipes the sales waiting. Only the manual sign-out asks. Keeping them past a forced sign-out means deciding who may see them after.
+- **An offline sale of an item since removed** can never be recorded; the phone offers only Remove. So can one from a phone whose clock is more than five minutes ahead, until the clock is right.
+- **Nothing outside the counter says sales are waiting**, and a phone that never opened the counter online for a business cannot sell offline. The kept list can be up to 30 days old with no age shown. The 200 limit is checked after payment is taken, not before.
+- **The price rule is on this route only.** Chat's and voice's "sold … 45,000" still take any amount; a terminal's sale given its items skips it by design. Roles made by the business, and the builder role, have `table.edit` but not `sale.price`, so they lose the Stock page's custom amount.
+- **Cost prices** are kept off the counter's own routes, but `GET /v1/stock` and a sale's lines still carry them to anyone with `table.read`, as before this work.
+- **Receipt text messages** are once for a sale and a number, but any seller can send to any number for any sale, within the month's allowance and the per-number limits.
+- **Credit to "someone new" with a phone already in the book** goes on the customer who has that phone, under their name; with no phone, each new sale makes a new customer of that name.
+- **A scan while a sale is recording** is dropped with no sound; a handheld scan with a sheet open types into the sheet (§18).
+- **The summary's "See them on the Stock page"**: the Stock page lists a day by when sales were made, so one sent late is under its own day there.
 

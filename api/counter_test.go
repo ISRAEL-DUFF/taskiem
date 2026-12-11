@@ -114,6 +114,13 @@ func TestCounter(t *testing.T) {
 	if audit := toJSON(owner.must(200, "GET", "/v1/audit", nil)); !strings.Contains(audit, `"offline":true`) || !strings.Contains(audit, `{"item":"Indomie","listed_kobo":30000,"sold_kobo":25000}`) {
 		t.Fatalf("the offline sale's prices are not audited: %s", audit)
 	}
+	// Sent again after the price moved once more: still the sale that was
+	// made, not a refusal for today's price.
+	owner.must(200, "PATCH", "/v1/stock/items/"+indomie, map[string]any{"price_kobo": 31000})
+	if again := cashier.must(201, "POST", "/v1/stock/sales", away, "Idempotency-Key", "o1")["sale"].(map[string]any); again["id"] != kept["id"] || again["amount_kobo"] != float64(50000) {
+		t.Fatalf("sent again after the price changed: %v", again)
+	}
+	owner.must(200, "PATCH", "/v1/stock/items/"+indomie, map[string]any{"price_kobo": 30000})
 	if day := viewer.must(200, "GET", "/v1/stock/sales", nil); day["offline_priced"] != float64(1) || day["offline_priced_kobo"] != float64(50000) {
 		t.Fatalf("the day's offline sales: %v", day)
 	}
