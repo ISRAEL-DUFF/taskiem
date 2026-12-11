@@ -334,6 +334,11 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "this is your own side: switch to a business for this", "personal_only": true})
 			return
 		}
+		// An account unused for 180 days, reached by a code to its number:
+		// nothing opens until a second proof (number_check.go).
+		if !s.numberGate(w, r, p) {
+			return
+		}
 		if p.Agent != nil && !agentAllowed(r.Method, r.URL.Path) {
 			writeErr(w, http.StatusForbidden, "in a business, a field agent works on its page and the tables behind it only")
 			return
@@ -642,6 +647,12 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	slices.Sort(perms)
 	out := map[string]any{"tenant_id": p.TenantID, "roles": p.Roles, "permissions": perms, "auth_method": p.AuthMethod, "enrol_passkey": p.EnrolOnly,
 		"passkey_reason": p.PasskeyReason}
+	if codeSession(p) {
+		// A number unused for 180 days (number_check.go).
+		if hold, err := s.numberHoldOf(r, p); err == nil && hold.held {
+			out["number_check"] = numberCheckOut(hold)
+		}
+	}
 	if p.UserID != uuid.Nil {
 		var email, name string
 		chatSignin, passkeyOnly := true, false

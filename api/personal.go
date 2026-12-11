@@ -27,7 +27,7 @@ import (
 // account, switching, starting something (stream B's /v1/me/start), their
 // phone, second proofs, invitations and signing out.
 var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/me/businesses|POST /v1/me/switch|POST /v1/me/start|` +
-	`POST /v1/me/phone/(start|verify|passkey/options)|POST /v1/auth/second-proof/(email/start|email/verify|password|passkey/options|passkey)|` +
+	`POST /v1/me/phone/(start|verify|passkey/options)|POST /v1/me/number-check|POST /v1/auth/second-proof/(email/start|email/verify|password|passkey/options|passkey)|` +
 	`GET /v1/me/invitations|POST /v1/me/invitations/[^/]+/(accept|decline)|POST /v1/auth/logout|` +
 	// A person's chats with businesses (customer_door.go, stage 2).
 	`(GET|POST) /v1/me/chats|(GET|PUT) /v1/me/chats/[^/]+|GET /v1/me/chats/[^/]+/(messages|files/[^/]+|previews/[^/]+|shop|services|services/[^/]+/times|orders|orders/[^/]+/pay)|` +
@@ -374,6 +374,12 @@ func (s *Server) personalMe(w http.ResponseWriter, r *http.Request, p *Principal
 	out := map[string]any{"tenant_id": nil, "personal": true, "roles": []string{}, "permissions": []string{}, "auth_method": p.AuthMethod,
 		"user": user, "businesses": businesses, "second_proof": secondProofOut(proof, len(businesses) > 0)}
 	signInWayOut(user, proof.ways, len(businesses) > 0)
+	hold, err := s.numberHoldOf(r, p)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out["number_check"] = numberCheckOut(hold)
 	if len(businesses) == 0 {
 		var invited []uuid.UUID
 		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_invited_tenants($1)`, p.UserID).Scan(&invited); err == nil && len(invited) > 0 {

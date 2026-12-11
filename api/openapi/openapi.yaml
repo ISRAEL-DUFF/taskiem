@@ -31120,6 +31120,60 @@ paths:
                       enum: [passkey, totp, password]
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/number-check:
+    post:
+      operationId: numberCheck
+      tags:
+      - Account
+      summary: Say a number unused for a long time is still yours
+      description: 'An account not used for 180 days is held when a code to its number signs in to it (`number_check` in
+        GET /v1/me): the number may be someone else''s now. `answer: mine` says it is still the person''s. With a second
+        proof to give (`ways`), the person then gives it (POST /v1/auth/second-proof/...), and the account opens on that
+        device. With none, the account opens at `opens_at`, 30 days after the first answer. Not for API keys.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              properties:
+                answer:
+                  type: string
+                  enum: [mine]
+      responses:
+        '200':
+          description: The hold now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [required, answered, ways]
+                properties:
+                  required:
+                    type: boolean
+                  answered:
+                    type: boolean
+                  opens_at:
+                    type: string
+                    format: date-time
+                  ways:
+                    type: object
+                    description: As SecondProofWays.
+                    properties:
+                      passkey:
+                        type: boolean
+                      email:
+                        type: boolean
+                      password:
+                        type: boolean
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/phone/passkey/options:
     post:
       operationId: phoneChangePasskeyOptions
@@ -56683,6 +56737,21 @@ components:
                   type: boolean
                 password:
                   type: boolean
+        number_check:
+          type: object
+          description: 'The recycled-number check (docs/spec/taskiem-for-everyone.md §5.4): `required` when this session
+            was made by a code to a number whose account had not been used for 180 days. Every route but GET /v1/me, the
+            second proofs, POST /v1/me/number-check and signing out then answers 403 `number_check_required`, until this
+            device gives a second proof or, for an account with none to give, until `opens_at` (30 days after the person
+            answered that the number is still theirs).'
+          properties:
+            required:
+              type: boolean
+            answered:
+              type: boolean
+            opens_at:
+              type: string
+              format: date-time
         user:
           type: object
           properties:

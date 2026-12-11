@@ -540,6 +540,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/me/phone/start", s.phoneChangeStart) // changing your phone (phone_signin.go)
 			r.Post("/me/phone/verify", s.phoneChangeVerify)
 			r.Post("/me/phone/passkey/options", s.phoneChangePasskeyOptions)
+			r.Post("/me/number-check", s.numberCheck)                         // a number unused for 180 days (number_check.go)
 			r.Post("/auth/second-proof/email/start", s.secondProofEmailStart) // second proofs (second_proof.go)
 			r.Post("/auth/second-proof/email/verify", s.secondProofEmailVerify)
 			r.Post("/auth/second-proof/password", s.secondProofPassword)
