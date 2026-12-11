@@ -632,3 +632,48 @@ func TestRemittanceUsesItsEntry(t *testing.T) {
 		t.Errorf("the rider's transfer counted towards an order too: %v", err)
 	}
 }
+
+// A rider's deliveries are listed to a Telegram account only through a
+// link in the delivery's own business, not stopped and not old (security
+// review SQLB-3).
+func TestTelegramSeesOnlyItsOwnBusinessesDeliveries(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	const phone = "+2348031110077"
+	w.rider("Musa Bello", phone, "Lekki")
+	ref := w.order("Lekki", "none")
+	if _, err := w.d.Offer(ctx, w.env.Tenant, ref, dispatch.OfferIn{}); err != nil {
+		t.Fatal(err)
+	}
+	// The number's earlier holder proved it to another business from Telegram.
+	other := w.env.AddTenant(t)
+	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{other}, func(tx pgx.Tx) error {
+		_, err := w.riders.Book.LinkTx(ctx, tx, other, phone, reach.Telegram, "tg:777")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := w.d.RiderDeliveries(ctx, "", reach.Telegram, "tg:777"); err != nil || len(got) != 0 {
+		t.Fatalf("a link in another business lists the rider's deliveries: %+v %v", got, err)
+	}
+	// The rider's own Telegram, linked in this business.
+	w.in(func(tx pgx.Tx) error {
+		_, err := w.riders.Book.LinkTx(ctx, tx, w.env.Tenant, phone, reach.Telegram, "tg:888")
+		return err
+	})
+	if got, err := w.d.RiderDeliveries(ctx, "", reach.Telegram, "tg:888"); err != nil || len(got) != 1 {
+		t.Fatalf("the rider's own link: %+v %v", got, err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE reach_channels SET stopped_at = now() WHERE tenant_id = $1 AND channel = 'telegram'`, w.env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := w.d.RiderDeliveries(ctx, "", reach.Telegram, "tg:888"); err != nil || len(got) != 0 {
+		t.Fatalf("a stopped link: %+v %v", got, err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE reach_channels SET stopped_at = NULL, linked_at = now() - interval '181 days' WHERE tenant_id = $1 AND channel = 'telegram'`, w.env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := w.d.RiderDeliveries(ctx, "", reach.Telegram, "tg:888"); err != nil || len(got) != 0 {
+		t.Fatalf("a link older than 180 days: %+v %v", got, err)
+	}
+}

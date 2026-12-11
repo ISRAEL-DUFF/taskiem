@@ -38,6 +38,8 @@ A rider is a person outside the business, reached as its customers are ([updates
 
 Once they send it, Taskiem reaches them there and tells them: "You're set up as a rider for Ada Stores. Their deliveries will come here. Send OFF when you're not working and ON when you are." Until they tap, they are reached by SMS. **Send the link again** sends it once more (at most every ten minutes). The same link is on the Riders page to share another way.
 
+**On Telegram, the tap lasts 180 days and counts for that business only** (security review SQLB-3, migration 01580). Telegram gives Taskiem no phone number with each message, so a rider's Telegram account is known by the tap. A phone number can pass to someone else. So Taskiem takes a Telegram account as a rider only where the tap was made for that same business, the rider has not sent STOP since, and the tap is at most 180 days old. After that the rider taps the link again. Until they do, their words and photos on Telegram move no delivery. WhatsApp is not affected: it proves the number with every message.
+
 ### Off, on and busy
 
 A rider tells Taskiem when they are working, in words to the platform's WhatsApp number or Telegram bot:
