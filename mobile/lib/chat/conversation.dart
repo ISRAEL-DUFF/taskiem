@@ -15,7 +15,7 @@ import '../app/sound.dart';
 import '../api/transport.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/motion.dart';
-import '../kit/arc_menu.dart' show TkArcItem;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
@@ -1269,13 +1269,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
   /// to us, as the head's Their shop), Invoice them (invoice.manage), Make
   /// an offer (we buy from them, with leave to order) and Saved (an "@" in
   /// the box, on the saved things).
-  List<TkArcItem> _attachMore() {
+  List<TkGridItem> _attachMore() {
     final can = widget.data.chats.auth.can;
     return [
-      if (_sells) TkArcItem(label: 'Order', icon: 'b-store', onTap: () => unawaited(_shop())),
-      if (can('invoice.manage')) TkArcItem(label: 'Invoice them', icon: 'b-receipt', onTap: () => unawaited(_invoiceThem())),
-      if (_supplies) TkArcItem(label: 'Make an offer', icon: 'b-tag', onTap: () => unawaited(_order(const OrderStart(offer: true)))),
-      TkArcItem(label: 'Saved', icon: 'b-bookmark', onTap: _saved),
+      if (_sells) TkGridItem(label: 'Order', icon: 'b-store', colour: TkGridColour.order, onTap: () => unawaited(_shop())),
+      if (can('invoice.manage')) TkGridItem(label: 'Invoice them', icon: 'b-receipt', colour: TkGridColour.invoice, onTap: () => unawaited(_invoiceThem())),
+      if (_supplies) TkGridItem(label: 'Make an offer', icon: 'b-tag', colour: TkGridColour.offer, onTap: () => unawaited(_order(const OrderStart(offer: true)))),
+      TkGridItem(label: 'Saved', icon: 'b-bookmark', colour: TkGridColour.saved, onTap: _saved),
     ];
   }
 

@@ -29,7 +29,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
-import '../kit/arc_menu.dart' show TkArcItem;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -1469,9 +1469,10 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
                       // Attach's Saved (10 December 2026): an "@" in the box,
                       // on the saved things, as typing it does.
                       attachMore: () => [
-                        TkArcItem(
+                        TkGridItem(
                           label: 'Saved',
                           icon: 'b-bookmark',
+                          colour: TkGridColour.saved,
                           onTap: () {
                             _saved.beginSaved();
                             _composer.currentState?.focusBox();

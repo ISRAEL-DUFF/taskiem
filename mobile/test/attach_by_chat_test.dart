@@ -1,5 +1,6 @@
 // Attach's items by the kind of chat (the founder's demo, 10 December
-// 2026; docs/spec/mobile-app-look.md, "Attach's and Send's arcs"): Photo,
+// 2026), in its sheet from the bottom, four to a row (11 December 2026;
+// docs/spec/mobile-app-look.md, "Attach's and Send's arcs"): Photo,
 // Camera and Document (where the chat takes documents) first, then the
 // chat's own, each as the person may use it and each opening what the app
 // already has: with a linked business Order (their shop), Invoice them,
@@ -18,18 +19,20 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/money_sheets.dart' show InvoiceAdd;
+import 'package:taskiem/chat/my_chat.dart' show MyChatData, MyChatScreen;
 import 'package:taskiem/chat/order_sheet.dart' show OrderSheet;
 import 'package:taskiem/chat/pay_sheet.dart' show PaySheet;
 import 'package:taskiem/chat/people_chat.dart';
 import 'package:taskiem/chat/shop.dart' show ShopScreen;
 import 'package:taskiem/chat/taskiem.dart' show TaskiemData, TaskiemScreen;
 import 'package:taskiem/chat/you_taskiem.dart' show YouTaskiemScreen;
+import 'package:taskiem/kit/grid_sheet.dart' show TkGridSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'groups_test.dart' show groupApi, openGroup;
 import 'guidelines.dart';
-import 'my_chats_test.dart' show Api, answer, at;
+import 'my_chats_test.dart' show Api, answer, at, conversation;
 import 'people_test.dart' show peopleChat;
 import 'saved_picks_test.dart' show thing;
 import 'support.dart';
@@ -99,10 +102,17 @@ void main() {
     await t.pump(const Duration(milliseconds: 900));
   }
 
-  /// The arc's items, in order.
+  /// The sheet's items, in order.
   List<String> items(WidgetTester t) => [
-    for (final e in find.descendant(of: find.bySemanticsLabel('Attach menu'), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
+    for (final e in find.descendant(of: find.byType(TkGridSheet), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
   ];
+
+  /// Closed by back, then the sheet gone.
+  Future<void> closeByBack(WidgetTester t) async {
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.byType(TkGridSheet), findsNothing);
+  }
 
   /// Every item on the screen, apart: no disc or words over another's.
   Future<void> onScreenApart(WidgetTester t, List<String> words, double width) async {
@@ -143,17 +153,20 @@ void main() {
     await settle(t);
   }
 
-  testWidgets('a business that sells to us: Photo, Camera, Document, Order, Invoice them, Make an offer, Saved, in two rows', (t) async {
+  testWidgets('a business that sells to us: Photo, Camera, Document, Order, Invoice them, Make an offer, Saved, four to a row', (t) async {
     await business(t);
     await openAttach(t);
     const all = ['Photo', 'Camera', 'Document', 'Order', 'Invoice them', 'Make an offer', 'Saved'];
     expect(items(t), all);
-    expect(find.text('Tools'), findsNothing, reason: 'no Tools in the arc');
-    // Two rows: the outer five, the inner two under them.
-    final outer = [for (final w in all.take(5)) t.getRect(find.bySemanticsLabel(w))];
-    final inner = [for (final w in all.skip(5)) t.getRect(find.bySemanticsLabel(w))];
-    for (final r in inner) {
-      expect(r.top, greaterThan(outer[2].top), reason: 'the inner row lower than the outer row\'s top');
+    expect(find.text('Tools'), findsNothing, reason: 'no Tools in the sheet');
+    // Two rows: four, then three under them, each in its column.
+    final r = [for (final w in all) t.getRect(find.bySemanticsLabel(w))];
+    for (var i = 1; i < 4; i++) {
+      expect(r[i].top, closeTo(r[0].top, 0.5), reason: all[i]);
+    }
+    for (var i = 4; i < 7; i++) {
+      expect(r[i].top, greaterThan(r[0].bottom), reason: '${all[i]} on the second row');
+      expect(r[i].center.dx, closeTo(r[i - 4].center.dx, 0.5), reason: '${all[i]} under ${all[i - 4]}');
     }
     await onScreenApart(t, all, 390);
   });
@@ -163,7 +176,7 @@ void main() {
     await openAttach(t);
     await t.tap(find.text('Order'));
     await settle(t);
-    expect(find.bySemanticsLabel('Attach menu'), findsNothing);
+    expect(find.byType(TkGridSheet), findsNothing, reason: 'the sheet closed first');
     expect(find.byType(ShopScreen), findsOneWidget, reason: 'their shop');
     await t.binding.handlePopRoute();
     await settle(t);
@@ -201,6 +214,20 @@ void main() {
     await business(t, sells: false, only: const []);
     await openAttach(t);
     expect(items(t), ['Photo', 'Camera', 'Document', 'Saved']);
+    await closeByBack(t);
+  });
+
+  testWidgets('a business: the keyboard goes first; a tap outside closes the sheet', (t) async {
+    await business(t);
+    await t.tap(find.byType(EditableText).last);
+    await t.pump();
+    expect(t.binding.testTextInput.isVisible, isTrue);
+    await openAttach(t);
+    expect(t.binding.testTextInput.isVisible, isFalse, reason: 'the keyboard closed first');
+    await t.tapAt(const Offset(195, 100));
+    await t.pumpAndSettle();
+    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by a tap outside');
+    expect(t.binding.testTextInput.isVisible, isFalse);
   });
 
   // --- a person ---
@@ -287,6 +314,7 @@ void main() {
     await taskiem(t, more: const [], drop: const ['money.pay', 'invoice.manage']);
     await openAttach(t);
     expect(items(t), ['Photo', 'Camera', 'Saved']);
+    await closeByBack(t);
   });
 
   testWidgets('the Taskiem chat on You: Send money and Pay a bill from the person\'s own wallet', (t) async {
@@ -323,6 +351,54 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  // --- a business's chat on You (the customer's) ---
+
+  Future<void> customer(WidgetTester t, {TkMode mode = TkMode.light, double width = 390}) async {
+    size(t, width);
+    final api = conversation();
+    api.routes['GET /v1/me/saved'] = (_) => _saved();
+    await t.pumpWidget(TaskiemApp(mode: mode, home: MyChatScreen(data: MyChatData(api.auth(), 'c1', follow: false, now: () => at))));
+    await settle(t);
+  }
+
+  testWidgets('a business\'s chat on You: Photo, Camera, Document and Saved', (t) async {
+    await customer(t);
+    await openAttach(t);
+    expect(items(t), ['Photo', 'Camera', 'Document', 'Saved']);
+    await onScreenApart(t, items(t), 390);
+    await t.tap(find.text('Saved'));
+    await settle(t);
+    expect(find.byType(TkGridSheet), findsNothing);
+    expect(t.widget<EditableText>(find.byType(EditableText).last).controller.text, '@');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  // --- twice the text ---
+
+  for (final width in [360.0, 390.0]) {
+    testWidgets('twice the text, $width wide: every chat\'s items whole, on the screen, apart', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await business(t, width: width);
+      await openAttach(t);
+      expect(items(t), ['Photo', 'Camera', 'Document', 'Order', 'Invoice them', 'Make an offer', 'Saved']);
+      await onScreenApart(t, items(t), width);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      await taskiem(t, width: width);
+      await openAttach(t);
+      await onScreenApart(t, items(t), width);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      await person(t, width: width);
+      await openAttach(t);
+      await onScreenApart(t, items(t), width);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 7));
+    });
+  }
+
   // --- the pictures ---
 
   testWidgets('pictures: Attach open in each kind of chat, light and dark, 360 and 390 wide', (t) async {
@@ -347,6 +423,19 @@ void main() {
         await openAttach(t);
         await onScreenApart(t, items(t), width);
         await snap(t, 'attach-taskiem-$m');
+        await t.pumpWidget(const SizedBox());
+        size(t, width);
+        final g = groupApi();
+        g.routes['GET /v1/me/saved'] = (_) => _saved();
+        await openGroup(t, g, mode: mode);
+        await openAttach(t);
+        await onScreenApart(t, items(t), width);
+        await snap(t, 'attach-group-$m');
+        await t.pumpWidget(const SizedBox());
+        await customer(t, mode: mode, width: width);
+        await openAttach(t);
+        await onScreenApart(t, items(t), width);
+        await snap(t, 'attach-you-business-$m');
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 7));
       }

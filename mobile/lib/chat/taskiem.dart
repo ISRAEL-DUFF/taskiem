@@ -71,7 +71,7 @@ import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import '../kit/mobile.dart' show TkRoute, afterSlideIn;
-import '../kit/arc_menu.dart' show TkArcItem;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
@@ -581,19 +581,20 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
   /// money (the ways the Wallet's Send offers, for who may pay people; the
   /// person's own wallet on You) and Pay a bill (airtime, data, electricity
   /// and TV, `buyBills`, for the same people).
-  List<TkArcItem> _attachMore() {
+  List<TkGridItem> _attachMore() {
     final auth = widget.data.chats.auth;
     return [
-      TkArcItem(
+      TkGridItem(
         label: 'Saved',
         icon: 'b-bookmark',
+        colour: TkGridColour.saved,
         onTap: () {
           _tags.beginSaved();
           _composer.currentState?.focusBox();
         },
       ),
-      if (auth.isYou || auth.can('money.pay')) TkArcItem(label: 'Send money', icon: 'b-send', onTap: () => unawaited(openWalletSend(context, auth))),
-      if (auth.isYou || auth.can('money.pay')) TkArcItem(label: 'Pay a bill', icon: 'b-receipt', onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
+      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, auth))),
+      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Pay a bill', icon: 'b-bolt', colour: TkGridColour.bill, onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
     ];
   }
 

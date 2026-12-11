@@ -29,7 +29,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/phone.dart' show showPhone;
-import '../kit/arc_menu.dart' show TkArcItem;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
@@ -1013,11 +1013,12 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   /// Saved person form: paying a Taskiem user by their chat is not built,
   /// so they are picked there), and Saved (an "@" in the box, on the saved
   /// things, as typing it does).
-  List<TkArcItem> _attachMore() => [
-    TkArcItem(label: 'Send money', icon: 'b-send', onTap: () => unawaited(openWalletSend(context, d.auth.you, first: 'Saved person'))),
-    TkArcItem(
+  List<TkGridItem> _attachMore() => [
+    TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, d.auth.you, first: 'Saved person'))),
+    TkGridItem(
       label: 'Saved',
       icon: 'b-bookmark',
+      colour: TkGridColour.saved,
       onTap: () {
         _saved.beginSaved();
         _composer.currentState?.focusBox();

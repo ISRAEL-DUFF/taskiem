@@ -29,7 +29,10 @@ figure, Inter Tight, titles of 30), this section is what is built.
 
 One accent: the green (pine in the light, lime in the dark). Lime, teal,
 orange, blue and violet are for charts and a status word, not for icons,
-squares or cards. Red is only for danger (a leak, a failure, Delete).
+squares or cards. Red is only for danger (a leak, a failure, Delete). The
+two exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
+data and bills") and Attach's sheet in a chat, its buttons each in its
+colour (11 December 2026, "Attach's and Send's arcs").
 
 **Type**: Inter only (Inter Tight is gone).
 
@@ -280,24 +283,48 @@ middle** rather than on the button (from the button they would run off the
 screen; `centre:`), at a radius of 118 (less on a narrow phone), and with
 no pill over them.
 
-- **Attach, in a chat** (the paperclip in the message box, `Composer`;
-  every chat that uses it: the Taskiem chat, people, groups, a customer's
-  chat with a business on You, linked businesses). A tap opens an arc
-  across the chat just above the box (and above any strip over it: a
-  reply, a file waiting), within 176° to 4° (radius 132 at most), left to
-  right: **Photo** (`b-image`), **Camera** (`b-camera`), **Document**
-  (`b-file`, only where the chat takes documents, `FileRules.documents`:
-  not the Taskiem chat), then the chat's own (10 December 2026,
-  `Composer(attachMore:)`, below). The clip is drawn over the dim on a
-  white round (the box's own white), turning into an ×. Each item picks as the old list did
-  (`_attach`); the caption, the file waiting, its errors and the camera
-  beside the clip are as before. **The keyboard closes first** when it is
-  up, as WhatsApp's attach does: the arc then sits over the chat, never
-  over the keys, and the keyboard does not come back when the arc closes.
-  To a screen reader the clip stays "Attach", expanded or collapsed; the
-  arc is "Attach menu". The old white list card is gone.
+**Both are sheets now** (11 December 2026): Send as Bills' kinds, Attach
+as WhatsApp's attach, coloured (below). The arc stays the microphone's and
+the Orders tab's +.
+
+- **Attach, in a chat: a sheet, as WhatsApp's** (11 December 2026, the
+  founder: "implement WhatsApp style for the attach on chat"; the arc of 9
+  December is gone; drawn and approved in the attach-sheet demo, with
+  coloured icons chosen over grey). The paperclip in the message box
+  (`Composer`; every chat that uses it: the Taskiem chat, people, groups, a
+  customer's chat with a business on You, linked businesses) opens a sheet
+  from the bottom over the dimmed chat (`showTkGridSheet`, on `TkSheet`
+  with no head, as tall as its buttons): the grab bar, **no title**, round
+  buttons **four to a row**, their words under them. As drawn: 56 px
+  rounds, words 12.5 medium 8 under them, rows 18 apart and columns 6,
+  the sheet's corners 26, inside 10 over the grab bar, 14 from the sides,
+  22 from the bottom (and the phone's own inset). The buttons rise and fade
+  in, 25 ms after one another, as the sheet comes up; with less motion,
+  there at once. In order: **Photo** (`b-image`), **Camera** (`b-camera`),
+  **Document** (`b-file`, only where the chat takes documents,
+  `FileRules.documents`: not the Taskiem chat), then the chat's own
+  (`Composer(attachMore:)`, below). No photos in the sheet: Photo still
+  opens the phone's own picker, photos only. A tap on a button closes the
+  sheet, then does what it did (`_attach`); the caption, the file waiting,
+  its errors and the camera beside the clip are as before. Swiped down, a
+  tap on the dim or back closes it. **The keyboard closes first** when it
+  is up, and does not come back when the sheet closes. To a screen reader
+  the clip stays "Attach", expanded while the sheet is open; the sheet is
+  named "Attach"; each button is one, 48 px at least. With large text the
+  words grow and wrap, a word never split: fewer to a row where a word
+  would not fit (three, or two at twice the text).
+  - **Coloured icons**: each kind of button its own colour, the same in
+    every chat: the icon in it on a soft round of it (14% in light, 24% in
+    dark, the icon lightened in dark so it reads). Photo blue `#2563eb`,
+    Camera pink `#db2777`, Document violet `#7c3aed`, Saved teal
+    `#0d9488`, Order orange `#ea580c`, Invoice them cyan `#0891b2`, Make an
+    offer amber `#ca8a04`, Send money green `#16a34a`, Pay a bill amber
+    `#d97706`. They are the theme's `attach*` tokens (`TkGridColour`),
+    made from the web's `--attach-*` (`web/src/styles.css`, `go run
+    ./tools/mobilegen`), never typed into a screen; with the networks'
+    marks, the one place such colours are drawn.
 - **Attach's items by the chat** (the founder's demo, 10 December 2026;
-  the clip does not move, only what its arc holds; never Tools). Each
+  the same in the sheet; never Tools). Each
   item opens what the app already has, and shows only where the person
   may use it (the checks of the tile or button it stands for):
   - **a linked business** (`conversation.dart`): **Order** (`b-store`:
@@ -314,7 +341,7 @@ no pill over them.
     ways as a list to pick from: Bank account, Saved person, Several
     people as offered; one opens at once; for `money.pay`, the person's own
     wallet on You), **Pay a bill** (`b-receipt`: Airtime, data and bills,
-    `buyBills`; as Send money, on You too);
+    `buyBills`; as Send money, on You too; `b-bolt` in the sheet);
   - **a group, and a customer's chat with a business on You**: **Saved**.
   **Saved** puts "@" in the box at the caret and the caret after it, the
   keyboard up, as typing it does (`TagBox.beginSaved`): the picker opens on
@@ -322,7 +349,8 @@ no pill over them.
   typing "@name" shares it. A customer's own chat (`customer.dart`) has no
   clip: its + keeps its sheet (an order, a pay link, an invoice…).
 - **By spacing, not by angle** (the founder's demo, 10 December 2026;
-  `tkArcSpots`, every arc: the mic's, Attach's, Send's, the Orders +'s).
+  `tkArcSpots`, every arc: the mic's and the Orders +'s; Attach's and
+  Send's until they became sheets).
   Up to five items sit in one row, neighbours 78 px apart along the arc
   (`tkArcGap`), centred on its middle angle, the whole no wider than
   from–to, on a tighter radius for a few: 104 for three or fewer, 116 for
@@ -686,7 +714,8 @@ sent ("“Hi”") and a round green Send. More than five says so in a toast.
 | `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
 | `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
-| `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu"), Attach's and Send's ("Attach's and Send's arcs") |
+| `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") and the Orders tab's + ("New order") |
+| `showTkGridSheet` | A sheet of round buttons from the bottom, four to a row, no title, each in its colour (`TkGridItem`, `TkGridColour`; `lib/kit/grid_sheet.dart`): a chat's Attach ("Attach's and Send's arcs") |
 
 ## Motion
 
