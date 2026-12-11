@@ -226,11 +226,17 @@ interface WhatsAppBinding {
  * pay small amounts in WhatsApp's form, the app's pad or the Pay sheet
  * when a passkey is not to hand. Setting or changing it is confirmed by a
  * code to the person's phone (POST /v1/me/pin/code), their passkey or an
- * authenticator code, and it pays at once. */
+ * authenticator code. Behind a passkey or an authenticator it pays at
+ * once; after only a code to the phone it pays 24 hours later
+ * (pays_from). Twenty wrong PINs switch it off until it is set again. */
 interface MePin {
   set: boolean;
   set_at?: string;
   locked_until?: string;
+  /** Set after only a code to the phone: it pays nothing until then. */
+  pays_from?: string;
+  /** Switched off after too many wrong tries, until set again. */
+  switched_off?: boolean;
   digits: number;
   /** What may confirm a change now: "code", "passkey", "totp". */
   ways: string[];
@@ -318,7 +324,8 @@ export function YourPin({ you = false }: { you?: boolean } = {}) {
         Four digits for when your passkey is not to hand: it approves on
         WhatsApp, and pays up to ₦100,000 (₦200,000 a day) here, in the app or
         in WhatsApp&rsquo;s form. Taskiem never asks for it in a message. Five
-        wrong PINs lock it for 15 minutes.
+        wrong PINs lock it for 15 minutes, then longer each time; twenty
+        switch it off until you set a new one.
       </p>
       <ErrorBox error={pin.error ?? act.error} />
       {p && !p.set && p.renew && (
@@ -332,6 +339,8 @@ export function YourPin({ you = false }: { you?: boolean } = {}) {
             PIN set{" "}
             {p.set_at && <span className="hint">{fmtTime(p.set_at)}</span>}
             {p.locked_until && <strong> · locked until {fmtTime(p.locked_until)}</strong>}
+            {p.switched_off && <strong> · switched off after too many wrong tries: set a new one</strong>}
+            {p.pays_from && !p.switched_off && <strong> · pays from {fmtTime(p.pays_from)}</strong>}
           </p>
           <button
             className="danger"
@@ -424,8 +433,8 @@ export function YourPin({ you = false }: { you?: boolean } = {}) {
       )}
       {p && way === "code" && (
         <p className="hint" data-testid="your-pin-how">
-          We send a code to {p.code_to ?? "your phone"} to check it is you. Once it is
-          typed, your PIN can pay at once.
+          We send a code to {p.code_to ?? "your phone"} to check it is you. A PIN set
+          with a code can pay 24 hours later; set with your passkey, at once.
         </p>
       )}
       {p && !way && (

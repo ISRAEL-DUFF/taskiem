@@ -46,12 +46,31 @@ Those take the passkey.
 
 ## Turning it on
 
-Turning it on needs what setting the PIN needs: a passkey or an
-authenticator code, the PIN (a wrong PIN counts against the PIN's five
-tries), or a one-time code sent to the person's verified phone number (the
-phone codes' own purpose, `pay_key`). Someone signed in by a code on a new
-phone proves that phone first, as for every other way in. Turning it off
-needs nothing.
+**Since 11 December 2026 turning it on needs a passkey, and nothing
+else.** The fingerprint key pays five times what the PIN pays. So nothing
+weaker than a passkey may make one: not the PIN, not a code to the phone,
+not an authenticator code (the security audit of 11 December 2026, PAY-6).
+A person with no passkey adds one first. Someone signed in by a code on a
+new phone proves that phone first, as for every other way in. Turning it
+off needs nothing.
+
+Before that date it took what setting the PIN took: a passkey, an
+authenticator code, the PIN, or a code to the phone. Keys turned on that
+way cannot be told apart, so migration `01522` removes every key; people
+turn it on again.
+
+The founder's decision allows one more way: a key the person already has
+on another phone. It is not built. A key lives in one phone and cannot
+sign for another phone's new key without a flow in the app that does not
+exist yet.
+
+**Attestation (MOB-11).** A phone may send what its secure hardware says
+of the key with the request (`attestation`): on Android the key's
+certificate chain (`android-key`), on an iPhone the App Attest object
+(`apple-appattest`). It is kept beside the key and named in the audit. An
+Android chain must be of the very key sent, or the request is refused. It
+is recorded, not yet required: the chain is not checked up to Google's
+root, and the app does not send one yet.
 
 ## As built
 
@@ -65,9 +84,10 @@ Server:
   `taskiem_fingerprint_paid_today` counts the fingerprint's own day; the
   phone codes' purposes gain `pay_key` (added to whatever list is there).
 - `GET /v1/me/fingerprint`: the phones, the limits, what is left today,
-  and the ways to prove turning it on. `POST /v1/me/fingerprint` turns it on
-  for a phone (`public_key`, `device`, and `passkey`, `totp`, `pin` or
-  `code`); `POST /v1/me/fingerprint/code` sends the code;
+  and the ways to prove turning it on (`passkey`, or none). `POST
+  /v1/me/fingerprint` turns it on for a phone (`public_key`, `device`,
+  `passkey`, and `attestation` when the phone has one). `POST
+  /v1/me/fingerprint/code` is gone since 11 December 2026;
   `DELETE /v1/me/fingerprint/{id}` removes a phone (`api/fingerprint_me.go`).
 - `POST /v1/payments/{id}/fingerprint` gives the words to sign (refused
   `fingerprint_limit`, `fingerprint_passkey_only` or `no_fingerprint`);
@@ -110,7 +130,8 @@ them (`web/src/pages/PayFingerprint.tsx`).
 
 ## Not done
 
-- Android's key attestation (proof that the key was made in the phone's
-  hardware) is not asked for: the plugin can return the certificate chain,
-  but checking it on the server is a step of its own.
+- Attestation is kept when sent but not required. Still to do: the app
+  sending it, checking an Android chain up to Google's root (and that the
+  key needs the fingerprint each time), and checking App Attest.
+- Turning it on with a key on another phone.
 - WhatsApp has no fingerprint: its form stays the PIN's.

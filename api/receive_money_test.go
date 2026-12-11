@@ -369,7 +369,7 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "4829"}); st != 403 || e["code"] != "no_pin" {
 		t.Fatalf("a PIN with none set: %d %v", st, e)
 	}
-	if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, owner), pinHash("4829")); err != nil {
+	if err := w.srv.SetPin(context.Background(), userID(t, owner), "4829"); err != nil {
 		t.Fatal(err)
 	}
 	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}); st != 403 || fmt.Sprint(e["methods"]) != "[pin passkey]" {

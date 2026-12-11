@@ -178,18 +178,13 @@ func TestPhoneCodesTestModeTaskiemChat(t *testing.T) {
 		t.Fatalf("signed in: %v", out)
 	}
 
-	// The PIN and the pay key: to the chat; the PIN's code sets the PIN.
+	// The PIN: to the chat; the PIN's code sets the PIN.
 	out = owner.must(202, "POST", "/v1/me/pin/code", nil)
 	if out["sent_via"] != "taskiem_chat" || out["test_code"] != nil {
 		t.Fatalf("pin: %v", out)
 	}
 	if got := owner.must(200, "PUT", "/v1/me/pin", map[string]any{"pin": "4829", "code": lastChatCode(t, owner)}); got["set"] != true {
 		t.Fatalf("pin set: %v", got)
-	}
-	before := len(chatCodes(t, owner))
-	out = owner.must(202, "POST", "/v1/me/fingerprint/code", map[string]any{"via": "sms"})
-	if out["sent_via"] != "taskiem_chat" || out["test_code"] != nil || len(chatCodes(t, owner)) != before+1 {
-		t.Fatalf("pay key: %v", out)
 	}
 
 	// A new number and the old: both to the chat, each named.

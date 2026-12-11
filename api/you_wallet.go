@@ -882,7 +882,7 @@ func (s *Server) youWithdrawChallenge(w http.ResponseWriter, r *http.Request) {
 	words := youFingerprintWords(target, in.AmountKobo, nonce)
 	hash := sha256.Sum256([]byte(words))
 	var ok bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pay_key_challenge($1, $2, $3, $4, $5::interval)`, p.UserID, in.KeyID, target, hash[:], fpChallengeTTL.String()).Scan(&ok); err != nil {
+	if err := s.personRow(ctx, p.UserID, `SELECT taskiem_pay_key_challenge($1, $2, $3, $4, $5::interval)`, []any{p.UserID, in.KeyID, target, hash[:], fpChallengeTTL.String()}, &ok); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -910,7 +910,7 @@ func (s *Server) youFingerprintProof(ctx context.Context, p *Principal, in youPr
 	}
 	hash := sha256.Sum256([]byte(f.Challenge))
 	var der []byte
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pay_key_take($1, $2, $3, $4)`, p.UserID, f.KeyID, in.target, hash[:]).Scan(&der); err != nil {
+	if err := s.personRow(ctx, p.UserID, `SELECT taskiem_pay_key_take($1, $2, $3, $4)`, []any{p.UserID, f.KeyID, in.target, hash[:]}, &der); err != nil {
 		return err
 	}
 	if der == nil || !strings.HasPrefix(f.Challenge, fpChallengePrefix+"\n"+in.target.String()+"\n"+strconv.FormatInt(amount, 10)+"\n") {
@@ -919,8 +919,7 @@ func (s *Server) youFingerprintProof(ctx context.Context, p *Principal, in youPr
 	if !fingerprintSigned(der, f.Challenge, f.Signature) {
 		return refusePay(http.StatusForbidden, "fingerprint_wrong", "Your phone's fingerprint check did not match: try again, or use your passkey or PIN.")
 	}
-	_, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_pay_key_used($1, $2)`, p.UserID, f.KeyID)
-	return err
+	return s.payKeyUsed(ctx, p.UserID, f.KeyID)
 }
 
 // youProof holds a step-up on You (op) to the person's PIN or a passkey
@@ -985,31 +984,28 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 				return "", false
 			}
 		}
-		t, err := s.tryPin(ctx, p.UserID, in.PIN)
-		switch {
-		case err != nil:
+		t, err := s.tryPin(ctx, p.UserID, in.PIN, true)
+		if err != nil {
 			s.fail(w, r, err)
 			return "", false
-		case t.None:
-			s.payFail(w, r, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Set one under Settings, or confirm with your passkey."))
-			return "", false
-		case t.LockedUntil != nil:
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+t.LockedUntil.In(lagosTZ).Format("15:04")+". Use your passkey instead."))
-			return "", false
-		case !t.Right:
-			err := audit(op+".pin_fail", map[string]any{"failures": t.Failures, "via": p.AuthMethod})
-			if err == nil && t.NowLocked {
-				err = audit(op+".pin_locked", map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
+		}
+		if !t.Right {
+			if t.Wrong {
+				err := audit(op+".pin_fail", map[string]any{"failures": t.Failures, "via": p.AuthMethod})
+				if err == nil && (t.NowLocked || t.Off) {
+					err = audit(op+".pin_locked", map[string]any{"until": t.nowUntil, "off": t.Off, "via": p.AuthMethod})
+				}
+				if err != nil {
+					s.fail(w, r, err)
+					return "", false
+				}
 			}
-			if err != nil {
-				s.fail(w, r, err)
-				return "", false
+			other := "Use your passkey instead."
+			if t.None {
+				other = "Set one under Settings, or confirm with your passkey."
 			}
-			if t.NowLocked {
-				s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead."))
-				return "", false
-			}
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures)))
+			code, words := t.refusal(other)
+			s.payFail(w, r, refusePay(http.StatusForbidden, code, words))
 			return "", false
 		}
 		return payStepUpPIN, true
@@ -1031,7 +1027,7 @@ func (s *Server) youProof(w http.ResponseWriter, r *http.Request, op string, amo
 		// The fingerprint, on a phone that has it on, within its caps.
 		var keys int
 		var fpToday int64
-		if err := s.Store.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM taskiem_pay_keys($1)), taskiem_fingerprint_paid_today($1)`, p.UserID).Scan(&keys, &fpToday); err != nil {
+		if err := s.personRow(ctx, p.UserID, `SELECT (SELECT count(*) FROM taskiem_pay_keys($1)), taskiem_fingerprint_paid_today($1)`, []any{p.UserID}, &keys, &fpToday); err != nil {
 			s.fail(w, r, err)
 			return "", false
 		}

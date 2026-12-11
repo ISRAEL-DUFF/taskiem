@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -272,8 +273,10 @@ func (p *Platform) IssueLinkCode(ctx context.Context, user uuid.UUID) (string, e
 	code := base64.RawURLEncoding.EncodeToString(b)
 	sum := sha256.Sum256([]byte(code))
 	var outcome string
-	if err := p.Pool.QueryRow(ctx, `SELECT taskiem_tg_code_issue($1, $2, make_interval(secs => $3), $4)`,
-		user, sum[:], LinkCodeTTL.Seconds(), LinkCodesPerHour).Scan(&outcome); err != nil {
+	if err := db.InPersonTx(ctx, p.Pool, user, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT taskiem_tg_code_issue($1, $2, make_interval(secs => $3), $4)`,
+			user, sum[:], LinkCodeTTL.Seconds(), LinkCodesPerHour).Scan(&outcome)
+	}); err != nil {
 		return "", fmt.Errorf("telegram: issuing a link code: %w", err)
 	}
 	switch outcome {
@@ -352,7 +355,9 @@ func (p *Platform) Binding(ctx context.Context, user uuid.UUID) (Binding, error)
 // when none).
 func (p *Platform) Unbind(ctx context.Context, user uuid.UUID) (int64, error) {
 	var id *int64
-	if err := p.Pool.QueryRow(ctx, `SELECT taskiem_tg_unbind($1)`, user).Scan(&id); err != nil {
+	if err := db.InPersonTx(ctx, p.Pool, user, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT taskiem_tg_unbind($1)`, user).Scan(&id)
+	}); err != nil {
 		return 0, fmt.Errorf("telegram: unbinding: %w", err)
 	}
 	if id == nil {

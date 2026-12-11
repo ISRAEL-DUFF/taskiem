@@ -3,8 +3,6 @@ package api_test
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/argon2"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
 )
@@ -294,14 +291,6 @@ func TestPersonalSwitching(t *testing.T) {
 	}
 }
 
-// pinHash is a chat PIN as the database keeps it (argon2id).
-func pinHash(pin string) string {
-	salt := make([]byte, 16)
-	_, _ = rand.Read(salt)
-	key := argon2.IDKey([]byte(pin), salt, 1, 8*1024, 1, 32)
-	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", 8*1024, 1, 1, base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
-}
-
 var proofLinkRe = regexp.MustCompile(`/second-proof#token=([A-Za-z0-9_-]+)`)
 
 // An owner who signed up on WhatsApp signs in by phone (§5.3): their bound
@@ -344,7 +333,7 @@ func TestSecondProofs(t *testing.T) {
 
 	// Nothing to prove with (a chat PIN is no way): let in, and recorded;
 	// asked to add a way, as a step (the account is new to the apps).
-	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_wa_pin_set($1, $2)`, adaID, pinHash("4829")); err != nil {
+	if err := w.srv.SetPin(ctx, uuid.MustParse(adaID), "4829"); err != nil {
 		t.Fatal(err)
 	}
 	one, _ := signIn(d1)

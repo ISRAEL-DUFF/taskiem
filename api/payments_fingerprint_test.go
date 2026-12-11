@@ -7,10 +7,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"fmt"
+	"math/big"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -52,6 +55,19 @@ func (k *phoneKey) sign(t *testing.T, words string) string {
 	return base64.StdEncoding.EncodeToString(sig)
 }
 
+// certificate is a certificate of the key, as a phone's key attestation
+// carries one (self-signed here: only whose key it is is checked).
+func (k *phoneKey) certificate(t *testing.T) []byte {
+	t.Helper()
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Android Keystore Key"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.priv.PublicKey, k.priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
+
 func (k *phoneKey) body(t *testing.T, proof map[string]any) map[string]any {
 	t.Helper()
 	b := map[string]any{"public_key": k.public(t), "device": map[string]any{"id": k.device, "name": "Ada's Pixel", "platform": "android"}}
@@ -64,64 +80,70 @@ func (k *phoneKey) body(t *testing.T, proof map[string]any) map[string]any {
 // fpPin is a PIN of the length the PIN has now.
 var fpPin = "48291375"[:whatsapp.PinLength]
 
-// Turning the fingerprint on: a passkey, the PIN or a code to the
-// person's phone proves it, nothing else does; one key a phone, replaced
-// when turned on again; listed and removed, each audited.
+// Turning the fingerprint on: a passkey proves it, nothing else does (the
+// PIN, a code to the phone and an authenticator code are refused: see
+// TestFingerprintIsNotTurnedOnByThePinOrACode); one key a phone, replaced
+// when turned on again; what the phone's hardware says of the key is
+// kept when sent; listed and removed, each audited.
 func TestFingerprintTurnOn(t *testing.T) {
 	ctx := context.Background()
 	w, owner := payPinWorld(t)
-	me := userID(t, owner)
-	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_wa_pin_set($1, $2)`, me, pinHash(fpPin)); err != nil {
-		t.Fatal(err)
-	}
-	sms := &fakeSMS{}
-	w.srv.CodeSMS = sms
-	const phone = "+2348010000077"
-	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_auth_phone_claim($1, $2)`, me, phone); err != nil {
-		t.Fatal(err)
-	}
 	got := owner.must(200, "GET", "/v1/me/fingerprint", nil)
 	if len(got["devices"].([]any)) != 0 || got["one_kobo"] != float64(50000000) || got["day_kobo"] != float64(100000000) ||
-		stringOf(got["proofs"]) != stringOf([]any{"pin", "code"}) {
+		stringOf(got["proofs"]) != stringOf([]any{}) {
 		t.Fatalf("before: %v", got)
 	}
-
 	k := newPhoneKey(t)
-	// No proof: the ways to prove.
-	if e := owner.must(403, "POST", "/v1/me/fingerprint", k.body(t, nil)); e["code"] != "proof_needed" {
+	// No passkey yet: nothing proves it.
+	if e := owner.must(403, "POST", "/v1/me/fingerprint", k.body(t, nil)); e["code"] != "proof_needed" || !strings.Contains(fmt.Sprint(e["error"]), "Add a passkey") {
+		t.Fatalf("no passkey: %v", e)
+	}
+	key := addPasskey(t, owner, "Phone")
+	proof := func() map[string]any {
+		return map[string]any{"passkey": stepUp(t, owner, key, "account.reauth", "fingerprint.add")}
+	}
+	// No proof: the way to prove.
+	if e := owner.must(403, "POST", "/v1/me/fingerprint", k.body(t, nil)); e["code"] != "proof_needed" || stringOf(e["reauth"]) != stringOf([]any{"passkey"}) {
 		t.Fatalf("no proof: %v", e)
 	}
+	// A passkey asked for something else proves nothing.
+	if e := owner.must(403, "POST", "/v1/me/fingerprint", k.body(t, map[string]any{"passkey": stepUp(t, owner, key, "account.reauth", "pin.set")})); e["code"] != "proof_needed" {
+		t.Fatalf("a passkey for another thing: %v", e)
+	}
 	// Not a P-256 key.
-	bad := k.body(t, map[string]any{"pin": fpPin})
+	bad := k.body(t, proof())
 	bad["public_key"] = base64.StdEncoding.EncodeToString([]byte("not a key at all, not a key at all, not a key at all, not a key at all"))
 	owner.must(400, "POST", "/v1/me/fingerprint", bad)
-	// A wrong PIN is counted with the PIN's tries.
-	if e := owner.must(403, "POST", "/v1/me/fingerprint", k.body(t, map[string]any{"pin": strings.Repeat("0", whatsapp.PinLength-1) + "7"})); !strings.Contains(fmt.Sprint(e["error"]), "4 tries left") {
-		t.Fatalf("a wrong PIN: %v", e)
-	}
-	// The PIN proves it.
-	d := owner.must(201, "POST", "/v1/me/fingerprint", k.body(t, map[string]any{"pin": fpPin}))["device"].(map[string]any)
+	// The passkey proves it.
+	d := owner.must(201, "POST", "/v1/me/fingerprint", k.body(t, proof()))["device"].(map[string]any)
 	if d["name"] != "Ada's Pixel" || d["platform"] != "android" || d["device_id"] != k.device {
 		t.Fatalf("turned on: %v", d)
 	}
-	// A code to the phone proves it too; on the same phone it replaces the key.
-	owner.must(202, "POST", "/v1/me/fingerprint/code", map[string]any{"via": "sms"})
-	if e := owner.must(401, "POST", "/v1/me/fingerprint", k.body(t, map[string]any{"code": "000000"})); e["code_wrong"] != true {
-		t.Fatalf("a wrong code: %v", e)
-	}
-	owner.must(202, "POST", "/v1/me/fingerprint/code", map[string]any{"via": "sms"})
+	// On the same phone it replaces the key. What the phone's hardware
+	// says of the key is kept beside it; one of another key is refused.
 	k2 := newPhoneKey(t)
 	k2.device = k.device
-	d2 := owner.must(201, "POST", "/v1/me/fingerprint", k2.body(t, map[string]any{"code": sms.code(t, phone)}))["device"].(map[string]any)
+	withAttestation := func(of *phoneKey) map[string]any {
+		b := k2.body(t, proof())
+		b["attestation"] = map[string]any{"format": "android-key", "statement": base64.StdEncoding.EncodeToString(of.certificate(t))}
+		return b
+	}
+	owner.must(400, "POST", "/v1/me/fingerprint", withAttestation(k))
+	d2 := owner.must(201, "POST", "/v1/me/fingerprint", withAttestation(k2))["device"].(map[string]any)
 	if d2["id"] == d["id"] {
 		t.Fatalf("not replaced: %v %v", d, d2)
 	}
-	// A passkey proves it, on another phone.
-	key := addPasskey(t, owner, "Phone")
+	var format string
+	var statement []byte
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT attestation_format, attestation FROM pay_keys WHERE id = $1`, d2["id"]).Scan(&format, &statement); err != nil ||
+		format != "android-key" || len(statement) == 0 {
+		t.Fatalf("the attestation kept: %q %d bytes (%v)", format, len(statement), err)
+	}
+	// On another phone.
 	k3 := newPhoneKey(t)
-	owner.must(201, "POST", "/v1/me/fingerprint", k3.body(t, map[string]any{"passkey": stepUp(t, owner, key, "account.reauth", "fingerprint.add")}))
+	owner.must(201, "POST", "/v1/me/fingerprint", k3.body(t, proof()))
 	got = owner.must(200, "GET", "/v1/me/fingerprint", nil)
-	if n := len(got["devices"].([]any)); n != 2 || stringOf(got["proofs"]) != stringOf([]any{"passkey", "pin", "code"}) {
+	if n := len(got["devices"].([]any)); n != 2 || stringOf(got["proofs"]) != stringOf([]any{"passkey"}) {
 		t.Fatalf("two phones: %v", got)
 	}
 
@@ -134,7 +156,7 @@ func TestFingerprintTurnOn(t *testing.T) {
 		t.Fatalf("removed: %d", n)
 	}
 	audit := toJSON(owner.must(200, "GET", "/v1/audit", nil))
-	for _, a := range []string{`"fingerprint.add"`, `"fingerprint.remove"`, `"fingerprint.pin.fail"`, `"via":"code"`, `"via":"pin"`, `"via":"passkey"`} {
+	for _, a := range []string{`"fingerprint.add"`, `"fingerprint.remove"`, `"via":"passkey"`, `"attestation":"android-key"`} {
 		if !strings.Contains(audit, a) {
 			t.Errorf("audit lacks %s", a)
 		}

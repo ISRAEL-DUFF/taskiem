@@ -1194,32 +1194,29 @@ func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withd
 	}
 	target := p.TenantID.String()
 	if req.PIN != "" {
-		t, err := s.tryPin(r.Context(), p.UserID, req.PIN)
-		switch {
-		case err != nil:
+		t, err := s.tryPin(r.Context(), p.UserID, req.PIN, true)
+		if err != nil {
 			s.fail(w, r, err)
 			return "", false
-		case t.None:
-			s.payFail(w, r, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Set one under Settings, or confirm with your passkey."))
-			return "", false
-		case t.LockedUntil != nil:
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+t.LockedUntil.In(lagosTZ).Format("15:04")+". Use your passkey instead."))
-			return "", false
-		case !t.Right:
-			if err := s.tx(r, func(tx pgx.Tx) error {
-				if err := auditTx(r, tx, "receive_money.withdraw.pin_fail", target, map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked {
-					return err
+		}
+		if !t.Right {
+			if t.Wrong {
+				if err := s.tx(r, func(tx pgx.Tx) error {
+					if err := auditTx(r, tx, "receive_money.withdraw.pin_fail", target, map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked && !t.Off {
+						return err
+					}
+					return auditTx(r, tx, "receive_money.withdraw.pin_locked", target, map[string]any{"until": t.nowUntil, "off": t.Off, "via": p.AuthMethod})
+				}); err != nil {
+					s.fail(w, r, err)
+					return "", false
 				}
-				return auditTx(r, tx, "receive_money.withdraw.pin_locked", target, map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
-			}); err != nil {
-				s.fail(w, r, err)
-				return "", false
 			}
-			if t.NowLocked {
-				s.payFail(w, r, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead."))
-				return "", false
+			other := "Use your passkey instead."
+			if t.None {
+				other = "Set one under Settings, or confirm with your passkey."
 			}
-			s.payFail(w, r, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-t.Failures)))
+			code, words := t.refusal(other)
+			s.payFail(w, r, refusePay(http.StatusForbidden, code, words))
 			return "", false
 		}
 		return payStepUpPIN, true

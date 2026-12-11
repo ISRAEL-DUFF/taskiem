@@ -432,7 +432,7 @@ func TestYouWithdraw(t *testing.T) {
 	if st, e := tolu.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 1_500_000}); st != 403 || e["step_up"] != "required" || len(e["methods"].([]any)) != 0 {
 		t.Fatalf("no way to confirm: %d %v", st, e)
 	}
-	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_wa_pin_set($1, $2)`, toluID, pinHash("4829")); err != nil {
+	if err := w.srv.SetPin(ctx, toluID, "4829"); err != nil {
 		t.Fatal(err)
 	}
 	if st, e := tolu.do("POST", "/v1/me/wallet/withdraw", map[string]any{"amount_kobo": 1_500_000}); st != 403 || fmt.Sprint(e["methods"]) != "[pin]" ||

@@ -119,7 +119,7 @@ Map<String, dynamic> _device(String id, String name, {String device = 'd1', Stri
   'last_used_at': ?used,
 };
 
-Map<String, dynamic> _me(List<Map<String, dynamic>> devices, {List<String> proofs = const ['pin', 'code']}) => {
+Map<String, dynamic> _me(List<Map<String, dynamic>> devices, {List<String> proofs = const ['passkey']}) => {
   'devices': devices,
   'one_kobo': 50000000,
   'day_kobo': 100000000,
@@ -376,33 +376,34 @@ void main() {
     await settle(t);
   });
 
-  testWidgets('only a passkey on the account: never asked for it; Set my PIN instead', (t) async {
+  testWidgets('no passkey on the account: the PIN and a code do not turn it on; Add a passkey first', (t) async {
     phone(t);
     final api = _Api();
-    api.routes['GET /v1/me/fingerprint'] = (_) => _me([], proofs: ['passkey']);
+    api.routes['GET /v1/me/fingerprint'] = (_) => _me([], proofs: []);
     await openSheet(t, api, payment('p5'));
     await t.tap(find.text('Pay by fingerprint from now on'));
     await settle(t);
-    expect(find.text('Set your PIN first'), findsOneWidget);
-    expect(find.text('Set my PIN'), findsOneWidget);
-    expect(find.text('Confirm with my passkey'), findsNothing);
-    expect(find.text('Use my passkey instead'), findsNothing);
-    await snap(t, 'fingerprint-set-pin-first');
+    expect(find.text('Add a passkey first'), findsOneWidget);
+    expect(find.text('Set my PIN'), findsNothing);
+    expect(find.text('Send a code to my phone instead'), findsNothing);
+    await snap(t, 'fingerprint-add-passkey-first');
     await t.tap(find.text('Not now'));
     await settle(t);
   });
 
-  testWidgets('no key here: Pay by fingerprint from now on turns it on with the PIN, then Pay uses it', (t) async {
+  testWidgets('no key here: Pay by fingerprint from now on turns it on with the passkey, then Pay uses it', (t) async {
     phone(t);
+    passkeys = FakePasskeys();
     final api = _Api();
     api.routes['GET /v1/me/fingerprint'] = (_) => _me([]);
+    api.routes['POST /v1/me/step-up/options'] = (_) => {
+      'publicKey': {'challenge': 'ch', 'rpId': 'taskiem.example', 'userVerification': 'required', 'timeout': 60000},
+    };
     var tries = 0;
     api.routes['POST /v1/me/fingerprint'] = (r) {
       final b = jsonDecode(r.body) as Map<String, dynamic>;
-      if (b['pin'] != '4829') {
-        tries++;
-        return _err(403, 'proof_needed', 'That PIN is not right. 4 tries left.');
-      }
+      tries++;
+      if (b['passkey'] == null || tries == 1) return _err(403, 'proof_needed', 'That passkey response is not valid; try again.');
       return http.Response(jsonEncode({'device': _device('k9', 'Tecno Spark 10')}), 201, headers: _json);
     };
     api.routes['POST /v1/payments/p4/fingerprint'] = (_) => {'challenge': 'words', 'expires_in': 120, 'limit_kobo': 50000000};
@@ -411,23 +412,20 @@ void main() {
     await t.tap(find.text('Pay by fingerprint from now on'));
     await settle(t);
     expect(find.text('Up to ₦500,000 a payment'), findsOneWidget);
-    expect(find.text('Send a code to my phone instead'), findsOneWidget);
+    expect(find.text('Send a code to my phone instead'), findsNothing);
     await snap(t, 'fingerprint-on-light');
-    final pad = find.descendant(of: find.byKey(const ValueKey('fingerprint-pin')), matching: find.byType(EditableText));
-    await t.enterText(pad, '111111');
-    await settle(t);
     await t.tap(find.text('Turn it on'));
     await settle(t);
     expect(tries, 1);
-    expect(find.text('That PIN is not right. 4 tries left.'), findsOneWidget);
+    expect(find.text('That passkey response is not valid; try again.'), findsOneWidget);
     // Refused: no key is left on the phone the server does not know.
     expect(fake.keys, isEmpty);
-    await t.enterText(pad, '4829');
-    await settle(t);
     await t.tap(find.text('Turn it on'));
     await settle(t);
     final on = api.sent('POST', '/v1/me/fingerprint').last;
-    expect(on['pin'], '4829');
+    expect(on['passkey'], isNotNull);
+    expect(on['pin'], isNull);
+    expect(api.sent('POST', '/v1/me/step-up/options').last, {'operation': 'account.reauth', 'target': 'fingerprint.add'});
     expect(on['public_key'], 'PUB-taskiem-pay-u1');
     expect((on['device'] as Map)['name'], 'Tecno Spark 10');
     expect(await api.keys.read('paykey:u1'), 'k9');
@@ -503,13 +501,11 @@ void main() {
     phone(t);
     final api = _Api();
     await api.keys.write('paykey:u1', 'k1');
-    api.routes['GET /v1/me/fingerprint'] = (_) => _me([_device('k1', 'Tecno Spark 10')], proofs: ['pin', 'code', 'totp']);
+    api.routes['GET /v1/me/fingerprint'] = (_) => _me([_device('k1', 'Tecno Spark 10')]);
     await t.pumpWidget(TaskiemApp(mode: TkMode.dark, home: _Host((c) => turnOnFingerprintSheet(c, api.auth), [])));
     await settle(t);
-    await t.tap(find.text('Send a code to my phone instead'));
-    await settle(t);
-    expect(find.text('Send the code'), findsOneWidget);
-    await snap(t, 'fingerprint-on-code-dark');
+    expect(find.text('Turn it on'), findsOneWidget);
+    await snap(t, 'fingerprint-on-dark');
     await expectPressable(t);
     await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: _Host((c) => turnOnFingerprintSheet(c, api.auth), [])), drive: settle);
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: FingerprintScreen(auth: api.auth)), drive: settle);

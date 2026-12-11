@@ -7,10 +7,12 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/connectors/notify"
 	"github.com/israel-duff/taskiem/engine/ai"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/telegram/telegramtest"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -701,7 +703,11 @@ func TestReleasedNumberIsAStranger(t *testing.T) {
 	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO telegram_bindings (user_id, telegram_id) VALUES ($1, 8201)`, c); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.env.DB.App.Exec(ctx, `SELECT taskiem_tg_unbind($1)`, c); err != nil {
+	// As the person themselves: the function answers no one else.
+	if err := db.InPersonTx(ctx, w.env.DB.App, c, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT taskiem_tg_unbind($1)`, c)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if e := emailOf(t, w.world, c); e != "released+"+c.String()+"@telegram.taskiem.invalid" {

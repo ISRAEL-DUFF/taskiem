@@ -253,9 +253,11 @@ func TestWhatsAppPin(t *testing.T) {
 	if p := alice.must(200, "GET", "/v1/me/whatsapp", nil)["pin"].(map[string]any); p["set"] != true {
 		t.Errorf("binding view: %v", p)
 	}
-	var hash string
-	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT pin_hash FROM whatsapp_pins`).Scan(&hash); err != nil || !strings.HasPrefix(hash, "$argon2id$") || strings.Contains(hash, "4825") {
-		t.Errorf("stored: %v %q", err, hash)
+	// Kept keyed (32 bytes under the platform's PIN key), not as a hash of
+	// four digits that the table alone would give away.
+	var kept []byte
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT pin_mac FROM whatsapp_pins`).Scan(&kept); err != nil || len(kept) != 32 || strings.Contains(string(kept), "4825") {
+		t.Errorf("stored: %v %x", err, kept)
 	}
 
 	owner.must(201, "PUT", "/v1/policies/pin_ok", map[string]any{"document": json.RawMessage(
@@ -352,7 +354,7 @@ func TestWhatsAppPin(t *testing.T) {
 	// Removing it; unlinking the number removes it too.
 	alice.must(204, "DELETE", "/v1/me/whatsapp/pin", nil)
 	alice.must(404, "DELETE", "/v1/me/whatsapp/pin", nil)
-	if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, alice), hash); err != nil {
+	if err := w.srv.SetPin(context.Background(), userID(t, alice), "4825"); err != nil {
 		t.Fatal(err)
 	}
 	alice.must(204, "DELETE", "/v1/me/whatsapp", nil)
@@ -723,7 +725,7 @@ func TestWhatsAppPinGoesWithTheNumber(t *testing.T) {
 	owner := w.tenant(t, "Acme", "owner@acme.test")
 	const n1, n2 = "+2348031235601", "+2348031235602"
 	w.bind(t, owner, n1)
-	if _, err := w.env.DB.Admin.Exec(ctx, `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, owner), "$argon2id$v=19$m=65536,t=1,p=4$c2FsdHNhbHQ$aGFzaGhhc2g"); err != nil {
+	if err := w.srv.SetPin(ctx, userID(t, owner), "4829"); err != nil {
 		t.Fatal(err)
 	}
 	w.bind(t, owner, n1)

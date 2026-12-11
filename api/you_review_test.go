@@ -45,7 +45,7 @@ func (w *youWorld) walletReady(t *testing.T, number, device string) (*client, uu
 	c.must(201, "POST", "/v1/me/wallet", map[string]any{"email": "tolu@ade.test", "bvn": "22212345678"})
 	w.f.names["0123456789"] = "TOLU ADE"
 	c.must(200, "PUT", "/v1/me/payout-account", map[string]any{"bank": "", "bank_code": "058", "account_number": "0123456789", "account_name": ""})
-	if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, id, pinHash("4829")); err != nil {
+	if err := w.srv.SetPin(context.Background(), id, "4829"); err != nil {
 		t.Fatal(err)
 	}
 	space, _, _ := w.space(t, id)

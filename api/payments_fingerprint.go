@@ -198,7 +198,7 @@ func (s *Server) fingerprintChallenge(w http.ResponseWriter, r *http.Request) {
 	words := fingerprintWords(x, nonce)
 	hash := sha256.Sum256([]byte(words))
 	var ok bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pay_key_challenge($1, $2, $3, $4, $5::interval)`, p.UserID, in.KeyID, id, hash[:], fpChallengeTTL.String()).Scan(&ok); err != nil {
+	if err := s.personRow(ctx, p.UserID, `SELECT taskiem_pay_key_challenge($1, $2, $3, $4, $5::interval)`, []any{p.UserID, in.KeyID, id, hash[:], fpChallengeTTL.String()}, &ok); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -280,7 +280,7 @@ func (s *Server) payByFingerprint(r *http.Request, id uuid.UUID, in fingerprintI
 	// The challenge, taken once whatever the signature.
 	hash := sha256.Sum256([]byte(in.Challenge))
 	var der []byte
-	err = s.Store.Pool.QueryRow(ctx, `SELECT taskiem_pay_key_take($1, $2, $3, $4)`, p.UserID, in.KeyID, id, hash[:]).Scan(&der)
+	err = s.personRow(ctx, p.UserID, `SELECT taskiem_pay_key_take($1, $2, $3, $4)`, []any{p.UserID, in.KeyID, id, hash[:]}, &der)
 	switch {
 	case err != nil:
 		return x, err
@@ -295,7 +295,7 @@ func (s *Server) payByFingerprint(r *http.Request, id uuid.UUID, in fingerprintI
 		}
 		return x, refusePay(http.StatusForbidden, "fingerprint_wrong", "Your phone's fingerprint check did not match: try again, or use your passkey or PIN.")
 	}
-	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_pay_key_used($1, $2)`, p.UserID, in.KeyID); err != nil {
+	if err := s.payKeyUsed(ctx, p.UserID, in.KeyID); err != nil {
 		return x, err
 	}
 	if !revote {
@@ -380,4 +380,12 @@ func fingerprintSigned(der []byte, words, sig string) bool {
 	}
 	sum := sha256.Sum256([]byte(words))
 	return ecdsa.VerifyASN1(ec, sum[:], raw)
+}
+
+// payKeyUsed records a verified use of one of the person's keys.
+func (s *Server) payKeyUsed(ctx context.Context, user, key uuid.UUID) error {
+	return db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT taskiem_pay_key_used($1, $2)`, user, key)
+		return err
+	})
 }

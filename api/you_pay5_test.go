@@ -81,7 +81,7 @@ func (w *pay5World) walletPerson(t *testing.T, number, name string, wallet, pin 
 		c.must(201, "POST", "/v1/me/wallet", map[string]any{"email": strings.TrimPrefix(number, "+") + "@you.test", "bvn": "22212345678"})
 	}
 	if pin {
-		if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, id, pinHash(fpPin)); err != nil {
+		if err := w.srv.SetPin(context.Background(), id, fpPin); err != nil {
 			t.Fatal(err)
 		}
 	}

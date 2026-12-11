@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -32,10 +31,11 @@ import (
 //   - passkey only: an account changed since it was last paid, anything
 //     waiting for the owner's OK, and every batch (payment_batches.go
 //     takes a passkey and nothing else);
-//   - wrong PINs are counted with the approvals' (taskiem_wa_pin_result:
-//     five in 15 minutes lock it for 15 minutes); there is no reset by
-//     text. A PIN pays as soon as it is set (it is set behind a code to
-//     the phone, a passkey or an authenticator: pin_me.go).
+//   - wrong PINs are counted with the approvals' (taskiem_pin_try: five
+//     lock it for 15 minutes, five more for an hour, five more for a
+//     day, and five more switch it off); there is no reset by text. A
+//     PIN set behind a passkey or an authenticator pays at once; one set
+//     after only a code to the phone, 24 hours on (pin_me.go).
 //
 // Then everything confirmPayment does: still as prepared, claimed under
 // the lock, the limits, sent, and the payer's own OK with step-up "pin".
@@ -46,28 +46,19 @@ const (
 	payStepUpPIN  = "pin"
 )
 
-// pinPayState is the person's PIN as paying sees it.
-type pinPayState struct {
-	hash   string
-	setAt  time.Time
-	locked *time.Time
-}
-
-// pinForPay reads the person's PIN: no_pin or pin_locked when it cannot
-// pay now.
-func (s *Server) pinForPay(ctx context.Context, user uuid.UUID) (pinPayState, error) {
-	var st pinPayState
-	err := s.Store.Pool.QueryRow(ctx, `SELECT s.pin_hash, s.set_at, s.locked_until FROM taskiem_wa_pin_state($1) s`, user).Scan(&st.hash, &st.setAt, &st.locked)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return st, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set: confirm with your passkey.")
-	case err != nil:
-		return st, err
-	case st.locked != nil:
-		return st, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries, until "+st.locked.In(lagosTZ).Format("15:04")+
-			". Use your passkey instead.")
+// pinForPay reads the person's PIN: no_pin, pin_off, pin_locked or
+// pin_held when it cannot pay now.
+func (s *Server) pinForPay(ctx context.Context, user uuid.UUID) (waPinInfo, error) {
+	info, err := s.waPinInfo(ctx, user)
+	if err != nil {
+		return info, err
 	}
-	return st, nil
+	t := pinTry{None: !info.Set, Off: info.Off, LockedUntil: info.LockedUntil, HeldUntil: info.PaysFrom}
+	if t.None || t.Off || t.LockedUntil != nil || t.HeldUntil != nil {
+		code, words := t.refusal("Use your passkey instead.")
+		return info, refusePay(http.StatusForbidden, code, words)
+	}
+	return info, nil
 }
 
 // pinPaidTodayTx is what the person confirmed with their PIN today, in
@@ -128,8 +119,8 @@ func (s *Server) payPinCheck(ctx context.Context, p *Principal, x payment, again
 // confirm this payment: 403 step_up with "pin" among the methods and the
 // PIN's limit for it now (pin_limit_kobo). False leaves the answer to
 // payPasskey (the passkey only), with why the PIN cannot pay it when that
-// is one of its refusals (pin_why: no_pin, pin_locked, pin_limit or
-// pin_passkey_only; pin_words: the refusal's words), so the app can say
+// is one of its refusals (pin_why: no_pin, pin_off, pin_locked, pin_held,
+// pin_limit or pin_passkey_only; pin_words: the refusal's words), so the app can say
 // why the passkey is asked for (docs/spec/chat-pay-people.md, Safety).
 func (s *Server) payOfferPin(w http.ResponseWriter, r *http.Request, x payment, revote bool) (bool, map[string]any) {
 	p := principalFrom(r.Context())
@@ -228,29 +219,23 @@ func (s *Server) payByPin(r *http.Request, id uuid.UUID, pin string, again bool,
 		}
 	}
 	// The PIN, counted with the approvals' tries, under its row lock.
-	t, err := s.tryPin(ctx, p.UserID, pin)
-	switch {
-	case err != nil:
+	t, err := s.tryPin(ctx, p.UserID, pin, true)
+	if err != nil {
 		return x, err
-	case t.None:
-		return x, refusePay(http.StatusForbidden, "no_pin", "You have no PIN set. Use your passkey.")
-	case t.LockedUntil != nil:
-		return x, refusePay(http.StatusForbidden, "pin_locked", "Your PIN is locked after too many wrong tries: use your passkey instead.")
 	}
-	ok, failures, locked := t.Right, t.Failures, t.NowLocked
-	if !ok {
-		if err := s.tx(r, func(tx pgx.Tx) error {
-			if err := auditTx(r, tx, "payment.pin.fail", id.String(), map[string]any{"failures": failures, "via": p.AuthMethod}); err != nil || !locked {
-				return err
+	if !t.Right {
+		if t.Wrong {
+			if err := s.tx(r, func(tx pgx.Tx) error {
+				if err := auditTx(r, tx, "payment.pin.fail", id.String(), map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked && !t.Off {
+					return err
+				}
+				return auditTx(r, tx, "payment.pin.locked", id.String(), map[string]any{"until": t.nowUntil, "off": t.Off, "via": p.AuthMethod})
+			}); err != nil {
+				return x, err
 			}
-			return auditTx(r, tx, "payment.pin.locked", id.String(), map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
-		}); err != nil {
-			return x, err
 		}
-		if locked {
-			return x, refusePay(http.StatusForbidden, "pin_locked", "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead.")
-		}
-		return x, refusePay(http.StatusForbidden, "pin_wrong", fmt.Sprintf("That PIN is not right. %d tries left.", waPinMaxFailures-failures))
+		code, words := t.refusal("Use your passkey instead.")
+		return x, refusePay(http.StatusForbidden, code, words)
 	}
 	if !revote {
 		// What an order, invoice or share card payment pays, read again

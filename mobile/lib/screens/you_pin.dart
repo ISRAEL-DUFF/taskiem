@@ -5,7 +5,8 @@
 //
 // Setting or changing it is confirmed by a code sent to the person's phone
 // (POST /v1/me/pin/code), or by their passkey on this phone, or an
-// authenticator code; whichever it is, the PIN pays at once.
+// authenticator code. Behind a passkey or an authenticator it pays at
+// once; after only a code, 24 hours later (the server's pays_from).
 //
 // - At sign-up, a new account is offered "Set your PIN" once, with Not now
 //   ([PinStepScreen]).

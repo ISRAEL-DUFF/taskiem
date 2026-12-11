@@ -514,6 +514,8 @@ cmd_setup() {
   hashkey=$(env_get "$t" TASKIEM_MESSAGE_HASH_KEY)
   [ -n "$hashkey" ] || hashkey=$(openssl rand -base64 32)
   env_set "$t" TASKIEM_MESSAGE_HASH_KEY "$hashkey"
+  # The key people's PINs are kept under: made once, never in the database.
+  [ -n "$(env_get "$t" TASKIEM_PIN_KEY)" ] || env_set "$t" TASKIEM_PIN_KEY "$(openssl rand -base64 32)"
   mkdir -p "$KIT/caddy.d"
   if [ "$PUBLIC" = yes ]; then
     env_set "$p" TASKIEM_PUBLIC_DATABASE_URL "${dsn_scheme}${pubrole}:${pubpw}@${dsn_host}/${dbname}${dsn_query}"

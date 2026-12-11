@@ -59,6 +59,7 @@ export TASKIEM_WHATSAPP_PHONE_NUMBER_ID=106540352242922 TASKIEM_WHATSAPP_ACCESS_
 # Messages to people outside a business (customers, riders): their hash
 # key turns them on; riders.spec.ts adds riders, who get a link by SMS.
 export TASKIEM_MESSAGE_HASH_KEY=cnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnI=
+export TASKIEM_PIN_KEY=cGluIGtleSBwaW4ga2V5IHBpbiBrZXkgcGluIGtleSE=
 # The platform number's templates count as approved against the fake
 # (docs/whatsapp.md#the-template-registry: development and tests only).
 export TASKIEM_WHATSAPP_TEMPLATES_ASSUME_APPROVED=true

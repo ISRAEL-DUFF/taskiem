@@ -129,3 +129,8 @@ func (s *Server) VoiceFinish(ctx context.Context, tenant, user, id, claim uuid.U
 func (s *Server) VoiceCloseNames(ctx context.Context, tenant, user uuid.UUID, name string) []VoiceChoice {
 	return s.voiceCloseNames(ctx, voiceJob{tenant: tenant, user: user}, name)
 }
+
+// SetPin sets a person's PIN as one set behind a passkey: it pays at once.
+func (s *Server) SetPin(ctx context.Context, user uuid.UUID, pin string) error {
+	return s.setPin(ctx, user, pin, 0)
+}
