@@ -449,9 +449,6 @@ func (s *Server) inviteJoin(ctx context.Context, ic *inviteChat, inv *inviteRow,
 			if n, ok := plainName(strings.TrimSpace(asString(out["real_name"])), 1, 80); ok {
 				name = n
 			}
-			if e, err := s.slackOwnerEmail(ctx, &slackSignup{team: team, user: slackUser, email: strings.ToLower(strings.TrimSpace(asString(out["email"])))}); err == nil {
-				email = e
-			}
 		}
 	}
 	if isNew {

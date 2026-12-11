@@ -168,7 +168,7 @@ func TestSlackSignup(t *testing.T) {
 	if v := w.scalar(t, `SELECT t.kind || '|' || (SELECT count(*) FROM business_areas b WHERE b.tenant_id = t.id AND NOT b.enabled) FROM tenants t WHERE t.id = $1`, tenant); v != "workflows|5" {
 		t.Errorf("the workspace's kind and areas: %v", v)
 	}
-	if v := w.scalar(t, `SELECT u.email || '|' || u.name || '|' || (u.email_verified_at IS NULL) FROM users u JOIN memberships m ON m.user_id = u.id AND m.role = 'owner' WHERE m.tenant_id = $1`, tenant); v != "ada@acme.test|Ada Obi|true" {
+	if v := w.scalar(t, `SELECT u.email || '|' || u.name || '|' || (u.email_verified_at IS NULL) FROM users u JOIN memberships m ON m.user_id = u.id AND m.role = 'owner' WHERE m.tenant_id = $1`, tenant); !strings.HasSuffix(v.(string), "@slack.taskiem.invalid|Ada Obi|true") {
 		t.Errorf("the owner: %v", v)
 	}
 	if v := w.scalar(t, `SELECT c.name || '|' || c.status || '|' || a.account_key FROM connections c JOIN connection_app_accounts a ON a.connection_id = c.id WHERE c.tenant_id = $1 AND c.connector = 'slack'`, tenant); v != "main|active|T0ACME" {

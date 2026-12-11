@@ -735,12 +735,11 @@ func (s *Server) signupMake(ctx context.Context, sc *signupChat, st *signupState
 		case "telegram":
 			nb.OwnerEmail = telegramPlaceholderEmail(sc.tg.FromID)
 		case "slack":
-			// Slack's email, unconfirmed, unless it is someone's account.
-			email, err := s.slackOwnerEmail(ctx, sc.slack)
-			if err != nil {
-				return err
-			}
-			nb.OwnerEmail = email
+			// Never the email Slack reports: a workspace can say anything
+			// there, and an account under an address is its owner's to
+			// make (security audit CHAN-11). The person adds their email
+			// and confirms it by its link ("email" in the chat, Account).
+			nb.OwnerEmail = slackPlaceholderEmail(sc.slack.team, sc.slack.user)
 		}
 		var found uuid.UUID
 		err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, nb.OwnerEmail).Scan(&found)
