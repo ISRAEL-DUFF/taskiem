@@ -98,6 +98,8 @@ People with `invoice.manage` work through the suggestions:
 - **Reject** a suggestion: it is not offered again.
 - **Match by hand** to any open invoice, or any order waiting for money, when no suggestion fits. An order takes one payment, of at least what is due.
 
+**Uploaded statements.** A line of a statement a person uploaded is never matched exactly by the system, whatever account and reference it names. It is suggested, and a person matches it. Only money a payment service reported is matched with no one asked.
+
 **A school's cash threshold.** Where the business runs [Schools](schools.md#the-second-person) with a cash threshold, money a person entered on Money (cash, or a line of a statement they uploaded) that is at or above it does not count towards an invoice when it is confirmed or matched by hand, or when, with such money already counting towards the same student's invoices without a second person within the current term (and at least the last 24 hours), it reaches the threshold: the match is recorded for a second person with `school.approve` (202, `code: needs_approval`; in chat "Not matched yet: … waits for a second person"), and made when they approve it. Automatic matching leaves such money for a person, and it is never matched exactly to an invoice's account number. Money a payment service reported is never held.
 
 People with `invoice.read` can see the suggestions, orders' included; customers' names are masked (the first letter), unless someone with `pii.reveal` asks to see them, which is audited.

@@ -258,7 +258,10 @@ func (m *Matcher) considerEntry(ctx context.Context, tenant uuid.UUID, e entry) 
 			return err
 		}
 	}
-	if limit == nil {
+	// A line of a statement a person uploaded is their word, not a
+	// rail's: whatever channel and reference it names, it is never matched
+	// exactly by the system. It is suggested, for a person to match.
+	if limit == nil && e.Source != "upload" {
 		if done, err := m.exact(ctx, tenant, e); done || err != nil {
 			return err
 		}
