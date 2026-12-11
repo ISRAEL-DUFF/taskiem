@@ -185,8 +185,22 @@ test("a cashier sells three buyers in a row without leaving the screen", async (
   await expect(page.getByTestId("sell-credit")).toContainText("Only a manager can sell on credit here");
   await page.getByTestId("sell-credit").getByRole("button", { name: "Another way to pay" }).click();
   await page.getByTestId("sell-how-pos").click();
+  // The connection drops as the sale is sent: it is not recorded, says so,
+  // and stays on the screen. Recorded again, it goes under the same key.
+  const keys: string[] = [];
+  page.on("request", (q) => {
+    if (q.method() === "POST" && q.url().endsWith("/v1/stock/sales")) keys.push(q.headers()["idempotency-key"] ?? "");
+  });
+  await page.route("**/v1/stock/sales", (r) => r.abort("internetdisconnected"), { times: 1 });
+  await page.getByTestId("sell-record").click();
+  await expect(page.getByRole("alert")).toContainText("No connection, so this sale is not recorded yet");
+  await expect(page.getByTestId("sell-sold")).toHaveCount(0);
+  await axeBoth(page, "no connection");
   await page.getByTestId("sell-record").click();
   await expect(page.getByTestId("sell-sold")).toContainText("Terminal");
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).not.toBe("");
+  expect(keys[1]).toBe(keys[0]);
   expect(sent.filter((s) => s.url.endsWith("/v1/stock/sales"))).toHaveLength(3);
 });
 
