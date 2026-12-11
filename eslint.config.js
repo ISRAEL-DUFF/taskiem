@@ -56,7 +56,7 @@ export default tseslint.config(
   },
   // The card maker's Node script, whose callbacks also run in the browser (docs/strategy/marketing/cards).
   {
-    files: ["docs/strategy/marketing/cards/*.mjs"],
+    files: ["docs/strategy/marketing/cards/*.mjs", "docs/strategy/marketing/social/images/*.mjs", "docs/strategy/marketing/social/intro/*.mjs"],
     languageOptions: {
       globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly" },
     },
