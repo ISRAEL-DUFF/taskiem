@@ -485,6 +485,12 @@ class TaskiemApi {
     return OrderDraft.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Undo an order's payment in cash (`POST /v1/order-drafts/{id}/cash/undo`)
+  Future<OrderDraft> undoOrderDraftCash({required String id}) async {
+    final j = await _t.send('POST', '/v1/order-drafts/${Uri.encodeComponent(id)}/cash/undo');
+    return OrderDraft.fromJson(j as Map<String, dynamic>);
+  }
+
   /// The orders sent to customers, waiting for their answer (`GET /v1/order-drafts`)
   Future<ListAskedOrderDraftsResponse> listAskedOrderDrafts({String? status}) async {
     final j = await _t.send('GET', '/v1/order-drafts', query: {'status': ?status});
@@ -634,6 +640,12 @@ class TaskiemApi {
   Future<PayMyChatOrderResponse> payMyChatOrder({required String id, required String reference}) async {
     final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/orders/${Uri.encodeComponent(reference)}/pay');
     return PayMyChatOrderResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Confirm an order the business sent you (`POST /v1/me/chats/{id}/orders/confirm`)
+  Future<ConfirmMyChatOrderResponse> confirmMyChatOrder({required ConfirmMyChatOrderRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/chats/${Uri.encodeComponent(id)}/orders/confirm', body: body.toJson());
+    return ConfirmMyChatOrderResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// Their tools (`GET /v1/me/chats/{id}/tools`)
@@ -6422,11 +6434,15 @@ class GroupMessageReactionsItem {
 }
 
 class PersonMessage {
-  const PersonMessage({this.attachment, required this.body, this.card, required this.createdAt, this.editedAt, this.edits, required this.id, required this.kind, this.line, required this.mine, this.offer, this.preview, this.readAt, this.senderName, this.voice, this.warnTransfer});
+  const PersonMessage({this.attachment, required this.body, this.card, this.confirm, required this.createdAt, this.editedAt, this.edits, required this.id, required this.kind, this.line, required this.mine, this.offer, this.preview, this.readAt, this.senderName, this.voice, this.warnTransfer});
 
   final ChatAttachment? attachment;
   final String body;
   final CustomerCard? card;
+  /// An order the business sent you to confirm, still waiting on your yes: show
+  /// Confirm (button) and, when given, Confirm and pay (pay_button) under it;
+  /// POST /v1/me/chats/{id}/orders/confirm.
+  final PersonMessageConfirm? confirm;
   final DateTime createdAt;
   /// When its sender last changed its words; shown as "Edited"
   /// (docs/spec/chat-previews-and-editing.md §3).
@@ -6460,6 +6476,7 @@ class PersonMessage {
         attachment: j['attachment'] == null ? null : ChatAttachment.fromJson(j['attachment'] as Map<String, dynamic>),
         body: j['body'] as String,
         card: j['card'] == null ? null : CustomerCard.fromJson(j['card'] as Map<String, dynamic>),
+        confirm: j['confirm'] == null ? null : PersonMessageConfirm.fromJson(j['confirm'] as Map<String, dynamic>),
         createdAt: DateTime.parse(j['created_at'] as String),
         editedAt: j['edited_at'] == null ? null : DateTime.parse(j['edited_at'] as String),
         edits: j['edits'] == null ? null : (j['edits'] as num).toInt(),
@@ -6479,6 +6496,7 @@ class PersonMessage {
         'attachment': ?attachment?.toJson(),
         'body': body,
         'card': ?card?.toJson(),
+        'confirm': ?confirm?.toJson(),
         'created_at': createdAt.toUtc().toIso8601String(),
         'edited_at': ?editedAt?.toUtc().toIso8601String(),
         'edits': ?edits,
@@ -6566,6 +6584,29 @@ class CustomerCard {
         'total_kobo': ?totalKobo,
         'type': type,
         'url': ?url,
+      };
+}
+
+/// An order the business sent you to confirm, still waiting on your yes: show
+/// Confirm (button) and, when given, Confirm and pay (pay_button) under it;
+/// POST /v1/me/chats/{id}/orders/confirm.
+class PersonMessageConfirm {
+  const PersonMessageConfirm({required this.button, required this.draftId, this.payButton});
+
+  final String button;
+  final String draftId;
+  final String? payButton;
+
+  factory PersonMessageConfirm.fromJson(Map<String, dynamic> j) => PersonMessageConfirm(
+        button: j['button'] as String,
+        draftId: j['draft_id'] as String,
+        payButton: j['pay_button'] == null ? null : j['pay_button'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'button': button,
+        'draft_id': draftId,
+        'pay_button': ?payButton,
       };
 }
 
@@ -8580,12 +8621,15 @@ class ListOrderDraftsResponseItemsItem {
 }
 
 class OrderDraft {
-  const OrderDraft({this.address, this.askedAt, required this.byReader, this.changedSinceSent, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, required this.questions, required this.ready, this.reference, required this.status, this.toConfirm, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
+  const OrderDraft({this.address, this.askedAt, required this.byReader, this.cashPaymentId, this.changedSinceSent, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, required this.questions, required this.ready, this.reference, required this.status, this.toConfirm, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
 
   final String? address;
   final DateTime? askedAt;
   /// Taskiem read it from the customer's message.
   final bool byReader;
+  /// Confirmed paid in cash: the order's payment, undone (with its cash in the
+  /// money log) by POST /v1/order-drafts/{id}/cash/undo.
+  final String? cashPaymentId;
   /// Asked, and changed since it was sent; their yes to the old one confirms
   /// nothing. Send it again.
   final bool? changedSinceSent;
@@ -8630,6 +8674,7 @@ class OrderDraft {
         address: j['address'] == null ? null : j['address'] as String,
         askedAt: j['asked_at'] == null ? null : DateTime.parse(j['asked_at'] as String),
         byReader: j['by_reader'] as bool,
+        cashPaymentId: j['cash_payment_id'] == null ? null : j['cash_payment_id'] as String,
         changedSinceSent: j['changed_since_sent'] == null ? null : j['changed_since_sent'] as bool,
         chatId: j['chat_id'] as String,
         createdAt: DateTime.parse(j['created_at'] as String),
@@ -8661,6 +8706,7 @@ class OrderDraft {
         'address': ?address,
         'asked_at': ?askedAt?.toUtc().toIso8601String(),
         'by_reader': byReader,
+        'cash_payment_id': ?cashPaymentId,
         'changed_since_sent': ?changedSinceSent,
         'chat_id': chatId,
         'created_at': createdAt.toUtc().toIso8601String(),
@@ -8828,6 +8874,11 @@ class ChangeOrderDraftRequest {
   final String? name;
   final String? note;
   final String op;
+  /// How they pay: transfer, by the pay link (only where the business has a
+  /// page to pay on); on_delivery (a delivery only); later, as arranged; cash,
+  /// paid in cash as it is confirmed (recorded as cash in, the order paid);
+  /// bank_transfer, into the business's own account, matched when it comes (To
+  /// match).
   final String? pay;
   final int? priceKobo;
   final int? quantity;
@@ -9803,6 +9854,49 @@ class PayMyChatOrderResponse {
         'reference': reference,
         'url': url,
         'wallet_paying': ?walletPaying,
+      };
+}
+
+class ConfirmMyChatOrderRequest {
+  const ConfirmMyChatOrderRequest({required this.button, this.clientId});
+
+  /// The message's confirm.button or confirm.pay_button.
+  final String button;
+  final String? clientId;
+
+  factory ConfirmMyChatOrderRequest.fromJson(Map<String, dynamic> j) => ConfirmMyChatOrderRequest(
+        button: j['button'] as String,
+        clientId: j['client_id'] == null ? null : j['client_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'button': button,
+        'client_id': ?clientId,
+      };
+}
+
+class ConfirmMyChatOrderResponse {
+  const ConfirmMyChatOrderResponse({required this.message, this.reference, required this.status, this.url});
+
+  final PersonMessage message;
+  /// The order it became (confirmed, already).
+  final String? reference;
+  final String status;
+  /// Confirm and pay, paid by its pay link: the page to pay on.
+  final String? url;
+
+  factory ConfirmMyChatOrderResponse.fromJson(Map<String, dynamic> j) => ConfirmMyChatOrderResponse(
+        message: PersonMessage.fromJson(j['message'] as Map<String, dynamic>),
+        reference: j['reference'] == null ? null : j['reference'] as String,
+        status: j['status'] as String,
+        url: j['url'] == null ? null : j['url'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'message': message.toJson(),
+        'reference': ?reference,
+        'status': status,
+        'url': ?url,
       };
 }
 

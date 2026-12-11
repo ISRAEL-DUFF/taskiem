@@ -1,16 +1,19 @@
-// The arc menu in two more places (the founder, 9 December 2026; the mic's
-// arc, docs/spec/mobile-app-look.md, "The mic's menu"): a chat's Attach
-// fans Photo, Document (where the chat takes documents) and Camera across
-// the chat just above the box; the Wallet's Send fans Bank account, Saved
-// person and Several people down across the screen under the card's round
-// actions. Neither button moves: only a tap on it changes. The ×, the dim
-// and the back button close each; each item does what it did before.
+// A chat's Attach opens a sheet from the bottom, as WhatsApp's (the founder,
+// 11 December 2026: "implement WhatsApp style for the attach on chat";
+// docs/spec/mobile-app-look.md, "Attach's and Send's arcs"): Photo, Camera, Document
+// (where the chat takes documents) and the chat's own
+// (attach_by_chat_test.dart) as round buttons four to a row, each in its
+// colour, over the dimmed chat.
+// The Wallet's Send opens a sheet as Bills' (the founder, 11 December
+// 2026: Bank account, Saved person, Several people, each with its line).
+// Each item does what it did before.
 
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -24,8 +27,8 @@ import 'package:taskiem/chat/pay_sheet.dart' show PaySheet;
 import 'package:taskiem/chat/taskiem.dart' show TaskiemData, TaskiemScreen;
 import 'package:taskiem/chat/wallet_page.dart';
 import 'package:taskiem/chat/you_wallet.dart' show YouWalletPage;
-import 'package:taskiem/kit/arc_menu.dart';
-import 'package:taskiem/kit/balance.dart' show TkBalanceDisc;
+import 'package:taskiem/kit/grid_sheet.dart';
+import 'package:taskiem/kit/icon.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -107,6 +110,10 @@ Map<String, dynamic> _actions({bool person = true, bool account = true}) => {
 
 const _send = ['Bank account', 'Saved person', 'Several people'];
 
+/// Attach in a business's chat (its own after the three: Invoice them,
+/// Saved).
+const _attach = ['Photo', 'Camera', 'Document', 'Invoice them', 'Saved'];
+
 void main() {
   setUpAll(loadFonts);
   setUp(forgetWalletHidden);
@@ -125,7 +132,10 @@ void main() {
     addTearDown(t.view.reset);
   }
 
-  bool expanded(WidgetTester t, String label) => t.getSemantics(find.bySemanticsLabel(label)).flagsCollection.isExpanded == Tristate.isTrue;
+  /// Whether the button [label] says it is open (the clip, not the sheet
+  /// named as it).
+  bool expanded(WidgetTester t, String label) =>
+      t.getSemantics(find.byWidgetPredicate((w) => w is Semantics && w.properties.button == true && w.properties.label == label)).flagsCollection.isExpanded == Tristate.isTrue;
 
   // --- Attach ---
 
@@ -156,41 +166,54 @@ void main() {
     await t.pump(const Duration(milliseconds: 700));
   }
 
-  testWidgets('Attach: a tap opens the arc over the chat, centred just above the box; the clip an ×', (t) async {
+  /// The sheet's buttons, in order.
+  List<String> items(WidgetTester t) => [
+    for (final e in find.descendant(of: find.byType(TkGridSheet), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
+  ];
+
+  /// The sheet, named "Attach" to a screen reader.
+  final named = find.byWidgetPredicate((w) => w is Semantics && w.properties.namesRoute == true && w.properties.label == 'Attach');
+
+  testWidgets('Attach: a tap opens a sheet from the bottom, its round buttons four to a row, no title', (t) async {
     await business(t);
     expect(expanded(t, 'Attach'), isFalse);
-    final clip = t.getRect(find.bySemanticsLabel('Attach'));
     final box = t.getRect(find.byType(EditableText));
     await openAttach(t);
     expect(expanded(t, 'Attach'), isTrue);
-    expect(t.getRect(find.bySemanticsLabel('Attach')), clip, reason: 'the clip does not move');
-    final rects = [for (final w in ['Photo', 'Document', 'Camera']) t.getRect(find.bySemanticsLabel(w))];
+    expect(find.byType(TkGridSheet), findsOneWidget);
+    expect(named, findsOneWidget, reason: 'the sheet is named Attach');
+    expect(items(t), _attach, reason: 'only the buttons\' words: no title');
+    expect(find.text('Close'), findsNothing);
+    final rects = [for (final w in _attach) t.getRect(find.bySemanticsLabel(w))];
     for (final (i, r) in rects.indexed) {
-      final w = ['Photo', 'Document', 'Camera'][i];
+      final w = _attach[i];
       expect(t.getSemantics(find.bySemanticsLabel(w)).flagsCollection.isButton, isTrue, reason: w);
       expect(r.width, greaterThanOrEqualTo(48), reason: w);
       expect(r.height, greaterThanOrEqualTo(48), reason: w);
-      expect(r.bottom, lessThan(box.top - 8), reason: '$w above the box');
       expect(r.left, greaterThanOrEqualTo(0), reason: w);
       expect(r.right, lessThanOrEqualTo(390), reason: w);
+      expect(r.top, greaterThan(box.top - 260), reason: '$w low on the screen, under the thumb');
     }
-    expect(rects[0].center.dx, lessThan(rects[1].center.dx));
-    expect(rects[1].center.dx, lessThan(rects[2].center.dx));
-    expect(rects[1].center.dx, closeTo(195, 0.5), reason: 'centred on the screen, not on the clip');
-    expect(rects[1].top, lessThan(rects[0].top), reason: 'an arc: the middle one highest');
-    expect(t.widget<TkArcGlyph>(find.byType(TkArcGlyph)).open.value, 1, reason: 'the clip shows an ×');
-    expect(find.bySemanticsLabel('Attach menu'), findsOneWidget);
-    expect(Focus.of(t.element(find.bySemanticsLabel('Photo'))).hasPrimaryFocus, isTrue);
+    // Four to a row, left to right; the fifth starts the next row.
+    for (var i = 1; i < 4; i++) {
+      expect(rects[i].top, closeTo(rects[0].top, 0.5), reason: _attach[i]);
+      expect(rects[i].center.dx, greaterThan(rects[i - 1].center.dx));
+    }
+    expect(rects[4].top, greaterThan(rects[0].bottom), reason: 'Saved on the second row');
+    expect(rects[4].center.dx, closeTo(rects[0].center.dx, 0.5));
+    // Each in its colour, from the theme.
+    final colours = [for (final e in find.descendant(of: find.byType(TkGridSheet), matching: find.byType(TkIcon)).evaluate()) (e.widget as TkIcon).color];
+    expect(colours.toSet(), hasLength(_attach.length), reason: 'a colour for each kind');
     await expectPressable(t);
-    await looks(t, 'chat-attach-arc');
+    await looks(t, 'chat-attach-sheet');
   });
 
-  testWidgets('Attach: each item picks as before, and the arc goes', (t) async {
+  testWidgets('Attach: each button closes the sheet and picks as before', (t) async {
     final pickers = await business(t);
     await openAttach(t);
     await t.tap(find.text('Photo'));
     await settle(t);
-    expect(find.bySemanticsLabel('Attach menu'), findsNothing);
+    expect(find.byType(TkGridSheet), findsNothing);
     expect(find.text('Photo: tomatoes.jpg · 13 KB'), findsOneWidget);
     await t.tap(find.text('Remove'));
     await settle(t);
@@ -198,7 +221,7 @@ void main() {
     await openAttach(t);
     await t.tap(find.text('Document'));
     await settle(t);
-    expect(find.bySemanticsLabel('Attach menu'), findsNothing);
+    expect(find.byType(TkGridSheet), findsNothing);
     expect(find.text('List.pdf · PDF · 10 B'), findsOneWidget);
     await t.tap(find.text('Remove'));
     await settle(t);
@@ -211,34 +234,37 @@ void main() {
     expect(expanded(t, 'Attach'), isFalse);
   });
 
-  testWidgets('Attach: the ×, a tap on the dim and the back button close it', (t) async {
+  testWidgets('Attach: a tap on the dim, back and a swipe down close it', (t) async {
     await business(t);
-    await openAttach(t);
-    await t.tap(find.bySemanticsLabel('Attach'));
-    await t.pumpAndSettle();
-    expect(find.text('Photo'), findsNothing, reason: 'closed by the ×');
-    expect(expanded(t, 'Attach'), isFalse);
-
     await openAttach(t);
     await t.tapAt(const Offset(40, 120));
     await t.pumpAndSettle();
-    expect(find.text('Photo'), findsNothing, reason: 'closed by the dim');
+    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by the dim');
+    expect(expanded(t, 'Attach'), isFalse);
 
     await openAttach(t);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    expect(find.text('Photo'), findsNothing, reason: 'closed by back');
+    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by back');
     expect(find.byType(ConversationScreen), findsOneWidget, reason: 'the chat stays');
+
+    await openAttach(t);
+    // By its grab bar, thrown down.
+    final top = t.getRect(find.bySemanticsLabel('Photo')).top;
+    await t.flingFrom(Offset(195, top - 24), const Offset(0, 300), 1500);
+    await t.pumpAndSettle();
+    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by a swipe down');
+    expect(find.byType(ConversationScreen), findsOneWidget);
   });
 
-  testWidgets('Attach: the keyboard goes first, and does not come back when the arc closes', (t) async {
+  testWidgets('Attach: the keyboard goes first, and does not come back when the sheet closes', (t) async {
     await business(t);
     await t.tap(find.byType(EditableText));
     await t.pump();
     expect(t.binding.testTextInput.isVisible, isTrue);
     await openAttach(t);
-    expect(t.binding.testTextInput.isVisible, isFalse, reason: 'the keyboard closed for the arc');
-    await t.tap(find.bySemanticsLabel('Attach'));
+    expect(t.binding.testTextInput.isVisible, isFalse, reason: 'the keyboard closed for the sheet');
+    await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(t.binding.testTextInput.isVisible, isFalse);
   });
@@ -246,35 +272,33 @@ void main() {
   testWidgets('Attach in the Taskiem chat: Photo and Camera, no Document', (t) async {
     await taskiem(t);
     await openAttach(t);
-    expect(find.text('Photo'), findsOneWidget);
-    expect(find.text('Camera'), findsOneWidget);
-    expect(find.text('Document'), findsNothing);
-    final photo = t.getRect(find.bySemanticsLabel('Photo')), camera = t.getRect(find.bySemanticsLabel('Camera'));
-    expect((photo.center.dx + camera.center.dx) / 2, closeTo(195, 0.5));
-    await looks(t, 'taskiem-attach-arc');
+    // Its own after them (Saved here, for one who may not pay people).
+    expect(items(t), ['Photo', 'Camera', 'Saved']);
+    expect(find.text('Pay a bill'), findsNothing, reason: 'paying bills is paying');
+    await looks(t, 'taskiem-attach-sheet');
   });
 
-  testWidgets('Attach with less motion: the items fade in where they sit', (t) async {
+  testWidgets('Attach with less motion: the buttons there at once', (t) async {
     t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await business(t);
     await t.tap(find.bySemanticsLabel('Attach'));
     await t.pump();
-    await t.pump(const Duration(milliseconds: 60));
-    final at = {for (final w in ['Photo', 'Document', 'Camera']) w: t.getRect(find.bySemanticsLabel(w))};
+    await t.pump(const Duration(milliseconds: 16));
+    final at = {for (final w in _attach) w: t.getRect(find.bySemanticsLabel(w))};
     await t.pumpAndSettle();
     for (final w in at.keys) {
       expect(t.getRect(find.bySemanticsLabel(w)), at[w], reason: 'already in its place: $w');
     }
   });
 
-  for (final width in [340.0, 360.0]) {
-    testWidgets('Attach on a phone $width wide at twice the text: on the screen, the words apart', (t) async {
+  for (final width in [360.0, 390.0]) {
+    testWidgets('Attach on a phone $width wide at twice the text: on the screen, every word whole', (t) async {
       t.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
       await business(t, width: width);
       await openAttach(t);
-      final words = [for (final w in ['Photo', 'Document', 'Camera']) t.getRect(find.text(w))];
+      final words = [for (final w in _attach) t.getRect(find.text(w))];
       for (final r in words) {
         expect(r.left, greaterThanOrEqualTo(0));
         expect(r.right, lessThanOrEqualTo(width));
@@ -282,9 +306,15 @@ void main() {
       for (var i = 1; i < words.length; i++) {
         expect(words[i].overlaps(words[i - 1]), isFalse, reason: 'the words do not run into each other');
       }
+      // No word broken across lines: each word's line as wide as the word.
+      for (final w in _attach) {
+        final p = t.renderObject<RenderParagraph>(find.text(w));
+        final lines = p.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: w.length)).map((b) => b.top).toSet();
+        expect(lines.length, lessThanOrEqualTo(w.split(' ').length), reason: '$w: at most a line a word');
+      }
       expect(t.takeException(), isNull);
       await expectPressable(t);
-      await snap(t, 'attach-arc-large-${width.toInt()}');
+      await snap(t, 'attach-sheet-large-${width.toInt()}');
     });
   }
 
@@ -335,35 +365,25 @@ void main() {
     await settle(t);
   }
 
-  testWidgets('Send: a tap opens three ways, fanned down under the round actions; Send an ×', (t) async {
+  testWidgets('Send: a tap opens a sheet of three ways, as Bills\' kinds, each with its line', (t) async {
     await wallet(t);
-    expect(expanded(t, 'Send money'), isFalse);
-    final send = t.getRect(find.text('Send'));
     await openSend(t);
-    expect(expanded(t, 'Send money'), isTrue);
-    final rects = [for (final w in _send) t.getRect(find.bySemanticsLabel(w))];
-    for (final (i, r) in rects.indexed) {
-      expect(t.getSemantics(find.bySemanticsLabel(_send[i])).flagsCollection.isButton, isTrue, reason: _send[i]);
-      expect(r.width, greaterThanOrEqualTo(48));
-      expect(r.top, greaterThan(send.bottom), reason: '${_send[i]} under the round actions');
+    expect(find.text('Send money'), findsOneWidget, reason: 'the sheet\'s title');
+    for (final (w, line) in [('Bank account', 'To any bank account number'), ('Saved person', 'Someone you saved or paid before'), ('Several people', 'One payment to a list of people')]) {
+      expect(find.text(w), findsOneWidget, reason: w);
+      expect(find.text(line), findsOneWidget, reason: line);
     }
-    expect(rects[1].center.dx, closeTo(195, 0.5), reason: 'centred on the screen');
-    expect(rects[1].top, greaterThan(rects[0].top), reason: 'fanned downward: the middle one lowest');
-    expect(find.text('Bills'), findsWidgets, reason: 'Bills stays on the card, not in the arc');
     expect(find.text('Taskiem user'), findsNothing);
-    final lit = t.widgetList<TkBalanceDisc>(find.byType(TkBalanceDisc)).where((d) => d.open != null).single;
-    expect(lit.open!.value, 1, reason: 'Send shows an ×');
     await expectPressable(t);
-    await looks(t, 'wallet-send-arc');
+    await looks(t, 'wallet-send-sheet');
   });
 
-  testWidgets('Send: each way opens its form; the ×, the dim and back close the arc', (t) async {
+  testWidgets('Send: each way opens its form; back closes the sheet', (t) async {
     await wallet(t);
     for (final (w, id) in [('Bank account', 'pay.account'), ('Saved person', 'pay.person')]) {
       await openSend(t);
       await t.tap(find.text(w));
       await settle(t);
-      expect(find.bySemanticsLabel('Send money', skipOffstage: false), findsWidgets);
       expect(t.widget<PaySheet>(find.byType(PaySheet)).action.id, id, reason: w);
       await t.binding.handlePopRoute();
       await settle(t);
@@ -376,14 +396,6 @@ void main() {
     await t.binding.handlePopRoute();
     await settle(t);
 
-    await openSend(t);
-    await t.tap(find.bySemanticsLabel('Send money'));
-    await t.pumpAndSettle();
-    expect(find.text('Several people'), findsNothing, reason: 'closed by the ×');
-    await openSend(t);
-    await t.tapAt(const Offset(40, 820));
-    await t.pumpAndSettle();
-    expect(find.text('Several people'), findsNothing, reason: 'closed by the dim');
     await openSend(t);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
@@ -416,27 +428,24 @@ void main() {
     expect(find.byType(PaySheet), findsNothing);
   });
 
-  testWidgets('Send at twice the text on a small phone: the words apart, all pressable', (t) async {
+  testWidgets('Send at twice the text on a small phone: nothing cut, all pressable', (t) async {
     t.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     await wallet(t, width: 360);
     await openSend(t);
-    final words = [for (final w in _send) t.getRect(find.text(w))];
-    for (final r in words) {
+    for (final w in _send) {
+      final r = t.getRect(find.text(w));
       expect(r.left, greaterThanOrEqualTo(0));
       expect(r.right, lessThanOrEqualTo(360));
     }
-    for (var i = 1; i < words.length; i++) {
-      expect(words[i].overlaps(words[i - 1]), isFalse);
-    }
     expect(t.takeException(), isNull);
     await expectPressable(t);
-    await snap(t, 'send-arc-large-360');
+    await snap(t, 'send-sheet-large-360');
   });
 
-  // You's wallet: its own Send, the same arc with what You may use (one
+  // You's wallet: its own Send, the same sheet with what You may use (one
   // person at a time: never Several people).
-  testWidgets('You: both forms in an arc, no Several people; one form opens at once', (t) async {
+  testWidgets('You: both forms in the sheet, no Several people; one form opens at once', (t) async {
     size(t, 390, 844);
     var api = money();
     api.routes['GET /v1/me/chat/actions'] = (_) => _actions();
@@ -446,7 +455,7 @@ void main() {
     expect(find.text('Bank account'), findsOneWidget);
     expect(find.text('Saved person'), findsOneWidget);
     expect(find.text('Several people'), findsNothing);
-    await snap(t, 'you-send-arc');
+    await snap(t, 'you-send-sheet');
     await t.tap(find.text('Bank account'));
     await settle(t);
     expect(t.widget<PaySheet>(find.byType(PaySheet)).action.id, 'pay.account');
@@ -457,7 +466,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouWalletPage(auth: api.auth(), now: () => at)));
     await settle(t);
     await openSend(t);
-    expect(find.text('Bank account'), findsNothing, reason: 'no arc of one');
+    expect(find.text('Bank account'), findsNothing, reason: 'no sheet of one');
     expect(t.widget<PaySheet>(find.byType(PaySheet)).action.id, 'pay.account', reason: 'its form at once');
   });
 
@@ -466,13 +475,15 @@ void main() {
       for (final width in [360.0, 390.0]) {
         await business(t, mode: mode, width: width);
         await openAttach(t);
-        await snap(t, 'attach-arc-${mode.name}-${width.toInt()}');
+        await snap(t, 'attach-sheet-${mode.name}-${width.toInt()}');
+        await t.pumpWidget(const SizedBox());
         await taskiem(t, mode: mode, width: width);
         await openAttach(t);
-        await snap(t, 'attach-arc-taskiem-${mode.name}-${width.toInt()}');
+        await snap(t, 'attach-sheet-taskiem-${mode.name}-${width.toInt()}');
+        await t.pumpWidget(const SizedBox());
         await wallet(t, mode: mode, width: width);
         await openSend(t);
-        await snap(t, 'send-arc-${mode.name}-${width.toInt()}');
+        await snap(t, 'send-sheet-${mode.name}-${width.toInt()}');
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 7));
       }

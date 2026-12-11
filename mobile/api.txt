@@ -112,6 +112,7 @@ changeOrderDraft
 askOrderDraft
 confirmOrderDraft
 dropOrderDraft
+undoOrderDraftCash
 listAskedOrderDrafts
 
 # Customers in the app, the business's side (taskiem-for-everyone §8, stage 2)
@@ -144,6 +145,7 @@ myChatOrders
 placeMyChatOrder
 bookInMyChat
 payMyChatOrder
+confirmMyChatOrder
 # The business's tools for its customers (made tools T5).
 myChatTools
 startMyChatTool

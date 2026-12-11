@@ -42,8 +42,9 @@ import 'words.dart' show naira;
 enum NewOrderDone { sent, confirmed, open }
 
 /// What New order comes to: how it ended, the customer's chat and name,
-/// and a send that failed after confirming (their words, maybe none).
-typedef NewOrderResult = ({NewOrderDone done, String chatId, String name, String? notTold});
+/// a send that failed after confirming (their words, maybe none), and for
+/// one confirmed how they pay and, paid in cash, the order to undo it on.
+typedef NewOrderResult = ({NewOrderDone done, String chatId, String name, String? notTold, String? pay, String? cashUndo});
 
 /// Opens New order over [context]: who it is for, then the order. Ends
 /// with what was done, or null when put away.
@@ -74,10 +75,15 @@ List<CustomerChat> customersMatching(List<CustomerChat> all, String typed) {
     ? (title: '$name’s details were erased', line: 'An order cannot be sent to them now.')
     : (title: 'The order could not be started', line: said);
 
-/// The toast after They've already agreed: confirmed, or confirmed but not
-/// sent to them, with why when the server said.
-String confirmedWords(String name, String? notTold) => switch (notTold) {
-  null => 'Order confirmed',
+/// The toast after They've already agreed: confirmed (paid in cash, or
+/// paying by transfer), or confirmed but not sent to them, with why when
+/// the server said.
+String confirmedWords(String name, String? notTold, {String? pay}) => switch (notTold) {
+  null => switch (pay) {
+    'cash' => 'Order confirmed, paid in cash',
+    'bank_transfer' => 'Order confirmed. Their transfer is matched when it comes',
+    _ => 'Order confirmed',
+  },
   '' => 'Order confirmed, but not sent to $name',
   final why => 'Order confirmed, but not sent to $name: $why',
 };
@@ -276,13 +282,17 @@ String itemsWords(int lines, {required bool delivery}) => '${lines == 1 ? '1 ite
 /// Words collapsed to single spaces, as the server keeps them.
 String _norm(String s) => s.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).join(' ');
 
-/// How a customer who has agreed pays, as the order's confirm takes it:
-/// the pay page (only where the business has one), at the door (only for
-/// a delivery), or arranged by the business.
+/// How a customer who has agreed pays, as the order's confirm takes it
+/// (the founder's demo): a pay link (only where the business has a page
+/// to pay on), paid in cash now (recorded in Money, with Undo), a transfer
+/// into the business's account (matched when it comes in To match), at
+/// the door (only for a delivery), or arranged by the business.
 List<(String, String, String)> agreedPayChoices({required bool payPage, required bool delivery}) => [
-  if (payPage) ('transfer', 'Send them a pay link', 'By transfer, on its page'),
+  if (payPage) ('transfer', 'Send them a pay link', 'They pay on its page'),
+  ('cash', 'Paid in cash', 'Counted in Money now'),
+  ('bank_transfer', 'Paying by transfer', 'Matched when it comes in'),
   if (delivery) ('on_delivery', 'They pay on delivery', 'At the door'),
-  ('later', 'I’ll arrange it with them', 'Cash, or as you agree'),
+  ('later', 'I’ll arrange it with them', 'As you agree'),
 ];
 
 /// A line as the page shows it: one on the order (by its line id), or one
@@ -325,7 +335,10 @@ class _NewOrderPageState extends State<NewOrderPage> {
   /// are two lines.
   final _qty = <String, int>{};
 
-  String _getBy = 'pickup';
+  /// Delivery first, as the founder's demo opens (their last delivery
+  /// address filled in when there is one; the fee empty, free, until
+  /// typed: the business has no one fee to start from).
+  String _getBy = 'delivery';
   final _q = TextEditingController();
   final _address = TextEditingController();
   final _fee = TextEditingController();
@@ -629,7 +642,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       }
       await _api.askOrderDraft(id: d.id, body: AskOrderDraftRequest(version: d.version));
       _done = true;
-      if (mounted) Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.sent, chatId: widget.chat.id, name: _name, notTold: null));
+      if (mounted) Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.sent, chatId: widget.chat.id, name: _name, notTold: null, pay: null, cashUndo: null));
     } on Object catch (e) {
       // Changed while it went (409): the order as it is now, to send again.
       if (e is ApiError && e.status == 409) {
@@ -648,7 +661,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
       context,
       title: 'How are they paying?',
       choices: agreedPayChoices(payPage: _list?.payPage == true, delivery: _getBy == 'delivery'),
-      icons: const {'transfer': 'b-send', 'on_delivery': 'b-truck', 'later': 'b-cash'},
+      icons: const {'transfer': 'b-send', 'cash': 'b-cash', 'bank_transfer': 'b-bank', 'on_delivery': 'b-truck', 'later': 'b-hand'},
     );
     if (pay == null || !mounted) return;
     setState(() => _busy = true);
@@ -664,7 +677,14 @@ class _NewOrderPageState extends State<NewOrderPage> {
       final out = await _api.confirmOrderDraft(id: d.id, body: ConfirmOrderDraftRequest(version: d.version));
       _done = true;
       if (mounted) {
-        Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.confirmed, chatId: widget.chat.id, name: _name, notTold: out.told ? null : (out.toldError ?? '')));
+        Navigator.of(context).pop<NewOrderResult>((
+          done: NewOrderDone.confirmed,
+          chatId: widget.chat.id,
+          name: _name,
+          notTold: out.told ? null : (out.toldError ?? ''),
+          pay: out.order.pay,
+          cashUndo: out.order.cashPaymentId == null ? null : out.order.id,
+        ));
       }
     } on Object catch (e) {
       if (e is ApiError && e.status == 409) {
@@ -760,7 +780,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
         ),
       ],
     );
-    void openChat() => Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.open, chatId: widget.chat.id, name: _name, notTold: null));
+    void openChat() => Navigator.of(context).pop<NewOrderResult>((done: NewOrderDone.open, chatId: widget.chat.id, name: _name, notTold: null, pay: null, cashUndo: null));
     final refused = _refused == null ? null : startRefused(_name, _refused!);
     if (_taken || _gone != null || refused != null || _error != null || list == null || _d == null) {
       return TkPageScreen(
@@ -960,7 +980,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
                 label: 'Deliver to',
                 child: Row(
                   children: [
-                    Expanded(child: TkTextBox(controller: _address, max: 300, hint: 'Shop 14, Bodija market')),
+                    Expanded(child: TkTextBox(controller: _address, max: 300, lines: 2, voice: false, hint: 'Shop 14, Bodija market')),
                     const SizedBox(width: 8),
                     SavedButton(semantics: 'Pick from your saved places', picking: _picking, onPressed: () => unawaited(_fromSaved())),
                   ],

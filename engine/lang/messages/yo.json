@@ -8486,6 +8486,22 @@
       "text": "Ẹ ṣé, a ó padà sọ́dọ̀ yín láìpẹ́.",
       "reviewed": false
     },
+    "customer.order_button_confirm": {
+      "text": "Fìdí rẹ̀ múlẹ̀",
+      "reviewed": false
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Fìdí múlẹ̀, sanwó",
+      "reviewed": false
+    },
+    "customer.chat_paid_cash": {
+      "text": "A ti sanwó ní owó ọwọ́, ẹ ṣeun.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "Ìwọ yóò sanwó nípa gbígbé owó sí àkáǹtì wa, bí a ṣe fohùn ṣọ̀kan.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "O kò sanwó fún {reference} lásìkò, nítorí náà a ti fagilé e. Kọ sí wa láti béèrè lẹ́ẹ̀kan sí i.",
       "reviewed": false

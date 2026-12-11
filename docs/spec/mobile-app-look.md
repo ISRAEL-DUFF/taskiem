@@ -29,7 +29,10 @@ figure, Inter Tight, titles of 30), this section is what is built.
 
 One accent: the green (pine in the light, lime in the dark). Lime, teal,
 orange, blue and violet are for charts and a status word, not for icons,
-squares or cards. Red is only for danger (a leak, a failure, Delete).
+squares or cards. Red is only for danger (a leak, a failure, Delete). The
+two exceptions: the phone networks' marks (`NetworkMark`, "Buying airtime,
+data and bills") and Attach's sheet in a chat, its buttons each in its
+colour (11 December 2026, "Attach's and Send's arcs").
 
 **Type**: Inter only (Inter Tight is gone).
 
@@ -237,14 +240,15 @@ can use):
   an × (a quarter turn as one fades out and the other in, about 250 ms).
 - **The arc**: five round buttons spring out of the microphone, each 35 ms
   after the one before (380 ms each, `cubic-bezier(.2,.9,.25,1.25)`, from
-  0.3 of their size at its centre), on an arc of radius 128 from 168° to
-  12° above its centre, left to right: **Talk** (`b-talk`), **To sort**
+  0.3 of their size at its centre), on an arc of radius 128 within 168°
+  to 12° above its centre (laid out by spacing, "Attach's and Send's
+  arcs"), left to right: **Talk** (`b-talk`), **To sort**
   (`b-to-sort`), **Notes** (`b-note`), **Recordings** (`b-wave`),
   **Settings** (`b-gear`). Each is a 58 px disc, white (a raised dark grey,
   `toastBg`, in the dark), its icon in the microphone's accent (pine; lime
   in the dark), a soft shadow; its words under it in white, 12.5, 600, with
   a faint shadow, on the dim. On a narrow phone the radius shrinks so the
-  arc and its words stay on the screen (124 at 340 wide); the words and
+  arc and its words stay on the screen; the words and
   the count keep their size with large text, as they would run into the
   next disc.
 - **To sort's count**: a red pill (`danger`) on its disc's corner with how
@@ -279,34 +283,105 @@ middle** rather than on the button (from the button they would run off the
 screen; `centre:`), at a radius of 118 (less on a narrow phone), and with
 no pill over them.
 
-- **Attach, in a chat** (the paperclip in the message box, `Composer`;
-  every chat that uses it: the Taskiem chat, people, groups, customers,
-  businesses). A tap opens an arc across the chat just above the box (and
-  above any strip over it: a reply, a file waiting), 176° to 4°, left to
-  right: **Photo** (`b-image`), **Document** (`b-file`, only where the chat
-  takes documents, `FileRules.documents`: not the Taskiem chat), **Camera**
-  (`b-camera`). The clip is drawn over the dim on a white round (the box's
-  own white), turning into an ×. Each item picks as the old list did
-  (`_attach`); the caption, the file waiting, its errors and the camera
-  beside the clip are as before. **The keyboard closes first** when it is
-  up, as WhatsApp's attach does: the arc then sits over the chat, never
-  over the keys, and the keyboard does not come back when the arc closes.
-  To a screen reader the clip stays "Attach", expanded or collapsed; the
-  arc is "Attach menu". The old white list card is gone.
+**Both are sheets now** (11 December 2026): Send as Bills' kinds, Attach
+as WhatsApp's attach, coloured (below). The arc stays the microphone's and
+the Orders tab's +.
+
+- **Attach, in a chat: a sheet, as WhatsApp's** (11 December 2026, the
+  founder: "implement WhatsApp style for the attach on chat"; the arc of 9
+  December is gone; drawn and approved in the attach-sheet demo, with
+  coloured icons chosen over grey). The paperclip in the message box
+  (`Composer`; every chat that uses it: the Taskiem chat, people, groups, a
+  customer's chat with a business on You, linked businesses) opens a sheet
+  from the bottom over the dimmed chat (`showTkGridSheet`, on `TkSheet`
+  with no head, as tall as its buttons): the grab bar, **no title**, round
+  buttons **four to a row**, their words under them. As drawn: 56 px
+  rounds, words 12.5 medium 8 under them, rows 18 apart and columns 6,
+  the sheet's corners 26, inside 10 over the grab bar, 14 from the sides,
+  22 from the bottom (and the phone's own inset). The buttons rise and fade
+  in, 25 ms after one another, as the sheet comes up; with less motion,
+  there at once. In order: **Photo** (`b-image`), **Camera** (`b-camera`),
+  **Document** (`b-file`, only where the chat takes documents,
+  `FileRules.documents`: not the Taskiem chat), then the chat's own
+  (`Composer(attachMore:)`, below). No photos in the sheet: Photo still
+  opens the phone's own picker, photos only. A tap on a button closes the
+  sheet, then does what it did (`_attach`); the caption, the file waiting,
+  its errors and the camera beside the clip are as before. Swiped down, a
+  tap on the dim or back closes it. **The keyboard closes first** when it
+  is up, and does not come back when the sheet closes. To a screen reader
+  the clip stays "Attach", expanded while the sheet is open; the sheet is
+  named "Attach"; each button is one, 48 px at least. With large text the
+  words grow and wrap, a word never split: fewer to a row where a word
+  would not fit (three, or two at twice the text).
+  - **Coloured icons**: each kind of button its own colour, the same in
+    every chat: the icon in it on a soft round of it (14% in light, 24% in
+    dark, the icon lightened in dark so it reads). Photo blue `#2563eb`,
+    Camera pink `#db2777`, Document violet `#7c3aed`, Saved teal
+    `#0d9488`, Order orange `#ea580c`, Invoice them cyan `#0891b2`, Make an
+    offer amber `#ca8a04`, Send money green `#16a34a`, Pay a bill amber
+    `#d97706`. They are the theme's `attach*` tokens (`TkGridColour`),
+    made from the web's `--attach-*` (`web/src/styles.css`, `go run
+    ./tools/mobilegen`), never typed into a screen; with the networks'
+    marks, the one place such colours are drawn.
+- **Attach's items by the chat** (the founder's demo, 10 December 2026;
+  the same in the sheet; never Tools). Each
+  item opens what the app already has, and shows only where the person
+  may use it (the checks of the tile or button it stands for):
+  - **a linked business** (`conversation.dart`): **Order** (`b-store`:
+    their shop, where they sell to us, as the head's Their shop),
+    **Invoice them** (`b-receipt`: a new invoice to them, their name
+    filled in; `invoice.manage`), **Make an offer** (`b-tag`: the order
+    sheet as an offer; we buy from them, with `table.edit` and
+    `storefront.manage`), **Saved** (`b-bookmark`);
+  - **a person** (`people_chat.dart`): **Send money** (`b-send`: the
+    person's own wallet's Saved person form, `openWalletSend`; paying a
+    Taskiem user by their chat is not built, so they are picked there),
+    **Saved**;
+  - **the Taskiem chat**: **Saved**, **Send money** (the Wallet's Send's
+    ways as a list to pick from: Bank account, Saved person, Several
+    people as offered; one opens at once; for `money.pay`, the person's own
+    wallet on You), **Pay a bill** (`b-receipt`: Airtime, data and bills,
+    `buyBills`; as Send money, on You too; `b-bolt` in the sheet);
+  - **a group, and a customer's chat with a business on You**: **Saved**.
+  **Saved** puts "@" in the box at the caret and the caret after it, the
+  keyboard up, as typing it does (`TagBox.beginSaved`): the picker opens on
+  the saved things (the tools' picker on its Saved chip), a pick shared as
+  typing "@name" shares it. A customer's own chat (`customer.dart`) has no
+  clip: its + keeps its sheet (an order, a pay link, an invoice…).
+- **By spacing, not by angle** (the founder's demo, 10 December 2026;
+  `tkArcSpots`, every arc: the mic's and the Orders +'s; Attach's and
+  Send's until they became sheets).
+  Up to five items sit in one row, neighbours 78 px apart along the arc
+  (`tkArcGap`), centred on its middle angle, the whole no wider than
+  from–to, on a tighter radius for a few: 104 for three or fewer, 116 for
+  four, 132 for five, never above the caller's `most:`, brought in on a
+  narrow phone from the angles used (a compact arc is not shrunk for
+  nothing). Where the arc turns steep an item's words would run under the
+  next disc: there the items spread further (half a degree at a time; the
+  words measured, `tkArcLabelWidth`), and where from–to is too narrow for
+  that (the Orders +'s corner, 165° to 90°) the radius grows instead, up
+  to `most:` (212 there). Six or more are two rows: the outer of half and
+  one more at 150 from 156° to 24°, the inner, the rest, at about 62 from
+  140° to 40°, 6 px further out (brought in where a narrow phone's outer
+  row would meet it); a downward arc mirrored. Three items now sit
+  together over the box rather than across the whole screen; five reach
+  nearly as wide as before.
 - **Send, on the Wallet** (the card's round Send, `WalletCard`; You's
-  wallet's Send the same, `WalletSendArc`). A tap opens an arc fanned
-  **downward** across the screen just under the card's round actions,
-  −165° to −15°, left to right: **Bank account** (`b-bank`: the "Pay an
-  account number" form), **Saved person** (`b-person`: Pay someone),
-  **Several people** (`b-group`: Pay several people, `openPayMany`). Bills
-  keeps its own button on the card; paying a Taskiem user is not built yet.
-  Only what the person may use is shown: the two forms as the catalogue
-  offers them (`payFormsOf`), Several people where either is (never on You,
-  whose wallet pays one person at a time). **One way only**: Send opens it
-  at once, no arc of one; **none**: "Sending money is not set up for you.
-  Ask an owner." Send keeps its rule (`money.pay`); the card reads again
-  once one pays. Send's disc is drawn over the dim, turning into an ×; the
-  arc is "Send menu" to a screen reader.
+  wallet's Send the same; `openWalletSend`). The arc was dropped on 11
+  December 2026 (the founder: "let the send behave like the bills menu"):
+  a tap opens a sheet as Bills' kinds do (`pickOneOf` with `icons:`),
+  titled **Send money**, a row each: **Bank account** (`b-bank`, "To any
+  bank account number": the "Pay an account number" form), **Saved
+  person** (`b-person`, "Someone you saved or paid before": Pay someone),
+  **Several people** (`b-group`, "One payment to a list of people": Pay
+  several people, `openPayMany`). Bills keeps its own button on the card;
+  paying a Taskiem user is not built yet. Only what the person may use is
+  shown: the two forms as the catalogue offers them (`payFormsOf`),
+  Several people where either is (never on You, whose wallet pays one
+  person at a time). **One way only**: Send opens it at once, no sheet of
+  one; **none**: "Sending money is not set up for you. Ask an owner."
+  Send keeps its rule (`money.pay`); the card reads again once one pays.
+  Attach's Send money opens the same sheet.
 **The Voice page (9 December 2026).** The founder's screenshot: rows of
 long words heard, cut with "…", the same note four times, "Waiting f…".
 Drawn and agreed: each row leads with what the voice note became ("Sale:
@@ -386,9 +461,13 @@ never one of the business's products.
     sheet of What and Price; the line (`own`) is on this order only, with
     "₦1,500 · on this order only" under it, stepped as any line. It is
     never added to the products.
-  - **How it gets to them**: They pick it up (first) or Delivery
-    (`TkChoiceChips`). Delivery takes an address (where their last order
-    went, if one did; **Saved** for a saved place; or typed) and a fee.
+  - **How it gets to them**: They pick it up or Delivery
+    (`TkChoiceChips`); **Delivery is chosen as the page opens** (the
+    demo, 10 December 2026). Delivery takes an address (where their last
+    order went, if one did, filled in; **Saved** for a saved place; or
+    typed) and a fee, empty (₦0, "free" to them) until typed: the business
+    has no one delivery fee to start from (its delivery areas each have
+    their own, and the page sets no area).
   - **Note to them**, optional, with "Sent to them with the order" under
     it: it goes to the customer with the order. The chat's card shows it
     the same way ("Note to them: …").
@@ -445,14 +524,51 @@ never one of the business's products.
   "Should I add a drink?" is not one). Anything else they say (typed, in
   the app, or a voice note), or such a yes, hands the order back to staff
   (open, no longer waiting) and is read as before, so a later "ok"
-  confirms nothing until staff send it again. Their WhatsApp message has
-  no buttons, so there is no Confirm to tap.
-- **They've already agreed:** "How are they paying?": Send them a pay link
-  (only where the business takes payment on the order's page), They pay on
-  delivery (only for a delivery), I'll arrange it with them; then it is
-  confirmed, and Orders says "Order confirmed" ("Order confirmed, but not
-  sent to <name>", with why when the server says). There is no "paid in
-  cash already": cash is arranged.
+  confirms nothing until staff send it again.
+- **Confirm and Confirm and pay** (the demo; `api/order_buttons.go`):
+  the customer can tap rather than type. On WhatsApp, inside the 24
+  hours, the order's message carries reply buttons, **Confirm** and,
+  where the business has a page to pay on and staff chose the pay link or
+  nothing, **Confirm and pay**; the words still end "Reply YES…", and
+  past the 24 hours (the template, which takes no buttons) or for an
+  order longer than WhatsApp lets buttons carry, they go alone, as
+  before. In the customer's own app and on the web (their chat with the
+  business on You), the same two sit under that message while it waits
+  on them (`confirm` on the person's message), and go once it is
+  confirmed, changed or handed back. A tap is their yes: kept in the chat
+  as their message ("Confirm"), and taken by the same path and checks
+  as a typed yes (still sent to confirm, the version sent, after the
+  send); a second tap, or a tap and a typed yes, confirms once; a tap on
+  an order changed since (or sent again since) is held as an outdated yes
+  is (the holding reply, and staff told). Confirm and pay then opens its
+  pay page (the app; on the web, "Pay now" on the notice; on WhatsApp the
+  confirmation carries the link, as for any yes). Each button is signed
+  and names the business, the order and the version sent, so it cannot
+  be forged or pressed onto another order or in another chat.
+- **They've already agreed:** "How are they paying?" (`pickOneOf`, each
+  in plain words with one line): **Send them a pay link** ("They pay on
+  its page"; only where the business takes payment on the order's page),
+  **Paid in cash** ("Counted in Money now"), **Paying by transfer**
+  ("Matched when it comes in"), **They pay on delivery** ("At the door";
+  only for a delivery), **I'll arrange it with them** ("As you agree");
+  then it is confirmed, and Orders says "Order confirmed" ("Order
+  confirmed, but not sent to <name>", with why when the server says).
+  - **Paid in cash** records the cash as any cash taken is: cash in,
+    settled, in the money log (Money's takings), counted to the order by
+    the path matching counts money by, so the order is paid ("Paid" on
+    its card, the customer told "Paid in cash, thank you."). The toast,
+    "Order confirmed, paid in cash", has **Undo**: the payment taken off
+    the order and the cash reversed in the money log (refused once the
+    order went on); the order stays, as arranged.
+  - **Paying by transfer** is confirmed and waits for its money, as any
+    order taken without online payment does: To match offers it, and a
+    transfer of its amount that comes in is suggested for it (by the
+    amount, the payer's name against the customer's, the day) and pays it
+    once confirmed. Nothing more was needed for the matching; the way is
+    recorded on the order ("Paying by transfer · matched when it comes in"
+    on the chat's card) and the customer is told "You pay by bank
+    transfer, as agreed with us." (the business's account is theirs to
+    give: there is no account number for it to send).
 - **Back in Orders:** **Waiting for the customer**, above the rest: those
   sent and not yet answered (`GET /v1/order-drafts?status=asked`), who,
   "2 items · sent 1 hour ago", the total and Waiting in grey words (as
@@ -470,6 +586,17 @@ never one of the business's products.
   get back to you shortly."); so does a yes to one that can no longer be
   placed as it stands. Confirmed, it leaves the section and is an order
   as any other. Names and lines wrap at large text, never cut.
+- **On the web:** the Orders page (`/storefront/orders`, Open and All) has
+  the same **Waiting for the customer** above the list
+  (`web/src/pages/WaitingOrders.tsx`, words in `lib/waitingorders.ts`),
+  for those with the orders permission: the face in initials on the
+  name's colour, the name and total, "2 items · sent today, 18:03",
+  Waiting in grey or "Changed since you sent it" in amber with **Send
+  again** under the row (asks first, then the draft's `/ask` on the
+  version shown); a row opens the customer's chat at the card. None
+  waiting, no section; not loaded, a quiet line with Try again. Refreshed
+  with the page. Tests: `e2e/orders-waiting.spec.ts` (real server),
+  `accessibility.spec.ts`, `lib/waitingorders.test.ts`.
 
 **Products (9 December 2026).** The founder's screenshots: Price lists
 shown as a web link in words, Hide or show and Change a price as a bare
@@ -587,7 +714,8 @@ sent ("“Hi”") and a round green Send. More than five says so in a toast.
 | `TkTiles` | Shortcuts: a 52 px grey square with the icon, its word under it, a count on one where something waits |
 | `TkSkeleton` | Shimmering rows while a section loads |
 | `showTkToast`, `showTkTip` | The notice and the tip over a button (`lib/kit/notice.dart`): the dark pill above ("The notice and the tip") |
-| `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu"), Attach's and Send's ("Attach's and Send's arcs") |
+| `showTkArcMenu` | A round button's menu as round buttons in an arc (`lib/kit/arc_menu.dart`): the microphone's ("The mic's menu") and the Orders tab's + ("New order") |
+| `showTkGridSheet` | A sheet of round buttons from the bottom, four to a row, no title, each in its colour (`TkGridItem`, `TkGridColour`; `lib/kit/grid_sheet.dart`): a chat's Attach ("Attach's and Send's arcs") |
 
 ## Motion
 

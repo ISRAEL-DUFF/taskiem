@@ -157,9 +157,9 @@ Api groupApi({Map<String, dynamic>? g, List<Map<String, dynamic>>? messages}) {
   return api;
 }
 
-Future<GroupChatData> openGroup(WidgetTester t, Api api, {PeopleLive? live}) async {
+Future<GroupChatData> openGroup(WidgetTester t, Api api, {PeopleLive? live, TkMode mode = TkMode.light}) async {
   final d = GroupChatData(api.auth(), 'g1', follow: false, now: () => at, live: live);
-  await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: GroupChatScreen(data: d)));
+  await t.pumpWidget(TaskiemApp(mode: mode, home: GroupChatScreen(data: d)));
   await settle(t);
   return d;
 }

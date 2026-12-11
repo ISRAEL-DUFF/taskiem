@@ -30,6 +30,7 @@ import 'cards.dart';
 import 'chat_link_page.dart' show showCustomersSheet;
 import 'chats.dart';
 import 'composer.dart';
+import 'wallet_page.dart' show openWalletSend;
 import 'connect.dart';
 import 'live.dart';
 import 'made_tools.dart';
@@ -47,6 +48,7 @@ import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'bookings_page.dart' show BookingsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'bills_page.dart' show BillsPage, openBill;
+import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
@@ -78,6 +80,7 @@ import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import '../kit/mobile.dart' show TkRoute, afterSlideIn;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
@@ -588,6 +591,28 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
   );
   final _composer = GlobalKey<ComposerState>();
 
+  /// Attach's own here, after Photo and Camera (the founder's demo, 10
+  /// December 2026): Saved (an "@" in the box, on the saved things), Send
+  /// money (the ways the Wallet's Send offers, for who may pay people; the
+  /// person's own wallet on You) and Pay a bill (airtime, data, electricity
+  /// and TV, `buyBills`, for the same people).
+  List<TkGridItem> _attachMore() {
+    final auth = widget.data.chats.auth;
+    return [
+      TkGridItem(
+        label: 'Saved',
+        icon: 'b-bookmark',
+        colour: TkGridColour.saved,
+        onTap: () {
+          _tags.beginSaved();
+          _composer.currentState?.focusBox();
+        },
+      ),
+      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, auth))),
+      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Pay a bill', icon: 'b-bolt', colour: TkGridColour.bill, onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
+    ];
+  }
+
   // The tools panel (ChatTools.tsx): every tool the person may open.
   late final _tools = ToolsController(chats: widget.data.chats)..clearSlash = _text.clear;
 
@@ -972,6 +997,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                   listenable: _tools,
                   builder: (context, _) => Composer(
                     key: _composer,
+                    attachMore: _attachMore,
                     tools: d.chats.chatTools || _tools.made.isNotEmpty || _tools.pages.isNotEmpty ? _tools : null,
                     text: _text,
                     // TaskiemChat.tsx: with chat tools "Ask Taskiem, or @ to

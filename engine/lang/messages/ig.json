@@ -8484,6 +8484,22 @@
       "text": "Daalụ, anyị ga-alaghachikwute gị n'oge na-adịghị anya.",
       "reviewed": false
     },
+    "customer.order_button_confirm": {
+      "text": "Kwado",
+      "reviewed": false
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Kwado ma kwụọ",
+      "reviewed": false
+    },
+    "customer.chat_paid_cash": {
+      "text": "Akwụọla ego n'aka, daalụ.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "Ị ga-akwụ ụgwọ site n'iziga ego n'akaụntụ anyị, dịka anyị kwekọrịtara.",
+      "reviewed": false
+    },
     "customer.chat_expired": {
       "text": "Ịkwụghị ụgwọ maka {reference} n'oge, ya mere akagburula ya. Degara anyị ka i nye iwu ọzọ.",
       "reviewed": false

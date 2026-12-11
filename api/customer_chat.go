@@ -320,6 +320,13 @@ func (s *Server) customerInbound(ctx context.Context, wa *whatsapp.Platform, num
 			// also read as an order are read so first, and answered only
 			// when no order lines are found.
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+			// A press of an order's Confirm is their yes to that order,
+			// and nothing else (order_buttons.go).
+			if strings.HasPrefix(in.Reply, orderButtonPrefix) {
+				s.confirmPressed(ctx, wa.Tenant, kept.chat, kept.message, text, in.Reply)
+				cancel()
+				return
+			}
 			// Their yes to an order sent to them to confirm confirms it.
 			if s.confirmOnYes(ctx, wa.Tenant, kept.chat, kept.message, text) {
 				cancel()
@@ -1177,6 +1184,10 @@ type customerSend struct {
 	File  *sentFile
 	// Preview is the first link's preview (words only, in the app).
 	Preview *madePreview
+	// Buttons are WhatsApp reply buttons under the words (an order's
+	// Confirm, order_buttons.go): only inside the 24 hours, and only with
+	// words WhatsApp takes with them; else the words go alone.
+	Buttons []whatsapp.Button
 	// Line is the customer's line it goes on (§11): whatsapp or app. Left
 	// empty, the row named; with Default, the line they last wrote on.
 	// Cards, offers and files go in the app.
@@ -1392,7 +1403,7 @@ func (s *Server) sendCustomer(ctx context.Context, tenant uuid.UUID, threadID st
 	vars := map[string]string{"business": business, "message": oneLine}
 	var waID string
 	if open {
-		waID, err = wa.Send(unkept(ctx), number, whatsapp.Message{Tenant: tenant, Text: text})
+		waID, err = wa.Send(unkept(ctx), number, whatsapp.Message{Tenant: tenant, Text: text, Buttons: withButtons(text, in.Buttons)})
 		if errors.Is(err, whatsapp.ErrWindowClosed) && len([]rune(oneLine)) <= customerTemplateMax {
 			// WhatsApp says the 24 hours are over after all: the template.
 			sentAs = "template"

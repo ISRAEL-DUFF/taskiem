@@ -28,6 +28,7 @@ import '../app/notify.dart' show PhoneNotifications;
 import '../app/prefs.dart' show Prefs;
 import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show errorWords;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
@@ -1158,6 +1159,37 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     }
   }
 
+  /// Confirm, or Confirm and pay, under an order the business sent to
+  /// confirm (order_buttons.go): kept as your message and taken as your
+  /// yes; Confirm and pay then opens its pay page. Once at a time.
+  bool _confirming = false;
+
+  Future<void> _confirmOrder(PersonMessageConfirm c, {required bool pay}) async {
+    if (_confirming) return;
+    setState(() => _confirming = true);
+    try {
+      final r = await d.api.confirmMyChatOrder(
+        id: d.id,
+        body: ConfirmMyChatOrderRequest(button: pay ? c.payButton! : c.button, clientId: 'confirm:${c.draftId}:${pay ? 'pay' : 'yes'}'),
+      );
+      if (!mounted) return;
+      final url = r.url;
+      switch (r.status) {
+        case 'held':
+          showTkToast(context, '${d.name} changed the order. They’ll get back to you');
+        case _ when url != null && url.isNotEmpty:
+          _openUrl(url, 'The pay page didn’t open. Try again.');
+        default:
+          showTkToast(context, r.status == 'already' ? 'You confirmed it already' : 'Order confirmed');
+      }
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+      unawaited(d.refresh());
+    }
+  }
+
   void _notNow() {
     if (!mounted) return;
     showTkToast(context, 'Nothing to pay from your wallet on it now: it was paid, or is paid another way.');
@@ -1394,7 +1426,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             cardAction: act?.$1,
                             onCard: act?.$2,
                             onWallet: m.card == null || m.mine ? null : _walletAction(m.card!),
-                            under: m.offer == true && c?.offers == 'yes'
+                            under: m.confirm != null && !m.mine && !x.local
+                                ? OrderConfirmButtons(
+                                    confirm: m.confirm!,
+                                    busy: _confirming,
+                                    onConfirm: (pay) => unawaited(_confirmOrder(m.confirm!, pay: pay)),
+                                  )
+                                : m.offer == true && c?.offers == 'yes'
                                 ? Padding(padding: const EdgeInsets.only(top: 2), child: TkLink(label: 'Stop offers from $name', bold: true, onTap: _stopOffers))
                                 : null,
                             stamp: Row(
@@ -1426,6 +1464,19 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                       text: _text,
                       bottom: pad.bottom,
                       rules: doorFiles,
+                      // Attach's Saved (10 December 2026): an "@" in the box,
+                      // on the saved things, as typing it does.
+                      attachMore: () => [
+                        TkGridItem(
+                          label: 'Saved',
+                          icon: 'b-bookmark',
+                          colour: TkGridColour.saved,
+                          onTap: () {
+                            _saved.beginSaved();
+                            _composer.currentState?.focusBox();
+                          },
+                        ),
+                      ],
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
