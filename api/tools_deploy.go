@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -28,11 +29,45 @@ func (s *Server) storeToolCare(ctx context.Context, tx pgx.Tx, tenant, wf uuid.U
 	if err != nil {
 		return err
 	}
-	care, err := wdcheck.ToolCare(def, reg, find)
+	care, err := wdcheck.ToolCare(def, reg, find, s.childrenCare(ctx, tx, reg, wf))
 	if err != nil {
 		return err
 	}
 	raw, _ := json.Marshal(care)
 	_, err = tx.Exec(ctx, `UPDATE workflow_versions SET tool_care = $3 WHERE workflow_id = $1 AND version = $2`, wf, v, raw)
 	return err
+}
+
+// childrenCare reads, for a tool's care, what the workflows its subflow
+// steps run do (security audit, finding ENG-4): the care of the steps of
+// the version that would run (the pinned one, or the one in use), and of
+// the workflows that one runs in turn. A workflow that cannot be read, one
+// that runs itself round, or a chain deeper than runs may nest, is not
+// known, which counts as paying. The worker holds a child's paying steps
+// to an approval whatever a tool's care says (engine/runtime/moneyguard.go).
+func (s *Server) childrenCare(ctx context.Context, tx pgx.Tx, reg connector.Lookup, parent uuid.UUID) wdcheck.Children {
+	var read func(seen []uuid.UUID) wdcheck.Children
+	read = func(seen []uuid.UUID) wdcheck.Children {
+		return func(workflow string, version int) string {
+			wf, err := uuid.Parse(workflow)
+			if err != nil || slices.Contains(seen, wf) || len(seen) > wd.MaxSubflowDepth {
+				return ""
+			}
+			var def []byte
+			if err := tx.QueryRow(ctx, `SELECT wv.definition, wv.version FROM workflows w JOIN workflow_versions wv ON wv.workflow_id = w.id
+				AND wv.version = CASE WHEN $2 = 0 THEN w.active_version ELSE $2 END WHERE w.id = $1`, wf, version).Scan(&def, &version); err != nil {
+				return ""
+			}
+			find, _, err := runtime.PinnedTemplates(ctx, tx, wf, version, runtime.Callables(ctx, tx, templates.Default()))
+			if err != nil {
+				return ""
+			}
+			level, err := wdcheck.StepsCare(def, reg, find, read(append(slices.Clone(seen), wf)))
+			if err != nil {
+				return ""
+			}
+			return level
+		}
+	}
+	return read([]uuid.UUID{parent})
 }

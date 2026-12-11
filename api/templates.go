@@ -129,7 +129,7 @@ func viewTemplate(t *templates.Template, reg connector.Lookup, full bool) templa
 				if def.Tool.Answer != nil {
 					rv.Answer = def.Tool.Answer.Type
 				}
-				if care, err := wdcheck.ToolCare(doc, reg, nil); err == nil {
+				if care, err := wdcheck.ToolCare(doc, reg, nil, nil); err == nil {
 					rv.Care = care.Level
 				}
 				if t.Companion != nil {

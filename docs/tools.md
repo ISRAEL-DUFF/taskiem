@@ -33,7 +33,13 @@ Worked out from its steps when it is published, never chosen by whoever made it:
 | **Asks yes** | Anything else: it writes, sends, asks a person, waits, runs code | What will run, and **Yes** |
 | **Asks yes and a passkey** | A step moves money out of the business | **Yes**, then a passkey (on WhatsApp, Telegram and Slack, the link to confirm) |
 
-**Care for each call.** A tool that asks yes only because of steps that run when something it was asked holds (a list whose row button marks a row: `"when": "=has(trigger.body.done)"`, reading only the trigger) answers at once when none holds for the call (the plain list), and asks yes when one does (marking a row). Care keeps those conditions with it (`care.if`); a condition that cannot be read counts as true, and nothing else relaxes care.
+**Care for each call.** A tool that asks yes only because of steps that run when something it was asked holds (a list whose row button marks a row: `"when": "=has(trigger.body.done)"`, reading only what it was asked, `trigger.body`) answers at once when none holds for the call (the plain list), and asks yes when one does (marking a row). Care keeps those conditions with it (`care.if`); a condition that cannot be read counts as true, and nothing else relaxes care.
+
+A condition that reads anything else of the trigger (the tool, the channel) relaxes nothing: the tool asks yes on every call.
+
+**What it runs.** A step that runs another workflow takes that workflow's care, and the care of the workflows that one runs: one that pays makes the tool ask for a passkey, and so does one Taskiem cannot read. A step is taken to move money by the same rule the worker uses when it runs ([workflows that pay](governance.md#workflows-that-pay)), so what is checked at publish and what is held at the run agree. A tool for customers may not run a workflow that writes, nor send a request that writes with one of the business's secrets.
+
+**However it is started.** Care holds on every way to start the workflow. `POST /v1/workflows/{id}/runs` refuses a tool that asks (`403`): start it as the tool. A chat's `run` asks its own yes, and sends a tool that takes a passkey to the app or the web.
 
 Some actions outside payments spend the business's money all the same (airtime from its balance): they ask for a passkey too. An owner may make a tool **always ask** (`PUT /v1/tools/{command}/settings`), never less careful than its steps. A tool's run counts against the plan's run limits as any run.
 

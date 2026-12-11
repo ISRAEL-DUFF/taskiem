@@ -10,9 +10,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/wd"
+	"github.com/israel-duff/taskiem/engine/wdcheck"
 )
 
 // Subflow steps (decision 0049) name a workflow of the business to run as
@@ -83,6 +85,28 @@ func (s *Server) subflowProblems(ctx context.Context, tenant uuid.UUID, doc []by
 			if t, _ := trig["type"].(string); t != "manual" && t != "subflow" {
 				add("the workflow %s starts on its own (%s); a workflow another runs has a manual or subflow trigger", name, t)
 				return
+			}
+			// A workflow Taskiem keeps is started by Taskiem alone (the
+			// runtime refuses it too: engine/runtime/subflows.go).
+			if kept, err := managedName(ctx, tx, wf); err != nil {
+				walkErr = err
+				return
+			} else if kept != "" {
+				add("Taskiem keeps the workflow %s for the business and starts it itself: another workflow does not run it", name)
+				return
+			}
+			// A tool for customers runs only a workflow that reads: what
+			// it runs is started on a customer's word (finding ENG-4).
+			if def.Tool != nil && def.Tool.Audience() != wd.ToolForMembers {
+				reg, err := s.Registry.For(connector.ManifestsOnly(ctx), tenant.String())
+				if err != nil {
+					walkErr = err
+					return
+				}
+				if s.childrenCare(ctx, tx, reg, uuid.Nil)(st.Subflow.Workflow, version) != wdcheck.CareAnswers {
+					add("the workflow %s writes, or may pay, and a tool for customers runs only a workflow that reads", name)
+					return
+				}
 			}
 			if err := expansion.InputFits(target, st.Input); err != nil {
 				out = append(out, problem{Path: "/steps/" + st.ID + "/input", Message: fmt.Sprintf("the workflow %s: %v", name, err)})

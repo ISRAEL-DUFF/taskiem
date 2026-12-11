@@ -1,6 +1,7 @@
 package wdcheck
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/expansion"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/moneyout"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/templates"
 )
@@ -59,22 +61,58 @@ const (
 	CareStepUp  = "step_up"
 )
 
+// Children is how a step that runs another workflow is judged: the care
+// of the steps of the version of workflow that would run (0: the one in
+// use), or "" when it cannot be read. Such a step takes its child's care
+// (security audit, finding ENG-4): a child that pays makes it step_up,
+// and so does a child that cannot be read.
+type Children func(workflow string, version int) string
+
 // ToolCare works out a definition's care, its template steps expanded with
-// find (a template step is judged by the steps it becomes). A
-// customers' tool never answers without yes (made tools §11). No
-// approval policy names a workflow's start, so none is read at start.
-func ToolCare(doc []byte, reg connector.Lookup, find expansion.Templates) (Care, error) {
+// find (a template step is judged by the steps it becomes) and its
+// subflow steps judged by children (nil: none can be read). A customers'
+// tool never answers without yes (made tools §11). No approval policy
+// names a workflow's start, so none is read at start.
+func ToolCare(doc []byte, reg connector.Lookup, find expansion.Templates, children Children) (Care, error) {
 	def, err := expandedDef(doc, find)
 	if err != nil {
 		return Care{}, err
 	}
-	return careOf(def, reg), nil
+	return careOf(def, reg, known(children)), nil
 }
 
-func careOf(def *wd.Definition, reg connector.Lookup) Care {
+// StepsCare is the care of a definition's steps alone, tool or not: what
+// a workflow another runs brings to it (Children).
+func StepsCare(doc []byte, reg connector.Lookup, find expansion.Templates, children Children) (string, error) {
+	def, err := expandedDef(doc, find)
+	if err != nil {
+		return "", err
+	}
+	level := CareAnswers
+	children = known(children)
+	def.Walk(func(st *wd.Step) {
+		switch c := stepCare(st, reg, children); {
+		case c == CareStepUp:
+			level = CareStepUp
+		case c == CareYes && level == CareAnswers:
+			level = CareYes
+		}
+	})
+	return level, nil
+}
+
+// known is children, or a reader that can read none.
+func known(children Children) Children {
+	if children == nil {
+		return func(string, int) string { return "" }
+	}
+	return children
+}
+
+func careOf(def *wd.Definition, reg connector.Lookup, children Children) Care {
 	c := Care{Level: CareAnswers}
 	def.Walk(func(st *wd.Step) {
-		switch stepCare(st, reg) {
+		switch stepCare(st, reg, children) {
 		case CareStepUp:
 			if c.Level != CareStepUp {
 				c.Because = nil
@@ -92,17 +130,21 @@ func careOf(def *wd.Definition, reg connector.Lookup) Care {
 		c.Level = CareYes
 	}
 	if c.Level == CareYes && def.Tool != nil && def.Tool.Audience() == wd.ToolForMembers {
-		c.If, c.Otherwise = guardedYes(def, reg)
+		c.If, c.Otherwise = guardedYes(def, reg, children)
 	}
 	return c
 }
 
 // guardedYes are the conditions of the steps that make a members' tool
 // ask yes, when each such step is a top-level one whose `when` reads only
-// the trigger: then a call for which none holds runs nothing that writes,
-// and answers at once. Nil when any step asks yes unconditionally (or
-// inside another step, whose own condition is not read here).
-func guardedYes(def *wd.Definition, reg connector.Lookup) ([]string, string) {
+// what the tool was asked (trigger.body): then a call for which none holds
+// runs nothing that writes, and answers at once. Nil when any step asks
+// yes unconditionally (or inside another step, whose own condition is not
+// read here), or on a condition that reads anything else of the trigger:
+// For knows only what was asked, and the run's trigger has more (the
+// tool, the channel), so such a condition could be false here and true in
+// the run (finding ENG-4).
+func guardedYes(def *wd.Definition, reg connector.Lookup, children Children) ([]string, string) {
 	top := map[*wd.Step]bool{}
 	for _, st := range def.Steps {
 		top[st] = true
@@ -110,7 +152,7 @@ func guardedYes(def *wd.Definition, reg connector.Lookup) ([]string, string) {
 	var conds []string
 	ok := true
 	def.Walk(func(st *wd.Step) {
-		if !ok || stepCare(st, reg) == CareAnswers {
+		if !ok || stepCare(st, reg, children) == CareAnswers {
 			return
 		}
 		if !top[st] || st.When == "" {
@@ -118,7 +160,7 @@ func guardedYes(def *wd.Definition, reg connector.Lookup) ([]string, string) {
 			return
 		}
 		refs, err := triggerOnly.References(st.When)
-		if err != nil || len(refs.Roots) == 0 {
+		if err != nil || len(refs.Roots) == 0 || !readsOnlyBody(st.When) {
 			ok = false
 			return
 		}
@@ -130,19 +172,85 @@ func guardedYes(def *wd.Definition, reg connector.Lookup) ([]string, string) {
 	return conds, CareAnswers
 }
 
+// readsOnlyBody reports whether every use of trigger in a condition is
+// trigger.body: read from its text with string literals taken out, so a
+// doubt (trigger alone, trigger["body"], another field) is not accepted.
+func readsOnlyBody(cond string) bool {
+	var b strings.Builder
+	var quote byte
+	for i := 0; i < len(cond); i++ {
+		c := cond[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+			b.WriteByte(' ')
+		default:
+			b.WriteByte(c)
+		}
+	}
+	if quote != 0 {
+		return false
+	}
+	text := b.String()
+	ident := func(c byte) bool {
+		return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	const word, body = "trigger", ".body"
+	for from := 0; ; {
+		i := strings.Index(text[from:], word)
+		if i < 0 {
+			return true
+		}
+		i += from
+		from = i + len(word)
+		if i > 0 && (ident(text[i-1]) || text[i-1] == '.') {
+			continue // another name, or a field called trigger
+		}
+		rest := text[from:]
+		if len(rest) > 0 && ident(rest[0]) {
+			continue // another name
+		}
+		if !strings.HasPrefix(rest, body) || len(rest) > len(body) && ident(rest[len(body)]) {
+			return false
+		}
+	}
+}
+
 // stepCare is one step's part in care. A step that reaches outside and
 // only reads answers at once: a connector action of class read, an http
 // GET or HEAD, a container marked read, an ai step. A step that writes,
 // asks a person (a form, an approval), waits (for time, a signal or a
-// call back), runs code (its host functions cannot be checked, so it
-// counts as a write), or starts another workflow asks yes. One that moves
-// money asks step-up. A step whose kind is not known counts as a write.
-func stepCare(st *wd.Step, reg connector.Lookup) string {
+// call back), or runs code (its host functions cannot be checked, so it
+// counts as a write) asks yes. One that moves money asks step-up: what
+// the worker's own guard holds to an approval (engine/moneyout), so the
+// check and the run agree. A step that starts another workflow takes that
+// workflow's care, never less than yes; with children nil (the platform
+// rules, which have no way to read one) it asks yes. A step whose kind is
+// not known counts as a write.
+func stepCare(st *wd.Step, reg connector.Lookup, children Children) string {
 	switch st.Type {
 	case "branch", "parallel", "foreach", "transform", "ai":
 		return CareAnswers
-	case "connector", "capability", "http", "container", "subflow":
-		if st.Type == "connector" && spendsMoney[st.Connector+"/"+st.Action] {
+	case "subflow":
+		if children == nil {
+			return CareYes
+		}
+		level := ""
+		if st.Subflow != nil {
+			level = children(st.Subflow.Workflow, st.Subflow.Version)
+		}
+		if level == CareAnswers || level == CareYes {
+			return CareYes
+		}
+		return CareStepUp
+	case "connector", "capability", "http", "container":
+		if st.Type == "connector" && spendsMoney[st.Connector+"/"+st.Action] || moneyout.Step(st, reg) {
 			return CareStepUp
 		}
 		switch templates.StepEffect(st, reg) {
@@ -185,17 +293,32 @@ func toolProblems(def *wd.Definition, reg connector.Lookup) []Problem {
 	}
 	if t.Audience() != wd.ToolForMembers {
 		def.Walk(func(st *wd.Step) {
-			if stepCare(st, reg) == CareStepUp {
-				path := "/steps/" + st.ID
-				if st.Origin != nil {
-					top, _, _ := strings.Cut(st.Origin.Step, "__")
-					path = "/steps/" + top
-				}
+			path := "/steps/" + st.ID
+			if st.Origin != nil {
+				top, _, _ := strings.Cut(st.Origin.Step, "__")
+				path = "/steps/" + top
+			}
+			switch {
+			case stepCare(st, reg, nil) == CareStepUp:
 				out = append(out, pr(path, "this step moves money, and only a member, with a passkey, may start a run that pays: a tool for customers cannot have it"))
+			case st.Type == "http" && templates.StepEffect(st, reg) != templates.EffectRead && carriesSecret(st):
+				// A request that writes with a secret can be a payment by
+				// another name (finding ENG-4).
+				out = append(out, pr(path, "this step sends a request that writes with one of the business's secrets, which can be a payment: a tool for customers cannot have it"))
 			}
 		})
 	}
 	return out
+}
+
+// carriesSecret reports whether an http step is sent with something the
+// business keeps secret: a secret read in its request, or a connection.
+func carriesSecret(st *wd.Step) bool {
+	if st.Connection != "" {
+		return true
+	}
+	raw, err := json.Marshal(st.HTTP)
+	return err != nil || strings.Contains(string(raw), "secrets")
 }
 
 // extraReserved are English words Taskiem's chat reads in its own code,
