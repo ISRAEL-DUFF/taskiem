@@ -64,6 +64,25 @@ Point 5 now reads: **a connect link is for one connection, and only the person w
 
 The rest of point 5 stands: one service, one business, one person, 15 minutes, spent when the connection is made.
 
+## Amendment, 2026-12-11: account commands on a business's own number, to be revisited
+
+A business can connect its own WhatsApp number on its own Meta app ([own numbers](../whatsapp.md#own-numbers)). On that number its members can still send the account commands (`sign in`, `password`, `sign out everywhere`) and set and use their PIN, as on Taskiem's shared number.
+
+**The risk** (security review of 11 December 2026, findings CHAN-1, CHAN-2 and CHAN-6). Whoever holds the business's own Meta app holds its app secret, its webhook and its Flows key. They can:
+
+- capture a member's sign-in link or password link sent to that number, and so enter the member's whole account, not only that business (CHAN-1);
+- read a member's PIN, typed in a form on that app (CHAN-2);
+- forge messages from a member's number, and so approve as them, get round second-person rules inside that business, and write the audit trail in their name (CHAN-6).
+
+**What was decided.** On 11 December 2026 the founder chose to leave this as it is for now. No business has its own number live with real members yet.
+
+**The two options on the table:**
+
+- **A.** Account commands and the PIN work only on Taskiem's own number. A business's own number carries the business's work and nothing of the person's account.
+- **B.** A sign-in from a business's own number makes a session for that business only, and the PIN used there is a separate PIN for that business.
+
+**This must be revisited before the first business with its own number goes live with real members.** Until then the three findings stay open as accepted risks.
+
 ## Provenance
 
 From the founder on 29 October 2026, after stock by chat (0057) merged: "write the plan for whatsapp as the way in. but don't remove the current way in today, they should coexists if possible. Also, whatever implementation we do for whatsapp, we should also do for telegram too. (and we should also consider doing them for Slack as well, is this even possible?)".
