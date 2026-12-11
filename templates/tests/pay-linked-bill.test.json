@@ -17,6 +17,12 @@
         }
       },
       "mocks": {
+        "check_bill": {
+          "output": {
+            "payment_id": "pay_1",
+            "status": "pending"
+          }
+        },
         "check_name": {
           "output": {
             "account_name": "DANGOTE STORES/ADA"
@@ -79,6 +85,13 @@
             "payment_id": "pay_1",
             "status": "paid",
             "account_name": "DANGOTE STORES/ADA"
+          },
+          "check_bill": {
+            "payment_id": "pay_1",
+            "amount_kobo": 42500000,
+            "bank_code": "035",
+            "account_number": "8800000001",
+            "token": "INV-0042/7QX4"
           }
         },
         "steps": {
@@ -104,6 +117,12 @@
         }
       },
       "mocks": {
+        "check_bill": {
+          "output": {
+            "payment_id": "pay_1",
+            "status": "pending"
+          }
+        },
         "check_name": {
           "output": {
             "account_name": "DANGOTE STORES/ADA"
@@ -153,6 +172,13 @@
           "record_paid": {
             "payment_id": "pay_1",
             "status": "failed"
+          },
+          "check_bill": {
+            "payment_id": "pay_1",
+            "amount_kobo": 42500000,
+            "bank_code": "035",
+            "account_number": "8800000001",
+            "token": "INV-0042/7QX4"
           }
         },
         "steps": {
@@ -176,6 +202,12 @@
         }
       },
       "mocks": {
+        "check_bill": {
+          "output": {
+            "payment_id": "pay_1",
+            "status": "pending"
+          }
+        },
         "check_name": {
           "output": {
             "account_name": "DANGOTE STORES/ADA"
@@ -219,6 +251,13 @@
           "record_rejected": {
             "payment_id": "pay_1",
             "status": "rejected"
+          },
+          "check_bill": {
+            "payment_id": "pay_1",
+            "amount_kobo": 42500000,
+            "bank_code": "035",
+            "account_number": "8800000001",
+            "token": "INV-0042/7QX4"
           }
         },
         "steps": {
@@ -244,6 +283,12 @@
         }
       },
       "mocks": {
+        "check_bill": {
+          "output": {
+            "payment_id": "pay_1",
+            "status": "pending"
+          }
+        },
         "check_name": {
           "output": {
             "account_name": "DANGOTE STORES/ADA"
@@ -294,6 +339,13 @@
             "payment_id": "pay_1",
             "status": "failed",
             "account_name": "DANGOTE STORES/ADA"
+          },
+          "check_bill": {
+            "payment_id": "pay_1",
+            "amount_kobo": 42500000,
+            "bank_code": "035",
+            "account_number": "8800000001",
+            "token": "INV-0042/7QX4"
           }
         },
         "steps": {
@@ -319,6 +371,12 @@
         }
       },
       "mocks": {
+        "check_bill": {
+          "output": {
+            "payment_id": "pay_1",
+            "status": "pending"
+          }
+        },
         "check_name": {
           "output": {
             "account_name": "DANGOTE STORES/ADA"
@@ -375,6 +433,13 @@
             "payment_id": "pay_1",
             "status": "unknown",
             "account_name": "DANGOTE STORES/ADA"
+          },
+          "check_bill": {
+            "payment_id": "pay_1",
+            "amount_kobo": 42500000,
+            "bank_code": "035",
+            "account_number": "8800000001",
+            "token": "INV-0042/7QX4"
           }
         },
         "steps": {

@@ -46,6 +46,23 @@ func managedRun(ctx context.Context, tx pgx.Tx, wf uuid.UUID, version int) (bool
 	return ok, err
 }
 
+// passkeyManaged are the templates of the workflows Taskiem keeps whose
+// payment is approved by a person on the approvals screens, with no
+// confirmation of its own before it (paying a linked supplier's bill,
+// finding PAY-4): their approval is voted with a passkey. The others
+// (Pay one person, Buy a bill) are approved by the payment's own confirm,
+// which asks for the payer's proof itself.
+var passkeyManaged = []string{"pay-linked-bill"}
+
+// managedAsksPasskey reports whether version of a managed workflow was
+// made from a template of passkeyManaged.
+func managedAsksPasskey(ctx context.Context, tx pgx.Tx, wf uuid.UUID, version int) (bool, error) {
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workflow_versions WHERE workflow_id = $1 AND version = $2 AND template_id = ANY($3))`,
+		wf, version, passkeyManaged).Scan(&ok)
+	return ok, err
+}
+
 // moneyGuard is why the step p is about to send may not be sent, or "".
 func (w *Worker) moneyGuard(ctx context.Context, tx pgx.Tx, p *plan, def *wd.Definition, wf uuid.UUID, version int) (string, error) {
 	if p.conn == nil || !moneyout.Action(p.conn.Manifest, p.action) {

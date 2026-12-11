@@ -105,6 +105,14 @@ export const anchor = {
 };
 
 // Bills (bills@1)
+export interface BillsCheckInput {
+  account_number: Val<string>;
+  amount_kobo: Val<number>;
+  bank_code: Val<string>;
+  payment_id: Val<string>;
+  /** What the transfer carries */
+  token: Val<string>;
+}
 export interface BillsFinishBillPaymentInput {
   /** The bank's name for the account */
   account_name?: Val<string>;
@@ -112,6 +120,8 @@ export interface BillsFinishBillPaymentInput {
   status: Val<"paid" | "failed" | "rejected" | "unknown">;
 }
 export const bills = {
+  /** Check a linked bill's payment before it is paid (idempotent_write) */
+  check: (input: BillsCheckInput, extra?: ConnectorExtra): StepSpec => connector("bills@1", "check", input, extra),
   /** Record a linked bill's outcome (idempotent_write) */
   finish_bill_payment: (input: BillsFinishBillPaymentInput, extra?: ConnectorExtra): StepSpec => connector("bills@1", "finish_bill_payment", input, extra),
 };
@@ -4004,7 +4014,7 @@ export const CONNECTOR_HELPERS: Record<string, string> = {
 export const CONNECTOR_ACTIONS: Record<string, readonly string[]> = {
   "africastalking@1": ["fetch_messages", "get_airtime_status", "get_balance", "send_airtime", "send_sms"],
   "anchor@1": ["book_transfer", "get_balance", "get_transfer", "get_transfer_by_reference", "list_banks", "transfer", "verify_account"],
-  "bills@1": ["finish_bill_payment"],
+  "bills@1": ["check", "finish_bill_payment"],
   "breet@1": ["add_bank", "generate_address", "get_balances", "get_deposit", "get_withdrawal", "list_assets", "list_banks", "verify_bank_account", "withdraw_crypto", "withdraw_to_bank"],
   "brevo@1": ["add_to_list", "create_or_update_contact", "get_account", "list_lists", "send_campaign", "send_email", "send_sms"],
   "dojah@1": ["check_balance", "lookup_bvn", "lookup_nin"],

@@ -12,6 +12,31 @@ regions: [NG]
 auth:
   type: none
 actions:
+  check:
+    title: Check a linked bill's payment before it is paid
+    description: For Taskiem's own linked-bill flow only, before it asks for approval. Holds the run to its bill payment, refusing it unless the payment is this business's, still waiting, started with this very run, and the amount, the bank, the account and the reference the run would pay are the ones Taskiem recorded from the bill.
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 64, charset: "a-z0-9_-" }
+    input:
+      type: object
+      required: [payment_id, amount_kobo, bank_code, account_number, token]
+      properties:
+        payment_id:     { type: string }
+        amount_kobo:    { type: integer }
+        bank_code:      { type: string }
+        account_number: { type: string }
+        token:          { type: string, description: What the transfer carries }
+    output:
+      type: object
+      properties:
+        payment_id: { type: string }
+        status:     { type: string }
+        bill:       { type: string, description: The bill's invoice number }
   finish_bill_payment:
     title: Record a linked bill's outcome
     description: For Taskiem's own linked-bill flow only. Records the outcome it reached for one bill (paid, failed, rejected, or unknown when the money went and the bank never said how it ended; the bill then stays being paid until a person looks); the same outcome twice changes nothing.

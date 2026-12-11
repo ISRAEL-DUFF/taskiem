@@ -807,9 +807,6 @@ func (s *Server) setupBillPay(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if in.ApproverRole == "" {
-		in.ApproverRole = "owner"
-	}
 	tpl, ok := templates.Default().Get(payLinkedBillTemplate)
 	if !ok {
 		s.fail(w, r, fmt.Errorf("%w: paying bills is not available here", errConflict))
@@ -832,14 +829,23 @@ func (s *Server) setupBillPay(w http.ResponseWriter, r *http.Request) {
 			}
 			in.RailConnection, in.FundingAccount = secrets.PlatformName, *wallet
 		}
+		have, err := billPaySettingsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		// Who approves paying bills is the owner's to say (security
+		// audit, finding PAY-4): anyone else who sets this up keeps who
+		// approves now (the owner, until an owner says otherwise).
+		if in.ApproverRole == "" {
+			in.ApproverRole = have.ApproverRole
+		}
+		if in.ApproverRole != have.ApproverRole && !isOwnerOf(p) {
+			return fmt.Errorf("%w: only an owner chooses who approves paying bills", errForbidden)
+		}
 		doc, err := tpl.Instantiate(map[string]any{"rail_connection": in.RailConnection, "funding_account": in.FundingAccount, "approver_role": in.ApproverRole},
 			"Pay bills from linked suppliers")
 		if err != nil {
 			return fmt.Errorf("%w: %s", errBadRequest, err.Error())
-		}
-		have, err := billPaySettingsTx(ctx, tx)
-		if err != nil {
-			return err
 		}
 		g, err := governanceTx(ctx, tx)
 		if err != nil {

@@ -832,6 +832,10 @@ func (s *Store) applyEffects(ctx context.Context, tx pgx.Tx, run runRow, def *wd
 				}
 				if !managed {
 					p.StepUp = StepUpPasskey
+				} else if ask, err := managedAsksPasskey(ctx, tx, run.workflowID, run.version); err != nil {
+					return nil, err
+				} else if ask {
+					p.StepUp = StepUpPasskey
 				}
 			}
 		}

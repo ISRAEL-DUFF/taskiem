@@ -10,6 +10,7 @@ package bills
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -26,6 +27,7 @@ var manifest []byte
 // Ops is what the action calls.
 type Ops interface {
 	FinishBillPayment(ctx context.Context, tenant, payment uuid.UUID, status, accountName string) (links.BillPayment, error)
+	CheckBillPayment(ctx context.Context, tenant, run, payment uuid.UUID, in links.BillPaymentCheck) (links.BillPayment, error)
 }
 
 // New returns the connector; ops nil makes the action fail plainly.
@@ -34,6 +36,7 @@ func New(ops Ops) *connector.Connector {
 	a := &actions{ops: ops}
 	return &connector.Connector{Manifest: m, Actions: map[string]connector.Action{
 		"finish_bill_payment": connector.ActionFunc(a.finish),
+		"check":               connector.ActionFunc(a.check),
 	}}
 }
 
@@ -54,6 +57,48 @@ func (a *actions) finish(ctx context.Context, req connector.Request) (connector.
 	status, _ := req.Input["status"].(string)
 	name, _ := req.Input["account_name"].(string)
 	p, err := a.ops.FinishBillPayment(ctx, c.Tenant, id, status, name)
+	switch {
+	case errors.Is(err, links.ErrNotFound):
+		return connector.Response{}, fmt.Errorf("no such payment of a bill: %w", effects.ErrFatal)
+	case errors.Is(err, links.ErrInvalid):
+		return connector.Response{}, fmt.Errorf("%s: %w", err.Error(), effects.ErrFatal)
+	case err != nil:
+		return connector.Response{}, err
+	}
+	return connector.Response{Output: map[string]any{"payment_id": p.ID.String(), "status": p.Status, "bill": p.Reference}}, nil
+}
+
+// check holds the run to the bill payment it names, before it is approved
+// or paid (security audit, finding PAY-4).
+func (a *actions) check(ctx context.Context, req connector.Request) (connector.Response, error) {
+	c, ok := connector.CallerFrom(ctx)
+	if !ok {
+		return connector.Response{}, fmt.Errorf("bills actions run only in a workflow run: %w", effects.ErrFatal)
+	}
+	if a.ops == nil {
+		return connector.Response{}, fmt.Errorf("bills are not available on this deployment: %w", effects.ErrFatal)
+	}
+	id, err := uuid.Parse(fmt.Sprint(req.Input["payment_id"]))
+	if err != nil {
+		return connector.Response{}, fmt.Errorf("payment_id is a bill payment's id: %w", effects.ErrFatal)
+	}
+	in := links.BillPaymentCheck{}
+	switch n := req.Input["amount_kobo"].(type) {
+	case int:
+		in.AmountKobo = int64(n)
+	case int64:
+		in.AmountKobo = n
+	case float64:
+		if n == float64(int64(n)) {
+			in.AmountKobo = int64(n)
+		}
+	case json.Number:
+		in.AmountKobo, _ = n.Int64()
+	}
+	in.BankCode, _ = req.Input["bank_code"].(string)
+	in.AccountNumber, _ = req.Input["account_number"].(string)
+	in.Token, _ = req.Input["token"].(string)
+	p, err := a.ops.CheckBillPayment(ctx, c.Tenant, c.Run, id, in)
 	switch {
 	case errors.Is(err, links.ErrNotFound):
 		return connector.Response{}, fmt.Errorf("no such payment of a bill: %w", effects.ErrFatal)
