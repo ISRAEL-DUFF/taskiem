@@ -82,7 +82,15 @@ def end_card(out_dir):
         w, h = (int(v) for v in s["canvas"].split("x"))
         png = out_dir / f"end-card-{shape}.png"
         card(str(png), (w, h), "Taskiem", "Run your business *beside* your chats", "Orders, stock, money and staff, taken care of.",
-             dark=True, footer=URL)
+             dark=True, footer="taskiem")
+        from PIL import Image, ImageDraw, ImageFont
+        from cards import font, LIME
+        img = Image.open(png)
+        dr = ImageDraw.Draw(img)
+        fu = font("InterTight-700.ttf", int(min(w, h) * 0.105))
+        pad = int(w * (0.1 if h >= w else 0.08))
+        dr.text((pad, int(h * (0.76 if h >= w else 0.8))), URL, font=fu, fill=LIME, anchor="ls")
+        img.save(png)
         mp4 = out_dir / f"end-card-{shape}.mp4"
         run(["ffmpeg", "-loglevel", "error", "-y", "-loop", "1", "-framerate", "30", "-t", END_SECONDS, "-i", png,
              "-vf", "fade=t=in:st=0:d=0.3,format=yuv420p", "-c:v", "libx264", "-crf", "17", mp4])
