@@ -629,16 +629,19 @@ capabilities:
     fixed: { currency: NGN }
     settles_by: { trigger: outflow_event, lookup: get_payout }
   pay_wallet:
-    # Final when it returns, with no fee.
+    # Final when it returns, with no fee: the transfer action answers
+    # only a transfer iswallet says is completed (one that failed is an
+    # error, one not yet final parks), so settled here is iswallet's word.
     action: transfer
     input:
       from_wallet_id: "=input.source"
       to_wallet_id: "=input.wallet_id"
       amount: "=input.amount_kobo"
-      currency: "=input.currency"
+      currency: NGN
       narration: "=input.narration"
     output: { payout_id: "=output.transfer_id", status: settled, fee_kobo: 0 }
     requires: [source]
+    fixed: { currency: NGN }
   get_payout:
     action: get_payout
     input: { outflow_id: "=input.payout_id" }

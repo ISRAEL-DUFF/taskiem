@@ -671,7 +671,11 @@ down step, below).
   `wallet_transfers_in` in the transaction that recorded its step
   (`engine/runtime` `keepWalletTransfer`: any workflow's `pay_wallet` on
   Taskiem's own wallets, so paying people, a list or a business's own
-  workflow alike; payroll pays by bank today). A sweep (with
+  workflow alike; payroll pays by bank today). The amount kept is the
+  one iswallet's answer names, in naira, never the amount the payer's
+  step asked for; an answer with no amount, or in another currency, keeps
+  no line (`moneylog.WalletTransferMoved`, added 11 December 2026;
+  `pay_wallet` on iswallet is fixed to NGN). A sweep (with
   `TellMoneyIn`, every 15 seconds; and at once when the payment ends)
   writes its line of money in the paid wallet's money log, keyed
   `transfer:<the transfer's id>` (`moneylog.WalletTransferIn`), once, and

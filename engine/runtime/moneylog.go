@@ -85,11 +85,21 @@ func (w *Worker) keepWalletTransfer(ctx context.Context, tx pgx.Tx, p *plan, res
 	to, _ := in["wallet_id"].(string)
 	// Settled at once, as the payer's own line (recordPayout).
 	e, ok := moneylog.FromPayout(channel, in, out)
-	if !ok || to == "" || e.AmountKobo == nil || *e.AmountKobo <= 0 {
+	if !ok || to == "" {
+		return nil
+	}
+	// What the wallet paid is credited is what the provider says it
+	// moved, in naira (its answer, kept as provider_output): never the
+	// amount the payer's step asked for. An answer with no amount, or in
+	// another currency, keeps no line; the wallet's own statement has it.
+	said, _ := done["provider_output"].(map[string]any)
+	amount, ok := moneylog.WalletTransferMoved(said)
+	if !ok {
+		w.Logger.Warn("pay_wallet: the provider's answer names no naira amount; no line kept for the wallet paid", "tenant", p.c.tenant, "run", p.c.run, "transfer", e.Reference)
 		return nil
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO wallet_transfers_in (tenant_id, transfer_id, to_wallet, amount_kobo) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
-		p.c.tenant, e.Reference, to, *e.AmountKobo)
+		p.c.tenant, e.Reference, to, amount)
 	return err
 }
 

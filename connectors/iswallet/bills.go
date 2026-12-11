@@ -232,7 +232,8 @@ func (c *client) getBillPayment(ctx context.Context, req connector.Request) (con
 		return connector.Response{}, err
 	}
 	if list := connector.ListValues(req.Credentials["wallet_ids"]); len(list) > 0 {
-		if w, ok := r["wallet_id"].(string); ok && !slices.Contains(list, w) {
+		// An answer that names no wallet is withheld too.
+		if w, _ := r["wallet_id"].(string); !slices.Contains(list, w) {
 			return connector.Response{}, fmt.Errorf("iswallet %w: bill payment %s was paid from wallet %q, which is not one of this connection's wallet_ids; its details are withheld: %w",
 				ErrWalletNotAllowed, id, w, effects.ErrFatal)
 		}

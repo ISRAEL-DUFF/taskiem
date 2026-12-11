@@ -159,6 +159,7 @@ type Transfer struct {
 	From       string `json:"from_wallet_id"`
 	To         string `json:"to_wallet_id"`
 	AmountKobo int64  `json:"amount"`
+	Currency   string `json:"currency"`
 	Status     string `json:"status"`
 	key        string
 }
@@ -848,7 +849,7 @@ func (s *Server) transfer(key string, body map[string]any, reply func(int, any),
 	}
 	s.balances[from] = s.balanceLocked(from) - amount
 	s.balances[to] = s.balanceLocked(to) + amount
-	t := &Transfer{ID: fmt.Sprintf("trf_%04d", len(s.transfers)+1), From: from, To: to, AmountKobo: amount, Status: "completed", key: key}
+	t := &Transfer{ID: fmt.Sprintf("trf_%04d", len(s.transfers)+1), From: from, To: to, AmountKobo: amount, Currency: "NGN", Status: "completed", key: key}
 	s.transfers[t.ID] = t
 	reply(http.StatusOK, t)
 }

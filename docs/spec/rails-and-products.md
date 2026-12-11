@@ -184,9 +184,10 @@ capabilities:
     settles_by: { trigger: outflow_event, lookup: get_payout }
   pay_wallet:
     action: transfer
-    input: { from_wallet_id: "=input.source", to_wallet_id: "=input.wallet_id", amount: "=input.amount_kobo", currency: "=input.currency", narration: "=input.narration" }
+    input: { from_wallet_id: "=input.source", to_wallet_id: "=input.wallet_id", amount: "=input.amount_kobo", currency: NGN, narration: "=input.narration" }
     output: { payout_id: "=output.transfer_id", status: settled, fee_kobo: 0 }
     requires: [source]
+    fixed: { currency: NGN }
 events:
   payout.settled:
     trigger: outflow_event
