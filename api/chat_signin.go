@@ -508,15 +508,21 @@ func (s *Server) userTenants(ctx context.Context, user uuid.UUID) ([]uuid.UUID, 
 }
 
 // setChatSignin turns chat sign-in on or off for the person
-// (PUT /v1/me/chat-signin, {on}).
+// (PUT /v1/me/chat-signin, {on, password? | totp? | passkey?}). Off is
+// free. On needs a fresh proof by something stronger than a code (a
+// passkey assertion for account.reauth and chat_signin.on, an
+// authenticator code or the password): the person closed that door on
+// purpose, and a taken session must not open it again (AUTH-9). A session
+// itself made by a code, of someone with nothing stronger, cannot.
 func (s *Server) setChatSignin(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if p.UserID == uuid.Nil {
+	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.Agent != nil {
 		writeErr(w, http.StatusForbidden, "chat sign-in belongs to a person, not an API key")
 		return
 	}
 	var req struct {
 		On *bool `json:"on"`
+		factorProof
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -525,6 +531,22 @@ func (s *Server) setChatSignin(w http.ResponseWriter, r *http.Request) {
 	if req.On == nil {
 		s.fail(w, r, fmt.Errorf("%w: on is true or false", errBadRequest))
 		return
+	}
+	if *req.On {
+		if codeSession(p) {
+			f, _, err := s.factorsOf(r.Context(), p.TenantID, p.UserID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if !f.Passkey && !f.TOTP && !f.Password {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "add a passkey or a password first: turning this on needs one", "reauth": []string{}})
+				return
+			}
+		}
+		if !s.proveFactor(w, r, req.factorProof, "chat_signin.on") {
+			return
+		}
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `UPDATE users SET chat_signin = $2 WHERE id = $1`, p.UserID, *req.On); err != nil {

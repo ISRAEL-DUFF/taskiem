@@ -147,7 +147,14 @@ func TestChatSignIn(t *testing.T) {
 	if r := w.say(t, ada, "sign in"); !strings.Contains(r, "is off for you") || signinLinkRe.MatchString(r) {
 		t.Fatalf("sign in when off: %q", r)
 	}
-	linked.must(200, "PUT", "/v1/me/chat-signin", map[string]any{"on": true})
+	// On again needs something stronger than the chat's own code (AUTH-9):
+	// Ada has none, so her chat session cannot.
+	if st, o := linked.do("PUT", "/v1/me/chat-signin", map[string]any{"on": true}); st != 403 {
+		t.Fatalf("a code session turned code sign-in on: %d %v", st, o)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE users SET chat_signin = true FROM whatsapp_bindings b WHERE b.user_id = users.id AND b.number = $1`, ada); err != nil {
+		t.Fatal(err)
+	}
 
 	// Sign out everywhere: every web session ends.
 	if r := w.say(t, ada, "sign out everywhere"); !strings.Contains(r, "2 session(s) ended") {

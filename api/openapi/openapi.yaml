@@ -41690,8 +41690,11 @@ paths:
       tags:
       - Account
       summary: Turn signing in with WhatsApp or Telegram on or off
-      description: On by default. Off, no code is sent to the person's chat and links from chat are refused. Not for API
-        keys.
+      description: On by default. Off, no code is sent to the person's chat or phone and links from chat are refused.
+        Turning it off needs nothing more. Turning it on needs a fresh proof by something stronger than a code, as
+        FactorProof describes (a passkey assertion is for `account.reauth` and `chat_signin.on`); 403 with `reauth`
+        without it. A session made by a code, of a person with no passkey, authenticator or password, cannot turn it
+        on. Not for API keys.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -41707,6 +41710,13 @@ paths:
               properties:
                 'on':
                   type: boolean
+                password:
+                  type: string
+                totp:
+                  type: string
+                passkey:
+                  type: object
+                  additionalProperties: true
       responses:
         '200':
           description: The setting.
