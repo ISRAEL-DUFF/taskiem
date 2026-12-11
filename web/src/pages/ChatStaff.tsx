@@ -48,10 +48,14 @@ const HOWS: { how: PaidHow; words: string }[] = [
 /** Sell: what was sold, and how it was paid. */
 export function SellSheet({
   from,
+  inChat = false,
   onClose,
   onSold,
 }: {
   from?: DOMRect | null;
+  /** Opened from the Taskiem chat: the sale stays there as its Sale card
+   * (ChatSaleCard.tsx), in place of the passing tick. */
+  inChat?: boolean;
   onClose: () => void;
   onSold?: () => void;
 }) {
@@ -109,9 +113,15 @@ export function SellSheet({
           quantity: l.quantity,
         })),
         paid_how: how,
+        ...(inChat ? { in_chat: true } : {}),
       });
-      setDone(`Sold: ${formatPrice(sale.total)}`);
       onSold?.();
+      if (inChat) {
+        // Its card in the chat says it: the sheet goes at once.
+        setShut(true);
+        return;
+      }
+      setDone(`Sold: ${formatPrice(sale.total)}`);
       window.setTimeout(() => setShut(true), 1300);
     } catch (e) {
       setError(e);
@@ -643,6 +653,18 @@ export function BriefingCard({
         </button>
       )}
       <span className="tk-brief-tiles">
+        {b.money_in_yesterday_kobo !== undefined && (
+          <Link to="/money" className="tk-brief-tile">
+            <span>Money in yesterday</span>
+            <b>{formatPrice(b.money_in_yesterday_kobo)}</b>
+          </Link>
+        )}
+        {b.to_match !== undefined && (
+          <Link to="/invoices/match" className="tk-brief-tile">
+            <span>To match</span>
+            <b>{b.to_match}</b>
+          </Link>
+        )}
         {b.owed_kobo !== undefined && (
           <Link to="/invoices" className="tk-brief-tile">
             <span>Owed to you</span>

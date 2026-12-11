@@ -2,6 +2,7 @@
 // API's shapes, and how its messages merge and read.
 
 import { cmpTime } from "./stamp";
+import type { TaskiemHeard, TaskiemVoice } from "./taskiemvoice";
 
 export interface TaskiemButton {
   id?: string;
@@ -22,6 +23,11 @@ export interface TaskiemMessage {
   /** On a "paid you" card: how its payment stands now. */
   payment_status?: string;
   batch?: string;
+  /** On the person's own voice note: its recording as kept now
+   * (taskiemvoice.ts). */
+  voice?: TaskiemVoice | null;
+  /** On Taskiem's reply to a voice note: what was heard, quoted at the top. */
+  heard?: TaskiemHeard | null;
   /** Being sent from this page: shown at once, until the answer comes. */
   local?: boolean;
 }

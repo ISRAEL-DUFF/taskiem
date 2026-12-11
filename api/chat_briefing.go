@@ -159,6 +159,12 @@ type briefing struct {
 	// OwedKobo is what customers owe (open invoices and the notebook's
 	// debts); with invoices to read.
 	OwedKobo *int64 `json:"owed_kobo,omitempty"`
+	// MoneyInYesterdayKobo is the naira that came in yesterday (Lagos),
+	// settled, as Money's totals count it; ToMatch how many payments wait
+	// for a person to say what they are for (To match). With invoices to
+	// read (chat_money_in_card.go).
+	MoneyInYesterdayKobo *int64 `json:"money_in_yesterday_kobo,omitempty"`
+	ToMatch              *int   `json:"to_match,omitempty"`
 	// Low is how many items are at or below their reorder level.
 	Low *int `json:"low,omitempty"`
 	// Deliveries and Bookings are today's.
@@ -328,6 +334,11 @@ func (s *Server) getChatBriefing(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			out.OwedKobo = &owed
+			in, n, err := moneyInBriefing(ctx, tx, p.TenantID, today)
+			if err != nil {
+				return err
+			}
+			out.MoneyInYesterdayKobo, out.ToMatch = &in, &n
 		}
 		if p.Can(PermOrders) && s.Dispatch.Ready() {
 			list, err := s.Dispatch.ListTx(ctx, tx, p.TenantID, dispatch.ListFilter{Day: out.Day})

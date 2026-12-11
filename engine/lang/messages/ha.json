@@ -2586,6 +2586,10 @@
       "text": "Bukatu sun yi yawa daga wannan lamba. Don Allah sake gwadawa daga baya.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Saƙon murya yana cikin gwaji (beta), don haka don Allah ka duba wannan.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "Ban ji wata kalma a cikin wannan saƙon murya ba. Don Allah ka rubuta saƙonka.",
       "reviewed": false
@@ -4117,6 +4121,42 @@
     },
     "wa.money.refused": {
       "text": "Ban iya rubuta wannan ba: {reason}",
+      "reviewed": false
+    },
+    "wa.money.spent": {
+      "text": "{when} kun kashe {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} ba ku kashe komai ba.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Ba za ku iya ganin kuɗi a {org} ba.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Yau",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Jiya",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Wannan makon",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Makon da ya wuce",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Wannan watan",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Watan da ya wuce",
       "reviewed": false
     },
     "wa.no_org": {

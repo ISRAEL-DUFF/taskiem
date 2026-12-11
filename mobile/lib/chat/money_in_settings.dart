@@ -10,11 +10,14 @@
 import 'package:flutter/widgets.dart';
 
 import '../app/auth.dart';
-import '../kit/forms.dart' show TkSwitch, errorWords;
+import '../kit/forms.dart' show TkMoneyField, TkSwitch, errorWords, nairaKobo, nairaText;
 import '../kit/kit.dart' show TkTextButton;
 import '../kit/list.dart' show TkLoading;
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkListRow, TkRoute, TkSection;
+import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkRoute, TkSection;
+import '../kit/sheet.dart' show showTkSheet;
+import 'money_in_card.dart' show showMatchedWords;
+import 'words.dart' show naira;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart';
@@ -73,6 +76,9 @@ class MoneyInSettingsPage extends StatefulWidget {
 
 class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
   bool? _recognise;
+
+  /// Money that matched by itself shows in the chat from this (kobo).
+  int? _showFrom;
   Map<String, dynamic>? _withdrawal;
   List<Map<String, dynamic>>? _accounts;
   List<Map<String, dynamic>>? _rules;
@@ -99,6 +105,7 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
       if (!mounted) return;
       setState(() {
         _recognise = r[0]['recognise'] != false;
+        _showFrom = r[0]['show_matched_from_kobo'] is num ? _int(r[0]['show_matched_from_kobo']) : null;
         _withdrawal = r[1]['withdrawal'] == null ? null : _map(r[1]['withdrawal']);
         _accounts = _maps(r[1]['accounts']);
         _rules = _maps(r[2]['rules']);
@@ -128,6 +135,16 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
     if (r == null || !mounted) return;
     setState(() => _recognise = _map(r)['recognise'] != false);
     showTkToast(context, on ? 'Taskiem recognises your own money again' : 'Taskiem no longer recognises your own money');
+  }
+
+  Future<void> _changeShowFrom() async {
+    final kobo = await showTkSheet<int>(context, (_) => _ShowFromSheet(kobo: _showFrom ?? 5000000));
+    if (kobo == null || !mounted) return;
+    final r = await _send('show-from', 'PUT', moneySettingsPath, {'show_matched_from_kobo': kobo});
+    if (r == null || !mounted) return;
+    final now = _int(_map(r)['show_matched_from_kobo']);
+    setState(() => _showFrom = now);
+    showTkToast(context, showMatchedWords(now));
   }
 
   Future<void> _setOurs(Map<String, dynamic> a, bool on) async {
@@ -196,6 +213,27 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
                 icon: 'b-check-ring',
                 square: look.teal,
                 trailing: TkSwitch(label: 'Recognise my own money', on: on, onChanged: _owner && !_busy.contains('recognise') ? _setRecognise : null),
+              ),
+            ],
+          ),
+          // Money in the Taskiem chat (chat_money_in_card.go): what matched
+          // by itself shows from an amount; what needs an answer always.
+          TkSection(
+            title: 'In the Taskiem chat',
+            inset: 56,
+            children: [
+              TkListRow(
+                key: const ValueKey('show-matched-from'),
+                // One short line each (the whole sentence is the sheet's
+                // and the toast's): "Show money that matched by itself
+                // from ₦50,000".
+                title: 'Matched by itself',
+                sub: (_showFrom ?? 5000000) <= 0 ? 'Shows, whatever the amount' : 'Shows from ${naira(_showFrom ?? 5000000)}',
+                icon: 'b-chat',
+                square: look.teal,
+                chevron: false,
+                onTap: _owner && !_busy.contains('show-from') ? _changeShowFrom : null,
+                trailing: _owner ? TkTextButton(label: 'Change', semantics: 'Change the amount', onTap: _busy.contains('show-from') ? null : _changeShowFrom) : null,
               ),
             ],
           ),
@@ -309,4 +347,42 @@ class _MoneyInSettingsPageState extends State<MoneyInSettingsPage> {
       ],
     );
   }
+}
+
+/// The amount money that matched by itself shows in the chat from.
+class _ShowFromSheet extends StatefulWidget {
+  const _ShowFromSheet({required this.kobo});
+  final int kobo;
+
+  @override
+  State<_ShowFromSheet> createState() => _ShowFromSheetState();
+}
+
+class _ShowFromSheetState extends State<_ShowFromSheet> {
+  late final _amount = TextEditingController(text: nairaText(widget.kobo));
+  String? _error;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final kobo = nairaKobo(_amount.text);
+    if (kobo == null) {
+      setState(() => _error = 'Type an amount in naira, such as 50,000');
+      return;
+    }
+    Navigator.of(context).pop(kobo);
+  }
+
+  @override
+  Widget build(BuildContext context) => TkFormSheet(
+    title: 'Money in the chat',
+    action: 'Save',
+    onAction: _save,
+    foot: 'Money that needs your answer always shows',
+    children: [TkMoneyField(label: 'Show money that matched by itself from', controller: _amount, error: _error)],
+  );
 }

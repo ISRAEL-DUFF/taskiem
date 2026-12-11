@@ -2586,6 +2586,10 @@
       "text": "Ibeere ti po ju lati nomba yii. E jowo e tun gbiyanju leyin naa.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Ohùn tí a gbà sílẹ̀ ṣì wà ní àdánwò (beta), nítorí náà ẹ jọ̀wọ́ ẹ ṣàyẹ̀wò èyí.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "Mi ò gbọ́ ọ̀rọ̀ kankan nínú ohùn yẹn. Ẹ jọ̀wọ́ ẹ tẹ ọ̀rọ̀ yín.",
       "reviewed": false
@@ -4117,6 +4121,42 @@
     },
     "wa.money.refused": {
       "text": "Mi ò lè kọ ìyẹn: {reason}",
+      "reviewed": false
+    },
+    "wa.money.spent": {
+      "text": "{when} ẹ ná {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} ẹ kò ná nǹkankan.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Ẹ kò lè rí owó ní {org}.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Lónìí",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Lánàá",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Ọ̀sẹ̀ yìí",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Ọ̀sẹ̀ tó kọjá",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Oṣù yìí",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Oṣù tó kọjá",
       "reviewed": false
     },
     "wa.no_org": {
