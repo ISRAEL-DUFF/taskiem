@@ -24,6 +24,20 @@ The [card maker](https://claude.ai/artifact/8cR1TFT5U9RiVB6RpwiruJ) makes both c
 - **Coverage** lists all 606 rows of the feature list with the posts that show each one. Container steps are left out until they run in production.
 - **Upcoming** holds five e-commerce posts. E-commerce is planned, not built ([spec](../../spec/ecommerce.md)), so they are not on the calendar.
 
+### Profile and cover pictures
+
+In `social/images/`, all in the relay brand, drawn by `make-images.cjs` from the brand's files (run it from the repo root to redraw them):
+
+| File | Where it goes |
+| --- | --- |
+| `profile-1080.png`, `profile-400.png` | The profile picture everywhere: Instagram, Facebook, LinkedIn, X, TikTok, YouTube, the WhatsApp Channel. The mark sits inside the round crop |
+| `facebook-cover-1640x624.png` | Facebook page cover. Words stay in the middle, which phones keep |
+| `x-header-1500x500.png` | X header. The bottom-left is left clear for the profile picture |
+| `linkedin-cover-2256x382.png` | LinkedIn page cover (twice LinkedIn's 1128 × 191). The left is left clear for the logo |
+| `youtube-banner-2560x1440.png` | YouTube banner. Everything sits in the centre that every screen shows |
+
+The covers show a real chat command (`remind my customers who owe me`) and the weekly reminder workflow, both built. They don't show describing a workflow in your own words, which waits for AI1. Instagram and TikTok have no cover.
+
 ## Editing them
 
 The editable originals are Claude artifacts owned by the founder's account: the [pitch deck](https://claude.ai/artifact/1BccFeT6bA8771ELKzSrVF) (downloads as .pptx or PDF, with speaker notes) and the [positioning brief](https://claude.ai/artifact/VkLbjT1r236nHn5VNtnUvy). The guide and the onboarding playbook are edited in Word. When one changes, replace its file here.
