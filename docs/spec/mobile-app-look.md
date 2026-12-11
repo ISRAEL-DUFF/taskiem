@@ -1564,9 +1564,8 @@ Message, or Accept with Not now). Each keeps its own data and calls.
   logo (the photo, or the category's icon on the soft tint), the name and
   shield, what it sells · area, then Open now / when it opens in green or
   amber words · Delivers · Linked with 20+ businesses; the action at the
-  end (under the words at large text). A row or card opens the business:
-  Discover's profile; Find a business's card over the page (its photos,
-  its words, Withdraw).
+  end (under the words at large text). A row or card opens the
+  business's page, the same page from both ("A business's page", below).
 - **Each business once** on the screen (`findOnce`): Explore sends some
   in several sections (Across Nigeria and New on Taskiem); each is kept
   in the first shown, and a section left empty is left out.
@@ -1579,10 +1578,61 @@ Message, or Accept with Not now). Each keeps its own data and calls.
   and no delivery or trust in Discover: those parts show where the data
   has them.
 
+## A business's page (11 December 2026)
+
+One page for a business, whichever way in (the founder's drawing: "the
+hours look bad", and a big empty gap above them): Discover's profile
+(`DiscoverProfileScreen`) and Find a business's page
+(`ExploreBizScreen`, in place of the small card over the list). One
+widget draws it (`BizPageView`, `lib/chat/biz_page.dart`) from a small
+model each screen fills (`BizPage`); each gives its own filled button,
+the words under it and its round buttons.
+
+- **The head one row**: the back arrow, the business's name at 20.
+- **The top**: the face (76), the name at 22 with a small green shield
+  when trusted, "category · area", what it says of itself, then one
+  state line: "Open now · Closes 18:00" (Open now in the accent) or
+  "Closed · Opens tomorrow 10:00", only for a business with hours.
+- **One filled button**: Chat (Discover); Connect (Find a business), then
+  a soft "Requested" with Withdraw in red words under it, Message once
+  linked, or Accept with Not now for a business that asked us (the
+  cards' own calls and toasts). Discover's business not taking chats
+  says so in words in its place.
+- **Round buttons in one row** under it (`TkRoundActions`,
+  `kit/round_actions.dart`, as WhatsApp's business profile): a soft grey
+  round, the icon in the accent, the word under it, 48 px; each only when
+  it applies. Discover: Their shop and Book (the chat, then the tool),
+  Share (into a people chat). Find a business: Their shop (before
+  linking their page on the web to look around; once linked the chat
+  with them and their shop over it, ready to order), Book (once linked:
+  the chat and Book over it), Share (their page's link).
+- **The photos** straight after, across, 150 tall.
+- **For businesses** (Find a business only): What they sell (the
+  categories as pills, `TkPills`), Delivers (by what, where), Linked
+  with N+ businesses.
+- **Opening hours** as one row (`TkHoursRow`, `kit/hours.dart`), its
+  grey clock lined up with the rows under it: the state ("Open now ·
+  Closes 18:00"), a grey line summing the week ("Mon to Fri,
+  10:00–18:00"; "Every day, …"; "Mon to Fri 09:00–17:00, Sat
+  10:00–14:00"), a chevron that turns. A tap opens the week under it,
+  indented to the row's words: a line a day, the day grey, the hours at
+  the end in tabular figures; today "Today", bold on a soft band of the
+  accent; a closed day's "Closed" fainter; the business's note last.
+  Shut when the page opens; to a screen reader a button with its
+  expanded state. Today is read in Lagos, where the hours are kept.
+- **Where they are**: the address, Open in your map, Visit their page
+  (when the buttons above do not open it); then **Report** (Find a
+  business: only for a business whose Discover listing is shown).
+- A row whose data is missing is left out, never shown empty. Find a
+  business reads the page's details from `GET /v1/explore/{business}`:
+  the card, and what the business's Discover listing already shows the
+  public (Their shop, Book, its page, hours, address, map); a business
+  that turned Discover off shows its card's alone.
+
 ## Find a business: a business's card, and signing in
 
-A business's card over the page (from a row of Find a business, or "@"
-in a chat): its logo carries how many businesses it is linked with as a
+A business's card over the page (from "@" in a chat; a row of Find a
+business opens its page, above): its logo carries how many businesses it is linked with as a
 badge ("12+", three and more; read as "Linked with 12+ businesses"), its
 categories small chips under its line, its photos swiping, its words, and
 its action; a hairline round it, no shadow.

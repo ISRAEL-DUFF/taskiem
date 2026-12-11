@@ -2,30 +2,41 @@
 // its own over the chats, drawn as Discover is (find_look.dart): the head
 // one row, one search with our area as a chip in it, the category chips,
 // Near you as cards, the rest as rows, each business once. A row or card
-// opens the business's card (its photos, its words). Connect asks the
-// business to link at once, as supplier and customer both; nothing is
-// shared until it accepts. Only businesses that chose to be found are here.
+// opens the business's page (`ExploreBizScreen`, the page Discover opens:
+// biz_page.dart); an "@" in a chat still shows its card (`showExploreCard`).
+// Connect asks the business to link at once, as supplier and customer
+// both; nothing is shared until it accepts. Only businesses that chose to be found are here.
 
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../kit/icon.dart';
+import '../app/links.dart' show openInBrowser;
+import '../app/lock.dart' show stepOut;
 import '../app/openers.dart';
 import '../app/store.dart' show LocalStore, keepMediaBytes, keptMedia;
 import '../kit/filters.dart';
 import '../kit/kit.dart';
+import '../kit/mobile.dart' show tkPush;
 import '../kit/modal.dart';
+import '../kit/round_actions.dart';
+import '../kit/sheet.dart' show TkCta, showTkSheet;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'biz_page.dart';
+import 'book_sheet.dart' show showBookSheet;
+import 'business_shop.dart' show BusinessShop;
 import 'chats.dart';
-import 'discover.dart' show categoriesWords;
+import 'discover.dart' show DiscoverReportSheet, categoriesWords;
 import 'find_look.dart';
+import 'shop.dart' show openShopOf;
 import 'words.dart';
 
 /// A category's icon and its square's colour in the filters sheet
@@ -610,20 +621,25 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  /// All of it, its photos and its words: its card over the page.
-  Future<void> _look(ExploreCard c) async {
+  /// A business's page (biz_page.dart), over the list; a chat it opens
+  /// (Message, their shop, Book once linked) in Find a business's place.
+  Future<void> _look(ExploreCard c, {bool trusted = false}) async {
     _seen(c);
-    await showExploreCard(
+    final nav = Navigator.of(context);
+    final out = await tkPush<ExploreOpen>(
       context,
-      d,
-      ExploreCard.fromJson({...c.toJson(), 'state': switch (_offer(c)) { 'requested' => 'requested', 'asked' => 'asked_us', 'message' => 'active', _ => c.state }}),
-      onOpen: (conv) {
-        if (!mounted) return;
-        Navigator.of(context).pop();
-        widget.onOpen(conv);
-      },
+      ExploreBizScreen(
+        chats: d,
+        trusted: trusted,
+        card: ExploreCard.fromJson({...c.toJson(), 'state': switch (_offer(c)) { 'requested' => 'requested', 'asked' => 'asked_us', 'message' => 'active', _ => c.state }}),
+      ),
     );
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (out == null) return;
+    nav.pop();
+    widget.onOpen(out.conv);
+    await openLinkTool(nav.context, d, out.conv, out.tool);
   }
 
   /// A business as the find pages draw it.
@@ -643,7 +659,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       trusted: trusted.contains(c.business),
       more: popularLine(c) ?? '',
       action: _act(c),
-      onTap: () => _look(c),
+      onTap: () => _look(c, trusted: trusted.contains(c.business)),
     );
   }
 
@@ -1261,6 +1277,301 @@ class _CarouselState extends State<_Carousel> {
       ),
     );
   }
+}
+
+/// What Find a business does once a business's page closes on a linked
+/// chat: open it, and then their shop or Book over it ([tool]).
+typedef ExploreOpen = ({LinkConversation conv, String? tool});
+
+/// Their shop (ready to order, as Attach's Order) or Book over a linked
+/// business's chat just opened ([tool]; none, the chat alone).
+Future<void> openLinkTool(BuildContext context, ChatsData d, LinkConversation conv, String? tool) async {
+  if (!context.mounted) return;
+  switch (tool) {
+    case 'shop':
+      await openShopOf(
+        context,
+        BusinessShop(
+          chats: d,
+          link: conv.link,
+          business: conv.business,
+          name: conv.name,
+          face: () => ChatAvatar(name: conv.name, logo: conv.logo ? d.logo(conv.business) : null, size: 40, letterSize: 15),
+          supplies: d.auth.can('table.edit') && d.auth.can('storefront.manage'),
+        ),
+      );
+    case 'book':
+      await showBookSheet(context, auth: d.auth, link: conv.link, business: conv.name);
+  }
+}
+
+/// A business's page from Find a business (docs/spec/mobile-app-look.md,
+/// "A business's page"): the business page Discover opens (biz_page.dart),
+/// filled from its Explore card and `GET /v1/explore/{business}` (what its
+/// Discover listing shows the public). Its button follows our link with
+/// it, as the cards' do: Connect, then Requested with Withdraw, Message,
+/// or Accept with Not now. Their shop before linking opens their page on
+/// the web; once linked, the chat with them and their shop over it; Book
+/// (once linked) the chat and Book over it. The page closes with the chat
+/// to open ([ExploreOpen]); Find a business opens it in its place.
+class ExploreBizScreen extends StatefulWidget {
+  const ExploreBizScreen({super.key, required this.chats, required this.card, this.trusted = false});
+  final ChatsData chats;
+  final ExploreCard card;
+  final bool trusted;
+
+  @override
+  State<ExploreBizScreen> createState() => _ExploreBizScreenState();
+}
+
+class _ExploreBizScreenState extends State<ExploreBizScreen> {
+  late final _pictures = _Pictures(widget.chats.auth.transport);
+  late ExploreCard _card = widget.card;
+  late String _state = widget.card.state;
+  ExploreProfile? _p;
+  BusinessLink? _asked;
+  bool _acted = false;
+  bool _busy = false;
+  String? _error;
+
+  ChatsData get d => widget.chats;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _pictures.dispose();
+    super.dispose();
+  }
+
+  /// The page's details; without them (offline, an older server), the
+  /// card's alone.
+  Future<void> _load() async {
+    try {
+      final p = await d.api.exploreProfile(business: widget.card.business);
+      if (!mounted) return;
+      setState(() {
+        _p = p;
+        // Its links count is Popular's alone: kept from the card tapped.
+        _card = ExploreCard.fromJson({...p.card.toJson(), if (widget.card.links != null) 'links': widget.card.links});
+        if (!_acted) _state = p.card.state;
+      });
+    } on Object {
+      // The card's details, as they were.
+    }
+  }
+
+  Future<void> _run(Future<String> Function() f) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _acted = true;
+    });
+    try {
+      final said = await f();
+      if (mounted) showTkToast(context, said);
+    } on ApiError catch (e) {
+      _error = e.message;
+    } on Offline {
+      _error = 'You’re offline. Try again when you’re back online.';
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  void _connect() => _run(() async {
+    final c = _card;
+    final out = await d.auth.transport.send('POST', '/v1/links', body: {'business': c.business, 'role': 'both'});
+    _asked = out is Map && out['link'] is Map ? BusinessLink.fromJson((out['link'] as Map).cast<String, dynamic>()) : null;
+    _state = 'requested';
+    unawaited(d.load());
+    return 'Asked ${c.name} to link';
+  });
+
+  void _withdraw(BusinessLink l) => _run(() async {
+    await d.auth.transport.send('POST', '/v1/links/${Uri.encodeComponent(l.id)}/cancel', body: const {});
+    _asked = null;
+    _state = 'none';
+    unawaited(d.load());
+    return 'Request withdrawn';
+  });
+
+  void _answer(BusinessLink l, String a) => _run(() async {
+    final why = await d.answer(l, a);
+    if (why != null) throw ApiError(0, {'error': why});
+    _state = a == 'accept' ? 'active' : 'none';
+    return a == 'accept' ? 'Linked with ${_card.name}' : 'Request declined';
+  });
+
+  /// The chat with them, opened in Find a business's place, then [tool]
+  /// over it (their shop, Book).
+  Future<void> _open({String? tool}) async {
+    final b = _card.business;
+    var conv = d.conversations.where((x) => x.business == b).firstOrNull;
+    if (conv == null) {
+      await d.load();
+      conv = d.conversations.where((x) => x.business == b).firstOrNull;
+    }
+    if (!mounted) return;
+    if (conv == null) {
+      showTkToast(context, 'Your chat with ${_card.name} isn’t ready yet. Try again in a moment.', error: true);
+      return;
+    }
+    Navigator.of(context).pop<ExploreOpen>((conv: conv, tool: tool));
+  }
+
+  /// Their page on the web, in the browser.
+  void _visit(String url) {
+    final u = Uri.tryParse(url);
+    if (u == null) return;
+    unawaited(openOrSay(context, () => openInBrowser(u), 'Their page didn’t open. Try again.'));
+  }
+
+  BizPage _page() {
+    final c = _card;
+    final p = _p;
+    final logo = c.logo ? _pictures.of(_logo(c)) : null;
+    final cats = [for (final k in c.categories ?? const <String>[]) exploreCategoryNames[k] ?? k];
+    final how = (c.vehicle ?? '').isNotEmpty ? 'By ${c.vehicle}' : '';
+    final where = (c.deliveryAreas ?? const <String>[]).join(', ');
+    return BizPage(
+      name: c.name,
+      face: ChatAvatar(name: c.name, logo: logo, size: 76, letterSize: 26),
+      trusted: widget.trusted,
+      what: [cats.firstOrNull ?? '', c.area ?? ''].where((x) => x.isNotEmpty).join(' · '),
+      tagline: c.tagline ?? '',
+      line: p?.line ?? '',
+      openNow: p?.openNow ?? false,
+      hours: p?.hours,
+      photos: [
+        for (var n = 0; n < c.photos; n++)
+          BizPhoto(
+            image: switch (_pictures.of(_photo(c, n))) { final b? => MemoryImage(b), _ => null },
+            label: n < c.captions.length && c.captions[n].isNotEmpty ? c.captions[n] : 'Photo ${n + 1} of ${c.name}',
+          ),
+      ],
+      sells: cats,
+      delivers: c.delivers == true ? [how, where].where((x) => x.isNotEmpty).join(' · ').ifEmpty('Yes, for other businesses') : '',
+      linked: popularLine(c) ?? '',
+      address: p?.address ?? '',
+      mapLink: p?.mapLink ?? '',
+      visit: p?.shop ?? '',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([d, _pictures]), builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = _card;
+    final p = _p;
+    final pending = _asked ?? d.links.where((l) => l.business == c.business && l.state == 'requested' && l.askedByUs).firstOrNull;
+    final incoming = d.links.where((l) => l.business == c.business && l.state == 'asked_us').firstOrNull;
+    final offer = cardOffer(_state);
+    final manage = d.manage;
+    final linked = offer == 'message';
+    final shop = p?.shop ?? '';
+    Widget? button;
+    Widget? under;
+    switch (offer) {
+      case 'connect':
+        if (manage) {
+          button = Semantics(
+            label: 'Connect with ${c.name}',
+            button: true,
+            onTap: _busy ? null : _connect,
+            excludeSemantics: true,
+            child: TkCta(label: _busy ? 'Asking…' : 'Connect', icon: 'b-plus', waits: false, onTap: _busy ? null : _connect),
+          );
+        } else {
+          under = Text('Not linked. An owner or admin can connect.', textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted));
+        }
+      case 'requested':
+        button = const _Waiting('Requested');
+        if (manage && pending != null) {
+          under = TkTextButton(label: 'Withdraw', semantics: 'Withdraw request to ${c.name}', danger: true, onTap: _busy ? null : () => _withdraw(pending));
+        }
+      case 'message':
+        button = Semantics(
+          label: 'Message ${c.name}',
+          button: true,
+          onTap: _busy ? null : () => unawaited(_open()),
+          excludeSemantics: true,
+          child: TkCta(label: 'Message', icon: 'b-chat', waits: false, onTap: _busy ? null : () => unawaited(_open())),
+        );
+      case 'asked':
+        if (manage && incoming != null) {
+          button = Semantics(
+            label: "Accept ${c.name}'s request to link",
+            button: true,
+            onTap: _busy ? null : () => _answer(incoming, 'accept'),
+            excludeSemantics: true,
+            child: TkCta(label: 'Accept', waits: false, onTap: _busy ? null : () => _answer(incoming, 'accept')),
+          );
+          under = TkTextButton(label: 'Not now', semantics: 'Not now: say no to ${c.name}', onTap: _busy ? null : () => _answer(incoming, 'decline'));
+        } else {
+          button = const _Waiting('Asked you');
+          if (!manage) under = Text('An owner or admin can answer.', textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted));
+        }
+    }
+    final hasShop = p?.hasShop ?? false;
+    return BizPageView(
+      title: c.name,
+      backLabel: 'Back to Find a business',
+      onRefresh: _load,
+      status: [if (_error != null) TkErrorBox(_error!)],
+      page: _page(),
+      button: button,
+      under: under,
+      actions: [
+        // Before linking, their page on the web to look around; once
+        // linked, their shop in our chat with them, ready to order.
+        if (hasShop && linked)
+          TkRoundAction(label: 'Their shop', icon: 'b-bag', semantics: 'Their shop: order from ${c.name}', onTap: () => unawaited(_open(tool: 'shop')))
+        else if (hasShop && shop.isNotEmpty)
+          TkRoundAction(label: 'Their shop', icon: 'b-bag', semantics: 'Their shop: look at ${c.name}’s page', onTap: () => _visit(shop)),
+        if ((p?.hasBook ?? false) && linked) TkRoundAction(label: 'Book', icon: 'b-calendar', semantics: 'Book with ${c.name}', onTap: () => unawaited(_open(tool: 'book'))),
+        if (shop.isNotEmpty)
+          TkRoundAction(
+            label: 'Share',
+            icon: 'b-share',
+            semantics: 'Share ${c.name}’s page',
+            onTap: () => unawaited(stepOut(() => SharePlus.instance.share(ShareParams(text: '${c.name}: $shop')))),
+          ),
+      ],
+      onMap: (p?.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p!.mapLink!)), 'The map didn’t open. Try again.'),
+      // Their page, when Their shop above does not open it.
+      onVisit: shop.isNotEmpty && !(hasShop && !linked) ? () => _visit(shop) : null,
+      onReport: p?.listed == true ? () => showTkSheet<void>(context, (_) => DiscoverReportSheet(auth: d.auth, business: c.business, name: c.name)) : null,
+    );
+  }
+}
+
+/// Where a request stands, in a filled button's place: a soft pill of
+/// words, nothing to press (Requested; Asked you).
+class _Waiting extends StatelessWidget {
+  const _Waiting(this.words);
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(999)),
+      child: Text(words, textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: t.muted)),
+    );
+  }
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
 }
 
 /// Mentions.tsx: a business not linked, picked from "@", shown by its

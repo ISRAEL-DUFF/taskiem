@@ -12,10 +12,14 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/app/openers.dart';
 import 'package:taskiem/chat/explore.dart';
 import 'package:taskiem/chat/find_look.dart' show FindCard;
+import 'package:taskiem/chat/shop.dart' show ShopScreen;
+import 'package:taskiem/app/links.dart' show openInBrowser;
+import 'package:taskiem/kit/hours.dart' show tkHoursNow;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
+import 'looks.dart';
 import 'support.dart';
 
 http.Response _answer(Object body) => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json'});
@@ -240,6 +244,136 @@ void main() {
       expect(sent.single.$3, {'phone': '08035550101', 'role': 'both'});
       expect(find.text('Request sent'), findsOneWidget);
       await t.pump(const Duration(seconds: 5));
+    });
+
+    // A business's page (biz_page.dart), the same page Discover opens.
+    const akoka = '01a1cc22-8835-7982-af30-d991abf8ce92';
+    const bayo = '01a1cc21-b81d-78dc-9ad5-44b8367cc45d';
+    Map<String, Object?> page(String id, String name, String state, {bool full = true}) => {
+      'card': {'business': id, 'name': name, 'area': 'Yaba, Lagos', 'tagline': 'Menus, flyers and banners', 'logo': false, 'photos': 0, 'captions': <Object>[], 'state': state, 'v': '1', 'categories': ['services']},
+      if (full) ...{
+        'listed': true,
+        'has_shop': true,
+        'has_book': true,
+        'shop': 'https://akoka.shops.taskiem.test',
+        'hours': {
+          'days': [
+            for (var i = 0; i < 5; i++)
+              [
+                {'open': '10:00', 'close': '18:00'},
+              ],
+            <Object>[],
+            <Object>[],
+          ],
+        },
+        'open_now': true,
+        'line': 'Open now, closes at 18:00',
+        'address': '4 Herbert Macaulay Way, Yaba',
+        'map_link': 'https://maps.example/akoka',
+      },
+    };
+
+    Finder inPage(Finder f) => find.descendant(of: find.byType(ExploreBizScreen), matching: f);
+
+    testWidgets('a row opens the business\'s page, not a card: Connect, then Requested with Withdraw, on the page', (t) async {
+      tkHoursNow = () => DateTime.utc(2026, 12, 10, 13);
+      final posted = <String>[];
+      final (sent, _) = await open(
+        t,
+        also: (req) async {
+          if (req.method == 'GET' && req.url.path == '/v1/explore/$akoka') return _answer(page(akoka, 'Akoka Print Hub', 'none'));
+          if (req.method == 'POST' && req.url.path == '/v1/links') {
+            posted.add(req.body);
+            return _answer({
+              'link': {'id': 'L9', 'business': akoka, 'name': 'Akoka Print Hub', 'state': 'requested', 'role': 'both', 'asked_by_us': true, 'requested_at': '2026-11-11T19:43:19Z', 'expires_at': '2026-12-11T19:43:19Z'},
+            });
+          }
+          return null;
+        },
+      );
+      await tapIn(t, find.text('Akoka Print Hub'));
+      await t.pump(const Duration(seconds: 1)); // slid in
+      expect(find.byType(ExploreBizScreen), findsOneWidget, reason: 'its page, pushed as Discover\'s is');
+      expect(find.bySemanticsLabel('Photos of Akoka Print Hub'), findsNothing, reason: 'not the card over the list');
+      expect(inPage(find.text('Opening hours')), findsOneWidget);
+      expect(inPage(find.text('Mon to Fri, 10:00–18:00')), findsOneWidget);
+      expect(inPage(find.text('4 Herbert Macaulay Way, Yaba')), findsOneWidget);
+      expect(inPage(find.text('For businesses')), findsOneWidget);
+      expect(inPage(find.text('Book')), findsNothing, reason: 'Book books through the linked chat');
+      await t.tap(inPage(find.bySemanticsLabel('Connect with Akoka Print Hub')));
+      await _settle(t);
+      expect(jsonDecode(posted.single), {'business': akoka, 'role': 'both'});
+      expect(find.text('Asked Akoka Print Hub to link'), findsOneWidget);
+      expect(inPage(find.text('Requested')), findsOneWidget);
+      await t.tap(inPage(find.bySemanticsLabel('Withdraw request to Akoka Print Hub')));
+      await _settle(t);
+      expect(sent.single.$2, '/v1/links/L9/cancel');
+      expect(find.text('Request withdrawn'), findsOneWidget);
+      expect(inPage(find.bySemanticsLabel('Connect with Akoka Print Hub')), findsOneWidget, reason: 'Connect again');
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('Their shop: their page on the web before linking; once linked, our chat with them and their shop over it', (t) async {
+      final opened = <Uri>[];
+      final was = openInBrowser;
+      openInBrowser = (u) async {
+        opened.add(u);
+        return true;
+      };
+      addTearDown(() => openInBrowser = was);
+      final (_, chats) = await open(
+        t,
+        also: (req) async => req.method == 'GET' && req.url.path == '/v1/explore/$akoka'
+            ? _answer(page(akoka, 'Akoka Print Hub', 'none'))
+            : req.method == 'GET' && req.url.path == '/v1/explore/$bayo'
+            ? _answer(page(bayo, 'Bayo Rice Mills', 'active'))
+            : null,
+      );
+      await tapIn(t, find.text('Akoka Print Hub'));
+      await t.pump(const Duration(seconds: 1)); // slid in
+      await t.tap(inPage(find.bySemanticsLabel('Their shop: look at Akoka Print Hub’s page')));
+      await _settle(t);
+      expect(opened, [Uri.parse('https://akoka.shops.taskiem.test')]);
+      expect(inPage(find.text('Visit their page')), findsNothing, reason: 'Their shop says it');
+      await t.tap(inPage(find.bySemanticsLabel('Back to Find a business')).first);
+      await t.pumpAndSettle();
+
+      await t.enterText(find.byType(EditableText), 'rice');
+      await t.pump(const Duration(milliseconds: 300));
+      await _settle(t);
+      await t.tap(find.text('Bayo Rice Mills').first);
+      await _settle(t);
+      await t.pumpAndSettle();
+      expect(inPage(find.bySemanticsLabel('Message Bayo Rice Mills')), findsOneWidget);
+      expect(inPage(find.text('Book')), findsOneWidget, reason: 'linked: Book through the chat');
+      await t.tap(inPage(find.bySemanticsLabel('Their shop: order from Bayo Rice Mills')));
+      await _settle(t);
+      await t.pumpAndSettle();
+      expect(chats.single.name, 'Bayo Rice Mills', reason: 'the chat opened in Find a business\'s place');
+      expect(find.bySemanticsLabel('Search businesses'), findsNothing, reason: 'Find a business gone');
+      expect(find.byType(ShopScreen), findsOneWidget, reason: 'their shop over the chat');
+    });
+
+    testWidgets('a page with only its card: no hours, no Where they are, no Report, no Their shop', (t) async {
+      await open(t);
+      await tapIn(t, find.text('Akoka Print Hub'));
+      await t.pump(const Duration(seconds: 1)); // slid in
+      expect(find.byType(ExploreBizScreen), findsOneWidget);
+      expect(inPage(find.text('Menus, flyers and banners')), findsOneWidget);
+      for (final gone in ['Opening hours', 'Where they are', 'Open in your map', 'Their shop', 'Book', 'Share']) {
+        expect(find.text(gone), findsNothing, reason: '$gone: no data, no row');
+      }
+      expect(find.textContaining('Report'), findsNothing);
+      expect(inPage(find.bySemanticsLabel('Connect with Akoka Print Hub')), findsOneWidget);
+    });
+
+    testWidgets('the page drawn, light and dark', (t) async {
+      tkHoursNow = () => DateTime.utc(2026, 12, 10, 13);
+      await open(t, also: (req) async => req.method == 'GET' && req.url.path == '/v1/explore/$akoka' ? _answer(page(akoka, 'Akoka Print Hub', 'none')) : null);
+      await tapIn(t, find.text('Akoka Print Hub'));
+      await t.pump(const Duration(seconds: 1)); // slid in
+      await looks(t, 'business-page-find');
+      await expectPressable(t);
     });
   });
 
