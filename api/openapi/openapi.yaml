@@ -43596,7 +43596,12 @@ paths:
       tags:
       - Account
       summary: Reset a member's passkeys
-      description: Removes every passkey of the member and ends their sessions.
+      description: |
+        Removes every passkey of the member and ends their sessions (204), when the member belongs to this business
+        alone. Passkeys are the person's, in every business and on their own side: for someone who also belongs to
+        another business, or has a side of their own (a money space, or an account by phone), nothing is removed and no
+        session is ended. Instead (200) this business's own "passkeys for administrators" rule lets them sign in
+        another way for 7 days; they remove their own passkeys, or an operator resets them.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -43613,6 +43618,26 @@ paths:
           format: uuid
         description: User id
       responses:
+        '200':
+          description: The member also uses Taskiem outside this business; their passkeys stay, and this business's
+            passkey rule is lifted for them for a while.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - passkeys_removed
+                - hold_lifted_until
+                - status
+                properties:
+                  passkeys_removed:
+                    type: boolean
+                  hold_lifted_until:
+                    type: string
+                    format: date-time
+                  status:
+                    type: string
+                additionalProperties: false
         '204':
           $ref: '#/components/responses/NoContent'
         default:
