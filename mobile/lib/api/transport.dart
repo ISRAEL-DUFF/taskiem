@@ -115,6 +115,8 @@ class Transport {
     RegExp(r'^/v1/(storefront/orders|trade-orders|stock/purchases|storefront/bookings|storefront/fronts|deliveries)$'),
     // The tools' lists.
     RegExp(r'^/v1/(stock|price-lists|riders|storefront/services)$'),
+    // What the counter sells, so it sells with no connection (counter §8).
+    RegExp(r'^/v1/counter$'),
     RegExp(r'^/v1/links/[^/]+/statement$'),
     // Explore's start page (no section, no search).
     RegExp(r'^/v1/explore$'),

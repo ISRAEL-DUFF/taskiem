@@ -14,6 +14,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart' show openOutside;
 import '../app/session.dart' show uuid4;
+import '../app/store.dart' show SaleWaiting;
 import '../kit/filters.dart' show TkAnswers;
 import '../kit/forms.dart' show TkMoneyField, errorWords, nairaKobo;
 import '../kit/kit.dart';
@@ -26,10 +27,11 @@ import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'code_scanner.dart' show ScannedCode, sellCamera;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'order_sheet.dart' show QtyStepper;
 import 'sizes_forms.dart' show choicesOf, variantLabel, variantOf;
 import 'product_form.dart' show hasSizes;
+import 'sale_queue.dart';
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -174,6 +176,20 @@ Map<String, Object?> saleBody(List<SaleRow> rows, List<Map<String, dynamic>> ite
   if (how == 'credit' && customer != null) 'customer': customer,
 };
 
+/// What a sale made with no connection is sent as (counter §8): the sale
+/// as it stood on the screen, every line at the price shown, marked as
+/// made offline at [at]. The server takes those prices as they are.
+Map<String, Object?> offlineSaleBody(List<SaleRow> rows, String how, DateTime at, {int? tenderedKobo}) => {
+  'lines': [
+    for (final r in rows) {'item_id': r.id, 'quantity': r.quantity, 'price_kobo': r.priceKobo},
+  ],
+  'paid_how': how,
+  'via': 'counter',
+  'offline': true,
+  'sold_at': at.toUtc().toIso8601String(),
+  if (how == 'cash' && tenderedKobo != null) 'tendered_kobo': tenderedKobo,
+};
+
 /// counter.ts ScanKeys: a handheld scanner types a code's characters
 /// faster than a person and ends with Enter (§6.3). Fed each key with its
 /// time, it answers the code when one was scanned; slow or short typing is
@@ -241,6 +257,7 @@ class _SellScreenState extends State<SellScreen> {
   ({String code, DateTime at})? _lastRead;
 
   Transport get _t => widget.auth.transport;
+  late final SaleQueue _queue = SaleQueue.of(widget.auth);
   bool _can(String what) => _may[what] == true;
 
   @override
@@ -248,14 +265,22 @@ class _SellScreenState extends State<SellScreen> {
     super.initState();
     _search.addListener(() => setState(() {}));
     HardwareKeyboard.instance.addHandler(_onKey);
+    _queue.addListener(_queueChanged);
+    // What a phone made offline before goes now, if the network is back.
+    unawaited(_queue.send());
     _load();
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _queue.removeListener(_queueChanged);
     _search.dispose();
     super.dispose();
+  }
+
+  void _queueChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -455,6 +480,11 @@ class _SellScreenState extends State<SellScreen> {
         return _record('cash', tenderedKobo: got.tendered);
       }
       if (how == 'credit') {
+        // A debt is written against a person the server finds: not offline.
+        if (_t.offline.value) {
+          await _ask(() => showTkSheet<void>(context, (_) => const _SaySheet(title: 'On credit needs a connection', words: 'There is no connection now. Take cash, a transfer or the terminal, or sell on credit once you are back online.')));
+          continue;
+        }
         if (!_can('credit')) {
           await _ask(() => showTkSheet<void>(context, (_) => const _SaySheet(title: 'Only a manager can sell on credit here', words: 'The owner can let cashiers sell on credit in the counter’s settings.')));
           continue;
@@ -469,6 +499,18 @@ class _SellScreenState extends State<SellScreen> {
     }
   }
 
+  /// What was sold comes off the counts shown.
+  void _takeStock(List<SaleRow> rows, List<Map<String, dynamic>> items) {
+    for (final row in rows) {
+      final it = items.where((x) => x['id'] == row.id).firstOrNull;
+      final stock = _int(it?['stock']);
+      if (it == null || stock == null) continue;
+      final uses = (_int(it['uses']) ?? 1) > 1 ? _int(it['uses'])! : 1;
+      final left = stock - row.quantity * uses;
+      it['stock'] = left < 0 ? 0 : left;
+    }
+  }
+
   Future<void> _record(String how, {int? tenderedKobo, Map<String, String>? customer, String? customerName}) async {
     final items = _items!;
     final rows = _rows;
@@ -479,17 +521,44 @@ class _SellScreenState extends State<SellScreen> {
       widget.onSold?.call();
       if (!mounted) return;
       setState(() {
-        // What was sold comes off the counts shown.
-        for (final row in rows) {
-          final it = items.where((x) => x['id'] == row.id).firstOrNull;
-          final stock = _int(it?['stock']);
-          if (it == null || stock == null) continue;
-          final uses = (_int(it['uses']) ?? 1) > 1 ? _int(it['uses'])! : 1;
-          final left = stock - row.quantity * uses;
-          it['stock'] = left < 0 ? 0 : left;
-        }
+        _takeStock(rows, items);
         _sold = (r['sale'] as Map<String, dynamic>?) ?? const {};
         _soldTo = customerName;
+        _rows = [];
+        _saleKeys.clear();
+        _busy = false;
+      });
+    } on Offline {
+      // No connection (or none in time): the sale is kept on the phone
+      // under the same key and sent when the network is back. Sent twice,
+      // it is one sale. Credit never comes here: it is refused before.
+      if (!mounted) return;
+      if (how == 'credit' || _queue.full) {
+        setState(() => _busy = false);
+        showTkToast(context, how == 'credit' ? 'On credit needs a connection. Try again when you are back online.' : 'Connect first: $saleMaxWaiting sales are waiting to be sent.', error: true);
+        return;
+      }
+      final at = DateTime.now();
+      final total = saleTotal(rows);
+      _queue.add(
+        key: key,
+        at: at,
+        totalKobo: total,
+        words: [for (final r in rows) '${r.quantity} × ${itemName(items.firstWhere((x) => x['id'] == r.id, orElse: () => const {}), items)}'].join(', '),
+        body: offlineSaleBody(rows, how, at, tenderedKobo: tenderedKobo),
+      );
+      setState(() {
+        _takeStock(rows, items);
+        _sold = {
+          'amount_kobo': total,
+          'paid_how': how,
+          'status': 'on_phone',
+          'tendered_kobo': ?tenderedKobo,
+          'lines': [
+            for (final r in rows) {'item': itemName(items.firstWhere((x) => x['id'] == r.id, orElse: () => const {}), items), 'quantity': r.quantity, 'line_kobo': r.quantity * r.priceKobo},
+          ],
+        };
+        _soldTo = null;
         _rows = [];
         _saleKeys.clear();
         _busy = false;
@@ -567,6 +636,15 @@ class _SellScreenState extends State<SellScreen> {
               ],
             ),
       children: [
+        if (_queue.count > 0)
+          TkListRow(
+            title: _queue.held != null ? 'A sale could not be sent' : 'Waiting to send (${_queue.count})',
+            sub: _queue.held != null ? 'Tap to see why' : (_t.offline.value ? 'No connection' : 'Sending'),
+            icon: 'b-cloud-off',
+            chevron: false,
+            subColor: _queue.held != null ? t.danger : null,
+            onTap: () => unawaited(_ask(() => showTkSheet<void>(context, (_) => _WaitingSheet(queue: _queue)))),
+          ),
         if (items == null)
           _loadError != null ? TkCallout(leading: TkSquare('b-alert', color: look.red), title: _loadError!, color: look.red, subLines: 3, button: 'Try again', onPressed: _load) : const TkLoading(label: 'Opening the counter…')
         else if (!_keeps)
@@ -702,15 +780,17 @@ class _SellScreenState extends State<SellScreen> {
           TkLines([
             ('Paid by', _howWords[_str(sale['paid_how'])] ?? ''),
             if (tendered != null) ...[('Given', naira(tendered)), ('Change', naira(tendered - amount))],
+            if (status == 'on_phone') ('Sent', 'Waiting to send: no connection'),
             if (status == 'waiting') ('Money', 'Waiting for it to come in'),
             if (status == 'matched') ('Money', 'It has come in'),
             if (_soldTo != null) ('Customer', _soldTo!),
             for (final l in _maps(sale['lines'])) ('${_int(l['quantity']) ?? 0} × ${_str(l['item'])}', naira(_int(l['line_kobo']) ?? 0)),
-            ('Reference', _str(sale['reference'])),
+            if (_str(sale['reference']).isNotEmpty) ('Reference', _str(sale['reference'])),
           ]),
           const SizedBox(height: 6),
-          // A receipt is for a buyer who asks: never forced on a sale.
-          Transform.translate(
+          // A receipt is for a buyer who asks: never forced on a sale. One
+          // still on the phone has none yet: its link is the server's.
+          if (_str(sale['id']).isNotEmpty) Transform.translate(
             offset: const Offset(-6, 0),
             child: TkTextButton(
               label: 'Send a receipt',
@@ -1084,4 +1164,92 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
       ],
     );
   }
+}
+
+/// The sales made with no connection that wait on this phone, oldest
+/// first. One the server refused says why, and can be tried again or put
+/// away; the others wait behind it.
+class _WaitingSheet extends StatefulWidget {
+  const _WaitingSheet({required this.queue});
+  final SaleQueue queue;
+
+  @override
+  State<_WaitingSheet> createState() => _WaitingSheetState();
+}
+
+class _WaitingSheetState extends State<_WaitingSheet> {
+  @override
+  void initState() {
+    super.initState();
+    widget.queue.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.queue.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    if (widget.queue.count == 0) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {});
+  }
+
+  Future<void> _remove(SaleWaiting s) async {
+    final go = await askSure(
+      context,
+      title: 'Remove this sale of ${naira(s.totalKobo)}?',
+      body: 'It was never sent, so it will be in no record. Do this only if the sale did not happen.',
+      ok: 'Remove',
+      danger: true,
+    );
+    if (go) widget.queue.remove(s.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final all = widget.queue.waiting;
+    final held = widget.queue.held;
+    return TkFormSheet(
+      title: 'Waiting to send',
+      foot: all.length == 1 ? '1 sale, ${naira(all.first.totalKobo)}' : '${all.length} sales, ${naira(all.fold<int>(0, (n, s) => n + s.totalKobo))}',
+      action: held != null ? 'Try again' : 'Send now',
+      onAction: () => unawaited(held != null ? widget.queue.retry(held.id) : widget.queue.send()),
+      children: [
+        Text(
+          held != null ? 'The first sale below could not be sent. The others wait behind it.' : 'These were made with no connection. They are sent in order when you are back online.',
+          style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
+        ),
+        TkSection(
+          inset: 56,
+          children: [
+            for (final s in all)
+              TkListRow(
+                title: s.words,
+                sub: s.refused ?? '${_howWords[s.how] ?? ''} · ${_clock(s.at)}',
+                subColor: s.refused != null ? t.danger : null,
+                subLines: 3,
+                icon: 'b-receipt',
+                chevron: false,
+                amountKobo: s.totalKobo,
+                onTap: s.refused != null ? () => unawaited(_remove(s)) : null,
+                amountSub: s.refused != null ? 'Remove' : null,
+                amountSubColor: s.refused != null ? t.danger : null,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A time of day as a till prints it: "09:05".
+String _clock(DateTime at) {
+  final l = at.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }

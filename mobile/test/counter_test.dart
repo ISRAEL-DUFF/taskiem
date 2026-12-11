@@ -13,10 +13,12 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/code_scanner.dart';
 import 'package:taskiem/chat/counter.dart';
+import 'package:taskiem/chat/sale_queue.dart';
 import 'package:taskiem/kit/kit.dart';
 import 'package:taskiem/kit/mobile.dart' show TkFormSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
+import 'package:taskiem/voice/voice_sign_out.dart' show unsentSignOutWords;
 
 import 'looks.dart';
 import 'support.dart';
@@ -30,6 +32,12 @@ List<Map<String, dynamic>> _items() => [
   {'id': '6', 'name': 'Indomie carton', 'available': true, 'stock': 48, 'uses': 40, 'price_kobo': 950000, 'code': '6151100050014'},
   {'id': '7', 'name': 'Garri', 'available': true, 'stock': 4},
 ];
+
+/// The network as a test sets it: gone, or refusing a sale with words.
+class _Net {
+  bool down = false;
+  String? refuse;
+}
 
 void main() {
   setUpAll(loadFonts);
@@ -94,7 +102,7 @@ void main() {
     expect(keys.press('Enter', at + 8), isNull, reason: 'short: a person');
   });
 
-  Future<({List<String> sent, void Function(String) camera})> open(WidgetTester t, {bool manager = false}) async {
+  Future<({List<String> sent, void Function(String) camera})> open(WidgetTester t, {bool manager = false, _Net? net}) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -128,6 +136,11 @@ void main() {
             }),
             _ => null,
           };
+        }
+        if (net?.down ?? false) throw http.ClientException('no network');
+        if (p == '/v1/stock/sales' && net?.refuse != null) {
+          sent.add('refused ${req.headers['Idempotency-Key']}');
+          return ok({'error': net!.refuse}, 400);
         }
         sent.add('${req.method} $p ${req.body}');
         if (p == '/v1/stock/sales') {
@@ -323,5 +336,131 @@ void main() {
     expect(find.text('Mama Chidi'), findsOneWidget);
     expect(find.text('On credit'), findsOneWidget);
     await t.pump(const Duration(seconds: 6)); // the toast leaves
+  });
+
+  test('a sale made offline is sent as it stood: every price, when it was made', () {
+    final at = DateTime.utc(2026, 12, 10, 9, 5);
+    expect(offlineSaleBody([const SaleRow('1', 2, 25000), const SaleRow('2', 1, 60000)], 'cash', at, tenderedKobo: 200000), {
+      'lines': [
+        {'item_id': '1', 'quantity': 2, 'price_kobo': 25000},
+        {'item_id': '2', 'quantity': 1, 'price_kobo': 60000},
+      ],
+      'paid_how': 'cash',
+      'via': 'counter',
+      'offline': true,
+      'sold_at': '2026-12-10T09:05:00.000Z',
+      'tendered_kobo': 200000,
+    });
+    expect(offlineSaleBody([const SaleRow('1', 1, 25000)], 'transfer', at, tenderedKobo: 1).containsKey('tendered_kobo'), isFalse);
+    expect(unsentSignOutWords(0, 1), '1 sale has not been sent. Sign out anyway?');
+    expect(unsentSignOutWords(0, 3), '3 sales have not been sent. Sign out anyway?');
+    expect(unsentSignOutWords(2, 1), '1 sale and 2 recordings have not been sent. Sign out anyway?');
+    expect(unsentSignOutWords(2, 0), '2 recordings have not been sent. Sign out anyway?');
+    expect(saleRefused(400), isTrue);
+    expect(saleRefused(409), isTrue);
+    expect(saleRefused(401), isFalse, reason: 'a session to renew: tried again');
+    expect(saleRefused(503), isFalse);
+  });
+
+  testWidgets('with no connection: sales are kept and counted, credit waits, and they go in order when the network is back', (t) async {
+    final net = _Net();
+    final r = await open(t, net: net);
+    net.down = true;
+    await t.tap(find.bySemanticsLabel('Scan'));
+    await t.pump();
+
+    // Cash, with the change: sold, and waiting on the phone.
+    r.camera('6151100050014');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Take payment ₦250'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cash'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('₦500'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Record sale'));
+    await settle(t);
+    expect(find.bySemanticsLabel('Sold ₦250'), findsOneWidget);
+    expect(find.text('Waiting to send: no connection'), findsOneWidget);
+    expect(find.text('Change'), findsOneWidget);
+    expect(find.text('Send a receipt'), findsNothing, reason: 'its receipt is the server\'s: none until it is sent');
+    expect(find.text('Waiting to send (1)'), findsOneWidget);
+    expect(r.sent, isEmpty);
+    await looks(t, 'sell-offline');
+
+    // The next buyer, by transfer; credit says it needs a connection.
+    r.camera('6156000061122');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Take payment ₦700'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('On credit'));
+    await t.pumpAndSettle();
+    expect(find.text('On credit needs a connection'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Transfer'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Record sale'));
+    await settle(t);
+    expect(find.text('Waiting to send (2)'), findsOneWidget);
+
+    // The list, oldest first; then the network is back and they go, in
+    // order, each once, as they stood.
+    await t.tap(find.text('Waiting to send (2)'));
+    await t.pumpAndSettle();
+    expect(find.text('2 sales, ₦950'), findsOneWidget);
+    expect(find.text('1 × Indomie Chicken 70g'), findsOneWidget);
+    net.down = false;
+    await t.tap(find.bySemanticsLabel('Send now'));
+    await settle(t);
+    expect(r.sent.length, 2);
+    expect(r.sent[0], startsWith('POST /v1/stock/sales {"lines":[{"item_id":"1","quantity":1,"price_kobo":25000}],"paid_how":"cash","via":"counter","offline":true,"sold_at":"'));
+    expect(r.sent[0], endsWith('","tendered_kobo":50000}'));
+    expect(r.sent[1], startsWith('POST /v1/stock/sales {"lines":[{"item_id":"2","quantity":1,"price_kobo":70000}],"paid_how":"transfer","via":"counter","offline":true,'));
+    expect(find.text('Waiting to send'), findsNothing, reason: 'all sent: the list closes');
+    expect(find.textContaining('Waiting to send ('), findsNothing);
+    await t.pump(const Duration(minutes: 2)); // the queue's timers end
+  });
+
+  testWidgets('a sale the server refuses stops the sending, says why, and can be put away', (t) async {
+    final net = _Net();
+    final r = await open(t, net: net);
+    net.down = true;
+    await t.tap(find.bySemanticsLabel('Scan'));
+    await t.pump();
+    for (final code in ['6151100050014', '6156000061122']) {
+      r.camera(code);
+      await t.pump();
+      await t.tap(find.bySemanticsLabel(RegExp('^Take payment ')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Terminal'));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('Record sale'));
+      await settle(t);
+      await t.tap(find.bySemanticsLabel('Next sale'));
+      await t.pump();
+    }
+    expect(find.text('Waiting to send (2)'), findsOneWidget);
+    net
+      ..down = false
+      ..refuse = 'Indomie Chicken 70g is no longer sold.';
+    await t.tap(find.text('Waiting to send (2)'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Send now'));
+    await settle(t);
+    expect(r.sent.length, 1, reason: 'the first is refused, the one behind it waits');
+    expect(find.text('Indomie Chicken 70g is no longer sold.'), findsOneWidget);
+    expect(find.text('The first sale below could not be sent. The others wait behind it.'), findsOneWidget);
+
+    // Put away: asked first, then the one behind it goes.
+    net.refuse = null;
+    await t.tap(find.text('Remove'));
+    await t.pumpAndSettle();
+    expect(find.text('Remove this sale of ₦250?'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Remove').last);
+    await settle(t);
+    expect(r.sent.last, startsWith('POST /v1/stock/sales {"lines":[{"item_id":"2","quantity":1,"price_kobo":70000}]'));
+    expect(find.textContaining('Waiting to send ('), findsNothing);
+    await t.pump(const Duration(minutes: 2));
   });
 }
