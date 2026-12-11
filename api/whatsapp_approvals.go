@@ -614,7 +614,7 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 		if sole {
 			text += "\n\n" + tr(l, "wa.approval.sole")
 		}
-		text += "\n\n" + tr(l, "wa.approval.expires", "time", exp.UTC().Format("2 Jan 15:04"))
+		text += "\n\n" + tr(l, "wa.approval.expires", "time", exp.In(lagos()).Format("2 Jan 15:04"))
 		summary := strings.Join(lines, "; ")
 		if summary == "" {
 			summary = "No details."
@@ -638,7 +638,7 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 	if err != nil || !sent {
 		return err
 	}
-	_, sendErr := wa.Send(ctx, t.addr, msg)
+	_, sendErr := wa.Send(approvalSent(ctx, t.run, t.step), t.addr, msg)
 	if sendErr != nil {
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE whatsapp_notices SET error = $5 WHERE run_id = $1 AND step_id = $2 AND level = $3 AND user_id = $4 AND channel = $6`,

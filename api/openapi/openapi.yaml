@@ -64717,6 +64717,14 @@ components:
           type: string
           format: uuid
           description: The batch of payments a diary line is about
+        order_ref:
+          type: string
+          description: On a diary line about an order's step, the order's reference, so one order's lines fold into one line that opens to show each step
+        order_step:
+          type: string
+          description: 'With order_ref, the step: accept, decline, ready, dispatched, delivered, cancel or offered (others may come)'
+        approval:
+          $ref: '#/components/schemas/TaskiemApproval'
         voice:
           type: object
           additionalProperties: false
@@ -64757,6 +64765,73 @@ components:
         created_at:
           type: string
           format: date-time
+    TaskiemApproval:
+      type: object
+      additionalProperties: false
+      required: [run_id, step_id, step_name, workflow, state]
+      description: 'On an approval request sent on a chat app, the approval as it stands when the chat is read, drawn as its card in place of the request''s words; decided with POST /v1/approvals/{run}/{step}'
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        step_id:
+          type: string
+        step_name:
+          type: string
+        workflow:
+          type: string
+        state:
+          type: string
+          enum: [open, approved, rejected, closed]
+          description: open (waiting, and the person may decide it now), approved or rejected (what the person decided), closed (decided by someone else, expired or cancelled)
+        sole_approver:
+          type: boolean
+          description: Nobody else can decide it
+        step_up:
+          type: string
+          description: The confirmation deciding it asks for (totp or passkey)
+        expires_at:
+          type: string
+          format: date-time
+          description: When it expires, while it is open
+        subject:
+          description: What it is about, opened and masked as the Approvals page shows it, while it is open or once the person decided it
+        order:
+          type: object
+          additionalProperties: false
+          required: [reference, lines, total_kobo, paid]
+          description: The order it accepts or declines, on the shop's own order workflow, for a person who works the orders
+          properties:
+            reference:
+              type: string
+            customer:
+              type: string
+              description: The customer's first name, or masked for those who may not see customers' details
+            lines:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [name, quantity, line_kobo]
+                properties:
+                  name:
+                    type: string
+                  quantity:
+                    type: integer
+                  unit:
+                    type: string
+                    description: What quantity counts when it is time (day, hour)
+                  line_kobo:
+                    type: integer
+                    format: int64
+            delivery_kobo:
+              type: integer
+              format: int64
+            total_kobo:
+              type: integer
+              format: int64
+            paid:
+              type: boolean
     TaskiemChat:
       type: object
       additionalProperties: false

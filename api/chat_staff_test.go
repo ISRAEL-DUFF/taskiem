@@ -101,7 +101,7 @@ func TestCashierShift(t *testing.T) {
 	// A cashier works the order's steps but does not change it.
 	cashier.must(403, "POST", "/v1/trade-orders/"+ref+"/change", map[string]any{"lines": []any{}})
 	cashier.must(200, "POST", "/v1/trade-orders/"+ref+"/accept", nil)
-	if d := diaryOf(t, cashier); !hasLine(d, "Accepted order "+ref+" from Ada's Kitchen") {
+	if d := diaryOf(t, cashier); !hasLine(d, "You accepted order "+ref+" from Ada's Kitchen") {
 		t.Fatalf("the accept's diary: %q", d)
 	}
 

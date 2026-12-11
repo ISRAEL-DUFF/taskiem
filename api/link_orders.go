@@ -240,12 +240,12 @@ func (s *Server) tradeOrderStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if step == links.StepAccept && offer {
-		s.diaryChange(r.Context(), p, fmt.Sprintf("Agreed %s with %s on %s", invoicing.Naira(orderTotal(o.Lines)), o.BuyerName, o.OrderReference))
+		s.diaryOrder(r.Context(), p, o.OrderReference, step, fmt.Sprintf("Agreed %s with %s on %s", invoicing.Naira(orderTotal(o.Lines)), o.BuyerName, o.OrderReference))
 		if err := s.keepDealPrices(r.Context(), p, o, in.KeepDays); err != nil {
 			s.Logger.Warn("deals: keeping a price", "err", err)
 		}
 	} else {
-		s.diaryChange(r.Context(), p, orderStepWords(step, o.OrderReference, o.BuyerName))
+		s.diaryOrder(r.Context(), p, o.OrderReference, step, orderStepWords(step, o.OrderReference, o.BuyerName))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"order": o, "short": short})
 }
