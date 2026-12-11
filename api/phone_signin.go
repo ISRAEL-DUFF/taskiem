@@ -694,7 +694,7 @@ func (s *Server) phoneChangeVerify(w http.ResponseWriter, r *http.Request) {
 	// Whoever held the old number may hold sessions or a proved device:
 	// every other session ends and every other device proves itself again.
 	var ended int64
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_change_fence($1, $2, $3)`, p.UserID, hashToken(sessionToken(r)), s.sessionDeviceKey(r, p)).
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_phone_change_fence($1, $2, $3)`, p.UserID, hashToken(s.sessionToken(r)), s.sessionDeviceKey(r, p)).
 		Scan(&ended); err != nil {
 		s.fail(w, r, err)
 		return

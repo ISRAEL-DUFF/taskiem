@@ -111,7 +111,7 @@ func startAreasTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, st areas.Sta
 // session in no business may start one too.
 func (s *Server) startSomething(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	tok := sessionToken(r)
+	tok := s.sessionToken(r)
 	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.Agent != nil || p.EndUser != nil || p.AuthMethod == "" || tok == "" {
 		writeErr(w, http.StatusForbidden, "only a signed-in person starts a business or workflows")
 		return

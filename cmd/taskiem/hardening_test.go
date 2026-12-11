@@ -42,7 +42,7 @@ func TestHSTSFromEnv(t *testing.T) {
 		want      string
 		bad       bool
 	}{
-		{nil, "https://taskiem.example.com", defaultHSTS, false},
+		{nil, "https://taskiem.example.com", "max-age=31536000; includeSubDomains", false},
 		{nil, "http://localhost:8080", "", false},
 		{nil, "", "", false},
 		{map[string]string{"TASKIEM_HSTS": "off"}, "https://taskiem.example.com", "", false},

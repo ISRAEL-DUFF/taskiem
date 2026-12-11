@@ -14,7 +14,7 @@ info:
 
     | Who | How | Where |
     | --- | --- | --- |
-    | The web app | The `taskiem_session` cookie set by sign-in, plus the `X-Taskiem-Request` header (any value) on every request but GET and HEAD | Every member route |
+    | The web app | The `__Host-taskiem_session` cookie set by sign-in (`taskiem_session` over plain http, in development), plus the `X-Taskiem-Request` header (any value) on every request but GET and HEAD | Every member route |
     | The CLI, scripts | `Authorization: Bearer <token>`: the `token` sign-in answers | Every member route |
     | Automation | `Authorization: Bearer tsk_key_…`: an API key (`POST /v1/api-keys`) | Every member route; the partner API takes only keys reaching every environment |
     | An embed app's end users | `Authorization: Bearer tsk_eut_…`: an end-user token the partner mints | `/v1/embed/{app}/…` only |
@@ -41388,7 +41388,7 @@ paths:
                   token:
                     type: string
                     description: 'The new session token, only for a bearer session; otherwise the session is the
-                      `taskiem_session` cookie.'
+                      session cookie.'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/devices:
@@ -54628,8 +54628,9 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: taskiem_session
-      description: The web app's session, set by sign-in (`POST /v1/auth/login`, a passkey or single sign-on). HttpOnly,
+      name: __Host-taskiem_session
+      description: The web app's session, set by sign-in (`POST /v1/auth/login`, a passkey or single sign-on). The
+        `__Host-` prefix locks it to this host over https; over plain http (development) it is `taskiem_session`. HttpOnly,
         SameSite=Strict, 12 hours. Requests that change something (anything but GET and HEAD) made with the cookie
         must also send the `X-Taskiem-Request` header (csrfHeader), or they are refused with 403.
     csrfHeader:
@@ -56655,7 +56656,7 @@ components:
         token:
           type: string
           description: 'The session token, only when the request asked with `"bearer": true`; otherwise the session
-            is the `taskiem_session` cookie.'
+            is the session cookie.'
         tenant_id:
           type:
           - string

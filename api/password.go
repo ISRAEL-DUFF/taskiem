@@ -462,7 +462,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	first := s.firstWayDevice(r)
 	newHash := hashPassword(req.NewPassword)
-	email, err := s.setPassword(ctx, p.UserID, newHash, hashToken(sessionToken(r)), func(tx pgx.Tx, _ []uuid.UUID) error {
+	email, err := s.setPassword(ctx, p.UserID, newHash, hashToken(s.sessionToken(r)), func(tx pgx.Tx, _ []uuid.UUID) error {
 		return choosePassword(ctx, tx, p.UserID)
 	}, "auth.password.change", clientIP(r))
 	if err != nil {
@@ -475,11 +475,11 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // sessionToken is the session the request came with.
-func sessionToken(r *http.Request) string {
+func (s *Server) sessionToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimPrefix(h, "Bearer ")
 	}
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	if c, err := r.Cookie(s.sessionCookie()); err == nil {
 		return c.Value
 	}
 	return ""

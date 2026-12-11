@@ -12,9 +12,12 @@ import (
 )
 
 // defaultHSTS is sent when TASKIEM_PUBLIC_URL is https and TASKIEM_HSTS is
-// not set: a year, without includeSubDomains (other hosts under the
-// platform's domain are not Taskiem's to commit) or preload.
-const defaultHSTS = "max-age=31536000"
+// not set: a year, with includeSubDomains (security review WEB-6: a host
+// under the platform's own that answers plain http could otherwise be
+// used to plant cookies), without preload. It covers the hosts under the
+// public URL's host only; a deployment with a plain-http host there sets
+// TASKIEM_HSTS itself.
+const defaultHSTS = "max-age=31536000; includeSubDomains"
 
 // hstsFromEnv is the Strict-Transport-Security value (self-review S35):
 // TASKIEM_HSTS as given (it must start with max-age=), "off" for none, and

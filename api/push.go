@@ -181,7 +181,7 @@ func (s *Server) putPush(w http.ResponseWriter, r *http.Request) {
 	// A phone is the install its session is: notified only while signed in.
 	if in.Kind == push.App {
 		var dev *uuid.UUID
-		if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_session_device($1)`, hashToken(sessionToken(r))).Scan(&dev); err != nil {
+		if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_session_device($1)`, hashToken(s.sessionToken(r))).Scan(&dev); err != nil {
 			s.fail(w, r, err)
 			return
 		}

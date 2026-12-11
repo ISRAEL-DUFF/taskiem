@@ -846,7 +846,7 @@ func (s *Server) createSession(r *http.Request, user, want uuid.UUID, method str
 // POSTs still carry no cookie, and every mutation needs the CSRF header.
 func (s *Server) setSessionCookie(w http.ResponseWriter, tok string) {
 	//nolint:gosec // Secure is configuration: off only for plain-HTTP local development.
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: s.SecureCookies,
+	http.SetCookie(w, &http.Cookie{Name: s.sessionCookie(), Value: tok, Path: "/", HttpOnly: true, Secure: s.SecureCookies,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds())})
 }
 

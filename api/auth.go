@@ -273,10 +273,10 @@ func principalFrom(ctx context.Context) *Principal {
 }
 
 const (
-	sessionCookie = "taskiem_session"
-	sessionTTL    = 12 * time.Hour
-	apiKeyPrefix  = "tsk_key_"
-	csrfHeader    = "X-Taskiem-Request"
+	sessionCookieName = "taskiem_session"
+	sessionTTL        = 12 * time.Hour
+	apiKeyPrefix      = "tsk_key_"
+	csrfHeader        = "X-Taskiem-Request"
 )
 
 // sessionCookie is the session cookie's name. Where cookies are Secure
@@ -405,7 +405,7 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 	tok, viaCookie := "", false
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		tok = strings.TrimPrefix(h, "Bearer ")
-	} else if c, err := r.Cookie(sessionCookie); err == nil {
+	} else if c, err := r.Cookie(s.sessionCookie()); err == nil {
 		tok, viaCookie = c.Value, true
 	}
 	if tok == "" || strings.HasPrefix(tok, opsTokenPrefix) {
@@ -659,7 +659,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	// The session that authenticated this request, chosen as resolve
 	// chooses it: a bearer token before a cookie.
-	tok := sessionToken(r)
+	tok := s.sessionToken(r)
 	var err error
 	switch p := principalFrom(r.Context()); {
 	case p.Invitee:
@@ -676,7 +676,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec // as in login
+	http.SetCookie(w, &http.Cookie{Name: s.sessionCookie(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec // as in login
 	w.WriteHeader(http.StatusNoContent)
 }
 
