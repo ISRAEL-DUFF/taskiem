@@ -422,7 +422,12 @@ func (s *Server) stockSay(ctx context.Context, c *chat, it stock.Item) error {
 	if len(last) == 1 {
 		msg += "\n" + c.t("wa.stock.last", "what", stockWhat(c, it, last[0]), "when", stockWhen(last[0]))
 	}
-	return c.say(ctx, s, msg)
+	if err := c.say(ctx, s, msg); err != nil {
+		return err
+	}
+	// In the Taskiem chat, Reorder under it (chat_stock_cards.go).
+	s.sayReorderCard(ctx, c, it)
+	return nil
 }
 
 // stockWhat says a movement in a few words: "sold 2 bags", "order
@@ -492,7 +497,12 @@ func (s *Server) waStockLow(ctx context.Context, c *chat) error {
 		lines = append(lines, c.t("wa.stock.low_line", "name", whatsapp.SafeText(it.Name), "count", whatsapp.SafeText(it.Quantity(*it.Stock)),
 			"level", strconv.FormatInt(*it.Reorder, 10), "suggest", whatsapp.SafeText(it.Quantity(it.Suggest()))))
 	}
-	return c.say(ctx, s, strings.Join(lines, "\n"))
+	if err := c.say(ctx, s, strings.Join(lines, "\n")); err != nil {
+		return err
+	}
+	// In the Taskiem chat, the grouped card under it (chat_stock_cards.go).
+	s.sayLowStockCard(ctx, c, items)
+	return nil
 }
 
 // waStockAdd answers "add 50 cartons of Indomie at 8,500": an item added,

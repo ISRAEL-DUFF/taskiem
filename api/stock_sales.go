@@ -102,6 +102,9 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		// comes to another amount (a price changed since the screen read
 		// the list) is refused, 409 prices_changed, and nothing recorded.
 		ExpectKobo *int64 `json:"expect_kobo"`
+		// InChat: the Sell sheet was opened from the Taskiem chat; the
+		// sale stays there as its card (stock_sale_card.go).
+		InChat bool `json:"in_chat"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -110,6 +113,9 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 	switch in.Via {
 	case "":
 		in.Via = stock.ViaWeb
+		if in.InChat {
+			in.Via = stock.ViaChat // the Taskiem chat's Sell sheet
+		}
 	case stock.ViaCounter, stock.ViaWeb:
 	default:
 		s.fail(w, r, fmt.Errorf("%w: via is counter or web", errBadRequest))
@@ -191,10 +197,15 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !x.Replayed {
+	left := s.saleLeft(r.Context(), p.TenantID, x.Lines)
+	switch {
+	case x.Replayed:
+	case in.InChat:
+		s.saleCard(r.Context(), p, x, left)
+	default:
 		s.diaryChange(r.Context(), p, saleWords(x.Lines, x.AmountKobo, x.PaidHow))
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"sale": x})
+	writeJSON(w, http.StatusCreated, map[string]any{"sale": x, "left": left})
 }
 
 // saleCustomer is who owes for a sale on credit: a customer of the book by

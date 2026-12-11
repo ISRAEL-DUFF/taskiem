@@ -75,14 +75,3 @@ func (s *Server) waPayPastedAccount(ctx context.Context, c *chat, text string) (
 // pasteSaveWords answer "how much?" after account details with keeping
 // the account instead: "save", "save it as aliat", "save @aliat".
 var pasteSaveWords = regexp.MustCompile(`(?i)^\s*(?:save|keep)(?:\s+(?:it|this|this account|them))?(?:\s+as)?(?:\s+@?([\p{L}\p{N}_.'-]+))?\s*[.!]*\s*$`)
-
-// pastedSaveName is the name a Saved account is offered under, from the
-// bank's name for it ("ALIAT MOTUNRAYO FOLAMI": aliat).
-func pastedSaveName(name string) string {
-	if f := strings.Fields(name); len(f) > 0 {
-		if n, err := saved.Name(f[0]); err == nil && strings.Trim(n, "0123456789") != "" {
-			return n
-		}
-	}
-	return ""
-}

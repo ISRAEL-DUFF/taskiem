@@ -57,6 +57,11 @@ var areaPaths = []struct {
 	{"/v1/money", areas.Money},
 	{"/v1/customer-accounts", areas.Money},
 	{"/v1/bills", areas.Money},
+	// The Taskiem chat's money-in cards: matched, answered and undone there
+	// (chat_money_in_card.go).
+	{"/v1/taskiem-chat/money-match", areas.Money},
+	{"/v1/taskiem-chat/money-in", areas.Money},
+	{"/v1/taskiem-chat/matched", areas.Money},
 
 	{"/v1/links", areas.Links},
 	{"/v1/link-settings", areas.Links},

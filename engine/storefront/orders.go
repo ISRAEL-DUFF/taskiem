@@ -116,6 +116,10 @@ type Orders struct {
 	// AfterPaid hears of an order a payment moved to paid, after the
 	// payment is counted (dispatch tells the rider at the door).
 	AfterPaid func(ctx context.Context, tenant uuid.UUID, ord Order) error
+	// Started hears of an order whose run has just started (the Taskiem
+	// chat's page order card, api/chat_page_order.go); nil tells nothing.
+	// A failure is the hook's own: the order goes on.
+	Started func(ctx context.Context, tenant uuid.UUID, ord Order)
 	// PreviewDomain is where storefronts are served (<slug>.<domain>).
 	PreviewDomain string
 	// FormSent tells forms left half-filled that a buyer sent an order
@@ -1068,7 +1072,7 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	if err != nil {
 		return err
 	}
-	return db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		if note != "" {
 			_, err := tx.Exec(ctx, `UPDATE storefront_orders SET note = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, note)
 			return err
@@ -1077,7 +1081,15 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 		_, err := tx.Exec(ctx, `UPDATE storefront_orders SET run_id = $3, note = CASE WHEN note LIKE 'No workflow%' OR note LIKE 'Not started:%' THEN NULL ELSE note END,
 			updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, st.Ref.ID)
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	if note == "" && o.Started != nil {
+		run := st.Ref.ID
+		ord.RunID = &run
+		o.Started(ctx, tenant, ord)
+	}
+	return nil
 }
 
 // Summary is a basket in one line: "2 × Jollof rice, 1 × Zobo".

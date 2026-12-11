@@ -188,7 +188,7 @@ func loggedPath(p string) string {
 	if rest, ok := strings.CutPrefix(p, "/v1/pay-receipts/"); ok && rest != "" {
 		return "/v1/pay-receipts/•"
 	}
-	// A sale's receipt link (sale_receipt.go): the same.
+	// A sale's receipt link (stock_sale_card.go): the same.
 	if rest, ok := strings.CutPrefix(p, "/v1/sale-receipts/"); ok && rest != "" {
 		return "/v1/sale-receipts/•"
 	}

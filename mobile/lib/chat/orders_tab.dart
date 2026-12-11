@@ -237,10 +237,29 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         Openers.customer?.call(context, r.chatId);
         showTkToast(context, 'Sent to ${r.name} to confirm');
       case NewOrderDone.confirmed:
-        showTkToast(context, confirmedWords(r.name, r.notTold), error: r.notTold != null);
+        final undo = r.cashUndo;
+        showTkToast(
+          context,
+          confirmedWords(r.name, r.notTold, pay: r.pay),
+          error: r.notTold != null,
+          // Paid in cash by mistake: the payment and its cash taken back.
+          action: undo == null ? null : 'Undo',
+          onAction: undo == null ? null : () => unawaited(_undoCash(undo)),
+        );
       case NewOrderDone.open:
         Openers.customer?.call(context, r.chatId);
     }
+  }
+
+  /// Undo on "Order confirmed, paid in cash": the order stays, not paid.
+  Future<void> _undoCash(String draft) async {
+    try {
+      await _auth.api.undoOrderDraftCash(id: draft);
+      if (mounted) showTkToast(context, 'Cash payment undone. The order is waiting for its money');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    if (mounted) unawaited(_load());
   }
 
   Future<void> _load() async {

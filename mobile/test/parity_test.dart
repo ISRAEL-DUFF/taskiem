@@ -364,28 +364,7 @@ final screens = <String, Screen>{
   'chat-sell': (
     build: () {
       final f = Fixture('chat-sell');
-      // Sell opens the counter (chat/counter.dart), which the web's recording
-      // does not ask for: it is answered here.
-      final chats = ChatsData(
-        f.auth(
-          also: (req) async => req.method == 'GET' && req.url.path == '/v1/counter'
-              ? http.Response(
-                  jsonEncode({
-                    'keeps_stock': true,
-                    'items': [
-                      {'id': 'rice', 'name': 'Rice 50kg', 'available': true, 'stock': 12, 'price_kobo': 7800000},
-                      {'id': 'garri', 'name': 'Garri, paint bucket', 'available': true, 'stock': 3, 'price_kobo': 320000},
-                    ],
-                    'top': ['rice'],
-                    'may': {'price': false, 'credit': false, 'add_item': false},
-                  }),
-                  200,
-                  headers: {'content-type': 'application/json'},
-                )
-              : null,
-        ),
-        now: () => f.at,
-      )..load();
+      final chats = ChatsData(f.auth(), now: () => f.at)..load();
       return TaskiemScreen(data: TaskiemData(chats, follow: false));
     },
     drive: (t) async {
@@ -394,7 +373,7 @@ final screens = <String, Screen>{
       await _loaded(t);
       await t.tap(find.bySemanticsLabel(RegExp('^Sell')));
       await _loaded(t);
-      await t.tap(find.bySemanticsLabel(RegExp('^Add ')).first);
+      await t.tap(find.bySemanticsLabel(RegExp('^One more ')).first);
       await _loaded(t);
     },
   ),

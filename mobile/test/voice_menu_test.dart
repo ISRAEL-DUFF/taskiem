@@ -324,6 +324,17 @@ void main() {
     await go();
   });
 
+  testWidgets('pictures: the menu open, light and dark, 360 and 390 wide', (t) async {
+    for (final mode in TkMode.values) {
+      for (final width in [360.0, 390.0]) {
+        final q = await bar(t, mode: mode, size: Size(width, 800), toSort: 3);
+        await openMenu(t);
+        await snap(t, 'mic-arc-${mode.name}-${width.toInt()}');
+        await done(t, q);
+      }
+    }
+  });
+
   for (final width in [340.0, 360.0]) {
     testWidgets('on a phone $width wide with the text twice its size: the arc on the screen, nothing cut off', (t) async {
       t.platformDispatcher.textScaleFactorTestValue = 2;

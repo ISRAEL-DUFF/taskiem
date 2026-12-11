@@ -8,6 +8,7 @@ import { ApiError, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { naira } from "../lib/billing";
 import {
+  CONFIRMED_PAY_WORDS,
   lastConfirmed,
   lineKobo,
   lineNote,
@@ -159,6 +160,7 @@ function ConfirmedCard({
         {d.lines.length} item{d.lines.length === 1 ? "" : "s"} ·{" "}
         {naira(d.total_kobo)}
       </span>
+      {d.pay && CONFIRMED_PAY_WORDS[d.pay] && <span className="tk-chatcard-sub">{CONFIRMED_PAY_WORDS[d.pay]}</span>}
       {told && (
         <>
           <p className="customer-note stop" role="alert">

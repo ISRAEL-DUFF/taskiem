@@ -44,6 +44,7 @@ import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'money_in_settings.dart' show MoneyInSettingsPage;
+import 'money_week_card.dart' show AccountantRow;
 import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, moneyReasons;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
@@ -661,7 +662,8 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
         // merged by those who manage money (what a business buys §5.4);
         // money that is not for an invoice, what Taskiem recognises on its
         // own (money-in-not-for-an-invoice.md §8.4), seen by all who read
-        // invoices.
+        // invoices; Your accountant, emailed the week's files from the
+        // weekly money card (money_week_card.dart).
         if (widget.auth.can('invoice.manage') || widget.auth.can('invoice.read'))
           TkSection(
             title: 'Settings',
@@ -677,6 +679,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                   square: look.teal,
                   onTap: () => _push(context, MoneyInSettingsPage(auth: widget.auth)),
                 ),
+              if (widget.auth.can('invoice.read')) AccountantRow(auth: widget.auth),
             ],
           ),
         if (riders.isNotEmpty)
@@ -979,6 +982,14 @@ String closedLine(Map<String, dynamic> l, Map<String, String> names, String? me)
   return by.isNotEmpty ? '$how, closed by $by' : how;
 }
 
+/// money.ts reopenedLine: an open leak a person reopened (Undo after a
+/// close), "Reopened by you".
+String reopenedLine(Map<String, dynamic> l, Map<String, String> names, String? me) {
+  if (_str(l['status']) != 'open' || _str(l['reopened_at']).isEmpty) return '';
+  final by = whoWords(_str(l['reopened_by']), names, me);
+  return by.isNotEmpty ? 'Reopened by $by' : 'Reopened';
+}
+
 /// money.ts closeProblem.
 String? closeProblem(String status, String recovered, String note) {
   if (status.isEmpty) return 'Choose how it was closed.';
@@ -1248,6 +1259,8 @@ class _LeakCardState extends State<_LeakCard> {
             ],
           ),
           if (_str(l['note']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Note: ${_str(l['note'])}', style: tkText(size: 12.5, color: t.muted))),
+          if (reopenedLine(l, widget.names, me?.id) case final r when r.isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 4), child: Text('$r on ${dateLabel(_str(l['reopened_at']))}', style: tkText(size: 12.5, color: t.muted))),
           const SizedBox(height: 12),
           if (!open)
             Text(

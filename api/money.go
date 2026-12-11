@@ -28,6 +28,7 @@ func (s *Server) moneyRoutes(r chi.Router) {
 	r.With(read).Get("/money/leaks", s.listLeaks)
 	r.With(manage, s.tenantWide).Post("/money/leaks/{id}/assign", s.assignLeak)
 	r.With(manage, s.tenantWide).Post("/money/leaks/{id}/close", s.closeLeak)
+	r.With(manage, s.tenantWide).Post("/money/leaks/{id}/reopen", s.reopenLeak) // chat_leaks.go
 	r.With(read).Get("/money/fee-rates", s.listFeeRates)
 	r.With(manage, s.tenantWide).Put("/money/fee-rates", s.putFeeRate)
 	r.With(read).Get("/money/statement-format", s.getStatementFormat)
@@ -54,6 +55,8 @@ func leakErr(err error) error {
 			msg = strings.TrimPrefix(msg, p)
 		}
 		return fmt.Errorf("%w: %s", errBadRequest, msg)
+	case errors.Is(err, leaks.ErrNotReopened):
+		return fmt.Errorf("%w: %s", errConflict, strings.TrimPrefix(err.Error(), "leaks: not reopened: "))
 	case errors.Is(err, leaks.ErrState):
 		return fmt.Errorf("%w: %s", errConflict, strings.TrimPrefix(err.Error(), "leaks: "))
 	case errors.Is(err, leaks.ErrNotFound):

@@ -15,6 +15,7 @@ import '../app/sound.dart';
 import '../api/transport.dart';
 import '../app/session.dart' show uuid4;
 import '../kit/motion.dart';
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
@@ -1263,6 +1264,29 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return d.priceWhose == 'theirs' && can('table.edit') && can('storefront.manage');
   }
 
+  /// Attach's own here, after Photo, Camera and Document (the founder's
+  /// demo, 10 December 2026), each what the panel's tile or the head's
+  /// button opens, on the same checks: Order (their shop, where they sell
+  /// to us, as the head's Their shop), Invoice them (invoice.manage), Make
+  /// an offer (we buy from them, with leave to order) and Saved (an "@" in
+  /// the box, on the saved things).
+  List<TkGridItem> _attachMore() {
+    final can = widget.data.chats.auth.can;
+    return [
+      if (_sells) TkGridItem(label: 'Order', icon: 'b-store', colour: TkGridColour.order, onTap: () => unawaited(_shop())),
+      if (can('invoice.manage')) TkGridItem(label: 'Invoice them', icon: 'b-receipt', colour: TkGridColour.invoice, onTap: () => unawaited(_invoiceThem())),
+      if (_supplies) TkGridItem(label: 'Make an offer', icon: 'b-tag', colour: TkGridColour.offer, onTap: () => unawaited(_order(const OrderStart(offer: true)))),
+      TkGridItem(label: 'Saved', icon: 'b-bookmark', colour: TkGridColour.saved, onTap: _saved),
+    ];
+  }
+
+  /// Saved: "@" in the box, its picker on the saved things, the caret
+  /// after it to type the name.
+  void _saved() {
+    _tags.beginSaved();
+    composerKey.currentState?.focusBox();
+  }
+
   /// Conversation.tsx businessTiles and the panel's own (Their shop): what
   /// is between us and them. Their shop and the tiles of M7 and M8 say they
   /// are coming until their sheets are here.
@@ -1788,6 +1812,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
               Composer(
                 tools: d.chats.chatTools ? _tools : null,
                 key: composerKey,
+                attachMore: _attachMore,
                 text: _text,
                 replying: _reply == null ? null : previewLine(_reply!, c.name),
                 onCancelReply: () => setState(() => _reply = null),

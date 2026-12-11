@@ -36,9 +36,12 @@ import {
   type OwnAccounts,
   type RecogniseSettings,
 } from "../lib/moneyRecognise";
-import { EmptyState, ErrorBox, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
+import { koboInput, toKobo } from "../lib/invoices";
+import { showMatchedWords } from "../lib/moneyincard";
 import { MoneyTabs } from "./Money";
 import { useMemberNames } from "./MoneyIn";
+import { AccountantSettings } from "./MoneyAccountant";
 
 export function MoneyInSettings() {
   const { can, me } = useAuth();
@@ -56,12 +59,68 @@ export function MoneyInSettings() {
             Only an owner can change what Taskiem recognises on its own.
           </p>
         )}
+        <MoneyInChat change={access.change} />
         <RecogniseSwitch change={access.change} />
         <OurAccounts change={access.change} />
         <PayerRules change={access.change} reveal={access.reveal} />
         <OwnWords manage={access.words} />
+        <AccountantSettings />
       </div>
     </>
+  );
+}
+
+/** Money in the Taskiem chat: money that needs an answer always shows;
+ * money that matched by itself shows from the amount an owner sets. */
+function MoneyInChat({ change }: { change: boolean }) {
+  const r = useLoad(() => get<RecogniseSettings>(SETTINGS_PATH), []);
+  const act = useAction();
+  const [typed, setTyped] = useState<string>();
+  const from = r.data?.show_matched_from_kobo;
+  const text = typed ?? (from === undefined ? "" : koboInput(from));
+  const kobo = toKobo(text);
+  const ok = kobo !== undefined && !Number.isNaN(kobo) && kobo >= 0;
+  return (
+    <section className="card" aria-labelledby="money-in-chat-h" data-testid="money-in-chat">
+      <h2 id="money-in-chat-h">Money in the chat</h2>
+      <ErrorBox error={r.error} />
+      {from === undefined && !r.error && <Skeleton rows={1} label="Loading…" />}
+      {from !== undefined && (
+        <>
+          <p data-testid="money-in-chat-now">{showMatchedWords(from)}</p>
+          {change && (
+            <form
+              className="money-in-chat-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!ok) return;
+                void act
+                  .run(async () => {
+                    await refusedPlainly(put<RecogniseSettings>(SETTINGS_PATH, { show_matched_from_kobo: kobo }));
+                    setTyped(undefined);
+                    r.reload();
+                  }, "Saved")
+                  .then(() => undefined);
+              }}
+            >
+              <Field label="Show money that matched by itself from (₦)">
+                <input
+                  inputMode="decimal"
+                  value={text}
+                  data-testid="money-in-chat-from"
+                  onChange={(e) => setTyped(e.target.value)}
+                />
+              </Field>
+              <button type="submit" className="btn" disabled={act.busy || !ok || kobo === from}>
+                Save
+              </button>
+            </form>
+          )}
+          <p className="hint">Money that needs your answer always shows.</p>
+        </>
+      )}
+      <ErrorBox error={act.error} />
+    </section>
   );
 }
 

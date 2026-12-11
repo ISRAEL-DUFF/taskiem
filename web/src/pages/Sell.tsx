@@ -540,7 +540,8 @@ function SettingsSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () 
  * message, or written in WhatsApp on this device, or its link copied, or
  * opened as a PDF. The number is asked only here and kept nowhere else. */
 function ReceiptSheet({ sale, onClose }: { sale: Sold; onClose: () => void }) {
-  const receipt = useLoad(() => get<{ url: string }>(`/v1/stock/sales/${sale.id}/receipt`), [sale.id]);
+  // The sale's receipt link is the one its card in the chat shares.
+  const receipt = useLoad(() => get<{ receipt_url: string }>(`/v1/stock/sales/${sale.id}`), [sale.id]);
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -566,7 +567,7 @@ function ReceiptSheet({ sale, onClose }: { sale: Sold; onClose: () => void }) {
     }
     setBusy(false);
   };
-  const link = receipt.data?.url ?? "";
+  const link = receipt.data?.receipt_url ?? "";
   return (
     <Sheet title="Send a receipt" onClose={onClose} testid="sell-receipt-sheet">
       <div className="sell-step">
@@ -617,9 +618,11 @@ function ReceiptSheet({ sale, onClose }: { sale: Sold; onClose: () => void }) {
               Copy its link
             </button>
           )}
-          <a className="sell-chip" href={`/v1/stock/sales/${sale.id}/receipt/pdf`} target="_blank" rel="noreferrer">
-            Open it as a PDF
-          </a>
+          {link && (
+            <a className="sell-chip" href={`${link}/pdf`} target="_blank" rel="noreferrer">
+              Open it as a PDF
+            </a>
+          )}
         </div>
       </div>
     </Sheet>

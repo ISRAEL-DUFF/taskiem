@@ -500,6 +500,57 @@ class _MarkOrderSheetState extends State<MarkOrderSheet> {
   }
 }
 
+// Give to a rider: each rider's row (decided with the founder on 10
+// December 2026: areas, free or busy, deliveries today, fee and rating; no
+// distance; riders off or not covering the order's area last, greyed).
+// The web's lib/pageorder.ts says the same.
+
+/// Whether a rider covers an area: all areas when they name none.
+bool riderCovers(Map<String, dynamic> r, String zone) {
+  final zones = [for (final z in (r['zones'] as List? ?? const [])) '$z'.toLowerCase()];
+  return zone.isEmpty || zones.isEmpty || zones.contains(zone.toLowerCase());
+}
+
+/// Off now, or not covering the order's area: last, greyed.
+bool riderAside(Map<String, dynamic> r, String zone) => _str(_map(r['presence'])['state']) == 'off' || !riderCovers(r, zone);
+
+/// Free, then busy, then those off or not covering the area; otherwise as
+/// the server gave them.
+List<Map<String, dynamic>> ridersInOrder(List<Map<String, dynamic>> list, String zone) {
+  int rank(Map<String, dynamic> r) => riderAside(r, zone) ? 2 : (_str(_map(r['presence'])['state']) == 'busy' ? 1 : 0);
+  final at = [for (var i = 0; i < list.length; i++) (r: list[i], i: i)];
+  at.sort((a, b) {
+    final d = rank(a.r).compareTo(rank(b.r));
+    return d != 0 ? d : a.i.compareTo(b.i);
+  });
+  return [for (final x in at) x.r];
+}
+
+/// "Free · 3 deliveries today · covers Yaba, Ikeja".
+String riderRowLine(Map<String, dynamic> r) {
+  final p = _map(r['presence']);
+  final until = _str(p['until']);
+  final zones = [for (final z in (r['zones'] as List? ?? const [])) '$z'];
+  final today = _int(r['today']);
+  return [
+    switch (_str(p['state'])) {
+      'busy' => until.isEmpty ? 'Busy' : 'Busy till ${lagosTime(until)}',
+      'off' => 'Off now',
+      _ => 'Free',
+    },
+    if (r['not_answering'] == true) 'not answering today',
+    if (today > 0) today == 1 ? '1 delivery today' : '$today deliveries today',
+    if (zones.isEmpty) 'any area' else 'covers ${zones.join(', ')}',
+  ].join(' · ');
+}
+
+/// The row's end: the rider's fee and rating ("★ 4.8"), each when known.
+({String fee, String rating}) riderEnd(Map<String, dynamic> r) {
+  final fee = _int(r['fee_kobo']);
+  final rating = r['rating'];
+  return (fee: fee > 0 ? naira(fee) : '', rating: rating is num && _int(r['ratings']) > 0 ? '★ ${rating.toStringAsFixed(1)}' : '');
+}
+
 /// Give an order to a rider (as drawn): the order on top, the riders with
 /// a round tick (free, busy and till when, off), the next free rider
 /// first; "Give to Bayo" offers it to them (POST …/offer). Pops what to say.
@@ -526,37 +577,13 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
     widget.auth.transport.send('GET', '/v1/riders').then(
       (r) {
         if (!mounted) return;
-        final all = _maps((r as Map)['riders']).where((x) => x['active'] == true && x['retired_at'] == null).toList();
-        // Free first, then busy, then off.
-        int rank(Map<String, dynamic> x) => switch (_str(_map(x['presence'])['state'])) {
-          'free' => 0,
-          'busy' => 1,
-          _ => 2,
-        };
-        all.sort((a, b) => rank(a).compareTo(rank(b)));
+        final all = ridersInOrder(_maps((r as Map)['riders']).where((x) => x['active'] == true && x['retired_at'] == null).toList(), _str(widget.order['zone']));
         setState(() => _riders = all);
       },
       onError: (Object e) {
         if (mounted) setState(() => _error = e is ApiError && e.message.isNotEmpty ? e.message : 'Your riders did not load.');
       },
     );
-  }
-
-  String _line(Map<String, dynamic> r) {
-    final p = _map(r['presence']);
-    final until = _str(p['until']);
-    final zones = [for (final z in (r['zones'] as List? ?? const [])) '$z'];
-    final zone = _str(widget.order['zone']);
-    return [
-      switch (_str(p['state'])) {
-        'busy' => until.isEmpty ? 'Busy' : 'Busy till ${lagosTime(until)}',
-        'off' => 'Off now',
-        _ => 'Free',
-      },
-      if (r['not_answering'] == true) 'not answering today',
-      if (r['today'] is int && (r['today'] as int) > 0) (r['today'] as int) == 1 ? '1 delivery today' : '${r['today']} deliveries today',
-      if (zones.isEmpty) 'any area' else if (zone.isNotEmpty && zones.any((z) => z.toLowerCase() == zone.toLowerCase())) 'covers $zone' else zones.join(', '),
-    ].join(' · ');
   }
 
   Future<void> _give() async {
@@ -582,7 +609,8 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
     final o = widget.order;
     final riders = _riders;
     final chosen = riders?.where((r) => _str(r['id']) == _on).firstOrNull;
-    Widget row(String id, String name, String sub, {bool faded = false, Widget? face}) => Semantics(
+    final fees = {for (final r in riders ?? const <Map<String, dynamic>>[]) _str(r['id']): r['fee_kobo']};
+    Widget row(String id, String name, String sub, {bool faded = false, Widget? face, ({String fee, String rating})? end}) => Semantics(
       checked: _on == id,
       child: Opacity(
         opacity: faded ? 0.55 : 1,
@@ -591,8 +619,13 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
           sub: sub,
           face: face ?? _face(name),
           chevron: false,
+          subLines: 2,
+          // The rider's fee and rating at the row's end (the kit's figure and
+          // the line under it), the tick after them.
+          amountKobo: end == null || end.fee.isEmpty ? null : _int(fees[id]),
+          amountSub: end == null || end.rating.isEmpty ? null : end.rating,
           trailing: TkRoundTick(_on == id),
-          semanticsLabel: '$name, $sub${_on == id ? ', chosen' : ''}',
+          semanticsLabel: '$name, $sub${end == null || end.fee.isEmpty ? '' : ', ${end.fee}'}${end == null || end.rating.isEmpty ? '' : ', rated ${end.rating.substring(2)} of 5'}${_on == id ? ', chosen' : ''}',
           onTap: () => setState(() => _on = id),
         ),
       ),
@@ -614,7 +647,8 @@ class _GiveRiderSheetState extends State<GiveRiderSheet> {
             inset: 60,
             children: [
               row('', 'Next free rider', 'Asked one after another', face: TkSquare('b-bike', color: TkLook.of(context).blue)),
-              for (final r in riders) row(_str(r['id']), _str(r['name']), _line(r), faded: _str(_map(r['presence'])['state']) == 'off'),
+              for (final r in riders)
+                row(_str(r['id']), _str(r['name']), riderRowLine(r), faded: riderAside(r, _str(o['zone'])), end: riderEnd(r)),
             ],
           ),
       ],

@@ -490,15 +490,15 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/auth/sso/saml/acs", s.samlACSHandler)
 		r.Get("/auth/sso/saml/{id}/metadata", s.samlMetadata)
 		r.Get("/signup", s.signupOptions)
-		r.Get("/app/config", s.appConfig)                           // the phone app's config (app_config.go)
-		r.Get("/chat-links/{code}", s.getChatLinkCard)              // a business's card for its chat link (customer_links.go)
-		r.Get("/saved-files/{token}", s.openSavedFileLink)          // a saved file a message carried, by its link (saved_file_links.go)
-		r.Get("/pay-receipts/{token}/pdf", s.publicPayReceipt)      // a payment's receipt sent to the person paid (payments_receipt.go)
-		r.Get("/sale-receipts/{token}", s.publicSaleReceipt)        // a counter sale's receipt sent to the buyer (sale_receipt.go)
-		r.Get("/sale-receipts/{token}/pdf", s.publicSaleReceiptPDF) // and its PDF
-		s.peoplePublicRoutes(r)                                     // a person's card at their link (people.go)
-		s.groupPublicRoutes(r)                                      // a group's preview at its link (people_groups.go)
-		r.Get("/transparency/lawful-requests", s.lawfulCounts)      // the published count of lawful requests (lawful.go)
+		r.Get("/app/config", s.appConfig)                      // the phone app's config (app_config.go)
+		r.Get("/chat-links/{code}", s.getChatLinkCard)         // a business's card for its chat link (customer_links.go)
+		r.Get("/saved-files/{token}", s.openSavedFileLink)     // a saved file a message carried, by its link (saved_file_links.go)
+		r.Get("/pay-receipts/{token}/pdf", s.publicPayReceipt) // a payment's receipt sent to the person paid (payments_receipt.go)
+		r.Get("/sale-receipts/{token}", s.openSaleReceipt)     // a sale's receipt, shared from the chat's Sale card (stock_sale_card.go)
+		r.Get("/sale-receipts/{token}/pdf", s.openSaleReceiptPDF)
+		s.peoplePublicRoutes(r)                                // a person's card at their link (people.go)
+		s.groupPublicRoutes(r)                                 // a group's preview at its link (people_groups.go)
+		r.Get("/transparency/lawful-requests", s.lawfulCounts) // the published count of lawful requests (lawful.go)
 		if s.AllowSignup {
 			r.Post("/signup", s.signup) // self-serve signup (onboarding.go)
 		}
@@ -776,10 +776,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/stock/items/{id}/variants/photo", s.clearPhotoOfChoice)
 			r.With(s.need(PermTableRead)).Get("/stock/sales", s.getSales)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales", s.recordSale)
-			// The counter (counter.go; docs/spec/counter.md).
-			// A sale's receipt (sale_receipt.go; counter §7).
-			r.With(s.need(PermTableRead)).Get("/stock/sales/{id}/receipt", s.getSaleReceipt)
-			r.With(s.need(PermTableRead)).Get("/stock/sales/{id}/receipt/pdf", s.getSaleReceiptPDF)
+			r.With(s.need(PermTableRead)).Get("/stock/sales/{id}", s.getSale)
+			// The counter (counter.go; docs/spec/counter.md): a receipt sent
+			// to a buyer's number (sale_receipt.go), an item by its barcode,
+			// and what the Sell screen opens with.
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales/{id}/receipt/send", s.sendSaleReceipt)
 			r.With(s.need(PermTableRead)).Get("/stock/lookup", s.lookupStockCode)
 			r.With(s.need(PermTableEdit)).Get("/counter", s.getCounter)

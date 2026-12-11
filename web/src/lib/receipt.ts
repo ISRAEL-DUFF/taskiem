@@ -1,47 +1,6 @@
-// A sale's receipt (docs/spec/counter.md §7): what the Sold page and the
-// receipt's own page say. Pure, so the pages only draw.
-
-import { naira } from "./invoices";
-
-export interface SaleReceipt {
-  business: string;
-  reference: string;
-  sold_at: string;
-  lines: { item: string; quantity: number; unit?: string; price_kobo: number; line_kobo: number }[];
-  amount_kobo: number;
-  paid_how: "cash" | "transfer" | "pos" | "credit";
-  /** Where the money is: paid, waiting for a transfer or the terminal, or owed. */
-  paid: "paid" | "waiting" | "credit";
-  tendered_kobo?: number;
-  change_kobo?: number;
-  sold_by?: string;
-}
-
-const HOW: Record<SaleReceipt["paid_how"], string> = {
-  cash: "Cash",
-  transfer: "Transfer",
-  pos: "Card, on the terminal",
-  credit: "On credit",
-};
-
-const PAID: Record<SaleReceipt["paid"], string> = {
-  paid: "Paid",
-  waiting: "Waiting for the money",
-  credit: "To be paid",
-};
-
-/** The facts under a receipt's total, in the order a till prints them. */
-export function receiptFacts(rc: SaleReceipt): [string, string][] {
-  const facts: [string, string][] = [["Paid by", HOW[rc.paid_how]]];
-  if (rc.tendered_kobo !== undefined && rc.change_kobo !== undefined)
-    facts.push(["Given", naira(rc.tendered_kobo)], ["Change", naira(rc.change_kobo)]);
-  facts.push(["Status", PAID[rc.paid]]);
-  if (rc.sold_by) facts.push(["Sold by", rc.sold_by]);
-  return facts;
-}
-
-/** A line's small print: "2 × ₦250". */
-export const lineEach = (l: SaleReceipt["lines"][number]) => `${l.quantity} × ${naira(l.price_kobo)}`;
+// A sale's receipt from the counter (docs/spec/counter.md §7): the time on
+// the Sold page, and a buyer's number to send the receipt's link to. The
+// receipt itself is the server's page (the chat's Sale card's).
 
 /** When a receipt's sale was made, as a till prints it: "10 Dec 2026, 10:05" in Lagos. */
 export function receiptWhen(iso: string): string {

@@ -1056,8 +1056,9 @@ class _ReceiptSheetState extends State<_ReceiptSheet> {
 
   Future<void> _copy() async {
     try {
-      final r = await widget.auth.transport.send('GET', '/v1/stock/sales/$_id/receipt') as Map<String, dynamic>;
-      final link = _str(r['url']);
+      // The sale's receipt link is the one its card in the chat shares.
+      final r = await widget.auth.transport.send('GET', '/v1/stock/sales/$_id') as Map<String, dynamic>;
+      final link = _str(r['receipt_url']);
       if (!mounted) return;
       if (link.isEmpty) return showTkToast(context, 'This receipt has no link to copy.', error: true);
       await Clipboard.setData(ClipboardData(text: link));

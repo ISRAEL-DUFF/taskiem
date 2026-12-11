@@ -328,7 +328,7 @@ The founder saw a working demo of the screens first, then asked for the build. W
 
 **The server.**
 
-- Migration `01400_counter.sql`: `stock_sales.via` and `stock_sales.tendered_kobo` (cash only, the amount or more), and `stock_settings.cashier_credit` (off by default). No new table. A line whose price was changed keeps `listed_kobo` in the sale's lines; no column was needed. `shift_id` waits for C5.
+- Migration `01580_counter.sql` (numbered 01400 at first; moved above main's and the e-commerce branch's when main took 01400): `stock_sales.via` and `stock_sales.tendered_kobo` (cash only, the amount or more), and `stock_settings.cashier_credit` (off by default). No new table. A line whose price was changed keeps `listed_kobo` in the sale's lines; no column was needed. `shift_id` waits for C5.
 - The permission `sale.price` (`engine/access`): the owner, an admin and a shift manager hold it.
 - `POST /v1/stock/sales` (`api/stock_sales.go`) takes `via` (`counter` or `web`), `tendered_kobo` and a `customer` for a sale on credit, made in the sale's transaction as chat's is (`creditFromAPI`, sharing `creditDraft` with chat). A price that is not the listed one is refused without `sale.price` and audited with it (`priceChanges`).
 - `GET /v1/counter`, `GET /v1/counter/customers` and `GET /v1/stock/lookup` (`api/counter.go`), in the Stock area.
@@ -419,3 +419,18 @@ Also added: a code typed into the web's search box and Enter adds its item (a ba
 | The Sold page "shows the receipt" | It shows the sale's lines, total, payment, change, reference and time. The shop's name and the seller's are on the receipt itself, not repeated on the Sold page |
 
 **Not tried.** A text message actually delivered to a phone (the test checks it is queued), and WhatsApp opening from the link on a real phone.
+
+## 20. Folded into main's Sale card (11 December 2026)
+
+While this branch waited, main shipped the chat's selling cards (decided with the founder on 10 December): a sale made from the Taskiem chat's Sell sheet stays in the chat as a Sale card, and "Send receipt" there shares a signed link to the sale's receipt page and PDF (`api/stock_sale_card.go`). That receipt and §19's were the same thing built twice, at the same addresses. Merging main in, they were made one:
+
+| | Now |
+| --- | --- |
+| The receipt's link, page and PDF | Main's (`GET /v1/sale-receipts/{token}` and `/pdf`, a page drawn by the server, an A5 PDF). §19's own page in the web app, its till-roll PDF, `GET /v1/stock/sales/{id}/receipt` and `.../receipt/pdf` are gone. The receipt's link is the sale's `receipt_url` (`GET /v1/stock/sales/{id}`) |
+| What the buyer gave, and the change | Added to main's receipt page and PDF, shown when a cash sale said it |
+| Sending to a buyer's number (§19) | Kept: `POST /v1/stock/sales/{id}/receipt/send`, the counter's **Send a receipt** sheet on the web and in the app. It sends main's link |
+| The Taskiem chat's Sell tool in the app | Main's: the sell sheet, so the sale stays in the chat as its card. §17 had pointed it at the counter. The counter opens from Record a sale on the Orders tab, from a business chat's Sell tool and from the menus' Record a sale; on the web, from **Sell** in the menu |
+| A sale from the chat's sheet | Marked `via` chat |
+| The migration | `01580_counter.sql`, above main's (to 01481) and the e-commerce branch's (01490 to 01570) |
+
+Left out by this: the PDF in a till roll's shape (§7) and "who sold it" on the receipt. Both can be added to main's receipt when printing (C5) is built.

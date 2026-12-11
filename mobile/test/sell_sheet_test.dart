@@ -114,6 +114,19 @@ void main() {
     await t.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('sell from the Taskiem chat: in_chat sent; its card says it, no tick', (t) async {
+    final r = await open(t, (chats) => SellSheet(auth: chats.auth, inChat: true));
+    await t.tap(find.bySemanticsLabel('One more Water'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Next'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Record the sale'));
+    await settle(t);
+    expect(r.sent, ['POST /v1/stock/sales {"lines":[{"item_id":"water","quantity":1}],"paid_how":"cash","in_chat":true}']);
+    expect(find.textContaining('Sold:'), findsNothing);
+    await t.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('handover: what was sold; the cash counted against it; sent', (t) async {
     final r = await open(t, (chats) => HandoverSheet(auth: chats.auth));
     expect(find.text('₦15,000'), findsOneWidget);

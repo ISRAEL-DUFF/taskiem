@@ -140,7 +140,7 @@ class _SheetSteps extends InheritedWidget {
 /// screen; down again, its own height; thrown down, or pulled past a third
 /// of its height, it closes; let go early, it springs back.
 class TkSheet extends StatefulWidget {
-  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false, this.fit = false});
+  const TkSheet({super.key, required this.title, required this.body, this.footer, this.onBack, this.overlay, this.semanticsLabel, this.count, this.crumb, this.lead, this.sub, this.bareFooter = false, this.fit = false, this.head = true});
 
   final String title;
 
@@ -175,6 +175,12 @@ class TkSheet extends StatefulWidget {
   /// stands; [body] then sizes to its content (a `shrinkWrap` list). With
   /// large text it stands full, as any sheet.
   final bool fit;
+
+  /// The head (the title and Close). Without it, only the grab bar over
+  /// what it holds, its corners 26 (as WhatsApp's attach: `TkGridSheet`);
+  /// [title] then only names it to a screen reader. Fitting what it holds,
+  /// it keeps fitting with large text (no head grows), its body scrolling.
+  final bool head;
 
   @override
   State<TkSheet> createState() => _TkSheetState();
@@ -325,7 +331,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
         sheet: this,
         child: LayoutBuilder(
           builder: (context, screen) {
-            final fit = _fits = widget.fit && !big;
+            final fit = _fits = widget.fit && (!big || !widget.head);
             final top = _full ? pad.top : 84 + pad.top;
             final height = screen.maxHeight - top;
             // Up only a little past where it can go (it gives, then stops);
@@ -352,7 +358,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                       ),
                     ),
                   ),
-                  if (!big) headRow,
+                  if (!big && widget.head) headRow,
                 ],
               ),
             );
@@ -425,7 +431,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                   // On the page's ground, its cards white on it.
                   decoration: BoxDecoration(
                     color: TkLook.of(context).ground,
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(_full ? 0 : 28)),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(_full ? 0 : (widget.head ? 28 : 26))),
                     boxShadow: const [BoxShadow(color: Color(0x660E0F0C), offset: Offset(0, -20), blurRadius: 50, spreadRadius: -20)],
                   ),
                   // On the ground, boxes are white and soft buttons a shade
@@ -455,7 +461,7 @@ class _TkSheetState extends State<TkSheet> with SingleTickerProviderStateMixin {
                                 ? SingleChildScrollView(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [head, SizedBox(height: box.maxHeight * 0.62, child: body)],
+                                      children: [if (widget.head) head, SizedBox(height: box.maxHeight * 0.62, child: body)],
                                     ),
                                   )
                                 : body,

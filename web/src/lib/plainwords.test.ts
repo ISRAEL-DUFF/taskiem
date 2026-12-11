@@ -65,7 +65,6 @@ const OWNER_FILES = [
   // The counter (docs/spec/counter.md).
   "pages/Sell.tsx",
   "lib/counter.ts",
-  "pages/SaleReceipt.tsx",
   "lib/receipt.ts",
   "pages/SearchEverywhere.tsx",
   "pages/Saved.tsx",
@@ -115,6 +114,9 @@ const OWNER_FILES = [
   "pages/FrontItems.tsx",
   "pages/StorefrontBookings.tsx",
   "pages/StorefrontOrders.tsx",
+  // Waiting for the customer, above the Orders list.
+  "pages/WaitingOrders.tsx",
+  "lib/waitingorders.ts",
   "pages/StorefrontRiders.tsx",
   "pages/Dispatch.tsx",
   "pages/StorefrontStock.tsx",
@@ -183,6 +185,8 @@ const OWNER_FILES = [
   "pages/CustomerOrders.tsx",
   "pages/ChatMoney.tsx",
   "pages/ChatRefCard.tsx",
+  "pages/ChatSaleCard.tsx",
+  "lib/salecard.ts",
   "pages/Staff.tsx",
   "pages/StaffPerson.tsx",
   "pages/Payroll.tsx",

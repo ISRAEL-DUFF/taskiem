@@ -41,6 +41,9 @@ export interface Briefing {
   now?: string;
   sales?: { yesterday_kobo: number; change_pct: number | null; weekday: string; week: DaySales[] };
   owed_kobo?: number;
+  /** Money in yesterday (naira, settled) and payments waiting in To match. */
+  money_in_yesterday_kobo?: number;
+  to_match?: number;
   low?: number;
   deliveries?: number;
   bookings?: number;

@@ -61,6 +61,20 @@
   --net-glo-text: #0e1a14;
   --net-9mobile: #006b3f;
   --net-9mobile-text: #ffffff;
+  /* The phone's attach sheet (the founder, 11 December 2026: "WhatsApp
+     style", coloured icons): each kind of button its own colour, the icon
+     in it on a soft round of it (14% in light, 24% in dark, the icon
+     lightened in dark so it reads). Like the networks', the one place
+     these colours are allowed. */
+  --attach-photo: #2563eb; --attach-photo-soft: color-mix(in srgb, #2563eb 14%, transparent);
+  --attach-camera: #db2777; --attach-camera-soft: color-mix(in srgb, #db2777 14%, transparent);
+  --attach-document: #7c3aed; --attach-document-soft: color-mix(in srgb, #7c3aed 14%, transparent);
+  --attach-saved: #0d9488; --attach-saved-soft: color-mix(in srgb, #0d9488 14%, transparent);
+  --attach-order: #ea580c; --attach-order-soft: color-mix(in srgb, #ea580c 14%, transparent);
+  --attach-invoice: #0891b2; --attach-invoice-soft: color-mix(in srgb, #0891b2 14%, transparent);
+  --attach-offer: #ca8a04; --attach-offer-soft: color-mix(in srgb, #ca8a04 14%, transparent);
+  --attach-send: #16a34a; --attach-send-soft: color-mix(in srgb, #16a34a 14%, transparent);
+  --attach-bill: #d97706; --attach-bill-soft: color-mix(in srgb, #d97706 14%, transparent);
   /* Behind a QR code: white in both themes, so a camera can read it. */
   --qr-ground: #ffffff;
   /* The notice after an action (toast.tsx): a near-black pill in light, a
@@ -90,6 +104,7 @@
   --doc-pdf: #f97066; --doc-word: #8ab4f8; --doc-excel: #6fcf97; --doc-powerpoint: #ff9b7a; --doc-other: #9a9d95;
   --chat-wallpaper: #0e1512; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.075); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
   --toast-bg: #2c2f2b; --toast-danger: #ff8a7d; --toast-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --attach-photo: color-mix(in srgb, #2563eb 62%, #ffffff); --attach-photo-soft: color-mix(in srgb, #2563eb 24%, transparent); --attach-camera: color-mix(in srgb, #db2777 62%, #ffffff); --attach-camera-soft: color-mix(in srgb, #db2777 24%, transparent); --attach-document: color-mix(in srgb, #7c3aed 62%, #ffffff); --attach-document-soft: color-mix(in srgb, #7c3aed 24%, transparent); --attach-saved: color-mix(in srgb, #0d9488 62%, #ffffff); --attach-saved-soft: color-mix(in srgb, #0d9488 24%, transparent); --attach-order: color-mix(in srgb, #ea580c 62%, #ffffff); --attach-order-soft: color-mix(in srgb, #ea580c 24%, transparent); --attach-invoice: color-mix(in srgb, #0891b2 62%, #ffffff); --attach-invoice-soft: color-mix(in srgb, #0891b2 24%, transparent); --attach-offer: color-mix(in srgb, #ca8a04 62%, #ffffff); --attach-offer-soft: color-mix(in srgb, #ca8a04 24%, transparent); --attach-send: color-mix(in srgb, #16a34a 62%, #ffffff); --attach-send-soft: color-mix(in srgb, #16a34a 24%, transparent); --attach-bill: color-mix(in srgb, #d97706 62%, #ffffff); --attach-bill-soft: color-mix(in srgb, #d97706 24%, transparent);
   color-scheme: dark;
 }
 :root[data-brand="seal"] {
@@ -110,6 +125,7 @@
     --doc-pdf: #f97066; --doc-word: #8ab4f8; --doc-excel: #6fcf97; --doc-powerpoint: #ff9b7a; --doc-other: #9a9d95;
     --chat-wallpaper: #0e1512; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.075); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
   --toast-bg: #2c2f2b; --toast-danger: #ff8a7d; --toast-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --attach-photo: color-mix(in srgb, #2563eb 62%, #ffffff); --attach-photo-soft: color-mix(in srgb, #2563eb 24%, transparent); --attach-camera: color-mix(in srgb, #db2777 62%, #ffffff); --attach-camera-soft: color-mix(in srgb, #db2777 24%, transparent); --attach-document: color-mix(in srgb, #7c3aed 62%, #ffffff); --attach-document-soft: color-mix(in srgb, #7c3aed 24%, transparent); --attach-saved: color-mix(in srgb, #0d9488 62%, #ffffff); --attach-saved-soft: color-mix(in srgb, #0d9488 24%, transparent); --attach-order: color-mix(in srgb, #ea580c 62%, #ffffff); --attach-order-soft: color-mix(in srgb, #ea580c 24%, transparent); --attach-invoice: color-mix(in srgb, #0891b2 62%, #ffffff); --attach-invoice-soft: color-mix(in srgb, #0891b2 24%, transparent); --attach-offer: color-mix(in srgb, #ca8a04 62%, #ffffff); --attach-offer-soft: color-mix(in srgb, #ca8a04 24%, transparent); --attach-send: color-mix(in srgb, #16a34a 62%, #ffffff); --attach-send-soft: color-mix(in srgb, #16a34a 24%, transparent); --attach-bill: color-mix(in srgb, #d97706 62%, #ffffff); --attach-bill-soft: color-mix(in srgb, #d97706 24%, transparent);
     color-scheme: dark;
   }
 }
@@ -1412,6 +1428,15 @@ button.money-bar:active:not(:disabled) { transform: none; }
 .list-icon.ok { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); color: color-mix(in srgb, var(--ok) 85%, var(--text)); }
 .list-icon.info { background: color-mix(in srgb, var(--info) 12%, var(--panel)); color: color-mix(in srgb, var(--info) 85%, var(--text)); }
 .list-icon.muted { background: var(--code-bg); color: var(--muted); }
+/* Orders: Waiting for the customer (WaitingOrders.tsx). The face is the
+   customer's initials on their name's colour; where it stands is words,
+   grey while it waits, amber once changed; Send again under the lines. */
+.waiting-face { border-radius: 50%; font-weight: 800; font-size: 15px; letter-spacing: 0.01em; }
+.waiting-state { font-size: 13px; font-weight: 600; color: var(--muted); }
+.waiting-state.changed { color: var(--warn); }
+.row-actions.waiting-again { margin: -8px 0 0; padding: 0 18px 14px 72px; }
+.waiting-error { margin: 0 0 16px; }
+@media (max-width: 860px) { .row-actions.waiting-again { padding: 0 16px 14px 68px; } }
 /* Activity: a panel per day. */
 .day-group { margin-bottom: 16px; overflow: hidden; }
 .day-head { margin: 0; padding: 14px 18px 10px; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.01em; border-bottom: 1px solid var(--border); }
@@ -3307,6 +3332,12 @@ label.field > span.record-count.over { color: var(--danger); }
 .bubble.mine .cv-clock { color: var(--chat-out-meta); }
 .cv-failed { flex-basis: 100%; font-size: 12px; color: var(--danger); }
 .cv-play:has(.cv-failed) { flex-wrap: wrap; }
+/* The Taskiem chat's voice note and the reply's "Heard:" quote
+   (ChatVoiceNote.tsx): the quote at the top of the reply, the beta line
+   muted under the answer. */
+.tk-voice-note { min-width: min(240px, 62vw); }
+.bubble .quote.tk-heard { overflow-wrap: anywhere; }
+.tk-heard-note { display: block; margin-top: 4px; font-size: 13px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 .cv-words { font-size: 14.2px; line-height: 1.38; white-space: pre-wrap; }
 .cv-sub { font-size: 12px; color: var(--muted); }
 .bubble.mine .cv-sub { color: var(--chat-out-meta); }
@@ -3504,18 +3535,6 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .sell-switch { display: flex; gap: 12px; align-items: flex-start; font-weight: 500; }
 .sell-switch input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
 .sell-switch .sub { display: block; font-weight: 400; }
-/* A sale's receipt: the chips on the Sold page's sheet, and the receipt's
-   own page (pages/SaleReceipt.tsx). */
+/* A sale's receipt: the chips on the Sold page's sheet. */
 .sell-link:disabled { opacity: 0.5; cursor: not-allowed; text-decoration: none; }
 .sell-chips .sell-chip { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--field); color: var(--text); font-weight: 500; text-decoration: none; }
-.receipt-page { text-align: left; }
-.receipt-page h1 { margin-bottom: 4px; overflow-wrap: anywhere; }
-.receipt-lines { width: 100%; border-collapse: collapse; margin: 16px 0 4px; }
-.receipt-lines th, .receipt-lines td { padding: 10px 0; border-bottom: 1px solid var(--border); text-align: left; font-weight: 500; vertical-align: top; }
-.receipt-lines td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.receipt-lines th .sub { display: block; font-weight: 400; }
-.receipt-lines tfoot th, .receipt-lines tfoot td { border-bottom: 0; font-size: 18px; font-weight: 700; }
-.receipt-facts { margin: 8px 0 16px; }
-.receipt-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
-.receipt-facts dt { color: var(--muted); }
-.receipt-facts dd { margin: 0; font-weight: 500; text-align: right; }

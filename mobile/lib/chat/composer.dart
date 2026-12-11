@@ -1,7 +1,7 @@
 // The box to write in, as the web's (web/src/pages/ChatComposer.tsx
 // ComposerView, AttachMenu.tsx, PendingFile.tsx, VoiceNote.tsx): the tools,
-// the round box with the clip (its arc: Photo, Document, Camera) and the
-// camera, and
+// the round box with the clip (its sheet: Photo, Camera, Document, then
+// what the chat adds: `attachMore`) and the camera, and
 // the microphone, which becomes Send once there are words or a file. A file
 // chosen waits above the box for its caption; a voice note records while
 // the microphone is held (released, it goes; slid left, it is thrown away)
@@ -20,7 +20,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../app/lock.dart' show stepOut;
-import '../kit/arc_menu.dart';
+import '../kit/grid_sheet.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showComingSoon;
@@ -203,6 +203,7 @@ class Composer extends StatefulWidget {
     this.tools,
     this.onTools,
     this.linkPreview,
+    this.attachMore,
   });
 
   final TextEditingController text;
@@ -247,6 +248,11 @@ class Composer extends StatefulWidget {
   /// Sending: Send waits.
   final bool busy;
 
+  /// What Attach's sheet holds after Photo, Camera and Document: the
+  /// chat's own (Order, Invoice them, Send money, Saved…), each with its
+  /// colour, asked each time it opens, as the person may use them now.
+  final List<TkGridItem> Function()? attachMore;
+
   @override
   State<Composer> createState() => ComposerState();
 }
@@ -254,10 +260,12 @@ class Composer extends StatefulWidget {
 class ComposerState extends State<Composer> {
   PickedFile? _file;
   String? _error;
-  final _clip = LayerLink();
 
-  /// Attach's arc, while open.
-  TkArcMenu? _arc;
+  /// The box's focus: [focusBox] puts the caret in it (Saved's "@").
+  final _box = FocusNode(debugLabel: 'The message box');
+
+  /// Attach's sheet is open.
+  bool _attaching = false;
   late final Recorder _recorder = widget.recorder ?? Recorder();
 
   /// Recording: the seconds so far (null when not), and whether it is held.
@@ -279,10 +287,8 @@ class ComposerState extends State<Composer> {
 
   @override
   void dispose() {
-    final arc = _arc;
-    _arc = null;
-    arc?.close(now: true);
     widget.text.removeListener(_typed);
+    _box.dispose();
     _tick?.cancel();
     if (widget.recorder == null) _recorder.dispose();
     super.dispose();
@@ -300,6 +306,10 @@ class ComposerState extends State<Composer> {
     setState(() => _file = f);
   }
 
+  /// The caret in the box, the keyboard up (an Attach item that starts
+  /// something typed there: Saved's "@").
+  void focusBox() => _box.requestFocus();
+
   /// A file chosen: it waits above the box for its caption.
   void choose(PickedFile? f) {
     if (f == null) return;
@@ -310,61 +320,34 @@ class ComposerState extends State<Composer> {
     });
   }
 
-  /// Attach (the founder, 9 December 2026: the mic's arc): the chat dims
-  /// and blurs, the clip turns into an × and Photo, Document (where the
-  /// chat takes documents) and Camera fan across the chat just above the
-  /// box, centred on the screen (from the clip they would run off it). The
-  /// keyboard goes first, as WhatsApp's attach does: the arc then sits over
-  /// the chat, not over the keys, and it does not come back after.
-  void _toggleAttach(BuildContext clip) {
-    final open = _arc;
-    if (open != null) {
-      open.close();
-      return;
-    }
+  /// Attach (the founder, 11 December 2026: "implement WhatsApp style for
+  /// the attach on chat"): a sheet from the bottom over the dimmed chat,
+  /// its round buttons four to a row, each in its colour: Photo, Camera,
+  /// Document (where the chat takes documents) and the chat's own
+  /// ([Composer.attachMore]). The keyboard goes first, as WhatsApp's attach
+  /// does, and does not come back after; a button tapped closes the sheet,
+  /// then does what it does.
+  Future<void> _openAttach() async {
+    if (_attaching) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    final box = context.findRenderObject();
-    final width = MediaQuery.sizeOf(context).width;
-    // The arc's centre: over the composer (any strip above the box
-    // included), so the lowest words sit just above it.
-    final top = box is RenderBox && box.hasSize ? box.localToGlobal(Offset.zero).dy : null;
-    late final TkArcMenu arc;
-    arc = showTkArcMenu(
-      clip,
-      link: _clip,
-      label: 'Attach menu',
-      centre: top == null ? null : Offset(width / 2, top - 50),
-      from: 176,
-      to: 4,
-      most: 118,
-      anchor: (context, open) => _clipLit(context, open),
-      onClosed: () {
-        if (mounted && identical(_arc, arc)) setState(() => _arc = null);
-      },
-      items: [
-        TkArcItem(label: 'Photo', icon: 'b-image', onTap: () => unawaited(_attach('photo'))),
-        if (widget.rules.documents) TkArcItem(label: 'Document', icon: 'b-file', onTap: () => unawaited(_attach('document'))),
-        TkArcItem(label: 'Camera', icon: 'b-camera', onTap: () => unawaited(_attach('camera'))),
-      ],
-    );
-    setState(() => _arc = arc);
-  }
-
-  /// The clip over the dim while its arc is open: on a round of the box's
-  /// own white, turning into an ×.
-  Widget _clipLit(BuildContext context, Animation<double> open) {
-    final t = TkTheme.tokens(context);
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(color: t.panel, shape: BoxShape.circle),
-      alignment: Alignment.center,
-      child: TkArcGlyph(icon: 'attach', open: open, size: 20, color: t.muted),
-    );
+    setState(() => _attaching = true);
+    try {
+      await showTkGridSheet(
+        context,
+        label: 'Attach',
+        items: [
+          TkGridItem(label: 'Photo', icon: 'b-image', colour: TkGridColour.photo, onTap: () => unawaited(_attach('photo'))),
+          TkGridItem(label: 'Camera', icon: 'b-camera', colour: TkGridColour.camera, onTap: () => unawaited(_attach('camera'))),
+          if (widget.rules.documents) TkGridItem(label: 'Document', icon: 'b-file', colour: TkGridColour.document, onTap: () => unawaited(_attach('document'))),
+          ...?widget.attachMore?.call(),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _attaching = false);
+    }
   }
 
   Future<void> _attach(String what) async {
-    _arc?.close(now: true);
     setState(() => _error = null);
     try {
       choose(await switch (what) {
@@ -571,6 +554,7 @@ class ComposerState extends State<Composer> {
                         textField: true,
                         child: TextField(
                           controller: widget.text,
+                          focusNode: _box,
                           minLines: 1,
                           maxLines: 6,
                           maxLength: 4000,
@@ -589,12 +573,7 @@ class ComposerState extends State<Composer> {
                     ),
                   )),
                 ),
-                CompositedTransformTarget(
-                  link: _clip,
-                  child: Builder(
-                    builder: (clip) => small('attach', 'Attach', () => _toggleAttach(clip), expanded: _arc != null),
-                  ),
-                ),
+                small('attach', 'Attach', () => unawaited(_openAttach()), expanded: _attaching),
                 if (file == null) small('camera', 'Take a photo', () => _attach('camera')),
               ],
             ),

@@ -16,6 +16,8 @@ import {
   cardsKey,
   clientFor,
   closedNote,
+  confirmButtons,
+  confirmedWords,
   erasedWords,
   headLine,
   liveCard,
@@ -33,6 +35,7 @@ import {
   withoutTool,
   type DoorOrder,
   type KeptSend,
+  type OrderConfirmed,
   type PersonChat,
   whatsappHere,
   type PersonMessage,
@@ -691,6 +694,15 @@ export function PersonChatPage() {
   const name = c?.name ?? "the business";
   const closed = erased ?? (c ? closedNote(c) : null);
   const app = appURL();
+  // Confirm or Confirm and pay under an order sent to confirm: kept as
+  // your message and taken as your yes; Confirm and pay offers its page.
+  const confirmOrder = (button: string, draft: string, pay: boolean) =>
+    act.run(async () => {
+      const r = await post<OrderConfirmed>(`${base}/orders/confirm`, { button, client_id: `confirm:${draft}:${pay ? "pay" : "yes"}` });
+      toast(confirmedWords(r, name), "success", r.url ? { href: r.url, linkText: "Pay now" } : {});
+      await pull(false).catch(setPollError);
+      loadOrders();
+    }, false);
   // Paid from the wallet: the cards and their orders are read again.
   const paidAgain = () => {
     loadOrders();
@@ -928,6 +940,22 @@ export function PersonChatPage() {
                   {inline && <span className={`stamp-gap${m.mine ? " mine" : ""}${m.edited_at ? " edited" : ""}`} aria-hidden="true" />}
                 </span>
               )}
+              {(() => {
+                const btns = confirmButtons(m);
+                if (!btns) return null;
+                return (
+                  <span className="pc-confirm" role="group" aria-label="Confirm the order" data-testid="order-confirm">
+                    <button type="button" className={`tk-btn${btns.pay ? "" : " primary"}`} disabled={act.busy} onClick={() => void confirmOrder(btns.confirm, btns.draft, false)}>
+                      Confirm
+                    </button>
+                    {btns.pay && (
+                      <button type="button" className="tk-btn primary" disabled={act.busy} onClick={() => void confirmOrder(btns.pay ?? "", btns.draft, true)}>
+                        Confirm and pay
+                      </button>
+                    )}
+                  </span>
+                );
+              })()}
               {warn && (
                 <span className="pc-transfer-warn" role="note" data-testid="transfer-warning">
                   <Icon name="warn" />

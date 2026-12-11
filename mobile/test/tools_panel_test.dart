@@ -8,7 +8,6 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:taskiem/chat/counter.dart' show SellScreen;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/prefs.dart';
 import 'package:taskiem/app/session.dart';
@@ -184,12 +183,12 @@ void main() {
     await settle(t);
     expect(find.text('Tools'), findsNothing);
     expect(find.text('/s'), findsNothing, reason: 'the "/" and word put away with it');
-    // Sell opens the counter, not a list of its rows.
+    // Sell has a sheet of its own, not a list of its rows.
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
     await t.tap(tile('Sell'));
     await settle(t);
-    expect(find.byType(SellScreen), findsOneWidget);
+    expect(find.bySemanticsLabel('Search what you sell'), findsOneWidget);
     expect(find.text('Search sell'), findsNothing);
   });
 
