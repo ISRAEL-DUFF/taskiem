@@ -9,7 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/app/openers.dart';
 import 'package:taskiem/chat/explore.dart';
+import 'package:taskiem/chat/find_look.dart' show FindCard;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -294,7 +296,8 @@ void main() {
       await t.pumpAndSettle();
       await _settle(t);
 
-      expect(find.bySemanticsLabel('Filters: all categories'), findsOneWidget, reason: 'the categories behind Filters, not a row that scrolls sideways');
+      expect(find.bySemanticsLabel('Filters: all categories'), findsOneWidget, reason: 'Filters for several at once, beside the category chips');
+      expect(find.bySemanticsLabel('Farm produce'), findsOneWidget, reason: 'the categories as chips with icons, across');
       expect(find.text('Featured'), findsOneWidget);
       expect(find.text('Lagos Grains'), findsOneWidget);
       final list = t.state<ScrollableState>(_list);
@@ -339,20 +342,128 @@ void main() {
       await _settle(t);
       expect(asked.last, {'section': 'category', 'categories': 'food,farm'});
       expect(find.bySemanticsLabel('Filters, 2 on'), findsOneWidget);
-      expect(find.bySemanticsLabel('Remove Farm produce'), findsOneWidget);
       expect(find.text('Food and drinks or Farm produce'), findsOneWidget);
       expect(find.text('Mama Put Foods'), findsOneWidget);
-      expect(find.text('Food and drinks'), findsWidgets, reason: "a card's categories, by name, as chips");
+      expect(find.text('Wholesale · Food and drinks'), findsNothing, reason: 'what it sells, its line; no chips on a row');
       expect(find.text('Featured'), findsNothing);
-      await t.tap(find.bySemanticsLabel('Remove Farm produce'));
+      // A chip that is on, tapped: off.
+      await t.ensureVisible(find.bySemanticsLabel('Farm produce'));
+      await t.pump();
+      await t.tap(find.bySemanticsLabel('Farm produce'));
       await _settle(t);
       expect(asked.last, {'section': 'category', 'categories': 'food'});
+      await t.ensureVisible(find.bySemanticsLabel('Clear the search and filters'));
+      await t.pump();
       await t.tap(find.bySemanticsLabel('Clear the search and filters'));
       await _settle(t);
       expect(find.bySemanticsLabel('Filters: all categories'), findsOneWidget);
       expect(find.text('Featured'), findsOneWidget);
-      await down(find.text('Recently viewed'));
+      // Each business once: Trusty Traders, viewed, is shown under Trusted
+      // on Taskiem, so Recently viewed has no one else to show.
+      await down(find.text('Trusted on Taskiem'));
+      expect(find.text('Trusty Traders'), findsOneWidget);
+      expect(find.text('Recently viewed'), findsNothing);
     });
+  });
+
+  testWidgets('drawn as Discover: Near you as cards, each business once, category chips, the area in the search, Connect from a card', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await loadFonts();
+    RecentlyViewed.clear();
+    final was = Openers.businessProfile;
+    var profile = 0;
+    Openers.businessProfile = (_) => profile++;
+    addTearDown(() => Openers.businessProfile = was);
+    Map<String, Object?> card(String id, String name, {List<String> cats = const ['food'], bool delivers = false}) =>
+        {'business': id, 'name': name, 'logo': false, 'photos': 0, 'captions': <Object>[], 'state': 'none', 'v': '1', 'tagline': 'Jollof and small chops', 'area': 'Yaba', 'categories': cats, 'delivers': delivers};
+    final f = Fixture('explore');
+    final asked = <Map<String, String>>[];
+    final sent = <(String, Object?)>[];
+    final chats = ChatsData(
+      f.auth(also: (req) async {
+        if (req.method != 'GET') {
+          sent.add((req.url.path, req.body.isEmpty ? null : jsonDecode(req.body)));
+          return _answer(<String, Object>{});
+        }
+        if (req.url.path != '/v1/explore') return null;
+        asked.add(req.url.queryParameters);
+        if (req.url.queryParameters['section'] == 'category') {
+          return _answer({
+            'results': <Object>[], 'near': <Object>[], 'near_more': false, 'fresh': <Object>[], 'more': false, 'delivery': <Object>[], 'delivery_more': false,
+            'in_category': [card('c1', 'Mama Put Foods')], 'category_more': false,
+          });
+        }
+        return _answer({
+          'results': <Object>[], 'area': 'Yaba, Lagos',
+          'near': [card('n1', 'Mama’s Kitchen', delivers: true), card('n2', 'Bola Stores', cats: ['home'])], 'near_more': true,
+          'trusted': [card('n1', 'Mama’s Kitchen', delivers: true), card('t1', 'Trusty Traders', cats: ['wholesale'])], 'trusted_more': false,
+          'delivery': [card('n2', 'Bola Stores', cats: ['home'])], 'delivery_more': false,
+          'fresh': [card('t1', 'Trusty Traders', cats: ['wholesale']), card('x1', 'Newcomer Ltd', cats: ['fashion'])], 'more': false,
+          'categories': [
+            {'key': 'food', 'name': 'Food and drinks', 'n': 1},
+            {'key': 'home', 'name': 'Home and furniture', 'n': 1},
+          ],
+        });
+      }),
+      now: () => f.at,
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatsScreen(data: chats, onOpen: (_) {})));
+    await _settle(t);
+    await t.tap(find.bySemanticsLabel('Find a business to link with'));
+    await t.pumpAndSettle();
+    await _settle(t);
+
+    // The head one row: the back arrow and the title.
+    expect(find.bySemanticsLabel('Back to the chats'), findsOneWidget);
+    expect(find.text('Chats'), findsNothing, reason: 'no ‹ Chats line over a big title');
+    // Near you as cards, its See all growing it.
+    expect(find.byType(FindCard), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Show more businesses near you'), findsOneWidget);
+    expect(find.text('See all'), findsOneWidget);
+    // Each business once: in its first section only; a section left with
+    // no one is left out.
+    final list = t.state<ScrollableState>(_list);
+    list.position.jumpTo(list.position.maxScrollExtent);
+    await t.pump();
+    for (final name in ['Mama’s Kitchen', 'Bola Stores', 'Trusty Traders', 'Newcomer Ltd']) {
+      expect(find.text(name), findsOneWidget, reason: '$name once on the screen');
+    }
+    expect(find.text('Delivery'), findsNothing, reason: 'Bola Stores, its one business, is near us');
+    expect(find.text('Trusted on Taskiem'), findsOneWidget);
+    expect(find.text('New on Taskiem'), findsOneWidget);
+    expect(find.text('Businesses choose to be found here.'), findsOneWidget);
+    // The shield after a trusted business's name, said with it.
+    expect(find.bySemanticsLabel(RegExp('^Trusty Traders\\. trusted on Taskiem')), findsOneWidget);
+    list.position.jumpTo(0);
+    await t.pump();
+
+    // The area: a chip in the search box, opening Your business in Explore.
+    expect(find.bySemanticsLabel('Search businesses'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Area: Yaba, Lagos. Change it in Your business in Explore'));
+    await t.pump();
+    expect(profile, 1);
+
+    // Connect from a card (the second, swiped into sight).
+    await t.ensureVisible(find.bySemanticsLabel('Connect with Bola Stores'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Connect with Bola Stores'));
+    await _settle(t);
+    expect(sent.single.$1, '/v1/links');
+    expect(sent.single.$2, {'business': 'n2', 'role': 'both'});
+    await t.pump(const Duration(seconds: 5));
+
+    // A category chip: its businesses in the sections' place.
+    await t.tap(find.bySemanticsLabel('Food and drinks'));
+    await _settle(t);
+    expect(asked.last, {'section': 'category', 'categories': 'food'});
+    expect(find.text('Mama Put Foods'), findsOneWidget);
+    expect(find.byType(FindCard), findsNothing);
+    await t.tap(find.bySemanticsLabel('All'));
+    await _settle(t);
+    expect(find.byType(FindCard), findsNWidgets(2));
+    RecentlyViewed.clear();
   });
 
   testWidgets('Recently viewed checked when Explore opens: one no longer findable goes, the rest as they are now', (t) async {

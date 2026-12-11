@@ -86,6 +86,7 @@ render and compare.
 | A link | `TkLink(label:, bold: true)` |
 | A note, a warning, a locked thing | `TkCallout(leading:, title:, sub:, color:)` |
 | Filters | `TkChips` (`off:` for ones that cannot be chosen) for a few short ones; a long list (categories) is `TkFilterBar` + `pickFilters` (`kit/filters.dart`): several at once, chips with ✕, Clear |
+| Businesses to find (Discover on You, Find a business) | `chat/find_look.dart`: `FindPage` (the head one row, `FindSearch` fixed under it with the area as a chip inside), then `FindChips` (Clear, Filters, All, the categories with icons), a `FindSectionHead` and `FindCarousel` of `FindCard`s (Near you, or the first section), the rest as `FindRows`, each business once (`findOnce`), `FindEmpty`, `FindFoot`; each screen gives its own `FindBiz` (its data and its action: Chat, Connect) |
 | A choice of a few inside a filters sheet (a date range, a status) | `TkChoiceChips` (`kit/filters.dart`): pills that wrap, not a row that scrolls |
 | Likely answers to a question, each answering at once (₦1,500, Yes, Just keep it) | `TkAnswers` (`kit/filters.dart`): grey pills that wrap, none stays chosen |
 | Words shown as pills, none to tap (the names Voice listens for) | `TkPills(words:, more:)` (`kit/filters.dart`): grey pills that wrap, a muted "+N" for the rest |
