@@ -35,6 +35,7 @@ import 'business_shop.dart';
 import 'order_sheet.dart';
 import 'shop.dart' show openShopOf;
 import 'bills_page.dart' show openBill;
+import 'diary_fold.dart';
 import 'pay_diary.dart' show PayDiaryLine;
 import 'pay_chip.dart' show PayChip, mayHoldAccount, mayPayFromMessages;
 import 'pay_transfer.dart' show BillTransferSource, TransferLive, payBill;
@@ -1870,26 +1871,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final items = d.messages == null ? null : d.thread;
     // Our own changes made close together on one day are one line.
     bool diary(LinkMessage m) => m.kind == 'diary' || (chatTools && m.card != null && isDiary(m.card!, m.mine));
-    final runs = <String, List<LinkMessage>>{};
-    final member = <String>{};
-    List<LinkMessage>? run;
-    for (final x in items ?? const <ThreadMessage>[]) {
-      final m = x.m;
-      final last = run?.last;
-      if (diary(m) &&
-          run != null &&
-          last != null &&
-          dayLabel(last.createdAt, now) == dayLabel(m.createdAt, now) &&
-          m.createdAt.difference(last.createdAt) <= _diaryRun) {
-        run.add(m);
-        member.add(m.id);
-      } else if (diary(m)) {
-        run = [m];
-        runs[m.id] = run;
-      } else {
-        run = null;
-      }
-    }
+    // One order's lines one line; other changes close together one line
+    // (diary_fold.dart).
+    final folds = foldDiary<ThreadMessage>(
+      items ?? const <ThreadMessage>[],
+      id: (x) => x.id,
+      at: (x) => x.m.createdAt,
+      diary: (x) => diary(x.m),
+      order: (x) => x.m.card?.doc == 'order' ? 'order:${x.m.card!.reference}' : null,
+      now: now,
+    );
+    final byId = {for (final x in items ?? const <ThreadMessage>[]) x.id: x.m};
     // A card's actions are on its document's newest card only, and every
     // card of a document shows where it is now.
     final newest = <String>{};
@@ -1921,16 +1913,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
       selection: _sel,
       of: (id: (m) => m.id, at: (m) => m.m.createdAt, mine: (m) => m.m.mine),
       // Conversation.tsx: a diary line lands, a card arrives (`tk-arrive`).
-      arrival: (m) => runs.containsKey(m.id) || member.contains(m.id)
+      arrival: (m) => folds.has(m.id)
           ? TkArrival.diary
           : m.m.kind == 'card'
           ? TkArrival.card
           : TkArrival.bubble,
       now: now,
-      unread: d.unread,
+      unread: folds.unread(d.unread),
       hasOlder: d.hasOlder,
       onOlder: d.older,
-      focus: d.openedAt,
+      focus: d.openedAt == null ? null : folds.drawnAt(d.openedAt!),
       detached: d.detached,
       onLatest: d.toLatest,
       empty: Text('No messages yet. Say hello to ${d.conv.name}.', style: tkHint(t)),
@@ -1938,10 +1930,19 @@ class _ConversationScreenState extends State<ConversationScreen> {
       // Theirs typing: three dots in a bubble at the end.
       tail: d.typingNow ? const TypingBubble() : null,
       render: (m, prev) {
-        if (member.contains(m.id)) return null;
+        if (folds.hidden.contains(m.id)) return null;
         final next = nextOf[m.id];
-        final lead = runs[m.id];
-        if (lead != null) return _DiaryRun(run: lead, other: d.conv.name, onOpen: _acts.onOpen, auth: d.chats.auth);
+        final lead = folds.at[m.id];
+        if (lead != null) {
+          return DiaryFold(
+            key: ValueKey('diary-${m.id}'),
+            order: folds.orders.contains(m.id),
+            entries: [
+              for (final id in lead)
+                if (byId[id] case final e?) _diaryEntry(e, d.conv.name, d.chats.auth, _acts.onOpen),
+            ],
+          );
+        }
         if (m.m.kind == 'taskiem') {
           return TaskiemNote(
             asked: m.m.asked ?? '',
@@ -2003,9 +2004,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 }
 
-/// Conversation.tsx DIARY_RUN_MS: diary lines this close are one line.
-const _diaryRun = Duration(minutes: 5);
-
 /// How much taller a line of a bubble's text is in the app than in Chrome,
 /// half of it for each of two lines.
 const _lineDrift = 0.31;
@@ -2019,64 +2017,25 @@ bool _startsRun(LinkMessage prev, LinkMessage m) {
   return prev.mine != m.mine || prev.senderName != m.senderName;
 }
 
-/// Conversation.tsx DiaryRun: the newest change shows; the ones before it
-/// fold under it.
-class _DiaryRun extends StatefulWidget {
-  const _DiaryRun({required this.run, required this.other, this.onOpen, required this.auth});
-  final Auth auth;
-  final List<LinkMessage> run;
-  final String other;
-  final void Function(LinkDocCard card)? onOpen;
-
-  @override
-  State<_DiaryRun> createState() => _DiaryRunState();
-}
-
-class _DiaryRunState extends State<_DiaryRun> {
-  bool _open = false;
-
-  Widget _line(LinkMessage m, {Widget? more}) {
-    final c = m.card;
-    // A payment made from this chat: its line says how it stands (H7).
-    if (c == null && (m.payment != null || m.batch != null)) {
-      return PayDiaryLine(auth: widget.auth, words: m.body ?? '', when: 'You, ${clock(m.createdAt)}', payment: m.payment, batch: m.batch);
-    }
-    return DiaryLine(
-      words: c != null ? cardLine(c, true, widget.other) : (m.body ?? ''),
-      sub: c != null ? cardSub(c) : null,
-      when: 'You, ${clock(m.createdAt)}',
-      more: more,
-      onTap: c == null || widget.onOpen == null ? null : () => widget.onOpen!(c),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final lead = widget.run.last;
-    final rest = widget.run.sublist(0, widget.run.length - 1);
-    final more = rest.isEmpty
-        ? null
-        : Semantics(
-            button: true,
-            expanded: _open,
-            child: GestureDetector(
-              onTap: () => setState(() => _open = !_open),
-              child: Text(
-                _open ? 'Fold' : 'and ${rest.length} earlier ${rest.length == 1 ? 'change' : 'changes'}',
-                style: tkText(size: 12, weight: 600, color: t.tintText, decoration: TextDecoration.underline),
-              ),
-            ),
-          );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_open)
-          for (final m in rest) _line(m),
-        _line(lead, more: more),
-      ],
-    );
-  }
+/// A diary line of a business chat as its fold draws it: a payment made
+/// from the chat says how it stands (H7); a card's line opens its document.
+DiaryEntry _diaryEntry(LinkMessage m, String other, Auth auth, [void Function(LinkDocCard card)? onOpen]) {
+  final c = m.card;
+  final words = c != null ? cardLine(c, true, other) : (m.body ?? '');
+  return DiaryEntry(
+    words: words,
+    at: m.createdAt,
+    line: ({Widget? more}) => c == null && (m.payment != null || m.batch != null)
+        ? PayDiaryLine(auth: auth, words: m.body ?? '', when: 'You, ${clock(m.createdAt)}', time: clock(m.createdAt), payment: m.payment, batch: m.batch, fold: more)
+        : DiaryLine(
+            words: words,
+            sub: c != null ? cardSub(c) : null,
+            when: 'You, ${clock(m.createdAt)}',
+            time: clock(m.createdAt),
+            more: more,
+            onTap: c == null || onOpen == null ? null : () => onOpen(c),
+          ),
+  );
 }
 
 /// Conversation.tsx Bubble: a message, its time in the corner of its last

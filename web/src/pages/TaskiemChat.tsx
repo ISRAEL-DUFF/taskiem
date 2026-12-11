@@ -898,6 +898,7 @@ export function TaskiemPane({
             return (
               <DiaryLine
                 msg={m.id}
+                time={clock(m.created_at)}
                 fresh={Date.now() - Date.parse(m.created_at) < 60_000}
                 when={
                   <time dateTime={m.created_at} title={fmtTime(m.created_at)}>

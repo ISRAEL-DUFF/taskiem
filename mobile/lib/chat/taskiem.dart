@@ -53,6 +53,7 @@ import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
 import 'payments_page.dart' show SentPaymentsPage;
+import 'diary_fold.dart';
 import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
 import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
@@ -300,6 +301,9 @@ class TaskiemData extends ChangeNotifier {
       if (out.messages.isNotEmpty) messages = mergeTaskiem(messages ?? const [], out.messages);
       _changed();
     } on ApiError catch (e) {
+      // Refused: not asked again each time the top is in sight (a short
+      // thread, its diary lines folded, keeps the top in sight).
+      hasOlder = false;
       error = e.message;
       _changed();
     } on Offline {
@@ -1176,6 +1180,24 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
         break;
       }
     }
+    // One order's lines one line; changes close together one line
+    // (diary_fold.dart), as a business chat's.
+    final folds = foldDiary<TaskiemLine>(
+      l,
+      id: (x) => x.id,
+      at: (x) => x.m.createdAt,
+      diary: (x) => x.m.kind == 'diary',
+      order: (x) => x.m.orderRef,
+      now: d.chats.now(),
+    );
+    final byId = {for (final x in l) x.id: x};
+    Widget diaryLine(TaskiemMessage m, {Widget? more}) {
+      // A payment's (or a batch's) line says how it stands now (H7).
+      if (m.payment != null || m.batch != null) {
+        return PayDiaryLine(auth: d.chats.auth, words: m.text, when: 'You, ${clock(m.createdAt)}', time: clock(m.createdAt), payment: m.payment, batch: m.batch, fold: more);
+      }
+      return DiaryLine(words: m.text, when: 'You, ${clock(m.createdAt)}', time: clock(m.createdAt), more: more);
+    }
     return SelectionScope(selection: _sel, child: NotificationListener<ScrollEndNotification>(
       // Seen once the person is at the newest end.
       onNotification: (n) {
@@ -1185,7 +1207,9 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       child: ThreadView<TaskiemLine>(
         key: _threadKey,
         selection: _sel,
-        items: _held = list,
+        // The lines folded into another are not the thread's items at all
+        // (a thread of empty rows would keep measuring itself).
+        items: _held = list == null ? null : [for (final x in list) if (!folds.hidden.contains(x.id)) x],
         of: (id: _idOf, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
         arrival: (x) => x.m.kind == 'diary'
             ? TkArrival.diary
@@ -1193,7 +1217,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
             ? TkArrival.card
             : TkArrival.bubble,
         now: d.chats.now(),
-        unread: d.unread,
+        unread: folds.unread(d.unread),
         hasOlder: d.hasOlder,
         onOlder: d.older,
         tail: d.briefing == null && d.alerts.isEmpty
@@ -1480,11 +1504,18 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
             final r = reorderOf(m.text);
             if (r != null) return ReorderAnswer(key: ValueKey('reorder-${x.id}'), name: r.name, reorder: r.reorder, chats: d.chats);
           }
-          // A payment's (or a batch's) line says how it stands now (H7).
-          if (m.kind == 'diary' && (m.payment != null || m.batch != null)) {
-            return PayDiaryLine(auth: d.chats.auth, words: m.text, when: 'You, ${clock(m.createdAt)}', payment: m.payment, batch: m.batch);
+          if (m.kind == 'diary') {
+            final ids = folds.at[x.id] ?? [x.id];
+            return DiaryFold(
+              key: ValueKey('diary-${x.id}'),
+              order: folds.orders.contains(x.id),
+              entries: [
+                for (final id in ids)
+                  if (byId[id] case final e?)
+                    DiaryEntry(words: e.m.text, at: e.m.createdAt, step: e.m.orderStep, line: ({Widget? more}) => diaryLine(e.m, more: more)),
+              ],
+            );
           }
-          if (m.kind == 'diary') return DiaryLine(words: m.text, when: 'You, ${clock(m.createdAt)}');
           if (m.kind == 'pay_ready') {
             return PayReadyCard(auth: d.chats.auth, text: m.text, payment: m.payment, status: m.paymentStatus, kind: m.paymentKind, onDone: d.pull);
           }
