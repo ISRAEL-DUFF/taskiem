@@ -102,6 +102,14 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		// comes to another amount (a price changed since the screen read
 		// the list) is refused, 409 prices_changed, and nothing recorded.
 		ExpectKobo *int64 `json:"expect_kobo"`
+		// Offline: the phone made the sale with no connection, at SoldAt,
+		// and sends it now (the counter §8). It stands at the prices the
+		// phone showed: a line's price that is no longer the listed one is
+		// taken without sale.price, audited, and told to the owner in the
+		// morning. Not for credit, an amount of its own, or a terminal's
+		// sale given its items.
+		Offline bool       `json:"offline"`
+		SoldAt  *time.Time `json:"sold_at"`
 		// InChat: the Sell sheet was opened from the Taskiem chat; the
 		// sale stays there as its card (stock_sale_card.go).
 		InChat bool `json:"in_chat"`
@@ -119,6 +127,32 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 	case stock.ViaCounter, stock.ViaWeb:
 	default:
 		s.fail(w, r, fmt.Errorf("%w: via is counter or web", errBadRequest))
+		return
+	}
+	var soldAt time.Time
+	if in.Offline {
+		switch {
+		case in.Via != stock.ViaCounter:
+			err = fmt.Errorf("%w: only a sale made at the counter is sent as made offline", errBadRequest)
+		case in.PaidHow == stock.Credit || in.Customer != nil:
+			err = fmt.Errorf("%w: a sale on credit needs a connection", errBadRequest)
+		case in.AmountKobo != nil || in.EntryID != nil:
+			err = fmt.Errorf("%w: a sale made offline is its lines at their prices, with no amount of its own", errBadRequest)
+		case in.SoldAt == nil || in.SoldAt.After(time.Now().Add(5*time.Minute)) || time.Since(*in.SoldAt) > offlineSaleDays*24*time.Hour:
+			err = fmt.Errorf("%w: sold_at is when the sale was made, within the last %d days", errBadRequest, offlineSaleDays)
+		}
+		for _, l := range in.Lines {
+			if err == nil && l.PriceKobo == nil {
+				err = fmt.Errorf("%w: a sale made offline gives each line the price the phone showed", errBadRequest)
+			}
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		soldAt = *in.SoldAt
+	} else if in.SoldAt != nil {
+		s.fail(w, r, fmt.Errorf("%w: sold_at is for a sale made offline", errBadRequest))
 		return
 	}
 	p := principalFrom(r.Context())
@@ -139,11 +173,11 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 	// A price other than the listed one is for those who may (§5.4). A
 	// terminal's sale given its items is for the money that came.
 	changes := priceChanges(items, lines, in.AmountKobo)
-	if len(changes) > 0 && in.EntryID == nil && !p.Can(PermSalePrice) {
+	if len(changes) > 0 && in.EntryID == nil && !in.Offline && !p.Can(PermSalePrice) {
 		s.fail(w, r, fmt.Errorf("%w: only a manager can change a price: sell at the listed price, or ask a manager", errForbidden))
 		return
 	}
-	if in.ExpectKobo != nil {
+	if in.ExpectKobo != nil && !in.Offline {
 		comes := int64(0)
 		for _, l := range lines {
 			comes += l.PriceKobo * l.Quantity
@@ -158,7 +192,7 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sale := stock.SaleIn{Lines: lines, AmountKobo: in.AmountKobo, PaidHow: in.PaidHow, Note: in.Note,
-		Actor: p.Actor(), Key: "api-" + key, Entry: in.EntryID, Via: in.Via, TenderedKobo: in.TenderedKobo}
+		Actor: p.Actor(), Key: "api-" + key, Entry: in.EntryID, Via: in.Via, TenderedKobo: in.TenderedKobo, Offline: in.Offline, SoldAt: soldAt}
 	if in.PaidHow == stock.Credit {
 		if err := s.creditFromAPI(r, p, key, in.Customer, &sale); err != nil {
 			s.fail(w, r, err)
@@ -192,6 +226,9 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		if len(changes) > 0 {
 			detail["price_changes"] = changes
 		}
+		if x.Offline {
+			detail["offline"] = true
+		}
 		return auditTx(r, tx, "stock.sale", x.Reference, detail)
 	}); err != nil {
 		s.fail(w, r, err)
@@ -207,6 +244,10 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"sale": x, "left": left})
 }
+
+// offlineSaleDays is how old a sale made offline may be when its phone
+// sends it: a phone away for a long weekend, not one found in a drawer.
+const offlineSaleDays = 14
 
 // saleCustomer is who owes for a sale on credit: a customer of the book by
 // their key (as GET /v1/counter/customers answers), or someone new by
@@ -535,7 +576,13 @@ func salesDailyLine(l lang.Tag, d stock.Day) string {
 	if d.Count == 0 {
 		return ""
 	}
-	return tr(l, "money.daily.sales", "total", storefront.FormatNaira(d.TotalKobo), "count", strconv.Itoa(d.Count), "by", salesBy(l, d))
+	line := tr(l, "money.daily.sales", "total", storefront.FormatNaira(d.TotalKobo), "count", strconv.Itoa(d.Count), "by", salesBy(l, d))
+	// Sold with no connection at a price that had changed by the time the
+	// phone sent it: the sale stands, and the owner is told.
+	if d.OfflinePriced > 0 {
+		line += "\n" + tr(l, "money.daily.offline_prices", "count", strconv.Itoa(d.OfflinePriced), "total", storefront.FormatNaira(d.OfflinePricedKobo))
+	}
+	return line
 }
 
 // lowDailyLine is the items at or below their reorder level, each with

@@ -5260,6 +5260,10 @@
       "text": "Títà tí o kọ sílẹ̀: {total} láti inú títà {count} ({by}).",
       "reviewed": false
     },
+    "money.daily.offline_prices": {
+      "text": "A ta láìsí íńtánẹ́ẹ̀tì ní iye owó tí ó ti yí padà: {count}, àpapọ̀ {total}. Wo wọ́n ní ojú-ìwé Stock.",
+      "reviewed": false
+    },
     "money.daily.low": {
       "text": "Ọjà tó kéré: {list}.",
       "reviewed": false

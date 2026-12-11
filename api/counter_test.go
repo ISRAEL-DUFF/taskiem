@@ -1,10 +1,15 @@
 package api_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/stock"
 )
 
 // The counter (docs/spec/counter.md §5, §6; C0 and C1): a cashier sells at
@@ -90,6 +95,45 @@ func TestCounter(t *testing.T) {
 	}
 	cashier.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": []any{line(milk, 1)}, "paid_how": "pos", "via": "counter", "expect_kobo": 70000}, "Idempotency-Key", "g4")
 
+	// Made on a phone with no connection (§8): the sale stands at the price
+	// the phone showed, though the owner has changed it since and the
+	// seller may not change a price; it keeps both prices, is audited, and
+	// the day counts it for the owner. Sent twice, it is one sale.
+	owner.must(200, "PATCH", "/v1/stock/items/"+indomie, map[string]any{"price_kobo": 30000})
+	when := time.Now().Add(-40 * time.Minute).UTC().Format(time.RFC3339)
+	away := map[string]any{"lines": []any{map[string]any{"item_id": indomie, "quantity": 2, "price_kobo": 25000}}, "paid_how": "cash", "via": "counter",
+		"offline": true, "sold_at": when, "tendered_kobo": 50000, "expect_kobo": 50000}
+	kept := cashier.must(201, "POST", "/v1/stock/sales", away, "Idempotency-Key", "o1")["sale"].(map[string]any)
+	if l := kept["lines"].([]any)[0].(map[string]any); kept["offline"] != true || kept["amount_kobo"] != float64(50000) || l["listed_kobo"] != float64(30000) ||
+		!strings.HasPrefix(kept["sold_at"].(string), when[:16]) {
+		t.Fatalf("a sale made offline: %v", kept)
+	}
+	if again := cashier.must(201, "POST", "/v1/stock/sales", away, "Idempotency-Key", "o1")["sale"].(map[string]any); again["id"] != kept["id"] {
+		t.Fatalf("sent twice: %v", again)
+	}
+	if audit := toJSON(owner.must(200, "GET", "/v1/audit", nil)); !strings.Contains(audit, `"offline":true`) || !strings.Contains(audit, `{"item":"Indomie","listed_kobo":30000,"sold_kobo":25000}`) {
+		t.Fatalf("the offline sale's prices are not audited: %s", audit)
+	}
+	if day := viewer.must(200, "GET", "/v1/stock/sales", nil); day["offline_priced"] != float64(1) || day["offline_priced_kobo"] != float64(50000) {
+		t.Fatalf("the day's offline sales: %v", day)
+	}
+	// Not a way round the rules online: no price left out, no amount of its
+	// own, no credit, no sale older than a fortnight or from tomorrow, and
+	// sold_at only with it.
+	for i, bad := range []map[string]any{
+		{"lines": []any{line(indomie, 1)}, "paid_how": "cash", "via": "counter", "offline": true, "sold_at": when},
+		{"lines": away["lines"], "paid_how": "cash", "via": "counter", "offline": true, "sold_at": when, "amount_kobo": 100},
+		{"lines": away["lines"], "paid_how": "credit", "via": "counter", "offline": true, "sold_at": when, "customer": map[string]any{"name": "Ada"}},
+		{"lines": away["lines"], "paid_how": "cash", "via": "counter", "offline": true, "sold_at": time.Now().Add(-15 * 24 * time.Hour).UTC().Format(time.RFC3339)},
+		{"lines": away["lines"], "paid_how": "cash", "via": "counter", "offline": true, "sold_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)},
+		{"lines": away["lines"], "paid_how": "cash", "via": "counter", "offline": true},
+		{"lines": away["lines"], "paid_how": "cash", "offline": true, "sold_at": when},
+		{"lines": []any{line(indomie, 1)}, "paid_how": "cash", "via": "counter", "sold_at": when},
+	} {
+		cashier.must(400, "POST", "/v1/stock/sales", bad, "Idempotency-Key", "ob"+strconv.Itoa(i))
+	}
+	owner.must(200, "PATCH", "/v1/stock/items/"+indomie, map[string]any{"price_kobo": 25000})
+
 	// Sold out is sold short: the sale is recorded and says so.
 	short := cashier.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": []any{line(paste, 3)}, "paid_how": "pos", "via": "counter"}, "Idempotency-Key", "c9")["sale"].(map[string]any)
 	if toJSON(short["short"]) != `["Closeup"]` {
@@ -129,7 +173,7 @@ func TestCounter(t *testing.T) {
 	// The day says how much was sold where, and the most sold lead the
 	// counter's buttons.
 	day := viewer.must(200, "GET", "/v1/stock/sales", nil)
-	if via := day["by_via"].(map[string]any); via["counter"] != day["total_kobo"] || day["count"] != float64(8) {
+	if via := day["by_via"].(map[string]any); via["counter"] != day["total_kobo"] || day["count"] != float64(9) {
 		t.Fatalf("the day: %v", day)
 	}
 	owner.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": []any{line(milk, 1)}, "paid_how": "cash"}, "Idempotency-Key", "w1")
@@ -159,4 +203,18 @@ func TestCounter(t *testing.T) {
 	}
 	cashier.must(404, "GET", "/v1/stock/lookup?code=036000291452", nil)
 	viewer.must(400, "GET", "/v1/stock/lookup", nil)
+}
+
+// The morning summary tells the owner of sales made offline at a price
+// that had changed by the time the phone sent them.
+func TestOfflineSalesInTheMorning(t *testing.T) {
+	d := stock.Day{TotalKobo: 500000, Count: 4, ByHow: map[string]int64{"cash": 500000}}
+	if line := api.SalesDailyLine(lang.EN, d); strings.Contains(line, "offline") {
+		t.Fatalf("none offline: %s", line)
+	}
+	d.OfflinePriced, d.OfflinePricedKobo = 2, 120000
+	line := api.SalesDailyLine(lang.EN, d)
+	if !strings.Contains(line, "Sold offline at a price that has changed since: 2, ₦1,200 in all.") {
+		t.Fatalf("the morning's line: %s", line)
+	}
 }

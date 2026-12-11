@@ -7,6 +7,9 @@
 ALTER TABLE stock_sales
   ADD COLUMN via text CHECK (via IN ('counter', 'chat', 'voice', 'web', 'workflow')),
   ADD COLUMN tendered_kobo bigint,
+  -- Made on a phone with no connection and sent later (counter §8): its
+  -- prices are those the phone showed, whatever is listed by then.
+  ADD COLUMN offline boolean NOT NULL DEFAULT false,
   ADD CONSTRAINT stock_sales_tendered CHECK (tendered_kobo IS NULL
     OR (paid_how = 'cash' AND tendered_kobo >= amount_kobo AND tendered_kobo <= 100000000000));
 
@@ -23,4 +26,4 @@ UPDATE api_keys SET permissions = array_append(permissions, 'sale.price')
 -- +goose Down
 UPDATE api_keys SET permissions = array_remove(permissions, 'sale.price') WHERE 'sale.price' = ANY (permissions);
 ALTER TABLE stock_settings DROP COLUMN cashier_credit;
-ALTER TABLE stock_sales DROP CONSTRAINT stock_sales_tendered, DROP COLUMN tendered_kobo, DROP COLUMN via;
+ALTER TABLE stock_sales DROP CONSTRAINT stock_sales_tendered, DROP COLUMN tendered_kobo, DROP COLUMN offline, DROP COLUMN via;

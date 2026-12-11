@@ -21492,6 +21492,13 @@ paths:
                   type: integer
                   minimum: 1
                   description: What the buyer gave, for cash; the amount or more
+                offline:
+                  type: boolean
+                  description: 'The phone made the sale with no connection and sends it now. It stands at the prices the phone showed: every line gives its price_kobo, and a price that is no longer the listed one is taken without sale.price, audited, and told to the owner in the morning summary. With via counter and sold_at; not with credit, an amount_kobo or an entry_id.'
+                sold_at:
+                  type: string
+                  format: date-time
+                  description: When a sale made offline was made; within the last 14 days. Only with offline.
                 expect_kobo:
                   type: integer
                   minimum: 1
@@ -62754,6 +62761,9 @@ components:
         tendered_kobo:
           type: integer
           description: What the buyer gave for a cash sale, when the seller said; the change is this less the amount
+        offline:
+          type: boolean
+          description: Made on a phone with no connection and sent later, at the prices the phone showed
         paid_how:
           type: string
           enum: [cash, transfer, pos, credit]
@@ -62813,6 +62823,12 @@ components:
           description: The total by where the sales were made (counter, chat, voice, web, workflow); sales that say none are left out
           additionalProperties:
             type: integer
+        offline_priced:
+          type: integer
+          description: How many sales were made offline at a price that was no longer the listed one when they were sent
+        offline_priced_kobo:
+          type: integer
+          description: What those sales came to
         count:
           type: integer
         waiting:
