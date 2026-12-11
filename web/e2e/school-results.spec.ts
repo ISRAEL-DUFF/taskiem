@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
+import { chooseMemberPassword } from "./confirm";
 
 // School results, step R1 (docs/spec/school-results.md 4, 14): the set-up
 // starts from the usual settings, says plainly what is wrong before saving,
@@ -345,8 +346,9 @@ test("a class's results are checked, approved, published and corrected by a seco
   // The head: a second person who approves results (adding a member needs the owner's email confirmed).
   sql(`UPDATE users SET email_verified_at = now() WHERE lower(email) = lower('${email}')`);
   const headEmail = `head-${Date.now()}@checkschool.test`;
-  const added = await page.request.post("/v1/members", { ...h, data: { email: headEmail, password: PASSWORD, roles: ["head_teacher"] } });
+  const added = await page.request.post("/v1/members", { ...h, data: { email: headEmail, roles: ["head_teacher"] } });
   expect(added.status(), await added.text()).toBe(201);
+  chooseMemberPassword(headEmail);
   const head = await (await browser.newContext()).newPage();
   expect((await head.request.post("/v1/auth/login", { ...h, data: { email: headEmail, password: PASSWORD } })).ok()).toBeTruthy();
   const classURL = `/schools/results/${termID}/${classID}`;

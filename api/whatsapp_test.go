@@ -74,7 +74,7 @@ func newWAWorld(t *testing.T) *waWorld {
 	mux.Handle("/", specCheck(t, srv.Handler())) // answers checked against the OpenAPI document
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
-	return &waWorld{world: &world{env: e, base: ts.URL, srv: srv}, graph: g, wa: wa, hook: ts.URL + "/channels/whatsapp"}
+	return &waWorld{world: known(&world{env: e, base: ts.URL, srv: srv}), graph: g, wa: wa, hook: ts.URL + "/channels/whatsapp"}
 }
 
 // deliver posts a signed webhook delivery; it returns the status.

@@ -53,7 +53,7 @@ for (const width of [390, 360]) {
     const bisi = `bisi-${letters()}@staff.test`;
     const added = await page.request.post("/v1/members", {
       headers: H,
-      data: { email: bisi, name: "Bisi Okafor", password: "correct horse battery", roles: ["cashier"] },
+      data: { email: bisi, name: "Bisi Okafor", roles: ["cashier"] },
     });
     expect(added.status(), await added.text()).toBe(201);
     await page.goto("/staff");

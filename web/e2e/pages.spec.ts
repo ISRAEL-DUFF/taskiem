@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
+import { chooseMemberPassword } from "./confirm";
 
 // Pages G1 (decision 0072, docs/pages.md), done when: an owner turns the
 // tickets table into a page with a count and a list in under two minutes,
@@ -82,8 +83,9 @@ const drawn = {
 async function staffMember(browser: Browser, owner: Page): Promise<Page> {
   sql(`UPDATE users SET email_verified_at = now() WHERE lower(email) = 'owner@e2e.test'`);
   const email = `support-${Math.random().toString(36).slice(2, 8)}@staff.test`;
-  const added = await owner.request.post("/v1/members", { headers: H, data: { email, password: PASSWORD, roles: ["support"] } });
+  const added = await owner.request.post("/v1/members", { headers: H, data: { email, roles: ["support"] } });
   expect(added.status(), await added.text()).toBe(201);
+  chooseMemberPassword(email);
   const staff = await (await browser.newContext({ viewport: phone, reducedMotion: "reduce" })).newPage();
   const login = await staff.request.post("/v1/auth/login", { headers: H, data: { email, password: PASSWORD } });
   expect(login.status(), await login.text()).toBe(200);

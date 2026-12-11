@@ -30293,9 +30293,14 @@ paths:
       summary: Add your email
       description: |
         Sends a confirmation link to an email for the signed-in person's account, when its sign-in name receives no mail
-        (an account made in chat) or is not confirmed yet. Opening the link (POST /v1/auth/email/confirm) makes it the
-        account's email, confirmed. 409 when the account's email is confirmed already; 503 when this deployment cannot send
-        email; three links per twenty minutes.
+        (an account made in chat or by phone). Opening the link (POST /v1/auth/email/confirm) makes it the account's
+        email, confirmed. A confirmed email proves new devices and resets the password, so the session alone is not
+        enough: the person gives the proof FactorProof describes (a passkey assertion is for `account.reauth` and
+        `email.add`), their password when they have one, and with none of these must have signed in themselves within
+        the last ten minutes; a sign-in by single sign-on never counts. 403 with `reauth` says what will do. 403 with
+        `verify_email` for an account on a real email nobody has confirmed: it is not moved to another mailbox. 409
+        when the account's email is confirmed already; 503 when this deployment cannot send email; three links per
+        twenty minutes.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -30312,6 +30317,12 @@ paths:
               properties:
                 email:
                   type: string
+                password:
+                  type: string
+                totp:
+                  type: string
+                passkey:
+                  $ref: '#/components/schemas/PasskeyCredential'
               additionalProperties: false
       responses:
         '202':
@@ -43553,8 +43564,11 @@ paths:
       tags:
       - Account
       summary: Add or invite a member
-      description: Grants roles by email. Someone new is created; someone with an account elsewhere is invited.
-        The answer is the same either way. Needs a confirmed email.
+      description: Grants roles by email. Someone new is made an account with no password, and no way in the business
+        chose - a business never chooses how a person signs in. Where the deployment sends email they are sent a link
+        (it works once, for 7 days) to choose their password, which also confirms their email; Forgot password sends a
+        new one. Someone with an account elsewhere is invited. The answer is the same either way. Needs a confirmed
+        email.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -43576,7 +43590,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MemberAdded'
         '400':
-          description: No email or roles, or a password under 12 characters.
+          description: No email or roles, or a `password` (a member chooses their own).
           content:
             application/json:
               schema:
@@ -61089,10 +61103,6 @@ components:
         name:
           type: string
           description: For someone new.
-        password:
-          type: string
-          minLength: 12
-          description: For someone new; leave out for single sign-on (or to set one later).
         roles:
           type: array
           minItems: 1

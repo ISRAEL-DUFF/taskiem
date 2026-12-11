@@ -826,10 +826,9 @@ func CreateMember(ctx context.Context, pool *pgxpool.Pool, tenant uuid.UUID, ema
 // --- members and API keys ---
 
 type memberReq struct {
-	Email    string   `json:"email"`
-	Name     string   `json:"name"`
-	Password string   `json:"password"`
-	Roles    []string `json:"roles"`
+	Email string   `json:"email"`
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
 }
 
 func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) {
@@ -856,9 +855,11 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"members": out})
 }
 
-// addMember grants roles to a person by email. Someone new is created, with
-// the password given (or none, to sign in by SSO or not until they have
-// one). Someone who already has an account is a person, not the tenant's to
+// addMember grants roles to a person by email. Someone new is made an
+// account with no password and no way in: the business chooses nothing of
+// how they sign in (security audit AUTH-1). They are sent a link to choose
+// a password, which proves the mailbox is theirs (or sign in by SSO).
+// Someone who already has an account is a person, not the tenant's to
 // claim: unless they are already a member, or their email is on one of the
 // tenant's verified SSO domains (the tenant speaks for those addresses, as
 // with SSO and SCIM), they are invited, and the roles apply when they
@@ -887,28 +888,25 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: email and at least one role are required", errBadRequest))
 		return
 	}
-	if req.Password != "" && len(req.Password) < 12 {
-		s.fail(w, r, fmt.Errorf("%w: a password needs at least 12 characters", errBadRequest))
-		return
-	}
-	// Hashed whether or not it is used, so timing does not tell either.
-	var hash *string
-	if req.Password != "" {
-		h := hashPassword(req.Password)
-		hash = &h
-	}
 	var user uuid.UUID
+	var business string
+	created := false
 	err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
+		created = false
 		err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, req.Email).Scan(&user)
 		if errors.Is(err, pgx.ErrNoRows) {
 			user = uuid.Must(uuid.NewV7())
-			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4)`, user, req.Email, req.Name, hash); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name) VALUES ($1, $2, $3)`, user, req.Email, req.Name); err != nil {
+				return err
+			}
+			created = true
+			if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&business); err != nil {
 				return err
 			}
 		} else if err != nil {
 			return err
-		} else if direct, err := joinsDirectly(ctx, tx, user, req.Email); err != nil {
+		} else if direct, err := s.joinsDirectly(ctx, tx, user, req.Email); err != nil {
 			return err
 		} else if !direct {
 			if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by) VALUES ($1, $2, $3, $4)
@@ -929,18 +927,49 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if created && s.limiter("member-welcome:"+p.TenantID.String(), 2*time.Minute, 30).Allow() {
+		email, ip := req.Email, clientIP(r)
+		s.background(r.Context(), "member welcome", func(ctx context.Context) { s.sendMemberWelcome(ctx, user, email, business, ip) })
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"user_id": user})
 }
 
 // joinsDirectly reports whether an existing person can be given roles in
 // the tx's tenant without accepting: they are already a member, or their
-// email is on one of its verified SSO domains.
-func joinsDirectly(ctx context.Context, tx pgx.Tx, user uuid.UUID, email string) (bool, error) {
-	var ok bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1)
-		OR EXISTS (SELECT 1 FROM sso_domains WHERE domain = lower(split_part($2, '@', 2)) AND verified_at IS NOT NULL)`, user, email).Scan(&ok)
-	return ok, err
+// email is on one of its verified SSO domains. The domain speaks for the
+// address, not for whoever holds an account under it: an account someone
+// can sign in to with a password, on an email no one has proved, may be a
+// stranger's who signed up with that address, so it is invited instead and
+// accepts once the mailbox is proved (accountUnproved).
+func (s *Server) joinsDirectly(ctx context.Context, tx pgx.Tx, user uuid.UUID, email string) (bool, error) {
+	var member, domain bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1),
+		EXISTS (SELECT 1 FROM sso_domains WHERE domain = lower(split_part($2, '@', 2)) AND verified_at IS NOT NULL)`, user, email).Scan(&member, &domain)
+	if err != nil || member || !domain {
+		return member, err
+	}
+	unproved, canSignIn, err := s.accountUnproved(ctx, user)
+	return !(unproved && canSignIn), err
 }
+
+// accountUnproved reports whether nobody has proved the account's email
+// (taskiem_auth_account_unproved, 01561): a real address, never confirmed,
+// with no password chosen from a link that reached it; and whether a
+// password signs in to it. Deployments that cannot send email cannot
+// confirm one, so nothing counts as unproved there (needVerified).
+func (s *Server) accountUnproved(ctx context.Context, user uuid.UUID) (unproved, canSignIn bool, err error) {
+	if !s.mailOn() {
+		return false, false, nil
+	}
+	err = s.Store.Pool.QueryRow(ctx, `SELECT unproved, can_sign_in FROM taskiem_auth_account_unproved($1)`, user).Scan(&unproved, &canSignIn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, false, nil
+	}
+	return unproved, canSignIn, err
+}
+
+// unprovedMsg refuses what an account on an unproved email may not do.
+const unprovedMsg = "confirm your email first: open the link we sent you, or ask for a new one (Forgot password sends one too). Until then nobody knows this address is yours"
 
 type invitation struct {
 	TenantID  uuid.UUID `json:"tenant_id"`
@@ -999,6 +1028,17 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	}
 	if !slices.Contains(tenants, tenant) {
 		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	// An invitation is to an email's owner. An account nobody has proved
+	// that email for may be someone else's (made with a password of their
+	// own under this address): it accepts nothing until the mailbox is
+	// proved (security audit AUTH-1).
+	if unproved, _, err := s.accountUnproved(ctx, p.UserID); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if unproved {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": unprovedMsg, "verify_email": true})
 		return
 	}
 	var roles []string

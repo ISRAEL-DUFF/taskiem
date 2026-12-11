@@ -92,7 +92,7 @@ func newReachWorld(t *testing.T) *reachWorld {
 	host := &publicweb.Server{Lookup: publicweb.DBLookup(pp), Origins: publicweb.DBOrigins(pp), Forms: publicweb.DBForms(pp), Reach: publicweb.DBReach(pp),
 		FormHost: reachFormHost, FormKeys: &keys, Logger: slog.New(slog.DiscardHandler), Views: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour),
 		FormSubmissions: formguard.NewLimiter(rate.Inf, 1, 100, time.Hour)}
-	return &reachWorld{world: &world{env: e, base: ts.URL, srv: srv}, graph: g, bot: bot, forms: svc, host: host.Handler(),
+	return &reachWorld{world: known(&world{env: e, base: ts.URL, srv: srv}), graph: g, bot: bot, forms: svc, host: host.Handler(),
 		wa: ts.URL + "/channels/whatsapp", tg: ts.URL + "/channels/telegram"}
 }
 

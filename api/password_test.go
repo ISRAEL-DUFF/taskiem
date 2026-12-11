@@ -81,7 +81,15 @@ func TestForgotPasswordDoesNotTellWhoHasAnAccount(t *testing.T) {
 	mail := mailWorld(t, w)
 	owner := w.tenant(t, "Acme", "owner@acme.test")
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "op@acme.test", "password": testPassword, "roles": []string{"operator"}})
-	owner.must(201, "POST", "/v1/members", map[string]any{"email": "nopw@acme.test", "roles": []string{"viewer"}}) // SSO or passkeys only
+	// Someone who signs in by SSO or passkeys only: their email is proved,
+	// and they have no password. (An account nobody has proved yet is
+	// claimed by such a link: TestBusinessChoosesNoPasswordForAMember.)
+	owner.must(201, "POST", "/v1/members", map[string]any{"email": "nopw@acme.test", "roles": []string{"viewer"}})
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE users SET email_verified_at = now() WHERE email = 'nopw@acme.test'`); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.WaitBackground()
+	mail.drop("Subject: You were added to")
 
 	anon := &client{t: t, base: w.base}
 	var answers []string
@@ -298,10 +306,10 @@ func TestPasswordResetKeepsAdministratorsOnPasskeys(t *testing.T) {
 	adm.must(403, "POST", "/v1/me/password", map[string]any{"current_password": newPassword, "new_password": "another passphrase!"})
 }
 
-// TestSquattedAccountGetsNoFactor: a member added with a password, by an
-// owner of some other business, has an email no one has confirmed. That
-// password does not prove the person, so it enrols no passkey or
-// authenticator; and a reset link, which does prove the mailbox, clears
+// TestSquattedAccountGetsNoFactor: an account whose password someone else
+// chose (as an owner of some other business once could, when adding a
+// member) has an email no one has confirmed. That password does not
+// prove the person, so it enrols no passkey or authenticator; and a reset link, which does prove the mailbox, clears
 // what was enrolled on the account before (finding F9).
 func TestSquattedAccountGetsNoFactor(t *testing.T) {
 	w := passkeyWorld(t)
@@ -312,7 +320,11 @@ func TestSquattedAccountGetsNoFactor(t *testing.T) {
 	ownerB = w.passkeyLogin(t, addPasskey(t, ownerB, "boss"), 200)
 	tenantB := ownerB.must(200, "GET", "/v1/me", nil)["tenant_id"].(string)
 
-	attacker.must(201, "POST", "/v1/members", map[string]any{"email": "victim@corp.test", "name": "Victim", "password": testPassword, "roles": []string{"viewer"}})
+	attacker.must(201, "POST", "/v1/members", map[string]any{"email": "victim@corp.test", "name": "Victim", "roles": []string{"viewer"}})
+	ctx := context.Background()
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE users SET password_hash = $1 WHERE email = 'victim@corp.test'`, api.HashPassword(testPassword)); err != nil {
+		t.Fatal(err)
+	}
 	asVictim := w.login(t, "victim@corp.test", testPassword)
 	if st, body := asVictim.do("POST", "/v1/me/passkeys/options", map[string]any{"password": testPassword}); st != 403 || toJSON(body["reauth"]) != `["verify_email"]` {
 		t.Fatalf("passkey enrolment on an unconfirmed email: %d %v", st, body)
@@ -322,7 +334,6 @@ func TestSquattedAccountGetsNoFactor(t *testing.T) {
 	}
 
 	// An account squatted before this rule: its passkey was enrolled.
-	ctx := context.Background()
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE users SET email_verified_at = now() WHERE email = 'victim@corp.test'`); err != nil {
 		t.Fatal(err)
 	}

@@ -147,8 +147,20 @@ func (s *Server) sendPasswordReset(ctx context.Context, email, ip string) {
 		s.Logger.Error("password reset", "err", err)
 		return
 	}
-	if hash == nil || status != "active" {
-		return // passkeys or SSO only, or disabled: no password to reset
+	if status != "active" {
+		return
+	}
+	if hash == nil {
+		// Passkeys, a phone or SSO only: no password to reset. But an
+		// account made for the person (POST /v1/members, SCIM), whose
+		// email nobody has proved, is claimed this way: the link reaches
+		// the mailbox, and the password chosen from it is the person's.
+		if unproved, _, err := s.accountUnproved(ctx, user); err != nil || !unproved {
+			if err != nil {
+				s.Logger.Error("password reset", "err", err)
+			}
+			return
+		}
 	}
 	if ok, err := s.passwordUsable(ctx, user); err != nil || !ok {
 		if err != nil {
@@ -175,6 +187,46 @@ The request came from the address %s.
 `, email, link, ip)
 	if err := s.sendMail(ctx, email, "Reset your Taskiem password", body); err != nil {
 		s.Logger.Error("password reset email not sent", "err", err)
+	}
+}
+
+// memberWelcomeTTL is how long the link sent to someone a business added
+// works: as an invitation link does (decision 0030).
+const memberWelcomeTTL = 7 * 24 * time.Hour
+
+// sendMemberWelcome tells someone a business added, who had no account,
+// that they were added, with a link to choose their password. Using it
+// proves the mailbox, as a reset link does (resetPassword). Nothing is
+// sent where email is off, or where a password would not sign them in
+// (the business holds them to single sign-on).
+func (s *Server) sendMemberWelcome(ctx context.Context, user uuid.UUID, email, business, ip string) {
+	if !s.mailOn() {
+		return
+	}
+	if ok, err := s.passwordUsable(ctx, user); err != nil || !ok {
+		if err != nil {
+			s.Logger.Error("member welcome", "err", err)
+		}
+		return
+	}
+	token, selector, secretHash := newResetToken()
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_password_reset_issue($1, $2, $3, $4::interval, $5)`, user, selector, secretHash, memberWelcomeTTL.String(), ip); err != nil {
+		s.Logger.Error("member welcome", "err", err)
+		return
+	}
+	public := strings.TrimRight(s.PublicURL, "/")
+	body := fmt.Sprintf(`%s added you (%s) to its team on Taskiem.
+
+To sign in, choose your password here. The link works once, for 7 days:
+
+%s
+
+If it has stopped working, ask for a new one at %s/forgot-password with this email address.
+
+If you do not know %s, ignore this email: nobody can sign in to this account, and nothing happens until a password is chosen from a link like this one.
+`, business, email, public+"/reset-password#token="+token, public, business)
+	if err := s.sendMail(ctx, email, "You were added to "+business+" on Taskiem", body); err != nil {
+		s.Logger.Error("member welcome email not sent", "err", err)
 	}
 }
 

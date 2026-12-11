@@ -3,6 +3,8 @@ package api_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/israel-duff/taskiem/engine/oidc/oidctest"
 )
 
 // rolesOf returns a member's roles as the member list shows them, or "" if
@@ -19,8 +21,13 @@ func rolesOf(t *testing.T, c *client, email string) string {
 }
 
 func TestSCIMProvisioning(t *testing.T) {
-	w := newWorld(t)
+	w := ssoWorld(t)
 	owner := w.tenant(t, "Bank", "owner@bank.test")
+	// The business has proved bank.test is its own, so the people its
+	// directory names there join without being asked.
+	idp := oidctest.New()
+	defer idp.Close()
+	w.oidcConnection(t, owner, idp, "bank.test")
 	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "Okta SCIM", "permissions": []string{"scim.provision"}})["key"].(string)
 	scim := &client{t: t, base: w.base, token: key}
 	ct := []string{"Content-Type", "application/scim+json"}

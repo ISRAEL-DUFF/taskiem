@@ -508,8 +508,15 @@ async function main() {
   for (const k of ["bayo", "rivers", "mama", "coolbox", "eko"]) await c[k].must("PUT", "/v1/settings/chat-tools", { chat_tools: true });
 
   console.log("staff…");
-  await ada.must("POST", "/v1/members", { email: "tunde@demo.test", name: "Tunde", password: PASSWORD, roles: ["cashier"] });
-  await ada.must("POST", "/v1/members", { email: "sam@demo.test", name: "Sam", password: PASSWORD, roles: ["shift_manager"] });
+  // A business chooses no password for its staff: they choose theirs from
+  // the link in their mailbox. The seed stands in for that link.
+  for (const [email, name, role] of [["tunde@demo.test", "Tunde", "cashier"], ["sam@demo.test", "Sam", "shift_manager"]]) {
+    await ada.must("POST", "/v1/members", { email, name, roles: [role] });
+    sql(
+      `UPDATE users SET password_hash = (SELECT password_hash FROM users WHERE id = (SELECT signed_up_by FROM tenant_onboarding WHERE tenant_id = ${q(ada.tenant)})), ` +
+        `password_chosen_at = now(), email_verified_at = COALESCE(email_verified_at, now()) WHERE lower(email) = lower(${q(email)}) AND password_hash IS NULL`,
+    );
+  }
 
   // ---- links: Ada and the businesses she trades with.
   console.log("links…");

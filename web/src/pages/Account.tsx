@@ -822,6 +822,7 @@ function Dormant({ what }: { what: string }) {
 export function AddEmail() {
   const { me } = useAuth();
   const [email, setEmail] = useState("");
+  const [typed, setTyped] = useState("");
   const act = useAction();
   if (!me?.user?.email_placeholder) return null;
   return (
@@ -838,7 +839,14 @@ export function AddEmail() {
         onSubmit={(e) => {
           e.preventDefault();
           void act.run(
-            async () => (await post("/v1/me/email", { email }), setEmail("")),
+            async () => (
+              await post("/v1/me/email", {
+                email,
+                ...(await proof(me?.factors, typed, "email.add")),
+              }),
+              setEmail(""),
+              setTyped("")
+            ),
             "A link is on its way: open it to confirm",
           );
         }}
@@ -852,6 +860,7 @@ export function AddEmail() {
             autoComplete="email"
           />
         </Field>
+        <ProofField to="add your email" value={typed} onChange={setTyped} />
         <button className="primary" type="submit" disabled={act.busy}>
           Send the link
         </button>

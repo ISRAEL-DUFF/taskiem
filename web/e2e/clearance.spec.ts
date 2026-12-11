@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 import { H, PASSWORD, familySchool, sql } from "./familyschool";
+import { chooseMemberPassword } from "./confirm";
 
 // Clearance and the gate (docs/spec/schools.md 12, B8; docs/schools.md
 // "Clearance"): a school with two siblings invoiced; one part-paid, one
@@ -110,8 +111,9 @@ test("the clearance list, the gate's answers, an override until its end date, an
   // and the answer in both themes; the server refuses everything else;
   // signing out clears the recent list.
   const email = `gate-${Date.now()}@gateschool.test`;
-  const added = await page.request.post("/v1/members", { headers: H, data: { email, password: PASSWORD, roles: ["gate"] } });
+  const added = await page.request.post("/v1/members", { headers: H, data: { email, roles: ["gate"] } });
   expect(added.status(), await added.text()).toBe(201);
+  chooseMemberPassword(email);
   const gate = await (await browser.newContext()).newPage();
   await gate.goto("/login?with=email");
   await gate.getByLabel("Email").fill(email);

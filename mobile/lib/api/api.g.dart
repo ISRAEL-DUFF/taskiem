@@ -12467,16 +12467,25 @@ class SupplierPrices {
 }
 
 class AddEmailRequest {
-  const AddEmailRequest({required this.email});
+  const AddEmailRequest({required this.email, this.passkey, this.password, this.totp});
 
   final String email;
+  final PasskeyCredential? passkey;
+  final String? password;
+  final String? totp;
 
   factory AddEmailRequest.fromJson(Map<String, dynamic> j) => AddEmailRequest(
         email: j['email'] as String,
+        passkey: j['passkey'] == null ? null : PasskeyCredential.fromJson(j['passkey'] as Map<String, dynamic>),
+        password: j['password'] == null ? null : j['password'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'email': email,
+        'passkey': ?passkey?.toJson(),
+        'password': ?password,
+        'totp': ?totp,
       };
 }
 

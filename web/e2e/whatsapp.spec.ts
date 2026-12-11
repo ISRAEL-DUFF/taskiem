@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { confirmEmail } from "./confirm";
+import { chooseMemberPassword } from "./confirm";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe as axeWords } from "./a11y";
@@ -171,10 +171,10 @@ test("link a WhatsApp number with a code, then unlink it", async ({ page }) => {
   ).toBeVisible();
   const added = await page.request.post("/v1/members", {
     headers: { "X-Taskiem-Request": "1" },
-    data: { email, password: "correct horse battery", roles: ["viewer"] },
+    data: { email, roles: ["viewer"] },
   });
   expect(added.status()).toBe(201);
-  confirmEmail(email);
+  chooseMemberPassword(email);
   await page.request.post("/v1/auth/logout", {
     headers: { "X-Taskiem-Request": "1" },
   });
