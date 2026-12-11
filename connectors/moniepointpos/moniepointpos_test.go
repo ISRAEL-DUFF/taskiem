@@ -214,10 +214,25 @@ func TestDeliveriesAreVerified(t *testing.T) {
 		}
 		return out
 	}
-	v := New(Options{}).Verifiers["transaction"]
+	// The clock is a minute after the delivery was signed.
+	at := time.UnixMilli(1728651860073)
+	v := newConnector(Options{}, func() time.Time { return at.Add(time.Minute) }).Verifiers["transaction"]
 	if err := v(secret, h(id, ts, sig), body); err != nil {
 		t.Fatalf("a genuine delivery: %v", err)
 	}
+	// The same delivery, genuine and signed, is refused once its signed
+	// timestamp is more than five minutes from the clock, either way: a
+	// captured delivery cannot be sent again later.
+	for name, clock := range map[string]time.Time{"an hour on": at.Add(time.Hour), "six minutes on": at.Add(6 * time.Minute), "six minutes before": at.Add(-6 * time.Minute)} {
+		late := newConnector(Options{}, func() time.Time { return clock }).Verifiers["transaction"]
+		if err := late(secret, h(id, ts, sig), body); !errors.Is(err, connector.ErrBadSignature) {
+			t.Errorf("a delivery replayed %s: %v, want it refused", name, err)
+		}
+	}
+	if err := newConnector(Options{}, func() time.Time { return at.Add(4 * time.Minute) }).Verifiers["transaction"](secret, h(id, ts, sig), body); err != nil {
+		t.Errorf("a delivery four minutes old: %v", err)
+	}
+	notANumber := Signature(secret, id, "yesterday", body)
 	tampered := []byte(strings.Replace(docEvent, `"amount": 10000`, `"amount": 1000000`, 1))
 	for name, c := range map[string]struct {
 		secret string
@@ -232,6 +247,7 @@ func TestDeliveriesAreVerified(t *testing.T) {
 		"no signature":     {secret, h(id, ts, ""), body},
 		"no id":            {secret, h("", ts, sig), body},
 		"no timestamp":     {secret, h(id, "", sig), body},
+		"timestamp not ms": {secret, h(id, "yesterday", notANumber), body},
 		"not base64":       {secret, h(id, ts, "!!"), body},
 		"truncated base64": {secret, h(id, ts, sig[:20]), body},
 	} {

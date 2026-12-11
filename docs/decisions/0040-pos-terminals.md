@@ -28,3 +28,11 @@ Most Nigerian small businesses are paid through POS terminals, Moniepoint and OP
 ## Provenance
 
 Moniepoint POS developer documentation on teamapt.atlassian.net (Webhooks; Push Payment Request, API Reference; API Client Credentials; POS as a Platform), read 21 October 2026; a third-party setup guide (BrandDrive) for the dashboard's menu names; OPay's POS Integration (API) and General Payment Webhook pages on documentation.opayweb.com, and OPay's public Odoo addon, for what OPay offers. The design of templates that make their tables follows the AI builder's proposed tables ([0033](0033-data-tables-on-xenibase.md)). Our own.
+
+## Amendment, 2026-12-11: a delivery's timestamp is compared with the clock
+
+Point 3 said no timestamp tolerance is enforced. The security audit of 11 December 2026 (finding PAY2-8) showed what that leaves open. A captured, genuine delivery could be sent again after the 30-day dedup window and start the business's sale workflows a second time.
+
+The connector now refuses a delivery whose signed `moniepoint-webhook-timestamp` is more than five minutes from the server's clock, either way, as iswallet, Payrolla and OPay Business deliveries are refused. The dedup on `eventId` stays.
+
+One thing is not known. Moniepoint's documentation does not say whether a retry carries a new timestamp. If a retry repeats the first timestamp, a retry sent more than five minutes later is refused, and the sale is then missing until it is read with `get_transaction` or entered by hand. Watch the first live deliveries for refused retries and revisit if they appear.

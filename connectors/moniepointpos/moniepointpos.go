@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -67,7 +68,7 @@ func newConnector(o Options, now func() time.Time) *connector.Connector {
 		"check_access":    connector.ActionFunc(c.checkAccess),
 		"request_payment": connector.ActionFunc(c.requestPayment),
 		"get_transaction": connector.ActionFunc(c.getTransaction),
-	}, Verifiers: map[string]connector.WebhookVerifier{"transaction": verifyDelivery}}
+	}, Verifiers: map[string]connector.WebhookVerifier{"transaction": c.verifyDelivery}}
 }
 
 type token struct {
@@ -390,8 +391,14 @@ func Signature(secret, id, timestamp string, body []byte) string {
 	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// verifyDelivery checks a delivery to the transaction trigger.
-func verifyDelivery(secret string, h http.Header, body []byte) error {
+// deliveryTolerance is how far a delivery's signed timestamp may be from
+// the clock, either way: a captured delivery cannot be sent again later.
+const deliveryTolerance = 5 * time.Minute
+
+// verifyDelivery checks a delivery to the transaction trigger: its
+// signature, and that its signed timestamp (epoch milliseconds) is within
+// deliveryTolerance of now.
+func (c *client) verifyDelivery(secret string, h http.Header, body []byte) error {
 	id, ts, sig := h.Get(headerID), h.Get(headerTimestamp), h.Get(headerSignature)
 	if secret == "" || id == "" || ts == "" || sig == "" {
 		return connector.ErrBadSignature
@@ -405,6 +412,13 @@ func verifyDelivery(secret string, h http.Header, body []byte) error {
 	mac.Write(body)
 	if subtle.ConstantTimeCompare(got, mac.Sum(nil)) != 1 {
 		return connector.ErrBadSignature
+	}
+	ms, err := strconv.ParseInt(strings.TrimSpace(ts), 10, 64)
+	if err != nil {
+		return fmt.Errorf("%w: timestamp", connector.ErrBadSignature)
+	}
+	if d := c.now().Sub(time.UnixMilli(ms)); d > deliveryTolerance || d < -deliveryTolerance {
+		return fmt.Errorf("%w: timestamp outside five minutes", connector.ErrBadSignature)
 	}
 	return nil
 }
