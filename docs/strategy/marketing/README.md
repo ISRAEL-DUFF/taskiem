@@ -38,6 +38,10 @@ In `social/images/`, all in the relay brand, drawn by `make-images.mjs` from the
 
 The covers show a real chat command (`remind my customers who owe me`) and the weekly reminder workflow, both built. They don't show describing a workflow in your own words, which waits for AI1. Instagram and TikTok have no cover.
 
+### The introductory post
+
+`social/intro/` holds the first post to pin on every page: a six-slide carousel, a single image, a story, and the words for Instagram and Facebook, LinkedIn, X and the WhatsApp Channel ([intro/README.md](social/intro/README.md)).
+
 ## Editing them
 
 The editable originals are Claude artifacts owned by the founder's account: the [pitch deck](https://claude.ai/artifact/1BccFeT6bA8771ELKzSrVF) (downloads as .pptx or PDF, with speaker notes) and the [positioning brief](https://claude.ai/artifact/VkLbjT1r236nHn5VNtnUvy). The guide and the onboarding playbook are edited in Word. When one changes, replace its file here.
