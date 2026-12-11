@@ -1,6 +1,6 @@
 // Package areas holds which parts of Taskiem a business uses
-// (docs/spec/business-areas.md): storefront, orders, stock, money, links
-// and schools. An area that is off is hidden and refused; nothing in it is
+// (docs/spec/business-areas.md): storefront, orders, stock, money, links,
+// schools and e-commerce (docs/spec/ecommerce.md). An area that is off is hidden and refused; nothing in it is
 // deleted, and turning it back on restores it.
 //
 // Five areas are rows of business_areas (migration 00309). The sixth,
@@ -31,10 +31,14 @@ const (
 	Money      Area = "money"
 	Links      Area = "links"
 	Schools    Area = "schools"
+	// Ecommerce is the order desk, agents and profit of a business that
+	// sells by order form (docs/spec/ecommerce.md, decision 0075). Off for
+	// every business until an owner turns it on, as Schools is.
+	Ecommerce Area = "ecommerce"
 )
 
 // All lists the areas in the order the settings page shows them.
-var All = []Area{Storefront, Orders, Stock, Money, Links, Schools}
+var All = []Area{Storefront, Orders, Stock, Money, Links, Schools, Ecommerce}
 
 // Info describes an area for the settings page, in plain words.
 type Info struct {
@@ -49,6 +53,7 @@ type Info struct {
 var dependsOn = map[Area][]Area{
 	Storefront: {Orders},
 	Schools:    {Money},
+	Ecommerce:  {Storefront, Orders, Stock, Money},
 }
 
 var info = map[Area]Info{
@@ -58,6 +63,7 @@ var info = map[Area]Info{
 	Money:      {Name: "Money and invoices", Covers: "Invoices, money received, bills you owe and your money reports."},
 	Links:      {Name: "Linked businesses", Covers: "Finding and linking with other businesses on Taskiem, and chatting with them."},
 	Schools:    {Name: "Schools", Covers: "Students, families, classes, terms and school fees."},
+	Ecommerce:  {Name: "E-commerce", Covers: "An order desk for your sales people, your delivery agents, and what each product made."},
 }
 
 // Catalogue lists every area with its plain words and what it needs.
@@ -81,11 +87,12 @@ func Valid(s string) (Area, bool) {
 	return a, slices.Contains(All, a)
 }
 
-// DefaultOn is what a business with no row has. Everything but Schools is
-// on until the signup question (plan phase 4) makes new businesses start
-// with their areas off; that change writes rows for the businesses made
-// before it, so none of them loses an area.
-func DefaultOn(a Area) bool { return a != Schools }
+// DefaultOn is what a business with no row has. Everything but Schools
+// and E-commerce is on until the signup question (plan phase 4) makes new
+// businesses start with their areas off; that change writes rows for the
+// businesses made before it, so none of them loses an area. Schools and
+// E-commerce are off until an owner turns them on.
+func DefaultOn(a Area) bool { return a != Schools && a != Ecommerce }
 
 // State says which areas are on.
 type State map[Area]bool
@@ -252,6 +259,7 @@ var connectorAreas = map[string]Area{
 	"bills":      Money,
 	"link":       Links,
 	"schools":    Schools,
+	"desk":       Ecommerce,
 }
 
 // triggerAreas say which area a workflow trigger's events come from.

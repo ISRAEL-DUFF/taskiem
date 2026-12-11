@@ -1917,12 +1917,48 @@
       "text": "Ebugala m ya",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Enweghị m ike ibuga",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Enwetaghị ya",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Ọ nọghị ebe ahụ",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Ego adịghị",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ọ jụrụ ngwaahịa",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Ọ chọrọ ụbọchị ọzọ",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Adreesị ezighi ezi",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Nọmba ọhụrụ",
       "reviewed": false
     },
     "rider.btn.picked_up": {
       "text": "Eburula m ya",
+      "reviewed": false
+    },
+    "rider.btn.stock_arrived": {
+      "text": "Ọ bịarutela",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Ọ bụghị ha niile",
       "reviewed": false
     },
     "rider.busy": {
@@ -1951,6 +1987,18 @@
     },
     "rider.done": {
       "text": "Daalụ: ebugala {reference}.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: gịnị mere i nweghị ike ibuga ya?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Ma ọ bụ otu n'ime ndị a, maka {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "E dere na ebugaghị {reference}. Weghachi ya na {business}; ha ga-agwa gị ma ọ ga-apụ ọzọ.",
       "reviewed": false
     },
     "rider.done_proof": {
@@ -2021,6 +2069,14 @@
       "text": "Taa: ibuga {deliveries}, nhọpụta oge {bookings}.",
       "reviewed": false
     },
+    "money.daily.desk": {
+      "text": "Tebụl ọda: ọda {orders} batara, e kwadoro {confirmed}, e bugara {delivered}.",
+      "reviewed": false
+    },
+    "money.daily.desk_made": {
+      "text": "Ha wetara uru {amount}.",
+      "reviewed": false
+    },
     "money.daily.card": {
       "text": "Kaadị ụtụtụ gị, ahịrị ọ bụla na-emeghe ngwá ọrụ ya: {link}",
       "reviewed": false
@@ -2075,6 +2131,54 @@
     },
     "rider.released": {
       "text": "{business} ewerela {reference} azụ: ị dịghị mkpa ibuga ya.",
+      "reviewed": false
+    },
+    "rider.statement.head": {
+      "text": "Ụbọchị {days} gara aga gị:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "I bugara {delivered}. Ego i natara: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "I debere dị ka ụgwọ ọrụ gị: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "I zighachiri: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Nke fọdụrụ izighachi: {owed}, maka ọda {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "Ị jighị ụgwọ ọ bụla. Daalụ.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Ngwaahịa dị gị n'aka: {units}.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ezitela gị {quantity} × {item} ka i jide ma na-ebuga site na ya. Pịa Ọ bịarutela mgbe ha niile ruru gị aka.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "E zitere ya site na {carrier}, nọmba waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "Daalụ. {quantity} × {item} dị gị n'aka ugbu a.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "Daalụ. {business} ga-elele ole bịarutere.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "A zaala maka ngwaahịa ahụ.",
       "reviewed": false
     },
     "rider.unpaid": {

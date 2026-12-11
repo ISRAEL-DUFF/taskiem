@@ -1090,6 +1090,16 @@ func TestOrderBagAndDetailsSteps(t *testing.T) {
 		e.h = e.s.Handler()
 
 		// The bag: what is in it, with the choices and the sum.
+		// The link's source word goes on from the bag to the details.
+		if got := get(e.h, "GET", sfHost, "/food/a/order?step=bag&q.1=2&o.1.0=1&src=ig-ad1").Body.String(); !strings.Contains(got, `name="src" value="ig-ad1"`) {
+			t.Error("the bag step drops the link's source word")
+		}
+		if got := get(e.h, "GET", sfHost, "/food/a/order?step=details&q.1=2&o.1.0=1&src=ig-ad1").Body.String(); !strings.Contains(got, `name="src" value="ig-ad1"`) {
+			t.Error("the details step drops the link's source word")
+		}
+		if got := get(e.h, "GET", sfHost, "/food/a/order?step=bag&q.1=2&o.1.0=1&src=%22%3E%3Cscript%3E").Body.String(); strings.Contains(got, `name="src"`) {
+			t.Error("a source that is not a plain word was kept")
+		}
 		bagPage := get(e.h, "GET", sfHost, "/food/a/order?step=bag&q.1=2&o.1.0=1")
 		if bagPage.Code != http.StatusOK {
 			t.Fatalf("%s: the bag step: %d", theme, bagPage.Code)

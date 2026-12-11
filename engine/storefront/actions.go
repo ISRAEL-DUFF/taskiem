@@ -88,6 +88,40 @@ type ActionOptions struct {
 	// the storefront's warning tone (forms-that-sell §5.2): unset is
 	// DefaultNotice on a form that sells one product, "-" none.
 	Notice string `json:"notice,omitempty"`
+	// More on an order form (docs/spec/ecommerce.md §9). Extra is one more
+	// product offered as a tick box under the form's packages, at a price
+	// of its own. Codes lets a buyer give a discount code of the
+	// business's. CommitmentKobo is what a buyer who pays on delivery pays
+	// when ordering, the rest at the door; 0 for none.
+	Extra          *ExtraOffer `json:"extra,omitempty"`
+	Codes          bool        `json:"codes,omitempty"`
+	CommitmentKobo int64       `json:"commitment_kobo,omitempty"`
+}
+
+// ExtraOffer is the one extra an order form offers: an item of the form's
+// list, what it costs with the order, and the words for it (drawn from
+// the item's name and the price when there are none).
+type ExtraOffer struct {
+	Item      string `json:"item"`
+	PriceKobo int64  `json:"price_kobo"`
+	Label     string `json:"label,omitempty"`
+}
+
+// checkExtra refuses an extra that cannot be offered.
+func checkExtra(x *ExtraOffer) error {
+	if x == nil {
+		return nil
+	}
+	x.Item, x.Label = strings.TrimSpace(x.Item), strings.TrimSpace(x.Label)
+	switch {
+	case x.Item == "" || !validReference(x.Item):
+		return fmt.Errorf("%w: choose the product the extra is", ErrInvalid)
+	case x.PriceKobo < MinPackageKobo || x.PriceKobo > MaxPackageKobo:
+		return fmt.Errorf("%w: an extra costs from ₦1 to ₦100,000,000", ErrInvalid)
+	case len([]rune(x.Label)) > MaxPackageLabel || hasLink(x.Label):
+		return fmt.Errorf("%w: an extra's words are up to %d letters, with no link", ErrInvalid, MaxPackageLabel)
+	}
+	return nil
 }
 
 // DefaultNotice is the warning line of an order form that sells one
@@ -244,6 +278,11 @@ type PublicAction struct {
 	// marks Secure checkout.
 	Notice   string `json:"notice,omitempty"`
 	Checkout bool   `json:"checkout,omitempty"`
+	// More on an order form (ActionOptions): the extra, whether it takes
+	// codes, and what paying on delivery pays when ordering.
+	Extra          *ExtraOffer `json:"extra,omitempty"`
+	Codes          bool        `json:"codes,omitempty"`
+	CommitmentKobo int64       `json:"commitment_kobo,omitempty"`
 }
 
 var defaultLabels = map[string]string{"order": "Order now", "enquiry": "Ask a question", "callback": "Request a call back", "booking": "Book", "hire": "Hire now",
@@ -394,6 +433,17 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		}
 		if err := CheckNotice(a.Options.Notice); err != nil {
 			return Action{}, err
+		}
+		if err := checkExtra(a.Options.Extra); err != nil {
+			return Action{}, err
+		}
+		// A commitment is part of what is paid at the door, taken when
+		// ordering: without paying on delivery there is nothing for it.
+		if !a.Options.PayOnDelivery {
+			a.Options.CommitmentKobo = 0
+		}
+		if c := a.Options.CommitmentKobo; c != 0 && (c < MinDepositKobo || c > MaxPackageKobo) {
+			return Action{}, fmt.Errorf("%w: a commitment fee is from ₦1", ErrInvalid)
 		}
 	case "booking":
 		if a.Options.DepositPercent < 0 || a.Options.DepositPercent > 100 {
@@ -546,7 +596,8 @@ func publicAction(ctx context.Context, tx pgx.Tx, a Action) (PublicAction, error
 	return PublicAction{Kind: a.Kind, Label: a.Label, Payment: a.Payment, Pickup: a.Options.Pickup, Delivery: a.Options.Delivery, DeliveryNote: a.Options.DeliveryNote,
 		Zones: a.Options.Zones, PayOnDelivery: a.Options.PayOnDelivery, DepositPercent: a.Options.DepositPercent,
 		MaxPerOrder: a.Options.MaxPerOrder, Instalments: a.Options.Instalments, WaitingList: a.Options.WaitingList,
-		Notice: a.Options.Notice, Checkout: checkout}, nil
+		Notice: a.Options.Notice, Checkout: checkout,
+		Extra: a.Options.Extra, Codes: a.Options.Codes, CommitmentKobo: a.Options.CommitmentKobo}, nil
 }
 
 // paysThroughCheckout reports whether an order form is paid through the

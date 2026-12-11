@@ -64,7 +64,7 @@ the form's own fields. */}}
 {{with .MoreHref}}<p class="bag-more"><a class="btn btn-primary btn-brand" href="{{.}}">See what we have</a></p>{{end}}
 </div>{{else}}<form method="get" action="{{.Action}}" class="bag" data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}>
 {{template "bagmark" .}}
-<input type="hidden" name="step" value="details">
+<input type="hidden" name="step" value="details">{{template "src" .}}
 <ul class="bag-items" aria-label="{{$w.Your}}">{{range .Bag}}<li class="bag-line">
   {{if .Small}}<img class="bag-thumb" src="{{.Small}}" alt="" width="96" height="96" loading="lazy">{{end}}
   <div class="bag-text">
@@ -159,10 +159,13 @@ its packages, the warning line, and a frame's messages to its website. */}}
 <select id="pz-{{.N}}" name="pz.{{.N}}"><option value="">Choose</option>{{range .Sizes}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
 {{end}}{{else}}<div class="field"><label for="pz">{{.SizeWord}}</label>
 <select id="pz" name="pz" required><option value="">Choose</option>{{range .Sizes}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
-{{end}}{{end}}<p class="total" data-total aria-live="polite"></p>
+{{end}}{{end}}{{with $.Extra}}<div class="pkg pkg-extra{{if .Short}} is-short{{end}}"><input id="pkg-extra" type="checkbox" name="extra" value="1" data-price="{{.PriceKobo}}"{{if .Checked}} checked{{end}}{{if .Short}} disabled{{end}}><label for="pkg-extra"><strong>{{.Label}}</strong> <span>{{if .Short}}<span class="pkg-short">Not available now</span>{{else}}{{.Price}}{{end}}</span></label></div>
+{{end}}<p class="total" data-total aria-live="polite"></p>
 </fieldset>{{end}}{{end}}
 
-{{define "sfnotice"}}{{with .Notice}}<p class="sell-notice" role="note">{{.}}</p>{{end}}{{end}}
+{{define "sfnotice"}}{{if and .Codes (ne .Step "bag")}}<div class="field sell-code"><label for="f-code">Have a code? <span class="hint">Optional</span></label><input id="f-code" name="code" type="text" value="{{.Code}}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+{{end}}{{with .Commitment}}{{if ne $.Step "bag"}}<p class="hint sell-commit" role="note">If you choose to pay on delivery, you pay {{.}} now to confirm your order and the rest when it arrives.</p>
+{{end}}{{end}}{{with .Notice}}<p class="sell-notice" role="note">{{.}}</p>{{end}}{{end}}
 
 {{define "sfembed"}}{{if .Embed}}<script src="{{asset "form-embed.js"}}" defer></script>
 <div hidden data-embed data-kind="storefront" data-origins="{{.Origins}}"></div>{{end}}{{end}}

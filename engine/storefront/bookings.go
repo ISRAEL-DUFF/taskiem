@@ -441,8 +441,24 @@ func (o *Orders) acceptPrices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		e := o.now().Add(PaymentTTL)
 		expires = &e
 	}
+	// An order paid at the door that still owes its commitment waits for
+	// it at the new prices; one the new total no longer covers has none.
+	if c := ord.CommitmentKobo; c != nil && ord.Payment == "on_delivery" {
+		if *c >= pc.TotalKobo {
+			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET commitment_kobo = NULL WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID); err != nil {
+				return err
+			}
+		} else if ord.PaidKobo < *c {
+			status = "awaiting_payment"
+			e := o.now().Add(PaymentTTL)
+			expires = &e
+		}
+	}
+	// What the order's code takes off at the new prices; a code that takes
+	// nothing off is no longer the order's.
 	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET basket = $3, total_kobo = $4, deposit_kobo = $5, price_change = NULL, status = $6, expires_at = $7,
-		updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, raw, pc.TotalKobo, deposit, status, expires); err != nil {
+		discount_kobo = $8::bigint, discount_code = CASE WHEN $8::bigint > 0 THEN discount_code END,
+		updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, raw, pc.TotalKobo, deposit, status, expires, pc.DiscountKobo); err != nil {
 		return err
 	}
 	if ord.Kind == "booking" {

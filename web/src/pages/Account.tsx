@@ -452,7 +452,7 @@ interface TelegramLink {
 
 /** Linking Telegram: a one-time t.me link opens the bot, and the Telegram
  * account that opens it is linked (docs/telegram.md). */
-function Telegram() {
+export function Telegram() {
   const { me } = useAuth();
   const b = useLoad(() => get<TelegramLink>("/v1/me/telegram"), []);
   const [typed, setTyped] = useState("");
@@ -651,7 +651,7 @@ function Slack() {
   );
 }
 
-function WhatsApp() {
+export function WhatsApp() {
   const { me } = useAuth();
   const b = useLoad(() => get<WhatsAppBinding>("/v1/me/whatsapp"), []);
   const [number, setNumber] = useState("");

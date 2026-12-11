@@ -1918,12 +1918,48 @@
       "text": "Na kai",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "Ban iya kai ba",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Ba a same shi ba",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Ba ya adireshin",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Babu kuɗi",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Ya ƙi karɓa",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Yana son wata rana",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Adireshi ba daidai",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "Sabuwar lamba",
       "reviewed": false
     },
     "rider.btn.picked_up": {
       "text": "Na ɗauka",
+      "reviewed": false
+    },
+    "rider.btn.stock_arrived": {
+      "text": "Ya iso",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "Ba duka ba ne",
       "reviewed": false
     },
     "rider.busy": {
@@ -1952,6 +1988,18 @@
     },
     "rider.done": {
       "text": "Na gode: an kai {reference}.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: me ya sa ba ka iya kai shi ba?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Ko ɗaya daga cikin waɗannan, na {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "An sa {reference} a matsayin ba a kai ba. Mayar da shi ga {business}; za su gaya maka idan zai sake fita.",
       "reviewed": false
     },
     "rider.done_proof": {
@@ -2022,6 +2070,14 @@
       "text": "Yau: kai kaya {deliveries}, alƙawura {bookings}.",
       "reviewed": false
     },
+    "money.daily.desk": {
+      "text": "Teburin oda: oda {orders} sun shigo, an tabbatar da {confirmed}, an kai {delivered}.",
+      "reviewed": false
+    },
+    "money.daily.desk_made": {
+      "text": "Sun kawo ribar {amount}.",
+      "reviewed": false
+    },
     "money.daily.card": {
       "text": "Katin safiya naka, kowane layi yana buɗe kayan aikinsa: {link}",
       "reviewed": false
@@ -2076,6 +2132,54 @@
     },
     "rider.released": {
       "text": "{business} ya karɓe {reference}: ba sai ka kai ba.",
+      "reviewed": false
+    },
+    "rider.statement.head": {
+      "text": "Kwanakinka {days} na ƙarshe:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "An kai {delivered}. Kuɗin da ka karɓa: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "Ka riƙe a matsayin kuɗin aikinka: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "Ka mayar: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Sauran da za ka mayar: {owed}, na oda {orders}.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "Ba ka bin komai. Mun gode.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Kayan da ke hannunka: {units}.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} ya aiko maka {quantity} × {item} don ka riƙe ka kuma kai daga ciki. Danna Ya iso idan duka ya zo hannunka.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "An aika ta {carrier}, lambar waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "Mun gode. {quantity} × {item} suna hannunka yanzu.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "Mun gode. {business} za su duba guda nawa suka iso.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "An riga an amsa game da wannan kaya.",
       "reviewed": false
     },
     "rider.unpaid": {

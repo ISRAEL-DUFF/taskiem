@@ -11,7 +11,7 @@
 {{/* The order form itself, drawn on its own page and under a One product
 front (forms that sell §5.4, oneproduct.html). */}}
 {{define "orderform"}}<form method="post" action="{{.Action}}" class="form{{if eq .Step "details"}} co{{end}}"{{if .Packages}} data-sell{{end}}{{if .Items}} data-order{{with .DepositPercent}} data-deposit-pct="{{.}}"{{end}}{{end}}>
-{{template "guard" .}}
+{{template "guard" .}}{{template "src" .}}
 {{template "sfone" .}}{{template "sfpackages" .}}{{if eq .Step "details"}}{{template "bagsummary" .}}{{else if .Items}}
 <fieldset class="basket">
 <legend class="kicker">What you are ordering</legend>

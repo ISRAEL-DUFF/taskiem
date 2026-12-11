@@ -26,10 +26,18 @@ const dispatchOrdersTemplate = "dispatch-orders"
 
 // replacesWorkflow refuses to take a workflow the business made or
 // changed itself out of the order form without its say-so.
-type replacesWorkflow struct{ name string }
+type replacesWorkflow struct {
+	name string
+	// what takes it out of use; "" is turning on deliveries.
+	what string
+}
 
 func (e replacesWorkflow) Error() string {
-	return fmt.Sprintf("your order form starts your own workflow %q; turning on deliveries takes it out of use", e.name)
+	what := e.what
+	if what == "" {
+		what = "turning on deliveries"
+	}
+	return fmt.Sprintf("your order form starts your own workflow %q; %s takes it out of use", e.name, what)
 }
 
 // deliveriesView is whether the order form's workflow offers orders to
@@ -124,35 +132,62 @@ func (s *Server) turnOnDeliveriesTx(ctx context.Context, tx pgx.Tx, p *Principal
 	if old != nil && tplID != "storefront-order" && !replace {
 		return deliveriesView{}, replacesWorkflow{name: oldName}
 	}
-	g, err := governanceTx(ctx, tx)
+	wf, err := s.swapOrderWorkflowTx(ctx, tx, p, action, old, orderSwap{template: dispatchOrdersTemplate, name: "Storefront orders with deliveries", suffix: "orders with deliveries",
+		via: "dispatch", what: "deliveries", fourEyes: "with four-eyes publishing, add the Storefront orders delivered by your riders template from Templates and have a second person publish it"}, audit)
 	if err != nil {
 		return deliveriesView{}, err
+	}
+	return deliveriesView{On: true, WorkflowID: &wf}, audit("dispatch.turned_on", wf.String(), map[string]any{"replaced": old != nil})
+}
+
+// orderSwap says what an order form's workflow is replaced with, and the
+// words of the refusals: deliveries (dispatch-orders) or the order desk
+// (ecommerce-order, desk.go).
+type orderSwap struct {
+	template string // the template the new workflow is made from
+	name     string // its name for the built-in order form
+	suffix   string // its name after a front's, "Shoes: <suffix>"
+	via      string // what the audit says took the old one out
+	what     string // "deliveries", "the order desk": what could not be turned on
+	fourEyes string // what to do instead under four-eyes publishing
+}
+
+// swapOrderWorkflowTx makes an order form's workflow from a template and
+// publishes it in place of the one the form starts now (old), which is
+// taken out of every environment in the same change, so the form never
+// has none and never two. action is another front's order action, or nil
+// for the built-in order form. Under four-eyes publishing it is refused,
+// since the form would start nothing while the new workflow waited.
+func (s *Server) swapOrderWorkflowTx(ctx context.Context, tx pgx.Tx, p *Principal, action, old *uuid.UUID, x orderSwap, audit func(action, target string, detail map[string]any) error) (uuid.UUID, error) {
+	g, err := governanceTx(ctx, tx)
+	if err != nil {
+		return uuid.Nil, err
 	}
 	wait, err := publishNeedsApproval(ctx, tx, g, nil)
 	if err != nil {
-		return deliveriesView{}, err
+		return uuid.Nil, err
 	}
 	if wait {
-		return deliveriesView{}, fmt.Errorf("%w: with four-eyes publishing, add the Storefront orders delivered by your riders template from Templates and have a second person publish it", errConflict)
+		return uuid.Nil, fmt.Errorf("%w: %s", errConflict, x.fourEyes)
 	}
-	tpl, ok := templates.Default().Get(dispatchOrdersTemplate)
+	tpl, ok := templates.Default().Get(x.template)
 	if !ok {
-		return deliveriesView{}, fmt.Errorf("%w: deliveries are not available here", errConflict)
+		return uuid.Nil, fmt.Errorf("%w: %s are not available here", errConflict, x.what)
 	}
-	name := "Storefront orders with deliveries"
+	name := x.name
 	if action != nil {
 		var front string
 		if err := tx.QueryRow(ctx, `SELECT f.name FROM storefront_actions a JOIN storefront_fronts f ON f.id = a.front_id WHERE a.id = $1`, *action).Scan(&front); err != nil {
-			return deliveriesView{}, err
+			return uuid.Nil, err
 		}
-		name = front + ": orders with deliveries"
+		name = front + ": " + x.suffix
 		if tpl, err = templateForAction(tpl, *action); err != nil {
-			return deliveriesView{}, err
+			return uuid.Nil, err
 		}
 	}
 	wf, _, err := s.instantiateTx(ctx, tx, p, tpl, map[string]any{}, name, audit)
 	if err != nil {
-		return deliveriesView{}, err
+		return uuid.Nil, err
 	}
 	if old != nil {
 		// Out of every environment it is deployed in: publishing deploys
@@ -160,7 +195,7 @@ func (s *Server) turnOnDeliveriesTx(ctx context.Context, tx pgx.Tx, p *Principal
 		rows, err := tx.Query(ctx, `SELECT environment, max(version) FROM (SELECT environment, version FROM deployments WHERE workflow_id = $1
 			UNION SELECT environment, version FROM triggers WHERE workflow_id = $1) d GROUP BY environment ORDER BY environment`, *old)
 		if err != nil {
-			return deliveriesView{}, err
+			return uuid.Nil, err
 		}
 		type deployed struct {
 			env string
@@ -171,14 +206,14 @@ func (s *Server) turnOnDeliveriesTx(ctx context.Context, tx pgx.Tx, p *Principal
 			return d, r.Scan(&d.env, &d.v)
 		})
 		if err != nil {
-			return deliveriesView{}, err
+			return uuid.Nil, err
 		}
 		for _, d := range envs {
 			if err := undeployTx(ctx, tx, *old, d.env); err != nil {
-				return deliveriesView{}, err
+				return uuid.Nil, err
 			}
-			if err := audit("workflow.undeploy", fmt.Sprintf("%s/%d", *old, d.v), map[string]any{"environment": d.env, "via": "dispatch", "replaced_by": wf.String()}); err != nil {
-				return deliveriesView{}, err
+			if err := audit("workflow.undeploy", fmt.Sprintf("%s/%d", *old, d.v), map[string]any{"environment": d.env, "via": x.via, "replaced_by": wf.String()}); err != nil {
+				return uuid.Nil, err
 			}
 		}
 	}
@@ -188,22 +223,22 @@ func (s *Server) turnOnDeliveriesTx(ctx context.Context, tx pgx.Tx, p *Principal
 	}
 	probs, _, published, err := s.publishTx(ctx, tx, p.TenantID, wf, 1, by, "")
 	if err != nil {
-		return deliveriesView{}, err
+		return uuid.Nil, err
 	}
 	if len(probs) > 0 {
 		msgs := make([]string, len(probs))
 		for i, pr := range probs {
 			msgs[i] = pr.Message
 		}
-		return deliveriesView{}, fmt.Errorf("%w: deliveries could not be turned on: %s", errConflict, strings.Join(msgs, "; "))
+		return uuid.Nil, fmt.Errorf("%w: %s could not be turned on: %s", errConflict, x.what, strings.Join(msgs, "; "))
 	}
 	if !published {
-		return deliveriesView{}, fmt.Errorf("%w: deliveries could not be turned on: publishing waits for an approval", errConflict)
+		return uuid.Nil, fmt.Errorf("%w: %s could not be turned on: publishing waits for an approval", errConflict, x.what)
 	}
 	if v, err := deployedVersion(ctx, tx, wf, "prod"); err != nil || v == 0 {
-		return deliveriesView{}, fmt.Errorf("%w: deliveries could not be turned on: your live workflows need an approval to change", errConflict)
+		return uuid.Nil, fmt.Errorf("%w: %s could not be turned on: your live workflows need an approval to change", errConflict, x.what)
 	}
-	return deliveriesView{On: true, WorkflowID: &wf}, audit("dispatch.turned_on", wf.String(), map[string]any{"replaced": old != nil})
+	return wf, nil
 }
 
 // getDeliveriesOn is GET /v1/dispatch/workflow.

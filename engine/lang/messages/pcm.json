@@ -1999,6 +1999,34 @@
       "text": "I don deliver",
       "reviewed": false
     },
+    "rider.btn.failed": {
+      "text": "I no fit deliver",
+      "reviewed": false
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Dem no dey pick",
+      "reviewed": false
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Dem no dey house",
+      "reviewed": false
+    },
+    "rider.btn.fail.no_money": {
+      "text": "Money no dey",
+      "reviewed": false
+    },
+    "rider.btn.fail.refused": {
+      "text": "Dem no gree collect",
+      "reviewed": false
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Dem want another day",
+      "reviewed": false
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Address no correct",
+      "reviewed": false
+    },
     "rider.btn.new_number": {
       "text": "New number",
       "reviewed": false,
@@ -2006,6 +2034,14 @@
     },
     "rider.btn.picked_up": {
       "text": "I don carry am",
+      "reviewed": false
+    },
+    "rider.btn.stock_arrived": {
+      "text": "E don reach",
+      "reviewed": false
+    },
+    "rider.btn.stock_short": {
+      "text": "No be all come",
       "reviewed": false
     },
     "rider.busy": {
@@ -2035,6 +2071,18 @@
     },
     "rider.done": {
       "text": "Thank you: {reference} don deliver.",
+      "reviewed": false
+    },
+    "rider.why": {
+      "text": "{reference}: wetin make you no fit deliver am?",
+      "reviewed": false
+    },
+    "rider.why_more": {
+      "text": "Or one of dis ones, for {reference}:",
+      "reviewed": false
+    },
+    "rider.failed": {
+      "text": "We don mark {reference} as not delivered. Carry am go back to {business}; dem go tell you if e go go out again.",
       "reviewed": false
     },
     "rider.done_proof": {
@@ -2107,6 +2155,14 @@
       "reviewed": false,
       "same": true
     },
+    "money.daily.desk": {
+      "text": "Order desk: {orders} order enter, {confirmed} don confirm, {delivered} don deliver.",
+      "reviewed": false
+    },
+    "money.daily.desk_made": {
+      "text": "Dem bring {amount} gain.",
+      "reviewed": false
+    },
     "money.daily.card": {
       "text": "Your morning card, each line go open im tool: {link}",
       "reviewed": false
@@ -2162,6 +2218,54 @@
     },
     "rider.released": {
       "text": "{business} don collect {reference} back: you no need deliver am again.",
+      "reviewed": false
+    },
+    "rider.statement.head": {
+      "text": "Your last {days} days be dis:",
+      "reviewed": false
+    },
+    "rider.statement.delivered": {
+      "text": "You deliver {delivered}. Cash wey you collect: {collected}.",
+      "reviewed": false
+    },
+    "rider.statement.kept": {
+      "text": "Wetin you keep as your fee: {kept}.",
+      "reviewed": false
+    },
+    "rider.statement.sent": {
+      "text": "Wetin you send back: {sent}.",
+      "reviewed": false
+    },
+    "rider.statement.owed": {
+      "text": "Wetin remain to send back: {owed}, for {orders} orders.",
+      "reviewed": false
+    },
+    "rider.statement.clear": {
+      "text": "You no owe anything. Thank you.",
+      "reviewed": false
+    },
+    "rider.statement.stock": {
+      "text": "Stock wey dey your hand: {units}.",
+      "reviewed": false
+    },
+    "rider.stock_sent": {
+      "text": "{business} don send you {quantity} × {item} to hold and dey deliver from. Tap E don reach when all of am reach your hand.",
+      "reviewed": false
+    },
+    "rider.stock_carrier": {
+      "text": "Dem send am with {carrier}, waybill {waybill}.",
+      "reviewed": false
+    },
+    "rider.stock_arrived": {
+      "text": "Thank you. {quantity} × {item} dey your hand now.",
+      "reviewed": false
+    },
+    "rider.stock_asked": {
+      "text": "Thank you. {business} go check how many come.",
+      "reviewed": false
+    },
+    "rider.stock_answered": {
+      "text": "Dem don answer for that stock before.",
       "reviewed": false
     },
     "rider.unpaid": {

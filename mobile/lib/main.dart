@@ -61,6 +61,7 @@ import 'chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import 'chat/group_new.dart' show GroupJoinScreen;
 import 'chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import 'chat/people_find.dart' show PersonLinkScreen;
+import 'app/sales_desk.dart';
 import 'school/school_clearance.dart' show GateScreen;
 import 'school/school_tab.dart' show SchoolTab;
 import 'chat/deliveries_tab.dart' show DeliveriesTab;
@@ -850,6 +851,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     // Someone with the gate role only: the gate is the app.
     if (widget.auth.me?.gateOnly == true) return GateScreen(auth: widget.auth, onSignOut: () => unawaited(signOutAsking(context, widget.auth)));
+    // Someone with the Sales person role only: the order desk is the app.
+    if (widget.auth.me?.salesOnly == true) return SalesDeskScreen(auth: widget.auth, onSignOut: () => unawaited(signOutAsking(context, widget.auth)));
     // The microphone only while voice is on and a speech service is set
     // up (A4); the settings page saving shows or hides it at once.
     return ValueListenableBuilder<bool>(

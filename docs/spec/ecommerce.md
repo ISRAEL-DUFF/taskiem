@@ -1,6 +1,6 @@
 # E-commerce: an area for businesses that sell by order form and deliver across states
 
-Status: **plan; not built, and nothing here is decided.** Written 7 December 2026 at the founder's ask ("just as we have the school area today, I want to have an e-commerce area too, challenging existing systems such as Sniper"), and read against the code the same day (§3). §14 lists what the founder has to decide, each with a recommendation. Builds on [forms that sell](forms-that-sell.md) (built, L0 to L4), [storefronts](../storefronts.md) and [fronts](fronts.md) ([0059](../decisions/0059-fronts.md)), [dispatch](../dispatch.md) ([0055](../decisions/0055-dispatch-with-own-riders.md), [0065](../decisions/0065-riders-are-organisations.md)), [stock](../stock.md) ([0057](../decisions/0057-stock-by-chat.md), [0070](../decisions/0070-stock-apart-from-products.md)), [the money log](../money-log.md) and [matching](../matching.md), [staff and their tasks](chat-five-more-flows.md), [business areas](business-areas.md) and [Schools](../schools.md), whose shape as an area this one follows.
+Status: **decided 7 December 2026: the founder took every recommendation of §14** ([decision 0075](../decisions/0075-ecommerce-area.md)); **E0 being built**. Written 7 December 2026 at the founder's ask ("just as we have the school area today, I want to have an e-commerce area too, challenging existing systems such as Sniper"), and read against the code the same day (§3). §14 lists what the founder has to decide, each with a recommendation. Builds on [forms that sell](forms-that-sell.md) (built, L0 to L4), [storefronts](../storefronts.md) and [fronts](fronts.md) ([0059](../decisions/0059-fronts.md)), [dispatch](../dispatch.md) ([0055](../decisions/0055-dispatch-with-own-riders.md), [0065](../decisions/0065-riders-are-organisations.md)), [stock](../stock.md) ([0057](../decisions/0057-stock-by-chat.md), [0070](../decisions/0070-stock-apart-from-products.md)), [the money log](../money-log.md) and [matching](../matching.md), [staff and their tasks](chat-five-more-flows.md), [business areas](business-areas.md) and [Schools](../schools.md), whose shape as an area this one follows.
 
 **What Taskiem is for** ([0068, amendment](../decisions/0068-taskiem-for-everyone.md#amendment-2026-11-19-what-taskiem-is-for)): this plan is weighed by the work it takes off a seller. A pay-on-delivery business today runs on a form tool, a spreadsheet of orders, WhatsApp groups with its sales people and its delivery agents, and a notebook of who holds which stock and whose cash. After this plan an order travels from the form to the bank in one place, and each person in the chain does their part from their own chat.
 
@@ -290,6 +290,8 @@ For the owner and managers: `desk` (who holds what, what is waiting), `give AK-7
 
 ## 14. For the founder to decide
 
+On 7 December 2026 the founder took each recommendation below as the decision ([0075](../decisions/0075-ecommerce-area.md)); any can still be changed, and the build follows.
+
 | # | Question | Recommendation |
 | --- | --- | --- |
 | 1 | Who is the first customer: a seller alone, or a team with sales people and agents in several states? | **The team.** It is who pays for Sniper, and it makes the desk the first thing built. A seller alone is served today by forms that sell |
@@ -306,7 +308,7 @@ For the owner and managers: `desk` (who holds what, what is waiting), `give AK-7
 
 ## 15. Phases
 
-Each is its own pull request, in this order, after forms that sell is merged.
+Built in this order, after forms that sell is merged. The founder asked on 7 December 2026 for the phases to be built on one branch and merged as one pull request.
 
 | Phase | What | Done when |
 | --- | --- | --- |
@@ -378,3 +380,120 @@ Named here so the size is seen; migration numbers are taken when each phase is b
 | Follow-up reminders for sales people as a new thing | Tasks already nudge, tell the giver when late and work from WhatsApp; the desk's call-backs are the same mechanism |
 | Deposits as new work | Part payments with a deposit are built for bookings and hires; a commitment fee is that on an order form |
 | Tracking as a feature to add | Forms that sell chose not to track; adding pixels is a reversal to decide, not a task |
+
+## 21. As built: E0 (7 December 2026)
+
+What is in the code after the first phase, and where it differs from the sections above. The guide is [E-commerce](../ecommerce.md).
+
+- **The area.** `ecommerce` in `engine/areas`, off by default, needing `storefront`, `orders`, `stock` and `money`; `/v1/desk` is refused while it is off. It is turned on from What your business uses, where the Desk manager role is offered. A signup answer of its own ("I sell online and deliver") is not built: a business turns the area on.
+- **Permissions and roles.** `desk.work` and `desk.manage`. Sales person (`sales`) is built in and holds `desk.work` alone; such a session is refused every route but `/v1/me`, sign-out and `/v1/desk`, by the same list that confines the gate (`confined` in `api/desk.go`). Desk manager (`desk_manager`: `desk.manage`, `desk.work`, `order.handle`) is a custom role, added when asked for and the plan has custom roles. Owner and admin hold both permissions; operator holds `desk.work`.
+- **The desk.** `desk_orders` keeps who holds each order and its answer, `desk_events` what happened (migration 01490). `desk@1 give` gives an order to the sales person holding the fewest unanswered orders (then the one given to longest ago); with nobody on the desk the order waits there, unheld, for a manager. Rotation by who is clocked in is E1.
+- **The workflow.** `ecommerce-order`: `desk@1 give`, then a signal step waiting for `desk.answered` (72 hours, after which the order is declined as unanswered), then `storefront@1 decide` with the answer, and the rest as `dispatch-orders`. So Confirmed is the order's acceptance (§14, 2), recorded by the same step an owner's Accept uses. A form is put on the desk from the Desk page (`POST /v1/desk/forms`), which swaps the form's workflow as turning on deliveries does.
+- **Answers.** Confirmed and Cancelled (with one of six reasons). No answer, call back, switched off, the call-back reminders and the amount above which a manager is asked as well are E1.
+- **What a sales person sees.** The list carries no buyer's details; opening an order shows them and is audited the first time for each person. An order held by somebody else answers 404.
+- **Sources.** `?src=` on an order form's link is kept on the order (`storefront_orders.source`), shown on the desk, and given to the workflow as `trigger.body.source`. Lower-case letters, digits, `-` and `_`, forty at most; anything else is dropped. Booking forms and hosted forms do not carry it yet.
+- **Screens.** The web has the Desk page, the sales person's one screen, and Agents and Profit as pages that say what will be there. The phone app names the role and the area and shows a sales person where to work; the desk in the app and in chat is E1.
+
+## 22. As built: E1 (7 December 2026)
+
+The desk at work. Where this differs from §5 it is said.
+
+- **The four answers.** Confirmed, Not reached, Not now and Cancelled, from the web, the app and the holder's chat (`deskAnswer` in `api/desk_work.go` is the one place all three go through). Not reached brings the order back after 1 hour, 3 hours and the next morning at 8 (Lagos time; there is no time zone per business), and the fourth lapses it as `never_reached`. The buyer's one message goes after the first. Not now takes a day from tomorrow to ten days on (§5.2 set no limit; the order's run does not wait for ever). Correcting the address, area, package or day while confirming is not built.
+- **In chat.** The holder gets the order's card as a staff task's is sent: on each of WhatsApp, Telegram and Slack they have linked, otherwise in their Taskiem chat. WhatsApp takes three buttons, so the card has Confirmed, Not reached and More; More leads to Not now (Tomorrow, In 3 days, In a week) and Cancelled (the reasons, three at a time). Outside WhatsApp's 24 hours the card goes as the business message template, without buttons. The button ids are plain (`dsk:<verb>:<reference>`), as a task's are; what protects an order is that the answer is refused unless the person holds it or manages the desk.
+- **Details opened.** Sending the card carries the buyer's name and number, so it is recorded and audited (`desk.details`) as opening them is, once per person and order. It does not count as the holder having opened the order.
+- **The sweep** (`DeskTick`, every 20 seconds, over `taskiem_desk_waiting_tenants()`): call-backs due are brought back; orders nobody holds are given once someone can take them; an order unopened for 30 minutes between 8 and 20 Lagos time passes to the next person, at most once round the people on the desk, and those with `desk.manage` get a notice; an order with no answer for 72 hours from when it was made or last brought back lapses as `unanswered`. Nothing moves while the area is off. Working hours are fixed, not the business's own.
+- **Lapsing** is the desk's now. `ecommerce-order` waits 15 days for the signal as a backstop, and its run may last 30 days.
+- **Rotation and clocking in.** The desk's people are taken to clock in when one of them who has held an order clocked in during the last fortnight; then someone clocked out is given nothing, by rotation or by passing on. A manager may still give them an order by hand. Giving a form's or a product's orders to named people is not built.
+- **A sales person's session** may also link and unlink its own WhatsApp and Telegram; the desk's one screen on the web offers it.
+- **Screens.** The web's desk has To call, To call back, Confirmed, Cancelled and All in place of columns, and the four answers on an order. The app's desk is a list with To call and To call back and an order's page; it is built for a sales person's own session, and a manager uses the web.
+
+## 23. As built: E2 (7 December 2026)
+
+Outcomes and held orders. Where this differs from §6 it is said.
+
+- **Could not deliver.** A rider's tap beside Delivered, from picked up or at the door, on WhatsApp and Telegram and as the words "could not deliver". They are asked why with the six reasons as buttons, three and three (`dispatch.Failed`, `dispatch.FailedFor`). Riders have no web page, and a dispatch company's riders (a linked rider business) do not have the tap yet.
+- **No `delivery_failed` order status.** §6.1 says the order becomes `delivery_failed`. Built instead: the delivery is `failed` with its reason, and the order goes back to `accepted` (or `paid`), exactly as when a rider is released, so it can be offered again by the code that exists. What the plan wanted from the status is on the desk: `desk_orders.delivery` (`failed`, `retry`, `closed`), the reason and how many tries. A new order status would have had to be added to every list of statuses across the server, the web, the app and the five languages, for nothing a person would see differently.
+- **Try again and Close it.** By the order's sales person or a manager, from the web, the app and the card in chat. Try again offers the order to the rider whose delivery failed (rotation alone leaves out everyone who had it before); on a day, the sweep offers it that morning. Close cancels the order and ends its run's wait. Two failures are the sales person's limit; a manager may still send it out; with no word for a day the sweep closes it. Returning the goods to stock (§7.4) is E3.
+- **The customer** is told nothing new by a failed delivery; the cancel of Close it is the order's ordinary cancel.
+- **Held orders.** Decided when the order reaches the desk (`holdTx`), from the phone index's keyed hash of the buyer's phone (`customer_phone_index`), never the number: blocked first, then the same order again (same phone, an order still unanswered, in the last 24 hours, with one of the same things in it), then not taken before (two or more ended `never_reached`, `fake`, or with a delivery `refused`). Blocked is given to nobody until a manager releases it, then by rotation at the next sweep; the other two are given at once, the same order again to whoever has the first. All three sort below unmarked orders. Confirming one of a pair cancels the other as `duplicate`. A commitment fee for held orders (§9.3) is E6.
+- **The blocked list** (`desk_blocked`): the keyed hash, the order it was blocked from, a note, who and when. A manager blocks from an order or by a number (hashed, not kept), and unblocks. A sales person's fake answer does not block by itself: a manager blocks from that order.
+- **Orders with no phone in the index** (trade orders, or a server without the index's key) are never held.
+
+## 24. Review of E0 to E2 (7 December 2026)
+
+A review of the three phases together found these, all fixed in the same pull request:
+
+- **Clocking in** (§22) took the whole desk to clock in when anyone who had ever held an order did, so an owner who clocks in for the shop and once gave themself an order made every sales person look clocked out. It is now decided from the people the desk gives orders to alone.
+- **A delivery kept for a day** that could not be offered when the day came was left out of every list. It now goes back to be tried again or closed, and its sales person is told.
+- **The same order again**: an order a manager let through is an order of its own and is no longer closed with its pair; a third sent again is closed with the first.
+- **The source word** was lost through a hosted form's redirect to the form that sells, and from the bag step to the details. Both carry it now.
+- **An answer whose workflow was not told** (the telling failed after the answer was kept, at a lapse or the fourth Not reached) left the run waiting for days. `desk_orders.signalled_at` marks the telling, and the sweep tells what is not marked.
+- **Not taken before** counted an order refused at the door once and delivered on the second try. It counts a refusal only when the order was closed for it.
+- **The second failed delivery** told the sales person a manager could send it out, and told no manager. Those with `desk.manage` get a notice then, and when the order has no holder.
+- **A sales person with no chat linked** was sent their card to a Taskiem chat their session cannot open, with the audit of the buyer's details. Nothing is sent or audited then; they see the order on the desk.
+- **A blocked number's order** lapses after three days like any other, and the buyer is then told it was declined. The guide said the buyer is told nothing; it now says the form tells them nothing.
+
+Left as it is: the app's desk screen draws its own head, as the gate's screen does, since neither has a page to go back to.
+
+## 25. As built: E3 (7 December 2026)
+
+Stock with agents. Where this differs from §7 it is said.
+
+- **One count, with a ledger beside it.** §7.1 has an item's count become the sum of counts by holder, with a holder on each movement. Built instead: `stock_items.count` and `stock_movements` are untouched (stock is taken when an order is accepted, by a trigger that owns the count), and three tables say where that count is: `rider_stock` (what each rider holds), `stock_sendings` (what is on the way to one) and `rider_stock_moves` (what happened to a rider's holding). The shelf is the count less what riders hold and what is on the way. So "on the way" is counted on neither the shelf nor with a rider, as §7.1 asks, and it is still in the item's own count until it is found lost. A business with no rider holding anything sees nothing new. The code is `engine/riderstock`.
+- **Sending and arriving.** From the Agents page (`/v1/desk/agents`, `desk.manage`). The rider's card has It arrived and Not all came. Not all came does not ask the rider for a number (riders have no way to answer a question in chat): the business's managers are told and record how many arrived. What did not arrive is an `adjustment` stock movement of the item ("Lost on the way to a rider") and a `lost_on_way` row against the rider. The chat command `send 20 ear cleaners to Musa` is not built.
+- **An order goes to a rider with the goods** (`candidates` in `engine/dispatch`): where a rider covering the area holds any of what the order takes, only riders holding all of it are offered it; with none, the order is `no_rider` and the owner's message says who holds the goods and who "holds some of the goods but not enough". Where nobody in the area holds any, rotation is unchanged. A rider the owner names is offered the order whatever they hold. "Nearest" is the riders who cover the area; there are no distances.
+- **Delivered** lowers what the rider holds by what the order took, never below nothing, once per order and item. An order the owner marks completed by hand does not lower a rider's holding.
+- **What comes back.** Stock is taken back to the shelf at once on the business's word (§7.1 has it on the way back, the same way as out). A count is recorded by a manager; **Count what you hold** as a card the rider answers is not built, for the same reason as above. A shortfall is an `adjustment` movement ("Missing at a count of a rider's stock") and against the rider.
+- **Screens.** The web's Agents page. Nothing in the phone app yet: a manager uses the web, and a rider has their chat.
+
+## 26. As built: E4 (8 December 2026)
+
+Remittance. It builds on what riders already had (`rider_remittances`, one row for each delivery's cash, settled oldest first by `RemitTx`); it does not replace it.
+
+- **Fees kept or paid.** `riders.keeps_fee`. When a rider who keeps their fee takes cash at the door, the delivery records `fee_kept_kobo` (the fee, or the cash if that is less) and the remittance row is for the cash less that; a delivery whose cash is all fee owes nothing. Fees due to a rider (`/v1/riders/pay`, the owner's confirm alert) leave out what was kept, so a fee is never paid twice. The setting acts from the next delivery; deliveries already made keep what they recorded.
+- **One transfer for many orders.** `GET /v1/desk/agents/{rider}/statement` offers, with the statement, up to five money log entries that could be the rider's: money in, not cash, settled, in the last 14 days, with something left that is not counted for anything and no more than the rider owes; the one for exactly what they owe first. `POST /v1/desk/agents/{rider}/remit {"entry_id"}` counts all that is left of the entry against their orders oldest first, under the entry's lock, and ties the remittance parts to it, so it cannot be counted twice. `{"amount_kobo", "how": "cash"}` records cash handed in. Nothing is matched without a person's word: a transfer for the same amount may be a buyer's.
+- **Statements.** For 7, 30 or 90 days: delivered, could not deliver, cash collected, fees kept, fees due, sent back, set against pay; and as of now, what is owed, for how many orders, since when, and the stock they hold with what it sells for. `POST .../statement/send` sends it to the rider's chat in their language (`rider.statement.*`). A statement sent by itself on a day the business chooses is not built.
+- **Not built:** paying a rider for a delivery that could not be made (§8 leaves the amount to the business; there is no place yet to say it), and remittance by the rider's own word in chat ("I sent 27,500").
+- **Screens.** The web's Agents page: what each rider owes on their row, and a Money sheet with the statement, the transfers to count, cash handed in, the setting, and Send to their chat. `desk.manage`.
+
+## 27. As built: E5 (8 December 2026)
+
+Profit. Where this differs from §10 and §11 it is said.
+
+- **The figures** (`engine/desk/profit.go`, `GET /v1/desk/profit?days=7|30|90`). Three counts, each of what happened in the period: orders that came to the desk, orders answered Confirmed, orders delivered. Money is of the orders delivered in the period: sales is the order's total when it was paid (paid online, or cash or a transfer taken at the door), nothing otherwise; goods is the order's stock movements at the movement's cost, else the item's cost price, else the last cost a movement of the item kept; delivery is the delivering rider's fee, kept from the cash or not; adverts is what was entered as spent; commission by the rules. Made is sales less the rest. Fees for failed tries are not a cost yet (E4 did not build paying for them).
+- **By product, person, state, agent and source.** A product's row has units, sales (its lines) and goods; delivery, adverts and commission are not shared out between products. A person's row counts orders by who holds them and money by who answered. State is the delivery area the buyer chose (`storefront_orders.zone`), which is what the order keeps. Agent is the rider who delivered, a holder of stock or not. Adverts are on the source's row and the total only.
+- **Delivered orders with no cost** are counted (`no_cost`) and the page says so, since their goods count as nothing.
+- **Commission** (`desk_commission`, `GET`/`PUT /v1/desk/commission`): an amount, or hundredths of a percent of what the buyer paid, for everyone or one person; a person's own rule wins. Earned only on an order delivered and paid. Adding it to payroll is not built.
+- **Sources** (`desk_sources`, `desk_source_spend`, `/v1/desk/sources`): a name and a word (made from the name), a marketer or not; the links are each published form's address with `?src=<word>`, to copy. No code and no QR yet. Spending is entered for a day or a whole month; a month's amount counts by the share of its days in the period. Removing a source removes its spending; orders keep their word.
+- **Who sees what.** The page is `desk.manage`. Without `invoice.read` the costs and what was made are zero and `costs` is false; setting commission and entering or removing spending need `invoice.read` too. `GET /v1/desk/profit/mine` (`desk.work`) is a sales person's own orders, confirmed, delivered and commission, shown on their desk on the web. An agent's own figures are their statement (E4).
+- **The morning line** is in the daily money summary sent to chat (`money.daily.desk`, `money.daily.desk_made`, five languages), for a business with the area on and a day with anything on the desk.
+- **Screens.** The web's Profit page. Nothing in the phone app yet.
+- One migration (`01540_desk_profit`). A page reads at most 20,000 orders; a business past that is told to choose a shorter period.
+
+## 28. As built: E6 (8 December 2026)
+
+More on the form, and orders from outside. Where this differs from §9 it is said.
+
+- **Three options on an order form** (`ActionOptions`: `extra`, `codes`, `commitment_kobo`), published with the page as every option is, and set from the Desk (`PUT /v1/desk/forms/more`), which leaves the form's other settings alone and publishes the page again. The web's general form editor keeps them as they are when it saves.
+- **The extra** (§9.1). An item of the form's list, a price and words, drawn as a tick box under the packages on a form that sells in packages. Ticked, it is a basket line marked `extra`, priced by the public page from the published option and again by the core when it takes the order in (`reprice`), never from the table and never from the browser. The form no longer offering it, or offering another, is a price change the buyer is asked about, as any is. Stock is checked and taken as for any line. **Not built:** the one more thing offered on the status page for ten minutes after ordering; it changes an order under a run that has started and needs its own care.
+- **Discount codes** (§9.2). `discount_codes` (word, amount or hundredths of a percent, products, last day, most uses, a source); `storefront_orders.discount_kobo` and `discount_code`, with `total_kobo` after the discount, so every payment path is unchanged. The public page asks `taskiem_public_discount(storefront, code)` only when a form is sent (behind the form's rate limit), which answers nothing for a code that is unknown, off, past its day or used up; the core asks again in its own scope when it takes the order in, and a difference is a price change. Uses are the orders that used the code and went ahead, counted when asked, so a cancelled order gives its use back. A code's source is written on an order that came with none. On Profit a product's sales are before the discount and the order's are after. The web makes codes for every product; the API also takes the products a code is for.
+- **The commitment fee** (§9.3). `storefront_orders.commitment_kobo`, set by the core from the form's option (never the submission) on an order paid on delivery whose total is above it. The order is `awaiting_payment` for that part; its payment page and the status page ask for it (`AskedKobo`, `taskiem_public_order_money`); reaching it moves the order to `received` and starts its run, with `paid_at` still empty, so every "is it paid" check at the door stays true. The door takes what is left (`Order.DoorKobo`: the total less what was paid), in cash or by the door's one-time account, and the rider owes that. Not reached in time, the order expires as one paid when ordering does. Setting one needs a form whose buyers may pay at the door and a business allowed payment when ordering. **Not built:** asking it only of held orders (§6.2): the hold is decided when the desk is given the order, after take-in, so it needs the hold moved earlier.
+- **Orders from outside** (§14, 9). `Orders.PlaceOutsideTx` writes the order directly, not through the public inbox, whose price check would call every line that is not a catalogue row gone. Lines and prices are the other tool's; a line names no catalogue row, so no stock moves; the buyer's details are sealed and indexed as any order's, so holds and the blocked list apply. `outside_source` and `outside_ref` name it, unique for the business. It joins an order form and starts that form's workflow. A webhook (`desk_inbound`, up to ten a business) has a secret sealed in the vault and shown once; `POST /v1/in/orders/{id}` has no session and trusts the body's HMAC-SHA256 alone: WooCommerce's `X-WC-Webhook-Signature`, or `X-Taskiem-Signature` for the plain shape. `taskiem_desk_inbound_tenant` (a definer listed for review) answers only which active business an address is. `POST /v1/desk/orders/import` brings in a CSV, each row its own order.
+- **Screens.** The web's Desk: More on this form, Discount codes, Orders from other tools. Nothing new in the phone app.
+- Three migrations: `01550_discount_codes`, `01560_order_commitment`, `01570_orders_from_outside`.
+
+## 29. Review of E3 to E6 (8 December 2026)
+
+A review of the four phases found these, fixed with it:
+
+- **A kept fee was paid again.** Confirming a delivery by its reference netted and paid the rider's whole fee, though one who keeps their fee had taken it from the cash. The confirm now pays the fee less what was kept, and settles with nothing to pay when all of it was.
+- **Cash handed in could be recorded twice** when a request was sent again after a lost reply. It is recorded once for the request's key.
+- **A sending of which nothing arrived left no trace against the rider.** A loss against a rider who holds none of the item is now listed.
+- **A commitment fee could be set by the general form save** by a business not allowed payment when ordering. That save and the publish gate now ask as the desk's route does.
+- **An order from outside whose run did not start was stuck**: kept, never on the desk. The run is started whenever the order has none, so the tool sending it again (or the file brought in again) mends it, and a webhook delivery whose run could not start is answered as failed so that the tool does send again.
+- **WooCommerce orders paid online did not arrive**: Order created comes while a gateway order is still pending. The guide and the screen now ask for Order created and Order updated. This is from WooCommerce's documented behaviour and has not been tried against a live shop.
+- **An order the desk could not take failed its delivery**, and a shop's tool stops sending after repeated failures. Such an order from WooCommerce is answered taken false with the reason; two deliveries of one order at once are one order.
+- **A WooCommerce order's total left out tax.** The shop's own total is kept: more than the lines and shipping is a line of its own, less is the order's discount.
+- **Profit counted a day more of spending than of orders.** Its period is now whole days of the business's calendar, today among them.
+- The new pages say money and dates with the shared `naira()` and `dateLabel()`.
+

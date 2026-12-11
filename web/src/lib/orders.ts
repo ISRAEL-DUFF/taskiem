@@ -25,6 +25,12 @@ export interface ActionOptions {
   cancel_refund?: "full" | "keep_deposit";
   /** An order form's line above its button (forms that sell §5.2); "-" for none. */
   notice?: string;
+  /** More on an order form, set from the Desk (e-commerce): one extra
+   * offered under its packages, whether it takes discount codes, and what
+   * paying on delivery pays when ordering. */
+  extra?: { item: string; price_kobo: number; label?: string };
+  codes?: boolean;
+  commitment_kobo?: number;
 }
 
 /** An area the business delivers to and what delivery there costs. */
@@ -300,6 +306,8 @@ export interface ActionForm {
   keepDeposit: boolean;
   /** An order form's line above its button, as typed ("-" for none). */
   notice: string;
+  /** What the Desk set on the form, kept as it is when the form is saved here. */
+  more: Pick<ActionOptions, "extra" | "codes" | "commitment_kobo">;
 }
 
 export function actionForm(a: StorefrontAction): ActionForm {
@@ -319,6 +327,7 @@ export function actionForm(a: StorefrontAction): ActionForm {
     deposit: a.options.deposit_percent ? String(a.options.deposit_percent) : "",
     keepDeposit: a.options.cancel_refund === "keep_deposit",
     notice: a.options.notice ?? "",
+    more: { extra: a.options.extra, codes: a.options.codes, commitment_kobo: a.options.commitment_kobo },
   };
 }
 
@@ -381,6 +390,11 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
     deposit <= 99
   )
     options.deposit_percent = deposit;
+  // What the Desk set stays: this form does not edit it. A commitment is
+  // for buyers who may pay at the door.
+  if (f.more.extra) options.extra = f.more.extra;
+  if (f.more.codes) options.codes = true;
+  if (f.more.commitment_kobo && options.pay_on_delivery) options.commitment_kobo = f.more.commitment_kobo;
   return {
     enabled: f.enabled,
     label: f.label.trim(),

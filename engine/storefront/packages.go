@@ -74,6 +74,12 @@ type PackagesField struct {
 	// Choose is how a product sold in sizes and colours is chosen: "all"
 	// (one choice for every unit, the default) or "each" (one per unit).
 	Choose string `json:"choose,omitempty"`
+	// Extra is the published action's extra, when the core reads the form
+	// to price a submission (not part of the field itself).
+	Extra *ExtraOffer `json:"-"`
+	// Discount is the submission's code as it may be used now, read by the
+	// core beside the form; nil when it may not.
+	Discount *Discount `json:"-"`
 }
 
 // Find is the package of qty, if the field offers one.

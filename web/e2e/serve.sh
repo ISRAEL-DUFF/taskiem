@@ -30,6 +30,8 @@ tenant=$(psql "$dsn" -tAc "SELECT id FROM tenants WHERE name = 'E2E'")
 psql "$dsn" -qc "UPDATE tenants SET advanced = true WHERE id = '$tenant'"
 # It has the Schools area on (schools.spec.ts, accessibility.spec.ts).
 psql "$dsn" -qc "INSERT INTO school_settings (tenant_id, enabled, updated_by) VALUES ('$tenant', true, 'e2e')"
+# And the E-commerce area, so its pages are checked (accessibility.spec.ts).
+psql "$dsn" -qc "INSERT INTO business_areas (tenant_id, area, enabled, updated_by) VALUES ('$tenant', 'ecommerce', true, 'e2e') ON CONFLICT (tenant_id, area) DO UPDATE SET enabled = true"
 # It also publishes a connector in the public catalogue (catalogue.spec.ts).
 bash "$root/web/e2e/seed-catalogue.sh" "$dsn" "$tenant" "$root/$taskiem"
 # A table Taskiem keeps, as the money log makes it (tables.spec.ts): its

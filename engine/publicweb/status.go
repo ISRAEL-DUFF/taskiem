@@ -368,6 +368,10 @@ func statusWords(d *statusData, o OrderState) {
 			d.Headline, d.Refresh = "We have your order "+d.Reference, true
 			d.Lines = []string{"We are preparing your payment. This page will update in a moment."}
 		}
+		// A commitment (ecommerce §9.3): this part now, the rest at the door.
+		if o.Payment == "on_delivery" && o.AskedKobo > 0 && o.AskedKobo < o.TotalKobo {
+			d.Lines = append(d.Lines, "This confirms your order. You pay the rest, "+storefront.FormatNaira(o.TotalKobo-o.PaidKobo-o.AskedKobo)+", when it is delivered.")
+		}
 	case "received", "paid":
 		d.Headline = "Order received"
 		d.Lines = []string{b + " will confirm by SMS."}

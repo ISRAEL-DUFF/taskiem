@@ -358,8 +358,16 @@ func (s *Server) serveFormTrigger(w http.ResponseWriter, r *http.Request, id, su
 			s.formNotice(w, r, http.StatusNotFound, pub.Trigger.Title, pub.Tenant, pub.Business, pub.Business+" is not taking this form right now.")
 			return
 		}
+		// The item asked for and the link's source word go with the buyer.
+		q := url.Values{}
 		if item := r.URL.Query().Get(oneItemQuery); item != "" && len(item) <= 64 {
-			to += "?" + url.Values{oneItemQuery: {item}}.Encode()
+			q.Set(oneItemQuery, item)
+		}
+		if src := storefront.CleanSource(r.URL.Query().Get("src")); src != "" {
+			q.Set("src", src)
+		}
+		if len(q) > 0 {
+			to += "?" + q.Encode()
 		}
 		http.Redirect(w, r, to, http.StatusSeeOther) //nolint:gosec // the storefront's own address, read from the database
 		return

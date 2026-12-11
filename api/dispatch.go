@@ -37,7 +37,12 @@ import (
 const deliveryButtonPrefix = "dl1."
 
 var deliveryActions = map[byte]string{'a': dispatch.Accept, 'c': dispatch.Cant, 'p': dispatch.PickedUp, 'r': dispatch.Arrived, 'd': dispatch.Delivered,
-	'm': dispatch.Cash, 'n': dispatch.NewNumber, proofButton: "proof"}
+	'm': dispatch.Cash, 'n': dispatch.NewNumber, proofButton: "proof",
+	// Could not deliver, and why (ecommerce §6.1).
+	'x': dispatch.Failed, '1': dispatch.FailedFor + "unreachable", '2': dispatch.FailedFor + "not_home", '3': dispatch.FailedFor + "no_money",
+	'4': dispatch.FailedFor + "refused", '5': dispatch.FailedFor + "another_day", '6': dispatch.FailedFor + "wrong_address",
+	// A sending of stock to a rider (desk_agents.go): not a delivery's step.
+	stockArrivedButton: "stock_arrived", stockShortButton: "stock_short"}
 
 // proofButton is "the photo I sent is for this order": not a step of the
 // delivery, so riderPress takes it itself.
@@ -99,7 +104,10 @@ func parseDeliveryButton(key []byte, payload string) (deliveryButton, error) {
 
 // buttonLabels are the message ids of the actions' button titles.
 var buttonLabels = map[byte]string{'a': "rider.btn.accept", 'c': "rider.btn.cant", 'p': "rider.btn.picked_up", 'r': "rider.btn.arrived",
-	'd': "rider.btn.delivered", 'm': "rider.btn.cash", 'n': "rider.btn.new_number"}
+	'd': "rider.btn.delivered", 'm': "rider.btn.cash", 'n': "rider.btn.new_number", 'x': "rider.btn.failed",
+	'1': "rider.btn.fail.unreachable", '2': "rider.btn.fail.not_home", '3': "rider.btn.fail.no_money",
+	'4': "rider.btn.fail.refused", '5': "rider.btn.fail.another_day", '6': "rider.btn.fail.wrong_address",
+	stockArrivedButton: "rider.btn.stock_arrived", stockShortButton: "rider.btn.stock_short"}
 
 func deliveryButtons(l lang.Tag, key []byte, b deliveryButton, actions ...byte) []whatsapp.Button {
 	out := make([]whatsapp.Button, 0, len(actions))
@@ -164,19 +172,25 @@ func riderMessage(l lang.Tag, v dispatch.View, stage string) (string, []byte) {
 		}
 		return strings.Join(lines, "\n") + fee + "\n" + tr(l, "rider.held_tail"), []byte{'p'}
 	case dispatch.StageOnWay:
-		return tr(l, "rider.on_way", "reference", v.Reference), []byte{'r'}
+		return tr(l, "rider.on_way", "reference", v.Reference), []byte{'r', 'x'}
 	case dispatch.StageArrived:
-		return tr(l, "rider.arrived", "reference", v.Reference), []byte{'d'}
+		return tr(l, "rider.arrived", "reference", v.Reference), []byte{'d', 'x'}
 	case dispatch.StageDoor:
 		if v.Door == nil {
-			return tr(l, "rider.unpaid", "reference", v.Reference, "total", due), []byte{'m', 'n'}
+			return tr(l, "rider.unpaid", "reference", v.Reference, "total", due), []byte{'m', 'n', 'x'}
 		}
 		return tr(l, "rider.door", "total", storefront.FormatNaira(v.Door.AmountKobo), "account", v.Door.Number, "bank", v.Door.Bank, "name", v.Door.Name,
-			"time", riderClock(v.Door.ExpiresAt)), []byte{'m', 'n'}
+			"time", riderClock(v.Door.ExpiresAt)), []byte{'m', 'n', 'x'}
 	case dispatch.StageUnpaid:
-		return tr(l, "rider.unpaid", "reference", v.Reference, "total", due), []byte{'m', 'n'}
+		return tr(l, "rider.unpaid", "reference", v.Reference, "total", due), []byte{'m', 'n', 'x'}
 	case dispatch.StagePaid:
-		return tr(l, "rider.paid", "reference", v.Reference), []byte{'d'}
+		return tr(l, "rider.paid", "reference", v.Reference), []byte{'d', 'x'}
+	case dispatch.StageWhy:
+		return tr(l, "rider.why", "reference", v.Reference), []byte{'1', '2', '3'}
+	case dispatch.StageWhyMore:
+		return tr(l, "rider.why_more", "reference", v.Reference), []byte{'4', '5', '6'}
+	case dispatch.StageFailed:
+		return tr(l, "rider.failed", "reference", v.Reference, "business", v.Business), nil
 	case dispatch.StageDone:
 		if v.Proof {
 			return tr(l, "rider.done_proof", "reference", v.Reference), nil
@@ -212,7 +226,7 @@ func stageLive(stage, status string) bool {
 		return status == "accepted"
 	case dispatch.StageOnWay:
 		return status == "picked_up"
-	case dispatch.StageArrived, dispatch.StageDoor, dispatch.StageUnpaid, dispatch.StagePaid:
+	case dispatch.StageArrived, dispatch.StageDoor, dispatch.StageUnpaid, dispatch.StagePaid, dispatch.StageWhy, dispatch.StageWhyMore:
 		return status == "arrived" || status == "picked_up"
 	}
 	return true
@@ -321,6 +335,10 @@ func (s *Server) riderPress(ctx context.Context, ch chatChannel, channel, addr, 
 	if err != nil || (ch.OwnTenant() != uuid.Nil && ch.OwnTenant() != b.Tenant) {
 		return invalid()
 	}
+	// Stock sent to a rider: its own record and its own check.
+	if b.Action == stockArrivedButton || b.Action == stockShortButton {
+		return s.riderStockPress(ctx, ch, channel, addr, l, b)
+	}
 	// The pressing address must be the contact the button was sent to,
 	// and that contact the delivery's rider.
 	var mine bool
@@ -389,13 +407,15 @@ var riderActionWords = map[string]string{
 	"arrived": dispatch.Arrived, "here": dispatch.Arrived, "at the door": dispatch.Arrived,
 	"delivered": dispatch.Delivered, "done": dispatch.Delivered,
 	"cash": dispatch.Cash, "cash received": dispatch.Cash,
-	"new number": dispatch.NewNumber,
+	"new number":        dispatch.NewNumber,
+	"could not deliver": dispatch.Failed, "not delivered": dispatch.Failed, "failed": dispatch.Failed,
 }
 
 // actionFits names the statuses a delivery must have for an action.
 var actionFits = map[string][]string{
 	dispatch.Accept: {"offered"}, dispatch.Cant: {"offered"}, dispatch.PickedUp: {"accepted"}, dispatch.Arrived: {"picked_up", "accepted"},
 	dispatch.Delivered: {"arrived", "picked_up"}, dispatch.Cash: {"arrived", "picked_up"}, dispatch.NewNumber: {"arrived"},
+	dispatch.Failed: {"arrived", "picked_up"},
 }
 
 // riderJobWords ask a rider's open deliveries.

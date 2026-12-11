@@ -3543,13 +3543,13 @@ class SignupResult {
 }
 
 class Me {
-  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
+  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.salesOnly, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
 
   /// Whether the business sees the web app's technical parts (the Advanced
   /// switch).
   final bool? advanced;
   /// Which parts of Taskiem the business uses, by area name (storefront,
-  /// orders, stock, money, links, schools), each true when on
+  /// orders, stock, money, links, schools, ecommerce), each true when on
   /// (docs/spec/business-areas.md). GET /v1/settings/areas has them in plain
   /// words.
   final Map<String, dynamic>? areas;
@@ -3580,6 +3580,10 @@ class Me {
   /// false for a business session.
   final bool? personal;
   final Object? roles;
+  /// A sales person's session: the Sales person role's desk.work and nothing
+  /// else. Every route but GET /v1/me, sign-out, linking their own WhatsApp or
+  /// Telegram, and the order desk's (/v1/desk) answers 403 with sales_only.
+  final bool? salesOnly;
   /// Whether the business has the Schools area on (docs/schools.md).
   final bool? schools;
   /// Second proofs (docs/spec/taskiem-for-everyone.md §5.4): whether one is
@@ -3618,6 +3622,7 @@ class Me {
         permissions: (j['permissions'] as List).map((e) => e as String).toList(),
         personal: j['personal'] == null ? null : j['personal'] as bool,
         roles: j['roles'],
+        salesOnly: j['sales_only'] == null ? null : j['sales_only'] as bool,
         schools: j['schools'] == null ? null : j['schools'] as bool,
         secondProof: j['second_proof'] == null ? null : MeSecondProof.fromJson(j['second_proof'] as Map<String, dynamic>),
         teaches: j['teaches'] == null ? null : j['teaches'] as bool,
@@ -3643,6 +3648,7 @@ class Me {
         'permissions': permissions.map((e) => e).toList(),
         'personal': ?personal,
         'roles': ?roles,
+        'sales_only': ?salesOnly,
         'schools': ?schools,
         'second_proof': ?secondProof?.toJson(),
         'teaches': ?teaches,

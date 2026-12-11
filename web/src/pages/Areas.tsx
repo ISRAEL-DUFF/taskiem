@@ -18,6 +18,7 @@ const ICONS: Record<AreaKey, string> = {
   money: "money",
   links: "connections",
   schools: "schools",
+  ecommerce: "phone",
 };
 
 /** A workflow of the business's that uses a part being turned off. */
@@ -33,11 +34,14 @@ export function Areas() {
   const list = useLoad(() => get<{ areas: AreaRow[] }>("/v1/settings/areas"), []);
   const act = useAction();
   const [asking, setAsking] = useState<{ row: AreaRow; affected?: UsedBy[] } | null>(null);
+  // Turning E-commerce on asks first: what comes with it, and the role.
+  const [desk, setDesk] = useState(false);
+  const [deskRole, setDeskRole] = useState(true);
   const rows = list.data?.areas;
 
-  async function send(change: Partial<Record<AreaKey, boolean>>, confirm: boolean) {
+  async function send(change: Partial<Record<AreaKey, boolean>>, confirm: boolean, deskManager = false) {
     const before = new Set((rows ?? []).filter((r) => r.enabled).map((r) => r.area));
-    const out = await put<{ areas: AreaRow[] }>("/v1/settings/areas", { areas: change, confirm });
+    const out = await put<{ areas: AreaRow[] }>("/v1/settings/areas", { areas: change, confirm, ...(deskManager ? { desk_manager_role: true } : {}) });
     list.reload();
     await refresh();
     // What else came on with it, because it needs it.
@@ -93,7 +97,7 @@ export function Areas() {
                         disabled={act.busy || (r.enabled && needs.length > 0)}
                         aria-label={r.name}
                         aria-describedby={lock ? `${r.area}-locked` : undefined}
-                        onChange={(e) => (e.target.checked ? void act.run(() => send({ [r.area]: true }, false), false) : setAsking({ row: r }))}
+                        onChange={(e) => (!e.target.checked ? setAsking({ row: r }) : r.area === "ecommerce" ? setDesk(true) : void act.run(() => send({ [r.area]: true }, false), false))}
                       />
                       <span>{r.enabled ? "On" : "Off"}</span>
                     </label>
@@ -111,6 +115,28 @@ export function Areas() {
       )}
       {!owner && rows && <p className="hint">Only an owner turns parts on or off.</p>}
       <ErrorBox error={act.error} />
+      {desk && (
+        <Modal title="Turn on E-commerce?" onClose={() => setDesk(false)}>
+          <p>You get an order desk: each order of a form you put on it is given to one of your sales people to confirm with the buyer. None of your order forms changes until you put it on the desk.</p>
+          <label className="switch-line">
+            <input type="checkbox" checked={deskRole} onChange={(e) => setDeskRole(e.target.checked)} />
+            <span>Add a Desk manager role, for someone who sees every order on the desk and gives them out</span>
+          </label>
+          <div className="row-actions">
+            <button type="button" onClick={() => setDesk(false)}>
+              Not now
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={act.busy}
+              onClick={() => void act.run(() => send({ ecommerce: true }, false, deskRole), false).then((ok) => ok && setDesk(false))}
+            >
+              Turn on
+            </button>
+          </div>
+        </Modal>
+      )}
       {asking && (
         <TurnOff
           row={asking.row}

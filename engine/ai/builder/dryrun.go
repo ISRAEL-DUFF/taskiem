@@ -200,6 +200,10 @@ func HappyPathWith(def *wd.Definition, reg connector.Lookup, find expansion.Temp
 					// (fronts F5).
 					payload = map[string]any{"reference": "AK-SAMPLE1", "status": "paid", "amount_kobo": 500000, "balance_kobo": 0}
 				}
+				if st.Signal != nil && st.Signal.Event == "desk.answered" {
+					// What a sales person's answer says (ecommerce §5).
+					payload = map[string]any{"reference": "AK-SAMPLE1", "status": "confirmed", "reason": "", "by": "Bisi"}
+				}
 				c.Signals[st.ID] = wdtest.SignalMock{Payload: payload}
 			case "callback":
 				c.Signals[st.ID] = wdtest.SignalMock{Payload: map[string]any{"body": map[string]any{}, "query": map[string]any{}, "received_at": "2026-01-01T09:00:00Z"}}

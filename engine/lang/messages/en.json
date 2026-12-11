@@ -2044,6 +2044,41 @@
       "reviewed": true,
       "context": "A rider's button: handed over (20 characters at most)"
     },
+    "rider.btn.failed": {
+      "text": "Could not deliver",
+      "reviewed": true,
+      "context": "A rider's button: the delivery could not be made (20 characters at most)"
+    },
+    "rider.btn.fail.unreachable": {
+      "text": "Not reachable",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer does not answer (20 characters at most)"
+    },
+    "rider.btn.fail.not_home": {
+      "text": "Not at the address",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: nobody at the address (20 characters at most)"
+    },
+    "rider.btn.fail.no_money": {
+      "text": "No money",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer could not pay (20 characters at most)"
+    },
+    "rider.btn.fail.refused": {
+      "text": "Refused the goods",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer would not take it (20 characters at most)"
+    },
+    "rider.btn.fail.another_day": {
+      "text": "Wants another day",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the customer wants it on another day (20 characters at most)"
+    },
+    "rider.btn.fail.wrong_address": {
+      "text": "Wrong address",
+      "reviewed": true,
+      "context": "A rider's button, why a delivery failed: the address is wrong (20 characters at most)"
+    },
     "rider.btn.new_number": {
       "text": "New number",
       "reviewed": true,
@@ -2053,6 +2088,16 @@
       "text": "Picked up",
       "reviewed": true,
       "context": "A rider's button: they have the order (20 characters at most)"
+    },
+    "rider.btn.stock_arrived": {
+      "text": "It arrived",
+      "reviewed": true,
+      "context": "A rider's button on stock sent to them: all of it arrived (20 characters at most)"
+    },
+    "rider.btn.stock_short": {
+      "text": "Not all came",
+      "reviewed": true,
+      "context": "A rider's button on stock sent to them: some is missing (20 characters at most)"
     },
     "rider.busy": {
       "text": "You're busy until {time}. Send FREE when you can take deliveries again.",
@@ -2088,6 +2133,21 @@
       "text": "Thank you: {reference} is delivered.",
       "reviewed": true,
       "context": "Delivered"
+    },
+    "rider.why": {
+      "text": "{reference}: why could you not deliver it?",
+      "reviewed": true,
+      "context": "Asked of a rider who tapped Could not deliver; the reasons are buttons"
+    },
+    "rider.why_more": {
+      "text": "Or one of these, for {reference}:",
+      "reviewed": true,
+      "context": "A second message with three more reasons a delivery failed"
+    },
+    "rider.failed": {
+      "text": "{reference} is marked not delivered. Take it back to {business}; they will tell you if it goes out again.",
+      "reviewed": true,
+      "context": "To a rider after they said why a delivery could not be made"
     },
     "rider.done_proof": {
       "text": "Thank you: {reference} is delivered. Send a photo of it at the door as proof.",
@@ -2174,6 +2234,16 @@
       "reviewed": true,
       "context": "The morning summary on the chat apps"
     },
+    "money.daily.desk": {
+      "text": "Order desk: {orders} orders came, {confirmed} confirmed, {delivered} delivered.",
+      "reviewed": true,
+      "context": "The morning summary on the chat apps: what the order desk did yesterday"
+    },
+    "money.daily.desk_made": {
+      "text": "They made {amount}.",
+      "reviewed": true,
+      "context": "The morning summary on the chat apps: what yesterday's delivered orders made, after the order desk's line"
+    },
     "money.daily.card": {
       "text": "Your morning card, each line opening its tool: {link}",
       "reviewed": true,
@@ -2243,6 +2313,66 @@
       "text": "{business} took {reference} back: you don't need to deliver it.",
       "reviewed": true,
       "context": "The owner took the order back"
+    },
+    "rider.statement.head": {
+      "text": "Your last {days} days:",
+      "reviewed": true,
+      "context": "The first line of a rider's statement from a business; figures follow, one a line"
+    },
+    "rider.statement.delivered": {
+      "text": "Delivered {delivered}. Cash you collected: {collected}.",
+      "reviewed": true,
+      "context": "A rider's statement: deliveries done and cash taken at the door"
+    },
+    "rider.statement.kept": {
+      "text": "Kept as your fees: {kept}.",
+      "reviewed": true,
+      "context": "A rider's statement: fees they kept from the cash"
+    },
+    "rider.statement.sent": {
+      "text": "Sent back: {sent}.",
+      "reviewed": true,
+      "context": "A rider's statement: money they sent or handed back"
+    },
+    "rider.statement.owed": {
+      "text": "Still to send back: {owed}, for {orders} orders.",
+      "reviewed": true,
+      "context": "A rider's statement: what they still owe, and for how many orders"
+    },
+    "rider.statement.clear": {
+      "text": "You owe nothing. Thank you.",
+      "reviewed": true,
+      "context": "A rider's statement: nothing is owed"
+    },
+    "rider.statement.stock": {
+      "text": "Stock with you: {units}.",
+      "reviewed": true,
+      "context": "A rider's statement: how many of the business's goods they hold"
+    },
+    "rider.stock_sent": {
+      "text": "{business} has sent you {quantity} × {item} to hold and deliver from. Tap It arrived when it is all with you.",
+      "reviewed": true,
+      "context": "To a rider: stock is on its way to them, to deliver the business's orders from"
+    },
+    "rider.stock_carrier": {
+      "text": "Sent by {carrier}, waybill {waybill}.",
+      "reviewed": true,
+      "context": "A line on a rider's stock card: the carrier and the waybill number (either may be empty)"
+    },
+    "rider.stock_arrived": {
+      "text": "Thank you. {quantity} × {item} are with you now.",
+      "reviewed": true,
+      "context": "To a rider after they said stock arrived"
+    },
+    "rider.stock_asked": {
+      "text": "Thank you. {business} will check how many came.",
+      "reviewed": true,
+      "context": "To a rider after they said not all the stock came"
+    },
+    "rider.stock_answered": {
+      "text": "That stock was answered already.",
+      "reviewed": true,
+      "context": "To a rider who taps a stock card's button a second time"
     },
     "rider.unpaid": {
       "text": "{reference} is not paid yet: {total}. Ask the customer to pay, or take cash and tap Cash received.",

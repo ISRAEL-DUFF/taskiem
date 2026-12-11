@@ -1,0 +1,420 @@
+import { useState } from "react";
+import { del, get, post, postOnce, put } from "../api";
+import { useAuth } from "../auth";
+import { nairaShort, typedKobo } from "../lib/agents";
+import {
+  PROFIT_DIMS,
+  countWords,
+  deliveredShare,
+  madeWords,
+  moneyLines,
+  moneyWords,
+  rowName,
+  ruleTyped,
+  ruleValue,
+  ruleWords,
+  sourceLink,
+  spendWords,
+  type CommissionRule,
+  type DeskSource,
+  type ProfitView,
+  type SourcesView,
+} from "../lib/profit";
+import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
+
+// E-commerce > Profit (docs/ecommerce.md): what the desk made in a period,
+// in total and by product, sales person, area, rider and source; what
+// sales people earn; and where buyers come from, with what was spent.
+
+const PERIODS: [number, string][] = [
+  [7, "Last 7 days"],
+  [30, "Last 30 days"],
+  [90, "Last 90 days"],
+];
+
+const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+
+export function DeskProfitPage() {
+  const { can } = useAuth();
+  const [days, setDays] = useState(7);
+  const view = useLoad(() => get<ProfitView>(`/v1/desk/profit?days=${days}`), [days]);
+  const data = view.data;
+  const p = data?.profit;
+  const money = can("invoice.read");
+  return (
+    <>
+      <PageHeader
+        title="Profit"
+        description="What your order desk made: what buyers paid for the orders delivered, less the goods, delivery, adverts and what your sales people earned."
+      />
+      <Field label="Period">
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {PERIODS.map(([d, words]) => (
+            <option key={d} value={d}>
+              {words}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <ErrorBox error={view.error} />
+      {!p && !view.error && <Skeleton rows={5} label="Loading…" />}
+      {p && data && (
+        <>
+          <section aria-labelledby="profit-total-h" className="desk-forms">
+            <h2 id="profit-total-h">In all</h2>
+            <p className="sub" data-testid="profit-counts">
+              {countWords(p.total)}
+              {deliveredShare(p.total) ? ` (${deliveredShare(p.total)} of the orders that came)` : ""}
+            </p>
+            <dl className="agent-statement" data-testid="profit-total">
+              {moneyLines(p.total, data.costs).map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+              {data.costs && (
+                <div className="profit-made">
+                  <dt>{p.total.made_kobo < 0 ? "Lost" : "Made"}</dt>
+                  <dd>{nairaShort(Math.abs(p.total.made_kobo))}</dd>
+                </div>
+              )}
+            </dl>
+            {!data.costs && (
+              <p className="sub" role="note">
+                Costs and what was made show to people who may see your business's money.
+              </p>
+            )}
+            {data.costs && p.no_cost > 0 && (
+              <p className="warning" role="note">
+                {p.no_cost === 1 ? "1 delivered order took" : `${p.no_cost} delivered orders took`} goods with no cost price in Stock, so their goods count as nothing here. Give each item its cost price under
+                Stock.
+              </p>
+            )}
+          </section>
+          {p.total.orders === 0 && p.total.confirmed === 0 && p.total.delivered === 0 ? (
+            <EmptyState icon="reports">No order reached your desk in this period.</EmptyState>
+          ) : (
+            PROFIT_DIMS.map(([dim, title]) =>
+              p[dim].length === 0 ? null : (
+                <section key={dim} aria-labelledby={`profit-by-${dim}-h`} className="desk-forms">
+                  <h2 id={`profit-by-${dim}-h`}>{title}</h2>
+                  <Items label={title}>
+                    {p[dim].map((r) => (
+                      <Row
+                        key={r.key || "none"}
+                        letter={rowName(dim, r).charAt(0).toUpperCase()}
+                        title={rowName(dim, r)}
+                        testid={`profit-${dim}`}
+                        side={data.costs && dim !== "products" ? <span className={r.made_kobo < 0 ? "profit-side lost" : "profit-side"}>{madeWords(r.made_kobo)}</span> : undefined}
+                        sub={
+                          <>
+                            <span className="sub">{countWords(r, dim)}</span>
+                            <span className="sub">{moneyWords(r, data.costs, dim)}</span>
+                          </>
+                        }
+                      />
+                    ))}
+                  </Items>
+                </section>
+              ),
+            )
+          )}
+        </>
+      )}
+      <Commission canSet={money} onSet={view.reload} />
+      <Sources money={money} onChange={view.reload} />
+    </>
+  );
+}
+
+interface CommissionView {
+  rules: CommissionRule[];
+  people: { id: string; name: string }[];
+}
+
+function Commission({ canSet, onSet }: { canSet: boolean; onSet: () => void }) {
+  const view = useLoad(() => get<CommissionView>("/v1/desk/commission"), []);
+  const [changing, setChanging] = useState(false);
+  const data = view.data;
+  const who = (r: CommissionRule) => (r.user_id === null ? "Everyone" : (data?.people.find((x) => x.id === r.user_id)?.name ?? "Someone who has left"));
+  return (
+    <section aria-labelledby="profit-commission-h" className="desk-forms">
+      <h2 id="profit-commission-h">What sales people earn</h2>
+      <p className="sub">For each order that was delivered and paid for. Nothing is earned for an order that was only confirmed.</p>
+      <ErrorBox error={view.error} />
+      {data && data.rules.length === 0 && <p className="sub">No rule yet: sales people earn nothing here.</p>}
+      {data && data.rules.length > 0 && (
+        <Items label="What sales people earn">
+          {data.rules.map((r) => (
+            <Row key={r.user_id ?? "all"} icon="members" title={who(r)} testid="profit-rule" sub={<span className="sub">{ruleWords(r)}</span>} />
+          ))}
+        </Items>
+      )}
+      {data && canSet && (
+        <p>
+          <button type="button" onClick={() => setChanging(true)}>
+            Change what they earn
+          </button>
+        </p>
+      )}
+      {changing && data && (
+        <CommissionForm
+          view={data}
+          onClose={() => setChanging(false)}
+          onDone={() => {
+            setChanging(false);
+            view.reload();
+            onSet();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+type RuleDraft = { kind: "none" | "amount" | "percent"; raw: string };
+const NO_RULE: RuleDraft = { kind: "none", raw: "" };
+
+function CommissionForm({ view, onClose, onDone }: { view: CommissionView; onClose: () => void; onDone: () => void }) {
+  const start = (id: string | null): RuleDraft => {
+    const r = view.rules.find((x) => x.user_id === id);
+    return r ? { kind: r.kind, raw: ruleTyped(r) } : { kind: "none", raw: "" };
+  };
+  const [drafts, setDrafts] = useState<Record<string, RuleDraft>>(() => Object.fromEntries([["", start(null)], ...view.people.map((x) => [x.id, start(x.id)] as [string, RuleDraft])]));
+  const act = useAction();
+  const set = (id: string, d: Partial<RuleDraft>) => setDrafts((all) => ({ ...all, [id]: { ...(all[id] ?? NO_RULE), ...d } }));
+  const problems = Object.entries(drafts).map(([id, d]) => [id, d.kind === "none" || d.raw.trim() === "" ? "" : ruleValue(d.kind, d.raw).problem] as [string, string]);
+  const missing = Object.values(drafts).some((d) => d.kind !== "none" && d.raw.trim() === "");
+  const bad = missing || problems.some(([, p]) => p !== "");
+  const one = (id: string, label: string, none: string) => {
+    const d = drafts[id] ?? NO_RULE;
+    const problem = problems.find(([x]) => x === id)?.[1];
+    return (
+      <fieldset key={id} className="profit-rule">
+        <legend>{label}</legend>
+        <Field label={`How ${label} earns`}>
+          <select value={d.kind} onChange={(e) => set(id, { kind: e.target.value as RuleDraft["kind"] })}>
+            <option value="none">{none}</option>
+            <option value="amount">An amount for each order</option>
+            <option value="percent">A percent of what the buyer paid</option>
+          </select>
+        </Field>
+        {d.kind !== "none" && (
+          <Field label={d.kind === "amount" ? `Amount for ${label} (₦)` : `Percent for ${label}`} hint={problem || undefined}>
+            <input type="text" inputMode="decimal" value={d.raw} onChange={(e) => set(id, { raw: e.target.value })} required />
+          </Field>
+        )}
+      </fieldset>
+    );
+  };
+  return (
+    <Modal title="What sales people earn" onClose={onClose}>
+      <p>For each order delivered and paid for. A person's own rule is used in place of everyone's.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const rules: CommissionRule[] = Object.entries(drafts)
+            .filter(([, d]) => d.kind !== "none")
+            .map(([id, d]) => ({ user_id: id === "" ? null : id, kind: d.kind as "amount" | "percent", value: ruleValue(d.kind as "amount" | "percent", d.raw).value }));
+          void act.run(async () => {
+            await put("/v1/desk/commission", { rules });
+            onDone();
+          }, "Saved.");
+        }}
+      >
+        {one("", "everyone", "Nothing")}
+        {view.people.map((x) => one(x.id, x.name, "As everyone"))}
+        <ErrorBox error={act.error} />
+        <div className="row-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={act.busy || bad}>
+            Save
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function Sources({ money, onChange }: { money: boolean; onChange: () => void }) {
+  const view = useLoad(() => get<SourcesView>("/v1/desk/sources"), []);
+  const [adding, setAdding] = useState(false);
+  const [spending, setSpending] = useState<DeskSource | null>(null);
+  const act = useAction();
+  const data = view.data;
+  const done = () => {
+    setAdding(false);
+    setSpending(null);
+    view.reload();
+    onChange();
+  };
+  const copy = (text: string) => void act.run(async () => navigator.clipboard.writeText(text), "Copied.");
+  return (
+    <section aria-labelledby="profit-where-h" className="desk-forms">
+      <h2 id="profit-where-h">Where buyers come from</h2>
+      <p className="sub">Give each advert or marketer a link of its own. An order made through the link is counted under it.</p>
+      <ErrorBox error={view.error} />
+      <ErrorBox error={act.error} />
+      {data && data.sources.length > 0 && (
+        <Items label="Sources">
+          {data.sources.map((s) => {
+            const spent = data.spend.filter((x) => x.word === s.word);
+            return (
+              <Row key={s.word} icon={s.marketer ? "members" : "link"} title={s.name} testid="profit-source" sub={<span className="sub">{s.marketer ? "A marketer · " : ""}Word: {s.word}</span>}>
+                <ul className="agent-holdings">
+                  {data.links.map((l) => (
+                    <li key={l.url}>
+                      <span className="grow">
+                        <strong>{l.label}</strong>
+                        <span className="sub profit-link">{sourceLink(l.url, s.word)}</span>
+                      </span>
+                      <button type="button" className="small" aria-label={`Copy link to ${l.label} for ${s.name}`} onClick={() => copy(sourceLink(l.url, s.word))}>
+                        Copy link
+                      </button>
+                    </li>
+                  ))}
+                  {data.links.length === 0 && (
+                    <li>
+                      <span className="sub">Publish your page, then its link shows here. Until then, add ?src={s.word} to the end of a form's address.</span>
+                    </li>
+                  )}
+                  {spent.map((x) => (
+                    <li key={x.id} data-testid="profit-spend">
+                      <span className="grow">
+                        <span className="sub">Spent {spendWords(x)}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="small"
+                        disabled={act.busy}
+                        aria-label={`Remove ${spendWords(x)} from ${s.name}`}
+                        onClick={() => void act.run(async () => (await del(`/v1/desk/sources/spend/${x.id}`), done()), "Removed.")}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {money && (
+                  <button type="button" className="small" onClick={() => setSpending(s)}>
+                    Enter spending
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="small"
+                  disabled={act.busy}
+                  aria-label={`Remove ${s.name}`}
+                  onClick={() => {
+                    if (window.confirm(`Remove ${s.name}? What you entered as spent on it goes too. Orders keep its word.`)) void act.run(async () => (await del(`/v1/desk/sources/${s.word}`), done()), "Removed.");
+                  }}
+                >
+                  Remove
+                </button>
+              </Row>
+            );
+          })}
+        </Items>
+      )}
+      {data && (
+        <p>
+          <button type="button" onClick={() => setAdding(true)}>
+            Add a source
+          </button>
+        </p>
+      )}
+      {adding && <AddSource onClose={() => setAdding(false)} onDone={done} />}
+      {spending && <EnterSpend source={spending} onClose={() => setSpending(null)} onDone={done} />}
+    </section>
+  );
+}
+
+function AddSource({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [marketer, setMarketer] = useState(false);
+  const act = useAction();
+  return (
+    <Modal title="Add a source" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(async () => {
+            await post("/v1/desk/sources", { name, marketer });
+            onDone();
+          }, "Added. Copy its link and use it in the advert.");
+        }}
+      >
+        <Field label="Name" hint="What you call it: Facebook December, or a marketer's name.">
+          <input type="text" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} required />
+        </Field>
+        <label className="agent-keeps">
+          <input type="checkbox" checked={marketer} onChange={(e) => setMarketer(e.target.checked)} />
+          <span>
+            This is a marketer
+            <span className="sub">A person who brings you buyers.</span>
+          </span>
+        </label>
+        <ErrorBox error={act.error} />
+        <div className="row-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={act.busy || !name.trim()}>
+            Add
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function EnterSpend({ source, onClose, onDone }: { source: DeskSource; onClose: () => void; onDone: () => void }) {
+  const today = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+  const [day, setDay] = useState(today);
+  const [month, setMonth] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [key] = useState(newKey);
+  const act = useAction();
+  const kobo = typedKobo(amount);
+  const ok = /^[₦,\d\s]+(\.\d{1,2})?$/.test(amount.trim()) && kobo > 0;
+  return (
+    <Modal title={`Spending on ${source.name}`} onClose={onClose}>
+      <p>What you paid for this advert or to this marketer. It is taken off what the source made.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(async () => {
+            await postOnce(`/v1/desk/sources/${source.word}/spend`, key, { day, whole_month: month, amount_kobo: kobo });
+            onDone();
+          }, "Entered.");
+        }}
+      >
+        <Field label={month ? "A day in the month" : "Day"}>
+          <input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} required />
+        </Field>
+        <label className="agent-keeps">
+          <input type="checkbox" checked={month} onChange={(e) => setMonth(e.target.checked)} />
+          <span>
+            This is for the whole month
+            <span className="sub">It is spread over the month's days.</span>
+          </span>
+        </label>
+        <Field label="Amount spent (₦)" hint={amount.trim() !== "" && !ok ? "Enter an amount in naira." : undefined}>
+          <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        </Field>
+        <ErrorBox error={act.error} />
+        <div className="row-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={act.busy || !ok || !day}>
+            Enter
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

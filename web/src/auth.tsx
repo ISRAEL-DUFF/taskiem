@@ -234,7 +234,7 @@ export function YouMoneyAuth({ children }: { children: ReactNode }) {
         ...was,
         roles: ["owner"],
         permissions: YOU_MONEY_PERMISSIONS,
-        areas: { storefront: false, orders: false, stock: false, links: false, schools: false, money: true },
+        areas: { storefront: false, orders: false, stock: false, links: false, schools: false, ecommerce: false, money: true },
         schools: false,
       }
     : was), [was]);

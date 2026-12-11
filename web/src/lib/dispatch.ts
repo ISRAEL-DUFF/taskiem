@@ -16,7 +16,8 @@ export type DeliveryStatus =
   | "picked_up"
   | "arrived"
   | "delivered"
-  | "released";
+  | "released"
+  | "failed";
 
 /** One rider's part in an order's delivery, from the offer to the door. */
 export interface Delivery {
@@ -75,6 +76,7 @@ export const DELIVERY_STATUS: Record<
   arrived: { label: "At the door", tone: "info" },
   delivered: { label: "Delivered", tone: "ok" },
   released: { label: "Taken back", tone: "muted" },
+  failed: { label: "Could not deliver", tone: "danger" },
 };
 
 export const deliveryStatus = (s: string) =>

@@ -24,6 +24,10 @@ link preview, and a form's hidden fields. Each theme draws the rest. */}}
 <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="{{.Honeypot}}" value="" autocomplete="off" tabindex="-1"></label></div>
 {{end}}
 
+{{/* The source word of the link the buyer came by, sent back with an
+order form (e-commerce §11). */}}
+{{define "src"}}{{if .Src}}<input type="hidden" name="src" value="{{.Src}}">{{end}}{{end}}
+
 {{define "safety"}}Never enter a password or card PIN on this page.{{end}}
 
 {{/* An invoice's ways to pay (decision 0045, T4); the same in every

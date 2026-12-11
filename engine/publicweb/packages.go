@@ -1,9 +1,15 @@
 package publicweb
 
 import (
+	"context"
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -332,4 +338,124 @@ func onlyItems(all []formItem, ids []string) []formItem {
 		}
 	}
 	return out
+}
+
+// The extra an order form offers under its packages (ecommerce §9.1): one
+// more product as a tick box, at the price the published form gives it.
+
+const (
+	extraField = "extra"
+	codeField  = "code"
+)
+
+type extraView struct {
+	Item      string
+	Label     string
+	Price     string
+	PriceKobo int64
+	Checked   bool
+	// Short: it cannot be added now (gone from the list, or sold out).
+	Short bool
+}
+
+// extraItem is the item an extra is, when it can be sold as one: on the
+// list, available, in stock, and not a product sold in sizes.
+func extraItem(x *storefront.ExtraOffer, items []storefront.Item) (storefront.Item, bool) {
+	it, found := findItem(items, x.Item)
+	if !found || !it.Available || it.SoldOut() || it.Variants > 0 || len(it.Sizes) > 0 {
+		return it, false
+	}
+	return it, true
+}
+
+// extraOfferView draws a published extra over the front's items; nil when
+// the form offers none or the item is gone from the list.
+func extraOfferView(x *storefront.ExtraOffer, items []storefront.Item) *extraView {
+	if x == nil {
+		return nil
+	}
+	it, ok := extraItem(x, items)
+	if it.ID == "" {
+		return nil
+	}
+	label := x.Label
+	if label == "" {
+		label = "Add " + it.Name
+	}
+	return &extraView{Item: x.Item, Label: label, Price: storefront.FormatNaira(x.PriceKobo), PriceKobo: x.PriceKobo, Short: !ok}
+}
+
+// extraLine adds the extra a form sends ticked: one of the item, at the
+// published price.
+func (f *formData) extraLine(v url.Values, items []storefront.Item, sub *storefront.Submission) string {
+	if f.Extra == nil || v.Get(extraField) != "1" {
+		return ""
+	}
+	it, ok := extraItem(&storefront.ExtraOffer{Item: f.Extra.Item}, items)
+	if !ok {
+		f.Extra.Checked = false
+		return f.Extra.Label + " is not available right now. Please send your order without it."
+	}
+	// Taken with a package of the same item, there must be one more left.
+	need := int64(1)
+	for _, l := range sub.Basket {
+		if l.ID == it.ID {
+			need += int64(l.Quantity)
+		}
+	}
+	if it.Stock != nil && need > *it.Stock {
+		f.Extra.Checked = false
+		return "Not enough " + it.Name + " in stock to add it. Please send your order without it."
+	}
+	sub.Basket = append(sub.Basket, storefront.Line{ID: it.ID, Name: it.Name, Quantity: 1, PriceKobo: f.Extra.PriceKobo, LineKobo: f.Extra.PriceKobo, Extra: true})
+	sub.TotalKobo += f.Extra.PriceKobo
+	return ""
+}
+
+// Discount asks whether a storefront's business has a code a buyer may
+// use now (ecommerce §9.2); nil when it has not, whatever the reason.
+type Discount func(ctx context.Context, storefront uuid.UUID, code string) (*storefront.Discount, error)
+
+// DBDiscount asks with taskiem_public_discount.
+func DBDiscount(pool *pgxpool.Pool) Discount {
+	return func(ctx context.Context, sf uuid.UUID, code string) (*storefront.Discount, error) {
+		d := storefront.Discount{Code: storefront.CleanCode(code)}
+		if d.Code == "" {
+			return nil, nil
+		}
+		err := pool.QueryRow(ctx, `SELECT kind, value, items FROM taskiem_public_discount($1, $2)`, sf, d.Code).Scan(&d.Kind, &d.Value, &d.Items)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &d, nil
+	}
+}
+
+// useCode takes the buyer's code off a priced order: the goods it is for,
+// never the delivery fee. msg says why a code was not taken.
+func (s *Server) useCode(ctx context.Context, sf uuid.UUID, f *formData, sub *storefront.Submission) (msg string, err error) {
+	if !f.Codes || f.Code == "" || sub.Kind != "order" {
+		return "", nil
+	}
+	const no = "That code cannot be used. Check it, or clear it to order without a code."
+	if s.Discount == nil || storefront.CleanCode(f.Code) == "" {
+		return no, nil
+	}
+	d, err := s.Discount(ctx, sf, f.Code)
+	if err != nil {
+		return "", err
+	}
+	if d == nil {
+		return no, nil
+	}
+	off := d.Off(sub.Basket)
+	if off <= 0 {
+		return "That code is not for what you chose. Clear it to order without a code.", nil
+	}
+	sub.DiscountCode, sub.DiscountKobo = d.Code, off
+	sub.TotalKobo -= off
+	return "", nil
 }
