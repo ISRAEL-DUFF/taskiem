@@ -434,3 +434,38 @@ While this branch waited, main shipped the chat's selling cards (decided with th
 | The migration | `01580_counter.sql`, above main's (to 01481) and the e-commerce branch's (01490 to 01570) |
 
 Left out by this: the PDF in a till roll's shape (§7) and "who sold it" on the receipt. Both can be added to main's receipt when printing (C5) is built.
+
+## 21. As built: C3, without a connection (11 December 2026)
+
+Decided with the founder on 11 December: a sale made offline **stands at the price the screen showed**; where that is no longer the listed price it is kept as a price change (the audit log, the line's `listed_kobo`) and the owner's morning summary says so.
+
+**The server** (`api/stock_sales.go`, `engine/stock/sales.go`, migration `01580_counter.sql`: `stock_sales.offline`).
+
+- `POST /v1/stock/sales` takes `offline: true` with `sold_at`, the time on the phone. Such a sale is the counter's, by cash, transfer or terminal; every line gives its price; no `amount_kobo`, `entry_id` or customer. `sold_at` may be at most 14 days old and 5 minutes ahead of the server's clock.
+- It is not refused for a price that changed (`expect_kobo` is not checked) and needs no `sale.price` for a line that differs from the list: the cashier did not change the price, the list moved. A line at another price than the list's keeps the listed price beside it, and the audit entry says `offline`.
+- The key is the sale's own, so one sent twice is one sale. An item removed or taken off sale since is refused as for any sale.
+- The owner's daily summary adds a line when there were any: "Sold offline at a price that has changed since: 2, ₦1,400 in all. See them on the Stock page." (`money.daily.offline_prices`, in the five languages, the four others not yet reviewed). The day's figures carry `offline_priced` and `offline_priced_kobo`.
+
+**The app** (`chat/sale_queue.dart`, `chat/counter.dart`, `app/store.dart`).
+
+- The counter's list (`GET /v1/counter`) is kept from its last read, so the screen opens, searches and scans with no connection.
+- A sale that gets no answer from the network is kept in the phone's own encrypted store (`sale_out`) under the key it was made with, with its lines, their prices, how it was paid, what was given and the time. The Sold page shows as always, with **Sent: Waiting to send: no connection**, and no Send a receipt until the server has it.
+- A row at the top of the counter says **Waiting to send (3)**. It opens the list, oldest first, with **Send now**. Sending is in order, one at a time: when the network is back, when the counter opens, and on a retry after 5, 15 and 30 seconds, then every minute.
+- A sale the server refuses stops the sending. The list says why in the server's words, with **Try again** and **Remove** (asked first). The sales behind it wait; none is lost.
+- **On credit** says it needs a connection. The phone keeps at most 200 sales; past that it says to find a connection.
+- Signing out asks first: "3 sales have not been sent. Sign out anyway?" Sales kept for another business on the phone are counted too.
+
+**The web.** With no answer from the network the counter says the sale is not recorded yet and keeps it on the screen; recording it again uses the same key. It does not queue. The Stock page's line for a sale says "sold offline", or "sold offline, at a price that has changed since".
+
+**Tests.** `api/counter_test.go` (`TestCounter`: an offline sale at an old price by a cashier stands, is marked, keeps the listed price, is one sale sent twice; credit, a missing price, a time too old or ahead are refused; `TestOfflineSalesInTheMorning`); `mobile/test/counter_test.dart` (two sales kept with no connection and sent in order as they stood; a refused one stops the rest, is removed, the next goes; the body sent; the sign-out words); pictures `sell-offline`; `web/src/lib/stock.test.ts`.
+
+**Where the build differs from §8.**
+
+| The plan | As built |
+| --- | --- |
+| "The day's totals and the cash-up say when sales are still waiting on a phone" | Not built. The server cannot know what a phone has not sent; the phone itself says it, on the counter and at sign-out. The cash-up is C5 |
+| "The owner's morning list says" a sale went below the count | A sale that went short is marked as any sale is (`short`), on the Stock page. The morning summary's new line is about prices only |
+| Send to terminal needs a connection | Send to terminal is C6; nothing to refuse yet |
+
+**Not tried.** A real phone in flight mode, the app closed and opened again with sales waiting, and a phone whose clock is wrong by more than five minutes (its sales would be refused and shown with the reason).
+

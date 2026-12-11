@@ -1349,6 +1349,11 @@ web's pictures (the parity test still builds and drives them).
   the line's money and the stepper. The foot keeps how many and the total
   over the one filled button, Take payment with the amount; after payment
   the page shows Sold, the figure, the facts as lines, and Next sale.
+  With no connection (11 December 2026; §21) a sale is kept on the phone:
+  the Sold page's Sent line says "Waiting to send: no connection", and a
+  row under the search says "Waiting to send (3)", opening a sheet of
+  them oldest first with Send now; one refused shows why, with
+  Try again as the sheet's button and Remove in words.
 - **Your tools** (made tools M1, 22 November 2026): the business's own
   tools follow the built-in tiles under a small "Your tools" heading, in
   the same tiles. A tool's sheet is a `TkFormSheet` (`/command` over its

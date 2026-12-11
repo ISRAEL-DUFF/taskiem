@@ -774,7 +774,15 @@ function Steps({
           // The list could not be read again: the refusal is shown as it came.
         }
       }
-      setError(e);
+      // No answer at all: the sale stays on screen under its own key, so
+      // recording it again when the connection is back makes it once.
+      setError(
+        e instanceof ApiError
+          ? e
+          : new Error(
+              "No connection, so this sale is not recorded yet. It is kept here: record it again when you are back online. The phone app keeps selling with no connection.",
+            ),
+      );
       setBusy(false);
     }
   };

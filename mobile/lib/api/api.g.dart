@@ -11394,7 +11394,7 @@ class GetSaleResponse {
 }
 
 class StockSale {
-  const StockSale({required this.amountKobo, required this.by, this.entryId, required this.id, this.invoiceId, required this.lines, this.matchedHow, this.note, required this.paidHow, required this.reference, this.short, required this.soldAt, required this.status, this.tenderedKobo, this.undoneAt, this.undoneBy, this.via});
+  const StockSale({required this.amountKobo, required this.by, this.entryId, required this.id, this.invoiceId, required this.lines, this.matchedHow, this.note, this.offline, required this.paidHow, required this.reference, this.short, required this.soldAt, required this.status, this.tenderedKobo, this.undoneAt, this.undoneBy, this.via});
 
   final int amountKobo;
   final String by;
@@ -11405,6 +11405,9 @@ class StockSale {
   final List<StockSaleLinesItem> lines;
   final String? matchedHow;
   final String? note;
+  /// Made on a phone with no connection and sent later, at the prices the phone
+  /// showed
+  final bool? offline;
   /// credit for a sale on credit ("sold 3 bags of rice 45,000 credit to Ada" in
   /// chat, or with a customer from the counter)
   final String paidHow;
@@ -11434,6 +11437,7 @@ class StockSale {
         lines: (j['lines'] as List).map((e) => StockSaleLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
         matchedHow: j['matched_how'] == null ? null : j['matched_how'] as String,
         note: j['note'] == null ? null : j['note'] as String,
+        offline: j['offline'] == null ? null : j['offline'] as bool,
         paidHow: j['paid_how'] as String,
         reference: j['reference'] as String,
         short: j['short'] == null ? null : (j['short'] as List).map((e) => e as String).toList(),
@@ -11454,6 +11458,7 @@ class StockSale {
         'lines': lines.map((e) => e.toJson()).toList(),
         'matched_how': ?matchedHow,
         'note': ?note,
+        'offline': ?offline,
         'paid_how': paidHow,
         'reference': reference,
         'short': ?short?.map((e) => e).toList(),

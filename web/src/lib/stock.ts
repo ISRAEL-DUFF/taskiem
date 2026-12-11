@@ -300,6 +300,8 @@ export interface SaleLine {
   unit?: string;
   price_kobo: number;
   line_kobo: number;
+  /** The listed price, when the line was sold at another. */
+  listed_kobo?: number;
 }
 
 export interface Sale {
@@ -317,6 +319,8 @@ export interface Sale {
   sold_at: string;
   /** Items sold beyond the count there was. */
   short?: string[];
+  /** Made on a phone with no connection and sent later, at the prices it showed. */
+  offline?: boolean;
 }
 
 /** A terminal's sale with no items said yet. */
@@ -373,6 +377,12 @@ export function saleSub(s: Sale): string {
     );
   else if (s.status === "matched") parts.push("money came in");
   parts.push(s.reference);
+  if (s.offline)
+    parts.push(
+      s.lines.some((l) => l.listed_kobo != null)
+        ? "sold offline, at a price that has changed since"
+        : "sold offline",
+    );
   if (s.short?.length)
     parts.push(`more ${s.short.join(", ")} sold than counted`);
   if (s.note) parts.push(s.note);

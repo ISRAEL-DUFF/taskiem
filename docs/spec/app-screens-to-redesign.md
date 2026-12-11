@@ -335,7 +335,7 @@ Drawn with the founder and built calm, light and dark in `mobile/test/looks/`.
 | Mark ready or delivered | `chat/order_pickers.dart` `OrdersPickPage(does: move)`, `MarkOrderSheet` | The orders.move action | The open orders; the order with Ready or Delivered | [done 9 Dec] |
 | Cancel a booking, Move a booking | `chat/order_pickers.dart` `BookingsPickPage`, `CancelBookingSheet` | The bookings.cancel and bookings.move actions | The bookings to come by day; who, when, paid, "Cancel and tell …" in red, Move it instead | [done 9 Dec] pictures `pick-bookings`, `pick-booking-cancel` |
 | Forward to, Share with | `chat/chat_pick.dart` `ChatPickView` (from `groups.dart` and `people_cards.dart`) | Forward in a chat; Share with someone | Search, Recent chats, Other chats, round ticks, the chosen names over a round Send | [done 9 Dec] picture `forward-to` |
-| Sell (the counter) | `chat/counter.dart` `SellScreen` | The Sell tool, the sales.sell action | Search and Scan in the head, the camera above the sale, Most sold as rows, the sale's rows with a stepper, the total over Take payment; Sold with Next sale and Send a receipt (a sheet: the number, WhatsApp, text message, copy its link) | [done 10 Dec] pictures `sell-empty`, `sell-sale`, `sell-sold` |
+| Sell (the counter) | `chat/counter.dart` `SellScreen` | The Sell tool, the sales.sell action | Search and Scan in the head, the camera above the sale, Most sold as rows, the sale's rows with a stepper, the total over Take payment; Sold with Next sale and Send a receipt (a sheet: the number, WhatsApp, text message, copy its link) | [done 10 Dec; offline 11 Dec] pictures `sell-empty`, `sell-sale`, `sell-sold`, `sell-offline` |
 
 ## 5k. Cards in the Taskiem chat (10 December 2026)
 
