@@ -22,7 +22,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -87,39 +86,11 @@ func (s *Server) appSignupOn() bool {
 
 func appAddr(number string) string { return "app:" + number }
 
-// appCode is a code's state, kept with the sign-ups; checked in the
-// database (taskiem_app_signup_code_check).
-type appCode struct {
-	Hash  string `json:"hash"`
-	Tries int    `json:"tries"`
-	Sends int    `json:"sends"`
-}
-
 func appCodeKey(number string) []byte { return signupKey("app-code:" + number) }
 
 func digest(v string) string {
 	h := sha256.Sum256([]byte(v))
 	return hex.EncodeToString(h[:])
-}
-
-func (s *Server) appCodeLoad(ctx context.Context, number string) (*appCode, error) {
-	var step string
-	var raw []byte
-	err := s.Store.Pool.QueryRow(ctx, `SELECT step, data FROM taskiem_chat_signup_get($1)`, appCodeKey(number)).Scan(&step, &raw)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var c appCode
-	return &c, json.Unmarshal(raw, &c)
-}
-
-func (s *Server) appCodeSave(ctx context.Context, number string, c *appCode) error {
-	raw, _ := json.Marshal(c)
-	_, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_chat_signup_put($1, 'app', 'code', $2, $3::interval)`, appCodeKey(number), raw, appSignupCodeTTL.String())
-	return err
 }
 
 // appSignupNumber reads and checks the number a request is for.
@@ -165,23 +136,18 @@ func (s *Server) appSignupCode(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, msg)
 		return
 	}
-	c, err := s.appCodeLoad(ctx, number)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if c == nil {
-		c = &appCode{}
-	}
-	if c.Sends >= appSignupCodeSends {
-		writeErr(w, http.StatusTooManyRequests, "We have sent this number several codes. Wait ten minutes, then ask again.")
-		return
-	}
 	code := otpCode()
-	// The tries so far are kept: a new code is not five more guesses.
-	c.Hash, c.Sends = digest(number+":"+code), c.Sends+1
-	if err := s.appCodeSave(ctx, number, c); err != nil {
+	// Counted and kept in one statement (taskiem_app_signup_code_send), so
+	// requests sent together are each counted, and the tries so far are
+	// kept: a new code is not five more guesses.
+	var may bool
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_app_signup_code_send($1, $2, $3, $4::interval)`,
+		number, digest(number+":"+code), appSignupCodeSends, appSignupCodeTTL.String()).Scan(&may); err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !may {
+		writeErr(w, http.StatusTooManyRequests, "We have sent this number several codes. Wait ten minutes, then ask again.")
 		return
 	}
 	// From Taskiem's own number, whatever the window: the authentication

@@ -586,6 +586,12 @@ func (s *Server) confirmTOTP(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: start enrolment first", errConflict))
 		return
 	}
+	// Guesses at the pending secret are limited as guesses at an enrolled
+	// one are (verifyTOTP): five, then one every three minutes.
+	if !s.limiter("totp-confirm:"+p.UserID.String(), totpWindow/totpMaxFailures, totpMaxFailures).Allow() {
+		writeErr(w, http.StatusTooManyRequests, "too many wrong codes; wait a few minutes, or start again")
+		return
+	}
 	step, ok := totp.Verify(secret, req.Code, time.Now(), 0)
 	if !ok {
 		writeErr(w, http.StatusUnprocessableEntity, "that code is not right; check the time on your device")

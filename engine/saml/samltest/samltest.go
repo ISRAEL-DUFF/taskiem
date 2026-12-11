@@ -42,10 +42,13 @@ type Assertion struct {
 	InResponseTo string
 	Audience     string
 	Recipient    string
-	NameID       string
-	Attributes   map[string][]string
-	IssuedAt     time.Time // default now
-	Issuer       string    // default the IdP's entity id
+	// NoRecipient leaves the Recipient attribute off the subject
+	// confirmation (the response's Destination is still Recipient).
+	NoRecipient bool
+	NameID      string
+	Attributes  map[string][]string
+	IssuedAt    time.Time // default now
+	Issuer      string    // default the IdP's entity id
 }
 
 // Response returns a base64 SAMLResponse with a signed assertion.
@@ -85,7 +88,9 @@ func (i *IdP) Response(a Assertion) string {
 	sc.CreateAttr("Method", "urn:oasis:names:tc:SAML:2.0:cm:bearer")
 	scd := sc.CreateElement("saml:SubjectConfirmationData")
 	scd.CreateAttr("InResponseTo", a.InResponseTo)
-	scd.CreateAttr("Recipient", a.Recipient)
+	if !a.NoRecipient {
+		scd.CreateAttr("Recipient", a.Recipient)
+	}
 	scd.CreateAttr("NotOnOrAfter", ts(now.Add(5*time.Minute)))
 	cond := as.CreateElement("saml:Conditions")
 	cond.CreateAttr("NotBefore", ts(now.Add(-time.Minute)))

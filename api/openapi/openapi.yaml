@@ -25161,7 +25161,10 @@ paths:
       - Authentication
       summary: Sign in with a password
       description: 'Takes only `application/json`. A browser gets the session cookie only; a client that sends `"bearer":
-        true` gets the session token in the body and no cookie. Limited per address and per account.'
+        true` gets the session token in the body and no cookie. Limited per address and per account. After four
+        wrong passwords in a row for an email, each further one makes the next try for that email wait (429 with
+        `Retry-After`): 30 seconds, doubling to 15 minutes; the right password waits too. A right password, or a day
+        without a wrong one, clears the count.'
       security: []
       requestBody:
         required: true

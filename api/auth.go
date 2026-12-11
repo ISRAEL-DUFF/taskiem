@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -628,6 +629,21 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// The account's own lock, kept in the database for every server: after
+	// four wrong passwords in a row each further one makes the next try
+	// wait, longer each time (migration 01584). It is kept by the email as
+	// typed, account or none, so it tells nobody who has one; while it
+	// runs, the right password waits too.
+	who := loginKey(req.Email)
+	var wait int
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_login_wait($1)`, who).Scan(&wait); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if wait > 0 {
+		loginWaitOut(w, wait)
+		return
+	}
 	var userID uuid.UUID
 	var hash *string
 	var status string
@@ -638,7 +654,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ok := checkPassword(stored, req.Password) && err == nil && hash != nil && status == "active"
 	if !ok {
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_login_failed($1)`, who).Scan(&wait); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		writeErr(w, http.StatusUnauthorized, "invalid email or password")
+		return
+	}
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_login_ok($1)`, who); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	// Someone held to passkeys who has one signs in with it
@@ -654,6 +678,19 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.startSession(w, r, userID, tenant, "password", req.Bearer)
+}
+
+// loginKey is how an email's wrong passwords are counted: a digest of the
+// email as sign-in compares it.
+func loginKey(email string) []byte {
+	h := sha256.Sum256([]byte("login:" + strings.ToLower(strings.TrimSpace(email))))
+	return h[:]
+}
+
+// loginWaitOut tells a sign-in to wait: 429 with Retry-After.
+func loginWaitOut(w http.ResponseWriter, seconds int) {
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	writeErr(w, http.StatusTooManyRequests, "too many wrong passwords for this email: wait a little, then try again, or reset the password")
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
