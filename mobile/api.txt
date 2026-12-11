@@ -69,6 +69,32 @@ chatRefs
 chatActions
 chatActionChoices
 closeChatMenu
+# An expense card saved from the chat (chat_expense.go)
+saveChatExpense
+# The account card's Pay and Save as (chat_account_card.go)
+getChatAccount
+saveChatAccount
+# The weekly money card's Send to my accountant, and Your accountant in
+# Money's settings (chat_money_week.go, money_accountant.go)
+getMoneyAccountant
+putMoneyAccountant
+sendMoneyAccountant
+# A leak card closed, assigned and its close undone from the chat (chat_leaks.go)
+closeMoneyLeak
+assignMoneyLeak
+reopenMoneyLeak
+# Money in: matched from a card, No or Later, a match undone (chat_money_in_card.go)
+taskiemMoneyMatch
+taskiemMoneyInAnswer
+taskiemMatchedUndo
+# A page order card read again after an action from it (chat_page_order.go)
+taskiemPageOrder
+# A voice note's recording deleted by who sent it (chat_voice_note.go); played
+# with the transport's bytes (voice_note_card.dart)
+deleteTaskiemVoiceRecording
+# Money settings: from what amount money that matched by itself shows
+getMoneyInSettings
+putMoneyInSettings
 runChatAction
 
 # Customers' conversations (M3)
@@ -77,6 +103,17 @@ listCustomerMessages
 readCustomerChat
 putCustomerChat
 replyCustomer
+
+# New order from the Orders tab: orders started in a customer's thread,
+# changed, sent to confirm or confirmed, dropped, and those waiting
+listOrderDrafts
+startOrderDraft
+changeOrderDraft
+askOrderDraft
+confirmOrderDraft
+dropOrderDraft
+undoOrderDraftCash
+listAskedOrderDrafts
 
 # Customers in the app, the business's side (taskiem-for-everyone §8, stage 2)
 openAppCustomerChat
@@ -108,6 +145,7 @@ myChatOrders
 placeMyChatOrder
 bookInMyChat
 payMyChatOrder
+confirmMyChatOrder
 # The business's tools for its customers (made tools T5).
 myChatTools
 startMyChatTool
@@ -142,6 +180,9 @@ searchCustomerChats
 linkChatItems
 getStorefrontServices
 getStock
+# The chat's Sale card: See the sale, and its receipt's link
+getSale
+postChatDiary
 # The Stock page's stock items, and what a product is counted by (S2)
 listStockItems
 putCountedBy

@@ -24,6 +24,10 @@ export interface BillBiller {
   max_amount_kobo: number;
   /** Bought by product (a data plan, a bouquet) at its price. */
   fixed_price: boolean;
+  /** Airtime and data only: the first digits of the network's numbers
+   * ("0803"), from Nigeria's table. Missing: nothing is guessed, the
+   * person taps the network. */
+  prefixes?: string[] | null;
 }
 
 /** GET /v1/bills/billers/{id}/products: a data plan or a bouquet. */
@@ -229,6 +233,17 @@ export function billBody(f: BillForm, from: "tools" | "chat" = "tools", where?: 
 /** The plain words for a refusal the sheet says itself: no bills set up. */
 export const NO_BILLS = "Bills aren't set up for this business yet. Turn on Receive money with Taskiem, then buy from your wallet.";
 
+/** A kind with nothing to buy just now: its list came back empty (or
+ * iswallet's answer could not be read, docs/integrations/iswallet.md). */
+export function billsNotAvailable(c: BillCategory): string {
+  return {
+    airtime: "Airtime isn't available just now. Try again later.",
+    data: "Data plans aren't available just now. Try again later.",
+    electricity: "Electricity isn't available just now. Try again later.",
+    tv: "TV subscriptions aren't available just now. Try again later.",
+  }[c];
+}
+
 /** Whether an error is the business having nothing that sells bills. */
 export const noProvider = (e: unknown) => e instanceof ApiError && e.status === 409 && e.body.code === "no_provider";
 
@@ -239,4 +254,129 @@ export function whichOf(e: unknown): { code: "which_biller"; billers: BillBiller
   if (e.body.code === "which_biller") return { code: "which_biller", billers: opts as BillBiller[], message: e.message };
   if (e.body.code === "which_product") return { code: "which_product", products: opts as BillProduct[], message: e.message };
   return null;
+}
+
+// The familiar flows (docs/spec/bills-airtime.md, "As built: the familiar
+// flows (web)"): the number first, the network it shows, quick amounts,
+// plans by how long they last, a TV's bouquet renewed first.
+
+/** The four networks a mark is drawn for. */
+export type NetworkKey = "mtn" | "airtel" | "glo" | "9mobile";
+
+/** The network a biller is ("MTN", "MTN Data", "9mobile"…), or null. */
+export function networkKey(b: Pick<BillBiller, "id" | "name" | "short_name">): NetworkKey | null {
+  const words = `${b.short_name} ${b.name} ${b.id}`.toLowerCase();
+  if (/\bmtn\b/.test(words)) return "mtn";
+  if (/airtel/.test(words)) return "airtel";
+  if (/\bglo\b|globacom/.test(words)) return "glo";
+  if (/9\s?mobile|etisalat/.test(words)) return "9mobile";
+  return null;
+}
+
+/** A number as typed, so far, as its leading digits in the 0… form:
+ * "+234 803 1" is "08031". */
+export function numberStart(typed: string): string {
+  const d = typed.replace(/[\s()-]/g, "");
+  const m = /^\+?234(\d*)$/.exec(d);
+  if (m && d.length > 4) return "0" + m[1];
+  return /^\d*$/.test(d) ? d : "";
+}
+
+/** The network a number belongs to by its first digits (each biller's
+ * `prefixes`, the longest that fits), once four are typed; undefined
+ * when none fits or the billers carry no prefixes. */
+export function billerForNumber<T extends Pick<BillBiller, "prefixes">>(billers: T[] | undefined, typed: string): T | undefined {
+  const d = numberStart(typed);
+  if (d.length < 4 || !billers) return undefined;
+  let best: T | undefined;
+  let len = 0;
+  for (const b of billers)
+    for (const p of b.prefixes ?? [])
+      if (p && p.length > len && d.startsWith(p)) {
+        best = b;
+        len = p.length;
+      }
+  return best;
+}
+
+export type PlanGroup = "daily" | "weekly" | "monthly" | "other";
+
+export const PLAN_GROUPS: { key: PlanGroup; title: string }[] = [
+  { key: "daily", title: "Daily" },
+  { key: "weekly", title: "Weekly" },
+  { key: "monthly", title: "Monthly" },
+  { key: "other", title: "Other" },
+];
+
+/** How long a plan lasts, as its group: a day or less daily, up to a
+ * week weekly, up to 31 days monthly, the rest (or not said) other. */
+export function planGroup(days: number | undefined | null): PlanGroup {
+  if (!days || days < 0) return "other";
+  if (days <= 1) return "daily";
+  if (days <= 7) return "weekly";
+  if (days <= 31) return "monthly";
+  return "other";
+}
+
+/** Plans in their groups, in the groups' order, empty groups left out;
+ * each group's plans by price. */
+export function groupPlans<T extends Pick<BillProduct, "amount_kobo" | "validity_days">>(plans: T[]): { key: PlanGroup; title: string; plans: T[] }[] {
+  return PLAN_GROUPS.map((g) => ({ ...g, plans: plans.filter((p) => planGroup(p.validity_days) === g.key).sort((a, b) => a.amount_kobo - b.amount_kobo) })).filter((g) => g.plans.length > 0);
+}
+
+/** A plan's size from its name: "1GB, 7 days" is "1GB". */
+export const planSize = (name: string) => (name.split(",")[0] ?? "").trim() || name;
+
+/** How long a plan lasts: "1 day", "30 days"; from its name when the
+ * days are not said ("1GB, 7 days"), else "". */
+export function planDays(p: Pick<BillProduct, "name" | "validity_days">): string {
+  if (p.validity_days && p.validity_days > 0) return p.validity_days === 1 ? "1 day" : `${p.validity_days} days`;
+  const [, ...rest] = p.name.split(",");
+  return rest.join(",").trim();
+}
+
+/** The amounts offered as one tap, in kobo: airtime ₦100 to ₦5,000,
+ * electricity ₦1,000 to ₦20,000; only those the biller sells. */
+export function quickAmounts(c: BillCategory, b?: Pick<BillBiller, "min_amount_kobo" | "max_amount_kobo"> | null): number[] {
+  const naira = c === "airtime" ? [100, 200, 500, 1_000, 2_000, 5_000] : c === "electricity" ? [1_000, 2_000, 5_000, 10_000, 20_000] : [];
+  return naira
+    .map((n) => n * 100)
+    .filter((k) => !b || ((!(b.min_amount_kobo > 0) || k >= b.min_amount_kobo) && (!(b.max_amount_kobo > 0) || k <= b.max_amount_kobo)));
+}
+
+/** The bouquet a smartcard is on now, among the provider's (by its code
+ * or its name, "Compact" for "DStv Compact"); undefined when none. */
+export function currentProductOf<T extends Pick<BillProduct, "code" | "name">>(products: T[] | undefined, current: string | undefined | null): T | undefined {
+  const c = (current ?? "").trim().toLowerCase();
+  if (!c || !products) return undefined;
+  return (
+    products.find((p) => p.code.toLowerCase() === c || p.name.toLowerCase() === c) ??
+    products.find((p) => p.name.toLowerCase().endsWith(" " + c) || c.endsWith(" " + p.name.toLowerCase()))
+  );
+}
+
+/** The person's own phone (+234…) as it is typed here: "0803…". */
+export function ownNumber(phone: string | null | undefined): string {
+  if (!phone) return "";
+  const d = billDigits(phone);
+  return /^0\d{10}$/.test(d) ? d : "";
+}
+
+/** A saved thing's number as it can be shown and checked: a person's
+ * phone or an account's number, in digits; "" when it is not there in
+ * full (a Smarto's, or masked). */
+export function savedNumber(x: { details?: { phone?: string; number?: string } | null }): string {
+  const d = billDigits(x.details?.phone || x.details?.number || "");
+  return /^\d{6,16}$/.test(d) ? d : "";
+}
+
+/** The biller a saved account names ("Ikeja Electric", "DSTV", "MTN"),
+ * among those offered; undefined when none is named or it fits none. */
+export function billerNamed<T extends Pick<BillBiller, "name" | "short_name">>(billers: T[] | undefined, provider: string | undefined | null): T | undefined {
+  const p = (provider ?? "").trim().toLowerCase();
+  if (!p || !billers) return undefined;
+  return (
+    billers.find((b) => b.short_name.toLowerCase() === p || b.name.toLowerCase() === p) ??
+    billers.find((b) => p.startsWith(b.short_name.toLowerCase()) || b.name.toLowerCase().startsWith(p))
+  );
 }

@@ -33,7 +33,7 @@ import '../screens/you_fingerprint.dart' show turnOnFingerprintSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'bills.dart' show BillFor, BillToken, billIcon, billWhat, billWhatShort, billWho, buyBills;
+import 'bills.dart' show BillFor, BillToken, billIcon, billWhat, billWhatShort, billWho;
 import 'chats.dart' show ChatAvatar;
 import 'deal.dart' show dealKobo;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
@@ -41,7 +41,7 @@ import '../kit/page.dart' show TkPageScreen;
 import 'pay_chip.dart' show askToSave, payFromReading;
 import 'pay_confirm.dart';
 import 'pin_pad.dart' show askPin, openPinSettings;
-import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReadButton, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAI, readingPhoto;
+import 'photo_text.dart' show PhotoAI, PhotoAICallout, PhotoReading, noWordsInPhoto, readPhotoFromPhone, readPhotoWithAICut, readingPhoto;
 import 'words.dart' show CardTone, naira;
 import 'saved_accounts.dart' show SavedApi;
 import 'saved_suggest.dart' show AddToSavedNote, addToOfferOf;
@@ -133,8 +133,10 @@ String beneficiaryName(String? accountName) {
   return out.length > 32 ? out.substring(0, 32) : out;
 }
 
-/// What people are paid from, at the top of the Pay sheet (Settled 2):
+/// What people are paid from, at the top of a purchase's page (Settled 2):
 /// the balance, and Add money: the Taskiem wallet's own account number.
+/// Paying a person shows only the balance, under How much? (the founder,
+/// 8 December 2026: [PaySheet]); Add money is the Wallet's.
 class PayBalanceRow extends StatefulWidget {
   const PayBalanceRow({super.key, required this.auth});
   final Auth auth;
@@ -526,6 +528,9 @@ class _PaySheetState extends State<PaySheet> {
   // A photo the phone could not read, offered to be read with AI.
   PhotoReading? _unreadPhoto;
   late final _ai = PhotoAI(widget.auth);
+  // What it is paid from, for the balance under How much? (null until
+  // read, or where it could not be).
+  GetPayBalanceResponse? _balance;
   // The narration, when the form has no words field of its own: on their
   // bank statement and in the business's records (the founder, 2 December
   // 2026: a transfer always lets you type one).
@@ -539,6 +544,9 @@ class _PaySheetState extends State<PaySheet> {
     for (final b in _boxes.values) {
       b.addListener(() => setState(() {}));
     }
+    unawaited(widget.auth.api.getPayBalance().then((r) {
+      if (mounted) setState(() => _balance = r);
+    }, onError: (Object _) {}));
     final account = _ofKind('account');
     if (account != null) {
       _boxes[account.key]!.addListener(_numberChanged);
@@ -717,17 +725,22 @@ class _PaySheetState extends State<PaySheet> {
     final photo = _unreadPhoto;
     if (photo == null || _busy || _photoBusy) return;
     setState(() => _photoBusy = true);
-    final words = await readPhotoWithAI(context, widget.auth, photo);
+    final read = await readPhotoWithAICut(context, widget.auth, photo);
+    final words = read.words;
     if (!mounted) return;
     setState(() => _photoBusy = false);
     if (words == null) return;
     setState(() => _unreadPhoto = null);
-    if (!await _fill(words) && mounted) showTkToast(context, noAccountInPhoto);
+    if (!await _fill(words, cut: read.cut) && mounted) showTkToast(context, noAccountInPhoto);
   }
 
   /// A photo's words read by Taskiem and the form filled in: false when
   /// they hold no account (nothing said), true when filled or said.
-  Future<bool> _fill(String words) async {
+  ///
+  /// [cut]: the photo's words were cut off short (a long list read by
+  /// Taskiem's AI), said in the one notice after filling, since a second
+  /// notice would hide it.
+  Future<bool> _fill(String words, {bool cut = false}) async {
     if (words.isEmpty) return false;
     setState(() => (_photoBusy = true, _error = null));
     try {
@@ -756,7 +769,7 @@ class _PaySheetState extends State<PaySheet> {
         final v = fill.initial[f.key];
         if (f.kind != 'bank' && v != null) _boxes[f.key]!.text = v;
       }
-      showTkToast(context, 'Filled in from the photo. Check it before you pay.');
+      showTkToast(context, cut ? 'Filled in from the photo. The list was long: check the last lines before you pay.' : 'Filled in from the photo. Check it before you pay.');
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     } finally {
@@ -765,21 +778,35 @@ class _PaySheetState extends State<PaySheet> {
     return true;
   }
 
-  /// "From a photo", and that the photo stays on the phone; under it,
-  /// when the phone found nothing and the business allows it, "Read it
-  /// with AI".
-  Widget _photoRow() {
-    final button = PhotoReadButton(
-      label: _photoBusy && _unreadPhoto == null ? 'Reading…' : 'From a photo',
-      semantics: 'Fill this in from a photo of the account details. Read on this phone, not sent',
-      onPressed: _photoBusy || _busy || readingPhoto ? null : () => unawaited(_fromPhoto()),
-    );
+  /// Fill from a photo: a grey camera in the page's head (the founder,
+  /// 8 December 2026); the sheet it opens says the photo is read on this
+  /// phone and not sent.
+  Widget _photoButton() => TkHeadButton(
+    icon: 'b-camera',
+    label: _photoBusy && _unreadPhoto == null ? 'Reading the photo…' : 'Fill from a photo',
+    onTap: () {
+      if (_photoBusy || _busy || readingPhoto) return;
+      unawaited(_fromPhoto());
+    },
+  );
+
+  /// When the phone found nothing and the business allows it: "Read it
+  /// with AI", at the top of the form.
+  Widget? _photoAI() {
     final photo = _unreadPhoto;
-    if (photo == null) return button;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [button, const SizedBox(height: 10), PhotoAICallout(title: photo.words.isEmpty ? 'No words found' : 'No account number found', busy: _photoBusy, onPressed: () => unawaited(_readWithAI()))],
-    );
+    if (photo == null) return null;
+    return PhotoAICallout(title: photo.words.isEmpty ? 'No words found' : 'No account number found', busy: _photoBusy, onPressed: () => unawaited(_readWithAI()));
+  }
+
+  /// The balance it is paid from, under How much? where it is known; in
+  /// red, with the words, when the amount typed is more.
+  ({String? hint, String? error}) _balanceWords() {
+    final b = _balance;
+    final available = b == null || b.from.isEmpty ? null : _koboOf(b.availableKobo);
+    if (available == null) return (hint: null, error: null);
+    final k = _kobo;
+    if (k != null && k > available) return (hint: null, error: 'More than the balance of ${naira(available)}');
+    return (hint: 'Balance ${naira(available)}', error: null);
   }
 
   /// The payment prepared, from the form: nothing is sent.
@@ -942,9 +969,12 @@ class _PaySheetState extends State<PaySheet> {
           child: TkTextBox(controller: _boxes[f.key]!, size: 15, height: 46, max: 100),
         );
       default:
+        final balance = f.kind == 'money' ? _balanceWords() : (hint: null, error: null);
+        final hints = [?f.hint, ?balance.hint];
         final box = TkKitField(
           label: label,
-          hint: f.hint,
+          hint: hints.isEmpty ? null : hints.join(' · '),
+          error: balance.error,
           child: TkTextBox(
             controller: _boxes[f.key]!,
             size: f.kind == 'money' ? 18 : 15,
@@ -990,17 +1020,6 @@ class _PaySheetState extends State<PaySheet> {
     return out;
   }
 
-  /// Airtime, data and bills offered on a sheet opened to pay anyone
-  /// (not a rider, a staff member or a refund, nor one filled in).
-  bool get _billsOffered => widget.riderId == null && widget.staffId == null && widget.orderReference == null && widget.initial.isEmpty;
-
-  /// Airtime, data, electricity or TV bought instead: the sheet closes
-  /// with the purchase once it is sent.
-  Future<void> _buyBills() async {
-    final p = await buyBills(context, widget.auth, from: widget.from == 'tools' || widget.from == 'card' ? widget.from : 'chat', where: widget.where);
-    if (p != null && mounted) Navigator.of(context).pop(p);
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = _payment;
@@ -1023,23 +1042,16 @@ class _PaySheetState extends State<PaySheet> {
     }
     final problem = _problem;
     final look = TkLook.of(context);
+    // Light at the top (the founder, 8 December 2026): the form first; the
+    // balance under How much?, Fill from a photo in the head, Add money and
+    // bills on the Wallet.
     return TkPageScreen(
       title: widget.action.title,
       backLabel: 'Back',
+      action: _photoOffered ? _photoButton() : null,
       foot: TkCta(label: _busy ? 'Checking…' : 'Continue', onTap: _busy || problem != null ? null : _prepare),
       children: [
-        PayBalanceRow(auth: widget.auth),
-        if (_billsOffered)
-          TkListRow(
-            title: 'Airtime, data and bills',
-            sub: 'Airtime, data, electricity and TV',
-            icon: 'b-bolt',
-            square: look.teal,
-            chevron: false,
-            semanticsLabel: 'Airtime, data and bills: buy airtime, data, electricity or TV',
-            onTap: _busy ? null : () => unawaited(_buyBills()),
-          ),
-        if (_photoOffered) _photoRow(),
+        if (_photoOffered) ?_photoAI(),
         TkFormGroup(children: _ordered()),
         if (problem != null && problem.isNotEmpty && _fields.every((f) => f.optional == true || f.kind == 'choice' || _value(f).isNotEmpty))
           TkCallout(

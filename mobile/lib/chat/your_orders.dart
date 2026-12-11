@@ -320,6 +320,8 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
       key: ValueKey('order ${o.businessId} ${o.reference}'),
       title: o.business,
       sub: yourOrderLine(o, listTime(o.madeAt, now)),
+      // What was ordered is the line itself: two lines at most, never cut.
+      subLines: 2,
       face: BusinessFace(name: o.business, urls: o.photo?.urls, size: 40),
       amount: o.pay ? '${naira(o.dueKobo)} due' : null,
       amountKobo: o.pay ? null : o.totalKobo,

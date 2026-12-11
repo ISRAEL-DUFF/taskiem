@@ -1,6 +1,7 @@
 // The box to write in, as the web's (web/src/pages/ChatComposer.tsx
 // ComposerView, AttachMenu.tsx, PendingFile.tsx, VoiceNote.tsx): the tools,
-// the round box with the clip (Photo, Document, Camera) and the camera, and
+// the round box with the clip (its sheet: Photo, Camera, Document, then
+// what the chat adds: `attachMore`) and the camera, and
 // the microphone, which becomes Send once there are words or a file. A file
 // chosen waits above the box for its caption; a voice note records while
 // the microphone is held (released, it goes; slid left, it is thrown away)
@@ -19,6 +20,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../app/lock.dart' show stepOut;
+import '../kit/grid_sheet.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showComingSoon;
@@ -201,6 +203,7 @@ class Composer extends StatefulWidget {
     this.tools,
     this.onTools,
     this.linkPreview,
+    this.attachMore,
   });
 
   final TextEditingController text;
@@ -245,6 +248,11 @@ class Composer extends StatefulWidget {
   /// Sending: Send waits.
   final bool busy;
 
+  /// What Attach's sheet holds after Photo, Camera and Document: the
+  /// chat's own (Order, Invoice them, Send money, Saved…), each with its
+  /// colour, asked each time it opens, as the person may use them now.
+  final List<TkGridItem> Function()? attachMore;
+
   @override
   State<Composer> createState() => ComposerState();
 }
@@ -252,8 +260,12 @@ class Composer extends StatefulWidget {
 class ComposerState extends State<Composer> {
   PickedFile? _file;
   String? _error;
-  final _menu = OverlayPortalController();
-  final _clip = LayerLink();
+
+  /// The box's focus: [focusBox] puts the caret in it (Saved's "@").
+  final _box = FocusNode(debugLabel: 'The message box');
+
+  /// Attach's sheet is open.
+  bool _attaching = false;
   late final Recorder _recorder = widget.recorder ?? Recorder();
 
   /// Recording: the seconds so far (null when not), and whether it is held.
@@ -276,6 +288,7 @@ class ComposerState extends State<Composer> {
   @override
   void dispose() {
     widget.text.removeListener(_typed);
+    _box.dispose();
     _tick?.cancel();
     if (widget.recorder == null) _recorder.dispose();
     super.dispose();
@@ -293,6 +306,10 @@ class ComposerState extends State<Composer> {
     setState(() => _file = f);
   }
 
+  /// The caret in the box, the keyboard up (an Attach item that starts
+  /// something typed there: Saved's "@").
+  void focusBox() => _box.requestFocus();
+
   /// A file chosen: it waits above the box for its caption.
   void choose(PickedFile? f) {
     if (f == null) return;
@@ -303,8 +320,34 @@ class ComposerState extends State<Composer> {
     });
   }
 
+  /// Attach (the founder, 11 December 2026: "implement WhatsApp style for
+  /// the attach on chat"): a sheet from the bottom over the dimmed chat,
+  /// its round buttons four to a row, each in its colour: Photo, Camera,
+  /// Document (where the chat takes documents) and the chat's own
+  /// ([Composer.attachMore]). The keyboard goes first, as WhatsApp's attach
+  /// does, and does not come back after; a button tapped closes the sheet,
+  /// then does what it does.
+  Future<void> _openAttach() async {
+    if (_attaching) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _attaching = true);
+    try {
+      await showTkGridSheet(
+        context,
+        label: 'Attach',
+        items: [
+          TkGridItem(label: 'Photo', icon: 'b-image', colour: TkGridColour.photo, onTap: () => unawaited(_attach('photo'))),
+          TkGridItem(label: 'Camera', icon: 'b-camera', colour: TkGridColour.camera, onTap: () => unawaited(_attach('camera'))),
+          if (widget.rules.documents) TkGridItem(label: 'Document', icon: 'b-file', colour: TkGridColour.document, onTap: () => unawaited(_attach('document'))),
+          ...?widget.attachMore?.call(),
+        ],
+      );
+    } finally {
+      if (mounted) setState(() => _attaching = false);
+    }
+  }
+
   Future<void> _attach(String what) async {
-    _menu.hide();
     setState(() => _error = null);
     try {
       choose(await switch (what) {
@@ -445,9 +488,10 @@ class ComposerState extends State<Composer> {
   }
 
   Widget _row(TkTokens t, bool dark, PickedFile? file, bool words) {
-    Widget small(String icon, String label, VoidCallback onTap) => TapArea(
+    Widget small(String icon, String label, VoidCallback onTap, {bool? expanded}) => TapArea(
       child: Semantics(
         button: true,
+        expanded: expanded,
         label: label,
         child: TkPress(
           onTap: onTap,
@@ -510,6 +554,7 @@ class ComposerState extends State<Composer> {
                         textField: true,
                         child: TextField(
                           controller: widget.text,
+                          focusNode: _box,
                           minLines: 1,
                           maxLines: 6,
                           maxLength: 4000,
@@ -528,14 +573,7 @@ class ComposerState extends State<Composer> {
                     ),
                   )),
                 ),
-                OverlayPortal(
-                  controller: _menu,
-                  overlayChildBuilder: (context) => _AttachMenu(link: _clip, onChoose: _attach, onClose: _menu.hide, documents: widget.rules.documents),
-                  child: CompositedTransformTarget(
-                    link: _clip,
-                    child: Semantics(expanded: _menu.isShowing, child: small('attach', 'Attach', () => setState(_menu.toggle))),
-                  ),
-                ),
+                small('attach', 'Attach', () => unawaited(_openAttach()), expanded: _attaching),
                 if (file == null) small('camera', 'Take a photo', () => _attach('camera')),
               ],
             ),
@@ -807,83 +845,6 @@ class _PendingPhotoState extends State<_PendingPhoto> {
           ),
         );
       },
-    );
-  }
-}
-
-/// AttachMenu.tsx `.attach-menu`: above the clip, its left edge at the
-/// clip's: Photo, Document, Camera.
-class _AttachMenu extends StatelessWidget {
-  const _AttachMenu({required this.link, required this.onChoose, required this.onClose, this.documents = true});
-  final LayerLink link;
-
-  /// Document is offered (a business's conversation, not Taskiem's).
-  final bool documents;
-  final void Function(String what) onChoose;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    Widget item(String what, String icon, String label) => Semantics(
-      button: true,
-      label: label,
-      onTap: () => onChoose(what),
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: () => onChoose(what),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
-            boxShadow: outsideOnly(const [BoxShadow(color: Color(0x0A0E0F0C), offset: Offset(0, 1), blurRadius: 2)]),
-          ),
-          child: Row(
-            children: [
-              TkIcon(icon, size: 18, color: t.text),
-              const SizedBox(width: 10),
-              Flexible(child: Text(label, style: tkText(size: 13.5, weight: 500, lineHeight: 1.2, color: t.text))),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Stack(
-      children: [
-        // A tap elsewhere closes it.
-        Positioned.fill(
-          child: Backdrop(behavior: HitTestBehavior.translucent, onClose: onClose),
-        ),
-        CompositedTransformFollower(
-          link: link,
-          targetAnchor: Alignment.topLeft,
-          followerAnchor: Alignment.bottomLeft,
-          offset: const Offset(0, -6),
-          child: Align(
-            alignment: Alignment.bottomLeft,
-            child: Semantics(
-              container: true,
-              label: 'Attach',
-              child: Container(
-                width: 170,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: t.panel,
-                  border: Border.all(color: t.border),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: t.shadowMd,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [item('photo', 'image', 'Photo'), if (documents) item('document', 'file', 'Document'), item('camera', 'camera', 'Camera')],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

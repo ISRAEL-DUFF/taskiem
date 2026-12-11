@@ -2689,6 +2689,10 @@
       "text": "Arịrịo adịla otutu site na nomba a. Biko nwaa ozo ma emechaa.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Ozi olu ka nọ na nnwale (beta), ya mere biko lelee nke a.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "Anụghị m okwu ọ bụla n'ozi olu ahụ. Biko pịnye ozi gị.",
       "reviewed": false
@@ -4220,6 +4224,42 @@
     },
     "wa.money.refused": {
       "text": "Enweghị m ike ide nke ahụ: {reason}",
+      "reviewed": false
+    },
+    "wa.money.spent": {
+      "text": "{when} unu jiri {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} unu ejighị ego ọ bụla.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Unu enweghị ike ịhụ ego na {org}.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Taa",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Ụnyahụ",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Izu a",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Izu gara aga",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Ọnwa a",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Ọnwa gara aga",
       "reviewed": false
     },
     "wa.no_org": {
@@ -8510,6 +8550,58 @@
     },
     "customer.order_or": {
       "text": "ma ọ bụ",
+      "reviewed": false
+    },
+    "customer.order_confirm": {
+      "text": "Nke a bụ ihe i nyere n'iwu:",
+      "reviewed": false
+    },
+    "customer.order_confirm_reply": {
+      "text": "Zaa EE iji kwado ya, ma ọ bụ gwa anyị ihe a ga-agbanwe.",
+      "reviewed": false
+    },
+    "customer.order_delivery_to": {
+      "text": "Nnyefe na {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "n'efu",
+      "reviewed": false
+    },
+    "customer.order_pickup": {
+      "text": "Ị ga-abịa were ya",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Ndetu: {note}",
+      "reviewed": false
+    },
+    "customer.order_confirm_short": {
+      "text": "Ihe i nyere n'iwu: ihe {count}, {total} n'ozuzu.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Ihe i nyere n'iwu: otu ihe, {total}.",
+      "reviewed": false
+    },
+    "customer.order_yes_hold": {
+      "text": "Daalụ, anyị ga-alaghachikwute gị n'oge na-adịghị anya.",
+      "reviewed": false
+    },
+    "customer.order_button_confirm": {
+      "text": "Kwado",
+      "reviewed": false
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Kwado ma kwụọ",
+      "reviewed": false
+    },
+    "customer.chat_paid_cash": {
+      "text": "Akwụọla ego n'aka, daalụ.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "Ị ga-akwụ ụgwọ site n'iziga ego n'akaụntụ anyị, dịka anyị kwekọrịtara.",
       "reviewed": false
     },
     "customer.chat_expired": {

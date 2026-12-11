@@ -19,11 +19,13 @@ import '../kit/polling.dart';
 import '../kit/sheet.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'invoices_page.dart' show fmtTime, openInvoice;
+import 'invoices_page.dart' show openInvoice;
 import 'money_sheets.dart' show dateLabel, invoiceStatus;
+import 'money_in_card.dart' show MatchAnswer, matchBody, moneyMatchPath;
 import 'money_in.dart' show Recognised, RecognisedRow, acceptRecognised, recognisedFrom, ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, moneyReasons, offeredSaleLine, showExplainSheet, showSentBackSheet, takeOfferedSale, undoExplanation;
 import '../app/you_money.dart' show RequestKey;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
+import 'transactions_page.dart' show txStamp;
 import '../school/claims.dart' show ClaimCard;
 import 'words.dart' show CardTone, naira;
 import '../kit/mobile.dart';
@@ -70,6 +72,16 @@ String channelWords(String channel) {
   final name = i < 0 ? '' : channel.substring(i + 1);
   final r = rail.isNotEmpty ? rail[0].toUpperCase() + rail.substring(1) : channel;
   return name.isNotEmpty ? '$r ($name)' : r;
+}
+
+/// The clock a payment's time is told against (a test sets it).
+DateTime Function() matchClock = DateTime.now;
+
+/// When a payment came, as the money list says it: "Today 09:00",
+/// "10 Nov 10:30", the year only when it is not this one (txStamp).
+String payStamp(String iso) {
+  final t = DateTime.tryParse(iso);
+  return t == null ? '' : txStamp(t, matchClock());
 }
 
 /// invoices.ts amountWords.
@@ -675,12 +687,14 @@ class _WaitingCardState extends State<_WaitingCard> {
             TkListRow(
               title: kindWords(_p.kind),
               icon: 'b-money-in',
+              // Premium: where and its reference under the title, when
+              // under the amount (one short line, never cut).
               sub: [
-                fmtTime(_p.received),
                 // Not said twice: cash is its own channel.
                 if (channelWords(_p.channel) != kindWords(_p.kind)) channelWords(_p.channel),
                 _p.reference.isEmpty ? 'no reference' : _p.reference,
               ].join(' · '),
+              amountSub: payStamp(_p.received),
               amountKobo: _p.amount,
               amount: _p.amount == null ? amountWords(null) : null,
             ),
@@ -841,10 +855,10 @@ class _SendBackCardState extends State<_SendBackCard> {
               icon: 'b-refund',
               chevron: false,
               sub: [
-                fmtTime(_str(x['received_at'])),
                 channelWords(_str(x['channel'])),
                 _str(x['reference']).isEmpty ? 'no reference' : _str(x['reference']),
               ].join(' · '),
+              amountSub: payStamp(_str(x['received_at'])),
               amountKobo: _int(x['amount_kobo']),
             ),
           ],
@@ -1568,16 +1582,26 @@ class _GiveAccountState extends State<_GiveAccount> {
 
 /// The alert's Match it: what is open, nearest the amount first, searched;
 /// one tapped is matched.
-Future<void> showMatchSheet(BuildContext context, {required Auth auth, required String entry, int? amount, String line = '', VoidCallback? onDone}) =>
-    showTkSheet<void>(context, (_) => MatchSheet(auth: auth, entry: entry, amount: amount, line: line, onDone: onDone));
+Future<void> showMatchSheet(
+  BuildContext context, {
+  required Auth auth,
+  required String entry,
+  int? amount,
+  String line = '',
+  VoidCallback? onDone,
+  ValueChanged<MatchAnswer>? onMatched,
+}) => showTkSheet<void>(context, (_) => MatchSheet(auth: auth, entry: entry, amount: amount, line: line, onDone: onDone, onMatched: onMatched));
 
 class MatchSheet extends StatefulWidget {
-  const MatchSheet({super.key, required this.auth, required this.entry, this.amount, this.line = '', this.onDone});
+  const MatchSheet({super.key, required this.auth, required this.entry, this.amount, this.line = '', this.onDone, this.onMatched});
   final Auth auth;
   final String entry;
   final int? amount;
   final String line;
   final VoidCallback? onDone;
+
+  /// What the match answered: the chat's matched message and the cards.
+  final ValueChanged<MatchAnswer>? onMatched;
 
   @override
   State<MatchSheet> createState() => _MatchSheetState();
@@ -1617,14 +1641,13 @@ class _MatchSheetState extends State<MatchSheet> with CloseSoon {
   Future<void> _match(Map<String, dynamic> x) async {
     setState(() => (_busy = true, _error = null));
     try {
-      final out = await widget.auth.transport.send(
-        'POST',
-        entryMatchPath(widget.entry),
-        body: x['kind'] == 'order' ? {'order': _str(x['number'])} : {'invoice': _str(x['number'])},
-      );
+      // Through the Taskiem chat's own match (chat_money_in_card.go): the
+      // chat then says it, with Undo, and the payment's cards change.
+      final out = await widget.auth.transport.send('POST', moneyMatchPath, body: matchBody(widget.entry, x));
       if (!mounted) return;
       // Held for a second person (a school's cash threshold).
       setState(() => _saved = out is Map && out['code'] == 'needs_approval' ? 'Sent for a second person to approve' : 'Matched to ${x['number']}');
+      widget.onMatched?.call(MatchAnswer.of(out));
       widget.onDone?.call();
       closeSoon();
     } on Object catch (e) {

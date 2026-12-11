@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -47,6 +49,48 @@ func BillRefusal(code string) string { return billRefusals[code] }
 // billerFields are the fields of a biller, as list_billers answers them.
 var billerFields = []string{"id", "name", "short_name", "category", "customer_field", "meter_types", "min_amount_kobo", "max_amount_kobo", "fixed_price"}
 
+// productFields are the fields of a data plan or a bouquet, as
+// list_bill_products answers them.
+var productFields = []string{"code", "name", "amount_kobo", "validity_days"}
+
+// readable is each item with only fields, leaving out those that have no
+// key (id, code) or no name once picked: one that cannot be read is never
+// offered blank. iswallet has not published its bills API, so an answer in
+// another shape leaves the list empty; the first item left out is logged
+// by its field names only (its values may hold anything), so the shape can
+// be seen and the connector fixed (docs/integrations/iswallet.md, Bills).
+func readable(req connector.Request, action string, items []map[string]any, key string, fields []string) []any {
+	list := make([]any, 0, len(items))
+	var first map[string]any
+	left := 0
+	for _, it := range items {
+		p := pick(it, fields...)
+		if k, _ := p[key].(string); k == "" || !hasName(p) {
+			if first == nil {
+				first = it
+			}
+			left++
+			continue
+		}
+		list = append(list, p)
+	}
+	if left > 0 {
+		log := req.Logger
+		if log == nil {
+			log = slog.Default()
+		}
+		log.Warn("iswallet: bills answer not readable, items left out", "action", action, "left_out", left, "of", len(items),
+			"fields", slices.Sorted(maps.Keys(first)))
+	}
+	return list
+}
+
+// hasName is whether a picked item has a name in words.
+func hasName(p map[string]any) bool {
+	n, _ := p["name"].(string)
+	return n != ""
+}
+
 func (c *client) listBillers(ctx context.Context, req connector.Request) (connector.Response, error) {
 	cat := str(req.Input, "category")
 	if !slices.Contains([]string{"airtime", "data", "electricity", "tv"}, cat) {
@@ -58,10 +102,7 @@ func (c *client) listBillers(ctx context.Context, req connector.Request) (connec
 	if err := c.do(ctx, req, http.MethodGet, "/v1/bills/billers?"+url.Values{"category": {cat}}.Encode(), nil, &r); err != nil {
 		return connector.Response{}, err
 	}
-	list := make([]any, 0, len(r.Billers))
-	for _, b := range r.Billers {
-		list = append(list, pick(b, billerFields...))
-	}
+	list := readable(req, "list_billers", r.Billers, "id", billerFields)
 	return connector.Response{Output: map[string]any{"billers": list}}, nil
 }
 
@@ -76,10 +117,7 @@ func (c *client) listBillProducts(ctx context.Context, req connector.Request) (c
 	if err := c.do(ctx, req, http.MethodGet, "/v1/bills/billers/"+url.PathEscape(id)+"/products", nil, &r); err != nil {
 		return connector.Response{}, err
 	}
-	list := make([]any, 0, len(r.Products))
-	for _, p := range r.Products {
-		list = append(list, pick(p, "code", "name", "amount_kobo", "validity_days"))
-	}
+	list := readable(req, "list_bill_products", r.Products, "code", productFields)
 	return connector.Response{Output: map[string]any{"products": list}}, nil
 }
 

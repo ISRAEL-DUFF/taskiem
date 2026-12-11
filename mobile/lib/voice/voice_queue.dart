@@ -136,6 +136,10 @@ const voiceFullWords = 'Connect first: $voiceMaxWaiting recordings are waiting';
 const voiceRetries = [Duration(seconds: 2), Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30)];
 const voiceRetryEvery = Duration(minutes: 1);
 
+/// How long one sent is counted as being read: the server gives up on a
+/// reading after 3 minutes and keeps it to sort.
+const voiceReadingGiveUp = Duration(minutes: 10);
+
 /// A recording the server refused for good (too long, not sound, too big,
 /// A2): it can never go as it is, and is let go. Every other answer keeps
 /// it to send again.
@@ -203,6 +207,19 @@ class VoiceQueue extends ChangeNotifier {
 
   /// How many times each one being read was missing from the answer.
   final _missing = <String, int>{};
+
+  /// When each one being read was sent: past [voiceReadingGiveUp] it is
+  /// no longer counted (the server sorts one it could not finish, and the
+  /// Voice list shows it), so a count never sits there for good.
+  final _readingSince = <String, DateTime>{};
+
+  /// Why the server did not take a recording still on the phone, in its
+  /// own words ("voice commands are off for this business"), by id: shown
+  /// in the Voice list, so "Waiting to send" is never a mystery.
+  final _whyNot = <String, String>{};
+
+  /// Why the server did not take this recording, or null.
+  String? whyNotSent(String id) => _whyNot[id];
 
   /// Lines to show, newest last; the page takes them as they come.
   final news = StreamController<VoiceNews>.broadcast();
@@ -366,6 +383,7 @@ class VoiceQueue extends ChangeNotifier {
         try {
           res = await voiceUpload(auth.transport, v, file);
         } on ApiError catch (e) {
+          _whyNot[v.id] = e.message;
           if (voiceRefusedForGood(e.status)) {
             // Refused for good (too long, not sound, too big): it cannot
             // go as it is, and is let go so the ones after it are not held
@@ -375,16 +393,20 @@ class VoiceQueue extends ChangeNotifier {
             continue;
           }
           failed = true;
+          _changed();
           // The session, or too many at once: the rest would fare the same.
           if (e.status == 401 || e.status == 429) break;
           // Another business's (A1), or a fault with this one: kept for
           // later, the rest go on.
           continue;
         } on Offline {
+          _whyNot.remove(v.id);
           failed = true;
           break; // No network: kept, tried again when it is back.
-        } on Object {
+        } on Object catch (e) {
+          _whyNot[v.id] = 'The server could not be reached ($e)';
           failed = true;
+          _changed();
           break;
         }
         _drop(v.id);
@@ -393,6 +415,7 @@ class VoiceQueue extends ChangeNotifier {
           final c = VoiceCommand(res.cast<String, dynamic>());
           if (c.reading) {
             _reading[c.id] = c;
+            _readingSince[c.id] = _now();
           } else {
             _tell(c);
             if (c.parts > 1 && c.partOf == null) await _parts(c);
@@ -422,6 +445,7 @@ class VoiceQueue extends ChangeNotifier {
   }
 
   void _drop(String id) {
+    _whyNot.remove(id);
     auth.local?.dropVoice(id);
     auth.voiceKept.removeWhere((m) => m.id == id);
     _cache = null;
@@ -438,6 +462,19 @@ class VoiceQueue extends ChangeNotifier {
     if (_reading.isEmpty || _disposed || _stopped || _away) return;
     _follow = Timer(const Duration(milliseconds: 1500), () async {
       try {
+        final now = _now();
+        for (final id in [..._reading.keys]) {
+          final since = _readingSince[id];
+          if (since != null && now.difference(since) >= voiceReadingGiveUp) {
+            _reading.remove(id);
+            _readingSince.remove(id);
+            _missing.remove(id);
+          }
+        }
+        if (_reading.isEmpty) {
+          _changed();
+          return;
+        }
         final asked = [..._reading.keys];
         final res = await auth.transport.send('GET', '$voiceApi?ids=${asked.join(',')}');
         if (_stopped) return;
@@ -450,6 +487,7 @@ class VoiceQueue extends ChangeNotifier {
             _missing.remove(v.id);
             if (v.reading) continue;
             _reading.remove(v.id);
+            _readingSince.remove(v.id);
             _tell(v, counted: true);
             if (v.parts > 1 && v.partOf == null) await _parts(v);
           }
@@ -458,6 +496,7 @@ class VoiceQueue extends ChangeNotifier {
             final n = (_missing[id] ?? 0) + 1;
             if (n >= 3) {
               _reading.remove(id);
+              _readingSince.remove(id);
               _missing.remove(id);
             } else {
               _missing[id] = n;

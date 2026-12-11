@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -200,7 +201,11 @@ var ErrSlotTaken = errors.New("storefront: that time is not free")
 
 // OwnerCancel cancels a booking for the owner (from chat): the slot is
 // freed at once; the run is ended and the customer told by ProcessChanges.
-func (o *Orders) OwnerCancel(ctx context.Context, tenant uuid.UUID, reference, actor string) (Order, error) {
+func (o *Orders) OwnerCancel(ctx context.Context, tenant uuid.UUID, reference, actor, reason string) (Order, error) {
+	reason = strings.Join(strings.Fields(reason), " ")
+	if utf8.RuneCountInString(reason) > 200 {
+		return Order{}, fmt.Errorf("%w: the reason is up to 200 characters", ErrInvalid)
+	}
 	var ord Order
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
@@ -219,7 +224,11 @@ func (o *Orders) OwnerCancel(ctx context.Context, tenant uuid.UUID, reference, a
 			return err
 		}
 		ord.Status = next
-		return o.queueChange(ctx, tx, tenant, ord, "cancel", actor, nil)
+		var detail map[string]any
+		if reason != "" {
+			detail = map[string]any{"reason": reason}
+		}
+		return o.queueChange(ctx, tx, tenant, ord, "cancel", actor, detail)
 	})
 	return ord, err
 }
@@ -367,6 +376,9 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 		text := ""
 		if c.by == "owner" {
 			text = "Your booking " + ord.Reference + " (" + ord.ServiceName + ", " + When(*ord.StartsAt) + ") has been cancelled by the business."
+			if why, _ := c.detail["reason"].(string); why != "" {
+				text += " Reason: " + strings.TrimRight(why, ".!") + "."
+			}
 			if ord.Status == "refund_due" {
 				text += " Your payment will be refunded."
 			}

@@ -30,6 +30,11 @@ type Bank struct {
 	// Codes are the bank's codes in the full list (data/banks_ng.json):
 	// its entries this one stands for.
 	Codes []string
+	// Listed are the codes payment providers' own bank lists give it
+	// where those are neither its CBN code nor in the full list (OPay is
+	// 999992 at Paystack and iswallet): a provider's list is matched by
+	// them too (DirectoryBank).
+	Listed []string
 	// Kind is what kind of bank a listed bank is (microfinance,
 	// mortgage…), and Cue that its names are read only beside a word that
 	// says bank or an account number (banklist.go); "" and false for
@@ -54,9 +59,9 @@ var Directory = []Bank{
 	{Name: "Kuda Microfinance Bank", Codes: []string{"090267"}, CBN: "50211", Names: []string{"kuda microfinance bank", "kuda bank", "kuda mfb", "kuda"}},
 	{Name: "Lotus Bank", Codes: []string{"000029"}, CBN: "303", Names: []string{"lotus bank"}},
 	{Name: "Moniepoint Microfinance Bank", Codes: []string{"090405"}, CBN: "50515", Names: []string{"moniepoint microfinance bank", "moniepoint mfb", "moniepoint", "monie point", "moniepoint bank", "monie"}, Plain: []string{"monie"}},
-	{Name: "OPay Digital Services Limited", Codes: []string{"100004", "305"}, Names: []string{"opay digital services", "opay", "o-pay", "paycom"}},
+	{Name: "OPay Digital Services Limited", Codes: []string{"100004", "305"}, Listed: []string{"999992"}, Names: []string{"opay digital services", "opay", "o-pay", "paycom"}},
 	{Name: "Optimus Bank", Codes: []string{"000036"}, CBN: "107", Names: []string{"optimus bank", "optimus"}},
-	{Name: "PalmPay Limited", Codes: []string{"100033"}, Names: []string{"palmpay", "palm pay", "palm-pay"}},
+	{Name: "PalmPay Limited", Codes: []string{"100033"}, Listed: []string{"999991"}, Names: []string{"palmpay", "palm pay", "palm-pay"}},
 	{Name: "Parallex Bank", Codes: []string{"000030"}, CBN: "104", Names: []string{"parallex bank", "parallex"}},
 	{Name: "Polaris Bank", Codes: []string{"076"}, CBN: "076", Names: []string{"polaris bank", "polaris", "skye bank", "skye"}},
 	{Name: "PremiumTrust Bank", Codes: []string{"000031"}, CBN: "105", Names: []string{"premiumtrust bank", "premium trust bank", "premiumtrust", "premium trust"}},
@@ -528,6 +533,41 @@ func editDistance(a, b string, max int) int {
 		prev2, prev, cur = prev, cur, prev2
 	}
 	return prev[len(rb)]
+}
+
+// DirectoryBank is the directory's bank that name is (its full name, or
+// one of the ways people write it), for matching a payment provider's own
+// list, which may name or number it otherwise ("OPay", 999992).
+func DirectoryBank(name string) (Bank, bool) {
+	f := strings.Join(strings.Fields(strings.ToLower(name)), " ")
+	if f == "" {
+		return Bank{}, false
+	}
+	for _, b := range Directory {
+		if strings.EqualFold(b.Name, f) || slices.Contains(b.Names, f) {
+			return b, true
+		}
+	}
+	if full := BankIn(name); full != "" {
+		for _, b := range Directory {
+			if b.Name == full {
+				return b, true
+			}
+		}
+	}
+	return Bank{}, false
+}
+
+// Is reports whether a provider's list entry (its name and code) is this
+// bank: by a code of the bank's, or by its name read as the bank.
+func (b Bank) Is(name, code string) bool {
+	if code != "" && (code == b.CBN || slices.Contains(b.Codes, code) || slices.Contains(b.Listed, code)) {
+		return true
+	}
+	if d, ok := DirectoryBank(name); ok && d.Name == b.Name {
+		return true
+	}
+	return false
 }
 
 // BankIn is the bank the words name, by its full name, or "" when they

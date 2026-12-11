@@ -2690,6 +2690,10 @@
       "text": "Ibeere ti po ju lati nomba yii. E jowo e tun gbiyanju leyin naa.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Ohùn tí a gbà sílẹ̀ ṣì wà ní àdánwò (beta), nítorí náà ẹ jọ̀wọ́ ẹ ṣàyẹ̀wò èyí.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "Mi ò gbọ́ ọ̀rọ̀ kankan nínú ohùn yẹn. Ẹ jọ̀wọ́ ẹ tẹ ọ̀rọ̀ yín.",
       "reviewed": false
@@ -4221,6 +4225,42 @@
     },
     "wa.money.refused": {
       "text": "Mi ò lè kọ ìyẹn: {reason}",
+      "reviewed": false
+    },
+    "wa.money.spent": {
+      "text": "{when} ẹ ná {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} ẹ kò ná nǹkankan.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Ẹ kò lè rí owó ní {org}.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Lónìí",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Lánàá",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Ọ̀sẹ̀ yìí",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Ọ̀sẹ̀ tó kọjá",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Oṣù yìí",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Oṣù tó kọjá",
       "reviewed": false
     },
     "wa.no_org": {
@@ -8512,6 +8552,58 @@
     },
     "customer.order_or": {
       "text": "tàbí",
+      "reviewed": false
+    },
+    "customer.order_confirm": {
+      "text": "Ọjà tí o fẹ́ rà nìyí:",
+      "reviewed": false
+    },
+    "customer.order_confirm_reply": {
+      "text": "Fèsì BẸ́Ẹ̀NI láti fìdí rẹ̀ múlẹ̀, tàbí sọ ohun tí a ó yí padà fún wa.",
+      "reviewed": false
+    },
+    "customer.order_delivery_to": {
+      "text": "Ìfijíṣẹ́ sí {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "ọ̀fẹ́",
+      "reviewed": false
+    },
+    "customer.order_pickup": {
+      "text": "Ìwọ ni yóò wá gbà á",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Àkíyèsí: {note}",
+      "reviewed": false
+    },
+    "customer.order_confirm_short": {
+      "text": "Ọjà rẹ: nǹkan {count}, {total} lápapọ̀.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Ọjà rẹ: nǹkan kan, {total}.",
+      "reviewed": false
+    },
+    "customer.order_yes_hold": {
+      "text": "Ẹ ṣé, a ó padà sọ́dọ̀ yín láìpẹ́.",
+      "reviewed": false
+    },
+    "customer.order_button_confirm": {
+      "text": "Fìdí rẹ̀ múlẹ̀",
+      "reviewed": false
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Fìdí múlẹ̀, sanwó",
+      "reviewed": false
+    },
+    "customer.chat_paid_cash": {
+      "text": "A ti sanwó ní owó ọwọ́, ẹ ṣeun.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "Ìwọ yóò sanwó nípa gbígbé owó sí àkáǹtì wa, bí a ṣe fohùn ṣọ̀kan.",
       "reviewed": false
     },
     "customer.chat_expired": {

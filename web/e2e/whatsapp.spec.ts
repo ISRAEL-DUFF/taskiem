@@ -750,6 +750,17 @@ test.describe("customers' conversations", () => {
       >;
       if (!order) return r.fulfill({ status: 404, json: { error: "none" } });
       const url = r.request().url();
+      if (url.endsWith("/ask")) {
+        // Sent whole, as it is now: their yes confirms it.
+        order = {
+          ...order,
+          status: "asked",
+          to_confirm: true,
+          changed_since_sent: undefined,
+          version: order.version + 1,
+        };
+        return r.fulfill({ json: order });
+      }
       if (url.endsWith("/confirm")) {
         order = {
           ...order,
@@ -791,6 +802,9 @@ test.describe("customers' conversations", () => {
           break;
       }
       order.version += 1;
+      // Changed after it was sent: still waiting, to be sent again.
+      if (order.status === "asked" && order.to_confirm)
+        order.changed_since_sent = true;
       sums();
       return r.fulfill({ json: order });
     });
@@ -839,6 +853,41 @@ test.describe("customers' conversations", () => {
     await page.setViewportSize({ width: 360, height: 640 });
     await fits(page);
     await bothThemes(page, "an order on a customer's card at 360");
+
+    // Sent to them to confirm (from the app's New order): the card says
+    // their yes confirms it; changed since, it says so, with Send again.
+    if (order) {
+      order = {
+        ...order,
+        status: "asked",
+        to_confirm: true,
+        note: "Ring at the gate",
+        version: order.version + 1,
+      };
+      sums();
+    }
+    await expect(card.getByTestId("customer-order-sent")).toHaveText(
+      "Sent to Bola. Their yes confirms it",
+      { timeout: 10_000 },
+    );
+    await expect(card).toContainText("Note to them: Ring at the gate");
+    await expect(card.getByRole("button", { name: "Send again" })).toHaveCount(
+      0,
+    );
+    await bothThemes(page, "an order sent to the customer to confirm");
+    await card
+      .getByRole("button", { name: "One more Jollof rice plate" })
+      .click();
+    await expect(card.getByTestId("customer-order-sent")).toHaveText(
+      "Changed since you sent it",
+    );
+    await expect(card).toContainText("Changed");
+    await fits(page);
+    await bothThemes(page, "an order changed since it was sent");
+    await card.getByRole("button", { name: "Send again" }).click();
+    await expect(card.getByTestId("customer-order-sent")).toHaveText(
+      "Sent to Bola. Their yes confirms it",
+    );
 
     await card.getByRole("button", { name: "Confirm" }).click();
     await expect(card).toContainText("Waiting for payment");

@@ -3,10 +3,12 @@
 // fintech app"): the business's Taskiem wallet as a phone bank shows an
 // account. At the top its balance card (what is available, large, with an
 // eye that hides it on this phone; the ledger when it differs; when it was
-// read), the wallet's own account number with Copy and Share, and four
-// actions: Add money (the number, to transfer to), Send (the Pay sheet),
-// Money (the Money page: invoices, bills, statements, fees…) and Statement
-// (a PDF or CSV). Under it the last few transactions with See all, and the
+// read), the wallet's own account number with Copy and Share, and five
+// actions: Add money (the number, to transfer to), Send (a sheet as
+// Bills': Bank account, Saved person, Several people; each its form),
+// Bills (airtime, data, electricity and TV), Money (the Money page:
+// invoices, bills, statements, fees…) and Withdraw or Statement (a PDF or
+// CSV). Under it the last few transactions with See all, and the
 // wallet's settings (withdrawals, automatic transfers) on the web. A
 // business with no wallet is offered one (Open a Taskiem wallet) or an
 // account it already has. Since 1 December 2026 (the founder) this is the
@@ -21,7 +23,7 @@ import 'dart:async';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show GetPayBalanceResponse, GetReceiveMoneyBalanceResponse, ReceiveMoney, SavedProviderResponse;
+import '../api/api.g.dart' show ChatAction, GetPayBalanceResponse, GetReceiveMoneyBalanceResponse, ReceiveMoney, SavedProviderResponse;
 import '../app/auth.dart';
 import '../app/links.dart' show openInBrowser;
 import '../kit/balance.dart';
@@ -35,9 +37,12 @@ import '../kit/page.dart' show TkPageScreen;
 import '../kit/sheet.dart' show TkLines, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'bills.dart' show buyBills;
 import 'chat_link_page.dart' show shareWords;
+import 'groups.dart' show pickOneOf;
 import 'money_page.dart' show openMoney;
 import 'pay_chip.dart' show payFormsOf;
+import 'pay_many.dart' show openPayMany;
 import 'pay_sheet.dart' show openPay, PaySheet;
 import 'saved_accounts.dart' show OpenWalletSheet;
 import 'things_page.dart' show ThingsPage, thingsOnly;
@@ -198,6 +203,46 @@ Future<bool> walletSend(BuildContext context, Auth auth) async {
   return paid != null;
 }
 
+/// One way Send pays: its words, its icon and the form it opens (true
+/// once paid).
+typedef WalletSendWay = ({String label, String line, String icon, Future<bool> Function(BuildContext context) open});
+
+/// The ways Send offers [auth]:
+/// Bank account (the "Pay an account number" form) and Saved person (Pay
+/// someone), as [payFormsOf] offers them, and Several people (Pay several
+/// people, a business's batch) where either is offered; never on You,
+/// whose wallet pays one person at a time.
+Future<List<WalletSendWay>> walletSendWays(Auth auth) async {
+  final forms = await payFormsOf(auth);
+  Future<bool> pay(BuildContext context, ChatAction action) async => await openPay<Object>(context, (_) => PaySheet(auth: auth, action: action, from: 'tools')) != null;
+  return [
+    if (forms.account case final a?) (label: 'Bank account', line: 'To any bank account number', icon: 'b-bank', open: (c) => pay(c, a)),
+    if (forms.person case final a?) (label: 'Saved person', line: 'Someone you saved or paid before', icon: 'b-person', open: (c) => pay(c, a)),
+    if (!auth.isYou && (forms.account != null || forms.person != null)) (label: 'Several people', line: 'One payment to a list of people', icon: 'b-group', open: (c) async => await openPayMany(c, auth) != null),
+  ];
+}
+
+/// Send money: the card's Send, and Attach's Send money in the Taskiem chat
+/// and in a person's chat. The ways [auth] may pay (`walletSendWays`) in a
+/// sheet as Bills' kinds (the founder, 11 December 2026), each with its
+/// line and icon; [first] (a way's
+/// words, "Saved person") opened at once where it is offered; one way at
+/// once; none says sending is not set up, as the card's Send does. True
+/// once paid.
+Future<bool> openWalletSend(BuildContext context, Auth auth, {String? first}) async {
+  final ways = await walletSendWays(auth);
+  if (!context.mounted) return false;
+  if (ways.isEmpty) {
+    showTkToast(context, 'Sending money is not set up for you. Ask an owner.');
+    return false;
+  }
+  final now = ways.where((w) => w.label == first).firstOrNull ?? (ways.length == 1 ? ways.single : null);
+  if (now != null) return now.open(context);
+  final k = await pickOneOf(context, title: 'Send money', choices: [for (final w in ways) (w.label, w.label, w.line)], icons: {for (final w in ways) w.label: w.icon});
+  if (k == null || !context.mounted) return false;
+  return ways.firstWhere((w) => w.label == k).open(context);
+}
+
 void _web(BuildContext context, Auth auth, String path) {
   final u = Uri.parse('${auth.transport.base}$path');
   unawaited(openOrSay(context, () => openInBrowser(u), 'That page could not be opened.'));
@@ -253,9 +298,23 @@ class _WalletCardState extends State<WalletCard> {
         icon: 'b-send',
         label: 'Send',
         semantics: auth.can('money.pay') ? 'Send money' : 'Send money: only for those who may pay people',
+        // Its ways in a sheet, as Bills' kinds (the founder, 11 December
+        // 2026: the arc dropped for Send).
         onTap: auth.can('money.pay')
             ? () async {
-                if (await walletSend(context, auth)) widget.onChanged?.call();
+                if (await openWalletSend(context, auth)) widget.onChanged?.call();
+              }
+            : null,
+      ),
+      // Airtime, data and bills (the founder, 8 December 2026: moved here
+      // from Send's page), as You's wallet has it; for those who may pay.
+      (
+        icon: 'b-bolt',
+        label: 'Bills',
+        semantics: auth.can('money.pay') ? 'Airtime, data and bills' : 'Airtime, data and bills: only for those who may pay people',
+        onTap: auth.can('money.pay')
+            ? () async {
+                if (await buyBills(context, auth) != null) widget.onChanged?.call();
               }
             : null,
       ),

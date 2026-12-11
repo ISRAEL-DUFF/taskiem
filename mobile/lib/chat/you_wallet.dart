@@ -50,7 +50,7 @@ import 'pay_sheet.dart' show openPay;
 import 'pin_pad.dart';
 import 'saved_accounts.dart' show OpenWalletSheet;
 import 'transactions_page.dart' show Movement, TxFilter, openTransaction, openTransactions, showTxExport, txRow;
-import 'wallet_page.dart' show accountWords, copyAccount, walletHidden, walletSend;
+import 'wallet_page.dart' show openWalletSend, accountWords, copyAccount, walletHidden;
 import 'withdraw.dart' show WithdrawPage, YouWithdrawChanged, YouWithdrawTo;
 import 'words.dart' show naira;
 
@@ -298,10 +298,6 @@ class _YouWalletPageState extends State<YouWalletPage> {
     if (await openYouWithdraw(context, widget.auth, w, now: widget.now)) await _load();
   }
 
-  Future<void> _send() async {
-    if (await walletSend(context, _money)) await _load();
-  }
-
   Future<void> _bills() async {
     if (await buyBills(context, _money) != null) await _load();
   }
@@ -361,7 +357,7 @@ class _YouWalletPageState extends State<YouWalletPage> {
           inset: 56,
           children: [
             TkListRow(title: 'Your own account number', sub: 'Anyone can send money to it, from any bank', icon: 'b-bank', chevron: false),
-            TkListRow(title: 'Send and withdraw', sub: 'To any bank account; free to other Taskiem wallets', icon: 'b-send', chevron: false),
+            TkListRow(title: 'Send and withdraw', sub: 'Any bank; free to Taskiem wallets', icon: 'b-send', chevron: false),
             TkListRow(title: 'Airtime, data and bills', sub: 'Electricity and TV too', icon: 'b-phone', chevron: false),
             TkListRow(title: 'Limits to start', sub: 'Up to ₦50,000 a payment and ₦50,000 a day', icon: 'b-lock', chevron: false),
           ],
@@ -406,7 +402,18 @@ class _YouWalletPageState extends State<YouWalletPage> {
             onShare: a == null ? null : () => shareWords(accountWords(a)),
             actions: [
               (icon: 'b-plus', label: 'Add money', semantics: 'Add money: your account number', onTap: held ? null : () => _addMoney(w)),
-              (icon: 'b-send', label: 'Send', semantics: 'Send money', onTap: off ? null : _send),
+              (
+                icon: 'b-send',
+                label: 'Send',
+                semantics: 'Send money',
+                // The ways You may pay (a bank account, a saved person; never
+                // several at once) in a sheet, as the Wallet's.
+                onTap: off
+                    ? null
+                    : () async {
+                        if (await openWalletSend(context, _money)) await _load();
+                      },
+              ),
               (icon: 'b-out', label: 'Withdraw', semantics: 'Withdraw to your bank account', onTap: off ? null : () => _withdraw(w)),
               (icon: 'b-bolt', label: 'Bills', semantics: 'Airtime, data and bills', onTap: off ? null : _bills),
             ],

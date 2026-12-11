@@ -209,7 +209,7 @@ void main() {
   }
 
   Future<void> fromPhoto(WidgetTester t) async {
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     await t.tap(find.text('Choose from your photos'));
     await settle(t);
@@ -367,7 +367,7 @@ void main() {
     api.routes['POST /v1/payments/read'] = (_) => {'found': false};
     await t.pumpWidget(paySheet(api));
     await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     await t.tap(find.text('Take a photo'));
     await t.pump();
@@ -385,7 +385,7 @@ void main() {
     staff.routes['POST /v1/payments/read'] = (_) => {'found': false};
     await t.pumpWidget(paySheet(staff));
     await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp('^Fill this in from a photo')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     await t.tap(find.text('Take a photo'));
     await t.pump();
@@ -450,7 +450,10 @@ void main() {
     await t.tap(find.text('Read it with AI'));
     await settle(t);
     _carriesPhoto(api.uploads().single, _png);
-    expect(find.text(photoListLong), findsOneWidget);
+    // The form filled, and one notice says both: filled, and the list was
+    // long (a second notice would hide the first).
+    expect(find.text('Filled in from the photo. The list was long: check the last lines before you pay.'), findsOneWidget);
+    expect(find.text(photoListLong), findsNothing);
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
     await t.pumpWidget(const SizedBox());

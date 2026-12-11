@@ -2690,6 +2690,10 @@
       "text": "Bukatu sun yi yawa daga wannan lamba. Don Allah sake gwadawa daga baya.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Saƙon murya yana cikin gwaji (beta), don haka don Allah ka duba wannan.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "Ban ji wata kalma a cikin wannan saƙon murya ba. Don Allah ka rubuta saƙonka.",
       "reviewed": false
@@ -4221,6 +4225,42 @@
     },
     "wa.money.refused": {
       "text": "Ban iya rubuta wannan ba: {reason}",
+      "reviewed": false
+    },
+    "wa.money.spent": {
+      "text": "{when} kun kashe {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} ba ku kashe komai ba.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Ba za ku iya ganin kuɗi a {org} ba.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Yau",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Jiya",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Wannan makon",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Makon da ya wuce",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Wannan watan",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Watan da ya wuce",
       "reviewed": false
     },
     "wa.no_org": {
@@ -8511,6 +8551,58 @@
     },
     "customer.order_or": {
       "text": "ko",
+      "reviewed": false
+    },
+    "customer.order_confirm": {
+      "text": "Ga odar ka:",
+      "reviewed": false
+    },
+    "customer.order_confirm_reply": {
+      "text": "Ka amsa EH don ka tabbatar da shi, ko ka gaya mana abin da za a canza.",
+      "reviewed": false
+    },
+    "customer.order_delivery_to": {
+      "text": "Kai wa {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "kyauta",
+      "reviewed": false
+    },
+    "customer.order_pickup": {
+      "text": "Za ka zo ka karɓa",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Bayani: {note}",
+      "reviewed": false
+    },
+    "customer.order_confirm_short": {
+      "text": "Odarka: abubuwa {count}, {total} gaba ɗaya.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Odarka: abu ɗaya, {total}.",
+      "reviewed": false
+    },
+    "customer.order_yes_hold": {
+      "text": "Mun gode, za mu dawo gare ka nan ba da jimawa ba.",
+      "reviewed": false
+    },
+    "customer.order_button_confirm": {
+      "text": "Tabbatar",
+      "reviewed": false
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Tabbatar ka biya",
+      "reviewed": false
+    },
+    "customer.chat_paid_cash": {
+      "text": "An biya da tsabar kuɗi, mun gode.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "Za ka biya ta hanyar tura kuɗi zuwa asusun mu, kamar yadda muka amince.",
       "reviewed": false
     },
     "customer.chat_expired": {

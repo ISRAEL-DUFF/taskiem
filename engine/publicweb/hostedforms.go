@@ -396,6 +396,11 @@ func (s *Server) serveFormTrigger(w http.ResponseWriter, r *http.Request, id, su
 			origins = nil // fail closed: nobody may frame it
 		}
 		hf.origins = origins
+		w.Header().Add("Vary", "Sec-Fetch-Dest, Referer")
+		if parent, refused := embedRefused(r, origins); refused {
+			s.serveEmbedNotice(w, r, s.FormHost, parent)
+			return
+		}
 		httpsec.SetPublicEmbed(w.Header(), origins)
 	} else if pub.Trigger.After.Mode == "redirect" || strings.Contains(pub.Trigger.After.Message, "](") {
 		origins, err := s.embedOrigins(r.Context(), pub.Tenant)

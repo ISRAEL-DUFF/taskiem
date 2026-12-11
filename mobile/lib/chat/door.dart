@@ -489,3 +489,32 @@ class LineMark extends StatelessWidget {
     ),
   );
 }
+
+/// Confirm and Confirm and pay under a business's message that is an order
+/// sent to the person to confirm, while it waits on their yes (the
+/// founder's New order demo; api/order_buttons.go): as WhatsApp's reply
+/// buttons, the order's own words above them. Confirm and pay, where
+/// offered, is the main step; [onConfirm] is told which was pressed.
+class OrderConfirmButtons extends StatelessWidget {
+  const OrderConfirmButtons({super.key, required this.confirm, required this.onConfirm, this.busy = false});
+  final PersonMessageConfirm confirm;
+  final void Function(bool pay) onConfirm;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final pay = (confirm.payButton ?? '').isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: CardActionRows(
+          children: [
+            CardButton(label: 'Confirm', semantics: 'Confirm the order', primary: !pay, busy: busy, onTap: () => onConfirm(false)),
+            if (pay) CardButton(label: 'Confirm and pay', semantics: 'Confirm the order and pay', primary: true, busy: busy, onTap: () => onConfirm(true)),
+          ],
+        ),
+      ),
+    );
+  }
+}

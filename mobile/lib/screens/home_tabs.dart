@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import '../chat/chats.dart' show UnreadCount;
 import '../kit/icon.dart';
+import '../kit/notice.dart' show TkNoticeFloor;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 
@@ -129,8 +130,10 @@ class HomeTabsState extends State<HomeTabs> {
         if (widget.updating != null)
           _Updating(updating: widget.updating!, offline: widget.offline),
         // As a phone's own bar (docs/spec/mobile-app-look.md, Direction B):
-        // the ground's colour, a hairline over it, no pill.
-        DecoratedBox(
+        // the ground's colour, a hairline over it, no pill. A notice floats
+        // just above it (TkNoticeFloor).
+        TkNoticeFloor(
+          child: DecoratedBox(
           decoration: BoxDecoration(
             color: Color.alphaBlend(TkLook.of(context).bar, TkLook.of(context).ground),
             border: Border(top: BorderSide(color: TkLook.of(context).line)),
@@ -161,6 +164,7 @@ class HomeTabsState extends State<HomeTabs> {
               ],
             ),
           ),
+        ),
         ),
       ],
     );

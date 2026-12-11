@@ -442,14 +442,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		http.Redirect(w, r, "https://"+site.Primary+r.URL.RequestURI(), http.StatusMovedPermanently) //nolint:gosec // the storefront's own verified domain, read from the database, never from the request
 	default:
-		s.route(w, r, site)
+		s.route(w, r, host, site)
 	}
 }
 
 // route serves a site's pages. /embed/ is the one kind of page another
 // site may frame, and only the organisation's verified websites; under it
 // a storefront's forms and status pages are served as at the top level.
-func (s *Server) route(w http.ResponseWriter, r *http.Request, site Site) {
+func (s *Server) route(w http.ResponseWriter, r *http.Request, host string, site Site) {
 	path := r.URL.Path
 	embed := path == "/embed" || strings.HasPrefix(path, "/embed/")
 	if embed {
@@ -457,6 +457,11 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, site Site) {
 		if err != nil {
 			s.Logger.Error("public host: embed origins", "tenant", site.Tenant, "err", err)
 			origins = nil // fail closed: nobody may frame it
+		}
+		w.Header().Add("Vary", "Sec-Fetch-Dest, Referer")
+		if parent, refused := embedRefused(r, origins); refused {
+			s.serveEmbedNotice(w, r, host, parent)
+			return
 		}
 		httpsec.SetPublicEmbed(w.Header(), origins)
 		path = strings.TrimPrefix(path, "/embed")

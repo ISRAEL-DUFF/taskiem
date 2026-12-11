@@ -21,8 +21,11 @@ import 'stock_page.dart' show saleSub, saleTitle, stockQuantity;
 import 'words.dart' show naira;
 
 class SalePage extends StatefulWidget {
-  const SalePage({super.key, required this.auth, required this.sale, this.voiceId});
+  const SalePage({super.key, required this.auth, required this.sale, this.voiceId, this.backLabel = 'Back to Stock'});
   final Auth auth;
+
+  /// Where back goes: Stock, or the chat its Sale card is in.
+  final String backLabel;
 
   /// The sale as the day's sales list has it (GET /v1/stock/sales).
   final Map<String, dynamic> sale;
@@ -73,7 +76,7 @@ class _SalePageState extends State<SalePage> {
     final lines = [for (final l in (s['lines'] as List? ?? const [])) (l as Map).cast<String, dynamic>()];
     return TkPageScreen(
       title: 'Sale',
-      backLabel: 'Back to Stock',
+      backLabel: widget.backLabel,
       description: saleTitle(s),
       children: [
         Padding(

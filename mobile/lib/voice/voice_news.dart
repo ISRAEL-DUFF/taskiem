@@ -58,8 +58,12 @@ Future<void> voiceNewsAction(BuildContext context, VoiceQueue queue, VoiceNews n
 }
 
 class VoiceNewsLines extends StatefulWidget {
-  const VoiceNewsLines({super.key, required this.queue, required this.onAction, this.stay = const Duration(seconds: 5)});
+  const VoiceNewsLines({super.key, required this.queue, required this.onAction, this.onOpen, this.stay = const Duration(seconds: 5)});
   final VoiceQueue queue;
+
+  /// "Waiting to send" or "being read" pressed: the Voice list (on its
+  /// Waiting to send tab when some wait on the phone).
+  final void Function(bool waiting)? onOpen;
 
   /// Undo, Sort, Pay or See, pressed on a line.
   final void Function(VoiceNews news) onAction;
@@ -180,6 +184,14 @@ class _VoiceNewsLinesState extends State<VoiceNewsLines> {
             child: VoiceCounter(
               words: waiting > 0 ? 'Waiting to send ($waiting)' : '$reading being read',
               icon: waiting > 0 ? 'b-cloud-off' : 'b-clock',
+              semantics: waiting > 0 ? '$waiting voice notes waiting to send. Open them' : '$reading voice notes being read. Open your voice notes',
+              onTap: widget.onOpen == null
+                  ? null
+                  : () {
+                      // Tried again at once, as well as opened.
+                      if (waiting > 0) unawaited(widget.queue.send());
+                      widget.onOpen!(waiting > 0);
+                    },
             ),
           ),
       ],

@@ -72,6 +72,15 @@ Refusals Taskiem tells apart: `INVALID_CUSTOMER`, `BILLER_UNAVAILABLE`,
 `PRODUCT_UNAVAILABLE`, `AMOUNT_OUT_OF_RANGE`, `INSUFFICIENT_FUNDS`,
 `LIMIT_EXCEEDED`, `DUPLICATE_REFERENCE` (the same key with another body).
 
+When iswallet's answer cannot be read (a biller with no `id` or `name`, a
+product with no `code` or `name`, as it would be if iswallet names its fields
+otherwise), those are left out and the connector logs, once per call, how
+many and the field names the first came with, never its values. A biller
+with neither a minimum nor a maximum that is not fixed-price is left out by
+the server too. A list left empty this way says so: "Airtime isn't available
+just now. Try again later." (data, electricity and TV in their own words),
+with no picker and the buy button off, in the app and on the web.
+
 What Taskiem relies on (and asks iswallet to confirm): one payment per
 `Idempotency-Key` for at least 24 hours, and `GET /v1/requests/{key}` after;
 a `pending` always ends in an event; a failed payment's money is back in the
@@ -154,6 +163,13 @@ against the server.
   `POST /v1/bills/purchases`; confirmed, cancelled and tried again as any
   payment (`/v1/payments/{id}/…`), its `bill` on the payment, the token on
   the payment read alone once paid.
+- **Prefixes** (8 December 2026): each airtime and data biller Taskiem's
+  `GET /v1/bills/billers` answers carries `prefixes`, its network's phone
+  prefixes (`["0703", "0803", "07025", …]`), filled by Taskiem from its own
+  table (`engine/saved`, `NetworkPrefixes`, by the biller's `short_name` or
+  name: MTN, Airtel, Glo, 9mobile), never iswallet's. The app and the web
+  pick a number's network by them as it is typed. Electricity and TV
+  billers have none (the field is left out).
 - **Words**: `api/airtime_chat.go` (airtime, data) and `api/bills_chat.go`
   (electricity, TV).
 
@@ -168,13 +184,122 @@ against the server.
 - **Confirm** (`PaymentSheet`): "You are buying", the amount, what, the
   name found; nothing to tell or save after paying; once paid the token
   first. A purchase on its way is asked after until it ends.
-- **The Pay sheet**: Airtime, data and bills (the four kinds), then the
+- **Airtime, data and bills** (the Wallet card's Bills, You's wallet's
+  Bills, and a row after the pay forms in the Taskiem chat's Pay menu;
+  since 8 December 2026 no longer on Send's page): the four kinds, then the
   biller, the plan or bouquet, prepaid or postpaid, the number (typed, or
   Saved: a phone, a meter, a TV account), the amount where it is not fixed;
   a meter or smartcard is checked (`POST /v1/bills/validate`) and its name
   shown before Continue. `no_provider` says "Bills aren't set up for this
   business yet"; `which_biller` and `which_product` are asked with their
-  options and bought again.
+  options and bought again. A kind whose list comes back empty says so
+  ("Airtime isn't available just now. Try again later."), with no picker
+  and Continue off.
+
+### As built: the familiar flows (web)
+
+The founder (8 December 2026): "bills payment doesn't have the same flow
+as other banking or fintech applications." So each kind on the web's
+"Airtime, data and bills" (`web/src/pages/BillBuy.tsx`; opened from
+Payments' Pay sheet, the Wallet and You's wallet, as before) follows the
+flow people know from Nigerian bank and fintech apps. The calls, the
+request bodies (`billBody`), confirming and step-up, the refusals
+(`no_provider`, `which_biller`, `which_product`, a list that comes back
+empty) and You's `/v1/me/` addresses are unchanged; the button is now
+"Continue · ₦…".
+
+- **Network marks** (`NetworkMark.tsx`): a round mark with the network's
+  short name, in its own colour (MTN `#FFCC00` with dark words, Airtel
+  `#E40000`, Glo `#50B651` with dark words, 9mobile `#006B3F`), the colours
+  only as `--net-*` variables in `styles.css`, the one place brand colours
+  are allowed, as the charts' are. It shows `/networks/<mtn|airtel|glo|9mobile>.png`
+  from `web/public/networks/` when that file is there and draws the mark
+  when it is not (an `onError` fallback, remembered for the visit). It is
+  never an imitation of a network's logo.
+- **Airtime**: the phone number first, with "My number" (the account's
+  own phone, when it has one) and the saved phones. Its first four digits
+  pick the network by the billers' `prefixes` (the longest that fits),
+  shown pressed with "From the number" under the marks. A tap on another
+  network replaces it until the number's start shows another network.
+  Without `prefixes` nothing is guessed: the person taps the network, or
+  leaves it to the server as before. Then the quick amounts as pills
+  (₦100, ₦200, ₦500, ₦1,000, ₦2,000, ₦5,000, only those within the
+  network's range) under the amount box.
+- **Data**: the same number and network, then the network's plans in tabs
+  by `validity_days`: Daily (1 day or less), Weekly (2 to 7), Monthly (8 to
+  31), Other (longer, or not said). Each plan is a card with its size, how
+  long it lasts and its price; empty tabs are left out.
+- **Electricity**: the company, prepaid or postpaid, the meter number
+  (typed or Saved), checked as before with the name and address shown
+  (and prepaid or postpaid taken from the meter), then quick amounts
+  (₦1,000, ₦2,000, ₦5,000, ₦10,000, ₦20,000 within range) under the box.
+- **TV**: the provider, the smartcard (typed or Saved), checked with the
+  name and the bouquet it is on now, then "Renew <bouquet> · ₦…" first
+  when that bouquet is one of the provider's (by its code or name), and
+  "Or another bouquet" with the rest.
+- **Saved**: a saved phone, meter or TV account fills the number, and the
+  provider it names (a saved account's `provider`, as "Ikeja Electric" or
+  "DSTV") picks the network, company or TV provider; a phone with no
+  provider named takes its network from its digits. The purchase is still
+  sent for the saved thing (`payee: "@name"`), so it stays linked to it; a
+  saved meter or smartcard is checked by its number before Continue.
+- **Words and sums** live in `web/src/lib/billbuy.ts` (`billerForNumber`,
+  `networkKey`, `groupPlans`, `planDays`, `quickAmounts`,
+  `currentProductOf`, `savedNumber`, `billerNamed`), unit-tested in
+  `billbuy.test.ts`; `web/e2e/bills-buy.spec.ts` buys airtime (0803 picks
+  MTN, Airtel chosen instead and sent, a quick amount), data (a saved phone
+  fills the number and network, a monthly plan), electricity and TV (Renew
+  the current bouquet) against the stand-in, with axe in both themes at
+  360 px.
+
+### As built: the familiar flows (app)
+
+The same founder's ask, in the phone app (8 December 2026):
+`mobile/lib/chat/bills.dart`, `BuyBillPage`, one page per kind, opened as
+before (the Wallet card's Bills, You's wallet's Bills, the Taskiem chat's
+Pay menu row, `buyBills`). The server calls, the bodies, `RequestKey` on
+You, Confirm and the PIN (`PaymentSheet`), `BillFor`, `BillToken`, the
+refusals and the words for a kind not set up or not available are
+unchanged. One Continue fixed at the bottom; a problem said in words
+under its field.
+
+- **Network marks** (`NetworkMark`, `mobile/lib/kit/network_mark.dart`):
+  a round mark with the network's short name under it, the one chosen
+  ringed in the accent; its colours are the theme's `net*` tokens, made
+  from the web's `--net-*` (one source for both). It shows
+  `assets/networks/<mtn|airtel|glo|9mobile>.png` when the app holds that
+  file (read from the asset list; none yet, none declared) and otherwise
+  draws the mark, with the name's initial where the name does not fit.
+  TV providers are drawn in the same marks, soft grey with their names:
+  their colours are not in the theme, as on the web.
+- **Airtime**: the phone number first, with Saved (`pickSavedPhone`) and
+  My number (the signed-in person's phone, `me.user.phone`, in its 0803
+  form). The number picks its network by the billers' `prefixes` (the
+  longest that fits) as it is typed, with "From the number" under the
+  marks; a network tapped stays until the number shows another. Then the
+  quick amounts as pills (₦100, ₦200, ₦500, ₦1,000, ₦2,000, ₦5,000, those
+  within the network's range; with no network yet, within all of them)
+  over the amount box.
+- **Data**: the same number and network, then chips Daily, Weekly,
+  Monthly, Other (by `validity_days`, as the web; empty ones left out) and
+  the group's plans as rows: the size ("2GB data"), how long ("30 days"),
+  the price, a tick on the one chosen.
+- **Electricity**: the company (a picker of names), Prepaid or Postpaid
+  (the biller's types), the meter number with Saved, checked as before
+  with the name and address; then ₦1,000, ₦2,000, ₦5,000, ₦10,000,
+  ₦20,000 within the range, and the box. The type is the biller's to say
+  (checked without one) until one is tapped, so a saved meter fills the
+  company (its `provider`), the number and the type.
+- **TV**: the provider's marks, the smartcard with Saved, checked with the
+  name and "On <bouquet> now"; then "Renew <bouquet>" with its price first
+  when the bouquet it is on is the provider's (by code or name), and
+  "Other bouquets".
+- **Tests**: `mobile/test/bills_test.dart` (0803 picks MTN, Airtel tapped
+  is sent, a saved phone and My number fill the number and network, a
+  quick amount sent, pills outside the range left out, large text; data
+  grouped and a monthly plan bought; a saved meter filling all three; TV's
+  Renew sending the current bouquet), with pictures `bills-airtime`,
+  `bills-data`, `bills-electricity` and `bills-tv`, light and dark.
 
 ## Settled with the founder (5 December 2026)
 

@@ -58,6 +58,17 @@ type chatAlert struct {
 	// Reorder is low stock's next step, when a linked supplier sells the
 	// item and the person may order.
 	Reorder *alertReorder `json:"reorder,omitempty"`
+	// Low stock's numbers, for the grouped card's row and its fill bar: the
+	// item's name, what is left, its reorder and target levels and unit
+	// (none on a product sold in sizes, told by its Line).
+	Name         string `json:"name,omitempty"`
+	Left         *int64 `json:"left,omitempty"`
+	ReorderLevel *int64 `json:"reorder_level,omitempty"`
+	TargetLevel  *int64 `json:"target_level,omitempty"`
+	Unit         string `json:"unit,omitempty"`
+	// OnOrder is, in the answer to "stock", the open order a low item is
+	// already on (P-K2M9PA): it has no Reorder then.
+	OnOrder string `json:"on_order,omitempty"`
 	// Approval is the approval waiting, as the Approvals page has it, and
 	// Who asked for it ("Tunde (cashier)").
 	Approval *approvalItem `json:"approval,omitempty"`
@@ -144,6 +155,22 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"alerts": out})
 		return
 	}
+	// An order whose card is in the person's Taskiem chat is acted on
+	// there: its approval and needs-a-rider alerts are not shown beside it
+	// (chat_page_order.go). Only for those who work the orders: a card
+	// of someone who no longer may is only its reference, so its alerts
+	// stay. Not read, the alerts show as before rather than none at all.
+	var carded, cardedRuns map[uuid.UUID]bool
+	if p.Can(PermOrders) {
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			var err error
+			carded, cardedRuns, err = pageOrderShown(ctx, tx, p)
+			return err
+		}); err != nil {
+			s.Logger.Warn("chat alerts: the page order cards", "tenant", p.TenantID, "err", err)
+			carded, cardedRuns = nil, nil
+		}
+	}
 	// Each kind on its own: one that cannot be read leaves the others.
 	for _, kind := range []func(context.Context, *Principal) ([]chatAlert, error){
 		s.lowStockAlerts, s.overdueAlerts, s.newOrderAlerts, s.riderAlerts, s.confirmAlerts, s.unmatchedAlerts, s.approvalAlerts, s.schoolApprovalAlerts, s.dealAlerts, s.orderDraftAlerts,
@@ -154,7 +181,7 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 			s.Logger.Warn("chat alerts", "tenant", p.TenantID, "err", err)
 			continue
 		}
-		for _, a := range got {
+		for _, a := range withoutPageOrders(got, carded, cardedRuns) {
 			if !later[a.Key] {
 				out = append(out, a)
 			}
@@ -228,7 +255,8 @@ func (s *Server) postChatAlertLater(w http.ResponseWriter, r *http.Request) {
 
 // lowStockAlerts are the items at or below their reorder level; Reorder
 // from the linked supplier that sells it, at their price, when the person
-// may order (drafting and sending).
+// may order (drafting and sending). An item already on an open order is
+// dealt with: no card.
 func (s *Server) lowStockAlerts(ctx context.Context, p *Principal) ([]chatAlert, error) {
 	if !p.Can(PermTableRead) || s.Store == nil {
 		return nil, nil
@@ -240,11 +268,115 @@ func (s *Server) lowStockAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 	if err != nil {
 		return nil, err
 	}
-	// An item already on an open order is dealt with: no card.
+	return s.lowStockCards(ctx, p, items, false)
+}
+
+// stockSells is a linked supplier selling one of ours: their price list
+// and their item.
+type stockSells struct {
+	supplier links.SupplierPrices
+	item     links.PriceItem
+}
+
+// reorderSources is which linked supplier sells each of the items (by our
+// item), and, for a product of ours sold in sizes, their product sold in
+// sizes: only for those who may order (table.edit and storefront.manage).
+func (s *Server) reorderSources(ctx context.Context, p *Principal, items []stock.Item) (from, sized map[string]stockSells, err error) {
+	from = map[string]stockSells{}
+	sized = map[string]stockSells{} // our product → their product sold in sizes
+	if !p.Can(PermTableEdit) || !p.Can(PermStorefrontManage) {
+		return from, sized, nil
+	}
+	err = db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
+		lists, err := links.SupplierPricesTx(ctx, tx, p.TenantID, uuid.Nil)
+		if err != nil {
+			return err
+		}
+		for _, l := range lists {
+			// Their items the business remembers adding to a stock item:
+			// each of ours counted by it; a size of theirs, its product
+			// for our product's sizes.
+			ls, err := stock.ItemLinksTx(ctx, tx, p.TenantID, l.LinkID)
+			if err != nil {
+				return err
+			}
+			flat := links.Flat(l.Items)
+			for _, il := range ls {
+				pi, ok := flat[il.SellerItemID]
+				if !ok || !pi.Available || il.StockItemID == nil {
+					continue
+				}
+				for _, it := range items {
+					if it.StockItemID != il.StockItemID.String() {
+						continue
+					}
+					if _, ok := from[it.ID]; !ok {
+						from[it.ID] = stockSells{supplier: l, item: pi}
+					}
+					if it.VariantOf == "" || pi.VariantOf == "" {
+						continue
+					}
+					for _, theirs := range l.Items {
+						if theirs.ItemID == pi.VariantOf && len(theirs.Sizes) > 0 && theirs.Available {
+							if _, ok := sized[it.VariantOf]; !ok {
+								sized[it.VariantOf] = stockSells{supplier: l, item: theirs}
+							}
+						}
+					}
+				}
+			}
+		}
+		return nil
+	})
+	return from, sized, err
+}
+
+// itemReorder is ordering a low item from the supplier that sells it:
+// enough to reach its level, at least their minimum, at their price.
+func itemReorder(it stock.Item, x stockSells) *alertReorder {
+	return &alertReorder{Link: x.supplier.LinkID, Supplier: x.supplier.Business, SellerItemID: x.item.ItemID,
+		Quantity: max(it.Suggest(), int64(x.item.MinQuantity)), PriceKobo: x.item.PriceKobo}
+}
+
+// reorderOffer is the Reorder a low item's card would offer, for the
+// answer to "how many X": nil when the item is not low, is sold in sizes,
+// is on an open order already, no linked supplier sells it, or the person
+// may not order.
+func (s *Server) reorderOffer(ctx context.Context, p *Principal, it stock.Item) (*alertReorder, error) {
+	if !it.Low() || it.VariantOf != "" || !p.Can(PermTableEdit) || !p.Can(PermStorefrontManage) || s.Store == nil {
+		return nil, nil
+	}
 	var onOrder map[string]bool
 	if err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
 		var err error
 		onOrder, err = stock.OnOrderTx(ctx, tx, p.TenantID)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if it.OnOrder(onOrder) {
+		return nil, nil
+	}
+	from, _, err := s.reorderSources(ctx, p, []stock.Item{it})
+	if err != nil {
+		return nil, err
+	}
+	x, ok := from[it.ID]
+	if !ok {
+		return nil, nil
+	}
+	return itemReorder(it, x), nil
+}
+
+// lowStockCards are the low items as cards, each with its numbers, and
+// Reorder where a linked supplier sells it. With keep (the answer to
+// "stock"), an item on an open order is kept too, with that order's
+// reference and no Reorder; otherwise it is left out.
+func (s *Server) lowStockCards(ctx context.Context, p *Principal, items []stock.Item, keep bool) ([]chatAlert, error) {
+	var onOrder map[string]string
+	if err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
+		var err error
+		onOrder, err = stock.OnOrderRefsTx(ctx, tx, p.TenantID)
 		return err
 	}); err != nil {
 		return nil, err
@@ -255,7 +387,7 @@ func (s *Server) lowStockAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 	byProduct := map[string][]stock.Item{}
 	var products []string
 	for _, it := range items {
-		if !it.Low() || it.OnOrder(onOrder) || !it.Available && it.VariantOf != "" {
+		if !it.Low() || !keep && it.OnOrderRef(onOrder) != "" || !it.Available && it.VariantOf != "" {
 			continue
 		}
 		if it.VariantOf != "" {
@@ -270,57 +402,9 @@ func (s *Server) lowStockAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 	if len(low) == 0 && len(products) == 0 {
 		return nil, nil
 	}
-	// Which linked supplier sells each of ours, and at what.
-	type sells struct {
-		supplier links.SupplierPrices
-		item     links.PriceItem
-	}
-	from := map[string]sells{}
-	sized := map[string]sells{} // our product → their product sold in sizes
-	if p.Can(PermTableEdit) && p.Can(PermStorefrontManage) {
-		if err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
-			lists, err := links.SupplierPricesTx(ctx, tx, p.TenantID, uuid.Nil)
-			if err != nil {
-				return err
-			}
-			for _, l := range lists {
-				// Their items the business remembers adding to a stock item:
-				// each of ours counted by it; a size of theirs, its product
-				// for our product's sizes.
-				ls, err := stock.ItemLinksTx(ctx, tx, p.TenantID, l.LinkID)
-				if err != nil {
-					return err
-				}
-				flat := links.Flat(l.Items)
-				for _, il := range ls {
-					pi, ok := flat[il.SellerItemID]
-					if !ok || !pi.Available || il.StockItemID == nil {
-						continue
-					}
-					for _, it := range items {
-						if it.StockItemID != il.StockItemID.String() {
-							continue
-						}
-						if _, ok := from[it.ID]; !ok {
-							from[it.ID] = sells{supplier: l, item: pi}
-						}
-						if it.VariantOf == "" || pi.VariantOf == "" {
-							continue
-						}
-						for _, theirs := range l.Items {
-							if theirs.ItemID == pi.VariantOf && len(theirs.Sizes) > 0 && theirs.Available {
-								if _, ok := sized[it.VariantOf]; !ok {
-									sized[it.VariantOf] = sells{supplier: l, item: theirs}
-								}
-							}
-						}
-					}
-				}
-			}
-			return nil
-		}); err != nil {
-			return nil, err
-		}
+	from, sized, err := s.reorderSources(ctx, p, items)
+	if err != nil {
+		return nil, err
 	}
 	now := time.Now()
 	out := make([]chatAlert, 0, len(low))
@@ -332,11 +416,16 @@ func (s *Server) lowStockAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 		if *it.Stock <= 0 {
 			left = "None left"
 		}
+		n, level := *it.Stock, *it.Reorder
 		a := chatAlert{Key: "low_stock:" + it.ID, Kind: "low_stock", At: now, ID: it.ID,
-			Title: it.Name + " is running low", Line: fmt.Sprintf("%s · you reorder at %d", left, *it.Reorder)}
-		if x, ok := from[it.ID]; ok {
-			a.Reorder = &alertReorder{Link: x.supplier.LinkID, Supplier: x.supplier.Business, SellerItemID: x.item.ItemID,
-				Quantity: max(it.Suggest(), int64(x.item.MinQuantity)), PriceKobo: x.item.PriceKobo}
+			Title: it.Name + " is running low", Line: fmt.Sprintf("%s · you reorder at %d", left, *it.Reorder),
+			Name: it.Name, Left: &n, ReorderLevel: &level, Unit: it.Unit, OnOrder: it.OnOrderRef(onOrder)}
+		if it.Target != nil {
+			target := *it.Target
+			a.TargetLevel = &target
+		}
+		if x, ok := from[it.ID]; ok && a.OnOrder == "" {
+			a.Reorder = itemReorder(it, x)
 		}
 		out = append(out, a)
 	}
@@ -352,14 +441,28 @@ func (s *Server) lowStockAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 		cells := byProduct[pid]
 		labels := make([]string, 0, len(cells))
 		ids := make([]string, 0, len(cells))
+		ref := ""
+		// free are the low sizes not already on an order: the reorder is
+		// for them, and the card says "on order" only when none is left.
+		free := make([]stock.Item, 0, len(cells))
 		for _, c := range cells {
 			labels = append(labels, variants.Label(c.Variant, prod.Choices))
 			ids = append(ids, c.ID)
+			if r := c.OnOrderRef(onOrder); r != "" {
+				if ref == "" {
+					ref = r
+				}
+			} else {
+				free = append(free, c)
+			}
+		}
+		if len(free) > 0 {
+			ref = ""
 		}
 		a := chatAlert{Key: "low_stock:" + pid, Kind: "low_stock", At: now, ID: pid, Cells: ids,
-			Title: prod.Name + " is running low", Line: lowSizesLine(labels)}
-		if x, ok := sized[pid]; ok {
-			a.Reorder = sizesReorder(x.supplier, x.item, cells)
+			Title: prod.Name + " is running low", Line: lowSizesLine(labels), Name: prod.Name, OnOrder: ref}
+		if x, ok := sized[pid]; ok && len(free) > 0 {
+			a.Reorder = sizesReorder(x.supplier, x.item, free)
 		}
 		out = append(out, a)
 	}

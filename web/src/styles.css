@@ -50,8 +50,40 @@
   /* Money in and out in charts: told apart by colour-blind readers too (checked on both grounds). */
   --chart-in: #1f8060;
   --chart-out: #c9822f;
+  /* The phone networks' own colours, on their marks (NetworkMark) only.
+     Like the charts', brand colours are allowed here and nowhere else;
+     the same in both themes, each with words that read on it. */
+  --net-mtn: #ffcc00;
+  --net-mtn-text: #1a1a1a;
+  --net-airtel: #e40000;
+  --net-airtel-text: #ffffff;
+  --net-glo: #50b651;
+  --net-glo-text: #0e1a14;
+  --net-9mobile: #006b3f;
+  --net-9mobile-text: #ffffff;
+  /* The phone's attach sheet (the founder, 11 December 2026: "WhatsApp
+     style", coloured icons): each kind of button its own colour, the icon
+     in it on a soft round of it (14% in light, 24% in dark, the icon
+     lightened in dark so it reads). Like the networks', the one place
+     these colours are allowed. */
+  --attach-photo: #2563eb; --attach-photo-soft: color-mix(in srgb, #2563eb 14%, transparent);
+  --attach-camera: #db2777; --attach-camera-soft: color-mix(in srgb, #db2777 14%, transparent);
+  --attach-document: #7c3aed; --attach-document-soft: color-mix(in srgb, #7c3aed 14%, transparent);
+  --attach-saved: #0d9488; --attach-saved-soft: color-mix(in srgb, #0d9488 14%, transparent);
+  --attach-order: #ea580c; --attach-order-soft: color-mix(in srgb, #ea580c 14%, transparent);
+  --attach-invoice: #0891b2; --attach-invoice-soft: color-mix(in srgb, #0891b2 14%, transparent);
+  --attach-offer: #ca8a04; --attach-offer-soft: color-mix(in srgb, #ca8a04 14%, transparent);
+  --attach-send: #16a34a; --attach-send-soft: color-mix(in srgb, #16a34a 14%, transparent);
+  --attach-bill: #d97706; --attach-bill-soft: color-mix(in srgb, #d97706 14%, transparent);
   /* Behind a QR code: white in both themes, so a camera can read it. */
   --qr-ground: #ffffff;
+  /* The notice after an action (toast.tsx): a near-black pill in light, a
+     raised dark grey in dark; its action in the accent that reads on dark. */
+  --toast-bg: #141a17;
+  --toast-text: #ffffff;
+  --toast-action: var(--brand-dark);
+  --toast-danger: #ff7b6b;
+  --toast-shadow: 0 12px 32px -10px rgba(14, 15, 12, 0.4), 0 2px 8px rgba(14, 15, 12, 0.14);
   --radius: 16px;
   --radius-sm: 8px;
   --shadow: 0 1px 2px rgba(14, 15, 12, 0.04);
@@ -71,6 +103,8 @@
   --tint: rgba(200, 241, 105, 0.12); --tint-text: var(--brand-dark); --tint-warn: rgba(253, 176, 34, 0.14); --tint-warn-text: #fdb022;
   --doc-pdf: #f97066; --doc-word: #8ab4f8; --doc-excel: #6fcf97; --doc-powerpoint: #ff9b7a; --doc-other: #9a9d95;
   --chat-wallpaper: #0e1512; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.075); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
+  --toast-bg: #2c2f2b; --toast-danger: #ff8a7d; --toast-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --attach-photo: color-mix(in srgb, #2563eb 62%, #ffffff); --attach-photo-soft: color-mix(in srgb, #2563eb 24%, transparent); --attach-camera: color-mix(in srgb, #db2777 62%, #ffffff); --attach-camera-soft: color-mix(in srgb, #db2777 24%, transparent); --attach-document: color-mix(in srgb, #7c3aed 62%, #ffffff); --attach-document-soft: color-mix(in srgb, #7c3aed 24%, transparent); --attach-saved: color-mix(in srgb, #0d9488 62%, #ffffff); --attach-saved-soft: color-mix(in srgb, #0d9488 24%, transparent); --attach-order: color-mix(in srgb, #ea580c 62%, #ffffff); --attach-order-soft: color-mix(in srgb, #ea580c 24%, transparent); --attach-invoice: color-mix(in srgb, #0891b2 62%, #ffffff); --attach-invoice-soft: color-mix(in srgb, #0891b2 24%, transparent); --attach-offer: color-mix(in srgb, #ca8a04 62%, #ffffff); --attach-offer-soft: color-mix(in srgb, #ca8a04 24%, transparent); --attach-send: color-mix(in srgb, #16a34a 62%, #ffffff); --attach-send-soft: color-mix(in srgb, #16a34a 24%, transparent); --attach-bill: color-mix(in srgb, #d97706 62%, #ffffff); --attach-bill-soft: color-mix(in srgb, #d97706 24%, transparent);
   color-scheme: dark;
 }
 :root[data-brand="seal"] {
@@ -90,6 +124,8 @@
     --tint: rgba(200, 241, 105, 0.12); --tint-text: var(--brand-dark); --tint-warn: rgba(253, 176, 34, 0.14); --tint-warn-text: #fdb022;
     --doc-pdf: #f97066; --doc-word: #8ab4f8; --doc-excel: #6fcf97; --doc-powerpoint: #ff9b7a; --doc-other: #9a9d95;
     --chat-wallpaper: #0e1512; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.075); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
+  --toast-bg: #2c2f2b; --toast-danger: #ff8a7d; --toast-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --attach-photo: color-mix(in srgb, #2563eb 62%, #ffffff); --attach-photo-soft: color-mix(in srgb, #2563eb 24%, transparent); --attach-camera: color-mix(in srgb, #db2777 62%, #ffffff); --attach-camera-soft: color-mix(in srgb, #db2777 24%, transparent); --attach-document: color-mix(in srgb, #7c3aed 62%, #ffffff); --attach-document-soft: color-mix(in srgb, #7c3aed 24%, transparent); --attach-saved: color-mix(in srgb, #0d9488 62%, #ffffff); --attach-saved-soft: color-mix(in srgb, #0d9488 24%, transparent); --attach-order: color-mix(in srgb, #ea580c 62%, #ffffff); --attach-order-soft: color-mix(in srgb, #ea580c 24%, transparent); --attach-invoice: color-mix(in srgb, #0891b2 62%, #ffffff); --attach-invoice-soft: color-mix(in srgb, #0891b2 24%, transparent); --attach-offer: color-mix(in srgb, #ca8a04 62%, #ffffff); --attach-offer-soft: color-mix(in srgb, #ca8a04 24%, transparent); --attach-send: color-mix(in srgb, #16a34a 62%, #ffffff); --attach-send-soft: color-mix(in srgb, #16a34a 24%, transparent); --attach-bill: color-mix(in srgb, #d97706 62%, #ffffff); --attach-bill-soft: color-mix(in srgb, #d97706 24%, transparent);
     color-scheme: dark;
   }
 }
@@ -230,16 +266,17 @@ label.field > span { display: block; font-size: 13px; font-weight: 500; color: v
 label.inline { display: inline-flex; gap: 8px; align-items: center; margin-right: 16px; }
 .hint { color: var(--muted); font-size: 13px; }
 label.field > .hint { margin-top: 6px; }
-/* PasswordInput: a password box with Show / Hide inside its right edge. */
+/* PasswordInput: a password or secret box with a grey eye inside its end. */
 label.field > span.pw-box, span.pw-box { position: relative; display: block; margin: 0; font-size: inherit; font-weight: inherit; }
-span.pw-box > input { padding-right: 84px; }
+span.pw-box > input { padding-right: 44px; }
 span.pw-box > .pw-toggle {
-  position: absolute; top: 50%; right: 4px; transform: translateY(-50%); min-height: 28px; padding: 0 10px;
-  display: inline-flex; align-items: center; gap: 5px; border: 0; box-shadow: none; background: none;
-  color: var(--accent); font-size: 13px; font-weight: 600;
+  position: absolute; top: 50%; right: 2px; transform: translateY(-50%); width: 36px; height: 36px; min-height: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 999px; box-shadow: none; background: none;
+  color: var(--muted);
 }
+span.pw-box > .pw-toggle:hover:not(:disabled) { color: var(--text); background: none; }
 span.pw-box > .pw-toggle:active:not(:disabled) { transform: translateY(-50%) scale(0.98); }
-span.pw-box > .pw-toggle span { margin: 0; }
+span.pw-box > .pw-toggle svg { width: 20px; height: 20px; }
 .row { display: flex; gap: 12px; }
 .row > * { flex: 1; }
 .row > button { flex: 0 0 auto; align-self: flex-end; margin-bottom: 16px; }
@@ -1103,18 +1140,45 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 @keyframes email-pulse { 50% { opacity: 0.3; } }
 .trigger-node .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
 
-/* Toasts (N12): after an action, at the bottom right on a wide screen and above the tab bar on a phone. */
-.toasts { position: fixed; bottom: 16px; right: 16px; z-index: 90; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+/* Toasts (N12): a compact dark pill, as a phone's own notice, at the bottom
+   centre and above the tab bar on a phone; only as wide as its words. One
+   at a time (toast.tsx). No border, no bar, no ×: its Dismiss button covers
+   it unseen. Its colours are the --toast-* tokens above. */
+.toasts { position: fixed; left: 16px; right: 16px; bottom: 24px; z-index: 90; display: flex; justify-content: center; pointer-events: none; }
 .toast {
-  pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: var(--radius-sm); background: var(--panel);
-  color: var(--text); border: 1px solid var(--border-strong); border-left: 4px solid var(--ok); box-shadow: var(--shadow-lg); animation: fade-in 0.15s ease-out;
+  position: relative; pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(480px, 100%); min-height: 46px;
+  padding: 12px 18px; border-radius: 14px; background: var(--toast-bg); color: var(--toast-text); box-shadow: var(--toast-shadow);
+  font-size: 14.5px; font-weight: 500; line-height: 1.35; letter-spacing: -0.005em; touch-action: none; -webkit-user-select: none; user-select: none;
+  animation: toast-in 220ms var(--ease-out) both;
 }
-.toast-error { border-left-color: var(--danger); }
-.toast-info { border-left-color: var(--info); }
-.toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast.leaving { pointer-events: none; animation: toast-out 200ms ease-in forwards; }
+.toast.leaving.swiped { animation: none; opacity: 0; transition: transform 200ms var(--ease-out), opacity 200ms ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
+.toast .toast-dismiss, .toast .toast-dismiss:hover:not(:disabled), .toast .toast-dismiss:active:not(:disabled) {
+  position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: inherit;
+  background: transparent; box-shadow: none; transform: none; cursor: default;
+}
+.toast .toast-dismiss:focus-visible { outline: 2px solid var(--toast-action); outline-offset: 2px; }
+.toast-text { position: relative; pointer-events: none; min-width: 0; overflow-wrap: anywhere; }
+.toast-icon { position: relative; pointer-events: none; flex: none; width: 18px; height: 18px; margin-left: -2px; color: var(--toast-danger); }
+.toast-icon-sign { fill: currentColor; }
+.toast-icon-mark { fill: none; stroke: var(--toast-bg); stroke-width: 2.2; stroke-linecap: round; }
+.toast .toast-action, .toast .toast-action:hover:not(:disabled), .toast .toast-action:hover {
+  position: relative; z-index: 1; flex: none; margin: -8px -10px -8px 4px; padding: 8px 10px; min-height: 0; border: 0; border-radius: 8px;
+  background: transparent; box-shadow: none; color: var(--toast-action); font: inherit; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.toast .toast-action:hover:not(:disabled), .toast .toast-action:hover { background: color-mix(in srgb, var(--toast-text) 9%, transparent); }
+.toast .toast-action:focus-visible { box-shadow: none; outline: 2px solid var(--toast-action); outline-offset: 0; }
+@media (max-width: 860px) { .toasts { bottom: 76px; } }
+/* Motion turned down: nothing moves or fades (motion.css); the notice is
+   simply there, and gone at once (hidden while toast.tsx lets it go). */
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+  .toast.leaving, .toast.leaving.swiped { animation: none; transition: none; visibility: hidden; }
+}
+/* A quiet × on a line of its own (voice, the school pages). */
 .toast-close { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); width: 28px; height: 28px; padding: 0; font-size: 18px; line-height: 1; }
-@media (max-width: 860px) { .toasts { bottom: 76px; right: 16px; left: 16px; width: auto; } }
-@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
 /* The bell (N12): in the sidebar's brand row, and in the top bar on a phone. */
 .bell { position: relative; background: transparent; border-color: transparent; box-shadow: none; color: var(--text); }
@@ -1404,6 +1468,15 @@ button.money-bar:active:not(:disabled) { transform: none; }
 .list-icon.ok { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); color: color-mix(in srgb, var(--ok) 85%, var(--text)); }
 .list-icon.info { background: color-mix(in srgb, var(--info) 12%, var(--panel)); color: color-mix(in srgb, var(--info) 85%, var(--text)); }
 .list-icon.muted { background: var(--code-bg); color: var(--muted); }
+/* Orders: Waiting for the customer (WaitingOrders.tsx). The face is the
+   customer's initials on their name's colour; where it stands is words,
+   grey while it waits, amber once changed; Send again under the lines. */
+.waiting-face { border-radius: 50%; font-weight: 800; font-size: 15px; letter-spacing: 0.01em; }
+.waiting-state { font-size: 13px; font-weight: 600; color: var(--muted); }
+.waiting-state.changed { color: var(--warn); }
+.row-actions.waiting-again { margin: -8px 0 0; padding: 0 18px 14px 72px; }
+.waiting-error { margin: 0 0 16px; }
+@media (max-width: 860px) { .row-actions.waiting-again { padding: 0 16px 14px 68px; } }
 /* Activity: a panel per day. */
 .day-group { margin-bottom: 16px; overflow: hidden; }
 .day-head { margin: 0; padding: 14px 18px 10px; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.01em; border-bottom: 1px solid var(--border); }
@@ -2702,6 +2775,36 @@ img.chat-avatar { object-fit: cover; background: var(--tint); }
 .bill-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .bill-kind { width: 100%; text-align: left; background: none; border: 0; box-shadow: none; cursor: pointer; font: inherit; min-height: 64px; }
 .bill-kind .go { width: 18px; height: 18px; flex: none; color: var(--muted); }
+/* The familiar flows: network marks, quick amounts, plans, a bouquet to renew. */
+.net-mark { display: inline-grid; place-items: center; flex: none; border-radius: 999px; overflow: hidden; object-fit: cover; background: var(--panel-2); color: var(--text); font-size: 11px; font-weight: 800; letter-spacing: -0.01em; line-height: 1; }
+.net-mark > span { max-width: 90%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.net-mark[data-network="mtn"] { background: var(--net-mtn); color: var(--net-mtn-text); }
+.net-mark[data-network="airtel"] { background: var(--net-airtel); color: var(--net-airtel-text); }
+.net-mark[data-network="glo"] { background: var(--net-glo); color: var(--net-glo-text); }
+.net-mark[data-network="9mobile"] { background: var(--net-9mobile); color: var(--net-9mobile-text); font-size: 9.5px; }
+.bill-nets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.bill-net { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 84px; padding: 10px 4px 8px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; cursor: pointer; }
+.bill-net[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: var(--ring); }
+.bill-net-name { font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bill-flow > * { flex-shrink: 0; }
+.bill-picks { padding-top: 0; overflow: visible; flex-wrap: wrap; }
+.bill-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bill-amounts button { min-height: 40px; padding: 0 6px; border-radius: 999px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.bill-amounts button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.bill-plans { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.bill-plan { width: 100%; display: grid; gap: 2px; justify-items: start; text-align: left; min-height: 88px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; cursor: pointer; }
+.bill-plan[aria-pressed="true"], .bill-bouquet[aria-pressed="true"], .bill-renew[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: var(--ring); }
+.bill-plan-size { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.bill-plan-days { font-size: 13px; color: var(--muted); }
+.bill-plan-price { font-weight: 700; font-variant-numeric: tabular-nums; }
+.bill-plan .bill-plan-price { margin-top: 4px; }
+.bill-renew { width: 100%; display: grid; gap: 2px; justify-items: start; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1.5px solid var(--accent); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; cursor: pointer; }
+.bill-renew-words { font-size: 16px; font-weight: 700; }
+.bill-renew-sub { font-size: 13px; font-weight: 400; color: var(--muted); }
+.bill-others { font-size: 13px; color: var(--muted); }
+.bill-bouquets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bill-bouquet { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.bill-bouquet-name { min-width: 0; overflow-wrap: anywhere; }
 .bill-found { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
 .bill-code { display: grid; gap: 8px; margin: 0 0 12px; padding: 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border-strong); min-width: 0; }
 .pay-chat-card .bill-code, .pay-sent .bill-code { margin: 4px 0; width: 100%; box-sizing: border-box; }
@@ -3269,6 +3372,12 @@ label.field > span.record-count.over { color: var(--danger); }
 .bubble.mine .cv-clock { color: var(--chat-out-meta); }
 .cv-failed { flex-basis: 100%; font-size: 12px; color: var(--danger); }
 .cv-play:has(.cv-failed) { flex-wrap: wrap; }
+/* The Taskiem chat's voice note and the reply's "Heard:" quote
+   (ChatVoiceNote.tsx): the quote at the top of the reply, the beta line
+   muted under the answer. */
+.tk-voice-note { min-width: min(240px, 62vw); }
+.bubble .quote.tk-heard { overflow-wrap: anywhere; }
+.tk-heard-note { display: block; margin-top: 4px; font-size: 13px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 .cv-words { font-size: 14.2px; line-height: 1.38; white-space: pre-wrap; }
 .cv-sub { font-size: 12px; color: var(--muted); }
 .bubble.mine .cv-sub { color: var(--chat-out-meta); }

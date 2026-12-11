@@ -107,8 +107,70 @@ class TkTokens {
   final Color chartIn;
   /// `--chart-out`
   final Color chartOut;
+  /// `--net-mtn`
+  final Color netMtn;
+  /// `--net-mtn-text`
+  final Color netMtnText;
+  /// `--net-airtel`
+  final Color netAirtel;
+  /// `--net-airtel-text`
+  final Color netAirtelText;
+  /// `--net-glo`
+  final Color netGlo;
+  /// `--net-glo-text`
+  final Color netGloText;
+  /// `--net-9mobile`
+  final Color net9mobile;
+  /// `--net-9mobile-text`
+  final Color net9mobileText;
+  /// `--attach-photo`
+  final Color attachPhoto;
+  /// `--attach-photo-soft`
+  final Color attachPhotoSoft;
+  /// `--attach-camera`
+  final Color attachCamera;
+  /// `--attach-camera-soft`
+  final Color attachCameraSoft;
+  /// `--attach-document`
+  final Color attachDocument;
+  /// `--attach-document-soft`
+  final Color attachDocumentSoft;
+  /// `--attach-saved`
+  final Color attachSaved;
+  /// `--attach-saved-soft`
+  final Color attachSavedSoft;
+  /// `--attach-order`
+  final Color attachOrder;
+  /// `--attach-order-soft`
+  final Color attachOrderSoft;
+  /// `--attach-invoice`
+  final Color attachInvoice;
+  /// `--attach-invoice-soft`
+  final Color attachInvoiceSoft;
+  /// `--attach-offer`
+  final Color attachOffer;
+  /// `--attach-offer-soft`
+  final Color attachOfferSoft;
+  /// `--attach-send`
+  final Color attachSend;
+  /// `--attach-send-soft`
+  final Color attachSendSoft;
+  /// `--attach-bill`
+  final Color attachBill;
+  /// `--attach-bill-soft`
+  final Color attachBillSoft;
   /// `--qr-ground`
   final Color qrGround;
+  /// `--toast-bg`
+  final Color toastBg;
+  /// `--toast-text`
+  final Color toastText;
+  /// `--toast-action`
+  final Color toastAction;
+  /// `--toast-danger`
+  final Color toastDanger;
+  /// `--toast-shadow`
+  final List<BoxShadow> toastShadow;
   /// `--shadow`
   final List<BoxShadow> shadow;
   /// `--shadow-md`
@@ -252,7 +314,38 @@ class TkTokens {
     required this.tintWarnText,
     required this.chartIn,
     required this.chartOut,
+    required this.netMtn,
+    required this.netMtnText,
+    required this.netAirtel,
+    required this.netAirtelText,
+    required this.netGlo,
+    required this.netGloText,
+    required this.net9mobile,
+    required this.net9mobileText,
+    required this.attachPhoto,
+    required this.attachPhotoSoft,
+    required this.attachCamera,
+    required this.attachCameraSoft,
+    required this.attachDocument,
+    required this.attachDocumentSoft,
+    required this.attachSaved,
+    required this.attachSavedSoft,
+    required this.attachOrder,
+    required this.attachOrderSoft,
+    required this.attachInvoice,
+    required this.attachInvoiceSoft,
+    required this.attachOffer,
+    required this.attachOfferSoft,
+    required this.attachSend,
+    required this.attachSendSoft,
+    required this.attachBill,
+    required this.attachBillSoft,
     required this.qrGround,
+    required this.toastBg,
+    required this.toastText,
+    required this.toastAction,
+    required this.toastDanger,
+    required this.toastShadow,
     required this.shadow,
     required this.shadowMd,
     required this.shadowLg,
@@ -352,7 +445,38 @@ class TkTokens {
     Color? tintWarnText,
     Color? chartIn,
     Color? chartOut,
+    Color? netMtn,
+    Color? netMtnText,
+    Color? netAirtel,
+    Color? netAirtelText,
+    Color? netGlo,
+    Color? netGloText,
+    Color? net9mobile,
+    Color? net9mobileText,
+    Color? attachPhoto,
+    Color? attachPhotoSoft,
+    Color? attachCamera,
+    Color? attachCameraSoft,
+    Color? attachDocument,
+    Color? attachDocumentSoft,
+    Color? attachSaved,
+    Color? attachSavedSoft,
+    Color? attachOrder,
+    Color? attachOrderSoft,
+    Color? attachInvoice,
+    Color? attachInvoiceSoft,
+    Color? attachOffer,
+    Color? attachOfferSoft,
+    Color? attachSend,
+    Color? attachSendSoft,
+    Color? attachBill,
+    Color? attachBillSoft,
     Color? qrGround,
+    Color? toastBg,
+    Color? toastText,
+    Color? toastAction,
+    Color? toastDanger,
+    List<BoxShadow>? toastShadow,
     List<BoxShadow>? shadow,
     List<BoxShadow>? shadowMd,
     List<BoxShadow>? shadowLg,
@@ -450,7 +574,38 @@ class TkTokens {
         tintWarnText: tintWarnText ?? this.tintWarnText,
         chartIn: chartIn ?? this.chartIn,
         chartOut: chartOut ?? this.chartOut,
+        netMtn: netMtn ?? this.netMtn,
+        netMtnText: netMtnText ?? this.netMtnText,
+        netAirtel: netAirtel ?? this.netAirtel,
+        netAirtelText: netAirtelText ?? this.netAirtelText,
+        netGlo: netGlo ?? this.netGlo,
+        netGloText: netGloText ?? this.netGloText,
+        net9mobile: net9mobile ?? this.net9mobile,
+        net9mobileText: net9mobileText ?? this.net9mobileText,
+        attachPhoto: attachPhoto ?? this.attachPhoto,
+        attachPhotoSoft: attachPhotoSoft ?? this.attachPhotoSoft,
+        attachCamera: attachCamera ?? this.attachCamera,
+        attachCameraSoft: attachCameraSoft ?? this.attachCameraSoft,
+        attachDocument: attachDocument ?? this.attachDocument,
+        attachDocumentSoft: attachDocumentSoft ?? this.attachDocumentSoft,
+        attachSaved: attachSaved ?? this.attachSaved,
+        attachSavedSoft: attachSavedSoft ?? this.attachSavedSoft,
+        attachOrder: attachOrder ?? this.attachOrder,
+        attachOrderSoft: attachOrderSoft ?? this.attachOrderSoft,
+        attachInvoice: attachInvoice ?? this.attachInvoice,
+        attachInvoiceSoft: attachInvoiceSoft ?? this.attachInvoiceSoft,
+        attachOffer: attachOffer ?? this.attachOffer,
+        attachOfferSoft: attachOfferSoft ?? this.attachOfferSoft,
+        attachSend: attachSend ?? this.attachSend,
+        attachSendSoft: attachSendSoft ?? this.attachSendSoft,
+        attachBill: attachBill ?? this.attachBill,
+        attachBillSoft: attachBillSoft ?? this.attachBillSoft,
         qrGround: qrGround ?? this.qrGround,
+        toastBg: toastBg ?? this.toastBg,
+        toastText: toastText ?? this.toastText,
+        toastAction: toastAction ?? this.toastAction,
+        toastDanger: toastDanger ?? this.toastDanger,
+        toastShadow: toastShadow ?? this.toastShadow,
         shadow: shadow ?? this.shadow,
         shadowMd: shadowMd ?? this.shadowMd,
         shadowLg: shadowLg ?? this.shadowLg,
@@ -550,7 +705,38 @@ const tkLight = TkTokens(
   tintWarnText: Color(0xFF8A3410),
   chartIn: Color(0xFF1F8060),
   chartOut: Color(0xFFC9822F),
+  netMtn: Color(0xFFFFCC00),
+  netMtnText: Color(0xFF1A1A1A),
+  netAirtel: Color(0xFFE40000),
+  netAirtelText: Color(0xFFFFFFFF),
+  netGlo: Color(0xFF50B651),
+  netGloText: Color(0xFF0E1A14),
+  net9mobile: Color(0xFF006B3F),
+  net9mobileText: Color(0xFFFFFFFF),
+  attachPhoto: Color(0xFF2563EB),
+  attachPhotoSoft: Color(0x242563EB),
+  attachCamera: Color(0xFFDB2777),
+  attachCameraSoft: Color(0x24DB2777),
+  attachDocument: Color(0xFF7C3AED),
+  attachDocumentSoft: Color(0x247C3AED),
+  attachSaved: Color(0xFF0D9488),
+  attachSavedSoft: Color(0x240D9488),
+  attachOrder: Color(0xFFEA580C),
+  attachOrderSoft: Color(0x24EA580C),
+  attachInvoice: Color(0xFF0891B2),
+  attachInvoiceSoft: Color(0x240891B2),
+  attachOffer: Color(0xFFCA8A04),
+  attachOfferSoft: Color(0x24CA8A04),
+  attachSend: Color(0xFF16A34A),
+  attachSendSoft: Color(0x2416A34A),
+  attachBill: Color(0xFFD97706),
+  attachBillSoft: Color(0x24D97706),
   qrGround: Color(0xFFFFFFFF),
+  toastBg: Color(0xFF141A17),
+  toastText: Color(0xFFFFFFFF),
+  toastAction: Color(0xFFC8F169),
+  toastDanger: Color(0xFFFF7B6B),
+  toastShadow: <BoxShadow>[BoxShadow(offset: Offset(0.0, 12.0), blurRadius: 26.85, spreadRadius: -10.0, color: Color(0x660E0F0C)), BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 6.06, spreadRadius: 0.0, color: Color(0x240E0F0C))],
   shadow: <BoxShadow>[BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 0.87, spreadRadius: 0.0, color: Color(0x0A0E0F0C))],
   shadowMd: <BoxShadow>[BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 0.87, spreadRadius: 0.0, color: Color(0x0A0E0F0C)), BoxShadow(offset: Offset(0.0, 4.0), blurRadius: 9.53, spreadRadius: -2.0, color: Color(0x0F0E0F0C))],
   shadowLg: <BoxShadow>[BoxShadow(offset: Offset(0.0, 24.0), blurRadius: 40.7, spreadRadius: -16.0, color: Color(0x380E0F0C)), BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 4.33, spreadRadius: 0.0, color: Color(0x0A0E0F0C))],
@@ -649,7 +835,38 @@ const tkDark = TkTokens(
   tintWarnText: Color(0xFFFDB022),
   chartIn: Color(0xFF1F8060),
   chartOut: Color(0xFFC9822F),
+  netMtn: Color(0xFFFFCC00),
+  netMtnText: Color(0xFF1A1A1A),
+  netAirtel: Color(0xFFE40000),
+  netAirtelText: Color(0xFFFFFFFF),
+  netGlo: Color(0xFF50B651),
+  netGloText: Color(0xFF0E1A14),
+  net9mobile: Color(0xFF006B3F),
+  net9mobileText: Color(0xFFFFFFFF),
+  attachPhoto: Color(0xFF789EF3),
+  attachPhotoSoft: Color(0x3D2563EB),
+  attachCamera: Color(0xFFE979AB),
+  attachCameraSoft: Color(0x3DDB2777),
+  attachDocument: Color(0xFFAE85F4),
+  attachDocumentSoft: Color(0x3D7C3AED),
+  attachSaved: Color(0xFF69BDB5),
+  attachSavedSoft: Color(0x3D0D9488),
+  attachOrder: Color(0xFFF29768),
+  attachOrderSoft: Color(0x3DEA580C),
+  attachInvoice: Color(0xFF66BBCF),
+  attachInvoiceSoft: Color(0x3D0891B2),
+  attachOffer: Color(0xFFDEB663),
+  attachOfferSoft: Color(0x3DCA8A04),
+  attachSend: Color(0xFF6FC68F),
+  attachSendSoft: Color(0x3D16A34A),
+  attachBill: Color(0xFFE7AB65),
+  attachBillSoft: Color(0x3DD97706),
   qrGround: Color(0xFFFFFFFF),
+  toastBg: Color(0xFF2C2F2B),
+  toastText: Color(0xFFFFFFFF),
+  toastAction: Color(0xFFC8F169),
+  toastDanger: Color(0xFFFF8A7D),
+  toastShadow: <BoxShadow>[BoxShadow(offset: Offset(0.0, 14.0), blurRadius: 30.31, spreadRadius: -8.0, color: Color(0xB3000000)), BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 6.06, spreadRadius: 0.0, color: Color(0x66000000))],
   shadow: <BoxShadow>[],
   shadowMd: <BoxShadow>[BoxShadow(offset: Offset(0.0, 4.0), blurRadius: 12.99, spreadRadius: 0.0, color: Color(0x59000000))],
   shadowLg: <BoxShadow>[BoxShadow(offset: Offset(0.0, 24.0), blurRadius: 40.7, spreadRadius: 0.0, color: Color(0x80000000))],

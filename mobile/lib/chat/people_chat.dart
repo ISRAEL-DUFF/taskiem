@@ -29,6 +29,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/phone.dart' show showPhone;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
@@ -41,6 +42,7 @@ import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'cards.dart' show CardButton, cardDecoration;
 import 'composer.dart';
+import 'wallet_page.dart' show openWalletSend;
 import 'edits.dart';
 import 'door.dart' show doorFileMessage, doorFiles;
 import 'menu.dart';
@@ -1006,6 +1008,24 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
     if (ok) _closeChat();
   }
 
+  /// Attach's own here, after Photo, Camera and Document (the founder's
+  /// demo, 10 December 2026): Send money from the person's wallet (its
+  /// Saved person form: paying a Taskiem user by their chat is not built,
+  /// so they are picked there), and Saved (an "@" in the box, on the saved
+  /// things, as typing it does).
+  List<TkGridItem> _attachMore() => [
+    TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, d.auth.you, first: 'Saved person'))),
+    TkGridItem(
+      label: 'Saved',
+      icon: 'b-bookmark',
+      colour: TkGridColour.saved,
+      onTap: () {
+        _saved.beginSaved();
+        _composer.currentState?.focusBox();
+      },
+    ),
+  ];
+
   Future<void> _tools() async {
     final kind = await showPeopleShareMenu(context, together: d.chat != null && !d.chat!.request && !d.chat!.waiting && !d.chat!.gone && !d.chat!.blocked);
     if (kind == null || !mounted) return;
@@ -1305,6 +1325,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                       text: _text,
                       bottom: pad.bottom,
                       rules: doorFiles,
+                      attachMore: _attachMore,
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
@@ -1759,7 +1780,7 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
                     TkListRow(title: 'Block ${d.name}', icon: 'b-x-ring', square: look.red, onTap: widget.onBlock)
                   else if (widget.onUnblock != null)
                     TkListRow(title: 'Unblock ${d.name}', sub: 'They can message you again', icon: 'b-x-ring', square: look.teal, onTap: widget.onUnblock),
-                  TkListRow(title: 'Report ${d.name}', sub: 'The last 20 messages go to Taskiem’s moderators, if you agree', icon: 'b-alert', square: look.red, onTap: widget.onReport),
+                  TkListRow(title: 'Report ${d.name}', sub: 'Last 20 messages go to moderators', icon: 'b-alert', square: look.red, onTap: widget.onReport),
                 ],
               ),
           ],

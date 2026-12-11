@@ -8,20 +8,22 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsNode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:just_audio/just_audio.dart' show AudioPlayer, PlayerState;
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/main.dart' show TaskiemApp;
 import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/sale_page.dart';
-import 'package:taskiem/kit/mobile.dart' show TkListRow;
+import 'package:taskiem/kit/mobile.dart' show TkListRow, TkRowEnd;
 import 'package:taskiem/voice/voice_command.dart';
 import 'package:taskiem/voice/voice_list.dart';
-import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceRecorder;
+import 'package:taskiem/voice/voice_mic.dart' show VoiceMicButton, VoiceMicFace, VoiceRecorder, voiceMenuHint;
 import 'package:taskiem/voice/voice_player.dart' show VoiceRecording;
 import 'package:taskiem/voice/voice_sign_out.dart' show signOutAsking;
 import 'package:taskiem/app/store.dart' show LocalStore;
@@ -52,6 +54,12 @@ class _Server {
 
   /// Held until completed: the Questions tab's answer.
   Completer<void>? holdQuestions;
+
+  /// A recording asked for waits on this (a slow fetch); [recordingFails]
+  /// answers 500 instead.
+  Completer<void>? holdRecording;
+  bool recordingFails = false;
+  int recordingAsks = 0;
 
   /// Answered 409 (someone else sorted it meanwhile), and then recorded.
   final conflict = <String>{};
@@ -141,7 +149,12 @@ class _Server {
       });
     }
     if (u.path == '/v1/stock') return _json({'items': products, 'keeps_stock': true});
-    if (req.method == 'GET' && u.path.endsWith('/recording')) return http.Response.bytes(_rec(5), 200, headers: {'content-type': 'audio/mp4'});
+    if (req.method == 'GET' && u.path.endsWith('/recording')) {
+      recordingAsks++;
+      await holdRecording?.future;
+      if (recordingFails) return http.Response(jsonEncode({'error': 'storage is away'}), 500, headers: {'content-type': 'application/json'});
+      return http.Response.bytes(_rec(5), 200, headers: {'content-type': 'audio/mp4'});
+    }
     if (req.method == 'POST' && u.path.endsWith('/links')) {
       final id = u.path.split('/')[4];
       final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
@@ -475,7 +488,7 @@ void main() {
     expect(find.text('How much was the 2 rice?'), findsOneWidget, reason: 'the question, in a sentence');
     expect(find.textContaining('“sold 2 rice”'), findsOneWidget);
     expect(find.text('₦5,000'), findsOneWidget, reason: 'its likely answers as taps');
-    expect(find.text('sold 1 rice'), findsNothing, reason: 'recorded: not in Questions');
+    expect(find.text('“sold 1 rice”'), findsNothing, reason: 'recorded: not in Questions');
     expect(find.text('Questions (1)'), findsOneWidget);
     await looks(t, 'voice-questions');
     await t.tap(find.text('How much was the 2 rice?'));
@@ -495,7 +508,7 @@ void main() {
     await t.tap(find.text('Everything'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.text('sold 1 rice'), findsOneWidget);
+    expect(find.text('“sold 1 rice”'), findsOneWidget);
     await t.pump(const Duration(seconds: 10));
     await looks(t, 'voice-list');
     await t.pumpWidget(const SizedBox());
@@ -711,8 +724,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Use your voice'), findsOneWidget);
     expect(find.text('90 days'), findsOneWidget);
-    expect(find.text('Learnt'), findsOneWidget);
-    expect(find.textContaining('now ₦25,000'), findsOneWidget);
+    expect(find.text('Learnt · ten times your usual sale'), findsOneWidget);
+    expect(find.text('₦25,000'), findsOneWidget);
     expect(find.text('58'), findsOneWidget, reason: '3,470 seconds: 58 minutes');
     expect(find.text('612 voice notes · 4 people'), findsOneWidget);
     expect(find.text('Remind me in the evening'), findsOneWidget);
@@ -1090,7 +1103,7 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Bring notes back on their day'));
-    expect(find.text('A note about a day shows on Today that morning'), findsOneWidget);
+    expect(find.text('Shows on Today that morning'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     q.dispose();
   });
@@ -1172,7 +1185,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
 
     // In the list, each its own row, saying which.
-    expect((voiceRow(VoiceCommand(s.partsOf[first]!.first), DateTime.utc(2026, 11, 2, 12)) as TkListRow).sub, contains('2 of 3'));
+    expect(((voiceRow(VoiceCommand(s.partsOf[first]!.first), DateTime.utc(2026, 11, 2, 12)) as TkListRow).trailing! as TkRowEnd).under, contains('2 of 3'));
     q.dispose();
   });
 
@@ -1559,8 +1572,7 @@ void main() {
         ),
       ),
     );
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    await _talk(t);
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text(voiceFullWords), findsOneWidget);
     expect(find.text('Listening…'), findsNothing);
@@ -1572,33 +1584,67 @@ void main() {
     q.dispose();
   });
 
-  testWidgets('the microphone: held, it records until let go; a tap still records until Done', (t) async {
+  testWidgets('the microphone: held, it records until let go; a tap opens the menu; Talk records until Done', (t) async {
     final s = _Server();
     final q = VoiceQueue(_auth(s));
     s.down = true;
+    final mic = _LoudMic();
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
         home: Align(
           alignment: Alignment.bottomCenter,
-          child: VoiceMicButton(queue: q, where: () => 'today', recorder: _Mic.new),
+          child: VoiceMicButton(queue: q, where: () => 'today', recorder: () => mic),
         ),
       ),
     );
-    final g = await t.startGesture(t.getCenter(find.bySemanticsLabel('Talk to Taskiem')));
+    // A tap: nothing recorded, the menu with its pill.
+    await t.tap(find.bySemanticsLabel('Voice'));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Listening…'), findsNothing, reason: 'a tap never records');
+    expect(find.text(voiceMenuHint), findsOneWidget);
+    expect(t.getRect(find.text(voiceMenuHint)).bottom, lessThan(t.getRect(find.byType(VoiceMicFace).first).top));
+    await t.tap(find.bySemanticsLabel('Voice'));
+    await t.pumpAndSettle();
+    expect(find.text(voiceMenuHint), findsNothing, reason: 'a second tap closes it');
+    // Held: listening, the face grown with its ring.
+    final g = await t.startGesture(t.getCenter(find.bySemanticsLabel('Voice')));
     await t.pump(const Duration(milliseconds: 700));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Listening…'), findsOneWidget);
     expect(find.text('Let go to send'), findsOneWidget);
-    await t.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Slide left to cancel'), findsOneWidget);
+    expect(t.widgetList<VoiceMicFace>(find.byType(VoiceMicFace)).any((f) => f.recording && f.grow > 0.9), isTrue, reason: 'lit and grown over the dimmed page');
+    // Loud, then a long pause: held, a pause does not end it.
+    mic.levels.add(0.9);
+    await t.pump(const Duration(milliseconds: 300));
+    mic.levels.add(0.0);
+    await t.pump(const Duration(milliseconds: 2600));
+    mic.levels.add(0.0);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Listening…'), findsOneWidget, reason: 'still held: still listening');
+    expect(t.widgetList<VoiceMicFace>(find.byType(VoiceMicFace)).any((f) => f.progress > 0), isTrue, reason: 'the ring fills with the minute');
     await g.up();
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(find.text('Listening…'), findsNothing, reason: 'let go: ended');
     expect(q.waitingCount, 1, reason: 'kept');
-    // A tap: records until Done.
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    // Held, then slid left: thrown away.
+    final g2 = await t.startGesture(t.getCenter(find.bySemanticsLabel('Voice')));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Listening…'), findsOneWidget);
+    await g2.moveBy(const Offset(-120, 0));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Listening…'), findsNothing, reason: 'slid away: ended');
+    await g2.up();
+    await t.pumpAndSettle();
+    expect(q.waitingCount, 1, reason: 'nothing kept');
+    // Talk (a screen reader's way too): records until Done.
+    await _talk(t);
+    await t.pump(const Duration(milliseconds: 600));
+    mic.levels.add(0.9);
     await t.pump(const Duration(milliseconds: 1200));
     expect(find.text('Stops by itself when you stop talking'), findsOneWidget);
     await t.tap(find.text('Done'));
@@ -1622,8 +1668,7 @@ void main() {
       ),
     );
     await t.pumpWidget(app(() => cut));
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    await _talk(t);
     await t.pump(const Duration(milliseconds: 1500));
     expect(find.text('Listening…'), findsOneWidget);
     cut.cuts.add(null);
@@ -1633,8 +1678,7 @@ void main() {
     expect(q.waitingCount, 1, reason: 'what was said is kept');
     // The app goes to the background while listening.
     await t.pumpWidget(app(_Mic.new));
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    await _talk(t);
     await t.pump(const Duration(milliseconds: 1500));
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -1646,8 +1690,7 @@ void main() {
     expect(q.waitingCount, 2);
     // The microphone busy with something else.
     await t.pumpWidget(app(_BusyMic.new));
-    await t.tap(find.bySemanticsLabel('Talk to Taskiem'));
-    await t.pump();
+    await _talk(t);
     await t.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('The microphone is busy'), findsOneWidget);
     expect(find.textContaining('Allow it'), findsNothing);
@@ -1931,7 +1974,9 @@ void main() {
       expect(find.bySemanticsLabel('What was said, 1:00'), findsOneWidget, reason: 'a minute, not 0:60');
       for (final n in [1, 2]) {
         await t.tap(find.bySemanticsLabel('What was said, 1:00'));
-        for (var i = 0; i < 6; i++) {
+        // Until the player is asked for and the copy let go (a slow CI
+        // machine fetches and writes the copy later), up to 5 s.
+        for (var i = 0; i < 125 && (players < n || dir.listSync().isNotEmpty); i++) {
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
           await t.pump();
         }
@@ -1941,6 +1986,93 @@ void main() {
       await t.pump(const Duration(seconds: 5));
       await t.pumpWidget(const SizedBox());
     } finally {
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  testWidgets('the player: fetched as the page opens; tapped while it loads, a ring at once, then it plays by itself; a second tap stops it; a failed fetch says so and tries again', (t) async {
+    final s = _Server();
+    final a = _auth(s);
+    final dir = Directory.systemTemp.createTempSync('voiceplay');
+    final made = <_StandInPlayer>[];
+    Widget page() => TaskiemApp(
+      mode: TkMode.light,
+      home: Center(
+        child: VoiceRecording(
+          auth: a,
+          id: '99999999-0000-4000-8000-000000000002',
+          seconds: 12,
+          folder: () async => dir,
+          player: () => _StandInPlayer()..also(made),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 25; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump();
+      }
+    }
+
+    SemanticsNode node() => t.getSemantics(find.bySemanticsLabel('What was said, 0:12'));
+    final handle = t.ensureSemantics();
+    try {
+      // Slow: the fetch is asked as the page opens, before any tap.
+      s.holdRecording = Completer<void>();
+      await t.pumpWidget(page());
+      await settle();
+      expect(s.recordingAsks, 1, reason: 'fetched as the page opens');
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await t.pump();
+      expect(node().value, 'Loading', reason: 'the ring at once, on the tap');
+      expect(find.byType(RotationTransition), findsOneWidget);
+      s.holdRecording!.complete();
+      await settle();
+      expect(made.single.plays, 1, reason: 'it plays by itself once here, no second tap');
+      expect(node().value, '', reason: 'loaded');
+      expect(s.recordingAsks, 1, reason: 'the tap used the fetch the page began');
+      await t.pumpWidget(const SizedBox());
+
+      // A second tap while it loads stops it: nothing plays.
+      made.clear();
+      s.holdRecording = Completer<void>();
+      await t.pumpWidget(page());
+      await settle();
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await t.pump();
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await t.pump();
+      expect(node().value, '', reason: 'stopped loading');
+      s.holdRecording!.complete();
+      await settle();
+      expect(made.fold<int>(0, (n, p) => n + p.plays), 0, reason: 'the stopped tap does not play later');
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await settle();
+      expect(made.single.plays, 1, reason: 'a tap now plays at once');
+      await t.pumpWidget(const SizedBox());
+
+      // The fetch fails: said where the bars were; Try again fetches again.
+      made.clear();
+      s.holdRecording = null;
+      s.recordingFails = true;
+      final before = s.recordingAsks;
+      await t.pumpWidget(page());
+      await settle();
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await settle();
+      expect(find.text("Couldn't load it · Try again"), findsOneWidget);
+      expect(node().value, "Couldn't load the recording");
+      expect(made, isEmpty);
+      s.recordingFails = false;
+      await t.tap(find.bySemanticsLabel('What was said, 0:12'));
+      await settle();
+      expect(s.recordingAsks, before + 3, reason: 'the opening fetch, the tap, then Try again: each fetches afresh');
+      expect(made.single.plays, 1);
+      expect(find.text("Couldn't load it · Try again"), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      expect(dir.listSync(), isEmpty, reason: 'the copy goes when the page closes');
+    } finally {
+      handle.dispose();
       dir.deleteSync(recursive: true);
     }
   });
@@ -1966,14 +2098,14 @@ void main() {
     hold.complete();
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    expect(find.text('sold 3 rice'), findsOneWidget, reason: 'Everything, not the late Questions');
-    expect(find.text('sold 1 rice'), findsNothing, reason: 'a page of two');
+    expect(find.text('“sold 3 rice”'), findsOneWidget, reason: 'Everything, not the late Questions');
+    expect(find.text('“sold 1 rice”'), findsNothing, reason: 'a page of two');
     await t.ensureVisible(find.text('Show older'));
     await t.tap(find.text('Show older'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(s.asks.last, contains('before='));
-    expect(find.text('sold 1 rice'), findsOneWidget);
+    expect(find.text('“sold 1 rice”'), findsOneWidget);
     expect(find.text('Show older'), findsNothing, reason: 'that page was not full');
     await t.pumpWidget(const SizedBox());
     q.dispose();
@@ -2006,7 +2138,7 @@ void main() {
     await t.pumpAndSettle();
     expect(q.waitingCount, 0);
     expect(find.text('Waiting to send (3)'), findsNothing, reason: 'its chip went');
-    expect(find.text('sold 1 rice'), findsOneWidget, reason: 'Everything, in its place');
+    expect(find.text('“sold 1 rice”'), findsOneWidget, reason: 'Everything, in its place');
     await t.pump(const Duration(seconds: 10));
     await t.pumpWidget(const SizedBox());
     q.dispose();
@@ -2069,4 +2201,61 @@ class _HeldList {
     }
   }
   final ids = <String>[];
+}
+
+/// A screen reader's tap (its double tap): the semantics action, not a
+/// finger, as TalkBack and VoiceOver send it.
+/// Talk from the microphone's menu, as a screen reader does: the menu,
+/// then Talk.
+Future<void> _talk(WidgetTester t) async {
+  await _readerTap(t, find.bySemanticsLabel('Voice'));
+  await t.pump(const Duration(milliseconds: 600));
+  await _readerTap(t, find.bySemanticsLabel('Talk'));
+}
+
+Future<void> _readerTap(WidgetTester t, Finder f) async {
+  final node = t.getSemantics(f);
+  node.owner!.performAction(node.id, SemanticsAction.tap);
+  // The sheet comes up over the next frames.
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 16));
+}
+
+/// A microphone whose loudness the test sets.
+class _LoudMic extends _Mic {
+  final levels = StreamController<double>.broadcast();
+  @override
+  Stream<double> get level => levels.stream;
+}
+
+/// A player that plays nothing: counts its plays.
+class _StandInPlayer implements AudioPlayer {
+  int plays = 0;
+  bool _on = false;
+  final _state = StreamController<PlayerState>.broadcast();
+
+  void also(List<_StandInPlayer> made) => made.add(this);
+
+  @override
+  Stream<Duration> get positionStream => const Stream.empty();
+  @override
+  Stream<Duration?> get durationStream => const Stream.empty();
+  @override
+  Stream<PlayerState> get playerStateStream => _state.stream;
+  @override
+  bool get playing => _on;
+  @override
+  Future<Duration?> setFilePath(String filePath, {Duration? initialPosition, bool preload = true, dynamic tag}) async => const Duration(seconds: 12);
+  @override
+  Future<void> play() async {
+    plays++;
+    _on = true;
+  }
+
+  @override
+  Future<void> pause() async => _on = false;
+  @override
+  Future<void> dispose() async => _state.close();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

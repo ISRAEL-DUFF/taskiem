@@ -3006,3 +3006,92 @@ for (const scheme of ["light", "dark"] as const)
       await check("a share paid from the wallet", "w10-share-paid");
       expect(found, found.join("\n\n")).toEqual([]);
     });
+
+// The notice after an action (toast.tsx): a dark pill that passes axe in
+// both themes, waits while the pointer is on it, has its Dismiss for the
+// keyboard, and goes with Escape.
+for (const scheme of ["light", "dark"] as const)
+  test(`the notice after an action passes axe, ${scheme} theme`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await signIn(page);
+    await page.goto("/invoices/settings");
+    await page.getByRole("button", { name: "Save settings" }).click();
+    const notice = page.locator(".toast").filter({ hasText: "Settings saved" });
+    await expect(notice).toBeVisible();
+    // Resting on it, it stays past its 3 s.
+    await notice.hover();
+    const vs = await axe(page);
+    expect(vs, describe("/invoices/settings with a notice", vs)).toEqual([]);
+    await page.waitForTimeout(3500);
+    await expect(notice).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    const box = await notice.boundingBox();
+    expect(box && box.x >= 16 && box.x + box.width <= 344).toBe(true);
+    // No ×: its Dismiss is unseen, for the keyboard; Escape takes it away.
+    const dismiss = page.locator(".toasts").getByRole("button", { name: "Dismiss" });
+    await expect(dismiss).toHaveText("");
+    await dismiss.focus();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".toast")).toHaveCount(0);
+    // Away from it, a new one goes by itself.
+    await page.mouse.move(5, 5);
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(notice).toBeVisible();
+    await expect(page.locator(".toast")).toHaveCount(0, { timeout: 6000 });
+  });
+
+// Waiting for the customer on Orders (docs/spec/mobile-app-look.md, "New
+// order", the web): a row waiting and one changed since it was sent, with
+// Send again and its question, and the quiet line when the list cannot be
+// read; the server's answers stood in for (orders-waiting.spec.ts goes
+// through them on the real server).
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [360, 1280])
+    test(`Waiting for the customer passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width > 800 ? 900 : 800 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await signIn(page);
+      const now = new Date().toISOString();
+      const draft = (id: string, name: string, extra: Record<string, unknown>) => ({
+        id, chat_id: `0192e2e0-0000-7000-8000-0000000wa${id}`, status: "asked", lines: [{ name: "Chapman", quantity: 2, price_kobo: 150_000 }],
+        delivery_kobo: 0, items_kobo: 300_000, total_kobo: 300_000, questions: 0, ready: true, version: 3, by_reader: false,
+        asked_at: now, created_at: now, updated_at: now, to_confirm: true, customer_name: name, ...extra,
+      });
+      let fail = false;
+      await page.route("**/v1/order-drafts?status=asked", (r) =>
+        fail
+          ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "down" }) })
+          : r.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({
+                orders: [
+                  draft("01", "Adaeze Okonkwo-Bello", {}),
+                  draft("02", "Tunde Bakare", { changed_since_sent: true, total_kobo: 1_250_050, lines: [{}, {}, {}] }),
+                ],
+              }),
+            }),
+      );
+      const found: string[] = [];
+      const check = async (where: string) => {
+        await page.waitForTimeout(150);
+        const vs = await axe(page);
+        if (vs.length > 0) found.push(describe(where, vs));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
+      };
+      await page.goto("/storefront/orders");
+      const waiting = page.getByTestId("waiting");
+      await expect(waiting.getByTestId("waiting-order")).toHaveCount(2);
+      await expect(waiting.getByTestId("waiting-order").nth(1)).toContainText("Changed since you sent it");
+      await check("Waiting for the customer");
+      await waiting.getByRole("button", { name: "Send again to Tunde Bakare" }).click();
+      await expect(page.getByRole("dialog", { name: "Send the order to Tunde Bakare again?" })).toBeVisible();
+      await check("Send again, asked first");
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+      fail = true;
+      await page.goto("/storefront/orders");
+      await expect(page.getByTestId("waiting-error")).toContainText("Try again");
+      await check("Waiting for the customer, not loaded");
+      expect(found, found.join("\n\n")).toEqual([]);
+    });

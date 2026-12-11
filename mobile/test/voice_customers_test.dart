@@ -376,7 +376,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceSettingsPage(auth: auth)));
     await settle(t);
     await t.scrollUntilVisible(find.text('Customers’ voice notes'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Kept to play back · their own questions answered at once'), findsOneWidget);
+    expect(find.text('Kept to play back · answers at once'), findsOneWidget);
     await press(t, find.text('Customers’ voice notes'));
     expect(find.byType(CustomerVoicePage), findsOneWidget);
     expect(find.text('Kept to play back'), findsOneWidget);

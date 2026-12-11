@@ -160,7 +160,7 @@ String reachedLine(Map<String, dynamic> s) => switch (s['reached']) {
   'whatsapp' => 'Gets orders on WhatsApp',
   'telegram' => 'Gets orders on Telegram',
   'link' => 'Linked on Taskiem: orders go straight to their business',
-  _ => 'Gets orders by text message until they tap the link',
+  _ => 'Orders by text till they link',
 };
 
 /// purchases.ts supplierSub.

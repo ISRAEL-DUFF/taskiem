@@ -1,0 +1,5 @@
+{{define "embednotice.html"}}{{template "head" .}}
+<h1 class="center">This form can't show here yet</h1>
+<p class="center"><a class="btn" href="{{.Open}}" target="_blank" rel="noopener">Open the form</a></p>
+<p class="center hint">Is this your website? In Taskiem, open your page, then On your website, and prove {{if .Site}}{{.Site}}{{else}}this website{{end}} is yours. The form shows here within a minute.</p>
+{{template "foot" .}}{{end}}

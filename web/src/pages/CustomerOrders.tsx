@@ -8,6 +8,7 @@ import { ApiError, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { naira } from "../lib/billing";
 import {
+  CONFIRMED_PAY_WORDS,
   lastConfirmed,
   lineKobo,
   lineNote,
@@ -24,6 +25,8 @@ import {
   askedFor,
   priceKobo,
   priceProblem,
+  saidWords,
+  sentState,
   type OrdersOfChat,
   type PickItem,
 } from "../lib/customerorders";
@@ -31,11 +34,14 @@ import { ErrorBox, useAction, useLoad } from "../ui";
 
 export function CustomerOrders({
   chatId,
+  name,
   canSend,
   reloadKey = 0,
   voiceDrafts = [],
 }: {
   chatId: string;
+  /** The customer's name: "Sent to Bola. Their yes confirms it". */
+  name?: string;
   /** Changed when the form was filled or opened from elsewhere (Change it
    * on an order said by voice): read again, and opened. */
   reloadKey?: number;
@@ -76,6 +82,7 @@ export function CustomerOrders({
           startFolded={voiceDrafts.includes(working.id)}
           openKey={reloadKey}
           data={data}
+          name={name}
           canSend={canSend}
           onChanged={reload}
           onTold={(id, error) => setTold(error ? { id, error } : undefined)}
@@ -153,6 +160,7 @@ function ConfirmedCard({
         {d.lines.length} item{d.lines.length === 1 ? "" : "s"} ·{" "}
         {naira(d.total_kobo)}
       </span>
+      {d.pay && CONFIRMED_PAY_WORDS[d.pay] && <span className="tk-chatcard-sub">{CONFIRMED_PAY_WORDS[d.pay]}</span>}
       {told && (
         <>
           <p className="customer-note stop" role="alert">
@@ -177,6 +185,7 @@ function ConfirmedCard({
 function OrderCard({
   d,
   data,
+  name,
   canSend,
   onChanged,
   onTold,
@@ -187,6 +196,7 @@ function OrderCard({
   startFolded?: boolean;
   openKey?: number;
   data: OrdersOfChat;
+  name?: string;
   canSend: boolean;
   onChanged: () => void;
   onTold: (id: string, error?: string) => void;
@@ -244,6 +254,11 @@ function OrderCard({
   const [pay, setPay] = useState(saved);
   useEffect(() => setPay(saved), [saved]);
   const waitsWhy = d.ready ? "" : (d.waits ?? "");
+  // Sent to them to confirm: their yes confirms it; changed since, to be
+  // sent again as it is now.
+  const sent = sentState(d, name);
+  const changed = sent?.kind === "changed";
+  const said = saidWords(d);
 
   return (
     <article
@@ -319,11 +334,7 @@ function OrderCard({
               </label>
             ))}
           </fieldset>
-          {(d.when || d.note) && (
-            <p className="customer-order-said">
-              {[d.when, d.note].filter(Boolean).join(" · ")}
-            </p>
-          )}
+          {said && <p className="customer-order-said">{said}</p>}
           <dl className="customer-order-sums">
             <dt>Items</dt>
             <dd>{naira(d.items_kobo)}</dd>
@@ -351,9 +362,19 @@ function OrderCard({
             Ask them
           </button>
         )}
+        {changed && canSend && (
+          <button
+            type="button"
+            className="small primary"
+            disabled={act.busy || !d.ready}
+            onClick={() => step("ask", "Sent again")}
+          >
+            Send again
+          </button>
+        )}
         <button
           type="button"
-          className="small primary"
+          className={changed ? "small" : "small primary"}
           disabled={act.busy || !d.ready || !canSend}
           aria-describedby={waitsWhy ? `${ids}-why` : undefined}
           onClick={() => step("confirm", "Order confirmed")}
@@ -372,6 +393,14 @@ function OrderCard({
       {waitsWhy && (
         <span className="tk-chatcard-sub" id={`${ids}-why`}>
           {waitsWhy}
+        </span>
+      )}
+      {sent && (
+        <span
+          className={`tk-chatcard-sub${changed ? " customer-order-changed" : ""}`}
+          data-testid="customer-order-sent"
+        >
+          {sent.words}
         </span>
       )}
     </article>
@@ -411,6 +440,7 @@ function LineRow({
       {askedFor(l) && (
         <span className="customer-order-said">{askedFor(l)}</span>
       )}
+      {l.own && <span className="customer-order-said">On this order only</span>}
       {note && <span className="customer-order-warn">{note}</span>}
       {l.ask && (
         <span
@@ -463,7 +493,7 @@ function LineRow({
           )}
         </span>
       )}
-      {!l.item_id && !l.ask && (
+      {!l.item_id && !l.own && !l.ask && (
         <span className="customer-order-row">
           <label className="sr-only" htmlFor={`${ids}-pick`}>
             The item for “{l.said}”
@@ -486,7 +516,7 @@ function LineRow({
           </select>
         </span>
       )}
-      {!l.item_id && !l.ask && (
+      {!l.item_id && !l.own && !l.ask && (
         <NotInCatalogue l={l} i={i} busy={busy} change={change} />
       )}
       {l.item_id && l.no_price && (
@@ -522,7 +552,7 @@ function LineRow({
         </span>
       )}
       <span className="customer-order-row customer-order-tools">
-        {l.item_id && (l.quantity ?? 0) > 0 && (
+        {(l.item_id || l.own) && (l.quantity ?? 0) > 0 && (
           <>
             <button
               type="button"

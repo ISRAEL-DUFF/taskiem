@@ -140,6 +140,46 @@ export interface PersonMessage extends VoiceParts {
   /** In the app, or on WhatsApp with the business's own number (§11):
    * shown marked "on WhatsApp", not answered there from here. */
   line?: "app" | "whatsapp";
+  /** An order the business sent to confirm, still waiting on your yes:
+   * Confirm (button) and Confirm and pay (pay_button) under it. */
+  confirm?: OrderConfirm;
+}
+
+/** Confirm and Confirm and pay under an order sent to confirm
+ * (api/order_buttons.go): signed buttons for POST
+ * /v1/me/chats/{id}/orders/confirm. */
+export interface OrderConfirm {
+  draft_id: string;
+  button: string;
+  pay_button?: string;
+}
+
+/** What a press of Confirm did (POST /v1/me/chats/{id}/orders/confirm). */
+export interface OrderConfirmed {
+  status: "confirmed" | "already" | "held";
+  reference?: string;
+  /** Confirm and pay: the page to pay on. */
+  url?: string;
+}
+
+/** The words after Confirm: confirmed, confirmed before, or held for the
+ * business (the order changed since it was sent). */
+export function confirmedWords(r: Pick<OrderConfirmed, "status" | "reference">, business: string): string {
+  switch (r.status) {
+    case "held":
+      return `${business} changed the order. They'll get back to you`;
+    case "already":
+      return "You confirmed it already";
+    default:
+      return r.reference ? `Order ${r.reference} confirmed` : "Order confirmed";
+  }
+}
+
+/** Which of Confirm and Confirm and pay a business's message shows: none
+ * on your own, one still sending, or one not sent to confirm. */
+export function confirmButtons(m: Pick<PersonMessage, "mine" | "local" | "confirm">): { draft: string; confirm: string; pay?: string } | null {
+  if (m.mine || m.local || !m.confirm?.button) return null;
+  return { draft: m.confirm.draft_id, confirm: m.confirm.button, pay: m.confirm.pay_button || undefined };
 }
 
 /** A business's card, for anyone with its chat link (GET /v1/chat-links/{code}). */

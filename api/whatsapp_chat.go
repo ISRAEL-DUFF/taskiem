@@ -217,6 +217,10 @@ type chat struct {
 	// upload is a file sent on the web (a voice note or a photo), held in
 	// memory while the message is read: fetchMedia answers it.
 	upload []byte
+	// heardID is the history's row of what the person sent, once kept
+	// (recordHeard): a voice note's recording is kept on it
+	// (chat_voice_note.go).
+	heardID uuid.UUID
 	// made is told of the record a confirmed action made (a sale), for a
 	// voice command to know its record (voice_commands.go); nil elsewhere.
 	made func(kind string, id uuid.UUID)
@@ -1125,6 +1129,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	// "how did we do this week?": the numbers, and a chart card in the
 	// Taskiem conversation (chat_briefing.go).
 	if done, err := s.waHowDidWeDo(ctx, c, cmd); done || err != nil {
+		return err
+	}
+	// "what did I spend this month?": the spending, and a spending card
+	// in the Taskiem conversation (chat_spending.go).
+	if done, err := s.waSpending(ctx, c, cmd); done || err != nil {
 		return err
 	}
 	// "counter 750k": a price on the order waiting on them (trade_deals.go).

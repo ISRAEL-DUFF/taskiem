@@ -56,6 +56,7 @@ final _invoices = [
 
 void main() {
   setUpAll(loadFonts);
+  setUp(() => matchClock = () => DateTime.utc(2026, 11, 12, 12));
 
   test('payments grouped; the words of a match, a split and an account', () {
     final g = groupSuggestions([_suggestion('S1', 'INV-0001', 60), _suggestion('S2', 'INV-0002', 90)]);
@@ -361,7 +362,8 @@ void main() {
     await t.pump();
     await t.tap(find.text('INV-0008'));
     await settle(t);
-    expect(sent.single, 'POST /v1/money/entries/E1/match {"invoice":"INV-0008"}');
+    // Through the Taskiem chat's match, which says it with Undo.
+    expect(sent.single, 'POST /v1/taskiem-chat/money-match {"entry":"E1","invoice":"INV-0008"}');
     expect(done, 1);
     await t.pump(const Duration(seconds: 3));
   });

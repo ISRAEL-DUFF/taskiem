@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'arc_menu.dart' show TkArcGlyph;
 import 'icon.dart';
 import 'kit.dart';
 import 'tap_area.dart';
@@ -24,6 +25,11 @@ const tkHiddenAmount = '₦ ••••••';
 
 /// One of the card's round actions: its icon over a word.
 typedef TkBalanceAction = ({String icon, String label, String? semantics, VoidCallback? onTap});
+
+/// The one action that opens an arc menu (Send's, `showTkArcMenu`): the
+/// action with this [label] follows [link] (its disc and word), says it is
+/// [open] or not, and a tap gives [onTap] its own context, for the arc.
+typedef TkBalanceArc = ({String label, LayerLink link, bool open, void Function(BuildContext action) onTap});
 
 class TkBalanceCard extends StatelessWidget {
   const TkBalanceCard({
@@ -41,6 +47,7 @@ class TkBalanceCard extends StatelessWidget {
     this.actions = const [],
     this.onOpen,
     this.openLabel = 'Open',
+    this.arc,
   });
 
   /// Whose money it is ("Taskiem wallet"), small at the top.
@@ -68,6 +75,9 @@ class TkBalanceCard extends StatelessWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onShare;
   final List<TkBalanceAction> actions;
+
+  /// The action that opens an arc menu, if one does.
+  final TkBalanceArc? arc;
 
   /// The page the card stands for (Money's card opens the Wallet).
   final VoidCallback? onOpen;
@@ -182,11 +192,11 @@ class TkBalanceCard extends StatelessWidget {
         card,
         const SizedBox(height: 16),
         if (large)
-          Wrap(spacing: 8, runSpacing: 10, children: [for (final (i, x) in actions.indexed) SizedBox(width: 120, child: _Action(x, main: i == 0))])
+          Wrap(spacing: 8, runSpacing: 10, children: [for (final (i, x) in actions.indexed) SizedBox(width: 120, child: _Action(x, main: i == 0, arc: arc?.label == x.label ? arc : null))])
         else
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [for (final (i, x) in actions.indexed) Expanded(child: _Action(x, main: i == 0))],
+            children: [for (final (i, x) in actions.indexed) Expanded(child: _Action(x, main: i == 0, arc: arc?.label == x.label ? arc : null))],
           ),
       ],
     );
@@ -270,35 +280,33 @@ class _Round extends StatelessWidget {
 
 /// One round action: a lime circle with its pine icon, its word under it.
 class _Action extends StatelessWidget {
-  const _Action(this.a, {this.main = false});
+  const _Action(this.a, {this.main = false, this.arc});
   final TkBalanceAction a;
 
   /// The first (Add money): lime, filled; the others a green tint.
   final bool main;
+  final TkBalanceArc? arc;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return TapArea(
+    final arc = this.arc;
+    final onTap = a.onTap == null || arc == null ? a.onTap : () => arc.onTap(context);
+    final action = TapArea(
       child: Semantics(
         button: true,
-        enabled: a.onTap != null,
+        enabled: onTap != null,
+        expanded: arc == null || onTap == null ? null : arc.open,
         label: a.semantics ?? a.label,
         excludeSemantics: true,
-        onTap: a.onTap,
+        onTap: onTap,
         child: TkPress(
-          onTap: a.onTap,
+          onTap: onTap,
           child: Opacity(
-            opacity: a.onTap == null ? 0.45 : 1,
+            opacity: onTap == null ? 0.45 : 1,
             child: Column(
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(color: main ? t.brandDark : TkLook.of(context).chipOn, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child: TkIcon(a.icon, size: 21, stroke: 2.2, color: main ? t.brandDarkText : TkLook.of(context).accent),
-                ),
+                TkBalanceDisc(icon: a.icon, main: main),
                 const SizedBox(height: 6),
                 // One word, on one line: made smaller rather than broken.
                 FittedBox(
@@ -310,6 +318,31 @@ class _Action extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return arc == null ? action : CompositedTransformTarget(link: arc.link, child: action);
+  }
+}
+
+/// A round action's disc: lime and filled for the first ([main]), a green
+/// tint for the others. Given [open] (its arc menu opening, 0 to 1), its
+/// icon turns into an × (drawn over the dim by the arc's anchor).
+class TkBalanceDisc extends StatelessWidget {
+  const TkBalanceDisc({super.key, required this.icon, this.main = false, this.open});
+  final String icon;
+  final bool main;
+  final Animation<double>? open;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final ink = main ? t.brandDarkText : TkLook.of(context).accent;
+    final open = this.open;
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(color: main ? t.brandDark : TkLook.of(context).chipOn, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: open == null ? TkIcon(icon, size: 21, stroke: 2.2, color: ink) : TkArcGlyph(icon: icon, open: open, size: 21, stroke: 2.2, color: ink),
     );
   }
 }

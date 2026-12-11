@@ -68,6 +68,30 @@ node web/e2e/demo/seed.ts
 node mobile/tool/capture.mjs chats /chat      # the chats, as Ada
 ```
 
+## Test apps
+
+A test app (a release APK to try on a phone) is signed with the **test
+key**, the same on every machine, so each one installs over the last.
+Android refuses an app signed with another key over an installed one; the
+debug key is each machine's own, so it is never used for test apps.
+
+The test key is not the Play upload key, and is never used for Play. It
+lives outside git, as two variables of the cloud environment (or your
+shell): `TASKIEM_TEST_SIGNING_KEY`, the key store (`taskiem-test.jks`)
+in base64, and `TASKIEM_TEST_SIGNING_PASSWORD`, its password. Its
+certificate's SHA-256 is
+`B9:64:03:47:49:B6:44:3B:E0:E1:45:F1:6A:7F:90:1A:35:26:57:84:E1:31:DB:74:4A:48:2D:C3:E8:98:00:FA`;
+the script checks it.
+
+```sh
+cd mobile
+tool/test_apk.sh /some/dir/taskiem-test.apk
+```
+
+Whoever holds the two values can sign an app that a tester's phone takes
+as an update of the test app: keep them to the environment's settings and
+a password manager.
+
 ## Releasing to Google Play
 
 Play takes an **app bundle** (`.aab`) signed with the **upload key**. Google

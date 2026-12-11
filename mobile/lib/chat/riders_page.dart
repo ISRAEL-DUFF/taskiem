@@ -80,13 +80,13 @@ String riderSub(Map<String, dynamic> r) {
   ].join(' · ');
 }
 
-/// A rider on one line: their areas, fee, how Taskiem reaches them and
-/// their rating ("Lekki · ₦1,000 a trip · WhatsApp · ★ 4.5").
+/// A rider on one line: their areas, how Taskiem reaches them and their
+/// rating ("Lekki · WhatsApp · ★ 4.5"); the fee sits at the row's end
+/// ([riderFee]).
 String riderLine(Map<String, dynamic> r) {
   final zones = ((r['zones'] as List?) ?? const []).whereType<String>().toList();
   return [
     zones.isNotEmpty ? zones.join(', ') : 'All areas',
-    if (_int(r['fee_kobo']) > 0) '${naira(_int(r['fee_kobo']))} a trip',
     switch (r['reached']) {
       'whatsapp' => 'WhatsApp',
       'telegram' => 'Telegram',
@@ -96,6 +96,9 @@ String riderLine(Map<String, dynamic> r) {
     if (r['not_answering'] == true) 'not answering today',
   ].join(' · ');
 }
+
+/// A rider's fee at their row's end: "₦1,000 a trip", or null.
+String? riderFee(Map<String, dynamic> r) => _int(r['fee_kobo']) > 0 ? '${naira(_int(r['fee_kobo']))} a trip' : null;
 
 /// riders.ts riderProblem.
 String? riderProblem({required String name, required String phone, required String fee, required bool adding}) {
@@ -448,6 +451,7 @@ class _RidersPageState extends State<RidersPage> with Polling {
                 TkListRow(
                   title: _str(r['name']),
                   sub: riderLine(r),
+                  amountSub: riderFee(r),
                   status: _retired ? null : stateLine(r),
                   statusAccent: _retired ? null : accent(r),
                   onTap: _retired ? null : () => _more(r),
