@@ -144,13 +144,18 @@ String listPreview(LinkMessage m, String other) {
 
 /// linkchat.ts matchChats: each word typed begins a word of the chat's name
 /// or of its last message ("d" finds Dangote and not Ada).
-List<LinkConversation> matchChats(List<LinkConversation> convs, String q) {
-  final words = q.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-  if (words.isEmpty) return const [];
+List<LinkConversation> matchChats(List<LinkConversation> convs, String q) =>
+    matchWords(convs, q, (c) => '${c.name} ${c.last != null ? previewLine(c.last!, c.name) : ''}');
+
+/// matchChats for any list: each word typed begins a word of what [words]
+/// gives (a chat's name and last line); nothing typed finds nothing.
+List<T> matchWords<T>(List<T> items, String q, String Function(T) words) {
+  final typed = q.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (typed.isEmpty) return const [];
   final split = RegExp(r"[^\p{L}\p{N}']+", unicode: true);
-  return convs.where((c) {
-    final hay = '${c.name} ${c.last != null ? previewLine(c.last!, c.name) : ''}'.toLowerCase().split(split).where((w) => w.isNotEmpty).toList();
-    return words.every((w) => hay.any((h) => h.startsWith(w)));
+  return items.where((c) {
+    final hay = words(c).toLowerCase().split(split).where((w) => w.isNotEmpty).toList();
+    return typed.every((w) => hay.any((h) => h.startsWith(w)));
   }).toList();
 }
 
