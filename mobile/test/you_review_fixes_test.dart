@@ -213,8 +213,9 @@ void main() {
       expect(find.text('This business is not in Discover any more.'), findsOneWidget);
       await press(t, find.text('Back to Discover').last);
       await press(t, find.text('Bola Stores'));
-      expect(find.text('Closed now'), findsOneWidget);
-      expect(find.text('Closed now. Opens tomorrow at 09:00'), findsOneWidget);
+      // The state in one line under the name (no week to open: no hours row).
+      expect(find.text('Closed · Opens tomorrow 09:00', findRichText: true), findsOneWidget);
+      expect(find.text('Opening hours'), findsNothing);
       expect(find.text('Bola Stores is not taking chats in Taskiem right now. You can still visit their page.'), findsOneWidget);
       await press(t, find.text('Visit their page'));
       expect(opened, [Uri.parse('https://bola.taskiem.page')]);

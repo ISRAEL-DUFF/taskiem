@@ -5,6 +5,8 @@
 // with Their shop, Book and Report); saved addresses in Settings and at
 // their shop's check step; and a business's Settings > Discover.
 
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/app/links.dart';
@@ -12,6 +14,7 @@ import 'package:taskiem/chat/addresses.dart';
 import 'package:taskiem/chat/discover.dart' show hoursAfterMark;
 import 'package:taskiem/chat/discover_settings.dart';
 import 'package:taskiem/chat/find_look.dart' show FindCard, FindRow;
+import 'package:taskiem/kit/hours.dart';
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
@@ -378,6 +381,7 @@ void main() {
 
   testWidgets('a profile: photos, hours, address and map; Their shop opens the chat then the shop; Report', (t) async {
     phone(t);
+    tkHoursNow = () => at;
     final opened = <Uri>[];
     final was = openInBrowser;
     openInBrowser = (u) async {
@@ -422,8 +426,21 @@ void main() {
     await press(t, find.text('Mama’s Kitchen'));
     expect(find.text('Home cooking, every day'), findsOneWidget);
     expect(find.bySemanticsLabel('Our jollof'), findsOneWidget);
-    expect(find.text('09:00–18:00'), findsOneWidget);
+    // The hours one row, shut: the state and the week in a line.
+    expect(find.text('Mon, 09:00–18:00'), findsOneWidget);
+    expect(find.text('Today'), findsNothing);
     expect(find.text('3 Montgomery Road, Yaba'), findsOneWidget);
+    // Their shop, Book and Share as round buttons under Chat.
+    expect(find.bySemanticsLabel('Their shop: Mama’s Kitchen'), findsOneWidget);
+    expect(find.bySemanticsLabel('Book with Mama’s Kitchen'), findsOneWidget);
+    expect(find.bySemanticsLabel('Share Mama’s Kitchen with someone'), findsOneWidget);
+    final hours = find.bySemanticsLabel(RegExp(r'^Open now, Closes 18:00\. Mon, 09:00–18:00$'));
+    expect(t.getSemantics(hours).flagsCollection.isExpanded, Tristate.isFalse);
+    await press(t, hours);
+    expect(t.getSemantics(hours).flagsCollection.isExpanded, Tristate.isTrue);
+    expect(find.text('Today'), findsOneWidget, reason: 'the 16th is a Monday');
+    expect(find.text('09:00–18:00'), findsOneWidget);
+    expect(find.text('Closed'), findsNWidgets(6));
     await looks(t, 'discover-profile');
     await press(t, find.text('Open in your map'));
     expect(opened, [Uri.parse('https://maps.example/mk')]);
@@ -441,6 +458,47 @@ void main() {
     await press(t, find.text('Their shop'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
     expect(find.text('Mama’s Kitchen has nothing in their shop yet'), findsOneWidget, reason: 'the shop opened over the chat');
+    await drain(t);
+  });
+
+  testWidgets('a profile with no shop, no booking, no address or map: those buttons and rows left out', (t) async {
+    phone(t);
+    final api = you();
+    api.routes['GET /v1/discover/categories'] = (_) => {'categories': <Object>[]};
+    api.routes['POST /v1/discover/search'] = (_) => {'results': [result('b1', 'Mama’s Kitchen', open: false)], 'more': false};
+    api.routes['GET /v1/discover/b1'] = (_) => {
+      'business': 'b1',
+      'name': 'Mama’s Kitchen',
+      'category_name': 'Food and drinks',
+      'photos': <Object>[],
+      'hours': {
+        'days': [
+          for (var i = 0; i < 6; i++)
+            [
+              {'open': '09:00', 'close': '18:00'},
+            ],
+          <Object>[],
+        ],
+        'note': 'Closed on public holidays',
+      },
+      'open_now': false,
+      'line': 'Closed now. Opens tomorrow at 09:00',
+      'can_chat': true,
+      'has_shop': false,
+      'has_book': false,
+    };
+    await openYou(t, api);
+    await press(t, find.text('Discover').first);
+    await press(t, find.text('Mama’s Kitchen'));
+    expect(find.bySemanticsLabel('Chat with Mama’s Kitchen'), findsOneWidget);
+    expect(find.text('Their shop'), findsNothing);
+    expect(find.text('Book'), findsNothing);
+    expect(find.text('Share'), findsOneWidget, reason: 'Share always applies');
+    expect(find.text('Where they are'), findsNothing, reason: 'no address, map or page');
+    expect(find.text('Mon to Sat, 09:00–18:00'), findsOneWidget);
+    await press(t, find.bySemanticsLabel(RegExp(r'^Closed, Opens tomorrow 09:00')));
+    expect(find.text('Closed on public holidays'), findsOneWidget, reason: 'the note at the week\'s end');
+    expect(find.text('Closed'), findsWidgets);
     await drain(t);
   });
 
@@ -660,6 +718,28 @@ void main() {
       await settle(t);
     });
     await drain(t);
+  });
+
+  test('the hours row\'s words: the state, the week in a line, today in Lagos', () {
+    expect(tkHoursState('Open now, closes at 18:00', true), ('Open now', 'Closes 18:00'));
+    expect(tkHoursState('Open now', true), ('Open now', ''));
+    expect(tkHoursState('Closed now. Opens tomorrow at 09:00', false), ('Closed', 'Opens tomorrow 09:00'));
+    expect(tkHoursState('Closed now. Opens on Monday at 10:00', false), ('Closed', 'Opens Mon 10:00'));
+    expect(tkHoursState('Closed now. Opens at 16:00', false), ('Closed', 'Opens 16:00'));
+    expect(tkHoursState('Closed now', false), ('Closed', ''));
+    List<Object> day(String o, String c) => [
+      {'open': o, 'close': c},
+    ];
+    Map<String, dynamic> week(List<Object> d) => {'days': d};
+    expect(tkHoursSummary(tkHoursWeek(week([for (var i = 0; i < 5; i++) day('10:00', '18:00'), <Object>[], <Object>[]]))), 'Mon to Fri, 10:00–18:00');
+    expect(tkHoursSummary(tkHoursWeek(week([for (var i = 0; i < 7; i++) day('08:00', '20:00')]))), 'Every day, 08:00–20:00');
+    expect(tkHoursSummary(tkHoursWeek(week([for (var i = 0; i < 5; i++) day('09:00', '17:00'), day('10:00', '14:00'), <Object>[]]))), 'Mon to Fri 09:00–17:00, Sat 10:00–14:00');
+    expect(tkHoursSummary(tkHoursWeek(week([day('10:00', '18:00'), <Object>[], day('10:00', '18:00'), <Object>[], day('10:00', '18:00'), <Object>[], <Object>[]]))), 'Mon, Wed and Fri, 10:00–18:00');
+    expect(tkHoursSummary(tkHoursWeek(week([for (var i = 0; i < 7; i++) <Object>[]]))), '');
+    expect(tkHoursWeek(week([<Object>[]])), isEmpty, reason: 'not seven days');
+    // Sunday 23:30 UTC is Monday in Lagos.
+    expect(tkHoursToday(DateTime.utc(2026, 12, 13, 23, 30)), 0);
+    expect(tkHoursToday(DateTime.utc(2026, 12, 10, 13)), 3);
   });
 
   test('where a listing stands, in words', () {
