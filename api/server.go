@@ -494,6 +494,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/chat-links/{code}", s.getChatLinkCard)         // a business's card for its chat link (customer_links.go)
 		r.Get("/saved-files/{token}", s.openSavedFileLink)     // a saved file a message carried, by its link (saved_file_links.go)
 		r.Get("/pay-receipts/{token}/pdf", s.publicPayReceipt) // a payment's receipt sent to the person paid (payments_receipt.go)
+		r.Get("/sale-receipts/{token}", s.openSaleReceipt)     // a sale's receipt, shared from the chat's Sale card (stock_sale_card.go)
+		r.Get("/sale-receipts/{token}/pdf", s.openSaleReceiptPDF)
 		s.peoplePublicRoutes(r)                                // a person's card at their link (people.go)
 		s.groupPublicRoutes(r)                                 // a group's preview at its link (people_groups.go)
 		r.Get("/transparency/lawful-requests", s.lawfulCounts) // the published count of lawful requests (lawful.go)
@@ -774,6 +776,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/stock/items/{id}/variants/photo", s.clearPhotoOfChoice)
 			r.With(s.need(PermTableRead)).Get("/stock/sales", s.getSales)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales", s.recordSale)
+			r.With(s.need(PermTableRead)).Get("/stock/sales/{id}", s.getSale)
 			// Counts and shrinkage (stock_counts.go, K4).
 			r.With(s.need(PermTableRead)).Get("/stock/counts", s.listCounts)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/counts", s.recordCount)

@@ -130,8 +130,12 @@ class _SpendingCardState extends State<SpendingCard> {
 /// Spending by label, a month at a time: profit leaving out Bought to
 /// keep, the three kinds apart, then every label.
 class SpendingPage extends StatefulWidget {
-  const SpendingPage({super.key, required this.auth, this.now, this.backLabel = 'Back to Money'});
+  const SpendingPage({super.key, required this.auth, this.now, this.backLabel = 'Back to Money', this.month});
   final Auth auth;
+
+  /// The month it opens on (2026-12), when it is one of those offered;
+  /// this month otherwise.
+  final String? month;
   final DateTime Function()? now;
   final String backLabel;
 
@@ -150,7 +154,7 @@ class _SpendingPageState extends State<SpendingPage> {
         }(),
     ];
   }();
-  late String _month = _choices.first.$1;
+  late String _month = _choices.any((c) => c.$1 == widget.month) ? widget.month! : _choices.first.$1;
   MoneySpending? _s;
   String? _error;
   int _asked = 0;

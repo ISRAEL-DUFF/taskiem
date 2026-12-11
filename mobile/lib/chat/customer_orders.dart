@@ -83,6 +83,13 @@ const payWords = {
   'later': 'I’ll arrange payment with them',
 };
 
+/// customerorders.ts CONFIRMED_PAY_WORDS: how a confirmed order is paid,
+/// where staff said so on They've already agreed (New order).
+const confirmedPayWords = {
+  'cash': 'Paid in cash',
+  'bank_transfer': 'Paying by transfer · matched when it comes in',
+};
+
 /// customerorders.ts payChoices: the page only when the business has one;
 /// at the door only for a delivery.
 List<String> payChoices(Map<String, dynamic> d, bool payPage) => [if (payPage) 'transfer', if (d['fulfilment'] == 'delivery') 'on_delivery', 'later'];
@@ -426,6 +433,10 @@ class _ConfirmedCard extends StatelessWidget {
       pill: orderPill(d),
       title: _items(d),
       children: [
+        if (confirmedPayWords[d['pay']] case final how?) ...[
+          const SizedBox(height: 4),
+          Text(how, style: tkText(size: 13.5, color: t.muted)),
+        ],
         if (told != null) ...[
           const SizedBox(height: 8),
           Semantics(

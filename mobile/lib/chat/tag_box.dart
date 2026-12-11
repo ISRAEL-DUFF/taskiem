@@ -236,6 +236,19 @@ class TagBox {
     ];
   }
 
+  /// Attach's Saved (10 December 2026): an "@" put in the box at the
+  /// caret, as typing it would, on its own word, so the picker opens on
+  /// the saved things (its Saved chip, where the picker floats with chips).
+  void beginSaved() {
+    final v = text.value;
+    final caret = v.selection.baseOffset < 0 ? v.text.length : v.selection.baseOffset.clamp(0, v.text.length);
+    final before = v.text.substring(0, caret);
+    final mark = before.isEmpty || RegExp(r'[\s(]$').hasMatch(before) ? '@' : ' @';
+    text.value = TextEditingValue(text: before + mark + v.text.substring(caret), selection: TextSelection.collapsed(offset: caret + mark.length));
+    typed();
+    if (floats && saved != null) pickChip('saved');
+  }
+
   /// A chip pressed: its list, from its first six.
   void pickChip(String k) {
     if (k == chip) return;

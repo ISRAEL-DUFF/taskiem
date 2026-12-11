@@ -17,8 +17,9 @@ import 'tap_area.dart';
 const tkFabArcFrom = 165.0;
 const tkFabArcTo = 90.0;
 
-/// Its radius: room for four items' words between them.
-const tkFabArcRadius = 190.0;
+/// Its largest radius: room for four items' words between them, the arc
+/// only 75° round (`tkArcSpots` takes what the words need).
+const tkFabArcRadius = 212.0;
 
 /// The round button: [label] to a screen reader, [expanded] while its menu
 /// is open.

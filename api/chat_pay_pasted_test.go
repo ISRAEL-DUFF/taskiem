@@ -75,11 +75,12 @@ func TestChatPaysPastedAccount(t *testing.T) {
 	owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "paystack@1", "name": "main", "mode": "test",
 		"credentials": map[string]string{"secret_key": "sk_test_good"}})
 	const path = "/v1/taskiem-chat"
-	const offer = "That is BAYO RICE MILLS's account (Moniepoint Microfinance Bank ••0507). To pay, send how much and what for"
+	// In the business's Taskiem chat, the account card (chat_account_card.go).
+	const offer = `{"name":"BAYO RICE MILLS","bank":"Moniepoint","account":"••0507","save_as":"bayo","state":"read"}`
 
 	// The account, in either order: read by the rules, no model asked.
 	for _, m := range []string{pastedNameLast, pastedBankFirst} {
-		if said, _ := chatSay(t, owner, path, m); !strings.Contains(said, offer) || !strings.Contains(said, "send save bayo") {
+		if said, _ := chatSay(t, owner, path, m); !strings.Contains(said, offer) {
 			t.Fatalf("%q: %q", m, said)
 		}
 	}

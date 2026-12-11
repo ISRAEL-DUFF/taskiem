@@ -170,6 +170,9 @@ channel_languages.source
 channel_languages.updated_at
 chat_history.expires_at
 chat_history.id
+chat_history.tenant_id
+chat_history.voice_path
+chat_history.voice_until
 chat_live_buttons.expires_at
 chat_invites.address
 chat_invites.answered_at

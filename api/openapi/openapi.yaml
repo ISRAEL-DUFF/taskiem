@@ -2702,8 +2702,8 @@ paths:
       operationId: putMoneyInSettings
       tags:
       - Invoices
-      summary: Turn recognising the business's own money on or off
-      description: "Owners only (403 for anyone else, Q5): it decides future money. What was marked stays, each with its Undo. Audited (money.recognise)."
+      summary: Change the money settings
+      description: "Recognise my own money on or off, and from what amount money that matched by itself shows in the Taskiem chat; either or both. Owners only (403 for anyone else, Q5): it decides future money. What was marked stays, each with its Undo. Audited (money.recognise, money.show_matched_from)."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2716,7 +2716,16 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MoneyInSettings'
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                recognise:
+                  type: boolean
+                show_matched_from_kobo:
+                  type: integer
+                  minimum: 0
+                  maximum: 100000000000
       responses:
         '200':
           description: The switch as it is now
@@ -2724,6 +2733,113 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MoneyInSettings'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/accountant:
+    get:
+      operationId: getMoneyAccountant
+      tags:
+      - Invoices
+      summary: Your accountant
+      description: "The accountant saved in Money's settings: a name, an email and the files to send them (statement, log, invoices, journal). Before any is saved, `saved` is false, the name and email empty, and the files the first three."
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      responses:
+        '200':
+          description: The accountant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyAccountant'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putMoneyAccountant
+      tags:
+      - Invoices
+      summary: Save your accountant
+      description: "Saves the business's accountant: a name (1 to 100 characters), one email address and at least one of the files. Audited (money.accountant), with the email's domain only."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoneyAccountantIn'
+      responses:
+        '200':
+          description: The accountant as saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyAccountant'
+        '400':
+          description: No name, not one email address, or no file chosen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/accountant/send:
+    post:
+      operationId: sendMoneyAccountant
+      tags:
+      - Invoices
+      summary: Email the files to your accountant
+      description: "Emails the saved accountant the chosen files of a period (at most 31 days; the weekly money card's week) as attachments, made as GET /v1/money/exports makes them and never with customers' names, from Taskiem's address in the business's name, with Reply-To the person who sent them. Limited to a few a minute per person and 10 a day per business. Kept and audited (money.accountant_sent); the Taskiem chat gets the diary line it answers with."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoneyAccountantSendRequest'
+      responses:
+        '200':
+          description: Emailed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyAccountantSent'
+        '400':
+          description: Not a period of days, longer than 31 days, or more transactions than one statement holds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: No accountant saved yet, or this Taskiem cannot send email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Sent too often (by the person, or 10 times today by the business)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The mail server did not take the email (provider); nothing was kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/money/own-accounts:
@@ -3662,6 +3778,36 @@ paths:
                   properties:
                     explanation:
                       $ref: '#/components/schemas/MoneyExplanation'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/leaks/{id}/reopen:
+    post:
+      operationId: reopenMoneyLeak
+      tags:
+      - Invoices
+      summary: Undo a leak's close
+      description: "Opens again a leak a person closed (recovered, written off or not a leak), within 24 hours of the close; the reopen is kept in the leak's history beside the close. 409 when the leak is open, closed by itself, or was closed more than 24 hours ago."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The leak, open again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoneyLeak'
         default:
           $ref: '#/components/responses/Error'
   /v1/money/fee-rates:
@@ -11335,6 +11481,65 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/sale-receipts/{token}:
+    get:
+      operationId: openSaleReceipt
+      tags:
+      - Stock
+      summary: A sale's receipt, by its link
+      description: 'For anyone, signed in or not: a plain printable page of a sale''s receipt (the business, the reference, when, the lines, the total and how it was paid) at the signed link shared from the chat''s Sale card, with a link to its PDF. 404 for a link that is not signed, a sale undone, or a link over 90 days old. Thirty a minute per address.'
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt page
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: No such receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/sale-receipts/{token}/pdf:
+    get:
+      operationId: openSaleReceiptPDF
+      tags:
+      - Stock
+      summary: A sale's receipt as a PDF, by its link
+      description: 'For anyone, signed in or not: the PDF of the receipt at /v1/sale-receipts/{token}. 404 as that page. Thirty a minute per address.'
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: No such receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/pay-limits:
     get:
       operationId: getPayLimits
@@ -14675,6 +14880,69 @@ paths:
                 $ref: '#/components/schemas/TaskiemChat'
         default:
           $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/{id}/recording:
+    get:
+      operationId: getTaskiemVoiceRecording
+      tags:
+      - Links
+      summary: Play a voice note in the Taskiem chat
+      description: 'The recording of the person''s own voice note in their Taskiem chat; only the person who sent it. 410 once it is no longer kept (deleted, or past the business''s keeping time for voice recordings).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The recording
+          content:
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+            audio/webm:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteTaskiemVoiceRecording
+      tags:
+      - Links
+      summary: Delete a voice note's recording in the Taskiem chat
+      description: 'The person who sent the voice note deletes its recording; the note stays, saying how long it was, and no longer plays. Deleting one already gone does nothing.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        default:
+          $ref: '#/components/responses/Error'
   /v1/taskiem-chat/menus/{id}/close:
     post:
       operationId: closeChatMenu
@@ -14708,6 +14976,426 @@ paths:
       responses:
         '204':
           description: Closed
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/accounts/{id}:
+    get:
+      operationId: getChatAccount
+      tags:
+      - Links
+      summary: The account of an account card, to pay
+      description: 'Account details sent alone in the business''s Taskiem chat on the web and in the app are an account card (kind account_read), its text the AccountReadCard JSON, which never holds the number: Pay reads the account here, as POST /v1/payments/read answers, to fill the Pay sheet with (the number, the bank and its code, the bank''s name for it, and `payee`, its @name once saved from the card). Nothing is paid. The person''s own card only; 404 once it has expired. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: money.pay
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [found, account_number, bank_name, name]
+                properties:
+                  found: {type: boolean}
+                  account_number: {type: string}
+                  bank_name: {type: string}
+                  bank_code: {type: string}
+                  name:
+                    type: string
+                    description: The bank's name for the account
+                  payee:
+                    type: string
+                    description: The @name (without the @) it was saved under from the card
+        '404':
+          description: No such card of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/accounts/{id}/save:
+    post:
+      operationId: saveChatAccount
+      tags:
+      - Links
+      summary: Save the account of an account card
+      description: 'Save as on an account card: its account kept in the business''s saved things under `name`, as POST /v1/saved keeps one (checked with the bank through the payments connection; kept unchecked with `check_problem` when it could not be checked just now), its title the bank''s name for it; once. The card is then saved, with the name (card). 409 `name_taken` when the business uses the name, or when the card is saved already. The person''s own card only. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: saved.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 33
+                  description: 'The name to call it up by: small letters, numbers and -, 2 to 32 characters (an @ before it is dropped)'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [card, saved]
+                properties:
+                  card:
+                    $ref: '#/components/schemas/AccountReadCard'
+                  saved:
+                    $ref: '#/components/schemas/SavedObject'
+                  check_problem:
+                    type: string
+        '404':
+          description: No such card of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The name is taken, or the card is saved already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/expenses/{id}/save:
+    post:
+      operationId: saveChatExpense
+      tags:
+      - Links
+      summary: Save an expense card of the Taskiem chat
+      description: 'A spend said in the Taskiem chat ("spent 12,000 on diesel at Total") is an expense card to check: Save records it in the money log as POST /v1/money/entries does (the label found by id, or by name found or made), with what Change set (left out, the card''s own), once; the card is then saved with its entry and the chat says it was recorded (messages). A second save answers 409. The person''s own card only. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                label:
+                  type: string
+                  maxLength: 60
+                  description: The label by name, found without case or made
+                label_id:
+                  type: string
+                  format: uuid
+                  description: The label by id (before label)
+                channel:
+                  type: string
+                  description: The account it was paid from, cash or such as gtbank/current
+                occurred_at:
+                  type: string
+                  description: A date (2026-10-23) or a time (RFC 3339)
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [entry_id, card, messages]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  card:
+                    $ref: '#/components/schemas/ExpenseCard'
+                  messages:
+                    type: array
+                    description: What the chat said (Recorded. ₦12,000 out, Fuel.)
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
+        '400':
+          description: The label, account or date cannot be used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such card of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The expense is saved already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/money-match:
+    post:
+      operationId: taskiemMoneyMatch
+      tags:
+      - Links
+      summary: Match a payment from a card of the Taskiem chat
+      description: 'A money-in card''s Yes (its suggestion confirmed, as POST /v1/money/suggestions/{id}/confirm does), or an invoice or order picked for a payment (as POST /v1/money/entries/{id}/match does). Then the matched message with Undo (messages), and the payment''s money-in cards saying so (cards: the caller''s). Money that waits for a second person answers 202 needs_approval, as a match does. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [entry]
+              properties:
+                entry:
+                  type: string
+                  format: uuid
+                  description: The payment (its money log entry)
+                suggestion:
+                  type: string
+                  format: uuid
+                  description: The suggestion a money-in card asks about
+                invoice:
+                  type: string
+                  description: An invoice's number or id
+                order:
+                  type: string
+                  description: A storefront order's reference
+      responses:
+        '200':
+          description: Matched
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemCardsAnswer'
+        '202':
+          description: Waits for a second person to approve (as POST /v1/money/entries/{id}/match answers), with the caller's money-in cards of the payment as they now are (held)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cards:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
+        '400':
+          description: Not one of suggestion, invoice or order; or a suggestion of another payment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No such payment, suggestion, invoice or order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The payment or the invoice cannot take it now (matched already, void)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/money-in/{id}/answer:
+    post:
+      operationId: taskiemMoneyInAnswer
+      tags:
+      - Links
+      summary: Answer No or Later on a money-in card
+      description: 'No turns the card''s suggestion down (as POST /v1/money/suggestions/{id}/reject does) and every member''s card for the payment says so; Later puts the payment off for the caller for a few hours, as an alert''s Later does, and their card says so. Either way the payment waits in To match. The person''s own card only; 409 when it was answered already. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answer]
+              properties:
+                answer:
+                  type: string
+                  enum: ['no', later]
+      responses:
+        '200':
+          description: Answered
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [cards]
+                properties:
+                  cards:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
+        '404':
+          description: No such card of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Answered already
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/matched/{id}/undo:
+    post:
+      operationId: taskiemMatchedUndo
+      tags:
+      - Links
+      summary: Undo a match from its message in the Taskiem chat
+      description: 'The match a matched message is about undone, as POST /v1/invoices/{id}/payments/{payment}/undo (or /v1/money/order-payments/{id}/undo) does, with no time limit (they have none): the money is to match again. The message (card) and the payment''s money-in cards (cards: the caller''s) say so. 409 when undone already, or when the order went on to be fulfilled. The person''s own message only. A person only: not an API key.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Undone
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [card, cards]
+                properties:
+                  card:
+                    $ref: '#/components/schemas/TaskiemMessage'
+                  cards:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaskiemMessage'
+        '404':
+          description: No such message of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Undone already, or the order went on
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/taskiem-chat/page-orders/{id}:
+    get:
+      operationId: taskiemPageOrder
+      tags:
+      - Links
+      summary: A page order card in the Taskiem chat, as the order stands now
+      description: 'The person''s own page_order message (its id), its text the PageOrderCard JSON as the order stands now: read again after Accept, Decline or Assign rider from the card. Those who work the orders only.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The card
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [message]
+                properties:
+                  message:
+                    $ref: '#/components/schemas/TaskiemMessage'
+        '404':
+          description: No such page order card of the person's
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/taskiem-chat/files:
@@ -18136,7 +18824,8 @@ paths:
                   type: integer
                 pay:
                   type: string
-                  enum: [transfer, on_delivery, later, '']
+                  enum: [transfer, on_delivery, later, cash, bank_transfer, '']
+                  description: 'How they pay: transfer, by the pay link (only where the business has a page to pay on); on_delivery (a delivery only); later, as arranged; cash, paid in cash as it is confirmed (recorded as cash in, the order paid); bank_transfer, into the business''s own account, matched when it comes (To match).'
       responses:
         '200':
           description: The order
@@ -18246,6 +18935,36 @@ paths:
       - Customers
       summary: Send a confirmed order to the customer again
       description: 'Once: the same send is not repeated.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-drafts/{id}/cash/undo:
+    post:
+      operationId: undoOrderDraftCash
+      tags:
+      - Customers
+      summary: Undo an order's payment in cash
+      description: 'An order confirmed paid in cash by mistake: its payment is taken off it (back to confirmed, not paid; refused when the order went on) and its cash in the money log is reversed. It stays, paid as arranged, so money that comes in for it is still matched. 409 when it is not recorded as paid in cash.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -20765,17 +21484,64 @@ paths:
                 entry_id:
                   type: string
                   format: uuid
+                in_chat:
+                  type: boolean
+                  description: The Sell sheet was opened from the Taskiem chat. The sale stays there as its Sale card (a chat_history message of kind sale, for the person who sold it, when chat tools are on) in place of its diary line.
       responses:
         '201':
+          description: The sale, and what is left of each item it sold that keeps stock
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sale, left]
+                properties:
+                  sale:
+                    $ref: '#/components/schemas/StockSale'
+                  left:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockSaleLeft'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/stock/sales/{id}:
+    get:
+      operationId: getSale
+      tags:
+      - Stock
+      summary: One sale
+      description: A sale as the day's list has it (See the sale, from the chat's Sale card), the business's name, and the signed link to its receipt to share (empty for a sale undone, or without a public address). 404 for no such sale.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
           description: The sale
           content:
             application/json:
               schema:
                 type: object
-                required: [sale]
+                additionalProperties: false
+                required: [sale, business, receipt_url]
                 properties:
                   sale:
                     $ref: '#/components/schemas/StockSale'
+                  business: {type: string}
+                  receipt_url: {type: string}
+        '404':
+          description: No such sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
   /v1/stock/counts:
@@ -31946,6 +32712,63 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/orders/confirm:
+    post:
+      operationId: confirmMyChatOrder
+      tags:
+      - You
+      summary: Confirm an order the business sent you
+      description: 'Confirm or Confirm and pay under an order the business sent to confirm (a message''s `confirm`). The press is kept as your message ("Confirm") and is your yes: confirmed once (a second press answers already), with its reference and, for Confirm and pay, its pay link to open; held when the order changed since it was sent (the business has it, and answers you). 400 for a button that is not for this chat.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [button]
+              properties:
+                button:
+                  type: string
+                  description: The message's confirm.button or confirm.pay_button.
+                client_id:
+                  type: string
+                  maxLength: 80
+      responses:
+        '200':
+          description: What the press did
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, message]
+                properties:
+                  status:
+                    type: string
+                    enum: [confirmed, already, held]
+                  reference:
+                    type: string
+                    description: The order it became (confirmed, already).
+                  url:
+                    type: string
+                    description: 'Confirm and pay, paid by its pay link: the page to pay on.'
+                  message:
+                    $ref: '#/components/schemas/PersonMessage'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/orders/{reference}/pay:
@@ -46591,6 +47414,12 @@ paths:
                           $ref: '#/components/schemas/DaySales'
                   owed_kobo:
                     type: integer
+                  money_in_yesterday_kobo:
+                    type: integer
+                    description: The naira that came in yesterday (Lagos), settled, as Money's totals count it (invoice.read)
+                  to_match:
+                    type: integer
+                    description: How many payments wait in To match (invoice.read)
                   low:
                     type: integer
                   deliveries:
@@ -53832,6 +54661,24 @@ components:
         not_for_invoice:
           type: string
           description: On a payment not matched, for those who may match money - what to send the Taskiem chat as its reply (POST /v1/taskiem-chat) to say the money was not for an invoice; the reasons come back as buttons
+        name:
+          type: string
+          description: "low_stock: the item's name"
+        left:
+          type: integer
+          description: "low_stock: how many are left (none on a product sold in sizes)"
+        reorder_level:
+          type: integer
+          description: "low_stock: the level it is reordered at"
+        target_level:
+          type: integer
+          description: "low_stock: the level it is filled up to, when set"
+        unit:
+          type: string
+          description: "low_stock: the item's unit (bag)"
+        on_order:
+          type: string
+          description: "low_stock in the answer to \"stock\": the open order the item is already on (P-K2M9PA); it has no reorder then"
         reorder:
           type: object
           required: [link, supplier, seller_item_id, quantity, price_kobo]
@@ -61649,6 +62496,16 @@ components:
           type: string
           format: uuid
           description: The link with the rider's own business on Taskiem, when they have one
+    StockSaleLeft:
+      type: object
+      additionalProperties: false
+      description: What is left of an item a sale sold, once sold (items that keep stock only).
+      required: [name, unit, left, reorder_level]
+      properties:
+        name: {type: string}
+        unit: {type: string}
+        left: {type: integer}
+        reorder_level: {type: [integer, 'null']}
     StockSale:
       type: object
       required: [id, reference, lines, amount_kobo, paid_how, status, by, sold_at]
@@ -63593,6 +64450,211 @@ components:
         'on':
           type: string
           format: date
+    TaskiemCardsAnswer:
+      type: object
+      additionalProperties: false
+      required: [messages, cards]
+      properties:
+        messages:
+          type: array
+          description: What the chat said (the matched message, with Undo)
+          items:
+            $ref: '#/components/schemas/TaskiemMessage'
+        cards:
+          type: array
+          description: The caller's money-in cards for the payment, as they now are
+          items:
+            $ref: '#/components/schemas/TaskiemMessage'
+    MoneyInCard:
+      type: object
+      additionalProperties: false
+      description: 'A money_in message''s text (JSON): money that came in. ask has a suggestion (No and Yes); none fits no invoice (Later and Which is it for?); auto matched by itself (shown from the business''s amount); matched, declined, later, held and undone are answered, with done saying what happened; more counts the payments past the first few at once (more, with amount_kobo their total), to see in To match.'
+      required: [entry_id, amount_kobo, from, into, at, state]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        amount_kobo:
+          type: integer
+        from:
+          type: string
+          description: The payer masked (A•••); empty when the rail named none
+        into:
+          type: string
+          description: The account it came into, such as Paystack (main)
+        at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [ask, none, auto, matched, declined, later, held, undone, more]
+        suggestion:
+          type: object
+          additionalProperties: false
+          required: [id, kind, number, customer, due_kobo]
+          properties:
+            id:
+              type: string
+              format: uuid
+            kind:
+              type: string
+              enum: [invoice, order]
+            number:
+              type: string
+            customer:
+              type: string
+              description: Masked (L•••)
+            due_kobo:
+              type: integer
+        number:
+          type: string
+          description: What it matched
+        done:
+          type: string
+          description: What happened, once answered or matched by itself
+        held_request:
+          type: string
+          format: uuid
+          description: On held, the approval it waits on; once decided, the chat brings the card up to date
+        more:
+          type: integer
+          description: On more, how many payments it counts
+    MatchedCard:
+      type: object
+      additionalProperties: false
+      description: A matched message's text (JSON)
+      required: [entry_id, amount_kobo, kind, number, payment_id, words, state]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        amount_kobo:
+          type: integer
+        kind:
+          type: string
+          enum: [invoice, order]
+        number:
+          type: string
+        invoice_id:
+          type: string
+          format: uuid
+        payment_id:
+          type: string
+          format: uuid
+        words:
+          type: string
+          description: Matched to INV-0001. It is now paid. (or, undone, what Undo did)
+        state:
+          type: string
+          enum: [matched, undone]
+    AccountReadCard:
+      type: object
+      additionalProperties: false
+      description: 'An account card of the Taskiem chat (kind account_read): account details sent alone, the name checked with the bank. Never the full number.'
+      required: [name, bank, account, save_as, state]
+      properties:
+        name:
+          type: string
+          description: The bank's name for the account (FRANCIS OBI)
+        bank:
+          type: string
+          description: The bank's short name (GTBank)
+        account:
+          type: string
+          description: The number masked (••6789)
+        save_as:
+          type: string
+          description: The name offered for Save as, the holder's first name (francis), with the surname's initial (francis-o) or a number when the business uses it
+        state:
+          type: string
+          enum: [read, saved]
+        saved_name:
+          type: string
+          description: The name it was saved under from the card
+    ExpenseCard:
+      type: object
+      additionalProperties: false
+      description: An expense card of the Taskiem chat (kind expense)
+      required: [amount_kobo, what, label, channel, occurred_at, state]
+      properties:
+        amount_kobo:
+          type: integer
+        what:
+          type: string
+        vendor:
+          type: string
+        label:
+          type: string
+        label_id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          description: The account it was paid from, cash until changed
+        occurred_at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum: [draft, saved]
+        entry_id:
+          type: string
+          format: uuid
+    PageOrderCard:
+      type: object
+      additionalProperties: false
+      description: 'A page_order message''s text (JSON): an order from the business''s page, as it stands when the chat is read. Accept and Decline decide its approval (POST /v1/approvals/{run}/{step}); Assign rider offers it (POST /v1/storefront/orders/{reference}/offer).'
+      required: [reference, total_kobo]
+      properties:
+        reference:
+          type: string
+        gone:
+          type: boolean
+          description: The order cannot be read now (or the person no longer works the orders); the card is its reference alone
+        status:
+          type: string
+          description: The order's status, as StorefrontOrder's
+        customer:
+          type: string
+          description: The customer's first name to those who may see customers' details (pii.reveal), else masked as the orders list has it
+        items:
+          type: string
+          description: What was ordered, "2 Jollof rice, 1 Chicken"
+        fulfilment:
+          type: string
+        zone:
+          type: string
+        total_kobo:
+          type: integer
+        delivery_kobo:
+          type: integer
+        payment:
+          type: string
+        paid_by:
+          type: string
+        paid:
+          type: boolean
+        approval:
+          $ref: '#/components/schemas/Approval'
+        assign:
+          type: boolean
+          description: It can be given to a rider now
+        rider:
+          type: object
+          additionalProperties: false
+          required: [name, status]
+          description: The delivery offered or held
+          properties:
+            name:
+              type: string
+            status:
+              type: string
+              enum: [offered, accepted, picked_up, arrived, delivered]
+            rating:
+              type: integer
+              minimum: 1
+              maximum: 5
+              description: The customer's rating of this delivery
     TaskiemMessage:
       type: object
       additionalProperties: false
@@ -63609,8 +64671,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`).'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again).'
         text:
           type: string
         payment:
@@ -63628,6 +64690,31 @@ components:
           type: string
           format: uuid
           description: The batch of payments a diary line is about
+        voice:
+          type: object
+          additionalProperties: false
+          required: [seconds, playable]
+          description: 'On the person''s own voice note sent in the Taskiem chat on the web or in the app, its recording as kept now; none on a note whose recording was never kept. Kept as a voice command''s recording is, for the business''s keeping time for voice recordings; played with GET /v1/taskiem-chat/{id}/recording and deleted with DELETE on it, by the person who sent it only'
+          properties:
+            seconds:
+              type: integer
+              minimum: 0
+              description: How long it is, kept after the recording goes
+            playable:
+              type: boolean
+              description: The recording is still kept (else it was deleted or is past its keeping time)
+        heard:
+          type: object
+          additionalProperties: false
+          required: [words]
+          description: 'On Taskiem''s reply to a voice note in the Taskiem chat, what was heard, drawn as a quote at the top of the reply (its text the answer alone); on WhatsApp and Telegram the words say it instead'
+          properties:
+            words:
+              type: string
+              description: What was heard (masked, at most 300 characters)
+            note:
+              type: string
+              description: 'The line under the answer ("Voice notes are in beta, so please check this."); none when the reply is that line alone'
         buttons:
           type: array
           items:
@@ -64407,6 +65494,19 @@ components:
         offer:
           type: boolean
           description: An offer (marked Offer, with Stop offers under it).
+        confirm:
+          type: object
+          additionalProperties: false
+          required: [draft_id, button]
+          description: 'An order the business sent you to confirm, still waiting on your yes: show Confirm (button) and, when given, Confirm and pay (pay_button) under it; POST /v1/me/chats/{id}/orders/confirm.'
+          properties:
+            draft_id:
+              type: string
+              format: uuid
+            button:
+              type: string
+            pay_button:
+              type: string
         warn_transfer:
           type: boolean
           description: 'The business''s message asks for a transfer to an account (ten digits standing alone with a banking word): warn that paying is only ever through Taskiem''s pay links (§15).'
@@ -66859,7 +67959,11 @@ components:
             type: string
         pay:
           type: string
-          enum: [transfer, on_delivery, later]
+          enum: [transfer, on_delivery, later, cash, bank_transfer]
+        cash_payment_id:
+          type: string
+          format: uuid
+          description: 'Confirmed paid in cash: the order''s payment, undone (with its cash in the money log) by POST /v1/order-drafts/{id}/cash/undo.'
         items_kobo:
           type: integer
         total_kobo:
@@ -68534,13 +69638,81 @@ components:
         account:
           type: string
           description: The journal account it credits
+    MoneyAccountant:
+      type: object
+      additionalProperties: false
+      required: [name, email, files, saved]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+            enum: [statement, log, invoices, journal]
+        saved:
+          type: boolean
+          description: A name and an email were saved (false before any is)
+    MoneyAccountantIn:
+      type: object
+      required: [name, email, files]
+      properties:
+        name:
+          type: string
+          maxLength: 300
+        email:
+          type: string
+          maxLength: 254
+        files:
+          type: array
+          items:
+            type: string
+            enum: [statement, log, invoices, journal]
+    MoneyAccountantSendRequest:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date
+          description: The first day, Lagos time
+        to:
+          type: string
+          format: date
+          description: The last day, Lagos time (inclusive)
+    MoneyAccountantSent:
+      type: object
+      additionalProperties: false
+      required: [name, email, files, messages]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+        messages:
+          type: array
+          description: The diary line "Sent the week's money to <name>", as the Taskiem chat keeps it
+          items:
+            $ref: '#/components/schemas/TaskiemMessage'
     MoneyInSettings:
       type: object
-      required: [recognise]
+      additionalProperties: false
+      required: [recognise, show_matched_from_kobo]
       properties:
         recognise:
           type: boolean
           description: Recognise my own money (on by default)
+        show_matched_from_kobo:
+          type: integer
+          minimum: 0
+          maximum: 100000000000
+          description: Money that matched an invoice or order by itself shows as a card in the Taskiem chat from this amount (5000000, ₦50,000, to start); money that needs an answer always shows
     MoneyOwnAccount:
       type: object
       required: [id, name, title, bank_name, account, ours]
@@ -68951,6 +70123,12 @@ components:
           type: string
           format: date-time
         closed_by:
+          type: string
+        reopened_at:
+          type: string
+          format: date-time
+          description: The last time a close of it was undone (POST /v1/money/leaks/{id}/reopen)
+        reopened_by:
           type: string
     MoneyFeeRate:
       type: object

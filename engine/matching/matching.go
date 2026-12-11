@@ -60,6 +60,11 @@ type Matcher struct {
 	// first: chat asks the business's people (api). It is not told of
 	// exact or automatic matches.
 	Suggested func(ctx context.Context, tenant, entryID uuid.UUID, top []Suggestion)
+	// Considered, when set, is told of each payment once it has been
+	// looked at, whatever came of it (matched exactly or on its own,
+	// suggested, left for a person): the Taskiem chat's money-in card
+	// (api).
+	Considered func(ctx context.Context, tenant, entryID uuid.UUID)
 	// Reversed, when set, is told in a reversal's transaction of the
 	// invoice parts (customer_invoice_payments) undone because their money
 	// went back to the payer (reversals.go): receipts (B5) are voided here.
@@ -218,8 +223,19 @@ func (m *Matcher) Tenant(ctx context.Context, tenant uuid.UUID) error {
 	return nil
 }
 
-// consider matches one entry exactly, or suggests, and remembers it did.
+// consider matches one entry exactly, or suggests, and remembers it did;
+// then tells Considered.
 func (m *Matcher) consider(ctx context.Context, tenant uuid.UUID, e entry) error {
+	if err := m.considerEntry(ctx, tenant, e); err != nil {
+		return err
+	}
+	if m.Considered != nil {
+		m.Considered(ctx, tenant, e.ID)
+	}
+	return nil
+}
+
+func (m *Matcher) considerEntry(ctx context.Context, tenant uuid.UUID, e entry) error {
 	if e.Currency != "" && e.Currency != moneylog.Naira {
 		// Not naira: 5000 cents are not 5000 kobo. Never matched or
 		// suggested; it waits in To match under its currency.
