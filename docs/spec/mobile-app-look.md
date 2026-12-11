@@ -1204,6 +1204,75 @@ the same cards (`web/src/pages/Chat*Card.tsx`).
   length and the words. Taskiem's reply quotes what was heard at its top
   (Heard: "sold three rice cash").
 
+### Notices (11 December 2026)
+
+Drawn with the founder from a phone's picture of the Taskiem chat, where
+each change was a fat oval with its tick on a line of its own and no time.
+A change we made ourselves (a price, stock, an order's step: a diary line)
+is a **notice**, as WhatsApp's: a small box, not a pill.
+
+- **The box** (`DiaryLine`, `chat/cards.dart`; the web's `.tk-diary` in
+  `web/src/kit.css` matches): corners of 8, centred, at most 86% of the
+  thread's width, the panel's colour with a 1 px soft shadow, padding 6 by
+  10, words at 13. The tick at the start of the first line (a wrapped line
+  starts under the words, not under the tick), the words left-aligned, the
+  time small and muted at their end ("20:59"; "You, 20:59" is still what a
+  screen reader hears). A new value after "→" is bold, and a fresh line
+  lands lit in lime, as before. What a line adds (a fold's link, Try
+  again, Add to saved) sits inside the box under its words. A payment's
+  line (`PayDiaryLine`) is the same box with how it stands.
+- **One order, one line** (`chat/diary_fold.dart`): the lines about one
+  order (the server says which: a diary line's `order_ref` and
+  `order_step`) are one line on a day, where its latest step is: "Order
+  P-F8N6E3 is on its way · 20:59", with "3 steps · see them" under it in
+  the accent. Tapped, the steps open inside the box, each with its time,
+  the latest bold ("You accepted it", "Ready", "On its way"); "Hide the
+  steps" folds them.
+- **Close together, one line**: other changes next to one another, each
+  within 5 minutes of the one before on one day, are one line, the newest,
+  with "and 2 earlier changes" to unfold the rest, in the Taskiem chat as
+  in a business chat (one code, `foldDiary` and `DiaryFold`). A business
+  chat folds an order's cards (`doc: order`) by their reference too.
+- **The words** (the server, `api/chat_changes.go`): the step with the
+  order's reference, the buyer named once, on accepting: "You accepted
+  order P-F8N6E3 from Ada's Kitchen", "Order P-F8N6E3 is ready", "Order
+  P-F8N6E3 is on its way", "You delivered order P-F8N6E3". A decision on
+  the shop's order workflow is the order's step ("You accepted order
+  P-F8N6E3", "You declined order P-F8N6E3"); any other "You approved Pay
+  Bayo Rice Mills", the workflow named only for a step with no name of its
+  own.
+
+### The approval card (11 December 2026)
+
+An approval request sent on a chat app (Telegram, WhatsApp, Slack) is kept
+in the Taskiem chat with the approval it asks for (its `approval`), and
+drawn as a card in place of its raw words ("paid: false", "expires 12 Dec
+19:59 UTC") (`ApprovalChatCard`, `chat/approval_card.dart`; the web's
+`ChatApprovalCard.tsx`), picture `taskiem-approval-card`:
+
+- a small grey question, "Approve this order?" ("Approve this?" for
+  anything else), with its kind at the right ("Shop order", or the
+  workflow's name);
+- the title: the order's reference and customer ("P-F8N6E3 from Ada"), or
+  the step's name; under it, muted, where it came from ("From your shop on
+  Telegram");
+- the order's lines with their amounts, Delivery, and a bold **Total**,
+  figures tabular, between hairlines; anything else's approval its subject
+  as label and value rows (`subjectWords`: labels in words, money in
+  naira, Yes and No), never `key: value`;
+- facts in words: **Not paid yet** in the warning's colour, "Only you can
+  approve", "Expires tomorrow 19:59" (Lagos time; today, tomorrow, a
+  weekday within the week, else the date);
+- **Reject** (soft) and **Approve** (filled), side by side
+  (`TkButtonRow`), deciding at once (POST /v1/approvals/{run}/{step}; the
+  phone's passkey where the approval asks for one). Decided, the buttons
+  give way in place to "✓ You approved this" or "You rejected this";
+  decided by someone else or expired, "No longer waiting for you";
+- its time at the foot.
+
+The chat apps' own text says the expiry in Lagos time too ("This request
+expires 12 Dec 20:59.").
+
 ### One order
 
 Drawn and agreed with the founder, 16 November 2026: the screens behind a

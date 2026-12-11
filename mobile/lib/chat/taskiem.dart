@@ -53,6 +53,7 @@ import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
 import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
 import 'payments_page.dart' show SentPaymentsPage;
+import 'approval_card.dart' show ApprovalChatCard;
 import 'diary_fold.dart';
 import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
 import 'payroll_links.dart' show payrollPageOf;
@@ -1504,6 +1505,9 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
             final r = reorderOf(m.text);
             if (r != null) return ReorderAnswer(key: ValueKey('reorder-${x.id}'), name: r.name, reorder: r.reorder, chats: d.chats);
           }
+          // An approval request sent on a chat app: its card, the approval
+          // as it stands (approval_card.dart).
+          if (m.approval != null) return ApprovalChatCard(key: ValueKey('approval-${x.id}'), auth: d.chats.auth, m: m, now: d.chats.now());
           if (m.kind == 'diary') {
             final ids = folds.at[x.id] ?? [x.id];
             return DiaryFold(

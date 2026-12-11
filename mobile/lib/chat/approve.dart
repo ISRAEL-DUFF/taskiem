@@ -33,9 +33,14 @@ import 'words.dart';
 /// The approve sheet; it closes with true once decided.
 /// The decision, as the sheet sends it (POST /v1/approvals/{run}/{step}):
 /// approved or rejected, with its comment and the code a rule asks for.
-Future<void> decideApproval(Auth auth, Approval ap, String decision, {String comment = '', String code = '', Map<String, dynamic>? passkey}) => auth.transport.send(
+Future<void> decideApproval(Auth auth, Approval ap, String decision, {String comment = '', String code = '', Map<String, dynamic>? passkey}) =>
+    decideApprovalAt(auth, ap.runId, ap.stepId, decision, comment: comment, code: code, passkey: passkey);
+
+/// The decision on an approval by its run and step (the Taskiem chat's
+/// approval card, approval_card.dart).
+Future<void> decideApprovalAt(Auth auth, String runId, String stepId, String decision, {String comment = '', String code = '', Map<String, dynamic>? passkey}) => auth.transport.send(
   'POST',
-  '/v1/approvals/${ap.runId}/${Uri.encodeComponent(ap.stepId)}',
+  '/v1/approvals/$runId/${Uri.encodeComponent(stepId)}',
   body: {
     'decision': decision,
     if (comment.trim().isNotEmpty) 'comment': comment.trim(),
