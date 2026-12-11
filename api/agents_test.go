@@ -148,6 +148,27 @@ func TestFieldAgents(t *testing.T) {
 	}
 	in(403, "POST", "/v1/storefront/orders/SO-1/refund", nil)
 	in(200, "GET", "/v1/tables", nil)
+
+	// An agent held to their passkey is held in a client's business too
+	// (security review AUTHZ-6): the password session that would be told
+	// "sign in with your passkey" on every route of its own is not let
+	// through by naming an agent session.
+	addPasskey(t, agent, "Tunde's phone")
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE users SET passkey_only = true WHERE email = 'tunde@agents.test'`); err != nil {
+		t.Fatal(err)
+	}
+	if st, out := agent.do("GET", "/v1/agent/me", nil); st != 401 || out["passkey_required"] != true {
+		t.Fatalf("held on their own side: %d %v", st, out)
+	}
+	if st, out := agentDo(t, agent, sid, "GET", "/v1/tables", nil); st != 401 || out["passkey_required"] != true {
+		t.Fatalf("a held password session acted in the business as an agent: %d %v", st, out)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE users SET passkey_only = false WHERE email = 'tunde@agents.test'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `DELETE FROM webauthn_credentials c USING users u WHERE u.id = c.user_id AND u.email = 'tunde@agents.test'`); err != nil {
+		t.Fatal(err)
+	}
 	card := map[string]any{"name": "Mama Bisi Foods", "tagline": "Amala and ewedu", "phone": "0803 123 4567", "whatsapp": "08031234567", "template": "bold", "accent": "orange"}
 	in(200, "PUT", "/v1/storefront", map[string]any{"slug": "mama-bisi", "draft": card})
 

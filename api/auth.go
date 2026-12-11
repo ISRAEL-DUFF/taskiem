@@ -279,6 +279,20 @@ const (
 	csrfHeader    = "X-Taskiem-Request"
 )
 
+// sessionCookie is the session cookie's name. Where cookies are Secure
+// (production) it carries the __Host- prefix: a browser takes such a
+// cookie only from this host over https, with Path=/ and no Domain, so
+// another host under the same domain cannot plant a session of its own
+// choosing for this one (security review WEB-6). The plain name is not
+// read there at all. Over plain http (local development, tests) browsers
+// refuse the prefix, so the plain name is used.
+func (s *Server) sessionCookie() string {
+	if s.SecureCookies {
+		return "__Host-" + sessionCookieName
+	}
+	return sessionCookieName
+}
+
 func hashToken(tok string) []byte {
 	h := sha256.Sum256([]byte(tok))
 	return h[:]
