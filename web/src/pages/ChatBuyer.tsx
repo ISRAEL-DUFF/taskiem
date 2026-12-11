@@ -55,6 +55,7 @@ import {
   useSheetTreat,
   type Choices,
 } from "./TreatLine";
+import { VoiceTextarea } from "../voiceType";
 
 // The buyer's tools in a conversation with a supplier (docs/spec/chat-tools.md
 // §5, phase 3): an order from their price list (the Buyer design), the
@@ -1355,7 +1356,7 @@ export function BillView({
             label={`What is wrong with ${bill.reference}?`}
             hint={`${bill.supplier_name} is told, and it is not paid from Taskiem until it is settled.`}
           >
-            <textarea
+            <VoiceTextarea
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}

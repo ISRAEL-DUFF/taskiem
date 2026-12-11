@@ -17,7 +17,7 @@ import {
   type MoneyLogWebhook,
 } from "../lib/connections";
 import { Help } from "../onboarding";
-import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { Icon } from "../icons";
 import { Copy } from "./Forms";
 import { MadeWebhooks } from "./MadeWebhooks";
@@ -294,7 +294,11 @@ function CompleteConnection({ conn, fields, onClose, onDone }: { conn: Conn; fie
         <p className="hint">The fields you leave empty are not changed.</p>
         {fields.map((f) => (
           <Field key={f.key} label={f.label}>
-            <input type={f.secret ? "password" : "text"} autoComplete="off" value={creds[f.key] ?? ""} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
+            {f.secret ? (
+              <PasswordInput what={/password/i.test(f.label) ? "password" : "key"} autoComplete="off" value={creds[f.key] ?? ""} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
+            ) : (
+              <input type="text" autoComplete="off" value={creds[f.key] ?? ""} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
+            )}
           </Field>
         ))}
         <ErrorBox error={act.error} />
@@ -661,15 +665,26 @@ export function NewConnection({
           onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
         />
       ) : (
-        <input
-          type={f.secret ? "password" : "text"}
-          autoComplete="off"
-          spellCheck={false}
-          value={creds[f.key] ?? ""}
-          required={f.required !== false}
-          aria-invalid={!!problems[f.key]}
-          onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
-        />
+        f.secret ? (
+          <PasswordInput
+            what={/password/i.test(f.label) ? "password" : "key"}
+            autoComplete="off"
+            value={creds[f.key] ?? ""}
+            required={f.required !== false}
+            aria-invalid={!!problems[f.key]}
+            onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
+          />
+        ) : (
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={creds[f.key] ?? ""}
+            required={f.required !== false}
+            aria-invalid={!!problems[f.key]}
+            onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value.trim() })}
+          />
+        )
       )}
       {f.generate === "rsa_key_pair" && !generated[f.key] && (
         <p className="hint">

@@ -26,10 +26,19 @@ export interface OrderLine {
   quantity?: number;
   price_kobo?: number;
   no_price?: boolean;
+  /** The unit and how many the customer said, while it is asked. */
+  said_unit?: string;
+  said_quantity?: number;
+  /** What they asked for in their own unit, once converted or asked
+   *  ("2 cartons"), for staff to see where the number came from. */
+  asked_for?: string;
   /** Not on sale now, or fewer left than asked. */
   out?: boolean;
   left?: number;
   ask?: OrderQuestion;
+  /** A one-off line staff put on this order only: a name, a price and
+   *  how many, with no item (never one of the business's products). */
+  own?: boolean;
 }
 
 export type OrderPay = "transfer" | "on_delivery" | "later";
@@ -60,6 +69,13 @@ export interface OrderDraft {
   asked_at?: string;
   created_at: string;
   updated_at: string;
+  /** Things asked for that the business does not sell: told with the order. */
+  not_sold?: string[];
+  /** Asked: the whole order went to the customer to confirm; their yes
+   *  confirms it. */
+  to_confirm?: boolean;
+  /** Asked, and changed since it was sent: to be sent again. */
+  changed_since_sent?: boolean;
 }
 
 export interface PickItem {
@@ -89,11 +105,36 @@ export const workingOn = (list: OrderDraft[] | undefined) =>
 export const lastConfirmed = (list: OrderDraft[] | undefined) =>
   [...(list ?? [])].reverse().find((d) => d.status === "confirmed");
 
+/** An order sent to the customer to confirm, as its card says it: sent
+ *  (their yes confirms it), or changed since it was sent (Send again); none
+ *  for any other order. */
+export function sentState(
+  d: OrderDraft,
+  name?: string,
+): { kind: "sent" | "changed"; words: string } | undefined {
+  if (d.status !== "asked") return undefined;
+  if (d.changed_since_sent)
+    return { kind: "changed", words: "Changed since you sent it" };
+  if (d.to_confirm)
+    return {
+      kind: "sent",
+      words: `Sent to ${name || "them"}. Their yes confirms it`,
+    };
+  return undefined;
+}
+
+/** What the customer said of when, and the note that goes to them with
+ *  the order, labelled as the New order page labels it. */
+export const saidWords = (d: OrderDraft) =>
+  [d.when, d.note ? `Note to them: ${d.note}` : ""].filter(Boolean).join(" · ");
+
 /** The card's pill: where the order stands, in plain words. */
 export function orderPill(d: OrderDraft): {
   word: string;
   tone: "lime" | "warn" | "danger" | "";
 } {
+  if (d.status === "asked" && d.changed_since_sent)
+    return { word: "Changed", tone: "warn" };
   if (d.status === "asked") return { word: "Waiting for them", tone: "" };
   if (d.status === "dropped") return { word: "Dropped", tone: "" };
   if (d.status === "open") {
@@ -137,6 +178,14 @@ export const PAY_WORDS: Record<OrderPay, string> = {
   later: "I'll arrange payment with them",
 };
 
+/** How a confirmed order is paid, where staff said so on They've already
+ * agreed (the app's New order): paid in cash, or by transfer into the
+ * business's account, matched when it comes. */
+export const CONFIRMED_PAY_WORDS: Record<string, string> = {
+  cash: "Paid in cash",
+  bank_transfer: "Paying by transfer · matched when it comes in",
+};
+
 /** The ways to pay this order can offer: the page only when the business
  * has one; at the door only for a delivery. */
 export function payChoices(
@@ -162,20 +211,104 @@ export function payNow(
 /** What a line is, for its row: "2 × Jollof rice plate", or the
  * customer's words when nothing was matched. */
 export function lineWords(l: OrderLine): string {
-  if (!l.item_id) return `“${l.said ?? ""}”`;
+  if (!l.item_id && !l.own) return `“${l.said ?? ""}”`;
   return `${l.quantity && l.quantity > 0 ? `${l.quantity} × ` : ""}${l.name ?? ""}`;
+}
+
+/** Units a customer writes before a thing ("3 crates of malt"). */
+const UNITS = new Set(
+  "bag bags carton cartons ctn ctns crate crates piece pieces pcs pc pack packs packet packets tin tins bottle bottles box boxes sachet sachets roll rolls dozen kg kilo kilos litre litres tuber tubers basket baskets paint mudu derica keg kegs tray trays plate plates wrap wraps loaf loaves bar bars cup cups gallon gallons portion portions".split(
+    " ",
+  ),
+);
+const NUMBER_WORDS = new Set(
+  "a an one two three four five six seven eight nine ten eleven twelve".split(
+    " ",
+  ),
+);
+
+/** A new product's name from what a customer wrote: "3 crates of malt" is
+ *  "Malt" (how many, the unit and "of" set aside; the server's item reader
+ *  does the same). */
+export function newProductName(said: string | undefined): string {
+  const w = (said ?? "").trim().split(/\s+/).filter(Boolean);
+  // How many is said once: a number after it is the name's ("3 crates of
+  // 33 export" is "33 export").
+  let counted = false;
+  const setAside = (x: string) => {
+    const lower = x.toLowerCase();
+    if (/^\d+$/.test(x) || NUMBER_WORDS.has(lower)) {
+      if (counted) return false;
+      counted = true;
+      return true;
+    }
+    return UNITS.has(lower) || lower === "of";
+  };
+  while (w.length > 1 && setAside(w[0] ?? "")) {
+    w.shift();
+  }
+  const name = w.join(" ");
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
+}
+
+/** The most a line's price is on an order: ₦10,000,000, as the server
+ *  takes it (api/order_drafts.go maxPriceKobo). */
+export const MAX_PRICE_KOBO = 1_000_000_000;
+
+/** A price as typed, in kobo, read as the server reads money: "1,500",
+ *  "₦1,500.50", "1.5k" (₦1,500), "2m". A comma before one or two digits
+ *  and k or m is a decimal point ("1,5k" is ₦1,500); any other comma
+ *  groups thousands ("1,500"), and one that does not ("1,50") is no
+ *  amount. undefined when empty; NaN when it is not an amount. */
+export function priceKobo(text: string): number | undefined {
+  let t = text
+    .replace(/[₦\s]/g, "")
+    .replace(/^(NGN|N)/i, "")
+    .toLowerCase();
+  if (t === "") return undefined;
+  if (/^\d+,\d{1,2}[km]$/.test(t)) t = t.replace(",", ".");
+  else if (t.includes(",")) {
+    if (!/^\d{1,3}(,\d{3})+(\.\d+)?[km]?$/.test(t)) return NaN;
+    t = t.replace(/,/g, "");
+  }
+  const m = /^(\d+(?:\.\d+)?)(k|m)?$/.exec(t);
+  if (!m) return NaN;
+  const n =
+    Number(m[1]) * (m[2] === "k" ? 1_000 : m[2] === "m" ? 1_000_000 : 1);
+  if (!m[2] && /\.\d{3,}$/.test(m[1] ?? "")) return NaN;
+  return Math.round(n * 100);
+}
+
+/** Why a typed price cannot be used yet, or "" when it can. */
+export function priceProblem(text: string): string {
+  const k = priceKobo(text);
+  if (k === undefined) return "";
+  if (Number.isNaN(k))
+    return "Type the price in naira, like 1500, 1,500 or 1.5k.";
+  if (k < 1) return "A price is more than ₦0.";
+  if (k > MAX_PRICE_KOBO) return "A price is at most ₦10,000,000.";
+  return "";
+}
+
+/** The customer's own unit, shown under a line whose number came from it:
+ *  "Asked for 2 cartons". "" when they said none. */
+export function askedFor(l: OrderLine): string {
+  if (l.asked_for) return `Asked for ${l.asked_for}`;
+  if (l.said_unit && l.said_quantity)
+    return `Asked for ${l.said_quantity} ${l.said_unit}`;
+  return "";
 }
 
 /** What a line comes to, or "" when it has no item, quantity or price. */
 export function lineKobo(l: OrderLine): number | undefined {
-  if (!l.item_id || !l.quantity || l.no_price) return undefined;
+  if ((!l.item_id && !l.own) || !l.quantity || l.no_price) return undefined;
   return (l.price_kobo ?? 0) * l.quantity;
 }
 
 /** A note under a line: why it waits, or what is short. */
 export function lineNote(l: OrderLine): string {
-  if (!l.item_id && !l.ask)
-    return "Not in your catalogue. Pick the item, or remove it.";
+  if (!l.item_id && !l.own && !l.ask)
+    return "Not in your products yet: pick the item, add it, or say you don’t sell it.";
   if (l.no_price) return "No price in your catalogue: give one.";
   if (l.out)
     return l.left !== undefined && l.left > 0

@@ -123,6 +123,29 @@ func (f *Fake) PayDay(run string) {
 	f.disburse(r, f.conns0())
 }
 
+// ApproveInPayrolla is a run approved in Payrolla's own screens by the
+// approver with Payrolla's user id user: run.approved and approval.recorded
+// (via payrolla) are queued. A run not waiting for approval is left.
+func (f *Fake) ApproveInPayrolla(run, user string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.run(run)
+	if r == nil || r.status != "COMPUTED" {
+		return
+	}
+	name := "Someone"
+	for _, a := range f.approvers {
+		if a.UserID == user {
+			name = a.Name
+		}
+	}
+	c := f.conns0()
+	r.status, r.approved, r.updated = "APPROVED", f.Now(), f.Now()
+	f.emit(c, "run.approved", map[string]any{"run": r.summary(), "approved_by": name})
+	f.emit(c, "approval.recorded", map[string]any{"subject": "run", "subject_id": r.id, "action": "approved", "by": map[string]any{"user_id": user, "name": name},
+		"via": "payrolla", "run": r.summary()})
+}
+
 // conns0 is the connection the run's events go to: the one that locked
 // it, as the queue has it, else any.
 func (f *Fake) conns0() *Conn {
@@ -321,8 +344,12 @@ func (f *Fake) decidePay(w http.ResponseWriter, c *Conn, r *fakeRun, action, act
 	if action == "pay_now" {
 		f.disburse(r, c)
 	} else {
-		r.status = "DISBURSING"
+		// Back to paying, as Payrolla does: run.disbursement_started
+		// again, then the payouts and the run settled again.
+		r.status, r.updated = "DISBURSING", f.Now()
 		f.pay(r).status = "PAYING"
+		f.emit(c, "run.disbursement_started", map[string]any{"run": r.summary(), "wallet_count": 0, "bank_count": len(slices.DeleteFunc(slices.Clone(r.lines),
+			func(l map[string]any) bool { return l["disbursement_status"] != "FAILED" }))})
 		f.payLines(r, c, func(l map[string]any) bool { return l["disbursement_status"] == "FAILED" })
 	}
 	writeData(w, http.StatusOK, map[string]any{"run": r.detail(), "payment": f.paymentOf(r)})

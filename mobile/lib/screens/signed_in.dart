@@ -30,6 +30,7 @@ import 'switcher.dart' show lockWords, showSwitcher;
 import 'you_fingerprint.dart' show FingerprintScreen;
 import 'you.dart' show ChangeNumberScreen;
 import 'you_pin.dart' show PinScreen;
+import '../voice/voice_sign_out.dart' show signOutAsking;
 
 class SignedInScreen extends StatefulWidget {
   const SignedInScreen({super.key, required this.auth, this.prefs, this.unlocker, this.notify});
@@ -242,7 +243,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
               // The person's one PIN: approves on WhatsApp, pays small amounts.
               TkListRow(
                 title: 'PIN',
-                sub: 'Approves on WhatsApp and pays small amounts',
+                sub: 'WhatsApp approvals, small payments',
                 icon: 'b-lock',
                 square: look.violet,
                 onTap: () => _open(PinScreen(auth: widget.auth)),
@@ -325,7 +326,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
             children: [
               TkListRow(
                 title: 'Customer chats',
-                sub: 'Your chat link, its QR code and how you answer',
+                sub: 'Chat link, QR code, how you answer',
                 icon: 'b-chat',
                 square: look.teal,
                 onTap: () => _open(ChatLinkPage(auth: widget.auth)),
@@ -349,7 +350,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
         TkSection(
           inset: 56,
           children: [
-            TkListRow(title: 'Sign out of this phone', icon: 'b-out', square: look.red, onTap: widget.auth.signOut),
+            TkListRow(title: 'Sign out of this phone', icon: 'b-out', square: look.red, onTap: () => signOutAsking(context, widget.auth)),
           ],
         ),
       ],

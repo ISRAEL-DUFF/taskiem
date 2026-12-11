@@ -58,6 +58,14 @@ type SaidLine struct {
 	Item     string       `json:"item"`
 	Quantity int64        `json:"quantity"`
 	Choices  []SaidChoice `json:"choices"`
+	// Unit is the unit the words say ("carton" in "2 cartons of
+	// Indomie"), when the understanding engine read them; the model's
+	// lines have none.
+	Unit string `json:"unit,omitempty"`
+	// Learned is the item staff gave these words before (order_words), by
+	// its id: the line's item when the catalogue's names fit none of it,
+	// or several. Never from the model.
+	Learned string `json:"-"`
 }
 
 // SaidChoice is a size, colour or other choice said with a line.
@@ -94,11 +102,23 @@ type Line struct {
 	PriceKobo int64  `json:"price_kobo,omitempty"`
 	// NoPrice: the item has no price in the catalogue; staff give one.
 	NoPrice bool `json:"no_price,omitempty"`
+	// SaidUnit and SaidQuantity are the unit and how many the customer
+	// said, when the unit is not the one the item is sold by ("2
+	// cartons" of a thing sold by the piece): converted, or asked.
+	// Once converted or answered, both are cleared, and AskedFor keeps
+	// what they asked for in their words for staff to see ("2 cartons").
+	SaidUnit     string `json:"said_unit,omitempty"`
+	SaidQuantity int64  `json:"said_quantity,omitempty"`
+	AskedFor     string `json:"asked_for,omitempty"`
 	// Out: the item is not on sale now, or fewer are left than asked.
 	Out  bool   `json:"out,omitempty"`
 	Left *int64 `json:"left,omitempty"`
 	// Ask is the question this line waits on.
 	Ask *Question `json:"ask,omitempty"`
+	// Own: a one-off line staff put on this order only (a thing not in
+	// the catalogue): its name, price and how many, with no item. It is
+	// never added to the business's products.
+	Own bool `json:"own,omitempty"`
 }
 
 // Question kinds.
@@ -132,6 +152,12 @@ func (d Draft) Complete() bool {
 		return false
 	}
 	for _, l := range d.Lines {
+		if l.Own {
+			if l.Name == "" || l.Quantity < 1 || l.PriceKobo < 1 {
+				return false
+			}
+			continue
+		}
 		if l.Ask != nil || l.ItemID == "" || l.Quantity < 1 || l.NoPrice {
 			return false
 		}
@@ -139,11 +165,11 @@ func (d Draft) Complete() bool {
 	return true
 }
 
-// Total is what the lines that are items come to.
+// Total is what the lines that are items, and one-off lines, come to.
 func (d Draft) Total() int64 {
 	var t int64
 	for _, l := range d.Lines {
-		if l.ItemID != "" && l.Quantity > 0 {
+		if (l.ItemID != "" || l.Own) && l.Quantity > 0 {
 			t += l.PriceKobo * l.Quantity
 		}
 	}
@@ -403,6 +429,9 @@ func clip(s string, n int) string {
 // exactly, else the customer's words; one item, or a question.
 func matchLine(sl SaidLine, es []entry, items []storefront.Item) Line {
 	l := Line{Said: clip(sl.Words, maxWords), Quantity: sl.Quantity}
+	if u := strings.TrimSpace(sl.Unit); u != "" && len(u) <= 40 {
+		l.SaidUnit, l.SaidQuantity = u, sl.Quantity
+	}
 	if l.Said == "" {
 		l.Said = clip(sl.Item, maxWords)
 	}
@@ -419,6 +448,16 @@ func matchLine(sl SaidLine, es []entry, items []storefront.Item) Line {
 	}
 	if len(found) == 0 {
 		found = byWords(l.Said, es)
+	}
+	if len(found) != 1 && sl.Learned != "" {
+		// None or several fit: the item staff gave these words before, while
+		// it is on sale.
+		for _, e := range es {
+			if e.item.ID == sl.Learned {
+				found = []entry{e}
+				break
+			}
+		}
 	}
 	switch {
 	case len(found) == 0:
@@ -649,6 +688,8 @@ func Answer(d *Draft, line int, answer string, quantity int64, items []storefron
 			return false
 		}
 		l.Quantity = quantity
+		// Said in another unit: answered in the item's own, so done.
+		l.SaidUnit, l.SaidQuantity = "", 0
 		*l = put(*l, itemOf(items, l.ItemID, l.Name, l.PriceKobo))
 		return true
 	}

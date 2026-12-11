@@ -23,6 +23,7 @@ import 'composer.dart' show Pickers;
 import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedNameProblem;
 import 'saved_files.dart';
 import 'saved_runs.dart' show SavedRunsSection;
+import 'saved_smart.dart' show saveOrGroup;
 
 /// The types a field may have, as the form names them.
 const savedFieldTypes = <(String, String)>[
@@ -209,7 +210,7 @@ class _SavedKindSheetState extends State<SavedKindSheet> {
                   field: false,
                   child: TkPickBox(label: 'What it is', shown: [for (final (k, w) in savedFieldTypes) if (k == f.type) w].firstOrNull ?? 'Words', onTap: () => _pickType(f)),
                 ),
-                if (f.type == 'choice') TkKitField(label: 'Its choices', hint: 'One on each line', child: TkTextBox(controller: f.options, lines: 3, max: 600)),
+                if (f.type == 'choice') TkKitField(label: 'Its choices', hint: 'One on each line', child: TkTextBox(controller: f.options, lines: 3, max: 600, voice: false)),
                 TkSwitchRow(label: 'Required', on: f.required, onChanged: (v) => setState(() => f.required = v)),
                 // A file is kept apart, never sealed; an account is always sensitive.
                 if (f.type != 'file')
@@ -382,7 +383,7 @@ class _SavedCustomSheetState extends State<SavedCustomSheet> {
         note: _note.text.trim(),
       );
       if (x == null) {
-        await widget.api.add(body);
+        await saveOrGroup(context, widget.api, body);
       } else {
         // Changing an account in it asks for a passkey (saved.change).
         await widget.api.withPasskey((p) => widget.api.change(x.id, p == null ? body : SavedObjectIn(name: body.name, title: body.title, values: body.values, note: body.note, passkey: p)));

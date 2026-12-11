@@ -113,7 +113,7 @@ func TestWhatsAppBookings(t *testing.T) {
 	}
 
 	// Cancel: shown, confirmed with yes, done; the customer hears from the sweeper.
-	if r := w.say(t, on, "booking "+strings.ToLower(second)+" cancel"); !strings.Contains(r, "Cancel booking "+second+": Haircut, ") {
+	if r := w.say(t, on, "booking "+strings.ToLower(second)+" cancel"); !strings.Contains(r, "Cancel booking "+second+" for Bola Ade: Haircut, ") {
 		t.Fatalf("cancel asked: %q", r)
 	}
 	if got := w.send(t, on, whatsapptest.ButtonReply("yes", "Yes, save")); len(got) != 1 || !strings.Contains(got[0].Text, "Booking "+second+" is cancelled") {
@@ -130,8 +130,10 @@ func TestWhatsAppBookings(t *testing.T) {
 	if r := w.say(t, on, "move "+first+" to someday"); !strings.Contains(r, "could not read that time") {
 		t.Errorf("bad time: %q", r)
 	}
-	wd := strings.ToLower(day.Format("Mon"))
-	if r := w.say(t, on, "move "+first+" to "+wd+" 3pm"); !strings.Contains(r, "Move booking "+first+" (Haircut) from ") || !strings.Contains(r, day.Format("Mon 2 Jan")+", 15:00") {
+	// In the owner's words (the understanding engine): the booking found by
+	// its customer's name, the time as said; nothing changes without Yes.
+	if r := w.say(t, on, "please move Bola's booking to "+day.Format("2 January")+" 3pm"); !strings.Contains(r, "Move booking "+first+" for Bola Ade (Haircut) from ") ||
+		!strings.Contains(r, day.Format("Mon 2 Jan")+", 15:00") {
 		t.Fatalf("move asked: %q", r)
 	}
 	if r := w.say(t, on, "maybe"); !strings.Contains(r, "Reply *yes*") {

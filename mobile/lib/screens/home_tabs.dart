@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 
 import '../chat/chats.dart' show UnreadCount;
 import '../kit/icon.dart';
+import '../kit/notice.dart' show TkNoticeFloor;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 
@@ -20,7 +21,15 @@ import '../theme/theme.dart';
 typedef HomeTab = ({String label, String icon, Widget Function(BuildContext) build});
 
 class HomeTabs extends StatefulWidget {
-  const HomeTabs({super.key, required this.tabs, this.count, this.counted, this.offline, this.updating, this.onShow});
+  const HomeTabs({super.key, required this.tabs, this.count, this.counted, this.offline, this.updating, this.onShow, this.middle, this.above});
+
+  /// What sits in the middle of the bar, between the tabs (the voice
+  /// microphone, docs/spec/voice.md §8): not a tab, it opens nothing here.
+  final Widget? middle;
+
+  /// What shows over the bottom of the open tab, just above the bar (the
+  /// voice commands' quiet lines).
+  final Widget? above;
 
   /// A tab brought to the front again (from the bar, or a link): You's
   /// Orders reads itself again.
@@ -77,13 +86,20 @@ class HomeTabsState extends State<HomeTabs> {
           child: MediaQuery.removePadding(
             context: context,
             removeBottom: true,
-            child: IndexedStack(
-              index: _open,
+            child: Stack(
               children: [
-                for (var i = 0; i < widget.tabs.length; i++)
-                  _built.contains(i)
-                      ? _TabIn(on: i == _open, fromRight: i > _was, child: Builder(builder: widget.tabs[i].build))
-                      : const SizedBox.shrink(),
+                Positioned.fill(
+                  child: IndexedStack(
+                    index: _open,
+                    children: [
+                      for (var i = 0; i < widget.tabs.length; i++)
+                        _built.contains(i)
+                            ? _TabIn(on: i == _open, fromRight: i > _was, child: Builder(builder: widget.tabs[i].build))
+                            : const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+                if (widget.above != null) Positioned(left: 0, right: 0, bottom: 8, child: widget.above!),
               ],
             ),
           ),
@@ -114,8 +130,10 @@ class HomeTabsState extends State<HomeTabs> {
         if (widget.updating != null)
           _Updating(updating: widget.updating!, offline: widget.offline),
         // As a phone's own bar (docs/spec/mobile-app-look.md, Direction B):
-        // the ground's colour, a hairline over it, no pill.
-        DecoratedBox(
+        // the ground's colour, a hairline over it, no pill. A notice floats
+        // just above it (TkNoticeFloor).
+        TkNoticeFloor(
+          child: DecoratedBox(
           decoration: BoxDecoration(
             color: Color.alphaBlend(TkLook.of(context).bar, TkLook.of(context).ground),
             border: Border(top: BorderSide(color: TkLook.of(context).line)),
@@ -124,7 +142,8 @@ class HomeTabsState extends State<HomeTabs> {
             padding: EdgeInsets.only(left: pad.left, right: pad.right, bottom: pad.bottom),
             child: Row(
               children: [
-                for (var i = 0; i < widget.tabs.length; i++)
+                for (var i = 0; i < widget.tabs.length; i++) ...[
+                  if (widget.middle != null && i == (widget.tabs.length + 1) ~/ 2) Expanded(child: widget.middle!),
                   Expanded(
                     child: _Tab(
                       tab: widget.tabs[i],
@@ -141,9 +160,11 @@ class HomeTabsState extends State<HomeTabs> {
                           : null,
                     ),
                   ),
+                ],
               ],
             ),
           ),
+        ),
         ),
       ],
     );

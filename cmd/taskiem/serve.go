@@ -774,6 +774,8 @@ type engine struct {
 	// schoolInboxKey opens what school families send from their pages
 	// (B6); nil without the public key.
 	schoolInboxKey []byte
+	// schoolCardKey keys report card codes' hashes (schools.CardKey).
+	schoolCardKey []byte
 	// email is inbound email's api side (N10); nil without the public key.
 	email *inmail.Service
 	// invoices are the business's invoices to its customers (decision
@@ -812,6 +814,13 @@ type engine struct {
 // have tables. The platform token stays in this process.
 // smsAllowance is a tenant's monthly SMS allowance (the plan's
 // sms_monthly; 0: no limit), for the message queues.
+// formFollowups is the plan's follow-ups of forms left half-filled a
+// month (forms-that-sell §6.5).
+func (e *engine) formFollowups(ctx context.Context, tenant uuid.UUID) (int64, error) {
+	l, err := e.store.LimitsFor(ctx, tenant)
+	return l.FormFollowups, err
+}
+
 func (e *engine) smsAllowance(ctx context.Context, tenant uuid.UUID) (int64, error) {
 	l, err := e.store.LimitsFor(ctx, tenant)
 	return l.SMSMonthly, err
@@ -904,6 +913,11 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	}
 	if e.forms != nil {
 		formOps.Set(e.forms)
+		if e.orders != nil {
+			// An order sent forgets, or marks came back, a form its buyer
+			// left half-filled (forms-that-sell §6.1).
+			e.orders.FormSent = e.forms.OrderSent
+		}
 	}
 	if e.email, err = emailService(cfg, e, log); err != nil {
 		pool.Close()
@@ -927,6 +941,13 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 			l, err := e.store.LimitsFor(ctx, t)
 			return l.WhatsAppTemplatesMonthly, err
 		}}
+	}
+	if e.forms != nil && e.wa != nil {
+		// Follow-ups of forms left half-filled go by text, email or
+		// WhatsApp: on WhatsApp by the built-in template from a business's
+		// own number, where its account holds it approved and the owner
+		// lets them (forms-that-sell L4); nothing here switches it.
+		e.forms.FollowupChat = api.WAFollowups(e.wa)
 	}
 	if cfg.Telegram != nil {
 		e.tg = telegram.New(pool, *cfg.Telegram, &egress.Guard{Logger: log}, log)
@@ -1002,6 +1023,9 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		if e.schoolInboxKey, err = storefront.InboxKey(cfg.Public.Key); err != nil {
 			return nil, err
 		}
+		if e.schoolCardKey, err = schools.CardKey(cfg.Public.Key); err != nil {
+			return nil, err
+		}
 	}
 	schoolOps.Set(schools.Service{Schools: e.schools()})
 	schools.WireReceipts(e.invoices, e.schools())
@@ -1010,7 +1034,15 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 
 // schools is the Schools area's record (decision 0046).
 func (e *engine) schools() *schools.Schools {
-	s := &schools.Schools{Pool: e.pool, Vault: e.vault, Invoices: e.invoices, InboxKey: e.schoolInboxKey, Logger: e.log.With("component", "schools")}
+	s := &schools.Schools{Pool: e.pool, Vault: e.vault, Invoices: e.invoices, InboxKey: e.schoolInboxKey, CardKey: e.schoolCardKey, Logger: e.log.With("component", "schools")}
+	if e.store != nil {
+		// The school's voice minutes go on each family link, for the
+		// page's Ask by voice (docs/spec/voice.md §36).
+		s.VoiceMinutes = func(ctx context.Context, tenant uuid.UUID) (int, error) {
+			l, err := e.store.LimitsFor(ctx, tenant)
+			return l.VoiceMinutesMonthly, err
+		}
+	}
 	if e.invoices != nil {
 		// Students' account numbers are issued on the same rails as
 		// invoices' payments (the vault's credentials, the egress guard).

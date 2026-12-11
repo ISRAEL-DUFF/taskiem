@@ -280,25 +280,37 @@ class Transport {
 
   /// Sends a file as the body itself, its type the Content-Type (api.ts
   /// uploadFile: a logo, a profile's photo), and answers the JSON.
-  Future<Object?> sendFile(String path, {required List<int> bytes, required String type}) async {
-    final req = http.Request('POST', _uri(path))
+  /// [limit]: how long the answer may take, where the server has more to
+  /// do than keep the file (typing by voice hears up to five minutes).
+  Future<Object?> sendFile(String path, {required List<int> bytes, required String type, String method = 'POST', Map<String, String>? query, Duration? limit}) async {
+    final req = http.Request(method, _uri(path, query))
       ..headers['Accept'] = 'application/json'
       ..headers['Content-Type'] = type
       ..bodyBytes = bytes;
     final t = _sign(req);
-    final res = await _reach(() async => http.Response.fromStream(await _client.send(req)), timeout * 2);
+    final res = await _reach(() async => http.Response.fromStream(await _client.send(req)), limit ?? timeout * 2);
     return _answer(res.statusCode, utf8.decode(res.bodyBytes), t);
   }
 
   /// Sends a file as a multipart form (`file`, and the [fields] beside it)
   /// and answers the JSON, as [send] does; [method] PUT where a file takes
   /// another's place (the person's photo).
-  Future<Object?> upload(String path, {required List<int> bytes, required String filename, required String type, Map<String, String> fields = const {}, String field = 'file', String method = 'POST'}) =>
-      uploadFiles(path, files: [(field: field, bytes: bytes, filename: filename, type: type)], fields: fields, method: method);
+  /// [endsSession] false: a 401 is the caller's to keep and try again (a
+  /// voice recording waiting on the phone, docs/spec/voice.md A2), never
+  /// a sign-out that wipes what the phone keeps; the session's other
+  /// requests say whether it really ended.
+  Future<Object?> upload(String path, {required List<int> bytes, required String filename, required String type, Map<String, String> fields = const {}, String field = 'file', String method = 'POST', bool endsSession = true}) =>
+      uploadFiles(path, files: [(field: field, bytes: bytes, filename: filename, type: type)], fields: fields, method: method, endsSession: endsSession);
 
   /// Several files in one multipart form (a form step's photo and its
   /// signature), each its own part, and the [fields] beside them.
-  Future<Object?> uploadFiles(String path, {required List<({String field, List<int> bytes, String filename, String type})> files, Map<String, String> fields = const {}, String method = 'POST'}) async {
+  Future<Object?> uploadFiles(
+    String path, {
+    required List<({String field, List<int> bytes, String filename, String type})> files,
+    Map<String, String> fields = const {},
+    String method = 'POST',
+    bool endsSession = true,
+  }) async {
     final req = http.MultipartRequest(method, _uri(path))
       ..headers['Accept'] = 'application/json'
       ..fields.addAll(fields)
@@ -306,7 +318,7 @@ class Transport {
     final t = _sign(req);
     // A file takes longer than a message: twice the time.
     final res = await _reach(() async => http.Response.fromStream(await _client.send(req)), timeout * 2);
-    return _answer(res.statusCode, utf8.decode(res.bodyBytes), t);
+    return _answer(res.statusCode, utf8.decode(res.bodyBytes), endsSession ? t : null);
   }
 
   /// A picture or a file's bytes (a logo, a photo), signed in as the rest.

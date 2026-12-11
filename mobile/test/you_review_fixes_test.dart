@@ -440,8 +440,11 @@ void main() {
       await press(t, find.text('Yaba · ₦500'));
       await typeIn(t, field('Address'), 'x' * 250);
       await press(t, find.text('Save this address'));
-      await press(t, find.textContaining('Place order'));
-      expect(find.text('To save it, keep the address to 200 letters.'), findsOneWidget);
+      // The box says it is over, and Place order waits until it is not
+      // (a page's Save waits while any long box is over: voice.md §31).
+      expect(find.text('50 over: shorten it to save, as you would a typed one.'), findsOneWidget);
+      await t.tap(find.textContaining('Place order'), warnIfMissed: false);
+      await t.pump();
       expect(api.sent('POST', '/v1/me/chats/c1/orders'), isEmpty);
       await drain(t);
     });

@@ -53,6 +53,9 @@ const (
 	IntentAddFront Intent = "add_front"
 	IntentFrontOn  Intent = "front_on"
 	IntentFrontOff Intent = "front_off"
+	// A One product page from chat (forms that sell §7): "add a page for
+	// <product>"; English's "sell <product> on a page" is read by the API.
+	IntentSellOnPage Intent = "sell_on_page"
 	// Invoices and the money log from chat (docs/invoices.md#from-chat,
 	// docs/money-log.md#from-chat) in the other languages. English's own
 	// words ("invoice", "bill", "spent", "expense", "cash in", "cash out")
@@ -101,7 +104,7 @@ const (
 // Intents are every intent, in a fixed order.
 var Intents = []Intent{IntentHelp, IntentStatus, IntentApprovals, IntentCancel, IntentYes, IntentNo, IntentSwitch, IntentRun, IntentBuild, IntentLanguage,
 	IntentTables, IntentAdd, IntentFind, IntentPublish, IntentMakePage, IntentMyPage, IntentOrders, IntentOpenShop, IntentCloseShop, IntentQR, IntentReady, IntentDelivered,
-	IntentFronts, IntentAddFront, IntentFrontOn, IntentFrontOff,
+	IntentFronts, IntentAddFront, IntentFrontOn, IntentFrontOff, IntentSellOnPage,
 	IntentInvoice, IntentExpense, IntentCashIn, IntentCashOut, IntentSold, IntentReceived, IntentCount, IntentStock, IntentTakeOff,
 	IntentSignup, IntentConnect, IntentInvite, IntentPlan, IntentNewTable, IntentChangeRow, IntentDeleteRow, IntentOwes, IntentPaid, IntentAsk}
 
@@ -132,17 +135,63 @@ type Words struct {
 	// Treat are the answers to how a purchase line is treated, in words
 	// (what-a-business-buys §6, In chat): each answer's words.
 	Treat map[TreatAnswer][]string `json:"treat,omitempty"`
+	// MoneyIn are the words that say what money in was when it was not
+	// for an invoice (docs/spec/money-in-not-for-an-invoice.md §3.5):
+	// each answer's words, as cash in's words ("cash in 50,000 loan from
+	// Ade") or a reply to a money-in message ("that was my money").
+	MoneyIn map[MoneyInAnswer][]string `json:"money_in,omitempty"`
+	// MoneyInLead are the words a reply about money in may start with
+	// before its answer ("that was", "it was").
+	MoneyInLead []string `json:"money_in_lead,omitempty"`
 	// Topics are the words a message about one of the chat menus' topics
 	// tends to have, by the topic's id (docs/spec/chat-menus.md §8.3):
 	// each matched as the start of a word ("rider" finds "riders"), or,
 	// with a space in it, anywhere in the message. The api's catalogue
 	// holds the topics; its test holds these to it.
 	Topics map[string][]string `json:"topics,omitempty"`
+	// You are the whole messages a person sends on You about their own
+	// wallet (docs/spec/personal-money.md), by what they ask: kept apart
+	// from Phrases, so a business's chat reads them as before.
+	You map[YouIntent][]string `json:"you,omitempty"`
+	// YouPay start a message a person sends on You to pay from their
+	// wallet what they were asked for (docs/spec/personal-money.md, phase
+	// 5): what follows is who the share is to ("pay my share to" Tolu), or
+	// the order's number ("pay order" 7KQ2).
+	YouPay map[YouIntent][]string `json:"you_pay,omitempty"`
+	// OrderYes are the whole messages a customer sends to confirm an order
+	// a business sent them to confirm ("yes please", "ok", "confirm"):
+	// kept apart from Phrases' yes, which takes commands' words ("run
+	// it", "go"). OrderYesAlso may come before or after one and change
+	// nothing ("please", "thank you").
+	OrderYes     []string `json:"order_yes,omitempty"`
+	OrderYesAlso []string `json:"order_yes_also,omitempty"`
 }
+
+// YouIntent is what a person asks about their own wallet on You.
+type YouIntent string
+
+// What a person asks about their own wallet on You.
+const (
+	YouBalance       YouIntent = "balance"
+	YouAccountNumber YouIntent = "account_number"
+)
+
+// What a person pays from their wallet on You, said with what follows
+// (Words.YouPay).
+const (
+	YouPayShare YouIntent = "pay_share"
+	YouPayOrder YouIntent = "pay_order"
+)
+
+// YouIntents are every YouIntent of whole messages.
+var YouIntents = []YouIntent{YouBalance, YouAccountNumber}
+
+// YouPayIntents are every YouIntent said with what follows.
+var YouPayIntents = []YouIntent{YouPayShare, YouPayOrder}
 
 // prefixIntents take what follows them; the others are whole messages.
 var prefixIntents = []Intent{IntentSwitch, IntentRun, IntentBuild, IntentLanguage, IntentAdd, IntentFind, IntentPublish, IntentCloseShop, IntentReady, IntentDelivered,
-	IntentAddFront, IntentFrontOn, IntentFrontOff, IntentOrders,
+	IntentAddFront, IntentFrontOn, IntentFrontOff, IntentOrders, IntentSellOnPage,
 	IntentInvoice, IntentExpense, IntentCashIn, IntentCashOut, IntentSold, IntentReceived, IntentCount, IntentStock, IntentTakeOff, IntentConnect, IntentInvite, IntentNewTable,
 	IntentChangeRow, IntentDeleteRow}
 
@@ -190,6 +239,22 @@ func LoadWords() (map[Tag]*Words, error) {
 				}
 				w.Prefixes[i] = foldAll(ps)
 			}
+			for i, ps := range w.You {
+				if !slices.Contains(YouIntents, i) {
+					wordsErr = fmt.Errorf("lang: intents/%s: unknown You intent %q", e.Name(), i)
+					return
+				}
+				w.You[i] = foldAll(ps)
+			}
+			for i, ps := range w.YouPay {
+				if !slices.Contains(YouPayIntents, i) {
+					wordsErr = fmt.Errorf("lang: intents/%s: unknown You pay intent %q", e.Name(), i)
+					return
+				}
+				w.YouPay[i] = foldAll(ps)
+				// The longest first: "pay my share to" before "pay my share".
+				slices.SortStableFunc(w.YouPay[i], func(a, b string) int { return len(b) - len(a) })
+			}
 			for a, ps := range w.Treat {
 				if !slices.Contains(TreatAnswers, a) {
 					wordsErr = fmt.Errorf("lang: intents/%s: unknown treat answer %q", e.Name(), a)
@@ -197,6 +262,16 @@ func LoadWords() (map[Tag]*Words, error) {
 				}
 				w.Treat[a] = foldAll(ps)
 			}
+			for a, ps := range w.MoneyIn {
+				if !slices.Contains(MoneyInAnswers, a) {
+					wordsErr = fmt.Errorf("lang: intents/%s: unknown money in answer %q", e.Name(), a)
+					return
+				}
+				w.MoneyIn[a] = foldAll(ps)
+			}
+			w.MoneyInLead = foldAll(w.MoneyInLead)
+			w.OrderYes = foldAll(w.OrderYes)
+			w.OrderYesAlso = foldAll(w.OrderYesAlso)
 			for t, ps := range w.Topics {
 				w.Topics[t] = foldAll(ps)
 			}
@@ -320,6 +395,83 @@ func matchOne(ws map[Tag]*Words, f, text string, tags []Tag) (Match, bool) {
 		}
 	}
 	return Match{}, false
+}
+
+// MatchYou matches a whole message against the You lists of the given
+// languages, in order (the person's language first, then English), with or
+// without a polite word in front: what a person asks of their own wallet,
+// in any language they wrote it in.
+func MatchYou(text string, tags []Tag) (YouIntent, bool) {
+	ws := mustWords()
+	f := Fold(text)
+	if f == "" {
+		return "", false
+	}
+	forms := []string{f}
+	for _, t := range tags {
+		if w := ws[t]; w != nil {
+			for _, fl := range w.Fillers {
+				if rest, ok := strings.CutPrefix(f, fl+" "); ok {
+					forms = append(forms, rest)
+				}
+			}
+		}
+	}
+	for _, t := range tags {
+		w := ws[t]
+		if w == nil {
+			continue
+		}
+		for _, i := range YouIntents {
+			for _, x := range forms {
+				if slices.Contains(w.You[i], x) {
+					return i, true
+				}
+			}
+		}
+	}
+	return "", false
+}
+
+// MatchYouPay reads a message a person sends on You to pay from their
+// wallet ("pay my share to Tolu", "pay order 7KQ2"), in the languages
+// given, polite words first let go: what is paid, and what follows its
+// words (folded: lower case, no tone marks), "" when nothing does.
+func MatchYouPay(text string, tags []Tag) (YouIntent, string, bool) {
+	ws := mustWords()
+	f := Fold(text)
+	if f == "" {
+		return "", "", false
+	}
+	forms := []string{f}
+	for _, t := range tags {
+		if w := ws[t]; w != nil {
+			for _, fl := range w.Fillers {
+				if rest, ok := strings.CutPrefix(f, fl+" "); ok {
+					forms = append(forms, rest)
+				}
+			}
+		}
+	}
+	for _, t := range tags {
+		w := ws[t]
+		if w == nil {
+			continue
+		}
+		for _, i := range YouPayIntents {
+			for _, p := range w.YouPay[i] {
+				for _, x := range forms {
+					if x == p {
+						return i, "", true
+					}
+					if rest, ok := strings.CutPrefix(x, p+" "); ok {
+						return i, strings.Trim(rest, " ?!.,;:"), true
+					}
+				}
+			}
+		}
+	}
+	return "", "", false
 }
 
 // after drops the first n words of s.
@@ -464,4 +616,118 @@ func MatchTreat(text string, tags []Tag) (TreatAnswer, string, bool) {
 		return "", "", false
 	}
 	return best, strings.Trim(after(text, bestLen), " ,;:-"), true
+}
+
+// MoneyInAnswer is what money in was, in a person's words: one of the
+// reasons money in is not for an invoice (engine/matching's reasons), or
+// that it was not for an invoice, the reason not said yet.
+type MoneyInAnswer string
+
+// The answers.
+const (
+	MoneyOwner         MoneyInAnswer = "owner_money"
+	MoneyLoan          MoneyInAnswer = "loan"
+	MoneyOwnTransfer   MoneyInAnswer = "own_transfer"
+	MoneySale          MoneyInAnswer = "sale"
+	MoneyNotOurs       MoneyInAnswer = "not_ours"
+	MoneyNotForInvoice MoneyInAnswer = "not_for_invoice"
+)
+
+// MoneyInAnswers are every answer, in a fixed order.
+var MoneyInAnswers = []MoneyInAnswer{MoneyOwner, MoneyLoan, MoneyOwnTransfer, MoneySale, MoneyNotOurs, MoneyNotForInvoice}
+
+// MatchMoneyIn reads what money in was in the given languages (the
+// person's first, then English), as yes and no are read: without case,
+// accents or tone marks. The answer's words start the message, after any
+// of the languages' lead words ("that was my money"); rest is what
+// follows them, as typed ("loan from Ade": loan, "from Ade"). The longest
+// words win.
+func MatchMoneyIn(text string, tags []Tag) (MoneyInAnswer, string, bool) {
+	ws := mustWords()
+	fields := strings.Fields(Fold(text))
+	for i, f := range fields {
+		fields[i] = strings.Trim(f, ",;:.")
+	}
+	starts := func(from int, p string) int {
+		pf := strings.Fields(p)
+		if from+len(pf) > len(fields) || !slices.Equal(fields[from:from+len(pf)], pf) {
+			return 0
+		}
+		return len(pf)
+	}
+	lead := 0
+	for _, t := range tags {
+		if w := ws[t]; w != nil {
+			for _, p := range w.MoneyInLead {
+				if n := starts(0, p); n > lead {
+					lead = n
+				}
+			}
+		}
+	}
+	best, bestLen := MoneyInAnswer(""), 0
+	for _, t := range tags {
+		w := ws[t]
+		if w == nil {
+			continue
+		}
+		for _, a := range MoneyInAnswers {
+			for _, p := range w.MoneyIn[a] {
+				// With the lead words or without them: "was it a loan" is
+				// not, but "it was a loan" is.
+				for _, from := range []int{lead, 0} {
+					if n := starts(from, p); n > 0 && from+n > bestLen {
+						best, bestLen = a, from+n
+					}
+				}
+			}
+		}
+	}
+	if bestLen == 0 {
+		return "", "", false
+	}
+	return best, strings.Trim(after(text, bestLen), " ,;:-"), true
+}
+
+// MatchOrderYes reports whether a customer's whole message says yes to an
+// order sent to them to confirm, in the given languages (the business's,
+// then English), as yes and no are read: without case, accents or tone
+// marks, commas or a full stop, with polite words before or after ("yes
+// please", "ok, thank you", "abeg confam"). Anything more ("yes but make
+// it 3") is not a yes.
+func MatchOrderYes(text string, tags []Tag) bool {
+	ws := mustWords()
+	f := Fold(strings.NewReplacer(",", " ", "!", " ", ".", " ").Replace(text))
+	if f == "" {
+		return false
+	}
+	var yes, also []string
+	for _, t := range tags {
+		if w := ws[t]; w != nil {
+			yes = append(yes, w.OrderYes...)
+			also = append(also, w.OrderYesAlso...)
+		}
+	}
+	// The longest polite words first ("thank you" before "thank").
+	slices.SortStableFunc(also, func(a, b string) int { return len(b) - len(a) })
+	for range 4 {
+		if slices.Contains(yes, f) {
+			return true
+		}
+		cut := false
+		for _, a := range also {
+			if rest, ok := strings.CutPrefix(f, a+" "); ok {
+				f, cut = rest, true
+				break
+			}
+			if rest, ok := strings.CutSuffix(f, " "+a); ok {
+				f, cut = rest, true
+				break
+			}
+		}
+		if !cut {
+			return false
+		}
+	}
+	return slices.Contains(yes, f)
 }

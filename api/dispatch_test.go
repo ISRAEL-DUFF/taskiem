@@ -239,6 +239,31 @@ func TestDispatchInChat(t *testing.T) {
 	if got := w.whatsapp(t, adaWA, "release "+ref2); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is taken back from Musa Bello") {
 		t.Fatalf("release: %+v", got)
 	}
+	// In Ada's own words, read with no model: the rider by name, asked
+	// first, then done (the rest of phase 3).
+	// The same words forwarded (someone else's): never read as Ada's.
+	fwdMsg := whatsapptest.Text("pls give " + ref2 + " to Musa")
+	fwdMsg["context"] = map[string]any{"forwarded": true}
+	fwdBody := whatsapptest.Delivery(waPNID, adaWA, "wamid.fwd-give", fwdMsg)
+	sentBefore := len(w.graph.Sent(adaWA))
+	w.post(t, w.wa, fwdBody, "X-Hub-Signature-256", whatsapp.Sign(waSecret, fwdBody))
+	for _, m := range w.graph.Sent(adaWA)[sentBefore:] {
+		if strings.Contains(m.Text, "*order "+ref2) || strings.Contains(m.Text, "offered") {
+			t.Fatalf("a forwarded message acted on: %+v", m)
+		}
+	}
+	if got := w.whatsapp(t, adaWA, "pls give "+ref2+" to Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "*order "+ref2+" to Musa Bello*") {
+		t.Fatalf("give in words: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "yes"); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is offered to Musa Bello") {
+		t.Fatalf("given: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "take "+ref2+" back from Musa"); len(got) != 1 || !strings.Contains(got[0].Text, "*release "+ref2+"*") {
+		t.Fatalf("back in words: %+v", got)
+	}
+	if got := w.whatsapp(t, adaWA, "yes"); len(got) != 1 || !strings.Contains(got[0].Text, ref2+" is taken back from Musa Bello") {
+		t.Fatalf("taken back: %+v", got)
+	}
 	// Musa's words for it now do nothing.
 	if got := w.whatsapp(t, musa, "accept"); len(got) != 1 || !strings.Contains(got[0].Text, "no delivery that fits") {
 		t.Fatalf("accept after release: %+v", got)

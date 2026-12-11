@@ -66,7 +66,9 @@ func TestLeaks(t *testing.T) {
 		}
 	}
 
-	// Money in with nothing to match.
+	// Money in that could be owed: an invoice for the same amount was
+	// sent before it came (docs/spec/money-in-not-for-an-invoice.md 5.1).
+	send("Efe", 777700, "")
 	heard("payment.received", map[string]any{"payment_id": "LOST-1", "amount_kobo": int64(777700)})
 	// The same payment reported as two kinds of event.
 	heard("payment.received", map[string]any{"payment_id": "DUP-1", "amount_kobo": int64(50000)})
@@ -188,11 +190,12 @@ func TestLeaks(t *testing.T) {
 		if _, err := leaks.Close(ctx, tx, e.Tenant, u.ID, "written_off", nil, "", "user:ada", time.Now()); !errors.Is(err, leaks.ErrState) {
 			t.Errorf("closed twice: %v", err)
 		}
-		// Open: the five other kinds, and the two DUP-1 entries, the two
-		// CUS_FEES payments and FEE-1, which nothing matches either; not
-		// the voided invoice's payment a second time, nor LOST-1, recovered.
+		// Open: the five other kinds. Not the two DUP-1 entries, the two
+		// CUS_FEES payments and FEE-1: nothing they could be for, so they
+		// are not explained yet, never leaks; not the voided invoice's
+		// payment a second time, nor LOST-1, recovered.
 		tot, err := leaks.Sum(ctx, tx, e.Tenant)
-		if err != nil || tot.RecoveredKobo != 777700 || tot.Open != 10 {
+		if err != nil || tot.RecoveredKobo != 777700 || tot.Open != 5 {
 			now, _ := leaks.List(ctx, tx, e.Tenant, "open", 0)
 			for _, l := range now {
 				t.Logf("open: %s %d %s", l.Kind, l.AmountKobo, l.Detail)

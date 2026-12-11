@@ -190,7 +190,11 @@ func TestEveryIDTheAPIUsesExists(t *testing.T) {
 		"wa.shop.ask_name", "wa.shop.ask_tagline", "wa.shop.ask_area", "wa.shop.ask_hours", "wa.shop.ask_photo", "wa.shop.kind.enquiry", "wa.shop.kind.callback",
 		"wa.shop.status.received", "wa.shop.status.awaiting_payment", "wa.shop.status.paid", "wa.shop.status.accepted", "wa.shop.status.price_changed",
 		"wa.shop.status.declined", "wa.shop.status.refund_due", "wa.shop.status.refunded", "wa.shop.status.expired", "wa.shop.status.cancelled",
-		"wa.shop.status.completed", "wa.shop.status.no_show"} {
+		"wa.shop.status.completed", "wa.shop.status.no_show",
+		"payroll.change.done.approved", "payroll.change.done.approved_by", "payroll.change.done.approved_by_in", "payroll.change.done.rejected",
+		"payroll.change.done.rejected_by", "payroll.change.done.rejected_by_in", "payroll.change.stale.approved", "payroll.change.stale.approved_by",
+		"payroll.change.stale.approved_by_in", "payroll.change.stale.rejected", "payroll.change.stale.rejected_by", "payroll.change.stale.rejected_by_in",
+		"payroll.change.done.replaced", "payroll.change.stale.replaced"} {
 		if !c.Has(id) {
 			t.Errorf("%s is not in en.json", id)
 		}
@@ -280,6 +284,12 @@ func TestMatchIntent(t *testing.T) {
 		{"ƙara front Abinci", []lang.Tag{lang.HA, lang.EN}, lang.IntentAddFront, "Abinci"},
 		{"gbanyụọ front Nri", []lang.Tag{lang.IG, lang.EN}, lang.IntentFrontOff, "Nri"},
 		{"tinye front Nri", []lang.Tag{lang.IG, lang.EN}, lang.IntentAddFront, "Nri"},
+		// A One product page (forms that sell §7), "add a page for …".
+		{"add a page for Ear cleaner", all, lang.IntentSellOnPage, "Ear cleaner"},
+		{"abeg make page for Ear cleaner 1 for 25k", []lang.Tag{lang.PCM, lang.EN}, lang.IntentSellOnPage, "Ear cleaner 1 for 25k"},
+		{"yi shafi don Man shafawa", []lang.Tag{lang.HA, lang.EN}, lang.IntentSellOnPage, "Man shafawa"},
+		{"ṣe ojú-ìwé fún Ọṣẹ dúdú", []lang.Tag{lang.YO, lang.EN}, lang.IntentSellOnPage, "Ọṣẹ dúdú"},
+		{"mee peeji maka Ude", []lang.Tag{lang.IG, lang.EN}, lang.IntentSellOnPage, "Ude"},
 		{"wetin fail today", []lang.Tag{lang.PCM, lang.EN}, lang.IntentStatus, ""},
 		{"status", []lang.Tag{lang.PCM, lang.EN}, lang.IntentStatus, ""},
 		{"Fagilé", []lang.Tag{lang.YO, lang.EN}, lang.IntentCancel, ""},
@@ -377,10 +387,17 @@ func TestMessagesUseNoTechnicalWords(t *testing.T) {
 		regexp.MustCompile(`(?i)\bpayloads?\b`), regexp.MustCompile(`(?i)\bAPI keys?\b`), regexp.MustCompile(`secret_key|trigger\.body|=steps|/steps/`),
 		regexp.MustCompile(`(?i)\bstep id\b`), regexp.MustCompile(`\bnull\b|\bundefined\b`), regexp.MustCompile(`\b(status|HTTP) [1-5]\d\d\b`)}
 	placeholder := regexp.MustCompile(`\{[a-z_]+\}`)
+	// The one exception: a prepaid meter's token, as people and discos say
+	// it (bills-airtime.md, Settled with the founder; Appendix C), in the
+	// message that gives it only.
+	electricityToken := map[string]bool{"wa.bill.result.token": true}
 	f := lang.Default().File(lang.EN)
 	for id, e := range f.Messages {
 		text := placeholder.ReplaceAllString(e.Text, "")
 		for _, g := range glossary {
+			if g.String() == `(?i)\btokens?\b` && electricityToken[id] {
+				continue
+			}
 			if g.MatchString(text) {
 				t.Errorf("%s says %q: %q", id, g.FindString(text), e.Text)
 			}
@@ -451,5 +468,72 @@ func TestEnglishLeftInATranslationIsCaught(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"a.left"}) {
 		t.Errorf("english left: %v", got)
+	}
+}
+
+// A prepaid meter's token is called a token in every language, as people
+// and discos say it (bills-airtime.md, Settled with the founder): never a
+// "meter code".
+func TestElectricityTokenIsATokenInEveryLanguage(t *testing.T) {
+	for _, tag := range []lang.Tag{lang.EN, lang.PCM, lang.HA, lang.IG, lang.YO} {
+		e, ok := lang.Default().File(tag).Messages["wa.bill.result.token"]
+		if !ok {
+			t.Errorf("%s has no wa.bill.result.token", tag)
+			continue
+		}
+		if !strings.Contains(e.Text, "Token") || !strings.Contains(e.Text, "{token}") || !strings.Contains(e.Text, "{units}") ||
+			strings.Contains(strings.ToLower(e.Text), "mita") || strings.Contains(strings.ToLower(e.Text), "mítà") {
+			t.Errorf("%s says the token as %q", tag, e.Text)
+		}
+	}
+}
+
+// What money in was, in words (docs/spec/money-in-not-for-an-invoice.md
+// §3.5): after lead words or without them, the longest words winning,
+// what follows as typed.
+func TestMatchMoneyIn(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		tags []lang.Tag
+		want lang.MoneyInAnswer
+		rest string
+	}{
+		{"that was my money", []lang.Tag{lang.EN}, lang.MoneyOwner, ""},
+		{"Loan from Ade", []lang.Tag{lang.EN}, lang.MoneyLoan, "from Ade"},
+		{"it's a sale with no invoice", []lang.Tag{lang.EN}, lang.MoneySale, ""},
+		{"not for an invoice", []lang.Tag{lang.EN}, lang.MoneyNotForInvoice, ""},
+		{"sent by mistake, send it back", []lang.Tag{lang.EN}, lang.MoneyNotOurs, "send it back"},
+		{"transfer from my account at GTBank", []lang.Tag{lang.EN}, lang.MoneyOwnTransfer, "at GTBank"},
+		{"na my money", []lang.Tag{lang.PCM, lang.EN}, lang.MoneyOwner, ""},
+		{"ó jẹ́ owó mi", []lang.Tag{lang.YO, lang.EN}, lang.MoneyOwner, ""},
+		{"bashi", []lang.Tag{lang.HA, lang.EN}, lang.MoneyLoan, ""},
+		{"njehie", []lang.Tag{lang.IG, lang.EN}, lang.MoneyNotOurs, ""},
+	} {
+		got, rest, ok := lang.MatchMoneyIn(tc.text, tc.tags)
+		if !ok || got != tc.want || rest != tc.rest {
+			t.Errorf("%q: %q %q %v", tc.text, got, rest, ok)
+		}
+	}
+	for _, text := range []string{"thanks", "till", "was it", "my"} {
+		if got, _, ok := lang.MatchMoneyIn(text, []lang.Tag{lang.EN}); ok {
+			t.Errorf("%q read as %q", text, got)
+		}
+	}
+}
+
+func TestMatchOrderYes(t *testing.T) {
+	tags := []lang.Tag{lang.PCM, lang.EN}
+	for _, yes := range []string{"YES", "yes please", "Yes, please.", "ok", "Okay!", "confirm", "Ok thank you", "please confirm", "abeg confam", "👍", "Yes o"} {
+		if !lang.MatchOrderYes(yes, tags) {
+			t.Errorf("%q is a yes", yes)
+		}
+	}
+	for _, not := range []string{"", "no", "yes but make it 3", "ok what about delivery?", "go", "run it", "please", "is it confirmed", "2 more"} {
+		if lang.MatchOrderYes(not, tags) {
+			t.Errorf("%q is not a yes", not)
+		}
+	}
+	if !lang.MatchOrderYes("Bẹ́ẹ̀ ni", []lang.Tag{lang.YO, lang.EN}) || lang.MatchOrderYes("bẹ́ẹ̀ ni", []lang.Tag{lang.EN}) {
+		t.Error("Yoruba's yes in Yoruba only")
 	}
 }

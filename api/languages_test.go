@@ -158,6 +158,9 @@ func TestWhatsAppVoiceNotes(t *testing.T) {
 		t.Fatal("transcribed while off")
 	}
 	owner.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	// Voice commands off (Settings › Voice): a voice note is read as typed
+	// (voice on, it is a voice command: voice_chat_test.go).
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 90})
 
 	// On: transcribed, said back as a beta, and read as typed.
 	got := audio("m-ok")

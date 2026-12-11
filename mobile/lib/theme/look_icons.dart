@@ -12,6 +12,9 @@ const tkLookIcons = <String, String>{
   'b-list': 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
   'b-bank': 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18',
   'b-bolt': 'M13 3L5 14h6l-1 7 8-11h-6z',
+  // Bills: a TV with its aerial, and data (the signal's waves).
+  'b-tv': 'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM8 3.5l4 4 4-4',
+  'b-data': 'M3 9.5Q12 2 21 9.5M6 13Q12 8 18 13M9 16.5Q12 14 15 16.5M12 20v.5',
   'b-truck': 'M3 6h11v10H3zM14 9h4l3 3v4h-7M8.6 18a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0zM18.6 18a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z',
   'b-chat': 'M5 5h14v10H10l-5 4z',
   'b-home': 'M4 11l8-7 8 7v8.5H4z',
@@ -47,6 +50,9 @@ const tkLookIcons = <String, String>{
   'b-pin': 'M12 21s-6-5.6-6-10a6 6 0 0 1 12 0c0 4.4-6 10-6 10zM14.2 11a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0z',
   'b-bike': 'M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM21 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM6 17l4-8h5l3 8M10 9l-1-3H7',
   'b-clock': 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM12 7.5V12l3 2',
+  // Attach's Photo and Document (its arc, 9 December 2026).
+  'b-image': 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 16l5-5 4 4 2.5-2.5L20 17M16.5 8.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0z',
+  'b-file': 'M6 3h8l5 5v13H6zM14 3v5h5',
   'b-camera': 'M4 8h3l2-2.5h6L17 8h3v11H4zM15.4 13a3.4 3.4 0 1 1-6.8 0a3.4 3.4 0 1 1 6.8 0z',
   'b-eye': 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM14.6 12a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0z',
   // The eye shut: a balance hidden (the Wallet).
@@ -95,4 +101,24 @@ const tkLookIcons = <String, String>{
   'b-group': 'M13 8a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0zM3 19a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a6.5 6.5 0 0 1 3 5.5',
   'b-table': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 10h18M9 10v10',
   'b-checkbox': 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8.5 12l2.5 2.5L16 9.5',
+  // Voice (docs/spec/voice.md): the microphone, a recording's play, the
+  // voice notes to sort, no network, a big figure's gauge and a language.
+  'b-mic': 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7',
+  'b-play': 'M8 5.5v13l10.5-6.5z',
+  'b-inbox': 'M4 13h4l2 3h4l2-3h4M6.5 6h11L20 13v6H4v-6z',
+  'b-cloud-off': 'M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2A4.5 4.5 0 0 0 7 18zM3 3l18 18',
+  'b-gauge': 'M4 16a8 8 0 1 1 16 0M12 16l4-5',
+  'b-globe': 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18',
+  'b-trash': 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  // The microphone's menu (docs/spec/mobile-app-look.md, "The mic's
+  // menu"): Talk (the microphone with its sound), To sort (lines with a
+  // tick), Recordings (a sound's bars) and Settings (a gear).
+  'b-talk': 'M11 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM4.5 11a6.5 6.5 0 0 0 13 0M11 17.5V21M18.5 5l2-2M19.5 9H22',
+  'b-to-sort': 'M4 6h16M4 12h9M4 18h6M14 17.5l2.5 2.5 4.5-4.5',
+  'b-wave': 'M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3',
+  // Attach's own (10 December 2026): Saved (a bookmark) and Make an
+  // offer (a price tag), as the founder's demo drew them.
+  'b-bookmark': 'M6 3h12v18l-6-4-6 4z',
+  'b-tag': 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01',
+  'b-gear': 'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1',
 };

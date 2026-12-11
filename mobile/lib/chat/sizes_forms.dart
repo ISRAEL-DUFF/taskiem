@@ -299,7 +299,7 @@ class _GridCellState extends State<GridCell> {
     textField: true,
     child: Container(
       height: 40,
-      decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(10)),
+      decoration: tkFieldBox(context, radius: 10),
       alignment: Alignment.center,
       child: Stack(
         alignment: Alignment.center,

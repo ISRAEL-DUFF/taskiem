@@ -201,6 +201,10 @@
     "orders": [
       "odar",
       "oda na"
+    ],
+    "sell_on_page": [
+      "yi shafi don",
+      "ƙara shafi don"
     ]
   },
   "fillers": [
@@ -349,5 +353,39 @@
       "shiga",
       "tsarina"
     ]
-  }
+  },
+  "you": {
+    "balance": [
+      "kudina",
+      "kudi na nawa",
+      "nawa ne a walat dina",
+      "nawa ne a walat ɗina",
+      "nawa ya rage a walat ɗina",
+      "duba kudina",
+      "ragowar kudina",
+      "balans dina"
+    ],
+    "account_number": [
+      "lambar asusuna",
+      "lambar asusu na",
+      "lambar walat ɗina",
+      "lambar walat dina",
+      "ba ni lambar asusuna"
+    ]
+  },
+  "you_pay": {
+    "pay_share": ["biya kasona ga", "biya kasona", "tura kasona ga", "tura kasona"],
+    "pay_order": ["biya oda", "biya odar", "biya kudin oda"]
+  },
+  "money_in": {
+    "owner_money": ["kuɗina", "kuɗin kaina", "kuɗin mai shago", "na saka"],
+    "loan": ["bashi", "rance", "na karɓi bashi", "aro"],
+    "own_transfer": ["daga asusunmu", "daga asusuna", "daga wani asusuna"],
+    "sale": ["sayarwa", "kayan da aka sayar", "mun sayar"],
+    "not_ours": ["kuskure", "an turo bisa kuskure", "ba namu ba", "a mayar"],
+    "not_for_invoice": ["ba na takardar kuɗi ba", "babu takardar kuɗi"]
+  },
+  "money_in_lead": ["wannan", "shi ne", "wannan ne"],
+  "order_yes": ["eh", "na'am", "to", "yi shi", "na yarda", "shi kenan"],
+  "order_yes_also": ["don allah", "na gode"]
 }

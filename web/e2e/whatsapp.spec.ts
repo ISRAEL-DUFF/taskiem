@@ -255,7 +255,7 @@ test("the own number's templates: submit, hear from Meta, check now", async ({
   // cannot go out until then.
   const tpls = section.getByTestId("whatsapp-templates");
   await expect(tpls.getByTestId("whatsapp-templates-summary")).toContainText(
-    "0 of 25 templates approved",
+    "0 of 26 templates approved",
   );
   await expect(tpls.getByTestId("whatsapp-templates-summary")).toContainText(
     "taskiem_invoice",
@@ -305,7 +305,7 @@ test("the own number's templates: submit, hear from Meta, check now", async ({
       .getByTestId("status"),
   ).toHaveText("Approved");
   await expect(section.getByTestId("whatsapp-templates-summary")).toContainText(
-    "1 of 25 templates approved",
+    "1 of 26 templates approved",
   );
 
   // Check now asks Meta: a rejection comes with its reason.
@@ -670,6 +670,7 @@ test.describe("customers' conversations", () => {
       { id: "ch", name: "Chapman", price_kobo: 150000 },
     ];
     type Line = {
+      id?: string;
       item_id?: string;
       name?: string;
       quantity?: number;
@@ -718,7 +719,8 @@ test.describe("customers' conversations", () => {
           id: "d1",
           chat_id: chat,
           status: "open",
-          lines: [],
+          // A thing the customer asked for that is not in the catalogue.
+          lines: [{ id: "l0", said: "3 crates of malt", quantity: 3 }],
           delivery_kobo: 0,
           items_kobo: 0,
           total_kobo: 0,
@@ -748,6 +750,17 @@ test.describe("customers' conversations", () => {
       >;
       if (!order) return r.fulfill({ status: 404, json: { error: "none" } });
       const url = r.request().url();
+      if (url.endsWith("/ask")) {
+        // Sent whole, as it is now: their yes confirms it.
+        order = {
+          ...order,
+          status: "asked",
+          to_confirm: true,
+          changed_since_sent: undefined,
+          version: order.version + 1,
+        };
+        return r.fulfill({ json: order });
+      }
       if (url.endsWith("/confirm")) {
         order = {
           ...order,
@@ -780,8 +793,18 @@ test.describe("customers' conversations", () => {
           for (const k of ["fulfilment", "address", "delivery_kobo", "pay"])
             if (k in body) order[k] = body[k];
           break;
+        case "not_sold":
+          order.not_sold = [
+            ...((order.not_sold as string[] | undefined) ?? []),
+            String(order.lines[line]?.said ?? ""),
+          ];
+          order.lines.splice(line, 1);
+          break;
       }
       order.version += 1;
+      // Changed after it was sent: still waiting, to be sent again.
+      if (order.status === "asked" && order.to_confirm)
+        order.changed_since_sent = true;
       sums();
       return r.fulfill({ json: order });
     });
@@ -790,6 +813,21 @@ test.describe("customers' conversations", () => {
     await page.reload();
     await pane.getByRole("button", { name: "Start an order" }).click();
     await expect(card).toContainText("Needs you");
+    // Not in the catalogue: add it as a product (its name from the words),
+    // or say it is not sold here.
+    const unlisted = card.getByTestId("customer-order-unlisted");
+    await expect(card).toContainText("Not in your products yet");
+    await unlisted.getByRole("button", { name: "Add as a product" }).click();
+    await expect(card.getByLabel("Product name")).toHaveValue("Malt");
+    await expect(
+      card.getByRole("button", { name: "Add", exact: true }),
+    ).toBeDisabled();
+    await bothThemes(page, "adding a product from a customer's order");
+    await card.getByRole("button", { name: "Cancel" }).click();
+    await card.getByRole("button", { name: "We don’t sell it" }).click();
+    await expect(card.getByTestId("customer-order-not-sold")).toContainText(
+      "3 crates of malt",
+    );
     await expect(card).toContainText("The order has no items.");
     await card.getByLabel("Add an item").selectOption({
       label: "Jollof rice plate · ₦4,500.00",
@@ -815,6 +853,41 @@ test.describe("customers' conversations", () => {
     await page.setViewportSize({ width: 360, height: 640 });
     await fits(page);
     await bothThemes(page, "an order on a customer's card at 360");
+
+    // Sent to them to confirm (from the app's New order): the card says
+    // their yes confirms it; changed since, it says so, with Send again.
+    if (order) {
+      order = {
+        ...order,
+        status: "asked",
+        to_confirm: true,
+        note: "Ring at the gate",
+        version: order.version + 1,
+      };
+      sums();
+    }
+    await expect(card.getByTestId("customer-order-sent")).toHaveText(
+      "Sent to Bola. Their yes confirms it",
+      { timeout: 10_000 },
+    );
+    await expect(card).toContainText("Note to them: Ring at the gate");
+    await expect(card.getByRole("button", { name: "Send again" })).toHaveCount(
+      0,
+    );
+    await bothThemes(page, "an order sent to the customer to confirm");
+    await card
+      .getByRole("button", { name: "One more Jollof rice plate" })
+      .click();
+    await expect(card.getByTestId("customer-order-sent")).toHaveText(
+      "Changed since you sent it",
+    );
+    await expect(card).toContainText("Changed");
+    await fits(page);
+    await bothThemes(page, "an order changed since it was sent");
+    await card.getByRole("button", { name: "Send again" }).click();
+    await expect(card.getByTestId("customer-order-sent")).toHaveText(
+      "Sent to Bola. Their yes confirms it",
+    );
 
     await card.getByRole("button", { name: "Confirm" }).click();
     await expect(card).toContainText("Waiting for payment");

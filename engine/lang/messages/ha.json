@@ -226,6 +226,10 @@
       "text": "An kai {reference}. Yaya kawowar ta kasance? Ba ta maki a nan: {link}",
       "reviewed": false
     },
+    "customer.delivery_not_home": {
+      "text": "Mai kai kayanka {rider} yana ƙofarka da {reference} amma bai same ka ba: kira shi a {phone}.",
+      "reviewed": false
+    },
     "customer.delivery_on_way": {
       "text": "Odar ka {reference} tana zuwa tare da {rider} ({phone}).",
       "reviewed": false
@@ -2078,6 +2082,138 @@
       "text": "Ba a biya {reference} ba tukuna: {total}. Ka gaya abokin ciniki ya biya, ko ka karɓi kuɗi ka taɓa An biya kuɗi.",
       "reviewed": false
     },
+    "rider.voice.accept": {
+      "text": "{reference} naka ne · an gaya wa {business}",
+      "reviewed": false
+    },
+    "rider.voice.already": {
+      "text": "An riga an yi {reference}: ba a aika wani sabon abu ba",
+      "reviewed": false
+    },
+    "rider.voice.arrived": {
+      "text": "{reference} yana ƙofa · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.cant": {
+      "text": "An wuce {reference} · an gaya wa {business}",
+      "reviewed": false
+    },
+    "rider.voice.cash": {
+      "text": "An kai {reference}, an rubuta tsabar kuɗi {amount} · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.cash_all": {
+      "text": "{due}, duka",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask": {
+      "text": "Tsabar kuɗi {amount} don {reference}? Ana bin {due}",
+      "reviewed": false
+    },
+    "rider.voice.cash_ask_none": {
+      "text": "Nawa ka karɓa don {reference}? Ana bin {due}",
+      "reviewed": false
+    },
+    "rider.voice.cash_short": {
+      "text": "{amount}, bai cika ba",
+      "reviewed": false
+    },
+    "rider.voice.cash_type": {
+      "text": "Rubuta shi",
+      "reviewed": false
+    },
+    "rider.voice.coming": {
+      "text": "{reference}: an gaya wa {business} kana kan hanya ka ɗauka",
+      "reviewed": false
+    },
+    "rider.voice.delivered": {
+      "text": "An kai {reference} · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.neither": {
+      "text": "Babu ɗaya",
+      "reviewed": false
+    },
+    "rider.voice.none_door": {
+      "text": "Ba ka da kaya a ƙofa",
+      "reviewed": false
+    },
+    "rider.voice.none_offer": {
+      "text": "Ba ka da tayin da za ka amsa",
+      "reviewed": false
+    },
+    "rider.voice.none_on_way": {
+      "text": "Ba ka da kaya a kan hanya",
+      "reviewed": false
+    },
+    "rider.voice.none_pickup": {
+      "text": "Ba ka da kayan da za ka ɗauka",
+      "reviewed": false
+    },
+    "rider.voice.not_home": {
+      "text": "{reference}: mai saye baya gida · an gaya wa {told} da {business}",
+      "reviewed": false
+    },
+    "rider.voice.not_understood": {
+      "text": "Ban gane mataki ba. Faɗi an ɗauka, ina kan hanya, ina ƙofa, an kai, ko mai saye baya gida.",
+      "reviewed": false
+    },
+    "rider.voice.on_way_already": {
+      "text": "Yana kan hanya tun tuni · an gaya wa {told} da {time}",
+      "reviewed": false
+    },
+    "rider.voice.over": {
+      "text": "Ba a iya karanta saƙon murya ba: muryar wannan wata ta ƙare. Da fatan ka rubuta matakinka.",
+      "reviewed": false
+    },
+    "rider.voice.photo": {
+      "text": "{reference} yana bukatar hoto: ɗauka sai a kai",
+      "reviewed": false
+    },
+    "rider.voice.picked_up": {
+      "text": "An ɗauki {reference} · an gaya wa {told}",
+      "reviewed": false
+    },
+    "rider.voice.short": {
+      "text": "{reference}: an karɓi {amount}, ana bin {due} · an gaya wa {business}, ba a rubuta komai ba",
+      "reviewed": false
+    },
+    "rider.voice.which_arrived": {
+      "text": "Da wanne kake a ƙofa?",
+      "reviewed": false
+    },
+    "rider.voice.which_coming": {
+      "text": "Wanne za ka je ka ɗauka?",
+      "reviewed": false
+    },
+    "rider.voice.which_delivered": {
+      "text": "Wanne ka kai?",
+      "reviewed": false
+    },
+    "rider.voice.which_not_home": {
+      "text": "Wane mai saye ne baya gida?",
+      "reviewed": false
+    },
+    "rider.voice.which_offer": {
+      "text": "Wane tayi ne?",
+      "reviewed": false
+    },
+    "rider.voice.which_picked_up": {
+      "text": "Wanne ka ɗauka?",
+      "reviewed": false
+    },
+    "rider.voice.wrong_hint": {
+      "text": "Ba daidai ba? Amsa da WRONG sai a gaya wa {business}.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_none": {
+      "text": "Babu abin da ka faɗa da murya cikin minti 30 da ya rage a gyara.",
+      "reviewed": false
+    },
+    "rider.voice.wrong_told": {
+      "text": "An gaya wa {business}",
+      "reviewed": false
+    },
     "rider.withdrawn": {
       "text": "Tayin {reference} ya wuce.",
       "reviewed": false
@@ -2450,6 +2586,10 @@
       "text": "Bukatu sun yi yawa daga wannan lamba. Don Allah sake gwadawa daga baya.",
       "reviewed": false
     },
+    "voice.beta": {
+      "text": "Saƙon murya yana cikin gwaji (beta), don haka don Allah ka duba wannan.",
+      "reviewed": false
+    },
     "voice.empty": {
       "text": "Ban ji wata kalma a cikin wannan saƙon murya ba. Don Allah ka rubuta saƙonka.",
       "reviewed": false
@@ -2579,11 +2719,11 @@
       "reviewed": false
     },
     "wa.booking.confirm_cancel": {
-      "text": "A soke ajiyar lokaci {ref}: {service}, {when}? Za a sanar da abokin ciniki ta saƙo.",
+      "text": "A soke ajiyar lokaci {ref} na {name}: {service}, {when}? Za a sanar da abokin ciniki ta saƙo.",
       "reviewed": false
     },
     "wa.booking.confirm_move": {
-      "text": "A matsar da ajiyar lokaci {ref} ({service}) daga {from} zuwa {to}? Za a sanar da abokin ciniki ta saƙo.",
+      "text": "A matsar da ajiyar lokaci {ref} na {name} ({service}) daga {from} zuwa {to}? Za a sanar da abokin ciniki ta saƙo.",
       "reviewed": false
     },
     "wa.booking.confirm_off": {
@@ -3983,6 +4123,42 @@
       "text": "Ban iya rubuta wannan ba: {reason}",
       "reviewed": false
     },
+    "wa.money.spent": {
+      "text": "{when} kun kashe {amount}: {labels}",
+      "reviewed": false
+    },
+    "wa.money.spent_none": {
+      "text": "{when} ba ku kashe komai ba.",
+      "reviewed": false
+    },
+    "wa.money.spent_denied": {
+      "text": "Ba za ku iya ganin kuɗi a {org} ba.",
+      "reviewed": false
+    },
+    "wa.money.when.today": {
+      "text": "Yau",
+      "reviewed": false
+    },
+    "wa.money.when.yesterday": {
+      "text": "Jiya",
+      "reviewed": false
+    },
+    "wa.money.when.this_week": {
+      "text": "Wannan makon",
+      "reviewed": false
+    },
+    "wa.money.when.last_week": {
+      "text": "Makon da ya wuce",
+      "reviewed": false
+    },
+    "wa.money.when.this_month": {
+      "text": "Wannan watan",
+      "reviewed": false
+    },
+    "wa.money.when.last_month": {
+      "text": "Watan da ya wuce",
+      "reviewed": false
+    },
     "wa.no_org": {
       "text": "Asusunka na Taskiem ba shi da wata ƙungiya mai aiki.",
       "reviewed": false
@@ -5107,6 +5283,86 @@
       "text": "*{name}* ba shi da farashi. Sake aika sayarwar da adadin kuɗi, kamar *sold 2 {name} 4,500 cash*.",
       "reviewed": false
     },
+    "wa.order.unit_unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aika odar.",
+      "reviewed": false
+    },
+    "wa.order.lines_unlisted": {
+      "text": "Ba a fara ƙirga su ba, don haka ba su cikin odar: {names}. Don fara ƙirga ɗaya, aika *add 10 {first}*, sannan ka yi odarsa.",
+      "reviewed": false
+    },
+    "wa.unit.kept": {
+      "text": "Na fahimta: {unit} ɗaya na *{name}* {base} {per} ne. Daga yanzu, sayarwa da odar {name} ta {unit} za a ƙirga haka.",
+      "reviewed": false
+    },
+    "wa.unit.not_its_unit": {
+      "text": "Ana ƙirga *{name}* da {unit}. Faɗi {unit} nawa ne ɗaya, kamar *1 carton of {name} is 40 {unit}*.",
+      "reviewed": false
+    },
+    "wa.unit.no_unit": {
+      "text": "*{name}* ba shi da ma'auni, don haka ana ƙirga shi ɗaya-ɗaya. Faɗi pieces nawa ne a {unit} ɗaya, kamar *1 {unit} of {name} is 40 pieces*, ko ka fara ba {name} ma'auninsa a shafin Stock.",
+      "reviewed": false
+    },
+    "wa.unit.dozen_pack": {
+      "text": "Ana ƙirga *{name}* da {base}, kuma dozen ɗaya pieces 12 ne, ba {base} 12 ba. Sake aikawa da {base}, kamar *2 {base} of {name}*.",
+      "reviewed": false
+    },
+    "wa.order.how_many": {
+      "text": "*{name}* nawa? Sake aika odar da adadi, kamar *order 10 {name} from {supplier}*.",
+      "reviewed": false
+    },
+    "wa.sale.unit_unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aika sayarwar.",
+      "reviewed": false
+    },
+    "wa.unit.unknown": {
+      "text": "Ana ƙirga *{name}* da {base}. {base} nawa ne {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 {base}*, sannan ka sake aikawa.",
+      "reviewed": false
+    },
+    "wa.unit.unknown_count": {
+      "text": "*{name}* nawa ne a cikin {unit} ɗaya? Aika kamar *1 {unit} of {name} is 40 pieces*, sannan ka sake aikawa.",
+      "reviewed": false
+    },
+    "wa.unit.money": {
+      "text": "Wannan farashi ne, ba adadin da ke cikin {unit} ba. Don faɗin adadi, aika kamar *1 {unit} of {name} is 40 pieces*.",
+      "reviewed": false
+    },
+    "wa.order_words.forgot": {
+      "text": "An gama: odar da ta ce *{words}* za a sake daidaita ta da sunayen kayanka.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_forgot": {
+      "text": "An gama: adireshin da ke *{place}* za su sake samun yankin kai kaya daga sunayen yankunanka.",
+      "reviewed": false
+    },
+    "wa.order_words.zone_none": {
+      "text": "Ba a ajiye wani yankin kai kaya don *{place}* ba, don haka babu abin da za a manta.",
+      "reviewed": false
+    },
+    "wa.order_words.none": {
+      "text": "Ba a ajiye wani kaya don *{words}* ba, don haka babu abin da za a manta.",
+      "reviewed": false
+    },
+    "wa.sale.converted": {
+      "text": "An ƙirga haka: {list}.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted": {
+      "text": "Babu a cikin kayayyakinka tukuna: {names}. An rubuta kuɗin; ba a ƙirga kaya a kansa ba.",
+      "reviewed": false
+    },
+    "wa.sale.unlisted_amount": {
+      "text": "*{name}* babu a cikin kayayyakinka tukuna, don haka ba shi da farashi. Sake aika sayarwar da adadin kuɗin, kamar *sold 2 {name} 4,500 cash*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted_price": {
+      "text": "Don ƙara *{name}* cikin kayayyakinka a {price}, aika *add product {name} {price}*.",
+      "reviewed": false
+    },
+    "wa.sale.add_unlisted": {
+      "text": "Don ƙara *{name}* cikin kayayyakinka, aika *add product {name}* da farashinsa, kamar *add product {name} 1,500*.",
+      "reviewed": false
+    },
     "wa.sale.confirm": {
       "text": "An sayar da {items} a {amount}, {how}?",
       "reviewed": false
@@ -5133,6 +5389,10 @@
     },
     "wa.sale.credit_owes": {
       "text": "{name} zai ci bashin {total} gaba ɗaya.",
+      "reviewed": false
+    },
+    "wa.sale.credit_who": {
+      "text": "Bashi ga wa? Aika: *sold {said} on credit to* da sunansa.",
       "reviewed": false
     },
     "wa.sale.credit_new": {
@@ -8152,6 +8412,10 @@
       "text": "Jimilla",
       "reviewed": false
     },
+    "customer.chat_not_sold": {
+      "text": "Yi haƙuri, ba ma sayar da: {items}.",
+      "reviewed": false
+    },
     "customer.chat_pay_link": {
       "text": "Biya ta transfer na banki a nan: {link}",
       "reviewed": false
@@ -8183,6 +8447,58 @@
     },
     "customer.order_or": {
       "text": "ko",
+      "reviewed": false
+    },
+    "customer.order_confirm": {
+      "text": "Ga odar ka:",
+      "reviewed": false
+    },
+    "customer.order_confirm_reply": {
+      "text": "Ka amsa EH don ka tabbatar da shi, ko ka gaya mana abin da za a canza.",
+      "reviewed": false
+    },
+    "customer.order_delivery_to": {
+      "text": "Kai wa {place}",
+      "reviewed": false
+    },
+    "customer.order_free": {
+      "text": "kyauta",
+      "reviewed": false
+    },
+    "customer.order_pickup": {
+      "text": "Za ka zo ka karɓa",
+      "reviewed": false
+    },
+    "customer.order_note": {
+      "text": "Bayani: {note}",
+      "reviewed": false
+    },
+    "customer.order_confirm_short": {
+      "text": "Odarka: abubuwa {count}, {total} gaba ɗaya.",
+      "reviewed": false
+    },
+    "customer.order_confirm_short_one": {
+      "text": "Odarka: abu ɗaya, {total}.",
+      "reviewed": false
+    },
+    "customer.order_yes_hold": {
+      "text": "Mun gode, za mu dawo gare ka nan ba da jimawa ba.",
+      "reviewed": false
+    },
+    "customer.order_button_confirm": {
+      "text": "Tabbatar",
+      "reviewed": false
+    },
+    "customer.order_button_confirm_pay": {
+      "text": "Tabbatar ka biya",
+      "reviewed": false
+    },
+    "customer.chat_paid_cash": {
+      "text": "An biya da tsabar kuɗi, mun gode.",
+      "reviewed": false
+    },
+    "customer.chat_pay_bank": {
+      "text": "Za ka biya ta hanyar tura kuɗi zuwa asusun mu, kamar yadda muka amince.",
       "reviewed": false
     },
     "customer.chat_expired": {
@@ -9457,6 +9773,1557 @@
       "text": "Wanne: {names}? Sake faɗi da cikakken sunansa.",
       "reviewed": false,
       "context": "Draft, not reviewed: Chat words (api/payroll_chat_words.go): a name that matches more than one person"
+    },
+    "school.words.denied_read": {
+      "text": "You can't see the school's fees in {org}. Ask the owner.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not see the school (school.read)"
+    },
+    "school.words.denied_manage": {
+      "text": "You can't record school fees or send reminders in {org}. Ask the owner.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not change the school's fees (school.manage)"
+    },
+    "school.words.denied_results": {
+      "text": "You don't approve results in {org}. Ask the head or the owner.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not approve results"
+    },
+    "school.words.denied_see_results": {
+      "text": "You can't see the results of {class}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the person may not see a class's results"
+    },
+    "school.words.no_class": {
+      "text": "{org} has no class called {class}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a class said that the school does not have"
+    },
+    "school.words.no_student": {
+      "text": "I can't find a student called {name} in {org}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's name that matches nobody"
+    },
+    "school.words.whole_school": {
+      "text": "the whole school",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes or results, for every class"
+    },
+    "school.words.owes": {
+      "text": "{who} owes {amount}: {students} students, {overdue} overdue.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: the total; students owing and how many are late"
+    },
+    "school.words.owes_none": {
+      "text": "Nobody owes in {who}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes, when nobody does"
+    },
+    "school.words.owes_most": {
+      "text": "Owing the most:",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: before the three owing the most"
+    },
+    "school.words.owes_line": {
+      "text": "{name}, {class}: {amount}, {when}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: one student, what they owe and how late"
+    },
+    "school.words.days_late": {
+      "text": "{days} days late",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how late a student's fees are"
+    },
+    "school.words.promised": {
+      "text": "promised by {date}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student whose family promised to pay"
+    },
+    "school.words.not_due": {
+      "text": "not due yet",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student whose fees are not due yet"
+    },
+    "school.words.see_debtors": {
+      "text": "All {count} are on Debtors.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who owes: where to see all of them"
+    },
+    "school.words.which": {
+      "text": "Which {name}? Reply with the number.\n{list}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): several students of one name, offered by number"
+    },
+    "school.words.balance": {
+      "text": "{name}, {class} ({number}), owes {amount}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's balance"
+    },
+    "school.words.balance_none": {
+      "text": "{name}, {class} ({number}), owes nothing.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student who owes nothing"
+    },
+    "school.words.overdue": {
+      "text": "{amount} of it is overdue, {days} days late.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's balance: what is late"
+    },
+    "school.words.last_paid": {
+      "text": "Last paid {amount} on {date}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's last payment"
+    },
+    "school.words.never_paid": {
+      "text": "No payment yet.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student who never paid"
+    },
+    "school.words.promise": {
+      "text": "The family promised to pay by {date}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's open promise"
+    },
+    "school.words.plan_good": {
+      "text": "On a payment plan, up to date.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's payment plan, kept"
+    },
+    "school.words.plan_arrears": {
+      "text": "On a payment plan, behind.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's payment plan, late"
+    },
+    "school.words.family": {
+      "text": "Family: {guardians}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's guardians"
+    },
+    "school.words.family_with": {
+      "text": "Family: {guardians}. With {siblings}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student's guardians and brothers and sisters at the school"
+    },
+    "school.words.no_family": {
+      "text": "No guardian yet: add one on Families.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a student with no guardian"
+    },
+    "school.words.today": {
+      "text": "School fees today: {amount} ({count} paid).",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: the total"
+    },
+    "school.words.today_none": {
+      "text": "No school fees came in today yet.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections, when none came"
+    },
+    "school.words.today_line": {
+      "text": "{how}: {amount} ({count})",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: one way it was paid"
+    },
+    "school.words.today_waiting": {
+      "text": "{amount} more waits for a second person to approve.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): today's collections: cash waiting for approval"
+    },
+    "school.words.by.account": {
+      "text": "Into their account",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: into the family's own account number"
+    },
+    "school.words.by.card": {
+      "text": "Card",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: card at the desk"
+    },
+    "school.words.by.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: cash at the desk"
+    },
+    "school.words.by.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: a bank transfer"
+    },
+    "school.words.by.other": {
+      "text": "Other",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how school fees came: any other way"
+    },
+    "school.words.remind_none": {
+      "text": "Nobody owes in {who}, so there's no one to remind.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: nobody owes"
+    },
+    "school.words.remind_one": {
+      "text": "Send reminder {rung} to {to}, about {children}?\nThe message:\n{text}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: the read-back for one family, with the message as it will go"
+    },
+    "school.words.remind_many": {
+      "text": "Send reminders to {families} families in {who}, {students} students owing {amount}?\nThe first, to {to}:\n{text}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: the read-back for several families"
+    },
+    "school.words.the_family": {
+      "text": "the family",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: a family with no guardian's name"
+    },
+    "school.words.child": {
+      "text": "{name} ({class}, {amount})",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: one child and what they owe"
+    },
+    "school.words.remind_capped": {
+      "text": "Only the {max} longest owing are reminded at once.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: more students than one send takes"
+    },
+    "school.words.remind_skipped": {
+      "text": "Not reminded: {list}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: who is left out"
+    },
+    "school.words.skip_line": {
+      "text": "{name}, {reason}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: one student left out and why"
+    },
+    "school.words.reply_yes": {
+      "text": "Reply yes or cancel.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): after a read-back"
+    },
+    "school.words.nothing_done": {
+      "text": "OK, nothing sent or recorded.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): no to a read-back"
+    },
+    "school.words.remind_sent": {
+      "text": "Reminders sent to {families} families, for {students} students.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: sent"
+    },
+    "school.words.remind_sent_none": {
+      "text": "No reminder to send now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): remind: nothing to send"
+    },
+    "school.words.ask_how": {
+      "text": "How did {name} pay {amount}? Cash, transfer or POS?",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: how it was paid, when not said"
+    },
+    "school.words.kind.cash": {
+      "text": "cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid in cash"
+    },
+    "school.words.kind.transfer": {
+      "text": "by transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid by bank transfer"
+    },
+    "school.words.kind.pos": {
+      "text": "by POS",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid by card at the desk"
+    },
+    "school.words.kind.other": {
+      "text": "paid another way",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash read-back: paid another way"
+    },
+    "school.words.cash_confirm": {
+      "text": "Record {amount} {how} from {name} ({class}) for school fees? They owe {owed} now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the read-back"
+    },
+    "school.words.cash_confirm_from": {
+      "text": "Record {amount} {how} from {payer} for {name} ({class}) school fees? They owe {owed} now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the read-back, paid by a guardian"
+    },
+    "school.words.cash_waits_note": {
+      "text": "It waits for {approver} to approve before it counts.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: over the school's limit, a second person approves"
+    },
+    "school.words.second_person": {
+      "text": "a second person",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): who approves cash, when not one person"
+    },
+    "school.words.what.cash": {
+      "text": "Cash",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: at the start of a sentence"
+    },
+    "school.words.what.transfer": {
+      "text": "Transfer",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a transfer: at the start of a sentence"
+    },
+    "school.words.what.pos": {
+      "text": "POS",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a card payment: at the start of a sentence"
+    },
+    "school.words.what.other": {
+      "text": "Payment",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): a payment: at the start of a sentence"
+    },
+    "school.words.cash_waits": {
+      "text": "{what} {amount} from {name}: waits for {approver} to approve.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: recorded and waiting for a second person"
+    },
+    "school.words.cash_recorded": {
+      "text": "{what} {amount} from {name} ({class}) recorded. They owe {owed} now.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: recorded"
+    },
+    "school.words.receipt": {
+      "text": "Receipt {number}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): cash: the receipt's number"
+    },
+    "school.words.refused": {
+      "text": "Not done: {reason}",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): the school refused, with its reason"
+    },
+    "school.words.approve_ready": {
+      "text": "{class}'s results are ready for you to check. Approve them on Results after you look.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class ready; never approved from the chat"
+    },
+    "school.words.approve_approved": {
+      "text": "{class}'s results are approved already.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class approved"
+    },
+    "school.words.approve_published": {
+      "text": "{class}'s results are published already.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class published"
+    },
+    "school.words.approve_waiting": {
+      "text": "{class}'s results aren't ready: waiting for {waiting}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: one class still waiting for scores"
+    },
+    "school.words.approve_none": {
+      "text": "No results in {who} are waiting for you to check.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: nothing ready"
+    },
+    "school.words.approve_many": {
+      "text": "{count} classes to check: {classes}. Approve each on Results after you look.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): approve: the classes ready to check"
+    },
+    "school.words.publish": {
+      "text": "Publishing is done with its button on Results, naming the classes.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): publish: never from the chat"
+    },
+    "school.words.publish_waiting": {
+      "text": "{count} approved and ready: {classes}.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): publish: the classes approved"
+    },
+    "school.words.how_line": {
+      "text": "{class}: average {average}. Most failed: {subject} ({failed} of {students}).",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did"
+    },
+    "school.words.how_none_failed": {
+      "text": "{class}: average {average}. Nobody failed a subject.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did, nobody failing"
+    },
+    "school.words.how_none": {
+      "text": "No results for {who} yet.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: School words in the chat (api/chat_school_words.go): how a class did, when there are none to see"
+    },
+    "menu.school.balance": {
+      "text": "A student's balance",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.balance.line": {
+      "text": "What they owe, their last payment",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.balance.ask.who": {
+      "text": "Which student? Their name or admission number.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "menu.school.today": {
+      "text": "Today's collections",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.today.line": {
+      "text": "School fees in today, by how paid",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.remind": {
+      "text": "Remind about fees",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
+    },
+    "menu.school.remind.line": {
+      "text": "A family, a student or a class",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
+    },
+    "menu.school.remind.ask.who": {
+      "text": "Who should I remind? A family, a student or a class, like JSS 2A.",
+      "reviewed": false,
+      "same": true,
+      "context": "Draft, not reviewed: A question a menu row asks in the chat (api/chat_actions.go)"
+    },
+    "customer.voice.notice": {
+      "text": "Ana ajiye saƙon murya da kuka aiko na kwanaki {days} domin {business} su iya sake saurara.",
+      "reviewed": false
+    },
+    "customer.voice.quiet": {
+      "text": "An aika wa {business}: su da kansu za su amsa wannan.",
+      "reviewed": false
+    },
+    "customer.answer.order": {
+      "text": "Odar ku {reference} a {business}: {status}.",
+      "reviewed": false
+    },
+    "customer.answer.order_to": {
+      "text": "Zuwa {zone}.",
+      "reviewed": false
+    },
+    "customer.answer.order_total": {
+      "text": "Jimilla {total}, an biya {paid}.",
+      "reviewed": false
+    },
+    "customer.answer.track": {
+      "text": "Bi sawunsa a nan: {url}",
+      "reviewed": false
+    },
+    "customer.answer.owe": {
+      "text": "Kuna bin {business} {total}.",
+      "reviewed": false
+    },
+    "customer.answer.owe_none": {
+      "text": "Ba ku bin {business} komai yanzu.",
+      "reviewed": false
+    },
+    "customer.answer.invoice": {
+      "text": "Takardar kuɗi {number}: saura {due}.",
+      "reviewed": false
+    },
+    "customer.answer.pay": {
+      "text": "Ku biya a nan: {url}",
+      "reviewed": false
+    },
+    "customer.answer.with": {
+      "text": "Yana hannun {name}, wanda ke kawo shi.",
+      "reviewed": false
+    },
+    "customer.voice.deleted": {
+      "text": "An goge: saƙon muryarku na {time} ya tafi. Kalmominsa suna nan a matsayin saƙo.",
+      "reviewed": false
+    },
+    "customer.answer.status.received": {
+      "text": "ana jiran su karɓa",
+      "reviewed": false
+    },
+    "customer.answer.status.arrived": {
+      "text": "ya iso ƙofar ku",
+      "reviewed": false
+    },
+    "customer.answer.status.price_changed": {
+      "text": "ana jiran ku amince da sabon farashi",
+      "reviewed": false
+    },
+    "payroll.change.title_done": {
+      "text": "Canje-canjen asusu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): the title of a list of account changes changed in place on Telegram or Slack once none of them waits"
+    },
+    "payroll.change.this_person": {
+      "text": "Wannan mutumin",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): in place of an employee's name when it isn't known, before \"'s new account\" or \":\""
+    },
+    "payroll.change.done.approved_by_in": {
+      "text": "{name}: {by} ya amince a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.approved_by": {
+      "text": "{name}: {by} ya amince.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who, where not known"
+    },
+    "payroll.change.done.approved": {
+      "text": "{name}: an amince.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was approved: who not known"
+    },
+    "payroll.change.done.rejected_by_in": {
+      "text": "{name}: {by} ya ƙi a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.done.rejected_by": {
+      "text": "{name}: {by} ya ƙi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who, where not known"
+    },
+    "payroll.change.done.rejected": {
+      "text": "{name}: an ƙi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed once it was rejected: who not known"
+    },
+    "payroll.change.done.replaced": {
+      "text": "{name}: an maye gurbinsa da sabuwar buƙata.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message on Telegram or Slack, changed once a newer change asked for the same employee replaced it (no one decided it)"
+    },
+    "payroll.change.done.gone": {
+      "text": "Wani canjin asusu na baya ba ya jira kuma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's line in its message, changed: neither waiting in Payrolla nor known to be decided (a newer change replaced it)"
+    },
+    "payroll.change.stale.approved_by_in": {
+      "text": "{by} ya riga ya amince da sabon asusun {name} a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.approved_by": {
+      "text": "{by} ya riga ya amince da sabon asusun {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who, where not known"
+    },
+    "payroll.change.stale.approved": {
+      "text": "An riga an amince da sabon asusun {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was approved elsewhere: who not known"
+    },
+    "payroll.change.stale.rejected_by_in": {
+      "text": "{by} ya riga ya ƙi sabon asusun {name} a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.change.stale.rejected_by": {
+      "text": "{by} ya riga ya ƙi sabon asusun {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who, where not known"
+    },
+    "payroll.change.stale.rejected": {
+      "text": "An riga an ƙi sabon asusun {name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after it was rejected elsewhere: who not known"
+    },
+    "payroll.change.stale.replaced": {
+      "text": "An maye gurbin buƙatar {name} ta baya da sabuwa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed after a newer change asked for the same employee replaced it"
+    },
+    "payroll.change.stale.gone": {
+      "text": "Wannan canjin asusu ba ya jira kuma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Account change cards updated in place (api/payroll_bank_cards_live.go): a change's Approve pressed when Payrolla no longer has it waiting (decided, or replaced by a newer one) and no decision was heard"
+    },
+    "wa.page.how": {
+      "text": "Rubuta shi kamar *sell Ear cleaner on a page*, tare da fakitoci idan kana so: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*. Dole kayan ya kasance a jerinka.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page without a product, or with packages that could not be read"
+    },
+    "wa.page.not_understood": {
+      "text": "Ban gane *{bit}* ba. Rubuta fakitoci bayan sunan kayan, kowanne a matsayin guda nawa a kan wane farashi: *sell Ear cleaner on a page 1 for 25000, 2 for 45000*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: words after the product's name that are not packages; {bit} is the words not understood, as typed"
+    },
+    "wa.page.orders_off": {
+      "text": "Shafin da ke sayarwa yana karɓar oda: kunna Orders a Settings tukuna, sannan ka sake gwadawa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page while the Orders part is off"
+    },
+    "wa.page.no_item": {
+      "text": "Babu kaya mai suna *{name}* a jerinka. Ka ƙara shi tukuna: *add product {name} 25000*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: no product of that name"
+    },
+    "wa.page.which": {
+      "text": "Fiye da kaya ɗaya suna da wannan suna: {items}. Rubuta cikakken sunansa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: the name matched several products"
+    },
+    "wa.page.no_price": {
+      "text": "*{name}* ba shi da farashi a jerinka. Ka ba shi farashi tukuna: *price {name} 25000*",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: the product has no price"
+    },
+    "wa.page.exists": {
+      "text": "*{name}* yana da shafinsa tuni: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: a One product page sells it already"
+    },
+    "wa.page.bad_packages": {
+      "text": "Ba za a iya amfani da waɗannan fakitoci ba: {reason} Rubuta kowanne a matsayin guda nawa a kan farashi nawa, kamar *1 for 25000, 2 for 45000*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: the packages typed were refused (more than six, a number twice, a price too small)"
+    },
+    "wa.page.confirm": {
+      "text": "A yi shafi don *{name}*?\nZai nuna hotunansa da kalmominsa, alƙawarinka, da *Order now* tare da {packages}, ana kai shi kuma a biya a ƙofa.\nAdireshinsa: {link}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: confirming; packages are like \"1 item · ₦25,000; 2 items · ₦45,000\""
+    },
+    "wa.page.warning": {
+      "text": "Lura: {warning}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: a package dearer per item than the product's own price, or under a quarter of it (a warning, not a refusal)"
+    },
+    "wa.page.not_made": {
+      "text": "Ba a yi shafin ba: {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page refused after yes"
+    },
+    "wa.page.made_off": {
+      "text": "An yi shafin *{name}*. Zai kasance a kashe har sai an shirya odarsa:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: made, but the order workflow waits for an approval; the approval's words follow"
+    },
+    "wa.page.made_unpublished": {
+      "text": "An yi shafin *{name}* kuma an kunna shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: made, but the storefront itself is not published yet; how to publish follows"
+    },
+    "wa.page.made": {
+      "text": "Shafinka na *{name}* yana kunne: {link}\nCanza alƙawarinsa, alamominsa da fakitocinsa a Fronts a manhajar yanar gizo.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: made and live"
+    },
+    "wa.page.pay_at_door": {
+      "text": "Masu saye suna biya a ƙofa, da kuɗi hannu ko ta tura kuɗi. Don karɓar kuɗi ta yanar gizo ma, haɗa Paystack.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: sell <product> on a page: made, with no online payments connected"
+    },
+    "form.followup.consent": {
+      "text": "Idan ka tafi kafin ka aika wannan, za mu iya aiko maka saƙo ɗaya game da wannan oda, ta saƙon waya ko imel, tare da hanyar gama ta. Za ka iya dakatar da waɗannan saƙonni daga wannan hanyar.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Public host, under the phone and email of an order form that follows up a form left half-filled (forms-that-sell §6.2); Taskiem's words, the owner cannot change them"
+    },
+    "form.followup.sms": {
+      "text": "Ka fara oda don {what} amma ba ka gama ba. Gama ta nan: {link} (za ka iya dakatar da saƙonnin a can)",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a buyer who typed their phone into an order form and left (forms-that-sell §6.3); starts with the business's name; {what} is the product and package, {link} the restore link; at most three SMS parts"
+    },
+    "form.followup.email_subject": {
+      "text": "Odarka tare da {business}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Subject of the email to a buyer who typed their email into an order form and left (forms-that-sell §6.3)"
+    },
+    "form.followup.email": {
+      "text": "Ka fara oda don {what} tare da {business} amma ba ka gama ba.\n\nGama ta nan: {link}\n\nAbin da ka zaɓa yana nan; za ka sake rubuta bayananka. Don kada ka sake samun saƙo irin wannan, buɗe hanyar ka zaɓi Stop these messages.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Email to a buyer who typed their email into an order form and left (forms-that-sell §6.3); {what} is the product and package, {link} the restore link"
+    },
+    "form.followup.consent_whatsapp": {
+      "text": "Idan ka tafi kafin ka aika wannan, za mu iya aiko maka saƙo ɗaya game da wannan oda, a WhatsApp ko ta saƙon waya ko imel, tare da hanyar gama ta. A WhatsApp, amsa da STOP don dakatar da waɗannan saƙonni; in ba haka ba ka dakatar da su daga wannan hanyar.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Public host, under the phone and email of an order form that follows up a form left half-filled, where the follow-up may go on WhatsApp from the business's own number (forms-that-sell §6.2, L4); Taskiem's words, the owner cannot change them; STOP stays in English"
+    },
+    "form.followup.whatsapp_optin": {
+      "text": "Aiko min wannan saƙon a WhatsApp maimakon haka (amsa da STOP a can don dakatarwa)",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Public host, a tick box under the consent line of an order form whose WhatsApp follow-up is a marketing template: only a buyer who ticks it is followed up on WhatsApp (forms-that-sell L4); STOP stays in English"
+    },
+    "form.followup.stopped": {
+      "text": "Ba za ka sake samun saƙonni irin wannan daga {business} ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: WhatsApp, from the business's own number: answer to STOP, or the Stop button, from someone the business followed up after they left an order form (forms-that-sell §6.5, L4)"
+    },
+    "wa.followups.on": {
+      "text": "An kunna bibiya don *{form}*. Wanda ya rubuta lambar wayarsa ko imel ya tafi ba tare da oda ba zai sami saƙo ɗaya bayan mintuna {wait}, ta saƙon tes, imel ko WhatsApp, tare da hanyar gama oda. Fom ɗin yanzu yana faɗin haka ƙarƙashin bayanansu. Ka ce *follow-ups off* don dakatarwa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups on, done"
+    },
+    "wa.followups.off": {
+      "text": "An kashe bibiya don *{form}*. Ba ya ƙara ajiye komai na wanda ya tafi ba tare da oda ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups off, done"
+    },
+    "wa.followups.already_on": {
+      "text": "Bibiya tana a kunne tuni don *{form}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups on, on already"
+    },
+    "wa.followups.already_off": {
+      "text": "Bibiya a kashe take tuni don *{form}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): follow-ups off, off already"
+    },
+    "wa.followups.which": {
+      "text": "Wane fom na oda: {names}? Ka ce *follow-ups {how} for* da sunansa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): more than one order form, which one"
+    },
+    "wa.followups.none": {
+      "text": "Shafinka ba shi da fom na oda tukuna. Ka ce *turn on orders* da farko.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Chat words (api/chat_followups.go): no order form to follow up"
+    },
+    "wa.smart.main": {
+      "text": "(babba)",
+      "reviewed": false
+    },
+    "wa.smart.empty": {
+      "text": "Babu komai a ciki tukuna.",
+      "reviewed": false
+    },
+    "wa.smart.which": {
+      "text": "@{name} yana da fiye da ɗaya daga cikinsu. Faɗi wanne: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.none_account": {
+      "text": "@{name} ba shi da asusu da aka ajiye. Aika bayanan asusun, ko ku biya lambar asusu maimakon haka.",
+      "reviewed": false
+    },
+    "wa.smart.none_phone": {
+      "text": "@{name} ba shi da lambar waya da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.none_place": {
+      "text": "@{name} ba shi da adireshi da aka ajiye. Ina zai je?",
+      "reviewed": false
+    },
+    "wa.smart.none_person": {
+      "text": "@{name} ba shi da mutum da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.group_ask": {
+      "text": "Kuna da @{name} tuni. A ajiye wannan ma a haɗa su ƙarƙashin @{name}?\n\n{card}\n\nZai shiga {where}. Kowanne zai riƙe sunansa ma.",
+      "reviewed": false
+    },
+    "wa.smart.grouped": {
+      "text": "An haɗa su ƙarƙashin @{name}: {parts}. Rubuta @{name} don ganin su; \"send 20k to @{name}\" zai biya babban asusunsa.",
+      "reviewed": false
+    },
+    "wa.smart.group_how": {
+      "text": "Don haɗawa, ambaci abubuwa biyu ko fiye da aka ajiye da sunan rukunin, kamar \"group @ade-gtb and @ade-phone as @ade\".",
+      "reviewed": false
+    },
+    "wa.smart.not_all": {
+      "text": "Ban sami duka su ba cikin abubuwan da kuka ajiye. Rubuta @ don ganin su.",
+      "reviewed": false
+    },
+    "wa.smart.no_nesting": {
+      "text": "@{name} rukuni ne tuni. Rukuni ba zai iya ɗaukar wani rukuni ba.",
+      "reviewed": false
+    },
+    "wa.smart.not_smart": {
+      "text": "@{name} ba rukunin abubuwan da aka ajiye ba ne.",
+      "reviewed": false
+    },
+    "wa.smart.ungrouped": {
+      "text": "An raba @{name}. Sassansa suna nan: {parts}.",
+      "reviewed": false
+    },
+    "wa.smart.changed": {
+      "text": "An gama. Rubuta @{name} don ganinsa.",
+      "reviewed": false
+    },
+    "wa.smart.emptied": {
+      "text": "Babu wani abu a cikin @{name}, don haka ya tafi. Sassansa suna nan.",
+      "reviewed": false
+    },
+    "wa.smart.name_back": {
+      "text": "@{part} kaɗai ya rage a cikin @{name}. A mayar masa da sunan @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.named_back": {
+      "text": "@{part} ya sake zama @{name}.",
+      "reviewed": false
+    },
+    "wa.smart.kept": {
+      "text": "@{name} zai zauna yadda yake.",
+      "reviewed": false
+    },
+    "wa.smart.which_account": {
+      "text": "Wane asusu ne na @{name}?\n{list}\n\nAmsa da lambar, bankin ko lambobin ƙarshe.",
+      "reviewed": false
+    },
+    "wa.smart.which_phone": {
+      "text": "Wace waya ce ta @{name}?\n{list}\n\nAmsa da lambar, kamfanin waya ko lambobin ƙarshe.",
+      "reviewed": false
+    },
+    "wa.smart.which_place": {
+      "text": "Wane adireshi ne na @{name}?\n{list}\n\nAmsa da lambar ko sunansa.",
+      "reviewed": false
+    },
+    "wa.smart.which_person": {
+      "text": "Wanne daga cikin bayanan @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.which_part": {
+      "text": "Wanne daga cikin @{name}?\n{list}\n\nAmsa da lambar.",
+      "reviewed": false
+    },
+    "wa.smart.kind_account": {
+      "text": "asusu",
+      "reviewed": false
+    },
+    "wa.smart.kind_phone": {
+      "text": "waya",
+      "reviewed": false
+    },
+    "wa.smart.kind_place": {
+      "text": "adireshi",
+      "reviewed": false
+    },
+    "wa.smart.main_offer": {
+      "text": "Kun zaɓi {label} don @{name} sau biyu. A mayar da shi babban {what} na @{name}?",
+      "reviewed": false
+    },
+    "wa.smart.main_made": {
+      "text": "{label} shi ne babba na @{name} yanzu.",
+      "reviewed": false
+    },
+    "wa.smart.main_kept": {
+      "text": "An bar shi yadda yake.",
+      "reviewed": false
+    },
+    "wa.smart.main_not_yours": {
+      "text": "Wanda ke kula da abubuwan da kasuwancin ya ajiye ne kaɗai zai iya canza hakan.",
+      "reviewed": false
+    },
+    "wa.smart.all": {
+      "text": "Duka su",
+      "reviewed": false
+    },
+    "wa.airtime.airtime": {
+      "text": "Katin waya {amount}",
+      "reviewed": false
+    },
+    "wa.airtime.data": {
+      "text": "Data {size}",
+      "reviewed": false
+    },
+    "wa.airtime.would": {
+      "text": "{what} zuwa {who}: {network} {number}.",
+      "reviewed": false
+    },
+    "wa.airtime.network_guess": {
+      "text": "Lambar tana kama da {network} daga lambobinta na farko; lambobi suna canza kamfani, don haka ku duba kafin ku saya.",
+      "reviewed": false
+    },
+    "wa.airtime.not_yet": {
+      "text": "Katin waya da data ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
+      "reviewed": false
+    },
+    "wa.smart.none_electricity": {
+      "text": "@{name} ba shi da asusun wutar lantarki da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.smart.none_tv": {
+      "text": "@{name} ba shi da asusun TV da aka ajiye.",
+      "reviewed": false
+    },
+    "wa.bill.not_yet": {
+      "text": "Wutar lantarki da TV ba su samu a Taskiem ba tukuna: ba a sayi komai ba.",
+      "reviewed": false
+    },
+    "wa.bill.prepared": {
+      "text": "A shirye don sayen {what} ga {who}: {biller} {number}.",
+      "reviewed": false
+    },
+    "wa.bill.name": {
+      "text": "Sunan da ke kai: {name}",
+      "reviewed": false
+    },
+    "wa.bill.address": {
+      "text": "Adireshi: {address}",
+      "reviewed": false
+    },
+    "wa.bill.again": {
+      "text": "An sayi irin wannan ga wannan lamba a cikin kwana ɗaya da ya wuce: duba kada a saya sau biyu.",
+      "reviewed": false
+    },
+    "wa.bill.which": {
+      "text": "{question} {choices}. Sake faɗa tare da zaɓinka.",
+      "reviewed": false
+    },
+    "wa.bill.how_much": {
+      "text": "{what} nawa? Sake faɗa tare da adadin.",
+      "reviewed": false
+    },
+    "wa.bill.result.paid": {
+      "text": "An sayi {what} ga {who}.",
+      "reviewed": false
+    },
+    "wa.bill.result.token": {
+      "text": "Token ɗinka: {token} ({units}).",
+      "reviewed": false
+    },
+    "wa.bill.result.failed": {
+      "text": "Ba a saya ba: {what} ga {who}. {reason} Kuɗin ya dawo cikin walat ɗinka.",
+      "reviewed": false
+    },
+    "wa.bill.result.reversed": {
+      "text": "Mai sayarwa ya mayar da {what} ga {who}: kuɗin ya dawo cikin walat ɗinka.",
+      "reviewed": false
+    },
+    "wa.bill.result.rejected": {
+      "text": "Ba a saya ba: an ƙi {what} ga {who}.",
+      "reviewed": false
+    },
+    "wa.bill.prepared_to": {
+      "text": "A shirye don sayen {what} ga {biller} {number}.",
+      "reviewed": false
+    },
+    "you.chat.business": {
+      "text": "Wannan na kasuwanci ne. Ku danna Start something don ku samu ɗaya.",
+      "reviewed": false
+    },
+    "you.chat.start": {
+      "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: {link}",
+      "reviewed": false
+    },
+    "you.chat.start_no_link": {
+      "text": "Start something zai yi muku kasuwancin ku, tare da hirar sa: nemi Start something a menu na Taskiem.",
+      "reviewed": false
+    },
+    "you.chat.orders": {
+      "text": "Odar ku suna ƙarƙashin Orders, a You: kowanne yana faɗin inda ya kai.",
+      "reviewed": false
+    },
+    "you.chat.no_wallet": {
+      "text": "Ku fara buɗe walat ɗin ku na Taskiem: Wallet, a You.",
+      "reviewed": false
+    },
+    "you.chat.no_number": {
+      "text": "Lambar asusun walat ɗin ku ba ta shirya ba tukuna: ku buɗe Wallet, a You, ku danna Finish.",
+      "reviewed": false
+    },
+    "you.chat.on_hold": {
+      "text": "An dakatar da walat ɗinku na Taskiem: ba za a iya biya ko saya komai daga gare shi ba yanzu. Rubuta wa tallafin Taskiem don sanin dalili.",
+      "reviewed": false
+    },
+    "you.chat.closed": {
+      "text": "An rufe walat ɗinku na Taskiem: ba za a iya biya ko saya komai daga gare shi ba.",
+      "reviewed": false
+    },
+    "you.chat.account": {
+      "text": "Lambar asusun walat ɗin ku na Taskiem:\nLambar asusu: {account}\nBanki: {bank}\nSunan asusu: {name}\nKowa zai iya aiko muku da kuɗi a ciki.",
+      "reviewed": false
+    },
+    "you.pay.wallet_not_paid": {
+      "text": "Ba a iya biyan walat ɗin Taskiem ɗinsu yanzu ba: babu kuɗin da ya fita daga walat ɗinku. Sake gwadawa.",
+      "reviewed": false
+    },
+    "you.pays.share_line": {
+      "text": "Na biya {amount} daga walat ɗina na Taskiem.",
+      "reviewed": false
+    },
+    "you.pay.unknown": {
+      "text": "Ba za mu iya cewa ko {amount} ya isa ga {to} ba tukuna. Taskiem na dubawa da banki; ana ƙidaya shi a iyakar yau har sai lokacin.",
+      "reviewed": false
+    },
+    "you.pay.push_title": {
+      "text": "Biya",
+      "reviewed": false
+    },
+    "button.start_something": {
+      "text": "Start something",
+      "reviewed": false,
+      "same": true
+    },
+    "you.pays.not_found": {
+      "text": "Babu wani abu irin wannan da za ku biya.",
+      "reviewed": false
+    },
+    "you.pays.one": {
+      "text": "Ku biya abu ɗaya: oda, takardar kuɗi ko katin kaso.",
+      "reviewed": false
+    },
+    "you.pays.closed": {
+      "text": "An rufe wannan odar.",
+      "reviewed": false
+    },
+    "you.pays.paid": {
+      "text": "An riga an biya wannan: babu abin da ya rage a biya.",
+      "reviewed": false
+    },
+    "you.pays.paid_wallet": {
+      "text": "An biya wannan daga walat na Taskiem: zai nuna an biya da zarar sun ƙidaya shi.",
+      "reviewed": false
+    },
+    "you.pays.busy": {
+      "text": "Ana kan biyan wannan daga walat na Taskiem, ko yana jiran banki ya duba shi. Ku jira ya ƙare kafin ku biya.",
+      "reviewed": false
+    },
+    "you.pays.no_account": {
+      "text": "Ba su da walat na Taskiem ko lambar asusu da za a biya daga walat ɗinku. Ku biya a shafin biyansu maimakon haka.",
+      "reviewed": false
+    },
+    "you.pays.own_share": {
+      "text": "Wannan katin kason ku ne: sauran ne za su biya shi.",
+      "reviewed": false
+    },
+    "you.pays.other_share": {
+      "text": "Wannan kason na wani ne a ƙungiyar.",
+      "reviewed": false
+    },
+    "you.pays.shares_order": {
+      "text": "Kowa yana biyan kason sa na wannan odar: ku biya daga kwandon a hirarku ko ƙungiyarku.",
+      "reviewed": false
+    },
+    "you.pays.new_price": {
+      "text": "Wannan odar tana jiran ku amince da sabon farashi. Ku tambaye su a hira.",
+      "reviewed": false
+    },
+    "you.pays.outside": {
+      "text": "Suna karɓar biyan wannan a wajen manhajar. Ku tambaye su yadda za ku biya.",
+      "reviewed": false
+    },
+    "you.pays.after_accept": {
+      "text": "Za ku biya da zarar sun amince da odarku. Za su gaya muku a hira.",
+      "reviewed": false
+    },
+    "you.pays.later": {
+      "text": "Ba a neman komai a wannan odar yanzu: za su faɗi lokacin da sauran zai cika.",
+      "reviewed": false
+    },
+    "you.pays.other_currency": {
+      "text": "Wannan takardar kuɗi tana cikin {currency}: walat ɗinku tana biyan naira kawai. Ku biya a shafin takardar.",
+      "reviewed": false
+    },
+    "you.pays.void": {
+      "text": "An soke wannan takardar kuɗi: babu abin da za a biya.",
+      "reviewed": false
+    },
+    "you.pays.which_share": {
+      "text": "Ku faɗi wane katin kaso za a biya: hirarsa ko ƙungiyarsa, da katin.",
+      "reviewed": false
+    },
+    "you.pays.not_a_share": {
+      "text": "Katin kaso kaɗai ake biya ta wannan hanyar.",
+      "reviewed": false
+    },
+    "you.pays.you_blocked": {
+      "text": "Kun toshe su. Ku buɗe su don biyan kasonsu.",
+      "reviewed": false
+    },
+    "you.pays.not_accepted": {
+      "text": "Ku amince da buƙatar saƙonsu kafin ku biya su.",
+      "reviewed": false
+    },
+    "you.pays.no_way": {
+      "text": "Ba su da walat na Taskiem ko asusun banki da za a biya daga naku. Ku biya su daga manhajar bankinku da asusun da ke kan katin.",
+      "reviewed": false
+    },
+    "you.pays.cannot_pay": {
+      "text": "Ba za a iya biyan su daga walat ɗinku yanzu ba. Ku biya su ta wata hanya.",
+      "reviewed": false
+    },
+    "you.pays.bank_new": {
+      "text": "An canza asusun bankinsu kwanan nan: ku biya su ta wata hanya, ko ku sake gwadawa bayan {time}.",
+      "reviewed": false
+    },
+    "you.pays.amount_changed": {
+      "text": "Yanzu {amount} ne: ku sake duba kafin ku biya.",
+      "reviewed": false
+    },
+    "you.pays.gone": {
+      "text": "Wannan ba naku ba ne ku biya kuma: ba a aika komai ba.",
+      "reviewed": false
+    },
+    "you.pays.expired": {
+      "text": "Lambar asusun wannan ta ƙare: ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.changed_amount": {
+      "text": "Yanzu {amount} ne, ba {was} ba: ba a aika komai ba. Ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.changed_where": {
+      "text": "Inda ake biyan sa ya canza tun lokacin da kuka duba: ba a aika komai ba. Ku sake farawa don biyan sa.",
+      "reviewed": false
+    },
+    "you.pays.no_share_from": {
+      "text": "Babu katin kaso daga {name} da ke jiran ku biya.",
+      "reviewed": false
+    },
+    "you.pays.no_share": {
+      "text": "Babu katin kaso da ke jiran ku biya.",
+      "reviewed": false
+    },
+    "you.pays.which_order": {
+      "text": "Ku faɗi wace oda: lambarta, kamar \"pay order 7KQ2\".",
+      "reviewed": false
+    },
+    "you.pays.no_order": {
+      "text": "Babu ɗaya daga cikin odarku da yake {reference}.",
+      "reviewed": false
+    },
+    "you.pays.many_orders": {
+      "text": "Fiye da oda ɗaya na ku ta ƙare da {reference}: ku faɗi cikakkiyar lambarta, kamar \"pay order {example}\".",
+      "reviewed": false
+    },
+    "you.pays.slow_down": {
+      "text": "Gwaje-gwaje sun yi yawa. Ku jira ɗan lokaci ku sake gwadawa.",
+      "reviewed": false
+    },
+    "you.pays.door_blocked": {
+      "text": "Wannan kasuwancin ba ya karɓar saƙonni daga gare ku.",
+      "reviewed": false
+    },
+    "you.pays.area_off": {
+      "text": "Wannan kasuwancin ya kashe wannan a yanzu. Ku tambaye su a hira.",
+      "reviewed": false
+    },
+    "you.pays.earlier": {
+      "text": "An yi wannan odar da lambarku kafin ta kasance a asusunku, don haka ba za a iya biyan ta nan ba. Ku yi hira da kasuwancin a kanta.",
+      "reviewed": false
+    },
+    "you.pays.not_failed": {
+      "text": "Biyan da bai isa gare su ba kaɗai ake sake gwadawa.",
+      "reviewed": false
+    },
+    "you.pays.share_back": {
+      "text": "Banki ya mayar da {amount} da na biya daga walat ɗina na Taskiem: ba a biya wannan kason ba tukuna.",
+      "reviewed": false
+    },
+    "wa.pay.result.add_to": {
+      "text": "A ƙara wannan asusun zuwa @{name}? Zai zama @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: After a payment to an account not saved whose name matches a saved person or Smarto: offered to add it there; Yes and No follow"
+    },
+    "wa.pay.add_to.done": {
+      "text": "An ƙara: @{name} yana riƙe da wannan asusun yanzu, a matsayin @{new_name}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The account paid was added to the saved person or Smarto"
+    },
+    "wa.pay.add_to.no": {
+      "text": "To. Ba za a sake tambaya ba game da wannan asusun.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person said no to adding the account paid to a saved person or Smarto"
+    },
+    "wa.pay.add_to.gone": {
+      "text": "Ba a ba da wannan kuma.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The person answered an offer to add an account that no longer stands (saved since, or answered elsewhere)"
+    },
+    "payroll.stale.approved": {
+      "text": "An riga an amince da albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere; who is not known"
+    },
+    "payroll.stale.approved_by": {
+      "text": "{by} ya riga ya amince da albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere, by the person named"
+    },
+    "payroll.stale.approved_by_in": {
+      "text": "{by} ya riga ya amince da albashin {period} a {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Approve pressed after the payroll was approved elsewhere: who, and where ({where} is Taskiem, Payrolla or another app's name)"
+    },
+    "payroll.stale.lock_ask": {
+      "text": "A kulle a biya?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): after saying a payroll is already approved, to someone who may lock it (with a Lock and pay button)"
+    },
+    "payroll.stale.locked": {
+      "text": "An riga an kulle albashin {period}. Payrolla za ta biya kowa a {date}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was locked elsewhere: when it pays"
+    },
+    "payroll.stale.cancelled": {
+      "text": "An soke albashin {period}, don haka babu abin da za a yanke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was cancelled"
+    },
+    "payroll.stale.draft": {
+      "text": "An mayar da albashin {period} don a sake shirya shi, don haka babu abin da za a yanke tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere; who is not known"
+    },
+    "payroll.stale.sent_back_by": {
+      "text": "{by} ya mayar da albashin {period} don a sake shirya shi, don haka babu abin da za a yanke tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll was sent back (rejected) elsewhere, by the person named"
+    },
+    "payroll.stale.waiting": {
+      "text": "Ba a amince da albashin {period} ba tukuna: a amince da shi tukuna.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's Lock and pay pressed on a payroll waiting for approval again (with Approve and Reject buttons for those who may)"
+    },
+    "payroll.stale.changed": {
+      "text": "Albashin {period} ya canza tun wancan saƙon. Ga shi yanzu:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): an old Approve or Lock and pay pressed on a payroll whose people or totals changed since its card was sent (recalculated, a bonus added): nothing is asked; the payroll as it is now follows, with fresh buttons"
+    },
+    "payroll.stale.now": {
+      "text": "Albashin {period} yanzu {state} ne, don haka babu abin da za a yanke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Payroll cards updated in place (api/payroll_cards_live.go): a card's button pressed after the payroll moved on to being paid or paid; {state} is a payroll's state in a sentence"
+    },
+    "payroll.code.type_approve_sum": {
+      "text": "Rubuta ta a nan don amincewa da albashin {period}: {amount} ga {people}. Tana aiki sau ɗaya, na minti 5.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: This month's payroll (api/payroll_runs_chat.go): in the chat thread: type the code to approve, naming what is approved: the payroll's total paid out and its people as Payrolla has them now"
+    },
+    "payroll.staff.add_title": {
+      "text": "Saka {name} cikin albashi",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): the WhatsApp Add someone form's title, {name} the person said or the staff member"
+    },
+    "payroll.staff.add_cta": {
+      "text": "Saka cikin albashi",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): the button that opens the Add someone form, in WhatsApp (a Flow's button, at most 30 characters) and on Telegram (a Mini App's button)"
+    },
+    "payroll.staff.add_flow": {
+      "text": "Saka {name} cikin albashi a wannan fom: albashinsa, sannan asusun bankinsa. Sunan asusun daga banki zai bayyana kafin ka ajiye. Danna *{cta}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add_flow.go): \"add musa to payroll\" on WhatsApp with Flows set up: the message carrying the Add someone form; {cta} is payroll.staff.add_cta"
+    },
+    "payroll.staff.add_mini_app": {
+      "text": "Saka {name} cikin albashi a wannan fom, tare da albashinsa da asusun bankinsa. Sunan asusun daga banki zai bayyana kafin ka ajiye.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): \"add musa to payroll\" on Telegram: the message over the button that opens the Add someone form as a Mini App"
+    },
+    "payroll.staff.added": {
+      "text": "An saka {name} — {bank} {last4}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said in the thread once someone is added from the WhatsApp form or the Telegram Mini App; {bank} the bank's name, {last4} the account's last four digits already masked (••2222)"
+    },
+    "payroll.staff.added_plain": {
+      "text": "An saka {name} cikin albashi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Staff by chat (api/payroll_add.go): said once someone is added, when Payrolla gave no account for them"
+    },
+    "payroll.words.ask_remove_bonus": {
+      "text": "A cire kyautar {amount} ta {name} ({reason}) daga albashin {period}? Abin da yake karɓa yanzu {net} ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a bonus, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.ask_remove_deduction": {
+      "text": "A cire ragin {amount} ({reason}) daga albashin {name} na {period}? Abin da yake karɓa yanzu {net} ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): asks yes before removing a deduction, with its reason and their take-home pay now ({net}, from Payrolla)"
+    },
+    "payroll.words.remove_which": {
+      "text": "{name} yana da fiye da ɗaya a albashin {period}:",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than one bonus or deduction; the list follows, one a line"
+    },
+    "payroll.words.remove_line_bonus": {
+      "text": "{n}. Kyautar {amount}, don {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one bonus in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_line_deduction": {
+      "text": "{n}. Ragin {amount}, don {reason}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): one deduction in the list asked about ({n}: its number)"
+    },
+    "payroll.words.remove_how": {
+      "text": "Wanne? Faɗi lambarsa, ko adadinsa kamar: the 50k one.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after the list: how to answer (the typed words \"the 50k one\" stay English)"
+    },
+    "payroll.words.remove_more": {
+      "text": "Da ƙarin {count} da ba a jera a nan ba: cire su a shafin albashin: {url}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a person with more than nine bonuses or deductions: the list shows nine; how many more there are, and the payroll's page to remove one of those"
+    },
+    "payroll.words.remove_none": {
+      "text": "{name} ba shi da kyauta ko ragi a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's adjustment\" when they have none"
+    },
+    "payroll.words.remove_none_bonus": {
+      "text": "{name} ba shi da kyauta a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove zainab's bonus\" when they have none"
+    },
+    "payroll.words.remove_none_deduction": {
+      "text": "{name} ba shi da ragi a albashin {period}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"remove musa's deduction\" when they have none"
+    },
+    "payroll.words.remove_gone": {
+      "text": "Wannan kyautar ko ragin ba ya cikin albashin kuma. Babu abin da ya canza.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): a bonus or deduction picked that is no longer in the payroll"
+    },
+    "payroll.words.done_remove": {
+      "text": "An gama. An cire shi: {name} yanzu zai karɓi {net} a wannan watan (a da {before} ne).",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after removing a bonus or a deduction, with their take-home pay from Payrolla"
+    },
+    "payroll.words.ask_compute": {
+      "text": "A sake lissafin albashin {period}? Payrolla za ta sake lissafin albashin kowa yadda yake yanzu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"recalculate payroll\": asks yes first"
+    },
+    "payroll.words.done_compute": {
+      "text": "An gama. Albashin {period} yanzu zai biya {people} {amount}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after recalculating: the payroll's people and total, from Payrolla"
+    },
+    "payroll.words.ask_cancel": {
+      "text": "A soke albashin {period} ({people}, {amount})? Ba za a iya mayar da shi ba: don biyan kowa na {period}, sai ka sake shirya shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\": asks yes, with the people, the total, and that it can't be undone"
+    },
+    "payroll.words.done_cancel": {
+      "text": "An soke. Ba za a biya albashin {period} ba.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): after cancelling a payroll"
+    },
+    "payroll.words.cancel_approved": {
+      "text": "Albashin da aka amince da shi, mutum ne kawai zai iya soke shi a cikin Payrolla.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" for a payroll approved or later (Payrolla's rule: only a person in Payrolla cancels it)"
+    },
+    "payroll.words.cancel_none": {
+      "text": "Babu albashin {period} da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel november payroll\" with no payroll for that month"
+    },
+    "payroll.words.cancel_none_any": {
+      "text": "Babu albashin da za a soke.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel payroll\" with no payroll at all"
+    },
+    "payroll.words.cancel_month": {
+      "text": "Ban gane wane wata ne \"{month}\" ba. Faɗe shi kamar haka: cancel november payroll.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Removing, recalculating and cancelling by chat (api/payroll_chat_words.go): \"cancel decmber payroll\": the word said for the month is not a month, so nothing is picked; the typed example \"cancel november payroll\" stays English"
+    },
+    "menu.pay.account.ask.note": {
+      "text": "'Yan kalmomi don bayanin bankinsu? Aika skip idan babu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A question the chat asks for a menu action, and a form's label (api/chat_actions.go)"
+    },
+    "wa.pay.pasted.ask": {
+      "text": "Wannan asusun {name} ne ({bank} {account}). Don biya, aika nawa kuma domin me, kamar 5k for stock. Don ajiye shi a Saved, aika save {save}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Answer to account details sent alone in the Taskiem chat (a number, a bank, maybe a name): the bank's name for the account, the bank and the last four digits; asks the amount and what for, or offers to keep it in Saved under a name ({save})"
+    },
+    "button.not_for_invoice": {
+      "text": "Ba na takarda ba",
+      "reviewed": false
+    },
+    "wa.explain.ask": {
+      "text": "Menene {amount} da ya shigo a {when}?",
+      "reviewed": false
+    },
+    "wa.explain.reason.owner_money": {
+      "text": "Kuɗin mai shi",
+      "reviewed": false
+    },
+    "wa.explain.reason.loan": {
+      "text": "Bashi",
+      "reviewed": false
+    },
+    "wa.explain.reason.own_transfer": {
+      "text": "Daga asusunmu",
+      "reviewed": false
+    },
+    "wa.explain.reason.sale": {
+      "text": "Sayarwa ba takarda",
+      "reviewed": false
+    },
+    "wa.explain.reason.not_ours": {
+      "text": "Ba namu ba",
+      "reviewed": false
+    },
+    "wa.explain.other": {
+      "text": "Wani…",
+      "reviewed": false
+    },
+    "wa.explain.words_ask": {
+      "text": "Menene shi? Faɗa a ƙananan kalmomi, kamar *POS settlement* (har harafi 60).",
+      "reviewed": false
+    },
+    "wa.explain.words_long": {
+      "text": "Ya wuce harafi 60. Faɗa a gajarta.",
+      "reviewed": false
+    },
+    "wa.explain.done": {
+      "text": "An yi masa alama a matsayin {what}. Za a iya sokewa a shafin ma'amalar.",
+      "reviewed": false
+    },
+    "wa.explain.done_link": {
+      "text": "An yi masa alama a matsayin {what}. Za a iya sokewa a shafin ma'amalar: {link}",
+      "reviewed": false
+    },
+    "wa.explain.said.owner_money": {
+      "text": "kuɗin mai shi",
+      "reviewed": false
+    },
+    "wa.explain.said.loan": {
+      "text": "bashi",
+      "reviewed": false
+    },
+    "wa.explain.said.own_transfer": {
+      "text": "kuɗi daga asusunmu",
+      "reviewed": false
+    },
+    "wa.explain.said.sale": {
+      "text": "sayarwa ba takardar kuɗi",
+      "reviewed": false
+    },
+    "wa.explain.said.not_ours": {
+      "text": "ba namu ba, za a mayar",
+      "reviewed": false
+    },
+    "wa.explain.said.other": {
+      "text": "wani kuɗin shiga: {words}",
+      "reviewed": false
+    },
+    "wa.explain.confirm": {
+      "text": "In yi wa {amount} da ya shigo a {when} alama a matsayin {what}?",
+      "reviewed": false
+    },
+    "wa.explain.reminder": {
+      "text": "Amsa *eh* don yi alama ko *a'a* don barin sa.",
+      "reviewed": false
+    },
+    "wa.explain.left": {
+      "text": "An bar shi yadda yake.",
+      "reviewed": false
+    },
+    "wa.explain.refused": {
+      "text": "Ban iya yi masa alama ba: {reason}",
+      "reviewed": false
+    },
+    "wa.money.confirm_cash_in_reason": {
+      "text": "In rubuta {amount} kuɗin da ya shigo: {what}, a matsayin {said}?",
+      "reviewed": false
+    },
+    "wa.money.recorded_in_reason": {
+      "text": "An rubuta. {amount} ya shigo, a matsayin {said}.",
+      "reviewed": false
+    },
+    "money.daily.not_explained": {
+      "text": "Biya {n}, {amount}, ba a bayyana ba tukuna.",
+      "reviewed": false
+    },
+    "money.daily.not_explained_one": {
+      "text": "Biya 1, {amount}, ba a bayyana ba tukuna.",
+      "reviewed": false
+    },
+    "money.daily.to_match": {
+      "text": "Faɗi menene shi a To match: {link}",
+      "reviewed": false
+    },
+    "money.daily.explained_head": {
+      "text": "Abin da ma'aikatanka suka faɗa tun taƙaitawar ƙarshe:",
+      "reviewed": false
+    },
+    "money.daily.explained": {
+      "text": "{name} ya ce {amount} {what} ne.",
+      "reviewed": false
     }
   }
 }

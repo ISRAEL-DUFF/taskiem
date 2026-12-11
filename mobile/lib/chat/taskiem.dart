@@ -30,6 +30,7 @@ import 'cards.dart';
 import 'chat_link_page.dart' show showCustomersSheet;
 import 'chats.dart';
 import 'composer.dart';
+import 'wallet_page.dart' show openWalletSend;
 import 'connect.dart';
 import 'live.dart';
 import 'made_tools.dart';
@@ -42,16 +43,26 @@ import 'tags.dart';
 import 'thread.dart';
 import 'tool_forms.dart' show toolDetail;
 import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
+import 'sale_card.dart' show SaleCardData, SaleChatCard;
 import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'bookings_page.dart' show BookingsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'bills_page.dart' show BillsPage, openBill;
+import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
+import 'money_in_card.dart' show MatchedData, MatchedMessage, MoneyInChatCard, MoneyInData;
 import 'payments_page.dart' show SentPaymentsPage;
-import 'pay_diary.dart' show PayChatCard, PayDiaryLine;
-import 'payroll_page.dart' show PayrollPage;
+import 'pay_diary.dart' show PayChatCard, PayDiaryLine, PayReadyCard;
+import 'payroll_links.dart' show payrollPageOf;
 import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
+import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
+import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
+import 'page_order_card.dart' show PageOrderCardData, PageOrderChatCard;
+import 'leak_card.dart' show LeakCardData, LeakChatCard;
+import 'account_card.dart' show AccountChatCard, accountCardOf;
+import 'voice_note_card.dart' show HeardNote, HeardQuote, TaskiemVoiceNote, VoiceNoteState, deleteTaskiemRecording, heardOf, heardWords, voiceNoteState;
+import 'payroll_team.dart' show PayrollAddChatCard, payrollAddCardOf;
 import 'payslip.dart' show PayslipChatCard, payslipCardOf;
 import 'pages_page.dart' show PagesPage, openPage;
 import 'recipes.dart' show openRecipes;
@@ -59,6 +70,7 @@ import 'saved_accounts.dart' show SavedAccountsPage;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'purchases_page.dart' show openPurchase;
 import 'order_sheet.dart' show OrderStart, showOrderSheet;
+import 'stock_card.dart' show LowStockCard, ReorderAnswer, lowStockOf, reorderOf;
 import 'team_pages.dart' show StaffPage, TasksPage, openTasks;
 import 'storefront_orders_page.dart' show DeliveriesPage, openStorefrontOrder, showRiderSheet;
 import 'tool_sheet.dart';
@@ -68,6 +80,7 @@ import 'words.dart';
 import 'save_as.dart' show saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import '../kit/mobile.dart' show TkRoute, afterSlideIn;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../school/school_chasing.dart' show DebtorsPage;
 import '../school/school_clearance.dart' show ClearancePage;
 import '../school/school_money.dart' show PaymentsPage;
@@ -396,6 +409,12 @@ class TaskiemData extends ChangeNotifier {
     _merge(out.messages);
   }
 
+  /// What a card's answer said (a matched message, the cards as they now
+  /// are), kept as the history keeps them.
+  void merge(List<TaskiemMessage> add) {
+    if (add.isNotEmpty) _merge(add);
+  }
+
   void _merge(List<TaskiemMessage> add) {
     if (_disposed) return;
     messages = mergeTaskiem(messages ?? const [], add);
@@ -414,6 +433,13 @@ class TaskiemData extends ChangeNotifier {
   /// Said: shown at once with a clock, then what the server says. A
   /// button's choice is its id, with its title as the words.
   Future<void> say({String? text, String? reply}) async {
+    // On You, a business's command is answered with a Start something
+    // button (personal-money.md, phase 2): it opens Start something here.
+    final start = onStartSomething;
+    if (reply == 'you:start' && start != null) {
+      start();
+      return;
+    }
     final words = text?.trim() ?? '';
     TaskiemLine? mine;
     if (words.isNotEmpty) {
@@ -451,8 +477,17 @@ class TaskiemData extends ChangeNotifier {
     if (reply == null && !_giveBack.isClosed) _giveBack.add(mine.m.text);
   }
 
+  /// On You: Start something opens (the chat's `you:start` button).
+  VoidCallback? onStartSomething;
+
   /// A voice note or a photo: read as one sent on WhatsApp.
   Future<void> sendFile(PickedFile f, String caption) async {
+    if (chats.auth.isYou) {
+      // Not read in the Taskiem chat on You yet (personal-money.md, phase 2).
+      error = 'Photos and voice notes are not read here yet. Write it instead.';
+      _changed();
+      return;
+    }
     busy = true;
     error = null;
     _changed();
@@ -555,6 +590,28 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
     onAttachSaved: (s) => unawaited(attachSavedFile(context, widget.data.chats.auth, s, (f) => _composer.currentState?.choose(f))),
   );
   final _composer = GlobalKey<ComposerState>();
+
+  /// Attach's own here, after Photo and Camera (the founder's demo, 10
+  /// December 2026): Saved (an "@" in the box, on the saved things), Send
+  /// money (the ways the Wallet's Send offers, for who may pay people; the
+  /// person's own wallet on You) and Pay a bill (airtime, data, electricity
+  /// and TV, `buyBills`, for the same people).
+  List<TkGridItem> _attachMore() {
+    final auth = widget.data.chats.auth;
+    return [
+      TkGridItem(
+        label: 'Saved',
+        icon: 'b-bookmark',
+        colour: TkGridColour.saved,
+        onTap: () {
+          _tags.beginSaved();
+          _composer.currentState?.focusBox();
+        },
+      ),
+      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, auth))),
+      if (auth.isYou || auth.can('money.pay')) TkGridItem(label: 'Pay a bill', icon: 'b-bolt', colour: TkGridColour.bill, onTap: () => unawaited(buyBills(context, auth, from: 'chat'))),
+    ];
+  }
 
   // The tools panel (ChatTools.tsx): every tool the person may open.
   late final _tools = ToolsController(chats: widget.data.chats)..clearSlash = _text.clear;
@@ -662,25 +719,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
   }
 
   /// A menu row's page, where the app has it as a screen.
-  bool _openPage(String path) {
-    final auth = widget.data.chats.auth;
-    final Widget? page = switch (path) {
-      '/bills' => BillsPage(auth: auth),
-      '/invoices' => InvoicesPage(auth: auth),
-      '/money' => MoneyPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/schools' || '/schools/payments' => StudentsPage(auth: auth),
-      '/schools/debtors' => DebtorsPage(auth: auth),
-      '/schools/clearance' => ClearancePage(auth: auth),
-      '/payments' => SentPaymentsPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/payroll' => PayrollPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/pages' => PagesPage(auth: auth, backLabel: 'Back to Taskiem'),
-      '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
-      _ => null,
-    };
-    if (page == null) return false;
-    unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
-    return true;
-  }
+  bool _openPage(String path) => openAppPage(context, widget.data.chats.auth, path, backLabel: 'Back to Taskiem', live: widget.data.chats.live);
 
   void _openTool(Tool tool, {String? openId, bool add = false}) {
     _tools.close();
@@ -714,7 +753,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       return;
     }
     if (tool.key == 'sell') {
-      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed));
+      unawaited(showSellSheet(context, auth: widget.data.chats.auth, onSold: landed, inChat: true));
       return;
     }
     if (tool.key == 'handover') {
@@ -958,6 +997,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                   listenable: _tools,
                   builder: (context, _) => Composer(
                     key: _composer,
+                    attachMore: _attachMore,
                     tools: d.chats.chatTools || _tools.made.isNotEmpty || _tools.pages.isNotEmpty ? _tools : null,
                     text: _text,
                     // TaskiemChat.tsx: with chat tools "Ask Taskiem, or @ to
@@ -1038,14 +1078,34 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
     if (x == null || x.local || x.m.text.isEmpty) return null;
     final m = x.m;
     final auth = widget.data.chats.auth;
-    final first = m.text.split('\n').first;
+    // The person's voice note (voice_note_card.dart): Delete the recording
+    // while it is kept; nothing to copy.
+    final note = voiceNoteState(m);
+    if (note == VoiceNoteState.gone) return null;
+    if (note == VoiceNoteState.play) {
+      return HeldActs(
+        what: 'Your voice note',
+        mine: true,
+        more: [
+          MenuItem('trash', 'Delete the recording', () {
+            unawaited(
+              deleteTaskiemRecording(context, auth, m).then((now) {
+                if (now != null) widget.data.merge([now]);
+              }),
+            );
+          }, danger: true),
+        ],
+      );
+    }
+    final said = heardWords(m);
+    final first = said.split('\n').first;
     return HeldActs(
       what: first.length > 60 ? first.substring(0, 60) : first,
       mine: m.inbound,
-      words: m.text,
+      words: said,
       more: [
         // Save as… (saved objects S1, part 4): in a business, its saved things for whoever may manage them.
-        MenuItem('note', 'Save as…', () => saveFromWords(context, auth, m.text, business: true)),
+        MenuItem('note', 'Save as…', () => saveFromWords(context, auth, said, business: true)),
       ],
     );
   }
@@ -1129,7 +1189,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
         of: (id: _idOf, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
         arrival: (x) => x.m.kind == 'diary'
             ? TkArrival.diary
-            : x.m.kind == 'chart' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
+            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
             ? TkArrival.card
             : TkArrival.bubble,
         now: d.chats.now(),
@@ -1160,6 +1220,10 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                             push(BookingsPage(auth: auth));
                           case 'owed':
                             push(InvoicesPage(auth: auth));
+                          case 'money_in':
+                            push(MoneyPage(auth: auth, backLabel: 'Back to Taskiem'));
+                          case 'to_match':
+                            push(InvoiceMatchPage(auth: auth));
                           case 'staff':
                             push(StaffPage(auth: auth));
                           case 'tasks':
@@ -1182,11 +1246,15 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                   AlertCards(
                     alerts: d.alerts,
                     auth: d.chats.auth,
+                    chats: d.chats,
                     now: d.chats.now(),
                     onChanged: () {
                       d.loadCards();
                       d.pull();
                     },
+                    onSaid: d.merge,
+                    // Not for an invoice: said as a reply button is.
+                    onReply: (reply, words) => unawaited(d.say(reply: reply, text: words)),
                     onOpen: (what, a) {
                       final tool = tools.where((x) => x.key == what).firstOrNull;
                       if (what == 'customer' && (a.id ?? '').isNotEmpty) {
@@ -1217,6 +1285,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                             entry: a.id!,
                             amount: a.amountKobo,
                             line: a.line,
+                            onMatched: (out) => d.merge(out.said),
                             onDone: () {
                               d.loadCards();
                               unawaited(d.pull().catchError((Object _) {}));
@@ -1304,22 +1373,121 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           // This month's payroll (P4b-3): its card, drawn from Payrolla now.
           if (m.kind == 'payroll_run') {
             final card = payrollCardOf(m.text);
-            if (card != null) return PayrollChatCard(key: ValueKey('payroll-${x.id}'), auth: d.chats.auth, run: card.run, period: card.period);
+            if (card != null) return PayrollChatCard(key: ValueKey('payroll-${x.id}'), auth: d.chats.auth, run: card.run, period: card.period, live: d.chats.live);
+          }
+          // "Add musa to payroll": the Add someone form opens from its card,
+          // over the chat; saved, the card says who was added.
+          if (m.kind == 'payroll_add') {
+            final card = payrollAddCardOf(m.text);
+            if (card != null) {
+              return PayrollAddChatCard(key: ValueKey('payroll-add-${x.id}'), auth: d.chats.auth, id: x.id, staff: card.staff, name: card.name, employee: card.employee);
+            }
           }
           // A payslip (P4b-4): the employee's own card, drawn from Payrolla now.
           if (m.kind == 'payslip') {
             final card = payslipCardOf(m.text);
             if (card != null) return PayslipChatCard(key: ValueKey('payslip-${x.id}'), auth: d.chats.auth, payslip: card.payslip, period: card.period);
           }
+          // A sale from the chat's Sell sheet: its card, with See the sale
+          // and Send receipt.
+          if (m.kind == 'sale') {
+            final card = SaleCardData.parse(m.text);
+            if (card != null) {
+              return SaleChatCard(key: ValueKey('sale-${x.id}'), auth: d.chats.auth, card: card, when: 'You, ${clock(m.createdAt)}', onDiary: d.pull);
+            }
+          }
+          // A spend said in words, checked and saved on its card; "what did
+          // I spend?" as bars by label (expense_card.dart).
+          if (m.kind == 'expense') {
+            final card = ExpenseCardData.parse(m.text);
+            if (card != null) {
+              return ExpenseChatCard(key: ValueKey('expense-${x.id}'), auth: d.chats.auth, id: x.id, card: card, onSaved: () => unawaited(d.pull().catchError((Object _) {})));
+            }
+          }
+          // Monday's card of last week's money (money_week_card.dart).
+          if (m.kind == 'money_week') {
+            final card = MoneyWeekData.parse(m.text);
+            if (card != null) {
+              return MoneyWeekChatCard(key: ValueKey('money-week-${x.id}'), auth: d.chats.auth, card: card, onSent: () => unawaited(d.pull().catchError((Object _) {})));
+            }
+          }
+          // An order from the business's page, followed to Delivered
+          // (page_order_card.dart).
+          if (m.kind == 'page_order') {
+            final card = PageOrderCardData.parse(m.text);
+            if (card != null) return PageOrderChatCard(key: ValueKey('page-order-${x.id}'), auth: d.chats.auth, id: x.id, card: card);
+          }
+          // A leak Taskiem found: closed from its card, Undo for 24 hours
+          // (leak_card.dart).
+          if (m.kind == 'leak') {
+            final card = LeakCardData.parse(m.text);
+            if (card != null) return LeakChatCard(key: ValueKey('leak-${x.id}'), auth: d.chats.auth, card: card);
+          }
+          // Account details sent alone: Pay and Save as on their card
+          // (account_card.dart).
+          if (m.kind == 'account_read') {
+            final card = accountCardOf(m.text);
+            if (card != null) return AccountChatCard(key: ValueKey('account-${x.id}'), auth: d.chats.auth, id: x.id, card: card);
+          }
+          // Money that came in, and a match made from its card with Undo
+          // (money_in_card.dart).
+          if (m.kind == 'money_in') {
+            final card = MoneyInData.parse(m.text);
+            if (card != null) {
+              return MoneyInChatCard(key: ValueKey('money-in-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now, onSaid: d.merge);
+            }
+          }
+          if (m.kind == 'matched') {
+            final card = MatchedData.parse(m.text);
+            if (card != null) {
+              return MatchedMessage(key: ValueKey('matched-${x.id}'), auth: d.chats.auth, m: m, card: card, first: prev == null || prev.m.inbound, onSaid: d.merge);
+            }
+          }
+          if (m.kind == 'spending') {
+            final chart = SpendingChartData.parse(m.text);
+            if (chart != null) return SpendingChatCard(auth: d.chats.auth, chart: chart);
+          }
           if (m.kind == 'chart') {
             final chart = ChartData.parse(m.text);
             if (chart != null) return ChartCard(chart: chart);
+          }
+          // "stock" answered: the low items as one card; "how many" of a
+          // low item a supplier sells: Reorder under the words
+          // (stock_card.dart).
+          if (m.kind == 'low_stock') {
+            final items = lowStockOf(m.text);
+            if (items != null) {
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: LowStockCard(
+                    key: ValueKey('low-stock-${x.id}'),
+                    items: items,
+                    auth: d.chats.auth,
+                    chats: d.chats,
+                    onStock: (a) {
+                      final tool = tools.where((t) => t.key == 'stock').firstOrNull;
+                      if (tool != null) _openTool(tool, openId: a.id);
+                    },
+                  ),
+                ),
+              );
+            }
+          }
+          if (m.kind == 'reorder') {
+            final r = reorderOf(m.text);
+            if (r != null) return ReorderAnswer(key: ValueKey('reorder-${x.id}'), name: r.name, reorder: r.reorder, chats: d.chats);
           }
           // A payment's (or a batch's) line says how it stands now (H7).
           if (m.kind == 'diary' && (m.payment != null || m.batch != null)) {
             return PayDiaryLine(auth: d.chats.auth, words: m.text, when: 'You, ${clock(m.createdAt)}', payment: m.payment, batch: m.batch);
           }
           if (m.kind == 'diary') return DiaryLine(words: m.text, when: 'You, ${clock(m.createdAt)}');
+          if (m.kind == 'pay_ready') {
+            return PayReadyCard(auth: d.chats.auth, text: m.text, payment: m.payment, status: m.paymentStatus, kind: m.paymentKind, onDone: d.pull);
+          }
           if (m.kind == 'receipt' || m.kind == 'paid_you') return PayChatCard(auth: d.chats.auth, kind: m.kind, text: m.text, payment: m.payment, status: m.paymentStatus);
           // startsRun: a run is one side's.
           final first = prev == null || prev.m.inbound != m.inbound;
@@ -1333,7 +1501,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
               choice: pressed[x.id],
               pressable: x.id == pressable && !d.busy,
               onPress: (b) => d.say(reply: b.id, text: b.title),
-              onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull),
+              onLink: (u) => openTaskiemLink(context, d.chats.auth, u, onDone: d.pull, live: d.chats.live),
               known: known,
               auth: d.chats.auth,
               now: d.chats.now(),
@@ -1450,9 +1618,13 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
     final m = widget.x.m;
     final mine = m.inbound;
     final buttons = m.buttons ?? const <TaskiemMessageButtonsItem>[];
+    // A voice note of the person's, with its bars and length; a reply to
+    // one, with what was heard (voice_note_card.dart).
+    final note = voiceNoteState(m, local: widget.x.local);
+    final heard = heardOf(m);
     // The time sits in the corner of the last line when there are no
-    // buttons and it came from here.
-    final inline = m.channel == 'web' && buttons.isEmpty;
+    // buttons and it came from here (under a note's bars, or the beta line).
+    final inline = m.channel == 'web' && buttons.isEmpty && note == VoiceNoteState.words && (heard?.note?.trim() ?? '').isEmpty;
     final meta = mine ? t.chatOutMeta : t.muted;
     final fold = reveal(m.text, _taps);
     final stamp = Row(
@@ -1571,10 +1743,11 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
         style: tkText(size: 15, lineHeight: 1.38, color: t.text),
       ),
     );
-    // TaskiemChat.tsx: a message's menu holds Copy (not one still going).
-    final copyable = !widget.x.local && m.text.isNotEmpty && widget.onHold != null;
+    // TaskiemChat.tsx: a message's menu holds Copy (not one still going);
+    // a voice note's, Delete the recording while it is kept.
+    final copyable = !widget.x.local && m.text.isNotEmpty && widget.onHold != null && note != VoiceNoteState.gone;
     return BubbleHold(
-      label: mine ? 'Your message' : 'Message from Taskiem',
+      label: note != VoiceNoteState.words ? 'Your voice note' : (mine ? 'Your message' : 'Message from Taskiem'),
       onHold: copyable ? (_) => widget.onHold!() : null,
       child: BubbleFrame(
         mine: mine,
@@ -1584,7 +1757,10 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
         children: [
           // As drawn: no name over Taskiem's words; this is its own
           // conversation (a screen reader hears "Message from Taskiem").
-          if (fold.folded)
+          if (heard != null) HeardQuote(heard: heard),
+          if (note != VoiceNoteState.words)
+            TaskiemVoiceNote(auth: widget.auth, id: m.id, voice: m.voice!)
+          else if (fold.folded)
             Semantics(
               button: true,
               label: 'Read more',
@@ -1592,6 +1768,7 @@ class _TaskiemBubbleState extends State<_TaskiemBubble> {
             )
           else
             words,
+          if (heard != null) HeardNote(heard: heard),
           // The documents it names, each as its card, read now.
           for (final r in cardRefs(m.text, widget.known))
             RefCard(
@@ -1857,4 +2034,29 @@ class RenderBleed extends RenderProxyBox {
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(-side, top, 0, 1);
+}
+
+/// A menu row's page (chat_actions.go `Page`), where the app has it as a
+/// screen; null where it has none.
+Widget? appPageOf(Auth auth, String path, {String backLabel = 'Back', ChatLive? live}) => switch (path) {
+  '/bills' => BillsPage(auth: auth),
+  '/invoices' => InvoicesPage(auth: auth),
+  '/money' => MoneyPage(auth: auth, backLabel: backLabel),
+  '/schools' || '/schools/payments' => StudentsPage(auth: auth),
+  '/schools/debtors' => DebtorsPage(auth: auth),
+  '/schools/clearance' => ClearancePage(auth: auth),
+  '/payments' => SentPaymentsPage(auth: auth, backLabel: backLabel),
+  '/pages' => PagesPage(auth: auth, backLabel: backLabel),
+  '/settings/saved' => SavedAccountsPage(auth: auth, mine: false),
+  // Payroll's pages (Payroll, Team, Account changes, a run, My pay…).
+  _ => payrollPageOf(auth, path, backLabel: backLabel, live: live),
+};
+
+/// A menu row's page opened over [context] (Today, search, the Taskiem
+/// chat), never its web link said in words; false where the app has none.
+bool openAppPage(BuildContext context, Auth auth, String path, {String backLabel = 'Back', ChatLive? live}) {
+  final page = appPageOf(auth, path, backLabel: backLabel, live: live);
+  if (page == null) return false;
+  unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page)));
+  return true;
 }

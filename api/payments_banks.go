@@ -30,13 +30,19 @@ func (s *Server) payBanks(ctx context.Context, tenant uuid.UUID, rl invoicing.Ra
 	if err != nil {
 		return nil, err
 	}
+	return s.rankBanks(ctx, tenant, banks, number)
+}
+
+// rankBanks is a payments account's list of banks (as savedBanks gives
+// it) with, for number, the likely ones first, as payBanks.
+func (s *Server) rankBanks(ctx context.Context, tenant uuid.UUID, banks []map[string]any, number string) ([]bankItem, error) {
 	items := bankItems(banks)
 	if len(items) == 0 {
 		return builtInBanks(), nil
 	}
 	most := map[string]int{}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT bank_code, count(*) FROM payments WHERE tenant_id = $1 AND status IN ('paid', 'sending', 'unknown')
+		rows, err := tx.Query(ctx, `SELECT bank_code, count(*) FROM payments WHERE tenant_id = $1 AND kind = 'transfer' AND status IN ('paid', 'sending', 'unknown')
 			GROUP BY bank_code ORDER BY count(*) DESC LIMIT 10`, tenant)
 		if err != nil {
 			return err

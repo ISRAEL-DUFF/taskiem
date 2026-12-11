@@ -121,9 +121,20 @@ func TestStockSalesByChat(t *testing.T) {
 	if r := w.yes(t, on); !strings.Contains(r, "Waiting for the transfer") || !strings.Contains(r, "You sold more Rice than Taskiem counted") {
 		t.Fatalf("waiting: %q", r)
 	}
-	if r := w.say(t, on, "sold bread 500"); !strings.Contains(r, "Nothing in your catalogue is called bread") {
-		t.Fatalf("unknown: %q", r)
+	// Not in the catalogue: kept as written, its money recorded, nothing
+	// counted; with no amount, the amount is asked for (phase 4).
+	if r := w.say(t, on, "sold 2 malt"); !strings.Contains(r, "*malt* is not in your products yet") {
+		t.Fatalf("unlisted, no amount: %q", r)
 	}
+	if r := w.say(t, on, "sold bread 500"); !strings.Contains(r, "for ₦500") || !strings.Contains(r, "Not in your products yet: bread.") {
+		t.Fatalf("unlisted: %q", r)
+	}
+	w.say(t, on, "no")
+	// In the owner's own words, read by the understanding engine.
+	if r := w.say(t, on, "abeg record say I sell 2 carton indomie, 20k cash"); !strings.Contains(r, "Sold 2 cartons Indomie for ₦20,000, in cash?") {
+		t.Fatalf("own words: %q", r)
+	}
+	w.say(t, on, "no")
 	// In Pidgin, after its sale word.
 	w.say(t, pn, "language pidgin")
 	pcm := func(id string, kv ...string) string { return lang.Default().Text(lang.PCM, id, kv...) }
@@ -203,6 +214,17 @@ func TestCreditSaleByChat(t *testing.T) {
 	owner.must(200, "POST", "/v1/stock/setup", nil)
 	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Indomie", "quantity": 10, "unit": "carton", "price_kobo": 1000000}, "Idempotency-Key", "i")
 
+	// How many, asked in the owner's words: the item by name, no model.
+	if r := w.say(t, on, "how many indomie do we have?"); !strings.Contains(r, "*Indomie*: 10 cartons.") {
+		t.Fatalf("how many: %s", r)
+	}
+	// On credit with no one named: who is asked, nothing recorded.
+	if r := w.say(t, on, "sold 2 cartons of indomie on credit"); !strings.Contains(r, "On credit to whom? Send: *sold 2 cartons of indomie on credit to* and their name.") {
+		t.Fatalf("credit to no one: %s", r)
+	}
+	if r := w.say(t, on, "sold 2 indomie on credit"); !strings.Contains(r, "On credit to whom?") {
+		t.Fatalf("credit to no one, by the engine: %s", r)
+	}
 	r := w.say(t, on, "sold 2 cartons of indomie credit to Ada")
 	if !strings.Contains(r, "Sold 2 cartons Indomie for ₦20,000, on credit?") || !strings.Contains(r, "Ada will owe ₦20,000 in all.") || !strings.Contains(r, "Ada is new") {
 		t.Fatalf("confirm: %q", r)
@@ -229,8 +251,39 @@ func TestCreditSaleByChat(t *testing.T) {
 	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "1. Ada: ₦29,000 (2 line(s))") {
 		t.Errorf("who owes: %q", r)
 	}
+	// In the owner's own words (the understanding engine): the customer
+	// named, a debt against them.
+	if r := w.say(t, on, "we just sold a carton of Indomie to Mama Tunde on credit"); !strings.Contains(r, "Sold 1 carton Indomie for ₦10,000, on credit?") ||
+		!strings.Contains(r, "Mama Tunde") {
+		t.Fatalf("own words: %q", r)
+	}
+	w.say(t, on, "cancel")
 	// Stock, but not invoices: refused.
 	if r := w.say(t, sn, "sold 1 carton indomie credit to Ada"); !strings.Contains(r, "invoice.manage") {
 		t.Errorf("no invoices: %q", r)
+	}
+}
+
+// A sale of something not in the catalogue yet (phase 4): recorded with
+// its money and no stock moved, then adding it is offered at the price
+// for one the sale says.
+func TestUnlistedSaleByChat(t *testing.T) {
+	w := shopWorld(t)
+	withStock(w.world)
+	owner := w.tenant(t, "Malt House", "ada@malt.test")
+	const on = "+2348010000083"
+	w.bind(t, owner, on)
+	owner.must(200, "POST", "/v1/stock/setup", nil)
+	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Indomie", "quantity": 10, "unit": "carton", "price_kobo": 1000000}, "Idempotency-Key", "i")
+
+	if r := w.say(t, on, "I sold 3 crates of malt 9,000 cash"); !strings.Contains(r, "₦9,000") || !strings.Contains(r, "Not in your products yet: malt.") {
+		t.Fatalf("confirm: %q", r)
+	}
+	r := w.yes(t, on)
+	if !strings.Contains(r, "Recorded S-") || !strings.Contains(r, "send *add product malt 3,000*") {
+		t.Fatalf("recorded: %q", r)
+	}
+	if day := owner.must(200, "GET", "/v1/stock/sales", nil); day["count"] != float64(1) || day["total_kobo"] != float64(900000) {
+		t.Fatalf("the day's sales: %+v", day)
 	}
 }

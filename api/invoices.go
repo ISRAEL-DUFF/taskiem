@@ -47,6 +47,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
 	s.matchingRoutes(r)
+	s.moneyExplainRoutes(r)
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
 	s.moneyLabelRoutes(r)
@@ -426,10 +427,14 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.runExploreScores(ctx)
 	// The queued pushes (push.go), to browsers and the app.
 	go s.RunPush(ctx)
+	// Money in on You, told on the person's devices (you_money_push.go).
+	go s.runMoneyInPushes(ctx)
 	// Approvals waiting, in the bell (whatsapp_approvals.go).
 	go s.RunApprovalBell(ctx)
 	// Payroll's morning check of Payrolla's wallet (payroll_payment_chat.go).
 	go s.runPayrollFunds(ctx)
+	// Monday's weekly money card in the Taskiem chat (chat_money_week.go).
+	go s.runMoneyWeek(ctx)
 	if s.Invoices == nil {
 		<-ctx.Done()
 		return nil
@@ -468,7 +473,7 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 // a while, and must not hold back a customer waiting for an account
 // number or a paid invoice's run.
 func (s *Server) runInvoicePayments(ctx context.Context) {
-	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger}
+	detector := &leaks.Detector{Pool: s.Invoices.Pool, Logger: s.Logger, Opened: s.LeakOpened}
 	if s.Invoices.LinkReceived == nil {
 		// A payment through a customer's link is the customer's money.
 		s.Invoices.LinkReceived = func(ctx context.Context, tenant, link uuid.UUID, r invoicing.Received) error {

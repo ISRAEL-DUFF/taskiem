@@ -173,9 +173,12 @@ class _ClearancePageState extends State<ClearancePage> {
 // --- Clear by override ---
 
 class OverrideSheet extends StatefulWidget {
-  const OverrideSheet({super.key, required this.auth, required this.student, this.now});
+  const OverrideSheet({super.key, required this.auth, required this.student, this.term = '', this.now});
   final Auth auth;
   final Map<String, dynamic> student;
+
+  /// The term the override clears (a published term's results); '' is the current one.
+  final String term;
   final DateTime Function()? now;
 
   @override
@@ -206,6 +209,7 @@ class _OverrideSheetState extends State<OverrideSheet> {
       await widget.auth.transport.send('POST', '$schoolApi/students/${str(widget.student['id'])}/clearance-override', body: {
         'reason': _reason.text.trim(),
         if (_until != null) 'ends_on': dayKey(_until!),
+        if (widget.term.isNotEmpty) 'term_id': widget.term,
       });
       if (!mounted) return;
       said(context, '${nameOr(widget.student)} is cleared');
@@ -249,7 +253,7 @@ class _OverrideSheetState extends State<OverrideSheet> {
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 46),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+                    decoration: tkFieldBox(context),
                     child: Row(
                       children: [
                         Expanded(child: Text(_until == null ? 'The end of the term' : dayWords(dayKey(_until!)), style: tkText(size: 15, color: t.text))),

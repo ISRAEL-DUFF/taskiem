@@ -980,7 +980,7 @@ class _Search extends StatelessWidget {
           child: Container(
             // Calm: WhatsApp's grey pill (docs/spec/mobile-app-look.md).
             height: 44,
-            decoration: BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(999)),
+            decoration: tkFieldBox(context, radius: 999),
             padding: const EdgeInsets.only(left: 16, right: 16),
             child: Row(
               children: [
@@ -997,7 +997,7 @@ class _Search extends StatelessWidget {
                       style: tkText(size: 16, color: t.text),
                       decoration: InputDecoration.collapsed(
                         hintText: 'Search',
-                        hintStyle: tkText(size: 16, color: t.muted),
+                        hintStyle: tkFieldHint(context, tkText(size: 16)),
                       ),
                     ),
                   ),

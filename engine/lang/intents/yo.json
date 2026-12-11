@@ -205,6 +205,10 @@
     "orders": [
       "àwọn ìfipamọ́ fún",
       "ìfipamọ́ fún"
+    ],
+    "sell_on_page": [
+      "ṣe ojú-ìwé fún",
+      "fi ojú-ìwé kún fún"
     ]
   },
   "fillers": [
@@ -354,5 +358,36 @@
       "wọlé",
       "ètò mi"
     ]
-  }
+  },
+  "you": {
+    "balance": [
+      "owo mi",
+      "elo lo wa ninu apamowo mi",
+      "elo ni owo mi",
+      "ṣayẹwo owo mi",
+      "owo to ku ninu apamọwọ mi",
+      "balansi mi"
+    ],
+    "account_number": [
+      "nọmba akanti mi",
+      "nomba akanti mi",
+      "nọmba apamọwọ mi",
+      "fun mi ni nọmba akanti mi"
+    ]
+  },
+  "you_pay": {
+    "pay_share": ["san ìpín mi fún", "san ìpín mi", "fi ìpín mi ránṣẹ́ sí", "fi ìpín mi ránṣẹ́"],
+    "pay_order": ["san owó order", "san order", "san owó ọ́dà"]
+  },
+  "money_in": {
+    "owner_money": ["owó mi", "owó ara mi", "owó ọ̀gá", "owó tí mo fi sí i", "mo fi sí i"],
+    "loan": ["owó yá", "owó tí mo yá", "mo yá owó"],
+    "own_transfer": ["láti àkáǹtì wa", "láti àkáǹtì mi", "láti àkáǹtì mi míì"],
+    "sale": ["ọjà tí a tà", "títà", "a tà á"],
+    "not_ours": ["àṣìṣe", "wọ́n fi ránṣẹ́ ní àṣìṣe", "kì í ṣe tiwa", "dá a padà"],
+    "not_for_invoice": ["kì í ṣe fún ìwé owó", "kò sí ìwé owó"]
+  },
+  "money_in_lead": ["ó jẹ́", "ìyẹn jẹ́", "ìyẹn ni"],
+  "order_yes": ["bẹ́ẹ̀ni", "bẹ́ẹ̀ ni", "ó dáa", "ó dára", "mo gbà", "ó tọ́"],
+  "order_yes_also": ["ẹ jọ̀ọ́", "jọ̀wọ́", "ẹ ṣé"]
 }

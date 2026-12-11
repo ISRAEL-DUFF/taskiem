@@ -56,6 +56,20 @@
 }
 .tk-pick.first, .tk-pick:hover:not(:disabled), .tk-pick:focus-visible { background: var(--tk-soft); }
 .tk-pick:focus-visible { box-shadow: var(--ring); }
+/* A Smarto: its row with "›" to its parts, each picked by its own name. */
+.tk-pick-row { display: flex; align-items: center; gap: 4px; }
+.tk-pick-row > .tk-pick { flex: 1; min-width: 0; }
+.tk-pick-parts {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px;
+  background: none; border: 0; box-shadow: none; color: var(--muted); padding: 0;
+}
+.tk-pick-parts:hover, .tk-pick-parts:focus-visible { background: var(--tk-soft); color: var(--text); }
+.tk-pick-parts:focus-visible { box-shadow: var(--ring); }
+.tk-pick-parts svg { width: 20px; height: 20px; transition: transform var(--t-picker, 0.15s) ease; }
+.tk-pick-parts[aria-expanded="true"] svg { transform: rotate(90deg); }
+.tk-pick-part-list { margin-left: 26px; padding-left: 8px; border-left: 2px solid var(--border); }
+.tk-pick-part { min-height: 50px; }
+.tk-pick-part .pick-icon { width: 34px; height: 34px; border-radius: 10px; }
 .pick-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
 .pick-icon svg { width: 20px; height: 20px; }
 .pick-icon.soft { background: var(--tk-lime-soft); color: var(--brand); }
@@ -482,6 +496,7 @@ img.tk-live-tile { object-fit: cover; }
 .customer-order-row input, .customer-order-row select { flex: 1; min-width: 0; }
 .customer-order-said { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .customer-order-warn { font-size: 13px; color: var(--tk-warn-ink); }
+.customer-order-changed { color: var(--tk-warn-ink); }
 .customer-order-ask { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--tk-warn-bg); color: var(--tk-warn-ink); }
 .customer-order-ask .tk-chatcard-actions button.small { white-space: normal; text-align: left; }
 .customer-order-tools { justify-content: flex-end; }
@@ -601,6 +616,10 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 /* Under a business's message asking for a transfer to an account. */
 .pc-transfer-warn { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--tint-warn); color: var(--tint-warn-text); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .pc-transfer-warn svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+/* Confirm and Confirm and pay under an order sent to confirm (api/order_buttons.go): as WhatsApp's reply buttons. */
+.pc-confirm { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 20px; }
+.pc-confirm .tk-btn { flex: 1 1 auto; min-height: 40px; white-space: nowrap; }
+.pc-confirm .tk-btn:not(.primary) { background: var(--tk-tile); }
 /* The header's line of what the business has proved. */
 .pc-trust { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-push-line { margin: 0; padding: 4px 12px 6px; font-size: 13px; color: var(--muted); text-align: center; }
@@ -967,3 +986,6 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
   :root[data-theme="system"] .shop-add, :root[data-theme="system"] .shop-stepper.on, :root[data-theme="system"] .shop-bag-bar, :root[data-theme="system"] .shop-bag-count { background: var(--brand-dark); color: var(--brand-dark-text); }
   :root[data-theme="system"] .shop-stepper.on button { background: rgba(14, 26, 20, 0.14); color: var(--brand-dark-text); }
 }
+/* You's own Taskiem chat (personal-money.md §7) fills the window, as a person's chat does. */
+.you-chat .chat-pane { flex: 1; min-height: 0; height: 100%; border: 0; border-radius: 0; }
+.you-chat .chat-pane .chat-stream { max-height: none; min-height: 0; }

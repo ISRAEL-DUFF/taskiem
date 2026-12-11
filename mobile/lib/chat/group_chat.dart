@@ -29,6 +29,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -64,6 +65,7 @@ import 'words.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'pay_collect.dart' show PayListBar;
+import 'pay_from_wallet.dart' show WalletKnown, WalletPays, payFromWallet;
 
 /// How often an open group reads again.
 const _poll = Duration(seconds: 4);
@@ -282,6 +284,9 @@ class GroupChatData extends ChangeNotifier {
         // An event changes who is in it, their roles or the info.
         if (message.kind == 'event') unawaited(readMembers());
         _changed();
+        // A share card the live connection told of carries no "Pay from
+        // my wallet": the messages read again say.
+        if (wallet.unknown(message.id, message.card, message.mine)) unawaited(_pull(first: false));
         if (!message.mine && seen()) {
           _readSoon?.cancel();
           _readSoon = Timer(const Duration(milliseconds: 300), () {
@@ -421,6 +426,7 @@ class GroupChatData extends ChangeNotifier {
       final out = await api.groupMessages(id: id);
       if (_disposed) return;
       final page = [for (final m in out.messages) GroupLine(m)];
+      wallet.read([for (final m in out.messages) (m.id, m.card)]);
       final from = page.isEmpty ? null : page.first.m.createdAt;
       final kept = (messages ?? const <GroupLine>[]).where((m) => m.local || (out.more && from != null && m.m.createdAt.isBefore(from))).toList();
       if (!out.more) _olderLoaded = false;
@@ -678,6 +684,10 @@ class GroupChatData extends ChangeNotifier {
       return sayFailure(e);
     }
   }
+
+  /// Which share cards the person's wallet can pay, as the messages last
+  /// read said (the live connection's copies do not say).
+  final wallet = WalletKnown();
 
   /// A share marked paid, or not yet, by any member.
   Future<void> markPaid(GroupMessage m, bool paid) async {
@@ -1197,6 +1207,15 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
     if (mounted) setState(() => _paying = null);
   }
 
+  /// Pay from my wallet (personal-money.md §10.1): the group's share
+  /// prepared with its amount and paid on its page; then the group read
+  /// again (the card marked paid, and the line the server puts in it).
+  Future<void> _payShare(GroupMessage m) async {
+    final c = m.card!;
+    await payFromWallet(context, d.auth, WalletPays.share(group: d.id, message: m.id, what: (c.what ?? '').isEmpty ? 'Your share to ${m.sender}' : 'Your share for ${c.what}'), amountKobo: c.amountKobo);
+    if (mounted) await d.refresh();
+  }
+
   /// Your own names (a mention of you is picked out on lime).
   List<String> get _myNames => [
     ...?d.members?.where((m) => m.you).map((m) => m.name),
@@ -1287,6 +1306,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
               },
             ),
       onPaid: m.card?.type == 'split' && d.canSend ? (p) => _paid(m, p) : null,
+      onWallet: d.canSend && d.wallet.offered(m.id, m.card) ? () => _payShare(m) : null,
     );
     final reactions = m.deleted == true ? const <GroupMessageReactionsItem>[] : (m.reactions ?? const []);
     Widget shown = reactions.isEmpty
@@ -1446,6 +1466,19 @@ class _GroupChatScreenState extends State<GroupChatScreen> with Polling {
                       text: _text,
                       bottom: pad.bottom,
                       rules: doorFiles,
+                      // Attach's Saved (10 December 2026): an "@" in the box,
+                      // on the saved things, as typing it does.
+                      attachMore: () => [
+                        TkGridItem(
+                          label: 'Saved',
+                          icon: 'b-bookmark',
+                          colour: TkGridColour.saved,
+                          onTap: () {
+                            _saved.beginSaved();
+                            _composer.currentState?.focusBox();
+                          },
+                        ),
+                      ],
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,

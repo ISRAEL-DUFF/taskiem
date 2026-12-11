@@ -6,6 +6,7 @@
 // Also: picking people chats to share or forward to, and the bank account
 // a share is paid to (`/v1/me/payout-account`).
 
+import 'dart:async';
 import 'dart:convert' show jsonEncode;
 
 import 'package:flutter/services.dart';
@@ -14,10 +15,10 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
+import '../app/passkey.dart' show PasskeyCancelled;
 import '../kit/forms.dart' show nairaKobo, TkMoneyField;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
-import '../kit/load_more.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
 import '../kit/page.dart';
@@ -25,13 +26,15 @@ import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'chat_pick.dart';
 import 'cards.dart' show CardButton, CardPill, CardProgress;
 import 'door.dart' show deliveryStep, yourOrderStatus, doorTone;
-import 'groups.dart' show pickChatsAndGroups;
+import 'groups.dart' show pickChatsAndGroups, pickOneOf;
 import 'my_chat.dart' show OpenMyChat, chatWithBusiness, sayFailure;
 import 'people.dart';
 import 'saved_fill.dart' show SavedButton, fillSavedAccount;
 import 'words.dart';
+import 'you_wallet.dart' show youProved;
 
 String _str(Object? v) => v is String ? v : '';
 
@@ -53,7 +56,7 @@ String accountLine(PayoutAccount a) => [a.bank, a.accountNumber, a.accountName].
 /// a delivery's progress, a share's amount and who to pay; and its
 /// buttons (Open, Mark as paid).
 class PeopleCardView extends StatelessWidget {
-  const PeopleCardView({super.key, required this.card, required this.mine, this.onOpen, this.onPaid, this.busy = false});
+  const PeopleCardView({super.key, required this.card, required this.mine, this.onOpen, this.onPaid, this.onWallet, this.busy = false});
   final PeopleCard card;
   final bool mine;
 
@@ -62,12 +65,17 @@ class PeopleCardView extends StatelessWidget {
 
   /// A share marked paid (true) or not yet (false).
   final ValueChanged<bool>? onPaid;
+
+  /// Pay from my wallet (personal-money.md §10.1): a share sent to the
+  /// reader, not paid, that their wallet can pay.
+  final VoidCallback? onWallet;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final c = card;
+    final wallet = c.type == 'split' && !mine && c.paid != true ? onWallet : null;
     final split = c.type == 'split';
     final kicker = [peopleCardKind(c), if (!split && (c.business ?? '').isNotEmpty && c.type != 'business') c.business!].join(' · ');
     final paid = c.paid == true;
@@ -106,7 +114,11 @@ class PeopleCardView extends StatelessWidget {
             ],
             const SizedBox(height: 4),
             Text(
-              mine ? 'They pay you by their bank app. Taskiem moves no money.' : 'Pay by your bank app. Taskiem moves no money and does not check payments.',
+              mine
+                  ? 'They pay you by their bank app or their Taskiem wallet.'
+                  : wallet != null
+                  ? 'Pay from your Taskiem wallet, or by your bank app and mark it paid.'
+                  : 'Pay by your bank app. Taskiem does not check bank app payments.',
               style: tkText(size: 12.5, lineHeight: 1.35, color: t.muted),
             ),
           ] else ...[
@@ -120,8 +132,12 @@ class PeopleCardView extends StatelessWidget {
               CardProgress(steps: deliverySteps, step: deliveryStep(d)),
             ],
           ],
-          if (split && onPaid != null) ...[
+          if (wallet != null) ...[
             const SizedBox(height: 10),
+            CardButton(label: 'Pay from my wallet', semantics: 'Pay ${naira(c.amountKobo ?? 0)} from my wallet', primary: true, busy: busy, onTap: wallet),
+          ],
+          if (split && onPaid != null) ...[
+            SizedBox(height: wallet != null ? 8 : 10),
             Row(
               children: [
                 if (!mine && to != null) ...[
@@ -136,7 +152,7 @@ class PeopleCardView extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                 ],
-                Expanded(child: CardButton(label: paid ? 'Not paid yet' : 'Mark as paid', primary: !paid, busy: busy, onTap: () => onPaid!(!paid))),
+                Expanded(child: CardButton(label: paid ? 'Not paid yet' : 'Mark as paid', primary: !paid && wallet == null, busy: busy, onTap: () => onPaid!(!paid))),
               ],
             ),
           ],
@@ -284,7 +300,7 @@ class _LiveCardSheetState extends State<_LiveCardSheet> {
 /// people, archived ones too (not requests, not blocked, not a deleted or
 /// suspended account); null when put away.
 Future<List<String>?> pickPeopleChats(BuildContext context, Auth auth, {required String title, required String what, int max = 5, String? except}) =>
-    showTkSheet<List<String>>(context, (_) => _PeoplePicker(auth: auth, title: title, what: what, max: max, except: except));
+    openChatPick<List<String>>(context, _PeoplePicker(auth: auth, title: title, what: what, max: max, except: except));
 
 class _PeoplePicker extends StatefulWidget {
   const _PeoplePicker({required this.auth, required this.title, required this.what, required this.max, this.except});
@@ -363,58 +379,31 @@ class _PeoplePickerState extends State<_PeoplePicker> {
   }
 
   void _toggle(String id) {
+    if (!_picked.contains(id) && _picked.length >= widget.max) {
+      showTkToast(context, widget.max == 1 ? 'Choose one chat.' : 'At most ${widget.max} chats at once.', error: true);
+      return;
+    }
     setState(() {
-      if (_picked.remove(id)) return;
-      if (_picked.length >= widget.max) {
-        _error = widget.max == 1 ? 'Choose one chat.' : 'At most ${widget.max} chats at once.';
-        return;
-      }
-      _error = null;
-      _picked.add(id);
+      if (!_picked.remove(id)) _picked.add(id);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final chats = _chats;
-    return TkAppLook(
-      child: TkSheet(
-        title: widget.title,
-        crumb: widget.max > 1 ? 'Up to ${widget.max} chats' : null,
-        footer: TkCta(label: _picked.isEmpty ? 'Choose a chat' : 'Send', onTap: _picked.isEmpty ? null : () => Navigator.of(context).pop(List.of(_picked))),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-          children: [
-            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text('“${widget.what}”', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkHint(t))),
-            if (_error != null) TkErrorBox(_error!),
-            if (chats == null && _error == null) const TkLoading(label: 'Loading…'),
-            if (chats != null && chats.isEmpty) const TkPanel(children: [TkEmpty(icon: 'chat', title: 'No chats with people yet', line: 'Start one from New chat on your Chats.')]),
-            if (chats != null && chats.isNotEmpty)
-              TkPanel(
-                children: [
-                  for (final c in chats)
-                    Semantics(
-                      checked: _picked.contains(c.id),
-                      child: TkChoiceRow(
-                        radio: widget.max == 1,
-                        control: widget.max == 1 ? TkRadio(checked: _picked.contains(c.id)) : TkCheckbox(checked: _picked.contains(c.id)),
-                        label: Row(
-                          children: [
-                            PersonFace(name: c.name, transport: widget.auth.transport, photo: c.person?.photo, size: 36),
-                            const SizedBox(width: 10),
-                            Expanded(child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, color: t.text))),
-                          ],
-                        ),
-                        onTap: () => _toggle(c.id),
-                      ),
-                    ),
-                ],
-              ),
-            if (chats != null && (_nextOpen != null || _nextAway != null)) TkLoadMore(label: 'Show more chats', onMore: _more),
-          ],
-        ),
-      ),
+    return ChatPickView(
+      transport: widget.auth.transport,
+      title: widget.title,
+      what: widget.what,
+      max: widget.max,
+      error: _error,
+      picked: _picked,
+      onToggle: _toggle,
+      onSend: () => Navigator.of(context).pop(List.of(_picked)),
+      onMore: _nextOpen != null || _nextAway != null ? _more : null,
+      rows: chats == null
+          ? null
+          : [for (final c in chats) (key: c.id, name: c.name, sub: c.archived ? 'Archived' : '', photo: c.person?.photo, group: false)],
     );
   }
 }
@@ -798,8 +787,9 @@ class _SplitFormState extends State<_SplitForm> {
 /// the account a share asks friends to pay to. Kept sealed; never checked
 /// by Taskiem, which moves no money.
 class PayoutAccountPage extends StatefulWidget {
-  const PayoutAccountPage({super.key, required this.auth});
+  const PayoutAccountPage({super.key, required this.auth, this.backLabel = 'Back to Settings'});
   final Auth auth;
+  final String backLabel;
 
   @override
   State<PayoutAccountPage> createState() => _PayoutAccountPageState();
@@ -812,6 +802,13 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
   PayoutAccountAnswer? _a;
   String? _error;
   bool _busy = false;
+
+  /// The banks the bank can name an account at (GET /v1/me/wallet/banks):
+  /// chosen from, and the bank names the account (Your bank account, where
+  /// withdrawals go: personal-money.md §10.2). Null where Taskiem has
+  /// none: the bank and name typed, as for shares.
+  List<YouWalletBanksResponseBanksItem>? _banks;
+  String? _bankCode;
 
   @override
   void initState() {
@@ -832,10 +829,12 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     if (acc is Map) {
       final p = PayoutAccount.fromJson(acc.cast<String, dynamic>());
       _bank.text = p.bank;
+      _bankCode = p.bankCode;
       _number.text = p.accountNumber;
       _name.text = p.accountName;
     } else {
       _bank.clear();
+      _bankCode = null;
       _number.clear();
       _name.clear();
     }
@@ -843,6 +842,14 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
   }
 
   Future<void> _load() async {
+    unawaited(() async {
+      try {
+        final b = (await widget.auth.api.youWalletBanks()).banks;
+        if (mounted) setState(() => _banks = b);
+      } on Object {
+        // Typed, as before.
+      }
+    }());
     try {
       final a = await widget.auth.api.getPayoutAccount();
       if (mounted) setState(() => _show(a));
@@ -851,15 +858,45 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     }
   }
 
+  Future<void> _pickBank() async {
+    final banks = _banks ?? const [];
+    final code = await pickOneOf(
+      context,
+      title: 'Your bank',
+      searchHint: 'Search banks',
+      value: _bankCode,
+      choices: [for (final b in banks) (b.code ?? '', b.name ?? '', '')],
+    );
+    if (code == null || !mounted) return;
+    setState(() {
+      _bankCode = code;
+      _bank.text = banks.firstWhere((b) => b.code == code).name ?? '';
+    });
+  }
+
+  bool get _byBank => _banks != null && _banks!.isNotEmpty;
+
   Future<void> _save() async {
     final number = _number.text.replaceAll(RegExp(r'\s'), '');
-    if (_bank.text.trim().isEmpty || !RegExp(r'^\d{10}$').hasMatch(number) || _name.text.trim().isEmpty) {
+    if (_byBank) {
+      if (_bankCode == null || !RegExp(r'^\d{10}$').hasMatch(number)) return setState(() => _error = 'Choose your bank and write the 10-digit account number.');
+    } else if (_bank.text.trim().isEmpty || !RegExp(r'^\d{10}$').hasMatch(number) || _name.text.trim().isEmpty) {
       return setState(() => _error = 'Write the bank, the 10-digit account number and the name on the account.');
     }
     setState(() => (_busy = true, _error = null));
     try {
-      final a = await widget.auth.api.putPayoutAccount(body: PayoutAccount(bank: _bank.text.trim(), accountNumber: number, accountName: _name.text.trim()));
-      if (!mounted) return;
+      // Chosen from the banks: the bank names the account (its name, not
+      // one typed).
+      PutPayoutAccountRequest body({String? pin, Map<String, dynamic>? passkey}) => PutPayoutAccountRequest(
+        bank: _bank.text.trim(),
+        bankCode: _byBank ? _bankCode : null,
+        accountNumber: number,
+        accountName: _byBank ? '' : _name.text.trim(),
+        pin: pin,
+        passkey: passkey,
+      );
+      final a = await _proved((pin, passkey) => widget.auth.api.putPayoutAccount(body: body(pin: pin, passkey: passkey)), 'Change your bank account to ${_bank.text.trim()} ••${number.substring(6)}');
+      if (!mounted || a == null) return;
       setState(() => _show(a));
       showTkToast(context, 'Saved');
     } on Object catch (e) {
@@ -880,11 +917,26 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     }
   }
 
+  /// [call] as is; when the server asks for a step up (a change to a bank
+  /// account the bank named: 403 step_up), the PIN sheet with [line] (or a
+  /// passkey, from it or alone, as the server's `methods` say), and [call]
+  /// again with it. Null when the person closed the sheet.
+  Future<T?> _proved<T>(Future<T> Function(String? pin, Map<String, dynamic>? passkey) call, String line) async {
+    try {
+      return await youProved<T>(context, widget.auth, 'you.bank_account', line, call);
+    } on PasskeyCancelled {
+      return null;
+    }
+  }
+
   Future<void> _remove() async {
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.api.deletePayoutAccount();
-      if (!mounted) return;
+      final done = await _proved((pin, passkey) async {
+        await widget.auth.api.deletePayoutAccount(body: DeletePayoutAccountRequest(pin: pin, passkey: passkey));
+        return true;
+      }, 'Remove your bank account');
+      if (!mounted || done == null) return;
       setState(() => _show(const PayoutAccountAnswer(account: null, checked: false, words: '')));
       showTkToast(context, 'Removed');
     } on Object catch (e) {
@@ -902,15 +954,18 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     return TkPageScreen(
       title: 'Your bank account',
       titleSize: 30,
-      backLabel: 'Back to Settings',
+      backLabel: widget.backLabel,
       children: [
         Text(
-          (a?.words ?? '').isNotEmpty ? a!.words : 'Friends pay your share to this account, by their own bank app. Taskiem moves no money and does not check it.',
+          (a?.words ?? '').isNotEmpty ? a!.words : (_byBank ? 'Withdrawals from your wallet go only here, and friends pay you back to it. The bank names the account.' : 'Friends pay your share to this account, by their own bank app. Taskiem moves no money and does not check it.'),
           style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted),
         ),
         if (a == null && _error == null) const TkLoading(label: 'Loading…'),
         TkFormGroup(
           children: [
+            if (_byBank)
+              TkKitField(label: 'Bank', field: false, child: TkPickBox(label: 'Bank', shown: _bank.text.trim().isEmpty ? 'Choose your bank' : _bank.text.trim(), onTap: _pickBank))
+            else
             TkKitField(
               label: 'Bank',
               child: Row(
@@ -922,7 +977,10 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
               ),
             ),
             TkKitField(label: 'Account number', child: TkTextBox(controller: _number, digits: 10, size: 15, height: 46)),
-            TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name, size: 15, height: 46)),
+            if (!_byBank) TkKitField(label: 'Name on the account', child: TkTextBox(controller: _name, size: 15, height: 46)),
+            // The bank's name for it, in the accent, once it named it.
+            if (_byBank && a?.checked == true && _name.text.isNotEmpty)
+              TkKitField(label: 'Name on the account', field: false, child: Text(_name.text, style: tkText(size: 16, weight: 600, color: TkLook.of(context).accent))),
           ],
         ),
         if (_error != null) TkErrorBox(_error!),

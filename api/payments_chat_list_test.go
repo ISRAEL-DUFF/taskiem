@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -191,8 +192,17 @@ func TestPayListFromWhatsApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.tick(t)
-	if got := w.graph.Sent(on)[sentBefore:]; len(got) != 1 || !strings.Contains(got[0].Text, "Paid BAYO RICE MILLS ₦2,500. Received by the bank.") {
+	if got := w.graph.Sent(on)[sentBefore:]; len(got) != 1 || !strings.Contains(got[0].Text, "Paid BAYO RICE MILLS ₦2,500. Received by the bank.") ||
+		strings.Contains(got[0].Text, "\n\n\n") {
 		t.Fatalf("one's result: %+v", got)
+	}
+	// In the app's Taskiem chat its diary line shows how it ended: the
+	// chat app's copy, "[Ada Foods] Paid …" with its link under a gap, is
+	// not kept there too (the founder, 6 December 2026).
+	for _, x := range owner.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+		if m := x.(map[string]any); strings.Contains(fmt.Sprint(m["text"]), "Received by the bank") || strings.HasPrefix(fmt.Sprint(m["text"]), "[Ada Foods]") {
+			t.Fatalf("the chat app's copy in the Taskiem chat: %v", m)
+		}
 	}
 	// A batch whose row is refused at confirming (@bayo 2,500 again, paid
 	// the same in the last day, not said to pay again) still ends: the

@@ -48,10 +48,10 @@ String foundLine(Map<String, dynamic> s) {
   final f = s['findable'];
   if (f == null) {
     return s['findable_now'] == true
-        ? 'On while your storefront is published. Businesses near you can find you and connect, and customers find you in Discover.'
-        : 'Hidden until you publish your storefront or turn this on.';
+        ? 'On while your storefront is published'
+        : 'Hidden until your storefront is published';
   }
-  return f == true ? 'Businesses near you can find you and connect, and customers find you in Discover.' : 'Hidden. Only businesses you are linked with see this.';
+  return f == true ? 'Found nearby and in Discover' : 'Hidden: linked businesses only';
 }
 
 /// A photo's address through the API (businessProfile.ts photoSrc).
@@ -647,7 +647,7 @@ class _Field extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 50),
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: lines > 1 ? 12 : 0),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(14)),
+            decoration: tkFieldBox(context),
             child: Material(
               type: MaterialType.transparency,
               child: TextField(

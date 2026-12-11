@@ -24,6 +24,7 @@ import 'approve.dart' show TkTextBox;
 import 'stock_page.dart' as stock show feeInput, feeKobo;
 import '../kit/sheet.dart' show TkKitField;
 import 'words.dart' show CardTone, naira;
+import '../kit/boxes.dart' show TkBoxesWait;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -39,6 +40,8 @@ Map<String, dynamic>? lastConfirmed(List<Map<String, dynamic>> list) => list.rev
 ({String word, CardTone tone}) orderPill(Map<String, dynamic> d) {
   final q = _int(d['questions']);
   switch (d['status']) {
+    case 'asked' when d['changed_since_sent'] == true:
+      return (word: 'Changed', tone: CardTone.warn);
     case 'asked':
       return (word: 'Waiting for them', tone: CardTone.plain);
     case 'dropped':
@@ -59,11 +62,32 @@ Map<String, dynamic>? lastConfirmed(List<Map<String, dynamic>> list) => list.rev
   };
 }
 
+/// customerorders.ts sentState: an order sent to the customer to confirm,
+/// as its card says it: sent (their yes confirms it), or changed since it
+/// was sent (Send again); null for any other.
+({bool changed, String words})? sentState(Map<String, dynamic> d, String? name) {
+  if (d['status'] != 'asked') return null;
+  if (d['changed_since_sent'] == true) return (changed: true, words: 'Changed since you sent it');
+  if (d['to_confirm'] == true) return (changed: false, words: 'Sent to ${name == null || name.isEmpty ? 'them' : name}. Their yes confirms it');
+  return null;
+}
+
+/// customerorders.ts saidWords: when, and the note that goes to them with
+/// the order, labelled as New order labels it.
+String saidWords(Map<String, dynamic> d) => [_str(d['when']), if (_str(d['note']).isNotEmpty) 'Note to them: ${_str(d['note'])}'].where((x) => x.isNotEmpty).join(' · ');
+
 /// customerorders.ts PAY_WORDS.
 const payWords = {
   'transfer': 'They pay now, by bank transfer (we send them the page)',
   'on_delivery': 'They pay when it arrives',
   'later': 'I’ll arrange payment with them',
+};
+
+/// customerorders.ts CONFIRMED_PAY_WORDS: how a confirmed order is paid,
+/// where staff said so on They've already agreed (New order).
+const confirmedPayWords = {
+  'cash': 'Paid in cash',
+  'bank_transfer': 'Paying by transfer · matched when it comes in',
 };
 
 /// customerorders.ts payChoices: the page only when the business has one;
@@ -77,20 +101,103 @@ String payNow(Map<String, dynamic> d, bool payPage) {
 }
 
 /// customerorders.ts lineWords: "2 × Jollof rice plate", or their words.
+/// A line that is an item, or a one-off line staff put on this order only
+/// (`own`: a name, a price and how many, with no item).
+bool lineIsItem(Map<String, dynamic> l) => _str(l['item_id']).isNotEmpty || l['own'] == true;
+
 String lineWords(Map<String, dynamic> l) {
-  if (_str(l['item_id']).isEmpty) return '“${_str(l['said'])}”';
+  if (!lineIsItem(l)) return '“${_str(l['said'])}”';
   return '${_int(l['quantity']) > 0 ? '${_int(l['quantity'])} × ' : ''}${_str(l['name'])}';
+}
+
+const _units = {
+  'bag', 'bags', 'carton', 'cartons', 'ctn', 'ctns', 'crate', 'crates', 'piece', 'pieces', 'pcs', 'pc', 'pack', 'packs', 'packet', 'packets', //
+  'tin', 'tins', 'bottle', 'bottles', 'box', 'boxes', 'sachet', 'sachets', 'roll', 'rolls', 'dozen', 'kg', 'kilo', 'kilos', 'litre', 'litres', //
+  'tuber', 'tubers', 'basket', 'baskets', 'paint', 'mudu', 'derica', 'keg', 'kegs', 'tray', 'trays', 'plate', 'plates', 'wrap', 'wraps', //
+  'loaf', 'loaves', 'bar', 'bars', 'cup', 'cups', 'gallon', 'gallons', 'portion', 'portions',
+};
+const _numberWords = {'a', 'an', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'};
+
+/// customerorders.ts newProductName: a new product's name from what a
+/// customer wrote ("3 crates of malt" is "Malt").
+String newProductName(String? said) {
+  final w = (said ?? '').trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+  // How many is said once: a number after it is the name's ("3 crates of
+  // 33 export" is "33 export").
+  var counted = false;
+  bool aside(String x) {
+    final l = x.toLowerCase();
+    if (RegExp(r'^\d+$').hasMatch(x) || _numberWords.contains(l)) {
+      if (counted) return false;
+      counted = true;
+      return true;
+    }
+    return _units.contains(l) || l == 'of';
+  }
+
+  while (w.length > 1 && aside(w.first)) {
+    w.removeAt(0);
+  }
+  final name = w.join(' ');
+  return name.isEmpty ? '' : name[0].toUpperCase() + name.substring(1);
+}
+
+/// customerorders.ts MAX_PRICE_KOBO: the most a line's price is on an
+/// order, ₦10,000,000, as the server takes it.
+const maxPriceKobo = 1000000000;
+
+/// customerorders.ts priceKobo: a typed price in kobo, read as the server
+/// reads money ("1,500", "₦1,500.50", "1.5k", "2m"); a comma before one or
+/// two digits and k or m is a decimal point ("1,5k" is ₦1,500), any other
+/// comma groups thousands ("1,50" is no amount). null when empty, -1 when
+/// it is not an amount.
+int? priceKobo(String text) {
+  var t = text.replaceAll(RegExp(r'[₦\s]'), '').replaceFirst(RegExp(r'^(NGN|N)', caseSensitive: false), '').toLowerCase();
+  if (t.isEmpty) return null;
+  if (RegExp(r'^\d+,\d{1,2}[km]$').hasMatch(t)) {
+    t = t.replaceFirst(',', '.');
+  } else if (t.contains(',')) {
+    if (!RegExp(r'^\d{1,3}(,\d{3})+(\.\d+)?[km]?$').hasMatch(t)) return -1;
+    t = t.replaceAll(',', '');
+  }
+  final m = RegExp(r'^(\d+(?:\.\d+)?)(k|m)?$').firstMatch(t);
+  if (m == null) return -1;
+  if (m.group(2) == null && RegExp(r'\.\d{3,}$').hasMatch(m.group(1)!)) return -1;
+  final n = double.parse(m.group(1)!) * (m.group(2) == 'k' ? 1000 : (m.group(2) == 'm' ? 1000000 : 1));
+  // Far past the most a price is: said as more than it, never rounded
+  // past what a number holds.
+  if (n * 100 > maxPriceKobo) return maxPriceKobo + 1;
+  return (n * 100).round();
+}
+
+/// customerorders.ts priceProblem: why a typed price cannot be used yet,
+/// or '' when it can (or nothing is typed).
+String priceProblem(String text) {
+  final k = priceKobo(text);
+  if (k == null) return '';
+  if (k < 0) return 'Type the price in naira, like 1500, 1,500 or 1.5k.';
+  if (k < 1) return 'A price is more than ₦0.';
+  if (k > maxPriceKobo) return 'A price is at most ₦10,000,000.';
+  return '';
+}
+
+/// customerorders.ts askedFor: the customer's own unit, under a line whose
+/// number came from it ("Asked for 2 cartons"); '' when they said none.
+String askedFor(Map<String, dynamic> l) {
+  if (_str(l['asked_for']).isNotEmpty) return 'Asked for ${_str(l['asked_for'])}';
+  if (_str(l['said_unit']).isNotEmpty && _int(l['said_quantity']) > 0) return 'Asked for ${_int(l['said_quantity'])} ${_str(l['said_unit'])}';
+  return '';
 }
 
 /// customerorders.ts lineKobo: what a line comes to, if it can be said.
 int? lineKobo(Map<String, dynamic> l) {
-  if (_str(l['item_id']).isEmpty || _int(l['quantity']) == 0 || l['no_price'] == true) return null;
+  if (!lineIsItem(l) || _int(l['quantity']) == 0 || l['no_price'] == true) return null;
   return _int(l['price_kobo']) * _int(l['quantity']);
 }
 
 /// customerorders.ts lineNote: why a line waits, or what is short.
 String lineNote(Map<String, dynamic> l) {
-  if (_str(l['item_id']).isEmpty && l['ask'] == null) return 'Not in your catalogue. Pick the item, or remove it.';
+  if (!lineIsItem(l) && l['ask'] == null) return 'Not in your products yet: pick the item, add it, or say you don’t sell it.';
   if (l['no_price'] == true) return 'No price in your catalogue: give one.';
   if (l['out'] == true) return l['left'] != null && _int(l['left']) > 0 ? 'Only ${_int(l['left'])} left.' : 'Out of stock.';
   return '';
@@ -101,8 +208,15 @@ String orderSource(Map<String, dynamic> d) => d['by_reader'] == true ? 'Order fr
 
 /// The orders of one customer's conversation, followed as the thread is.
 class CustomerOrders extends StatefulWidget {
-  const CustomerOrders({super.key, required this.auth, required this.chatId, required this.canSend, this.follow = true, this.maxHeight = double.infinity});
+  const CustomerOrders({super.key, required this.auth, required this.chatId, required this.canSend, this.name, this.follow = true, this.maxHeight = double.infinity, this.reload});
   final Auth auth;
+
+  /// The customer's name: "Sent to Bola. Their yes confirms it".
+  final String? name;
+
+  /// Read again when it changes: an order said by voice put in the form
+  /// (Change it, voice V7).
+  final Listenable? reload;
   final String chatId;
 
   /// The customer can be written to (not stopped, not erased).
@@ -133,6 +247,13 @@ class _CustomerOrdersState extends State<CustomerOrders> with Polling {
     super.initState();
     _load();
     if (widget.follow) startPolling(const Duration(seconds: 4), _load);
+    widget.reload?.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    widget.reload?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -183,6 +304,7 @@ class _CustomerOrdersState extends State<CustomerOrders> with Polling {
               auth: widget.auth,
               d: working,
               data: data,
+              name: widget.name,
               canSend: widget.canSend,
               onChanged: _load,
               onTold: (id, error) {
@@ -311,6 +433,10 @@ class _ConfirmedCard extends StatelessWidget {
       pill: orderPill(d),
       title: _items(d),
       children: [
+        if (confirmedPayWords[d['pay']] case final how?) ...[
+          const SizedBox(height: 4),
+          Text(how, style: tkText(size: 13.5, color: t.muted)),
+        ],
         if (told != null) ...[
           const SizedBox(height: 8),
           Semantics(
@@ -330,8 +456,9 @@ class _ConfirmedCard extends StatelessWidget {
 
 /// OrderCard: the order being worked on.
 class _OrderCard extends StatefulWidget {
-  const _OrderCard({super.key, required this.auth, required this.d, required this.data, required this.canSend, required this.onChanged, required this.onTold});
+  const _OrderCard({super.key, required this.auth, required this.d, required this.data, required this.canSend, required this.onChanged, required this.onTold, this.name});
   final Auth auth;
+  final String? name;
   final Map<String, dynamic> d;
   final Map<String, dynamic> data;
   final bool canSend;
@@ -435,8 +562,12 @@ class _OrderCardState extends State<_OrderCard> {
     // As typed: "1,500" and "₦1500" are amounts (orders.ts feeKobo); empty, none.
     final feeKobo = _fee.text.trim().isEmpty ? 0 : (stock.feeKobo(_fee.text) ?? -1);
     final dirty = _address.text != _str(d['address']) || feeKobo != _int(d['delivery_kobo']);
-    final said = [_str(d['when']), _str(d['note'])].where((x) => x.isNotEmpty).join(' · ');
+    final said = saidWords(d);
     final busy = _busy;
+    // Sent to them to confirm: their yes confirms it; changed since, sent
+    // again as it is now.
+    final sent = sentState(d, widget.name);
+    final changed = sent?.changed == true;
     return _Frame(
       kicker: orderSource(d),
       label: '${orderSource(d)}, ${orderPill(d).word}',
@@ -478,6 +609,14 @@ class _OrderCardState extends State<_OrderCard> {
                       items: items,
                       busy: busy,
                       change: _change,
+                    ),
+                  if ((d['not_sold'] as List?)?.isNotEmpty ?? false)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Not sold here, they will be told: ${(d['not_sold'] as List).join(', ')}',
+                        style: tkText(size: 13, color: t.muted),
+                      ),
                     ),
                   if (items.isNotEmpty)
                     Padding(
@@ -555,12 +694,9 @@ class _OrderCardState extends State<_OrderCard> {
                         padding: const EdgeInsets.only(top: 6),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: TkSmallButton(
-                            label: 'Save',
-                            semantics: 'Save the address and fee',
-                            onPressed: busy || feeKobo < 0
-                                ? null
-                                : () => _change({'op': 'details', 'address': _address.text, 'delivery_kobo': feeKobo}),
+                          child: TkBoxesWait(
+                            onTap: busy || feeKobo < 0 ? null : () => _change({'op': 'details', 'address': _address.text, 'delivery_kobo': feeKobo}),
+                            builder: (go) => TkSmallButton(label: 'Save', semantics: 'Save the address and fee', onPressed: go),
                           ),
                         ),
                       ),
@@ -599,15 +735,22 @@ class _OrderCardState extends State<_OrderCard> {
           children: [
             if (_int(d['questions']) > 0 && widget.canSend)
               Expanded(child: TkSmallButton(label: 'Ask them', onPressed: busy ? null : () => _step('ask', 'Asked them')))
-            else
+            else ...[
+              if (changed && widget.canSend) ...[
+                Expanded(
+                  child: TkSmallButton(label: 'Send again', primary: true, onPressed: busy || d['ready'] != true ? null : () => _step('ask', 'Sent again')),
+                ),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: TkSmallButton(
                   label: 'Confirm',
-                  primary: true,
+                  primary: !changed,
                   semantics: waits.isEmpty ? null : 'Confirm. $waits',
                   onPressed: busy || d['ready'] != true || !widget.canSend ? null : () => _step('confirm', 'Order confirmed'),
                 ),
               ),
+            ],
             const SizedBox(width: 8),
             TapArea(
               child: Semantics(
@@ -633,6 +776,11 @@ class _OrderCardState extends State<_OrderCard> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(waits, style: tkText(size: 13, color: t.muted)),
+          ),
+        if (sent != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(sent.words, style: tkText(size: 13, color: changed ? t.tkWarnInk : t.muted)),
           ),
       ],
     );
@@ -686,18 +834,26 @@ class _LineRow extends StatefulWidget {
 class _LineRowState extends State<_LineRow> {
   final _howMany = TextEditingController();
   final _price = TextEditingController();
+  // A line that names nothing in the catalogue, added as a new product.
+  bool _adding = false;
+  late final _newName = TextEditingController(text: newProductName(_str(widget.l['said'])));
+  final _newPrice = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _howMany.addListener(() => setState(() {}));
     _price.addListener(() => setState(() {}));
+    _newName.addListener(() => setState(() {}));
+    _newPrice.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _howMany.dispose();
     _price.dispose();
+    _newName.dispose();
+    _newPrice.dispose();
     super.dispose();
   }
 
@@ -711,10 +867,12 @@ class _LineRowState extends State<_LineRow> {
     final note = lineNote(l);
     final what = _str(l['name']).isNotEmpty ? _str(l['name']) : (_str(l['said']).isNotEmpty ? _str(l['said']) : 'this line');
     final ask = (l['ask'] as Map?)?.cast<String, dynamic>();
-    final itemId = _str(l['item_id']);
+    // A one-off line counts as an item here: how many and its price.
+    final item = lineIsItem(l);
     final qty = _int(l['quantity']);
     final n = int.tryParse(_howMany.text) ?? 0;
-    final price = num.tryParse(_price.text.trim()) ?? 0;
+    final price = priceKobo(_price.text) ?? 0;
+    final newPrice = priceKobo(_newPrice.text) ?? 0;
     Widget round(String icon, String label, VoidCallback? go) => TapArea(
       child: Semantics(
         button: true,
@@ -757,7 +915,9 @@ class _LineRowState extends State<_LineRow> {
               ],
             ),
           ),
-          if (_str(l['said']).isNotEmpty && itemId.isNotEmpty) Text('They wrote “${l['said']}”', style: tkText(size: 13, color: t.muted)),
+          if (_str(l['said']).isNotEmpty && item) Text('They wrote “${l['said']}”', style: tkText(size: 13, color: t.muted)),
+          if (askedFor(l).isNotEmpty) Text(askedFor(l), style: tkText(size: 13, color: t.muted)),
+          if (l['own'] == true) Text('On this order only', style: tkText(size: 13, color: t.muted)),
           if (note.isNotEmpty) Text(note, style: tkText(size: 13, color: t.tkWarnInk)),
           if (ask != null)
             Container(
@@ -812,28 +972,87 @@ class _LineRowState extends State<_LineRow> {
                 ),
               ),
             ),
-          if (itemId.isEmpty && ask == null)
+          if (!item && ask == null && !_adding)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TkSmallButton(
-                  label: 'Pick the item…',
-                  semantics: 'The item for “${_str(l['said'])}”',
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          final pick = await showTkModalChoices(
-                            context,
-                            title: 'The item for “${_str(l['said'])}”',
-                            choices: [for (final it in widget.items) (_str(it['id']), _str(it['name']))],
-                          );
-                          if (pick != null) await widget.change({'op': 'choose', 'line': i, 'item_id': pick});
-                        },
-                ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TkSmallButton(
+                    label: 'Pick the item…',
+                    semantics: 'The item for “${_str(l['said'])}”',
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final pick = await showTkModalChoices(
+                              context,
+                              title: 'The item for “${_str(l['said'])}”',
+                              choices: [for (final it in widget.items) (_str(it['id']), _str(it['name']))],
+                            );
+                            if (pick != null) await widget.change({'op': 'choose', 'line': i, 'item_id': pick});
+                          },
+                  ),
+                  TkSmallButton(
+                    label: 'Add as a product',
+                    semantics: 'Add “${_str(l['said'])}” to your products',
+                    onPressed: busy ? null : () => setState(() => _adding = true),
+                  ),
+                  TkSmallButton(
+                    label: 'We don’t sell it',
+                    semantics: 'We don’t sell “${_str(l['said'])}”: take it off and tell them',
+                    onPressed: busy ? null : () => widget.change({'op': 'not_sold', 'line': i}),
+                  ),
+                ],
               ),
             ),
-          if (itemId.isNotEmpty && l['no_price'] == true)
+          if (!item && ask == null && _adding)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    label: 'Product name',
+                    child: TkTextBox(controller: _newName, height: 40, size: 15, hint: 'Product name'),
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    label: 'Price for one, in naira',
+                    child: TkTextBox(controller: _newPrice, money: true, height: 40, size: 15, hint: 'Price for one, ₦'),
+                  ),
+                  if (priceProblem(_newPrice.text).isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(priceProblem(_newPrice.text), style: tkText(size: 13, color: t.tkWarnInk)),
+                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      TkSmallButton(
+                        label: 'Add',
+                        primary: true,
+                        semantics: 'Add ${_newName.text.trim()} to your products',
+                        onPressed: busy || _newName.text.trim().isEmpty || newPrice <= 0
+                            ? null
+                            : () async {
+                                await widget.change({
+                                  'op': 'new_product',
+                                  'line': i,
+                                  'name': _newName.text.trim(),
+                                  'price_kobo': newPrice,
+                                });
+                                if (mounted) setState(() => _adding = false);
+                              },
+                      ),
+                      const SizedBox(width: 8),
+                      TkSmallButton(label: 'Cancel', onPressed: busy ? null : () => setState(() => _adding = false)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          if (item && l['no_price'] == true)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Row(
@@ -848,16 +1067,18 @@ class _LineRowState extends State<_LineRow> {
                   TkSmallButton(
                     label: 'Set',
                     semantics: 'Set the price of $what',
-                    onPressed: busy || price <= 0 ? null : () => widget.change({'op': 'price', 'line': i, 'price_kobo': (price * 100).round()}),
+                    onPressed: busy || price <= 0 ? null : () => widget.change({'op': 'price', 'line': i, 'price_kobo': price}),
                   ),
                 ],
               ),
             ),
+          if (item && l['no_price'] == true && priceProblem(_price.text).isNotEmpty)
+            Text(priceProblem(_price.text), style: tkText(size: 13, color: t.tkWarnInk)),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              if (itemId.isNotEmpty && qty > 0) ...[
+              if (item && qty > 0) ...[
                 round('minus', 'One fewer $what', busy || qty <= 1 ? null : () => widget.change({'op': 'quantity', 'line': i, 'quantity': qty - 1})),
                 const SizedBox(width: 8),
                 round('plus', 'One more $what', busy ? null : () => widget.change({'op': 'quantity', 'line': i, 'quantity': qty + 1})),

@@ -115,6 +115,25 @@ func (s *Server) sendMoneyDailyItem(ctx context.Context, it whatsapp.OutboxItem)
 	}
 	day := time.Date(period.Year(), period.Month(), period.Day(), 12, 0, 0, 0, moneyreport.Lagos).Format("2 Jan 2006")
 	text := ch.Prefix(business) + moneydigest.DailyTextWith(l, sum, school, "")
+	// Money nobody said anything of, with To match's link, and, for an
+	// owner, what others said money was since the last summary (docs/spec/
+	// money-in-not-for-an-invoice.md §3.5, Q4).
+	var unexplained, said string
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
+		var err error
+		if unexplained, err = s.notExplainedDailyLine(ctx, tx, l, it.Tenant); err != nil {
+			return err
+		}
+		said, err = explainedDailyLines(ctx, tx, l, it.Tenant, it.User, *it.Digest)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, line := range []string{unexplained, said} {
+		if line != "" {
+			text += "\n\n" + line
+		}
+	}
 	// The sales recorded that day (stock K2).
 	if line := salesDailyLine(l, sales); line != "" {
 		text += "\n\n" + line

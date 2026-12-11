@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { TradeOrdersCard } from "./TradeOrders";
+import { WaitingOrders } from "./WaitingOrders";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { customerKey } from "../lib/customerchat";
 import { ApiError, get, post } from "../api";
@@ -18,6 +19,7 @@ import {
 } from "../ui";
 import { formatPrice, type Storefront } from "../lib/storefront";
 import { OrderDelivery } from "./Dispatch";
+import type { SaidLine } from "../lib/ridervoice";
 import {
   KIND_LABEL,
   ORDER_FILTERS,
@@ -182,6 +184,8 @@ export function StorefrontOrders() {
     [],
   );
   useLiveRefresh(list.reload);
+  // Refresh reads Waiting for the customer again too.
+  const [refreshed, setRefreshed] = useState(0);
   // Ages count on between refreshes.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -194,6 +198,9 @@ export function StorefrontOrders() {
     <>
       {header}
       <StorefrontTabs />
+      {(status === "open" || status === "all") && (
+        <WaitingOrders reloadKey={refreshed} />
+      )}
       <DecideWhere />
       <TradeOrdersCard />
       <div className="filters" role="search" aria-label="Filter orders">
@@ -226,7 +233,10 @@ export function StorefrontOrders() {
             </select>
           </label>
         )}
-        <button type="button" onClick={list.reload}>
+        <button
+          type="button"
+          onClick={() => (list.reload(), setRefreshed((n) => n + 1))}
+        >
           Refresh
         </button>
       </div>
@@ -394,6 +404,8 @@ export function StorefrontOrder() {
         customer_orders?: number;
         /** The business's saved person the customer is, by name; "". */
         customer_saved?: string;
+        /** What its riders said by voice (voice V6). */
+        said?: SaidLine[];
       }>(`/v1/storefront/orders/${encodeURIComponent(reference)}`),
     [reference],
   );
@@ -565,6 +577,7 @@ export function StorefrontOrder() {
                       {o.basket.map((l, i) => (
                         <li key={l.id ?? i}>
                           {l.quantity ?? 1} × {l.name}
+                          {l.package_qty ? <span className="hint"> (package of {l.package_qty} for {formatPrice(l.package_kobo ?? 0)})</span> : null}
                           {l.line_kobo !== undefined && (
                             <span className="sf-price">
                               {" "}
@@ -670,6 +683,7 @@ export function StorefrontOrder() {
             <OrderDelivery
               reference={o.reference}
               delivery={o.fulfilment === "delivery"}
+              orderSaid={data?.said}
               onChanged={reload}
             />
           )}

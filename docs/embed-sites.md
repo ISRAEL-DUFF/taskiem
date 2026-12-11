@@ -41,8 +41,33 @@ This stops a domain that lapses or changes hands from framing the business's pag
 
 In the web app, **On your website** on the storefront page adds a site, shows the registrar guides and the code, sends it to the designer and checks it ([owners' guide](guide/your-website.md)).
 
+## One order form
+
+A business that sells one product on its own website shows just that order form, not the whole page ([forms that sell](spec/forms-that-sell.md) §5.5). An order form's card under Fronts, and **One order form** under **On your website** once a site is verified, give its code (`GET /v1/storefront/embed?action=<id>`):
+
+- **A frame that grows with the form**: the frame (`https://<page>/embed/<front>/a/<form>`) and a few lines that set its height when the form tells it (`storefront:height`), reading only messages from the page's own address and that frame;
+- **A plain frame** of a fixed height, for a website builder that takes no script.
+
+The frame posts to the verified sites only: `storefront:height` with its height as it changes (a package chosen, a size for each item shown), and once an order is sent `storefront:submitted` with the form (`action`, its address) and the order's `reference`, never the buyer's name, number or anything typed. A form of the Forms page that now sells ([forms](forms.md#a-form-that-sells)) keeps its own address: `/embed/f/<id>` sends the frame to the order form's.
+
+A framed order form that **follows up a buyer who left** ([storefronts](storefronts.md#following-up-a-buyer-who-left)) sends its keep from inside the frame to its own address (`/embed/…/a/<form>/keep`), never to the website; the website's address is kept with it only when it is one of the business's verified sites, for the owner's list. The follow-up's link opens the order form at the storefront's own address: a website's page that frames it is not known (browsers send its origin only).
+
 ## On the public host
 
 `/embed/` pages are served with `Content-Security-Policy: … frame-ancestors <the verified origins>`, read through `taskiem_public_embed_origins`, the public role's second function, and cached for 30 seconds. They are sent without `X-Frame-Options`, which cannot name origins.
 
 With no verified site, or if the lookup fails, the page keeps `frame-ancestors 'none'` and `X-Frame-Options: DENY`: it fails closed.
+
+## On a website not yet proven
+
+A browser refusing a frame shows its own error ("Firefox can't open this page"), which tells neither the buyer nor the owner anything. So an `/embed/` page view (GET or HEAD) that the browser marks as a frame (`Sec-Fetch-Dest: iframe`) and that would be refused gets a short page instead:
+
+- **When:** the framing page's origin (the `Referer`) is not one of the verified sites; or the browser sent no `Referer` and the organisation has no verified site at all. A frame on a verified site that sends no `Referer` gets the form as before.
+- **What:** "This form can't show here yet", an **Open the form** link to the same page outside the frame (a new tab), and for the owner, which website to prove and where. It has no form and no script, nothing to press but that link, so it is served with `frame-ancestors *` and no `X-Frame-Options`: nothing to trick anyone into.
+- It is `no-store`, and every `/embed/` answer says `Vary: Sec-Fetch-Dest, Referer`.
+
+The form itself is never served to a site that is not verified: its `frame-ancestors` is unchanged. Both the storefront's `/embed/…` and the form host's `/embed/f/<id>` work this way (`engine/publicweb/embednotice.go`).
+
+## Code only once a site is proven
+
+Every answer that hands out embed code says which sites it shows on: `sites` in `GET /v1/storefront/embed` and in `GET /v1/forms` (the verified origins, `[]` for none). While there is none, the web app shows **First prove your website is yours** in place of the code, with a link to **On your website** on the storefront page (`/storefront#on-your-website`); once one is proven, the code says which websites it shows on.

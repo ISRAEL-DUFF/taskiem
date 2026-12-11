@@ -306,7 +306,7 @@ class _Box extends StatelessWidget {
       textField: true,
       child: Container(
         height: 42,
-        decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(999)),
+        decoration: tkFieldBox(context, radius: 999),
         padding: const EdgeInsets.only(left: 12, right: 12),
         child: Row(
           children: [
@@ -323,7 +323,7 @@ class _Box extends StatelessWidget {
                   style: tkText(size: 15, color: t.text),
                   decoration: InputDecoration.collapsed(
                     hintText: 'Search',
-                    hintStyle: tkText(size: 15, color: t.muted.withValues(alpha: t.muted.a * 0.72)),
+                    hintStyle: tkFieldHint(context, tkText(size: 15)),
                   ),
                 ),
               ),

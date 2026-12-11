@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -147,6 +148,7 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	var pays []storefront.OrderPayment
 	var orders int
 	var savedAs string
+	var said []dispatch.SaidLine
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		o, err = s.Orders.GetOrder(r.Context(), tx, principalFrom(r.Context()).TenantID, ref)
@@ -164,6 +166,10 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 		if savedAs, err = customerSavedTx(r.Context(), tx, principalFrom(r.Context()).TenantID, o.Customer); err != nil {
 			return err
 		}
+		// What its riders said by voice (voice_riders.go).
+		if said, err = s.orderSaidTx(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil {
+			return err
+		}
 		// The money matched to it (docs/matching.md), undone with
 		// /v1/money/order-payments/{id}/undo.
 		if pays, err = storefront.PaymentsOf(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil || !reveal {
@@ -178,7 +184,11 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	if !reveal {
 		maskCustomer(&o.Customer)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"order": o, "payments": pays, "revealed": reveal, "customer_orders": orders, "customer_saved": savedAs})
+	out := map[string]any{"order": o, "payments": pays, "revealed": reveal, "customer_orders": orders, "customer_saved": savedAs}
+	if len(said) > 0 {
+		out["said"] = said
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // maskCustomer leaves enough to recognise a customer: a name's first

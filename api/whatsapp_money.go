@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/spend"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -31,9 +33,10 @@ import (
 // The other languages' words ("mo ná 12,000 fún epo") are draft lists in
 // engine/lang intents/<tag>.json; English's work in every language.
 
-// chatMoney is cash or an expense waiting for Yes.
+// chatMoney is cash or an expense waiting for Yes, or what money in was
+// (kind explain, chat_money_in.go).
 type chatMoney struct {
-	Kind        string `json:"kind"`      // cash or expense
+	Kind        string `json:"kind"`      // cash, expense or explain
 	Direction   string `json:"direction"` // in or out
 	AmountKobo  int64  `json:"amount_kobo"`
 	Description string `json:"description"`
@@ -41,6 +44,19 @@ type chatMoney struct {
 	// Label is an expense's label: what it was for, with a capital
 	// (spend.NameFrom), or the business's own spelling of a label it has.
 	Label string `json:"label,omitempty"`
+	// Reason is what cash in was when its words say (a loan, the owner's
+	// money; docs/spec/money-in-not-for-an-invoice.md §3.5), or what a
+	// reply to a money-in message said; Words are Other's, Note what
+	// followed the reason's words ("from Ade").
+	Reason string `json:"reason,omitempty"`
+	Words  string `json:"words,omitempty"`
+	Note   string `json:"note,omitempty"`
+	// Entry is the money in a reply or Other… is about (kind explain);
+	// AskWords that Other's words are asked for; When when it came, as
+	// shown.
+	Entry    *uuid.UUID `json:"entry,omitempty"`
+	AskWords bool       `json:"ask_words,omitempty"`
+	When     string     `json:"when,omitempty"`
 }
 
 // parseKobo reads an amount as chat writes it: "12,000", "₦12,000.50",
@@ -85,7 +101,10 @@ func parseKobo(tok string) (int64, bool) {
 // asked about Dangote's open order (waMoneyOwed). Only an amount makes
 // one a command; a quantity in a unit ("bought 10 bags of rice at 1,500")
 // is stock counted in (stock.ParseCountIn), never an expense.
-func parseMoneyCommand(text string) (m chatMoney, command, ok bool) {
+//
+// Cash in may say what it was (cashInReason), in English's words and
+// those of the languages given (the person's).
+func parseMoneyCommand(text string, tags ...lang.Tag) (m chatMoney, command, ok bool) {
 	fields := strings.Fields(text)
 	if len(fields) == 0 {
 		return m, false, false
@@ -107,6 +126,9 @@ func parseMoneyCommand(text string) (m chatMoney, command, ok bool) {
 		return m, true, false
 	}
 	m, isAmount, ok := parseMoneyArgs(m, rest, nil)
+	if isAmount && ok && m.Kind == "cash" && m.Direction == "in" {
+		m = cashInReason(m, rest[1:], nil, append(slices.DeleteFunc(slices.Clone(tags), func(t lang.Tag) bool { return t == lang.EN }), lang.EN))
+	}
 	if !isAmount {
 		// "expense report every Friday" is not an expense.
 		// Nor is "paid Ada's invoice": "paid" is an expense only with
@@ -134,7 +156,40 @@ func parseMoneyWords(mm lang.Match) (m chatMoney, command, ok bool) {
 	default:
 		return m, false, false
 	}
-	return parseMoneyArgs(m, strings.Fields(mm.Arg), lang.ForWords(mm.Language))
+	fields, forWords := strings.Fields(mm.Arg), lang.ForWords(mm.Language)
+	m, command, ok = parseMoneyArgs(m, fields, forWords)
+	if command && ok && m.Direction == "in" {
+		m = cashInReason(m, fields[1:], forWords, []lang.Tag{mm.Language, lang.EN})
+	}
+	return m, command, ok
+}
+
+// cashInReason reads what cash in was from the words after its amount
+// (docs/spec/money-in-not-for-an-invoice.md §3.5): a reason when they
+// start with its words ("loan from Ade" is a loan, its note "from Ade";
+// "my money", "sale", "from our account", "sent by mistake"), else Other
+// in the words after "for" ("for POS settlement"). Without such words
+// cash in is as it always was.
+func cashInReason(m chatMoney, words, forWords []string, tags []lang.Tag) chatMoney {
+	hadFor := len(words) > 0 && (strings.EqualFold(words[0], "for") || isForWord(words[0], forWords))
+	if hadFor {
+		words = words[1:]
+	}
+	if len(words) == 0 {
+		return m
+	}
+	x, ask, ok := moneyInAnswer(strings.Join(words, " "), tags)
+	switch {
+	case ok && !ask:
+		m.Reason, m.Words, m.Note = x.Reason, x.Words, x.Note
+	case hadFor:
+		words := strings.Join(words, " ")
+		if r := []rune(words); len(r) > matching.MaxWords {
+			words = strings.TrimSpace(string(r[:matching.MaxWords]))
+		}
+		m.Reason, m.Words = matching.ReasonOther, words
+	}
+	return m
 }
 
 // parseMoneyArgs reads "<amount> [on|for] <what> [at <vendor>]" into m;
@@ -281,7 +336,7 @@ func lastFold(words []string, w string) int {
 // waMoneyCommand starts cash or an expense from an idle chat; false when
 // the text is not one.
 func (s *Server) waMoneyCommand(ctx context.Context, c *chat, text string) (bool, error) {
-	m, command, ok := parseMoneyCommand(text)
+	m, command, ok := parseMoneyCommand(text, c.lang.Match()...)
 	return s.waMoneyStart(ctx, c, m, command, ok)
 }
 
@@ -309,18 +364,26 @@ func (s *Server) waMoneyStart(ctx context.Context, c *chat, m chatMoney, command
 			return true, err
 		}
 	}
+	var labelID *uuid.UUID
 	if m.Kind == "expense" {
 		// A label the business has already reads in its own spelling.
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 			l, err := spend.FindTx(ctx, tx, c.tenant.ID, m.Label)
 			if err == nil {
-				m.Label = l.Name
+				m.Label, labelID = l.Name, &l.ID
 			} else if errors.Is(err, spend.ErrNoLabel) || errors.Is(err, spend.ErrLabel) {
 				err = nil
 			}
 			return err
 		}); err != nil {
 			return true, err
+		}
+		// In the Taskiem chat on the web and in the app: a card to check,
+		// changed and saved there (chat_expense.go).
+		if c.cards() {
+			if shown, err := s.sayExpenseCard(ctx, c, m, labelID); shown || err != nil {
+				return true, err
+			}
 		}
 	}
 	data := chatData{Money: &m, Nonce: uuid.NewString()}
@@ -403,6 +466,8 @@ func (s *Server) waMoneyOwed(ctx context.Context, c *chat, m chatMoney) (bool, e
 func moneyConfirmText(c *chat, m chatMoney) string {
 	amount, what := invoicing.Naira(m.AmountKobo), whatsapp.SafeText(m.Description)
 	switch {
+	case m.Kind == "cash" && m.Direction == "in" && m.Reason != "":
+		return c.t("wa.money.confirm_cash_in_reason", "amount", amount, "what", what, "said", saidWords(c.lang.Tag, m.Reason, m.Words))
 	case m.Kind == "cash" && m.Direction == "in":
 		return c.t("wa.money.confirm_cash_in", "amount", amount, "what", what)
 	case m.Kind == "cash":
@@ -417,9 +482,14 @@ func moneyButtons(c *chat) []whatsapp.Button {
 	return []whatsapp.Button{{ID: "yes", Title: c.t("button.yes")}, {ID: "no", Title: c.t("button.no")}}
 }
 
-// waMoneyReply records the entry on Yes, once for the confirmation.
-func (s *Server) waMoneyReply(ctx context.Context, c *chat, cmd string) error {
+// waMoneyReply records the entry on Yes, once for the confirmation; cash
+// in with what it was is explained in the same transaction, so the
+// journal credits the reason's account, not Owner's cash movements.
+func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) error {
 	m := c.data.Money
+	if m.Kind == "explain" {
+		return s.waExplainReply(ctx, c, text, cmd)
+	}
 	switch cmd {
 	case "yes", "y", "confirm", "record":
 	case "no", "n":
@@ -437,6 +507,7 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, cmd string) error {
 	in := moneylog.Entered{Kind: m.Kind, Direction: m.Direction, AmountKobo: m.AmountKobo, Description: m.Description, Vendor: m.Vendor,
 		Key: "chat:" + c.data.Nonce}
 	category := "cash"
+	var entry uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		if m.Kind == "expense" && m.Label != "" {
 			// The label found or made at Yes: one typed by someone else
@@ -447,9 +518,26 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, cmd string) error {
 			}
 			in.LabelID, in.Category, category = &l.ID, l.Name, l.Name
 		}
-		_, _, err := s.moneyLog().EnterTx(ctx, tx, c.tenant.ID, c.p.Actor(), in)
-		return err
+		id, made, err := s.moneyLog().EnterTx(ctx, tx, c.tenant.ID, c.p.Actor(), in)
+		entry = id
+		if err != nil || !made || m.Reason == "" || m.Kind != "cash" || m.Direction != "in" {
+			return err
+		}
+		x, err := matching.ExplainTx(ctx, tx, c.tenant.ID, id, matching.Explain{Reason: m.Reason, Words: m.Words, Note: m.Note}, c.p.Actor(), time.Now())
+		if err != nil {
+			return err
+		}
+		return auditChatExplained(ctx, tx, c.p, c.ch.Name(), x)
 	})
+	if err == nil && c.made != nil {
+		c.made("money", entry)
+	}
+	var ref *matching.Refusal
+	if errors.As(err, &ref) || errors.Is(err, invoicing.ErrInvalid) {
+		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
+		reason := strings.TrimPrefix(err.Error(), invoicing.ErrInvalid.Error()+": ")
+		return c.say(ctx, s, c.t("wa.money.refused", "reason", reason))
+	}
 	if errors.Is(err, moneylog.ErrInvalid) || errors.Is(err, spend.ErrLabel) {
 		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 		reason := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "moneylog: invalid entry: "), "spend: label: ")
@@ -462,6 +550,9 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, cmd string) error {
 		return err
 	}
 	id := "wa.money.recorded_out"
+	if m.Direction == "in" && m.Reason != "" {
+		return c.say(ctx, s, c.t("wa.money.recorded_in_reason", "amount", invoicing.Naira(m.AmountKobo), "said", saidWords(c.lang.Tag, m.Reason, m.Words)))
+	}
 	if m.Direction == "in" {
 		id = "wa.money.recorded_in"
 	}

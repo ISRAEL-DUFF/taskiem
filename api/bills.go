@@ -410,7 +410,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		// (A connection that could not be read just now keeps what the bill
 		// had.)
 		if s.Invoices.Rails != nil {
-			if rl, err := s.Invoices.Rails.Resolve(ctx, seller, x.Connection); err == nil {
+			if rl, err := invoicing.PayRail(ctx, s.Invoices.Rails, seller, x.Connection, "transfer"); err == nil {
 				on := rl.Transfer != nil
 				longer := on && rl.Transfer.MaxMinutes > invoicing.AccountMinutes
 				bill.PayByTransfer, bill.TransferLonger = &on, &longer

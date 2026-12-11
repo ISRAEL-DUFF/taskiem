@@ -42,9 +42,12 @@ import 'approve.dart' show TkTextBox;
 import 'deal.dart' show dealKobo;
 import 'pay_sheet.dart' show PayBankPage, openPay;
 import 'pin_pad.dart';
-import 'words.dart' show naira;
+import 'words.dart' show naira, whenWords;
 
 bool _isOwner(Auth auth) => (auth.me?.roles as List?)?.contains('owner') ?? false;
+
+/// "Today, 15:30" inside a sentence: "today, 15:30".
+String _inSentence(String w) => RegExp(r'^(Today|Tomorrow|Yesterday)\b').hasMatch(w) ? w[0].toLowerCase() + w.substring(1) : w;
 
 String _masked(String n) => n.length > 4 ? '••${n.substring(n.length - 4)}' : n;
 
@@ -65,11 +68,33 @@ Future<bool> openWithdraw(BuildContext context, Auth auth, ReceiveMoney r, {int?
   return done == true;
 }
 
-/// Withdraw: to the saved account, how much (All of it), Continue.
+/// Where a withdrawal on You goes (personal-money.md §6: Your bank account
+/// only), what the wallet's tier allows, in words, and from when a changed
+/// account can be withdrawn to (the server's `withdraw_from`: 24 hours after
+/// the change; null once it can).
+typedef YouWithdrawTo = ({String name, String bank, String number, String? limits, DateTime? from});
+
+/// Your bank account read again after Change: [read] false when it could
+/// not be read (the page keeps what it showed); else [to], null when there
+/// is no account the bank named any more (removed, or not checked).
+typedef YouWithdrawChanged = ({bool read, YouWithdrawTo? to});
+
+/// Withdraw on You (personal-money.md §7): the person's own bank account,
+/// Change opening Your bank account, Continue its own confirming page.
+typedef YouWithdraw = ({
+  YouWithdrawTo to,
+  Future<YouWithdrawChanged> Function(BuildContext context) change,
+  Widget Function(YouWithdrawTo to, int amountKobo) confirm,
+  DateTime Function() now,
+});
+
+/// Withdraw: to the saved account, how much (All of it), Continue. On You
+/// ([you]), to the person's own bank account, with no approval.
 class WithdrawPage extends StatefulWidget {
-  const WithdrawPage({super.key, required this.auth, required this.setting, this.available});
+  const WithdrawPage({super.key, required this.auth, this.setting, this.available, this.you}) : assert(setting != null || you != null);
   final Auth auth;
-  final ReceiveMoney setting;
+  final ReceiveMoney? setting;
+  final YouWithdraw? you;
 
   /// What the wallet holds, in kobo, when known.
   final int? available;
@@ -79,19 +104,40 @@ class WithdrawPage extends StatefulWidget {
 }
 
 class _WithdrawPageState extends State<WithdrawPage> {
-  late ReceiveMoney _r = widget.setting;
+  late ReceiveMoney? _r = widget.setting;
+  late YouWithdrawTo? _you = widget.you?.to;
   final _amount = TextEditingController();
+  // On You, a changed bank account waits its 24 hours: drawn again then.
+  Timer? _wait;
 
   @override
   void initState() {
     super.initState();
     _amount.addListener(() => setState(() {}));
+    _waitFor();
   }
 
   @override
   void dispose() {
+    _wait?.cancel();
     _amount.dispose();
     super.dispose();
+  }
+
+  /// Until when withdrawals cannot reach Your bank account (changed less
+  /// than 24 hours ago); null when they can.
+  DateTime? get _waitUntil {
+    final from = _you?.from, you = widget.you;
+    return from != null && you != null && from.isAfter(you.now()) ? from : null;
+  }
+
+  void _waitFor() {
+    _wait?.cancel();
+    final until = _waitUntil;
+    if (until == null) return;
+    _wait = Timer(until.difference(widget.you!.now()) + const Duration(seconds: 1), () {
+      if (mounted) setState(() {});
+    });
   }
 
   int? get _kobo => dealKobo(_amount.text);
@@ -106,12 +152,21 @@ class _WithdrawPageState extends State<WithdrawPage> {
   }
 
   Future<void> _change() async {
-    final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: widget.auth, setting: _r));
+    final you = widget.you;
+    if (you != null) {
+      final got = await you.change(context);
+      if (!got.read || !mounted) return;
+      setState(() => _you = got.to);
+      _waitFor();
+      return;
+    }
+    final saved = await openPay<ReceiveMoney>(context, (_) => WithdrawalAccountPage(auth: widget.auth, setting: _r!));
     if (saved != null && mounted) setState(() => _r = saved);
   }
 
   Future<void> _continue() async {
-    final done = await openPay<bool>(context, (_) => WithdrawConfirmPage(auth: widget.auth, setting: _r, amountKobo: _kobo!));
+    final you = widget.you;
+    final done = await openPay<bool>(context, (_) => you != null ? you.confirm(_you!, _kobo!) : WithdrawConfirmPage(auth: widget.auth, setting: _r!, amountKobo: _kobo!));
     if (done == true && mounted) Navigator.of(context).pop(true);
   }
 
@@ -119,16 +174,36 @@ class _WithdrawPageState extends State<WithdrawPage> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final to = _r.withdrawTo!;
+    final onYou = widget.you != null;
+    final you = _you;
+    final r = _r;
+    final to = you != null
+        ? (accountName: you.name, bankName: you.bank as String?, accountNumber: you.number)
+        : r != null
+        ? (accountName: r.withdrawTo!.accountName, bankName: r.withdrawTo!.bankName, accountNumber: r.withdrawTo!.accountNumber)
+        : null;
     final problem = _problem;
     final a = widget.available;
-    final two = _r.twoApproversAboveKobo;
+    final two = r?.twoApproversAboveKobo ?? 0;
+    final until = _waitUntil;
     return TkPageScreen(
       title: 'Withdraw',
       backLabel: 'Back to Wallet',
-      foot: TkCta(label: 'Continue', onTap: problem == null ? _continue : null),
+      foot: TkCta(label: 'Continue', onTap: problem == null && to != null && until == null ? _continue : null),
       children: [
-        TkKitField(
+        if (to == null)
+          // On You, Your bank account was removed, or the bank has not named
+          // the new one: withdrawals wait for it.
+          TkCallout(
+            leading: TkSquare('b-bank', color: look.orange),
+            title: 'Add your bank account first',
+            sub: 'Withdrawals go only to your own bank account, in your name, named by the bank.',
+            color: look.orange,
+            subLines: 3,
+            button: 'Your bank account',
+            onPressed: _change,
+          ),
+        if (to != null) TkKitField(
           label: 'To your bank',
           field: false,
           child: Container(
@@ -157,7 +232,8 @@ class _WithdrawPageState extends State<WithdrawPage> {
                     ),
                   ),
                 ),
-                if (_isOwner(widget.auth)) TkTextButton(label: 'Change', semantics: 'Change the withdrawal account', onTap: _change),
+                if (onYou) TkTextButton(label: 'Change', semantics: 'Change your bank account', onTap: _change)
+                else if (_isOwner(widget.auth)) TkTextButton(label: 'Change', semantics: 'Change the withdrawal account', onTap: _change),
               ],
             ),
           ),
@@ -179,9 +255,24 @@ class _WithdrawPageState extends State<WithdrawPage> {
             ),
           ],
         ),
+        if (until != null)
+          Semantics(
+            liveRegion: true,
+            child: TkCallout(
+              leading: TkSquare('b-clock', color: look.orange),
+              title: 'Your bank account changed',
+              sub: 'Withdrawals reach it from ${_inSentence(whenWords(until, widget.you!.now()))}.',
+              color: look.orange,
+              subLines: 3,
+            ),
+          ),
         if (problem != null && problem.isNotEmpty) Text(problem, style: tkText(size: 14, lineHeight: 1.35, color: t.danger)),
         Text(
-          two > 0 ? 'Over ${naira(two)} takes two owners’ OK; less, one owner’s.' : 'An owner approves each withdrawal before it goes.',
+          onYou
+              ? ['It goes only to your own bank account. The bank’s fee comes on top.', ?widget.you!.to.limits].join(' ')
+              : two > 0
+              ? 'Over ${naira(two)} takes two owners’ OK; less, one owner’s.'
+              : 'An owner approves each withdrawal before it goes.',
           style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
         ),
       ],
@@ -602,7 +693,7 @@ class _AutoTransfersPageState extends State<AutoTransfersPage> {
             children: [
               choice('off', 'b-x', 'Off', 'I withdraw when I choose'),
               choice('weekly', 'b-calendar', 'Every week', 'On a day, at a time'),
-              choice('above', 'b-bars', 'Above an amount', 'When it holds more than it, checked hourly'),
+              choice('above', 'b-bars', 'Above an amount', 'Over an amount, checked hourly'),
             ],
           ),
           if (_mode == 'weekly')

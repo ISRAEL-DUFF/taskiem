@@ -167,6 +167,28 @@ var (
 // payFor is what a payment is for, as its forms and questions offer it.
 var payFor = choice("for", "What is it for?", "a bill", "wages", "a delivery", "a refund", "stock bought", "other")
 
+// payNote is a few words more about a payment, for its card and the bank
+// statement.
+var payNote = opt(f("note", "A few words for their bank statement? Send skip for none.", "text"))
+
+// payForWords is what a payment's command says it is for: the choice and
+// its note after a colon ("a delivery: rice"); other with words of its own
+// is those words ("for Taskiem survey"), which the card shows, unless they
+// start as another choice does.
+func payForWords(v map[string]string) string {
+	what, note := strings.TrimSpace(v["for"]), strings.TrimSpace(v["note"])
+	switch {
+	case note == "":
+		return what
+	case what == "" || what == "other":
+		if p, _, _ := readPurpose(note); p == "other" && !strings.Contains(note, ":") {
+			return note
+		}
+		return "other: " + note
+	}
+	return what + ": " + note
+}
+
 // fill puts values into a command: "{name}" by its value; "[ {areas}]"
 // only when the value inside is given.
 func fill(tmpl string) func(map[string]string) string {
@@ -377,13 +399,17 @@ var chatActions = []chatAction{
 	{ID: "pay.person", Topic: "pay", Title: "Pay someone", Line: "From your balance, checked with the bank", Icon: "money", Does: doesAsks, Opens: opensForm,
 		Shortcut: "send 45k to @chidi for a delivery", Tool: "pay", Confirm: "passkey",
 		Fields: []chatField{f("who", "Who are you paying? One of your saved accounts, like @chidi.", "payee"), f("amount", "How much?", "money"), payFor,
-			opt(f("note", "A few words for their bank statement? Send skip for none.", "text"))},
-		Make: atNames(fill("send {amount} to @{who} for {for}[: {note}]"), "who"), may: payMay},
+			payNote},
+		Make: atNames(func(v map[string]string) string {
+			return "send " + v["amount"] + " to @" + v["who"] + " for " + payForWords(v)
+		}, "who"), may: payMay},
 	{ID: "pay.account", Topic: "pay", Title: "Pay an account number", Line: "Any bank: its name is checked first", Icon: "money", Does: doesAsks, Opens: opensForm,
 		Shortcut: "send 45k to 0123456789 gtbank for stock bought", Tool: "pay", Add: true, Confirm: "passkey",
 		Fields: []chatField{f("number", "What is the account number? 10 digits.", "account"), f("bank", "Which bank is it with?", "bank"),
-			f("amount", "How much?", "money"), payFor},
-		Make: fill("send {amount} to {number} {bank} for {for}"), may: both(payMay, func(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) })},
+			f("amount", "How much?", "money"), payFor, payNote},
+		Make: func(v map[string]string) string {
+			return "send " + v["amount"] + " to " + v["number"] + " " + v["bank"] + " for " + payForWords(v)
+		}, may: both(payMay, func(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) })},
 	{ID: "pay.list", Topic: "pay", Title: "Your payments", Line: "Sent, waiting for an OK, and paid", Icon: "money", Does: doesShow, Opens: opensPage,
 		Page: "/payments", may: payMay},
 	{ID: "pay.payroll", Topic: "pay", Title: "Payroll", Line: "Payrolla's runs: who was paid, and who was not and why", Icon: "money", Does: doesShow, Opens: opensPage,
@@ -472,6 +498,16 @@ var chatActions = []chatAction{
 		Page: "/schools", may: permIn(PermSchoolRead, areas.Schools)},
 	{ID: "school.debtors", Topic: "school", Title: "Who owes, by how late", Line: "With reminders to send", Icon: "school", Does: doesShow, Opens: opensPage,
 		Page: "/schools/debtors", may: permIn(PermSchoolRead, areas.Schools)},
+	{ID: "school.balance", Topic: "school", Title: "A student's balance", Line: "What they owe, their last payment", Icon: "school", Does: doesShow, Opens: opensQuestions,
+		Shortcut: "balance Ada Obi",
+		Fields:   []chatField{f("who", "Which student? Their name or admission number.", "text")},
+		Make:     fill("balance {who}"), may: permIn(PermSchoolRead, areas.Schools)},
+	{ID: "school.today", Topic: "school", Title: "Today's collections", Line: "School fees in today, by how paid", Icon: "school", Does: doesShow, Opens: opensShow,
+		Shortcut: "today's collections", may: permIn(PermSchoolRead, areas.Schools)},
+	{ID: "school.remind", Topic: "school", Title: "Remind about fees", Line: "A family, a student or a class", Icon: "school", Does: doesAsks, Opens: opensQuestions,
+		Shortcut: "remind the Okafors",
+		Fields:   []chatField{f("who", "Who should I remind? A family, a student or a class, like JSS 2A.", "text")},
+		Make:     fill("remind {who}"), may: permIn(PermSchoolManage, areas.Schools)},
 	{ID: "school.pay", Topic: "school", Title: "Record a payment", Line: "Cash or transfer at the desk", Icon: "school", Does: doesChanges, Opens: opensPage,
 		Page: "/schools/payments", may: permIn(PermSchoolManage, areas.Schools)},
 	{ID: "school.clear", Topic: "school", Title: "Clearance", Line: "Who may sit exams", Icon: "school", Does: doesShow, Opens: opensPage,
@@ -612,6 +648,14 @@ func chatTopicNamed(word string) (chatTopic, bool) {
 
 // mayAct reports whether the person may use an action here.
 func (s *Server) mayAct(c *chat, on areas.State, a chatAction) bool {
+	if c.p != nil && c.p.you {
+		// On You, paying and the person's own saved things only; with the
+		// wallet on hold or closed, the saved things only.
+		if c.p.youHeld != "" && strings.HasPrefix(a.ID, "pay.") {
+			return false
+		}
+		return slices.Contains(youActions, a.ID) && (a.may == nil || a.may(s, c, on))
+	}
 	return c.p != nil && (a.may == nil || a.may(s, c, on))
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/leaks"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
@@ -27,6 +28,7 @@ func (s *Server) moneyRoutes(r chi.Router) {
 	r.With(read).Get("/money/leaks", s.listLeaks)
 	r.With(manage, s.tenantWide).Post("/money/leaks/{id}/assign", s.assignLeak)
 	r.With(manage, s.tenantWide).Post("/money/leaks/{id}/close", s.closeLeak)
+	r.With(manage, s.tenantWide).Post("/money/leaks/{id}/reopen", s.reopenLeak) // chat_leaks.go
 	r.With(read).Get("/money/fee-rates", s.listFeeRates)
 	r.With(manage, s.tenantWide).Put("/money/fee-rates", s.putFeeRate)
 	r.With(read).Get("/money/statement-format", s.getStatementFormat)
@@ -53,6 +55,8 @@ func leakErr(err error) error {
 			msg = strings.TrimPrefix(msg, p)
 		}
 		return fmt.Errorf("%w: %s", errBadRequest, msg)
+	case errors.Is(err, leaks.ErrNotReopened):
+		return fmt.Errorf("%w: %s", errConflict, strings.TrimPrefix(err.Error(), "leaks: not reopened: "))
 	case errors.Is(err, leaks.ErrState):
 		return fmt.Errorf("%w: %s", errConflict, strings.TrimPrefix(err.Error(), "leaks: "))
 	case errors.Is(err, leaks.ErrNotFound):
@@ -136,25 +140,64 @@ func (s *Server) closeLeak(w http.ResponseWriter, r *http.Request) {
 		Status        string `json:"status"`
 		RecoveredKobo *int64 `json:"recovered_kobo"`
 		Note          string `json:"note"`
+		// Explain: closing a leak about money in as not a leak, what the
+		// money was (docs/spec/money-in-not-for-an-invoice.md 5.3); it
+		// then leaves To match too. Without it the money stays there.
+		Explain *explainBody `json:"explain"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	p := principalFrom(r.Context())
+	if req.Explain != nil {
+		if req.Status != "not_a_leak" {
+			s.fail(w, r, fmt.Errorf("%w: say what the money was when closing as not a leak", errBadRequest))
+			return
+		}
+		if !explainAlways(w, r, req.Explain.Always) {
+			return
+		}
+	}
 	var l leaks.Leak
-	if err := s.tx(r, func(tx pgx.Tx) error {
+	var x *matching.Explanation
+	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		l, err = leaks.Close(r.Context(), tx, p.TenantID, id, req.Status, req.RecoveredKobo, strings.TrimSpace(req.Note), p.Actor(), time.Now())
 		if err != nil {
 			return leakErr(err)
 		}
-		return auditTx(r, tx, "money.leak_closed", id.String(), map[string]any{"status": req.Status, "recovered_kobo": req.RecoveredKobo})
-	}); err != nil {
-		s.fail(w, r, err)
+		if err := auditTx(r, tx, "money.leak_closed", id.String(), map[string]any{"status": req.Status, "recovered_kobo": req.RecoveredKobo, "explained": req.Explain != nil}); err != nil {
+			return err
+		}
+		if req.Explain == nil {
+			return nil
+		}
+		if l.Kind != "unmatched" || l.EntryID == nil {
+			return fmt.Errorf("%w: only a leak about money in can say what the money was", errBadRequest)
+		}
+		e, err := matching.ExplainTx(r.Context(), tx, p.TenantID, *l.EntryID, req.Explain.Explain, p.Actor(), time.Now())
+		if err != nil {
+			return err
+		}
+		x = &e
+		return auditExplained(r, tx, e)
+	})
+	if explainRefused(w, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, l)
+	if err != nil {
+		s.fail(w, r, invoiceErr(err))
+		return
+	}
+	if x == nil {
+		writeJSON(w, http.StatusOK, l)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		leaks.Leak
+		Explanation *matching.Explanation `json:"explanation"`
+	}{l, x})
 }
 
 func (s *Server) listFeeRates(w http.ResponseWriter, r *http.Request) {

@@ -74,6 +74,8 @@ describe("words", () => {
   });
   it("builds the Debtors path", () => {
     expect(debtorsPath({})).toBe("/v1/schools/debtors");
+    expect(debtorsPath({ level: "JSS 2", bucket: "0_7" })).toBe("/v1/schools/debtors?level=JSS+2&bucket=0_7");
+    expect(debtorsPath({ class: "c1", level: "JSS 2" })).toBe("/v1/schools/debtors?class=c1");
     expect(debtorsPath({ class: "c1", bucket: "0_7", has: "promise" }, "csv")).toBe("/v1/schools/debtors?class=c1&bucket=0_7&has=promise&format=csv");
   });
 });

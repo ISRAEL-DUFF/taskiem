@@ -147,6 +147,39 @@
 .js .wait:not(.go) .ring-svg .f{stroke-dashoffset:1}
 .js .wait:not(.go) .ag i{transform:scaleX(0)}
 .back-link{display:inline-flex;margin-top:18px;font-weight:700;color:var(--acc)}
+
+/* results: score sheets to report cards */
+.results{padding-block:clamp(48px,7vw,100px) clamp(24px,4vw,56px)}
+.rgrid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.rsteps{display:grid;gap:10px}
+.rs{display:grid;grid-template-columns:40px minmax(0,1fr);gap:2px 14px;align-items:center;padding:14px 16px;border-radius:18px;background:var(--card);border:1.5px solid var(--line);animation:rsl 10s infinite;animation-delay:calc(var(--k) * 1.6s)}
+.rs i{grid-row:span 2;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--ground);color:var(--muted);font-style:normal;font-family:var(--f-mono);font-weight:700;animation:rsi 10s infinite;animation-delay:inherit}
+.rs b{font-size:16px;color:var(--head)}
+.rs span{font-size:13.5px;color:var(--muted)}
+@keyframes rsl{0%,3%{border-color:var(--line)}7%,90%{border-color:var(--acc)}100%{border-color:var(--line)}}
+@keyframes rsi{0%,3%{background:var(--ground);color:var(--muted)}7%,90%{background:var(--pine);color:var(--lime)}100%{background:var(--ground);color:var(--muted)}}
+.rcard{position:relative;padding:22px;border-radius:24px;background:#fff;color:#13261f;box-shadow:0 40px 70px -40px rgba(13,59,46,.6);border:1px solid #e3e9e3;transform:rotate(1.5deg);font-size:13.5px}
+.rc-top{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:2px solid #0d3b2e}
+.rc-logo{width:40px;height:40px;border-radius:12px;background:#0d3b2e;color:#c8f169;display:grid;place-items:center;font-weight:800}
+.rc-top b{display:block;font-size:15px}.rc-top small{font-size:12px;color:#5b6b64}
+.rc-seal{margin-left:auto;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:#dcf1e7;color:#0d6b45;animation:seal 10s infinite}
+@keyframes seal{0%,60%{transform:scale(0) rotate(-20deg);opacity:0}66%,95%{transform:none;opacity:1}100%{opacity:0}}
+.rc-who{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:12px}
+.rc-who > b{font-size:18px}
+.rc-pos{color:#0d3b2e}
+.rc-t{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums}
+.rc-t th{text-align:left;font-family:var(--f-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#5b6b64;padding:6px 4px;font-weight:500}
+.rc-t td{padding:7px 4px;border-top:1px solid #eef1ec}
+.rc-t td:not(:first-child),.rc-t th:not(:first-child){text-align:right}
+.rc-t tbody tr{animation:rcr 10s infinite}
+.rc-t tbody tr:nth-child(2){animation-delay:.2s}.rc-t tbody tr:nth-child(3){animation-delay:.4s}.rc-t tbody tr:nth-child(4){animation-delay:.6s}
+@keyframes rcr{0%,14%{opacity:.25}20%,95%{opacity:1}100%{opacity:.25}}
+.rc-c{margin-top:12px;padding:10px 12px;border-radius:12px;background:#f1f4ef;font-style:italic}
+.rc-c span{display:block;font-style:normal;font-size:11.5px;color:#5b6b64;margin-top:2px}
+.rc-foot{display:flex;justify-content:space-between;margin-top:10px;font-size:12.5px;color:#43544c}
+.rfacts{margin-top:clamp(24px,3vw,36px)}
+@media (max-width:900px){.rgrid{grid-template-columns:minmax(0,1fr)}.rcard{transform:none}}
+@media (prefers-reduced-motion: reduce){.rs,.rs i,.rc-seal,.rc-t tbody tr{animation:none}.rc-seal{opacity:1;transform:none}}
 </style>
 {{HEADER}}
 <main>
@@ -342,6 +375,42 @@
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- ======== RESULTS ======== -->
+  <section class="results" id="results">
+    <div class="wrap">
+      <div class="shead">
+        <div><p class="label">Results</p><h2 class="h2">From score sheets<br>to report cards.</h2></div>
+        <p>Teachers upload their score sheets, checked line by line. Taskiem adds up each subject, ranks the class, and takes the comments, attendance and ratings. A second person approves before anything is published.</p>
+      </div>
+      <div class="rgrid">
+        <div class="rsteps" aria-hidden="true">
+          <div class="rs" style="--k:0"><i>1</i><b>Score sheets in</b><span>JSS 2A · 14 subjects · checked</span></div>
+          <div class="rs" style="--k:1"><i>2</i><b>Worked out</b><span>totals, averages, positions</span></div>
+          <div class="rs" style="--k:2"><i>3</i><b>Comments added</b><span>class teacher and the head</span></div>
+          <div class="rs" style="--k:3"><i>4</i><b>Approved, published</b><span>by a second person</span></div>
+          <div class="rs" style="--k:4"><i>5</i><b>Families told</b><span>on the family page, once cleared</span></div>
+        </div>
+        <div class="rcard" aria-hidden="true">
+          <div class="rc-top"><span class="rc-logo">GC</span><div><b>Greenfield College</b><small>First term · 2026/2027</small></div><span class="rc-seal">Genuine ✓</span></div>
+          <div class="rc-who"><b>Ada Obi</b><span>JSS 2A · Position <b class="rc-pos">3rd</b> of 38</span></div>
+          <table class="rc-t"><thead><tr><th>Subject</th><th>CA</th><th>Exam</th><th>Total</th></tr></thead><tbody>
+            <tr><td>Mathematics</td><td>36</td><td>52</td><td><b>88</b></td></tr>
+            <tr><td>English</td><td>32</td><td>47</td><td><b>79</b></td></tr>
+            <tr><td>Basic Science</td><td>35</td><td>50</td><td><b>85</b></td></tr>
+            <tr><td>Civic Education</td><td>30</td><td>44</td><td><b>74</b></td></tr>
+          </tbody></table>
+          <p class="rc-c">"A careful, hardworking term. Keep it up." <span>Class teacher</span></p>
+          <div class="rc-foot"><span>Average <b>81.5</b></span><span>Present <b>58</b> of 60 days</span></div>
+        </div>
+      </div>
+      <ul class="facts rfacts">
+        <li class="fact"><b>A report card in the school's look</b><span>As a PDF, a whole class in one file, with a code anyone can check is genuine.</span></li>
+        <li class="fact"><b>Corrections need a second person</b><span>A change after approval is decided by someone else, and recorded.</span></li>
+        <li class="fact"><b>Held until cleared</b><span>Results can wait for fees to be cleared, and go out by themselves once they are.</span></li>
+      </ul>
     </div>
   </section>
 

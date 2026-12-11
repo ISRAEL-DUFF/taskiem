@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -24,9 +25,84 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/engine/ai/understand"
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
+
+// maskForModel is a message, or any words put before the model (a value
+// read from it, a hint), as the model is shown it: its long numbers
+// (account numbers, phones, references) hidden behind placeholders, as
+// the understanding engine hides them (docs/spec/understanding.md,
+// Privacy), however their groups are written. pii.Redact, which every
+// model call still passes through, does not hide an account number.
+// Mask the whole of what the model reads at once, so one number has one
+// placeholder.
+func maskForModel(text string) understanding.Masked {
+	return understanding.Read(text, understanding.Options{}).Mask()
+}
+
+// unmaskResult puts the digits back where the model's answer copies a
+// placeholder, however it wrote it ("[NUMBER_2]"), so its values are
+// checked against the message as written. ok is false when the model's
+// command cannot be done as given: it holds a placeholder that is not the
+// mask's, or it turns a number the message called a reference or a phone
+// into an account ("pay [NUMBER_1] gtb 5k" from "ref 0123456789"), the
+// word that said what it is lost. A value with a placeholder not the
+// mask's is dropped, so it is asked; a reply never shows one.
+func unmaskResult(m understanding.Masked, res understand.Result) (understand.Result, bool) {
+	ok := true
+	if res.Command != "" {
+		cmd, all := m.Unmasked(res.Command)
+		ok = all && !numberTurned(m, res.Command, cmd)
+		res.Command = cmd
+	}
+	res.Reply = m.Unmask(res.Reply)
+	if res.Values != nil {
+		values := make(map[string]string, len(res.Values))
+		for k, v := range res.Values {
+			if u, all := m.Unmasked(v); all {
+				values[k] = u
+			}
+		}
+		res.Values = values
+	}
+	return res, ok
+}
+
+// numberTurned reports whether a command, given masked and done unmasked,
+// reads as an account a number the message read as a reference or a
+// phone, and not as an account.
+func numberTurned(m understanding.Masked, masked, cmd string) bool {
+	var turned []string
+	for _, ph := range m.Placeholders(masked) {
+		if k := m.Kinds[ph]; k == understanding.KindRef || k == understanding.KindPhone {
+			turned = append(turned, m.Numbers[ph])
+		}
+	}
+	if len(turned) == 0 {
+		return false
+	}
+	for _, e := range understanding.Read(cmd, understanding.Options{}).All(understanding.KindAccount) {
+		for _, d := range turned {
+			if strings.HasSuffix(d, e.Value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// groundText reports whether the message holds a free-text value the
+// model gave (a note, a description): its words are the message's (small
+// words aside, a long word one letter off), its numbers the message's, and
+// no placeholder is left in it. The chat engine keeps such a value only
+// when it does; else it is asked.
+func groundText(an *understanding.Analysis, said string) bool {
+	return an != nil && an.Holds(said)
+}
 
 // understandPerHour bounds the model's help per chat.
 const understandPerHour = 30
@@ -116,23 +192,31 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 	if info.Tag == "" {
 		info, _ = lang.Lookup(lang.EN)
 	}
-	commands := s.modelCatalogue(ctx, c)
+	// The model reads the message with its numbers hidden; what it gives
+	// back is read against the message as written. The engine's reading of
+	// it, put with the commands, is hidden under the same placeholders.
+	masked := maskForModel(text)
+	commands := s.modelCatalogue(ctx, c) + masked.Hide(engineHint(c.engine))
+	if c.engine == nil || c.engine.Action == "" {
+		commands += accountHint(masked, text)
+	}
 	// The business's own tools, after Taskiem's commands and the saved
 	// things' names (made tools M3, tools_read.go).
 	tools := s.modelTools(ctx, c)
-	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(text, commands, tools, info, 0).Estimate(), chatAIReservation)
+	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(masked.Text, commands, tools, info, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return false, nil //nolint:nilerr // over the budget: the short answer follows
 	}
 	defer release()
-	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, text, commands, tools, info)
+	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, masked.Text, commands, tools, info)
+	res, unmasked := unmaskResult(masked, res)
 	outcome, errText := "valid", ""
 	switch {
 	case errors.Is(err, understand.ErrUnusable):
 		outcome = "unparseable"
 	case err != nil:
 		outcome, errText = "error", err.Error()
-	case res.Kind == understand.Command && understoodRefused(c, res.Command):
+	case res.Kind == understand.Command && (!unmasked || understoodRefused(c, res.Command)):
 		outcome = "refused"
 	case (res.Kind == understand.Action || res.Kind == understand.Topic) && !s.knownToModel(ctx, c, res):
 		outcome = "refused"
@@ -151,6 +235,17 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 		if outcome == "refused" {
 			return false, nil
 		}
+		if res.Kind == understand.Action {
+			// The model's values, checked against the message by the
+			// engine (chat_engine.go): one it does not hold is asked for.
+			a, _ := chatActionByID(res.ID)
+			var refused []string
+			res.Values, refused = s.groundModel(ctx, c, text, a, res.Values)
+			if len(refused) > 0 {
+				s.Logger.Info("chat understanding: the model's values not in the message", "action", a.ID, "fields", refused)
+			}
+		}
+		c.engine = nil
 		return true, s.modelPicked(ctx, c, res)
 	case understand.Tool:
 		// One of the business's own tools: its values shown before
@@ -174,7 +269,7 @@ func (s *Server) waUnderstand(ctx context.Context, c *chat, text string) (bool, 
 		}
 		return true, c.say(ctx, s, whatsapp.SafeText(res.Reply)+"\n\n"+c.t("wa.not_understood_help"))
 	}
-	if understoodRefused(c, res.Command) {
+	if !unmasked || understoodRefused(c, res.Command) {
 		return false, nil
 	}
 	if understoodAtOnce(res.Command) {
@@ -212,19 +307,21 @@ func (s *Server) modelAnswer(ctx context.Context, c *chat, text, question string
 	commands := "The person was just asked this question, and their message answers it:\n<question>\n" + question + "\n</question>\n" +
 		"Its answers, as commands (write the one the message means, in this shape, in English):\n- " + strings.Join(answers, "\n- ") +
 		"\nIf the message is not an answer to the question, answer cannot."
-	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(text, commands, nil, info, 0).Estimate(), chatAIReservation)
+	masked := maskForModel(text)
+	release, err := s.reserveAI(ctx, c.tenant.ID, "understand", understand.Request(masked.Text, commands, nil, info, 0).Estimate(), chatAIReservation)
 	if err != nil {
 		return ""
 	}
 	defer release()
-	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, text, commands, nil, info)
+	res, resp, err := (&understand.Helper{Provider: model}).Understand(ctx, masked.Text, commands, nil, info)
+	res, unmasked := unmaskResult(masked, res)
 	outcome, errText := "valid", ""
 	switch {
 	case errors.Is(err, understand.ErrUnusable):
 		outcome = "unparseable"
 	case err != nil:
 		outcome, errText = "error", err.Error()
-	case res.Kind != understand.Command || understoodRefused(c, res.Command):
+	case res.Kind != understand.Command || !unmasked || understoodRefused(c, res.Command):
 		outcome = "refused"
 	}
 	s.recordModelCall(ctx, c, "understand", "answer", model, resp, outcome, errText)
@@ -255,6 +352,15 @@ func (s *Server) waUnderstandReply(ctx context.Context, c *chat, text, cmd strin
 		return err
 	}
 	if u.Said != "" {
+		// Taskiem's own reading looks first: a whole command (a payment
+		// typed whole, account details, a sale, stock in, "balance") is a
+		// new message, read as itself, the model's question let go; never
+		// added to what the model asked about, where it was lost (the
+		// founder, 6 December 2026). Anything else answers the question.
+		if s.wholeCommand(ctx, c, text) {
+			c.typedSeen = false
+			return s.waCommand(ctx, c)
+		}
 		if done, err := s.waUnderstand(ctx, c, u.Said+"\n"+text); done || err != nil {
 			return err
 		}
@@ -267,6 +373,98 @@ func (s *Server) waUnderstandReply(ctx context.Context, c *chat, text, cmd strin
 		return c.say(ctx, s, c.t("wa.understood.left"))
 	}
 	return s.waCommand(ctx, c)
+}
+
+// standsAlone reports whether a message is a request of its own, not an
+// answer to a question: a payment typed whole, or account details.
+func standsAlone(text string) bool {
+	if _, ok := readPayWords(text); ok {
+		return true
+	}
+	_, ok := pastedAccount(text)
+	return ok
+}
+
+// wholeCommand reports whether a message, by itself, is a whole command
+// Taskiem's own reading would do, with no model: a payment typed whole or
+// account details (standsAlone); airtime or a bill bought for someone,
+// with how much; the wallet's "balance" and "my account number"; a saved
+// thing kept, grouped or reminded of; stock counted in ("add 10 bags of
+// rice"), an invoice with its amount ("invoice Ada 50k"), money spent or
+// cashed in with its amount, in any language, what it was among it
+// ("cash in 50,000 loan from Ade", "cash in 30k for POS settlement"); or what the understanding engine reads as one
+// action with every value it needs, no doubt in them (engineReadChat:
+// "sold 2 bags of rice 30k", "Ada owes 5k for rice"). A word or a value
+// alone ("stock", "yes", "other", "22k", "Ada", "tomorrow", a bank's name,
+// a number) is never one, nor a command missing what it needs ("add
+// rice", "invoice Ada"): those answer the question asked.
+func (s *Server) wholeCommand(ctx context.Context, c *chat, text string) bool {
+	t := strings.TrimSpace(text)
+	if t == "" || c.in.Reply != "" || c.p == nil {
+		return false
+	}
+	if standsAlone(t) {
+		return true
+	}
+	// Airtime and bills with how much, or what (data, a TV plan renewed):
+	// "recharge airtime for @ada" is a command missing its amount.
+	if a, ok := readAirtime(t); ok && (a.AmountKobo > 0 || a.Data) {
+		return true
+	}
+	if b, ok := readBillWords(t); ok && (b.Kobo > 0 || b.Category == "tv") {
+		return true
+	}
+	for _, re := range []*regexp.Regexp{savedSaveWords, smartGroupWords, smartUngroupWords, smartAddWords, smartRemoveWords, smartMainWords,
+		smartLabelWords, remindWords, remindStop, payMyListWords, payTheseWords} {
+		if re.MatchString(t) {
+			return true
+		}
+	}
+	cmd := normalizeCommand(t)
+	if c.p.you {
+		_, ok := lang.MatchYou(t, c.lang.Match())
+		return ok
+	}
+	if _, ok := receiveAsked(cmd); ok {
+		return true
+	}
+	on := s.chatAreas(ctx, c)
+	if on.On(areas.Stock) && s.Stock.Ready() {
+		if _, ok := stock.ParseCountIn(t); ok {
+			return true
+		}
+	}
+	if on.On(areas.Money) {
+		if _, _, _, ok := parseInvoiceCommand(t); ok && s.Invoices != nil {
+			return true
+		}
+		if _, command, ok := parseMoneyCommand(t); command && ok {
+			return true
+		}
+		// Cash in or out, or spending, in the person's language with its
+		// amount ("owó wọlé 50,000 owó yá"), what it was among it.
+		if mm, matched := lang.MatchIntent(t, c.lang.Match()); matched && mm.Language != lang.EN {
+			if _, command, ok := parseMoneyWords(mm); command && ok {
+				return true
+			}
+		}
+	}
+	er := s.engineReadChat(ctx, c, t)
+	return er != nil && er.Action != "" && er.Sure
+}
+
+// accountHint tells the model the account details the engine read in a
+// message no action's words said ("9128940507 / Monie point"): the
+// number, behind its placeholder, is an account's at that bank, not a
+// phone. "" when the message has none.
+func accountHint(masked understanding.Masked, text string) string {
+	rd := understanding.ReadPayment(text, understanding.Options{})
+	number, bank := rd.Get("account_number"), rd.Get("bank")
+	if !rd.Found || number == "" || bank == "" {
+		return ""
+	}
+	return "\nTaskiem's own reading of the message (it may be wrong; the message decides): " + hintMasked(masked, number) +
+		" is a bank account number at " + bank + ", not a phone; the action pay.account pays it.\n"
 }
 
 // modelCatalogue is what the model is told the person can do (spec §8.1):

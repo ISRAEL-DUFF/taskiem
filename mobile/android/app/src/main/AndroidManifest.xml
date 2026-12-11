@@ -41,10 +41,13 @@
         android:name=".TaskiemApplication"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
+        <!-- singleTask: a sheet shared from WhatsApp goes to the Taskiem
+             already open (onNewIntent), never a second copy in WhatsApp's
+             task. With no affinity, Android finds it by the task's root. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -61,6 +64,16 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- A results sheet shared to Taskiem (from WhatsApp, Files, Drive):
+                 lib/app/shared_files.dart, docs/spec/school-results.md R9. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+                <data android:mimeType="text/csv"/>
+                <data android:mimeType="text/comma-separated-values"/>
+                <data android:mimeType="application/vnd.ms-excel"/>
             </intent-filter>
             <!-- Links to the server's pages open the app (lib/app/applinks.dart),
                  verified against its /.well-known/assetlinks.json; the rest

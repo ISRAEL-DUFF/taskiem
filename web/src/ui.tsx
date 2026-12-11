@@ -90,10 +90,13 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
  * alone, not by the label's whole content. */
 export const FieldLabel = createContext<string | undefined>(undefined);
 
-/** A password box with Show and Hide beside it, so what was typed can be
- * checked before it is sent (sign-up above all). Hidden again when the form
- * is sent, so a browser never offers to keep it as plain text. */
-export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+/** A password or secret box (a key, a token) with an eye at its end, so
+ * what was typed can be checked before it is sent (sign-up above all). The
+ * eye only switches `type` between password and text: the value and the
+ * autocomplete stay. Hidden again when the form is sent, so a browser never
+ * offers to keep it as plain text. `what` names it for a screen reader:
+ * "Show password", "Show key", and says whether it is pressed. */
+export function PasswordInput({ what = "password", ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { what?: string }) {
   const [shown, setShown] = useState(false);
   const labelId = useContext(FieldLabel);
   const id = useId();
@@ -105,6 +108,7 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
     form.addEventListener("submit", hide);
     return () => form.removeEventListener("submit", hide);
   }, []);
+  const words = `${shown ? "Hide" : "Show"} ${what}`;
   return (
     <span className="pw-box">
       <input
@@ -112,7 +116,7 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         ref={box}
         id={props.id ?? id}
         type={shown ? "text" : "password"}
-        aria-labelledby={props["aria-labelledby"] ?? labelId}
+        aria-labelledby={props["aria-label"] ? props["aria-labelledby"] : (props["aria-labelledby"] ?? labelId)}
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
@@ -121,7 +125,9 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         type="button"
         className="pw-toggle"
         aria-controls={props.id ?? id}
-        title={shown ? "Hide the password" : "Show the password"}
+        aria-pressed={shown}
+        title={words}
+        disabled={props.disabled}
         onClick={(e) => {
           // A click inside the field's label would otherwise focus the box
           // after the button: keep the press on the button.
@@ -130,7 +136,9 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         }}
       >
         <Icon name={shown ? "eye-off" : "eye"} />
-        <span>{shown ? "Hide" : "Show"}</span>
+        {/* Its name in words, not aria-label: a label search for the box
+            ("Password") must still find the box alone. */}
+        <span className="sr-only">{words}</span>
       </button>
     </span>
   );
@@ -306,9 +314,11 @@ export function Items({ label, children }: { label?: string; children: ReactNode
 
 /** One row of Items. `tone` tints the icon: warn (amber), danger, ok, info, or the brand's.
  * `side` sits at the end of the title line (an amount, a time); `sideSub` under the text (a status). */
-export function Item({ to, icon, tone, title, sub, side, sideSub, extra, testid, className }: {
+export function Item({ to, icon, letter, tone, title, sub, side, sideSub, extra, testid, className }: {
   to: string;
   icon: string;
+  /** A short word in the icon's place (a position: 1st). */
+  letter?: string;
   tone?: "warn" | "danger" | "ok" | "info" | "muted";
   title: ReactNode;
   sub?: ReactNode;
@@ -321,8 +331,8 @@ export function Item({ to, icon, tone, title, sub, side, sideSub, extra, testid,
   return (
     <li className={className} data-testid={testid}>
       <Link className="item" to={to}>
-        <span className={tone ? `list-icon ${tone}` : "list-icon"}>
-          <Icon name={icon} />
+        <span className={(tone ? `list-icon ${tone}` : "list-icon") + (letter ? " word" : "")} aria-hidden={letter ? true : undefined}>
+          {letter ?? <Icon name={icon} />}
         </span>
         <span className="grow">
           <span className="item-top">
@@ -342,9 +352,11 @@ export function Item({ to, icon, tone, title, sub, side, sideSub, extra, testid,
 /** One row of Items with its own buttons instead of a link (a member, a
  * channel, a key): an icon or a letter on a tint, a title with something
  * at its end, lines under it, and the actions under those. */
-export function Row({ icon, letter, image, tone, title, side, sub, children, testid, className, attrs }: {
+export function Row({ icon, letter, word, image, tone, title, side, sub, children, testid, className, attrs }: {
   icon?: string;
   letter?: string;
+  /** A short word in the icon's place (a position: 1st). */
+  word?: string;
   /** A photo, in the icon's place (an item's picture). */
   image?: string;
   tone?: "warn" | "danger" | "ok" | "info" | "muted";
@@ -359,8 +371,8 @@ export function Row({ icon, letter, image, tone, title, side, sub, children, tes
 }) {
   return (
     <li className={className ? `act-row ${className}` : "act-row"} data-testid={testid} {...attrs}>
-      <span className={tone ? `list-icon ${tone}` : "list-icon"} aria-hidden="true">
-        {image ? <RowImage src={image} fallback={icon ?? "more"} /> : letter ? letter.slice(0, 1).toUpperCase() : <Icon name={icon ?? "more"} />}
+      <span className={(tone ? `list-icon ${tone}` : "list-icon") + (word ? " word" : "")} aria-hidden="true">
+        {image ? <RowImage src={image} fallback={icon ?? "more"} /> : word ? word : letter ? letter.slice(0, 1).toUpperCase() : <Icon name={icon ?? "more"} />}
       </span>
       <div className="grow">
         <div className="item-top">

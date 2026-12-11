@@ -114,7 +114,12 @@ class _TermsPageState extends State<TermsPage> {
               for (final term in maps(x['terms']))
                 TkListRow(
                   title: str(term['name']),
-                  sub: '${dayWords(str(term['starts_on']), weekday: false)} to ${dayWords(str(term['ends_on']), weekday: false)} · fees due ${dayWords(str(term['fees_due_on']), weekday: false)}${kobo(term['enrolled']) > 0 ? ' · ${kobo(term['enrolled'])} enrolled' : ''}',
+                  sub: [
+                    '${dayWords(str(term['starts_on']), weekday: false)}–${dayWords(str(term['ends_on']), weekday: false)}',
+                    if (kobo(term['enrolled']) > 0) '${kobo(term['enrolled'])} enrolled',
+                    if (term['last_of_session'] == true) 'ends the session',
+                  ].join(' · '),
+                  amountSub: 'fees due ${dayWords(str(term['fees_due_on']), weekday: false)}',
                   icon: 'b-term',
                   square: look.violet,
                   status: str(term['state']) == 'current' ? 'Current' : (str(term['state']) == 'planned' ? 'Planned' : 'Past'),
@@ -172,6 +177,62 @@ class _TermsPageState extends State<TermsPage> {
   }
 }
 
+/// A term's "Ends the session" switch: saved once (a second tap while it
+/// saves does nothing), then the page closes so Terms reads it again.
+class _EndsSession extends StatefulWidget {
+  const _EndsSession({required this.auth, required this.term});
+  final Auth auth;
+  final Map<String, dynamic> term;
+
+  @override
+  State<_EndsSession> createState() => _EndsSessionState();
+}
+
+class _EndsSessionState extends State<_EndsSession> {
+  bool _busy = false;
+
+  Future<void> _save(bool v) async {
+    if (_busy) return;
+    final term = widget.term;
+    setState(() => _busy = true);
+    try {
+      await widget.auth.transport.send('PUT', '$schoolApi/terms/${Uri.encodeComponent(str(term['id']))}', body: {
+        'name': term['name'],
+        'starts_on': term['starts_on'],
+        'ends_on': term['ends_on'],
+        'fees_due_on': term['fees_due_on'],
+        'ends_session': v,
+      });
+      if (!mounted) return;
+      said(context, v ? '${str(term['name'])} ends the session' : '${str(term['name'])} doesn’t end the session');
+      Navigator.of(context).pop();
+    } on Object catch (e) {
+      if (mounted) {
+        said(context, errorWords(e), error: true);
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final term = widget.term;
+    final last = term['last_of_session'] == true;
+    final chosen = term['ends_session'];
+    return TkListRow(
+      title: 'Ends the session',
+      icon: 'b-calendar',
+      sub: switch (chosen) {
+        true => 'Session averages and positions too',
+        false => 'You chose not; its last term does',
+        _ => last ? 'Last term, with session averages' : '',
+      },
+      chevron: false,
+      trailing: TkSwitch(label: 'Ends the session', on: last, onChanged: widget.auth.schoolManage && !_busy ? _save : null),
+    );
+  }
+}
+
 /// One term: its fees, invoicing it, its invoices.
 class _TermPage extends StatelessWidget {
   const _TermPage({required this.auth, required this.term, required this.session});
@@ -206,6 +267,14 @@ class _TermPage extends StatelessWidget {
               ),
             if (str(term['state']) != 'planned')
               TkListRow(title: 'Invoices', sub: 'Who has been billed, and what is still due', icon: 'b-receipt', square: look.teal, onTap: () => pushSchool<void>(context, TermInvoicesPage(auth: auth, term: term))),
+          ],
+        ),
+        // Results (docs/spec/school-results.md, R8): the term that ends the
+        // session gives each class its session average and positions.
+        TkSection(
+          title: 'Results',
+          children: [
+            _EndsSession(auth: auth, term: term),
           ],
         ),
       ],
@@ -293,7 +362,7 @@ class _AddSheetState extends State<_AddSheet> {
           child: Container(
             constraints: const BoxConstraints(minHeight: 46),
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(14)),
+            decoration: tkFieldBox(context),
             child: Row(
               children: [
                 Expanded(child: Text(d == null ? 'Choose' : dayWords(dayKey(d)), style: tkText(size: 15, color: d == null ? t.muted : t.text))),
@@ -1338,7 +1407,7 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
             children: [
               TkListRow(
                 title: 'Schools',
-                sub: s['enabled'] == true ? 'On: students, fees, clearance, the gate' : 'Off',
+                sub: s['enabled'] == true ? 'Students, fees, clearance, the gate' : 'Off',
                 icon: 'b-school',
                 square: look.violet,
                 trailing: TkSwitch(label: 'Schools', on: s['enabled'] == true, onChanged: owner ? (v) => _put({'enabled': v}, v ? 'Schools is on' : 'Schools is off') : null),
@@ -1378,7 +1447,7 @@ class _SchoolSettingsPageState extends State<SchoolSettingsPage> {
               ),
               TkListRow(
                 title: 'Siblings share credit',
-                sub: 'What one pays over goes to a brother’s or sister’s fees',
+                sub: 'Overpaid goes to a sibling’s fees',
                 icon: 'b-family',
                 square: look.blue,
                 trailing: TkSwitch(

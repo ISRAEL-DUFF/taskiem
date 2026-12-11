@@ -16,6 +16,8 @@ import {
 import {
   ago,
   ALERT_LOOK,
+  NOT_FOR_INVOICE,
+  notForInvoiceReply,
   pinLink,
   proofWords,
   reorderWords,
@@ -24,6 +26,8 @@ import {
   type ChatAlert,
 } from "../lib/alerts";
 import { subjectWords } from "../lib/approvals";
+import { riderAside, riderEnd, riderRowLine, ridersInOrder } from "../lib/pageorder";
+import type { Rider } from "../lib/riders";
 import { customerKey } from "../lib/customerchat";
 import { chime, soundOn } from "../lib/moments";
 import { formatPrice } from "../lib/storefront";
@@ -31,6 +35,16 @@ import type { ToolKey } from "../lib/tools";
 import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ErrorBox, useAction } from "../ui";
 import { OrderSheet } from "./ChatBuyer";
+import { LowStockCard } from "./ChatStockCard";
+import { VoiceTextarea } from "../voiceType";
+import { toast } from "../toast";
+import { MayBeFor, type MatchAnswer } from "./ChatMoneyInCard";
+import {
+  MONEY_MATCH_PATH,
+  matchBody,
+  nearestOptions,
+  type MatchOption,
+} from "../lib/moneyincard";
 
 // Alerts you can act on (docs/spec/chat-tools.md §6, the Alerts design): the
 // Taskiem conversation ends with what needs the person now, each a card with
@@ -130,29 +144,60 @@ export function AlertCards({
   onReload,
   onDiary,
   openTool,
+  onReply,
 }: {
   alerts: ChatAlert[] | undefined;
   onReload: () => void;
   /** Something changed: what is newer in the conversation is pulled. */
   onDiary: () => void;
   openTool: Open;
+  /** A card's choice sent to the Taskiem chat as a button's would be:
+   * the answer comes in the conversation. */
+  onReply?: (reply: string, text: string) => void;
 }) {
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState<SheetFor>();
   // Dealt with: it leaves with its motion (at once with motion turned
   // down), then the list is read again.
-  const done = (a: ChatAlert) => {
+  const doneAll = (as: ChatAlert[]) => {
+    const keys = as.map((a) => a.key);
     const go = () => {
-      setGone((s) => new Set([...s, a.key]));
+      setGone((s) => new Set([...s, ...keys]));
       onDiary();
       onReload();
     };
     if (reducedMotion()) return go();
-    setLeaving((s) => new Set([...s, a.key]));
+    setLeaving((s) => new Set([...s, ...keys]));
     window.setTimeout(go, 280);
   };
+  const done = (a: ChatAlert) => doneAll([a]);
   const shown = shownAlerts(alerts, gone);
+  // An unmatched payment's likely invoices, inline on its card: what is
+  // open, read once for all the cards (the picker's list).
+  const { can } = useAuth();
+  const unmatched =
+    can("invoice.manage") && shown.some((a) => a.kind === "unmatched");
+  const [options, setOptions] = useState<MatchOption[]>();
+  useEffect(() => {
+    if (!unmatched) return;
+    get<{ options: MatchOption[] }>("/v1/chat-alerts/match-options").then(
+      (r) => setOptions(r.options),
+      () => setOptions([]),
+    );
+  }, [unmatched, alerts]);
+  // Two or more low-stock cards are one (ChatStockCard.tsx), where the
+  // first of them is.
+  const low = shown.filter((a) => a.kind === "low_stock");
+  const grouped = low.length >= 2 ? low : [];
+  const later = useAction();
+  const laterAll = () =>
+    void later
+      .run(async () => {
+        for (const a of grouped)
+          await post("/v1/chat-alerts/later", { key: a.key });
+      }, false)
+      .then((ok) => ok && doneAll(grouped));
   const close = () => setSheet(undefined);
   const sheets = sheet && (
     <>
@@ -215,28 +260,52 @@ export function AlertCards({
           aria-label="Needs you"
           data-testid="chat-alerts"
         >
-          {shown.map((a) => (
-            <li
-              key={a.key}
-              className={leaving.has(a.key) ? "leaving" : undefined}
-            >
-              {a.kind === "approval" ? (
-                <ApprovalCard
-                  a={a}
-                  onDecide={(decision, from) =>
-                    setSheet({ kind: "approve", a, decision, from })
+          {shown.map((a) =>
+            grouped.includes(a) ? (
+              a === grouped[0] && (
+                <li
+                  key="low_stock"
+                  className={
+                    grouped.every((x) => leaving.has(x.key))
+                      ? "leaving"
+                      : undefined
                   }
-                />
-              ) : (
-                <AlertCard
-                  a={a}
-                  onDone={() => done(a)}
-                  onSheet={(kind, from) => setSheet({ kind, a, from })}
-                  openTool={openTool}
-                />
-              )}
-            </li>
-          ))}
+                >
+                  <LowStockCard
+                    items={grouped}
+                    openTool={openTool}
+                    busy={later.busy}
+                    onLater={laterAll}
+                    onPlaced={(g) => doneAll(g.items)}
+                  />
+                  <ErrorBox error={later.error} />
+                </li>
+              )
+            ) : (
+              <li
+                key={a.key}
+                className={leaving.has(a.key) ? "leaving" : undefined}
+              >
+                {a.kind === "approval" ? (
+                  <ApprovalCard
+                    a={a}
+                    onDecide={(decision, from) =>
+                      setSheet({ kind: "approve", a, decision, from })
+                    }
+                  />
+                ) : (
+                  <AlertCard
+                    a={a}
+                    onDone={() => done(a)}
+                    onSheet={(kind, from) => setSheet({ kind, a, from })}
+                    openTool={openTool}
+                    onReply={onReply}
+                    options={a.kind === "unmatched" ? options : undefined}
+                  />
+                )}
+              </li>
+            ),
+          )}
         </ul>
       )}
       {sheets && createPortal(sheets, document.body)}
@@ -251,11 +320,16 @@ function AlertCard({
   onDone,
   onSheet,
   openTool,
+  onReply,
+  options,
 }: {
   a: ChatAlert;
   onDone: () => void;
   onSheet: (kind: "order" | "rider" | "match", from: DOMRect) => void;
   openTool: Open;
+  onReply?: (reply: string, text: string) => void;
+  /** An unmatched payment's open invoices and orders (match-options). */
+  options?: MatchOption[];
 }) {
   const { can } = useAuth();
   const nav = useNavigate();
@@ -263,6 +337,11 @@ function AlertCard({
   const card = useRef<HTMLElement>(null);
   const look = ALERT_LOOK[a.kind];
   const from = () => card.current?.getBoundingClientRect() ?? new DOMRect();
+  // Which is it for? The top two, nearest the amount first.
+  const maybe =
+    a.kind === "unmatched" && can("invoice.manage") && options
+      ? nearestOptions(options, a.amount_kobo, 2)
+      : [];
   const later = () =>
     void act
       .run(() => post("/v1/chat-alerts/later", { key: a.key }), false)
@@ -361,9 +440,19 @@ function AlertCard({
           go: () => nav("/schools/payments?status=pending"),
         };
       case "unmatched":
+        // With likely invoices inline, the picker is for another.
         return can("invoice.manage")
-          ? { words: "Match it", go: () => onSheet("match", from()) }
+          ? {
+              words: maybe.length > 0 ? "Another invoice" : "Match it",
+              go: () => onSheet("match", from()),
+            }
           : undefined;
+      case "left":
+        // People who left an order form today (forms that sell §6.6).
+        return {
+          words: "See who left",
+          go: () => nav(`/storefront/left/${encodeURIComponent(a.id ?? "")}`),
+        };
       case "page":
         // A page's figure above zero (pages §9): the page itself.
         return {
@@ -374,6 +463,9 @@ function AlertCard({
         return undefined;
     }
   })();
+  // A payment that pays no invoice: what it was, asked in the conversation
+  // (the reasons come back as its buttons).
+  const notForInvoice = notForInvoiceReply(a, can);
   const named = <span className="sr-only">: {a.title}</span>;
   return (
     <article
@@ -393,15 +485,37 @@ function AlertCard({
         </span>
       </span>
       {a.proof && <ProofOf proof={a.proof} reference={a.reference ?? ""} />}
+      {maybe.length > 0 && (
+        <MayBeFor
+          a={a}
+          options={maybe}
+          onMatched={(out?: MatchAnswer) => {
+            if (out?.code === "needs_approval")
+              toast("Sent for a second person to approve");
+            onDone();
+          }}
+        />
+      )}
       <span className="tk-alert-acts">
         {step && (
           <button
             type="button"
-            className="tk-alert-go"
+            className={maybe.length > 0 ? "tk-alert-soft" : "tk-alert-go"}
             disabled={act.busy}
             onClick={step.go}
           >
             {step.words}
+            {named}
+          </button>
+        )}
+        {notForInvoice && onReply && (
+          <button
+            type="button"
+            className="tk-alert-soft"
+            disabled={act.busy}
+            onClick={() => onReply(notForInvoice, NOT_FOR_INVOICE)}
+          >
+            {NOT_FOR_INVOICE}
             {named}
           </button>
         )}
@@ -570,7 +684,7 @@ function ApprovalNotes({
 /** Approve or Decline, confirmed: what it is, a comment, and the passkey
  * or code its rules ask for (for a decline too); the server refuses it
  * without them, and what it asks for is what the sheet asks next. */
-function ApproveSheet({
+export function ApproveSheet({
   a,
   decision,
   from,
@@ -673,8 +787,9 @@ function ApproveSheet({
           </p>
         )}
         <KitField label="A comment (optional, recorded)">
-          <textarea
+          <VoiceTextarea
             rows={2}
+            maxLength={500}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
@@ -719,7 +834,7 @@ function ApproveSheet({
           <button
             type="button"
             className="tk-cta"
-            disabled={act.busy}
+            disabled={act.busy || comment.length > 500}
             onClick={withPasskey}
           >
             <Icon name="fingerprint" />
@@ -730,7 +845,9 @@ function ApproveSheet({
             type="button"
             className={approve ? "tk-cta" : "tk-cta tk-cta-danger"}
             disabled={
-              act.busy || (!!stepUp && (passkeyOnly || code.length !== 6))
+              act.busy ||
+              comment.length > 500 ||
+              (!!stepUp && (passkeyOnly || code.length !== 6))
             }
             onClick={confirm}
           >
@@ -742,12 +859,6 @@ function ApproveSheet({
   );
 }
 
-interface Rider {
-  id: string;
-  name: string;
-  active: boolean;
-  zones: string[];
-}
 
 /** What an offer came to, in words, when it did not go out to a rider. */
 const offerWords: Record<string, string> = {
@@ -756,14 +867,20 @@ const offerWords: Record<string, string> = {
   asked_owner: "You are asked who takes it",
 };
 
-/** Assign rider: the next in turn, or one by name. */
-function RiderSheet({
+/** Assign rider: the next in turn, or one by name. Each rider's row says
+ * their areas, free or busy and their deliveries today, with their fee and
+ * rating at its end; those off or not covering the order's area (zone, when
+ * known) come last, greyed (decided with the founder, 10 December 2026). */
+export function RiderSheet({
   a,
+  zone,
   from,
   onClose,
   onDone,
 }: {
   a: ChatAlert;
+  /** The order's delivery area. */
+  zone?: string;
   from?: DOMRect;
   onClose: () => void;
   onDone: () => void;
@@ -840,42 +957,51 @@ function RiderSheet({
               </span>
             </button>
           </li>
-          {riders.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                className="tk-row"
-                disabled={act.busy}
-                onClick={() => offer(r)}
-              >
-                <span className="tk-row-tile" aria-hidden="true">
-                  <Icon name="store" />
-                </span>
-                <span className="tk-row-words">
-                  <span className="tk-row-name">{r.name}</span>
-                  <span className="tk-row-sub">
-                    {r.zones.join(", ") || "Any area"}
+          {ridersInOrder(riders, zone).map((r) => {
+            const end = riderEnd(r);
+            return (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  className={`tk-row tk-rider-row${riderAside(r, zone) ? " aside" : ""}`}
+                  disabled={act.busy}
+                  onClick={() => offer(r)}
+                  data-testid="rider-row"
+                >
+                  <span className="tk-row-tile" aria-hidden="true">
+                    <Icon name="store" />
                   </span>
-                </span>
-              </button>
-            </li>
-          ))}
+                  <span className="tk-row-words">
+                    <span className="tk-row-name">{r.name}</span>
+                    <span className="tk-row-sub">{riderRowLine(r)}</span>
+                  </span>
+                  {(end.fee || end.rating) && (
+                    <span className="tk-rider-end">
+                      {end.fee && <span>{end.fee}</span>}
+                      {end.rating && (
+                        <span className="tk-rider-rating">
+                          <span aria-hidden="true">{end.rating}</span>
+                          <span className="sr-only">
+                            rated {end.rating.replace("★ ", "")} of 5
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Sheet>
   );
 }
 
-interface MatchOption {
-  kind: "invoice" | "order";
-  number: string;
-  customer: string;
-  due_kobo: number;
-}
-
 /** Match a payment: every open invoice and order, the same amount first;
- * found by number, amount or name. */
-function MatchSheet({
+ * found by number, amount or name. Matched through the Taskiem chat, so
+ * the chat says "Matched to …" with Undo (ChatMoneyInCard.tsx). */
+export function MatchSheet({
   a,
   from,
   onClose,
@@ -884,7 +1010,7 @@ function MatchSheet({
   a: ChatAlert;
   from?: DOMRect;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (out?: MatchAnswer) => void;
 }) {
   const [list, setList] = useState<MatchOption[]>();
   const [error, setError] = useState<unknown>();
@@ -918,9 +1044,9 @@ function MatchSheet({
   );
   const match = (x: MatchOption) =>
     void act.run(async () => {
-      const out = await post<{ code?: string }>(
-        `/v1/money/entries/${encodeURIComponent(a.id ?? "")}/match`,
-        x.kind === "order" ? { order: x.number } : { invoice: x.number },
+      const out = await post<MatchAnswer>(
+        MONEY_MATCH_PATH,
+        matchBody(a.id ?? "", x),
       );
       // Held for a second person (a school's cash threshold).
       setSaved(
@@ -930,7 +1056,7 @@ function MatchSheet({
       );
       window.setTimeout(() => {
         setShut(true);
-        onDone();
+        onDone(out);
       }, 1200);
     }, false);
   return (

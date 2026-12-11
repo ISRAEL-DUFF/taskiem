@@ -12,15 +12,19 @@ import 'package:flutter_test/flutter_test.dart';
 /// The kit and the theme draw the look; these files are the chat's own
 /// cards and bubbles, kept as the web chat's (parity_test), not calm pages.
 const _notPages = {
+  'account_card.dart',
   'alerts.dart',
   'cards.dart',
   'conversation.dart',
   'customer_orders.dart',
   'door.dart',
   'emoji_panel.dart',
+  'expense_card.dart',
+  'leak_card.dart',
   'live_card.dart',
   'made_tools.dart',
   'menu.dart',
+  'page_order_card.dart',
   'pay_transfer.dart',
   'people_cards.dart',
   'product_form.dart',
@@ -88,6 +92,20 @@ void main() {
 
   test('no money figure cut with "…" (a summary is short, a record whole: big_figures_test)', () {
     expect(found(RegExp(r'Text\(\s*(?:naira|compactNaira)\([^;]{0,160}?overflow: TextOverflow\.ellipsis', dotAll: true), (_) => true), isEmpty);
+  });
+
+  test('no ring or focus colour on a field: every field is drawn as the Chats search box (tkFieldBox)', () {
+    // The kit too: a field is soft, with no outline, and nothing changes on
+    // focus but the caret (docs/spec/mobile-app-look.md, "Fields").
+    final all = [
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart') && !f.path.startsWith('lib/theme/')) f,
+    ];
+    final bad = [
+      for (final f in all)
+        for (final m in RegExp(r'\bt\.(?:ring|fieldFocus)\b').allMatches(f.readAsStringSync())) '${f.path}: ${m.group(0)}',
+    ];
+    expect(bad, isEmpty, reason: 'draw the box with tkFieldBox (kit/kit.dart)');
   });
 
   test('no more colours typed in than when calm was done', () {

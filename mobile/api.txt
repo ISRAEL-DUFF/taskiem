@@ -69,6 +69,32 @@ chatRefs
 chatActions
 chatActionChoices
 closeChatMenu
+# An expense card saved from the chat (chat_expense.go)
+saveChatExpense
+# The account card's Pay and Save as (chat_account_card.go)
+getChatAccount
+saveChatAccount
+# The weekly money card's Send to my accountant, and Your accountant in
+# Money's settings (chat_money_week.go, money_accountant.go)
+getMoneyAccountant
+putMoneyAccountant
+sendMoneyAccountant
+# A leak card closed, assigned and its close undone from the chat (chat_leaks.go)
+closeMoneyLeak
+assignMoneyLeak
+reopenMoneyLeak
+# Money in: matched from a card, No or Later, a match undone (chat_money_in_card.go)
+taskiemMoneyMatch
+taskiemMoneyInAnswer
+taskiemMatchedUndo
+# A page order card read again after an action from it (chat_page_order.go)
+taskiemPageOrder
+# A voice note's recording deleted by who sent it (chat_voice_note.go); played
+# with the transport's bytes (voice_note_card.dart)
+deleteTaskiemVoiceRecording
+# Money settings: from what amount money that matched by itself shows
+getMoneyInSettings
+putMoneyInSettings
 runChatAction
 
 # Customers' conversations (M3)
@@ -77,6 +103,17 @@ listCustomerMessages
 readCustomerChat
 putCustomerChat
 replyCustomer
+
+# New order from the Orders tab: orders started in a customer's thread,
+# changed, sent to confirm or confirmed, dropped, and those waiting
+listOrderDrafts
+startOrderDraft
+changeOrderDraft
+askOrderDraft
+confirmOrderDraft
+dropOrderDraft
+undoOrderDraftCash
+listAskedOrderDrafts
 
 # Customers in the app, the business's side (taskiem-for-everyone §8, stage 2)
 openAppCustomerChat
@@ -108,6 +145,7 @@ myChatOrders
 placeMyChatOrder
 bookInMyChat
 payMyChatOrder
+confirmMyChatOrder
 # The business's tools for its customers (made tools T5).
 myChatTools
 startMyChatTool
@@ -142,6 +180,9 @@ searchCustomerChats
 linkChatItems
 getStorefrontServices
 getStock
+# The chat's Sale card: See the sale, and its receipt's link
+getSale
+postChatDiary
 # The Stock page's stock items, and what a product is counted by (S2)
 listStockItems
 putCountedBy
@@ -361,6 +402,18 @@ addSavedKind
 changeSavedKind
 removeSavedKind
 importSaved
+groupSaved
+setPartsSaved
+ungroupSaved
+groupMySaved
+setPartsMySaved
+ungroupMySaved
+listSavedSuggestions
+groupSavedSuggestion
+dismissSavedSuggestion
+listMySavedSuggestions
+groupMySavedSuggestion
+dismissMySavedSuggestion
 saveOrderCustomer
 listMyBanks
 
@@ -373,12 +426,22 @@ createPayment
 getPayment
 confirmPayment
 cancelPayment
+# A payment to a Smarto: its accounts, and Change (saved-smart-objects §6.3)
+paymentChoices
+changePaymentPart
+getAddToSaved
+answerAddToSaved
 # Paying one person, finished (H7): the balance and Add money, the
 # receipt, Try again
 getPayBalance
 getPaymentReceipt
 sharePaymentReceipt
 payAgain
+# Airtime, data, electricity and TV (docs/spec/bills-airtime.md)
+listBillBillers
+listBillProducts
+validateBillCustomer
+createBillPurchase
 getPayLimits
 putPayLimit
 # Where a staff member is paid, outside payroll (Pay on their page)
@@ -529,6 +592,10 @@ sendPayrollPayslipLink
 getMyPayslips
 getMyPayslip
 
+# Forms left half-filled: who left an order form, its follow-ups (forms-that-sell §6.6, L3)
+getStorefrontActionLeft
+patchStorefrontAction
+
 # Paying by fingerprint: a key on this phone (docs/spec/fingerprint-key.md)
 getMeFingerprint
 addMeFingerprint
@@ -543,3 +610,50 @@ listReceiveMoneyBanks
 putReceiveMoneySweep
 putReceiveMoneyWithdrawals
 withdrawToBank
+# Money on You (docs/spec/personal-money.md §5): the person's own wallet,
+# withdrawals, transactions and statement, their own daily limit; and the
+# business's money routes mounted under /v1/me/ (paying, bills, the
+# Taskiem chat, its actions), which the app reaches through YouTransport
+# (lib/app/you_money.dart)
+getYouWallet
+openYouWallet
+youWalletBanks
+youStepUpOptions
+youWithdraw
+youWithdrawFingerprint
+getYouWithdrawal
+youTransactions
+youTransaction
+youStatement
+getYouPayLimit
+putYouPayLimit
+youListPayments
+youCreatePayment
+youGetPayment
+youConfirmPayment
+youFingerprintChallenge
+youConfirmPaymentFingerprint
+youCancelPayment
+youPayAgain
+youPaymentChoices
+youChangePaymentPart
+getYouAddToSaved
+answerYouAddToSaved
+youPaymentReceipt
+youPaymentReceiptPDF
+youSharePaymentReceipt
+youPayBanks
+youPayBalance
+youPayNameCheck
+youReadPayment
+youBillBillers
+youBillProducts
+youValidateBill
+youCreateBillPurchase
+youTaskiemChat
+youTaskiemSay
+youCloseMenu
+youChatActions
+youRunChatAction
+youChatActionChoices
+youTaskiemStream

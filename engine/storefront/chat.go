@@ -30,6 +30,15 @@ const (
 	// ChatPayLater: staff arrange it; money that comes in is matched to
 	// the order as to any order waiting for its payment.
 	ChatPayLater = "later"
+	// ChatPayCash: paid in cash, in front of staff, as the order is
+	// confirmed (the app's "They've already agreed"): placed as one paid
+	// later, and the caller counts the cash towards it at once.
+	ChatPayCash = "cash"
+	// ChatPayBankTransfer: the customer pays into the business's own
+	// account by transfer, as agreed: placed as one paid later, so the
+	// money that comes in is matched to it (To match) by its amount and
+	// the customer.
+	ChatPayBankTransfer = "bank_transfer"
 )
 
 // ChatHold is how long a chat order waits for its payment by transfer
@@ -68,8 +77,11 @@ func (o *Orders) PlaceChatTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 	}
 	var total int64
 	for i, l := range in.Lines {
-		if l.ID == "" || l.Quantity < 1 || l.PriceKobo < 1 {
-			return Order{}, fmt.Errorf("%w: every line is an item, with a quantity and a price", ErrInvalid)
+		// A line with no item is a one-off staff put on this order only
+		// (as a linked business's order holds lines not ours): named, never
+		// counted in stock.
+		if (l.ID == "" && strings.TrimSpace(l.Name) == "") || l.Quantity < 1 || l.PriceKobo < 1 {
+			return Order{}, fmt.Errorf("%w: every line is an item or named, with a quantity and a price", ErrInvalid)
 		}
 		in.Lines[i].LineKobo = int64(l.Quantity) * l.PriceKobo
 		total += in.Lines[i].LineKobo
@@ -104,9 +116,9 @@ func (o *Orders) PlaceChatTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, i
 			return Order{}, fmt.Errorf("%w: paying when it arrives is for a delivery", ErrInvalid)
 		}
 		payment = "on_delivery"
-	case ChatPayLater:
+	case ChatPayLater, ChatPayCash, ChatPayBankTransfer:
 	default:
-		return Order{}, fmt.Errorf("%w: paid by transfer, when it arrives, or later", ErrInvalid)
+		return Order{}, fmt.Errorf("%w: paid by transfer, when it arrives, in cash, by bank transfer, or later", ErrInvalid)
 	}
 	envPhone, err := o.Vault.SealTx(ctx, tx, tenant, "phone", in.Customer.Phone)
 	if err != nil {

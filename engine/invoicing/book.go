@@ -224,6 +224,38 @@ func (s *Invoices) BookCustomerByCustomer(ctx context.Context, tx pgx.Tx, tenant
 	return s.bookByCustomer(ctx, tx, tenant, customerID)
 }
 
+// BookNames are the names the book keeps for customer ids (phones'
+// subjects), read at once: only the name is opened. One not in the book,
+// or erased, is not in the answer.
+func (s *Invoices) BookNames(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customerIDs []string) (map[string]string, error) {
+	rows, err := tx.Query(ctx, `SELECT customer_id, name FROM invoice_customers WHERE tenant_id = $1 AND customer_id = ANY ($2)`, tenant, customerIDs)
+	if err != nil {
+		return nil, err
+	}
+	type raw struct {
+		id   string
+		name []byte
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (raw, error) {
+		var x raw
+		return x, r.Scan(&x.id, &x.name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(list))
+	for _, x := range list {
+		v, err := s.openSealed(ctx, tx, tenant, x.name)
+		if err != nil {
+			return nil, err
+		}
+		if name, _ := v.(string); name != "" {
+			out[x.id] = name
+		}
+	}
+	return out, nil
+}
+
 // BookCustomerByRef reads the customer a chat's pick names (Ref): a record
 // of the book, or a customer of a sent invoice, as kept in the book when
 // they are by now.

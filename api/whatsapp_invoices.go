@@ -287,6 +287,9 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 	if !ok || err != nil {
 		return true, err
 	}
+	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPerson, what, chatSavedPick{Kind: "invoice", Name: name, Kobo: kobo, What: what}); !ok || err != nil {
+		return true, err
+	}
 	x := one.row
 	if x.Kind != saved.KindPerson {
 		return true, c.say(ctx, s, c.t("wa.invoice.saved_kind", "name", x.Name, "kind", savedKindWords(x)))
@@ -352,6 +355,12 @@ func savedKindWords(x savedRow) string {
 		return "a photo or document"
 	case saved.KindProviderAccount:
 		return "an account with a provider"
+	case saved.KindSmart:
+		// Its parts' labels: "a group of GTB, MTN, home".
+		if x.Hint != "" {
+			return "a group of " + strings.ReplaceAll(x.Hint, " · ", ", ")
+		}
+		return "a group of saved things"
 	}
 	return "a saved thing"
 }
@@ -436,6 +445,14 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 	}
 	if err != nil {
 		return err
+	}
+	if c.made != nil {
+		c.made("invoice", x.ID)
+	}
+	if c.holdSend {
+		// Made, not sent: Send on the voice command sends it (D12).
+		// The voice command says what was made (voiceHeldLine).
+		return s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 	}
 	sent, err := s.Invoices.Send(ctx, c.tenant.ID, x.Number, actor, "chat:"+c.data.Nonce)
 	if err != nil {

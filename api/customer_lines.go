@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -293,7 +294,18 @@ func noLineErr(line string) error {
 // is more of the condition on each thread's own row (c), args its
 // arguments from $2. It also answers, for each row, its thread's id.
 func (s *Server) customerThreadsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, where string, args []any, limit int) ([]customerChatView, map[uuid.UUID]uuid.UUID, error) {
-	q := `SELECT ` + customerChatCols + ` FROM customer_conversations c WHERE c.tenant_id = $1 AND c.linked_to IS NULL ` + where + `
+	return s.customerThreadsWith(ctx, tx, tenant, where, args, limit, false)
+}
+
+// customerThreadsWith is customerThreadsTx; light, as a search reads them
+// (customerChatLightCols): no last message or unread count, and the names
+// the book keeps read for every row at once.
+func (s *Server) customerThreadsWith(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, where string, args []any, limit int, light bool) ([]customerChatView, map[uuid.UUID]uuid.UUID, error) {
+	cols := customerChatCols
+	if light {
+		cols = customerChatLightCols
+	}
+	q := `SELECT ` + cols + ` FROM customer_conversations c WHERE c.tenant_id = $1 AND c.linked_to IS NULL ` + where + `
 		ORDER BY GREATEST(c.last_message_at, COALESCE((SELECT w.last_message_at FROM customer_conversations w WHERE w.tenant_id = c.tenant_id AND w.linked_to = c.id), c.last_message_at)) DESC
 		LIMIT ` + fmt.Sprint(limit)
 	rows, err := tx.Query(ctx, q, append([]any{tenant}, args...)...)
@@ -312,7 +324,7 @@ func (s *Server) customerThreadsTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 	}
 	partners := map[uuid.UUID]customerChatRaw{}
 	if len(apps) > 0 {
-		rows, err := tx.Query(ctx, `SELECT `+customerChatCols+` FROM customer_conversations c WHERE c.tenant_id = $1 AND c.linked_to = ANY ($2)`, tenant, apps)
+		rows, err := tx.Query(ctx, `SELECT `+cols+` FROM customer_conversations c WHERE c.tenant_id = $1 AND c.linked_to = ANY ($2)`, tenant, apps)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -322,6 +334,11 @@ func (s *Server) customerThreadsTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 		}
 		for _, x := range list {
 			partners[*x.v.linkedTo] = x
+		}
+	}
+	if light {
+		if err := s.lightNames(ctx, tx, tenant, raws, partners); err != nil {
+			return nil, nil, err
 		}
 	}
 	out := make([]customerChatView, 0, len(raws))
@@ -344,6 +361,33 @@ func (s *Server) customerThreadsTx(ctx context.Context, tx pgx.Tx, tenant uuid.U
 		out = append(out, v)
 	}
 	return out, threadOf, nil
+}
+
+// lightNames marks rows read for a search light, with the names the
+// business's book keeps for them: one read of the book for all.
+func (s *Server) lightNames(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, raws []customerChatRaw, partners map[uuid.UUID]customerChatRaw) error {
+	subjects := make([]string, 0, len(raws)+len(partners))
+	for _, x := range raws {
+		subjects = append(subjects, x.subject)
+	}
+	for _, x := range partners {
+		subjects = append(subjects, x.subject)
+	}
+	var names map[string]string
+	if s.Invoices != nil && len(subjects) > 0 {
+		var err error
+		if names, err = s.Invoices.BookNames(ctx, tx, tenant, subjects); err != nil {
+			return err
+		}
+	}
+	for i := range raws {
+		raws[i].light, raws[i].bookName = true, names[raws[i].subject]
+	}
+	for k, x := range partners {
+		x.light, x.bookName = true, names[x.subject]
+		partners[k] = x
+	}
+	return nil
 }
 
 // --- joining the lines ---
@@ -696,6 +740,52 @@ func (s *Server) partLinesTx(ctx context.Context, tx pgx.Tx, tenant, app uuid.UU
 	return err == nil, err
 }
 
+// appOwnSubjectTx is the subject an app thread's person's own records
+// (their orders, invoices, a school's family) are found by: the subject
+// of their verified phone now, in this business; "" when they have none,
+// and then nothing is found by a number. Never the thread's subject_id as
+// it was made: a number the person left can be another customer's, or a
+// guardian's, now (numberMovedTx moves it; this holds where the move has
+// not reached the business yet).
+func (s *Server) appOwnSubjectTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, person *uuid.UUID) (string, error) {
+	if person == nil {
+		return "", nil
+	}
+	var number string
+	err := tx.QueryRow(ctx, `SELECT number FROM taskiem_customer_link_phone($1, $2)`, tenant, *person).Scan(&number)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && number == "" {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	subject, err := s.phoneSubject(ctx, tx, tenant, number)
+	if errors.Is(err, pii.ErrErased) {
+		return "", nil
+	}
+	return subject, err
+}
+
+// ownSubjects are the subjects the thread's customer's own records are
+// found by: the WhatsApp line's (its number's), and the app line's
+// person's phone now (appOwnSubjectTx).
+func (s *Server) ownSubjects(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t customerThread) ([]string, error) {
+	var out []string
+	if t.wa != nil && t.wa.subject != "" {
+		out = append(out, t.wa.subject)
+	}
+	if t.app != nil {
+		sub, err := s.appOwnSubjectTx(ctx, tx, tenant, t.app.view.person)
+		if err != nil {
+			return nil, err
+		}
+		if sub != "" && !slices.Contains(out, sub) {
+			out = append(out, sub)
+		}
+	}
+	return out, nil
+}
+
 // numberMovedTx is §5.5 item 4 in one business: the person of an app
 // thread no longer has the number its WhatsApp thread is of. The app line
 // follows them (the thread's number is number, or their verified phone
@@ -721,8 +811,14 @@ func (s *Server) numberMovedTx(ctx context.Context, tx pgx.Tx, tenant, app uuid.
 			return err
 		}
 		if err == nil {
+			// Its subject too: what is sealed and found under the thread's
+			// subject from now on is theirs, never the old number's next
+			// holder's (a customer or a guardian here). What was sealed
+			// before opens as it did (each envelope names its subject).
 			raw, _ := json.Marshal(env)
-			if _, err := tx.Exec(ctx, `UPDATE customer_conversations SET who = jsonb_set(who, '{number}', $3::jsonb) WHERE tenant_id = $1 AND id = $2`, tenant, app, raw); err != nil {
+			subject, _ := env["subject"].(string)
+			if _, err := tx.Exec(ctx, `UPDATE customer_conversations SET who = jsonb_set(who, '{number}', $3::jsonb), subject_id = COALESCE(NULLIF($4, ''), subject_id)
+				WHERE tenant_id = $1 AND id = $2`, tenant, app, raw, subject); err != nil {
 				return err
 			}
 		}

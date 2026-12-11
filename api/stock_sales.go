@@ -89,6 +89,9 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		PaidHow    string     `json:"paid_how"`
 		Note       string     `json:"note"`
 		EntryID    *uuid.UUID `json:"entry_id"`
+		// InChat: the Sell sheet was opened from the Taskiem chat; the
+		// sale stays there as its card (stock_sale_card.go).
+		InChat bool `json:"in_chat"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -121,10 +124,15 @@ func (s *Server) recordSale(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !x.Replayed {
+	left := s.saleLeft(r.Context(), p.TenantID, x.Lines)
+	switch {
+	case x.Replayed:
+	case in.InChat:
+		s.saleCard(r.Context(), p, x, left)
+	default:
 		s.diaryChange(r.Context(), p, saleWords(x.Lines, x.AmountKobo, x.PaidHow))
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"sale": x})
+	writeJSON(w, http.StatusCreated, map[string]any{"sale": x, "left": left})
 }
 
 // saleWords is a sale's diary line: "Sold 2 Rice 50kg, 1 Garri: ₦160,000
@@ -158,16 +166,44 @@ func (s *Server) getSales(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "day is a date like 2026-10-29")
 		return
 	}
-	var d stock.Day
+	var out struct {
+		stock.Day
+		// ByVoice: the sales recorded by voice, each its voice command
+		// (docs/spec/voice.md §14: *by voice*, and Play).
+		ByVoice map[string]uuid.UUID `json:"by_voice"`
+	}
+	out.ByVoice = map[string]uuid.UUID{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		d, err = stock.DayTx(r.Context(), tx, principalFrom(r.Context()).TenantID, day)
-		return err
+		tenant := principalFrom(r.Context()).TenantID
+		if out.Day, err = stock.DayTx(r.Context(), tx, tenant, day); err != nil {
+			return err
+		}
+		ids := make([]uuid.UUID, 0, len(out.Sales))
+		for _, x := range out.Sales {
+			ids = append(ids, x.ID)
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		rows, err := tx.Query(r.Context(), `SELECT made_id, id FROM voice_commands WHERE tenant_id = $1 AND made_kind = 'sale' AND made_id = ANY ($2)`, tenant, ids)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var sale, cmd uuid.UUID
+			if err := rows.Scan(&sale, &cmd); err != nil {
+				return err
+			}
+			out.ByVoice[sale.String()] = cmd
+		}
+		return rows.Err()
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // --- in chat: the evening total and the morning's line ---

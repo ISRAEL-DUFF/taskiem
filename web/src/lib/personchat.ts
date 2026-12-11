@@ -1,4 +1,5 @@
 import type { LinkPreview } from "./linkchat";
+import type { VoiceParts } from "./customervoice";
 import type { FileFacts } from "./chatfiles";
 // A person's chats with businesses (docs/spec/taskiem-for-everyone.md §8,
 // §9, §15): what the person's side of the API answers (GET /v1/me/chats…,
@@ -26,7 +27,7 @@ export interface DeliveryProgress {
  * booking offer), a product, an invoice, a delivery. The same on both
  * sides. */
 export interface AppCard {
-  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved";
+  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer";
   /** A saved thing shared (saved objects S1), as it was when sent. */
   saved?: SavedCard;
   /** An order's reference; an invoice's number. */
@@ -41,8 +42,13 @@ export interface AppCard {
   item_id?: string;
   service_id?: string;
   minutes?: number;
-  /** A pay link's page. */
+  /** A pay link's page; an answer's Track it or Pay. */
   url?: string;
+  /** An answer given at once (voice V7): its lines, and its button's words. */
+  lines?: string[];
+  label?: string;
+  /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
+  pay_from_wallet?: boolean;
 }
 
 /** A photo, voice note or file of an app message, with its facts
@@ -82,6 +88,8 @@ export interface PersonChat {
   hours?: ChatHours;
   /** Said once, on starting. */
   notice?: string;
+  /** Said once in the thread after the person's first voice note (voice V7). */
+  voice_notice?: string;
   /** One chat only: the business's photo (sizes by width). */
   photo?: { urls?: Record<string, string> };
   /** One chat only: what the business has proved (§15). */
@@ -102,11 +110,11 @@ export interface BusinessTrust {
 }
 
 /** A message of the person's copy. */
-export interface PersonMessage {
+export interface PersonMessage extends VoiceParts {
   id: string;
   /** From the person. */
   mine: boolean;
-  kind: "text" | "media" | "card";
+  kind: "text" | "media" | "card" | "notice";
   body: string;
   /** The first link's card; its picture at the chat's previews route. */
   preview?: LinkPreview;
@@ -132,6 +140,46 @@ export interface PersonMessage {
   /** In the app, or on WhatsApp with the business's own number (§11):
    * shown marked "on WhatsApp", not answered there from here. */
   line?: "app" | "whatsapp";
+  /** An order the business sent to confirm, still waiting on your yes:
+   * Confirm (button) and Confirm and pay (pay_button) under it. */
+  confirm?: OrderConfirm;
+}
+
+/** Confirm and Confirm and pay under an order sent to confirm
+ * (api/order_buttons.go): signed buttons for POST
+ * /v1/me/chats/{id}/orders/confirm. */
+export interface OrderConfirm {
+  draft_id: string;
+  button: string;
+  pay_button?: string;
+}
+
+/** What a press of Confirm did (POST /v1/me/chats/{id}/orders/confirm). */
+export interface OrderConfirmed {
+  status: "confirmed" | "already" | "held";
+  reference?: string;
+  /** Confirm and pay: the page to pay on. */
+  url?: string;
+}
+
+/** The words after Confirm: confirmed, confirmed before, or held for the
+ * business (the order changed since it was sent). */
+export function confirmedWords(r: Pick<OrderConfirmed, "status" | "reference">, business: string): string {
+  switch (r.status) {
+    case "held":
+      return `${business} changed the order. They'll get back to you`;
+    case "already":
+      return "You confirmed it already";
+    default:
+      return r.reference ? `Order ${r.reference} confirmed` : "Order confirmed";
+  }
+}
+
+/** Which of Confirm and Confirm and pay a business's message shows: none
+ * on your own, one still sending, or one not sent to confirm. */
+export function confirmButtons(m: Pick<PersonMessage, "mine" | "local" | "confirm">): { draft: string; confirm: string; pay?: string } | null {
+  if (m.mine || m.local || !m.confirm?.button) return null;
+  return { draft: m.confirm.draft_id, confirm: m.confirm.button, pay: m.confirm.pay_button || undefined };
 }
 
 /** A business's card, for anyone with its chat link (GET /v1/chat-links/{code}). */
@@ -203,6 +251,8 @@ export interface DoorOrder {
   service_name?: string;
   starts_at?: string;
   pay: boolean;
+  /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
+  pay_from_wallet?: boolean;
   /** The rider's progress, once a rider holds it. */
   delivery?: DeliveryProgress;
   created_at: string;

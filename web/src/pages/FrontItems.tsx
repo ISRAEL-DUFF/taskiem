@@ -29,6 +29,7 @@ import {
 import { formatPrice, imageProblem, thumb, tidy } from "../lib/storefront";
 import { refusalOf } from "../lib/trust";
 import { MAX_GALLERY, PhotoStrip } from "./PhotoStrip";
+import { VoiceTextarea } from "../voiceType";
 
 /** A front's items, edited where the front is (docs/spec/fronts.md §7.1):
  * what is on its list, with a photo, a price and whether it can be ordered
@@ -350,7 +351,7 @@ function ItemSheet({
             label="Description"
             hint="Optional: what it is, what it comes with."
           >
-            <textarea
+            <VoiceTextarea
               value={f.description}
               onChange={set("description")}
               maxLength={1000}
@@ -482,11 +483,20 @@ export function OrdersBanner({
       <h2 id={`orders-off-${front.id}`} style={{ marginTop: 0 }}>
         Customers cannot order from this front yet
       </h2>
-      <p>
-        Its “{action.label}” form is {action.workflow_id ? "off" : "not set up"}
-        , so items on {front.name} have nothing to press. Turn it on and an item
-        opens with <strong>Add to order</strong>.
-      </p>
+      {front.kind === "one-product" ? (
+        <p>
+          Its “{action.label}” form is{" "}
+          {action.workflow_id ? "off" : "not set up"}, so the page shows no
+          form to order with. Turn it on and the page takes orders, paid at
+          the door.
+        </p>
+      ) : (
+        <p>
+          Its “{action.label}” form is {action.workflow_id ? "off" : "not set up"}
+          , so items on {front.name} have nothing to press. Turn it on and an item
+          opens with <strong>Add to order</strong>.
+        </p>
+      )}
       {waiting && (
         <div className="notice" role="status">
           The form's workflow waits for a second person to publish it under

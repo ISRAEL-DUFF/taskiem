@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   addBody,
+  addFromName,
+  addedWords,
+  parseAddCard,
   addProblem,
   bankLine,
   changeBody,
@@ -13,6 +16,8 @@ import {
   splitName,
   today,
   viaWords,
+  bankChangeDecided,
+  bankChangeElsewhere,
   type TeamMember,
 } from "./payrollteam";
 
@@ -82,5 +87,44 @@ describe("staff and pay (P4b-2)", () => {
     expect(isAccountNumber("0123-456-789")).toBe(true);
     expect(isAccountNumber("01234")).toBe(false);
     expect(today(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("Account changes follow the live stream", () => {
+  it("reads the list again for a change on it, decided elsewhere, and lets others pass", () => {
+    const ids = ["c1", "c2"];
+    expect(bankChangeDecided({ type: "payroll_bank_change", change_id: "c2" }, ids)).toBe(true);
+    expect(bankChangeDecided({ type: "payroll_bank_change", change_id: "c9" }, ids)).toBe(false);
+    expect(bankChangeDecided({ type: "payroll_run" }, ids)).toBe(false);
+    expect(bankChangeDecided({ type: "payroll_bank_change", change_id: "" }, [""])).toBe(false);
+  });
+});
+
+describe("the chat's Add someone card", () => {
+  it("reads the card, and only a card", () => {
+    expect(parseAddCard(JSON.stringify({ staff: "u1", name: "Musa Ali" }))).toEqual({ staff: "u1", name: "Musa Ali", employee: undefined });
+    expect(parseAddCard(JSON.stringify({ staff: "new", name: "Kemi Ade", employee: "e9" }))).toEqual({ staff: "new", name: "Kemi Ade", employee: "e9" });
+    expect(parseAddCard("add musa to payroll")).toBeNull();
+    expect(parseAddCard(JSON.stringify({ name: "x" }))).toBeNull();
+  });
+  it("says who was added, by the last four digits", () => {
+    expect(addedWords({ name: "Musa Bello", bank: { bank: "Access Bank", bank_code: "044", account_name: "MUSA BELLO", last4: "2222" } })).toBe("Added Musa Bello — Access Bank ••2222");
+    expect(addedWords({ name: "Musa Bello", bank: null })).toBe("Added Musa Bello to payroll");
+  });
+  it("fills the form in from a name said", () => {
+    const f = addFromName("Kemi Ade");
+    expect([f.first, f.last, f.pensionable]).toEqual(["Kemi", "Ade", true]);
+  });
+});
+
+describe("Account changes: this page's own decision is not decided elsewhere", () => {
+  it("closes the open sheet only for a change this page is not deciding", () => {
+    const ev = { type: "payroll_bank_change", change_id: "c1" };
+    expect(bankChangeElsewhere(ev, "c1", undefined)).toBe(true);
+    expect(bankChangeElsewhere(ev, "c1", "c1")).toBe(false);
+    expect(bankChangeElsewhere(ev, "c1", "c2")).toBe(true);
+    expect(bankChangeElsewhere(ev, undefined, undefined)).toBe(false);
+    expect(bankChangeElsewhere(ev, "c2", undefined)).toBe(false);
+    expect(bankChangeElsewhere({ type: "payroll_run" }, "c1", undefined)).toBe(false);
   });
 });

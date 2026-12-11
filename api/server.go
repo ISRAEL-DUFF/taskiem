@@ -157,9 +157,16 @@ type Server struct {
 	// termsAsked are the people asked about, or agreed to, the current
 	// terms since start: chat does not look them up again.
 	termsAsked sync.Map
+	// voiceAudio holds a voice command's recording from its sending until
+	// it is read (voice_commands.go).
+	voiceAudio sync.Map
 	// oldColumnsChecked are the businesses whose workflows were checked
 	// for the catalogue's old stock columns since start (stock_oldcolumns.go).
 	oldColumnsChecked sync.Map
+	// walletKeptTried are the money spaces whose wallet number was last
+	// tried for wallet to wallet (you_wallet.go), and when: a number the
+	// banks' list cannot place is not asked of it on every read.
+	walletKeptTried sync.Map
 	// payrollNames are each business's Payrolla employee names, kept a
 	// few minutes for the chat (payroll_names.go).
 	payrollNames payrollNameCache
@@ -470,6 +477,9 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/connect/{token}", s.getConnectLink)
 		r.Post("/connect/{token}", s.connectWithKey)
 		r.Post("/connect/{token}/oauth", s.connectWithOAuth)
+		// The Add someone form as a Telegram Mini App: Telegram's signed
+		// initData is the authority, for its linked person (payroll_add.go).
+		r.Route("/telegram/payroll/{tenant}", s.tgMiniAppRoutes)
 		// Add to Slack from the website: a business made in Slack
 		// (slack_install.go).
 		r.Get("/slack/install", s.slackInstallStart)
@@ -484,6 +494,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/chat-links/{code}", s.getChatLinkCard)         // a business's card for its chat link (customer_links.go)
 		r.Get("/saved-files/{token}", s.openSavedFileLink)     // a saved file a message carried, by its link (saved_file_links.go)
 		r.Get("/pay-receipts/{token}/pdf", s.publicPayReceipt) // a payment's receipt sent to the person paid (payments_receipt.go)
+		r.Get("/sale-receipts/{token}", s.openSaleReceipt)     // a sale's receipt, shared from the chat's Sale card (stock_sale_card.go)
+		r.Get("/sale-receipts/{token}/pdf", s.openSaleReceiptPDF)
 		s.peoplePublicRoutes(r)                                // a person's card at their link (people.go)
 		s.groupPublicRoutes(r)                                 // a group's preview at its link (people_groups.go)
 		r.Get("/transparency/lawful-requests", s.lawfulCounts) // the published count of lawful requests (lawful.go)
@@ -572,6 +584,13 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/me/fingerprint", s.putMeFingerprint)
 			r.Post("/me/fingerprint/code", s.fingerprintCode)
 			r.Delete("/me/fingerprint/{id}", s.removeMeFingerprint)
+			// Money on You: the person's own wallet, its money log, statement
+			// and daily limit, in their money space (you_wallet.go).
+			s.youMoneyRoutes(r)
+			// Paying and bills on You, and You's own Taskiem chat
+			// (you_pay.go, you_chat.go).
+			s.youPayRoutes(r)
+			s.youChatRoutes(r)
 			r.Delete("/me/whatsapp/pin", s.removeWhatsAppPin)
 			r.Get("/me/telegram", s.getTelegram)
 			r.Post("/me/telegram", s.startTelegramLink)
@@ -691,6 +710,13 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/storefront/fronts/{id}/items/{row}/photo/main", s.mainFrontItemPhoto)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Post("/storefront/fronts/{id}/actions", s.addFrontAction)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/storefront/actions/{id}/form", s.putActionForm)
+			// Forms that sell (forms_sell.go): what an order form sells, and the code for one on a website.
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/storefront/actions/{id}/sells", s.putActionSells)
+			// Forms left half-filled (storefront_followups.go): an order form's follow-ups, and who left it.
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Patch("/storefront/actions/{id}", s.patchStorefrontAction)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/actions/{id}/left", s.getActionLeft)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/embed", s.getStorefrontEmbed)
+			r.With(s.need(PermStorefrontManage)).Get("/storefront/fronts/{id}/sellable", s.sellableItems)
 			r.With(s.need(PermStorefrontManage), s.need(PermWorkflowEdit), s.tenantWide).Post("/storefront/actions/{kind}/setup", s.setupAction)
 			// Paying by fingerprint (payments_fingerprint.go).
 			s.fingerprintPayRoutes(r)
@@ -700,6 +726,7 @@ func (s *Server) Handler() http.Handler {
 			s.exploreRoutes(r)      // finding a business by browsing (explore.go)
 			s.billRoutes(r)         // their bills (bills.go)
 			s.paymentRoutes(r)      // paying people (payments.go)
+			s.billBuyRoutes(r)      // buying airtime, data, electricity and TV (bills_buy.go)
 			s.paymentBatchRoutes(r) // paying several (payment_batches.go)
 			s.linkOrderRoutes(r)    // their orders (link_orders.go)
 			s.tradeDealRoutes(r)    // their price deliberation (trade_deals.go)
@@ -709,6 +736,7 @@ func (s *Server) Handler() http.Handler {
 			s.customerAppRoutes(r)  // customers in the app: blocks, files, offers (customer_app.go)
 			s.orderDraftRoutes(r)   // orders read from them (order_drafts.go)
 			s.taskiemChatRoutes(r)  // the Taskiem conversation on the web (chat_history.go)
+			s.voiceRoutes(r)        // voice commands (voice_commands.go)
 			s.priceListRoutes(r)    // price lists and item links (price_lists.go)
 			s.schoolRoutes(r)       // the Schools area (schools.go)
 			r.With(s.need(PermOrders)).Get("/storefront/orders", s.listStorefrontOrders)
@@ -748,6 +776,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/stock/items/{id}/variants/photo", s.clearPhotoOfChoice)
 			r.With(s.need(PermTableRead)).Get("/stock/sales", s.getSales)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales", s.recordSale)
+			r.With(s.need(PermTableRead)).Get("/stock/sales/{id}", s.getSale)
 			// Counts and shrinkage (stock_counts.go, K4).
 			r.With(s.need(PermTableRead)).Get("/stock/counts", s.listCounts)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/counts", s.recordCount)
@@ -792,6 +821,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowRead)).Get("/forms", s.listForms)
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Patch("/forms/{id}", s.patchForm)
 			r.With(s.need(PermFormLinks), s.tenantWide).Post("/forms/{id}/links", s.mintFormLinks)
+			r.With(s.need(PermWorkflowPublish), s.need(PermStorefrontManage), s.tenantWide).Post("/forms/{id}/sell", s.sellFormHandler) // forms_sell.go
+			r.With(s.need(PermStorefrontManage)).Get("/forms/{id}/left", s.getFormLeft)                                                 // storefront_followups.go
 			r.Get("/forms/{id}/view", s.memberForm)
 			r.With(s.tenantWide).Post("/forms/{id}/submissions", s.submitMemberForm)
 			r.With(s.need(PermRunRead)).Get("/form-submissions", s.listFormSubmissions)

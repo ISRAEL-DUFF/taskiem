@@ -136,9 +136,9 @@ class _PageStartersPageState extends State<PageStartersPage> {
             children: [
               for (final s in list)
                 TkListRow(
+                  // What it is (the server's words, too long for a line)
+                  // opens on a tap, at the top of its sheet.
                   title: s.title,
-                  sub: s.about,
-                  subLines: 2,
                   icon: pageIcon(s.icon),
                   square: look.violet,
                   semanticsLabel: '${s.title}: ${s.about} Add it',
@@ -189,6 +189,7 @@ class _AddSheetState extends State<_AddSheet> {
         TkFormGroup(
           title: 'The page',
           children: [
+            if (s.about.isNotEmpty) TkListRow(title: s.about, titleLines: 4, icon: 'b-note', square: look.violet, chevron: false),
             TkListRow(title: s.page, sub: 'It has ${partsWords(s.parts)}', subLines: 2, icon: pageIcon(s.icon), square: look.violet, chevron: false),
           ],
         ),

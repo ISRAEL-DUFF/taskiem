@@ -31,6 +31,13 @@ const storeLife = Duration(days: 30);
 /// file's bytes when it has one.
 typedef KeptOut = ({String id, String conv, DateTime at, Map<String, dynamic> json, Uint8List? file});
 
+/// A voice command waiting to be sent: its own id, when it was said, what
+/// is known of it (where, how long), and the recording.
+typedef KeptVoice = ({String id, DateTime at, Map<String, dynamic> json, Uint8List file});
+
+/// A waiting recording as listed: all but its sound.
+typedef VoiceWaiting = ({String id, DateTime at, Map<String, dynamic> json});
+
 class LocalStore implements PageKeep {
   LocalStore._(this.scope, this._db, this._mediaDir, {this.mediaLimit = 300 << 20, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -97,7 +104,9 @@ class LocalStore implements PageKeep {
     // wanted on the phone any more.
     final last = s.read('opened_at');
     final at = last is String ? DateTime.tryParse(last) : null;
-    if (at != null && s._now().difference(at) > storeLife) s._clear();
+    // The recordings waiting to be sent stay: they are not a copy of the
+    // server's, and would be lost (docs/spec/voice.md §13).
+    if (at != null && s._now().difference(at) > storeLife) s._clear(keepVoice: true);
     s.write('opened_at', s._now().toUtc().toIso8601String());
     return s;
   }
@@ -116,6 +125,7 @@ class LocalStore implements PageKeep {
           PRIMARY KEY (conv, id));
         CREATE INDEX IF NOT EXISTS msg_at ON msg (conv, at);
         CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, conv TEXT NOT NULL, at TEXT NOT NULL, j TEXT NOT NULL, file BLOB);
+        CREATE TABLE IF NOT EXISTS voice_out (id TEXT PRIMARY KEY, at TEXT NOT NULL, j TEXT NOT NULL, file BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS media (k TEXT PRIMARY KEY, name TEXT NOT NULL, bytes INTEGER NOT NULL, used INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS pages (k TEXT PRIMARY KEY, body TEXT NOT NULL, etag TEXT, used INTEGER NOT NULL);
       ''');
@@ -250,6 +260,40 @@ class LocalStore implements PageKeep {
     _db.execute('DELETE FROM outbox WHERE id = ?', [id]);
   }
 
+  // --- voice commands waiting to be sent (docs/spec/voice.md §13) ---
+
+  /// Recordings made to Taskiem and not yet safely on the server, oldest
+  /// first, without their sound (read each with [voiceFile] when it is
+  /// sent): kept apart from the chats' outbox, which sends what it holds
+  /// as messages. Never cleared by the store's [storeLife].
+  List<VoiceWaiting> voiceWaiting() {
+    if (_closed) return const [];
+    return [
+      for (final r in _db.select('SELECT id, at, j FROM voice_out ORDER BY at, id'))
+        (id: r['id'] as String, at: DateTime.parse(r['at'] as String), json: (jsonDecode(r['j'] as String) as Map).cast<String, dynamic>()),
+    ];
+  }
+
+  /// How many recordings wait, without reading them.
+  int voiceCount() => _closed ? 0 : _db.select('SELECT count(*) AS n FROM voice_out').first['n'] as int;
+
+  /// The sound of one waiting recording, or null when it is gone.
+  Uint8List? voiceFile(String id) {
+    if (_closed) return null;
+    final rows = _db.select('SELECT file FROM voice_out WHERE id = ?', [id]);
+    return rows.isEmpty ? null : rows.first['file'] as Uint8List;
+  }
+
+  void keepVoice(KeptVoice v) {
+    if (_closed) return;
+    _db.execute('INSERT INTO voice_out (id, at, j, file) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING', [v.id, v.at.toUtc().toIso8601String(), jsonEncode(v.json), v.file]);
+  }
+
+  void dropVoice(String id) {
+    if (_closed) return;
+    _db.execute('DELETE FROM voice_out WHERE id = ?', [id]);
+  }
+
   // --- pages (Today, Money, Orders, the tools' lists: K4) ---
 
   /// How many pages are kept, the least lately read going first.
@@ -330,8 +374,8 @@ class LocalStore implements PageKeep {
     }
   }
 
-  void _clear() {
-    _db.execute('DELETE FROM kv; DELETE FROM msg; DELETE FROM outbox; DELETE FROM media; DELETE FROM pages;');
+  void _clear({bool keepVoice = false}) {
+    _db.execute('DELETE FROM kv; DELETE FROM msg; DELETE FROM outbox; ${keepVoice ? '' : 'DELETE FROM voice_out; '}DELETE FROM media; DELETE FROM pages;');
     try {
       if (_mediaDir.existsSync()) {
         for (final f in _mediaDir.listSync()) {
@@ -347,6 +391,36 @@ class LocalStore implements PageKeep {
     if (_closed) return;
     _closed = true;
     _db.close();
+  }
+
+  /// How many voice recordings wait to be sent in every store on the phone
+  /// but [except] (already open): asked before signing out, which loses
+  /// them all (docs/spec/voice.md §13). A store that will not open counts
+  /// nothing.
+  static Future<int> voiceWaitingElsewhere(KeyStore keys, {LocalStore? except}) async {
+    if (!enabled) return 0;
+    final data = await dataRoot();
+    if (!data.existsSync()) return 0;
+    var n = 0;
+    for (final f in data.listSync()) {
+      final name = f.uri.pathSegments.where((p) => p.isNotEmpty).last;
+      if (!name.endsWith('.db')) continue;
+      final scope = name.substring(0, name.length - 3);
+      if (scope == except?.scope) continue;
+      final key = await keys.read('store-key:$scope');
+      if (key == null) continue;
+      try {
+        final db = _openWith(f.path, key);
+        try {
+          n += db.select('SELECT count(*) AS n FROM voice_out').first['n'] as int;
+        } finally {
+          db.close();
+        }
+      } on Object {
+        // Not readable: nothing counted.
+      }
+    }
+    return n;
   }
 
   /// Wipes every store on the phone, their keys and their files: signed

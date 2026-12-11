@@ -133,6 +133,16 @@ func (s *Server) listSchoolPayments(w http.ResponseWriter, r *http.Request) {
 		if list, err = s.schoolsSvc().Postings(r.Context(), tx, p.TenantID, f); err != nil {
 			return schoolErr(err)
 		}
+		// Who will decide each waiting one, when one person can: the
+		// phone and web say "Waiting: <name> approves it".
+		for i := range list {
+			if list[i].Status != schools.StatePending {
+				continue
+			}
+			if list[i].Approver, err = schoolOneApprover(r.Context(), tx, p.TenantID, list[i].RequestedUser); err != nil {
+				return err
+			}
+		}
 		if rev {
 			return auditTx(r, tx, "pii.reveal", "school_payments", map[string]any{"postings": len(list)})
 		}
@@ -163,7 +173,16 @@ func (s *Server) listSchoolApprovals(w http.ResponseWriter, r *http.Request) {
 			list = []schools.Posting{}
 			return nil
 		}
-		return schoolErr(err)
+		if err != nil {
+			return schoolErr(err)
+		}
+		// Who will decide each, when one person can (chat_school_words.go).
+		for i := range list {
+			if list[i].Approver, err = schoolOneApprover(r.Context(), tx, p.TenantID, list[i].RequestedUser); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		s.fail(w, r, err)
 		return

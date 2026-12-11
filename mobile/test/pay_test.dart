@@ -280,8 +280,11 @@ void main() {
     final confirm = confirms.last;
     expect(confirm['passkey'], isA<Map<String, dynamic>>());
     expect(confirm.containsKey('again'), isFalse);
-    // Sent: the page says so until Done.
-    expect(find.text('Sent to the bank'), findsWidgets);
+    // Sent: the page says it went, a green tick and Successful (never a
+    // clock while the bank has it), until Done.
+    expect(find.text('Transfer successful'), findsWidgets);
+    expect(find.text('Successful'), findsOneWidget);
+    expect(find.text('Sending'), findsNothing);
     await snap(t, 'pay-sent');
     await t.tap(find.text('Done'));
     await settle(t);
@@ -340,6 +343,7 @@ void main() {
     expect(sent.last['again'], true);
     expect(sent.last['passkey'], isA<Map<String, dynamic>>());
     expect(find.text('Sent for the owner’s OK'), findsWidgets);
+    expect(find.text('Transfer successful'), findsNothing, reason: 'waiting for the owner’s OK is not done yet');
     await t.pump(const Duration(seconds: 2));
   });
 
@@ -437,7 +441,7 @@ void main() {
       expect(sent.last, {'pin': '4829'});
       expect(sent.any((b) => b.containsKey('passkey')), isFalse);
       expect(fake.asked, isEmpty);
-      expect(find.text('Sent to the bank'), findsWidgets);
+      expect(find.text('Transfer successful'), findsWidgets);
       await t.tap(find.text('Done').last);
       await settle(t);
       expect((closed.single! as Payment).status, 'sending');
@@ -487,7 +491,7 @@ void main() {
     await typePin(t, '4829');
     await settle(t);
     expect(api.sent('POST', '/v1/payments/p6/confirm').last, {'pin': '4829'});
-    expect(find.text('Sent to the bank'), findsWidgets);
+    expect(find.text('Transfer successful'), findsWidgets);
     await t.pump(const Duration(seconds: 2));
   });
 
@@ -631,7 +635,7 @@ void main() {
     await typePin(t, '4829');
     await settle(t);
     expect(api.sent('POST', '/v1/payments/$id/confirm').last, {'pin': '4829'});
-    expect(find.text('Sent to the bank'), findsWidgets);
+    expect(find.text('Transfer successful'), findsWidgets);
   });
 
   testWidgets('Pay an account number: 10 digits, the bank from the list, its name checked as it is prepared', (t) async {

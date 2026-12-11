@@ -31,6 +31,7 @@ import 'invoices_page.dart' show shortDay;
 import 'pay_many.dart';
 import 'pay_sheet.dart';
 import 'payroll_page.dart' show maySeePayroll, openPayroll;
+import 'saved_smart.dart' show PartChange;
 import 'team_pages.dart' show staffRoles;
 import 'words.dart' show naira;
 
@@ -46,8 +47,9 @@ String payLimitWords(PayLimit? l) {
 }
 
 /// Opens one payment by its id over [context], as a link does; true once
-/// it was read.
-Future<Payment?> openPayment(BuildContext context, Auth auth, String id) async {
+/// it was read. [onChanged]: the payment prepared again to another
+/// account of its Smarto (Change), in its place, with its card's words.
+Future<Payment?> openPayment(BuildContext context, Auth auth, String id, {ValueChanged<PartChange>? onChanged}) async {
   final Payment p;
   try {
     p = (await auth.api.getPayment(id: id)).payment;
@@ -56,7 +58,7 @@ Future<Payment?> openPayment(BuildContext context, Auth auth, String id) async {
     return null;
   }
   if (!context.mounted) return null;
-  return openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p));
+  return openPay<Payment>(context, (_) => PaymentSheet(auth: auth, payment: p, onChanged: onChanged));
 }
 
 class SentPaymentsPage extends StatefulWidget {
@@ -232,10 +234,12 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
     return TkListRow(
       title: paymentName(p),
       letters: paymentName(p),
-      sub: '${p.account} · ${purposeWords(p)} · $when',
+      // Premium: the day under the amount, the line one short line.
+      sub: '${p.account} · ${purposeWords(p)}',
       subLines: 1,
       titleLines: 1,
       amountKobo: p.amountKobo,
+      amountSub: when,
       status: s.words,
       statusTone: s.tone,
       waiting: p.status == 'prepared',
@@ -267,7 +271,7 @@ class _SentPaymentsPageState extends State<SentPaymentsPage> with Polling {
           children: [
             TkListRow(
               title: 'Pay several people',
-              sub: 'Pick them or paste a list: one passkey for all',
+              sub: 'Pick or paste a list; one passkey',
               subLines: 1,
               icon: 'b-people',
               square: look.teal,

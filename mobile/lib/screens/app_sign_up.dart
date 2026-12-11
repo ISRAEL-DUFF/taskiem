@@ -216,7 +216,7 @@ class _AppSignUpScreenState extends State<AppSignUpScreen> {
                               constraints: const BoxConstraints(minHeight: 46),
                               padding: const EdgeInsets.symmetric(horizontal: 16),
                               alignment: Alignment.centerLeft,
-                              decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(999)),
+                              decoration: tkFieldBox(context, radius: 999),
                               child: Material(
                                 type: MaterialType.transparency,
                                 child: TextField(

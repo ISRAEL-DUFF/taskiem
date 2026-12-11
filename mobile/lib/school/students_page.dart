@@ -29,6 +29,7 @@ import '../chat/words.dart' show CardTone;
 import '../kit/forms.dart' show TkSwitch;
 import '../kit/list.dart' show TkPill;
 import '../theme/theme.dart';
+import 'claims.dart' show ClaimCard;
 import 'school_chasing.dart' show PromiseSheet, RemindSheet, PlanSheet;
 import 'school_clearance.dart' show OverrideSheet;
 import 'school_money.dart' show CashSheet, ReceiptsPage;
@@ -630,20 +631,20 @@ class _StudentPageState extends State<StudentPage> {
             ),
           ],
         ),
-      if (_claims.isNotEmpty)
-        TkSection(
-          title: 'The family says it paid',
-          children: [
-            for (final cl in _claims)
-              TkListRow(
-                title: '${naira(kobo(cl['amount_kobo']))} by ${str(cl['how'])}',
-                sub: ['on ${dayWords(str(cl['paid_on']))}', if (str(cl['reference']).isNotEmpty) 'ref ${str(cl['reference'])}', if (str(cl['note']).isNotEmpty) str(cl['note'])].join(' · '),
-                icon: 'b-query',
-                tone: CardTone.warn,
-                trailing: manage ? TkSmallButton(label: 'Dismiss', semantics: 'Dismiss the claim', onPressed: () => _sheet(_DismissClaim(auth: _auth, claim: cl))) : null,
-              ),
-          ],
-        ),
+      if (_claims.isNotEmpty) ...[
+        TkSection(title: 'The family says it paid', count: _claims.length, children: const []),
+        for (final cl in _claims)
+          ClaimCard(
+            key: ValueKey('claim card ${cl['id']}'),
+            auth: _auth,
+            claim: cl,
+            student: false,
+            onDone: (line) {
+              said(context, line);
+              _load();
+            },
+          ),
+      ],
       if (maps(s['enrollments']).isNotEmpty)
         TkSection(
           title: 'Class history',
@@ -965,55 +966,3 @@ class _DiscountsSheetState extends State<_DiscountsSheet> {
     );
   }
 }
-
-class _DismissClaim extends StatefulWidget {
-  const _DismissClaim({required this.auth, required this.claim});
-  final Auth auth;
-  final Map<String, dynamic> claim;
-
-  @override
-  State<_DismissClaim> createState() => _DismissClaimState();
-}
-
-class _DismissClaimState extends State<_DismissClaim> {
-  final _reason = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _reason.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  Future<void> _go() async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send('POST', '$schoolApi/claims/${str(widget.claim['id'])}/resolve', body: {'reason': _reason.text.trim()});
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => TkFormSheet(
-    title: 'Dismiss the claim',
-    crumb: '${naira(kobo(widget.claim['amount_kobo']))} the family says it paid',
-    action: _busy ? 'Dismissing…' : 'Dismiss it',
-    onAction: _busy || _reason.text.trim().isEmpty ? null : _go,
-    second: 'Keep it',
-    onSecond: () => Navigator.of(context).pop(),
-    children: [
-      TkFormGroup(children: [TkKitField(label: 'Why', child: TkTextBox(controller: _reason, max: 300, size: 15, height: 46))]),
-      if (_error != null) TkErrorBox(_error!),
-    ],
-  );
-}
-

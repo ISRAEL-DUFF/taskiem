@@ -259,11 +259,13 @@ var shortNames = map[string]string{
 	"signature bank":                "Signature Bank",
 }
 
-// Banks are the banks offered by name when the business has no payments
-// connection to list its own (or for a person's own account): the
-// commercial banks and the best-known digital banks, by the names the
-// payments connections use. A bank chosen from here is found by name in a
-// connection's own list when the account is checked.
+// Banks are the main banks by name: the commercial banks and the
+// best-known digital banks, by the names the payments connections use,
+// offered for payroll's salary accounts (with their codes). When no
+// payments connection lists its own banks, every bank of the engine's
+// full list is offered instead (understanding.BankNames). A bank chosen
+// by name is found by name in a connection's own list when the account is
+// checked.
 var Banks = []string{
 	"Access Bank", "Citibank Nigeria", "Ecobank Nigeria", "Fidelity Bank", "First Bank of Nigeria",
 	"First City Monument Bank", "Globus Bank", "Guaranty Trust Bank", "Jaiz Bank", "Keystone Bank",

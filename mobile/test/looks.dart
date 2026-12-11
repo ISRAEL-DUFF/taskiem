@@ -23,9 +23,10 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show OffsetLayer;
+import 'package:flutter/rendering.dart' show OffsetLayer, RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/kit/mobile.dart' show TkListRow;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -48,6 +49,7 @@ Future<void> looks(WidgetTester t, String name) async {
   debugDisableShadows = false;
   try {
     await _settle(t);
+    _fewWords(t, name);
     await _check(t, '$name-${first.name}');
     await t.pumpWidget(_withMode(app, other));
     await _settle(t);
@@ -167,4 +169,33 @@ int _differs(Uint8List a, Uint8List b, int w, int h, Uint8List marks) {
     }
   }
   return n;
+}
+
+
+/// Premium (docs/spec/mobile-app-look.md, "Premium: fewer words"): a row's
+/// line is one short line, never cut with "…" (a cut line hides what the
+/// page shows). More goes at the row's end
+/// (`amountSub:`). With DENSE_OUT set, the rows over are written there
+/// rather than failing (to list the work).
+void _fewWords(WidgetTester t, String name) {
+  final over = <String>[];
+  for (final e in find.byType(TkListRow, skipOffstage: false).evaluate()) {
+    final sub = (e.widget as TkListRow).sub;
+    if (sub.isEmpty) continue;
+    var cut = false;
+    void walk(Element x) {
+      final r = x.renderObject;
+      if (x.widget is RichText && r is RenderParagraph && (x.widget as RichText).text.toPlainText() == sub && r.didExceedMaxLines) cut = true;
+      x.visitChildren(walk);
+    }
+    e.visitChildren(walk);
+    if (cut) over.add(sub);
+  }
+  if (over.isEmpty) return;
+  final out = Platform.environment['DENSE_OUT'];
+  if (out != null) {
+    File(out).writeAsStringSync(over.map((x) => '$name\t${x.replaceAll('\n', ' / ')}\n').join(), mode: FileMode.append);
+    return;
+  }
+  fail('$name: a row’s line is cut (put the rest at the row’s end, amountSub:):\n${over.join('\n')}');
 }

@@ -9,6 +9,7 @@ import 'icon.dart';
 import 'motion.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'boxes.dart';
 import 'tap_area.dart';
 
 /// A press, as the web's `button:active { transform: scale(0.98) }` with its
@@ -86,6 +87,20 @@ class TkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A primary button is a page's Save: it waits while a box on the page
+    // is over its limit, and finishes a box's listening first (boxes.dart).
+    if (!primary || !enabled || onPressed == null) return _draw(context, onPressed, enabled);
+    final boxes = TkBoxes.of(context);
+    return ListenableBuilder(
+      listenable: boxes,
+      builder: (context, _) {
+        final go = boxes.honour(onPressed);
+        return _draw(context, go, go != null);
+      },
+    );
+  }
+
+  Widget _draw(BuildContext context, VoidCallback? onPressed, bool enabled) {
     final t = TkTheme.tokens(context);
     final fg = primary ? t.primaryText : t.text;
     final box = Container(
@@ -121,9 +136,25 @@ class TkButton extends StatelessWidget {
   }
 }
 
-/// The web's `label.field`: its words above a field without an outline, a
-/// soft fill that deepens on focus with the ring (styles.css, "Fields
-/// without outlines").
+/// Every box typed in, drawn as the Chats search box (founder, 7 December
+/// 2026; docs/spec/mobile-app-look.md, "Fields"): the look's soft fill, no
+/// outline, no ring, and nothing that changes on focus but the caret. Each
+/// field keeps its own height and corners; an error is red words under it,
+/// never a red outline. A box chosen, not typed (a bank, a date), is drawn
+/// the same.
+BoxDecoration tkFieldBox(BuildContext context, {double radius = 14}) =>
+    BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(radius));
+
+/// A field's hint: its own words' size and line, in the Chats search box's
+/// muted grey at the regular weight, so it never reads as something typed.
+TextStyle tkFieldHint(BuildContext context, TextStyle style) => style.copyWith(
+  color: TkTheme.tokens(context).muted,
+  fontWeight: FontWeight.w400,
+  fontVariations: const <FontVariation>[FontVariation('wght', 400)],
+);
+
+/// The web's `label.field`: its words above a field, the box drawn as every
+/// field is (`tkFieldBox`).
 class TkField extends StatefulWidget {
   /// Tests that compare screens hide the blinking caret, as the browser's
   /// screenshots do.
@@ -167,11 +198,9 @@ class TkField extends StatefulWidget {
 class _TkFieldState extends State<TkField> {
   final _focus = FocusNode();
 
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
+  /// A password shown in clear (the eye pressed). Never kept: hidden again
+  /// each time the screen opens.
+  bool _shown = false;
 
   @override
   void dispose() {
@@ -182,11 +211,29 @@ class _TkFieldState extends State<TkField> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final focused = _focus.hasFocus;
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     // In the app's own look (the sign-in card), as drawn: the words small
     // and muted over the box, its corners rounder.
     final own = TkAppLook.on(context);
+    final field = Material(
+      type: MaterialType.transparency,
+      child: TextField(
+        controller: widget.controller,
+        focusNode: _focus,
+        autofocus: widget.autofocus,
+        obscureText: widget.obscure && !_shown,
+        keyboardType: widget.keyboard,
+        autofillHints: widget.autofill,
+        onSubmitted: widget.onSubmitted,
+        onChanged: widget.onChanged,
+        cursorColor: t.text,
+        showCursor: !TkField.debugHideCaret,
+        style: tkText(size: own ? 15 : 14, color: t.text),
+        decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkFieldHint(context, tkText(size: own ? 15 : 14))),
+        inputFormatters: widget.digits == null
+            ? const <TextInputFormatter>[]
+            : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
+      ),
+    );
     // The words and the field are one to a screen reader and a finger.
     return TapField(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -195,41 +242,55 @@ class _TkFieldState extends State<TkField> {
           padding: const EdgeInsets.only(bottom: 6),
           child: Text(widget.label, style: own ? tkText(size: 12.5, weight: 600, color: t.muted) : tkText(size: 13, weight: 500, color: t.text)),
         ),
-        // `transition: background-color 0.18s ease, box-shadow 0.18s ease`
-        AnimatedContainer(
-          duration: still ? Duration.zero : const Duration(milliseconds: 180),
-          curve: Curves.ease,
+        Container(
           constraints: BoxConstraints(minHeight: widget.minHeight),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: EdgeInsets.only(left: 12, right: widget.obscure ? 4 : 12),
           alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: focused && !own ? t.fieldFocus : t.field,
-            borderRadius: BorderRadius.circular(own ? 12 : Tk.radiusSm),
-            boxShadow: focused ? t.ring : const [],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: TextField(
-              controller: widget.controller,
-              focusNode: _focus,
-              autofocus: widget.autofocus,
-              obscureText: widget.obscure,
-              keyboardType: widget.keyboard,
-              autofillHints: widget.autofill,
-              onSubmitted: widget.onSubmitted,
-              onChanged: widget.onChanged,
-              cursorColor: t.text,
-              showCursor: !TkField.debugHideCaret,
-              style: tkText(size: own ? 15 : 14, color: t.text),
-              decoration: InputDecoration.collapsed(hintText: widget.hint, hintStyle: tkText(size: own ? 15 : 14, color: t.muted.withValues(alpha: 0.72))),
-              inputFormatters: widget.digits == null
-                  ? const <TextInputFormatter>[]
-                  : [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(widget.digits)],
-            ),
-          ),
+          decoration: tkFieldBox(context, radius: own ? 12 : Tk.radiusSm),
+          child: Row(children: [
+            Expanded(child: field),
+            if (widget.obscure) TkSecretEye(shown: _shown, onTap: () => setState(() => _shown = !_shown)),
+          ]),
         ),
       ],
     ));
+  }
+}
+
+/// The eye at the end of a password box (`TkField(obscure:)`, a secret
+/// `TkTextBox`): grey, pressed to show what was typed in clear (then the eye
+/// with a line through it), pressed again to hide it. The words, the caret
+/// and the autofill stay as they are.
+class TkSecretEye extends StatelessWidget {
+  const TkSecretEye({super.key, required this.shown, required this.onTap, this.what = 'password'});
+
+  final bool shown;
+  final VoidCallback onTap;
+
+  /// What is hidden, for a screen reader: "Show password", "Show key".
+  final String what;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return TapArea(
+      child: Semantics(
+        button: true,
+        toggled: shown,
+        label: shown ? 'Hide $what' : 'Show $what',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: GestureDetector(
+          key: const ValueKey('secret-eye'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: TkIcon(shown ? 'b-eye-off' : 'b-eye', size: 20, color: t.muted),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -278,10 +339,18 @@ class TkLink extends StatelessWidget {
 /// button (`TkCta`); its other actions are these (Say, Order them, Count
 /// the shelf).
 class TkTextButton extends StatelessWidget {
-  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false});
+  const TkTextButton({super.key, required this.label, this.semantics, this.onTap, this.danger = false, this.lines = 1, this.align = TextAlign.center});
 
   /// Red words, for what removes or ends something (Remove, Unlink).
   final bool danger;
+
+  /// How many lines the words may wrap to at large text (one: a button
+  /// beside others; more for one alone on its line, never cut).
+  final int lines;
+
+  /// How wrapped words line up: centred, or at the start for a button at
+  /// the start of its line.
+  final TextAlign align;
   final String label;
   final String? semantics;
   final VoidCallback? onTap;
@@ -306,7 +375,7 @@ class TkTextButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Center(
                 widthFactor: 1,
-                child: Text(label, maxLines: 1, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink)),
+                child: Text(label, maxLines: lines, textAlign: align, style: tkText(size: 15, weight: 600, color: onTap == null ? t.muted : ink)),
               ),
             ),
           ),
@@ -594,7 +663,14 @@ class TkSmallButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!TkAppLook.on(context)) return _web(context);
+    // A primary one is a Save: it waits on the page's boxes (boxes.dart).
+    if (!primary || onPressed == null) return _drawn(context, onPressed);
+    final boxes = TkBoxes.of(context);
+    return ListenableBuilder(listenable: boxes, builder: (context, _) => _drawn(context, boxes.honour(onPressed)));
+  }
+
+  Widget _drawn(BuildContext context, VoidCallback? onPressed) {
+    if (!TkAppLook.on(context)) return _web(context, onPressed);
     final t = TkTheme.tokens(context);
     return TapArea(child: Semantics(
       button: true,
@@ -646,7 +722,7 @@ class TkSmallButton extends StatelessWidget {
   }
 
   /// The web's look, kept in the chat (its sheets match the web's).
-  Widget _web(BuildContext context) {
+  Widget _web(BuildContext context, VoidCallback? onPressed) {
     final t = TkTheme.tokens(context);
     return TapArea(child: Semantics(
       button: true,

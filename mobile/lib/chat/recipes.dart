@@ -146,7 +146,8 @@ class _RecipesPageState extends State<RecipesPage> {
                   TkListRow(
                     title: t.title,
                     titleLines: 2,
-                    sub: '/${tool.command} · ${recipeWords(tool)[1]}',
+                    // Short, so the line fits; the sheet says why (it only reads).
+                    sub: '/${tool.command} · ${tool.care == 'answers' ? 'Answers at once' : recipeWords(tool)[1]}',
                     icon: recipeIcon(tool),
                     square: tool.care == 'answers' ? look.teal : look.violet,
                     semanticsLabel: '${t.title}, /${tool.command}. ${recipeWords(tool).join('. ')}. Add it',

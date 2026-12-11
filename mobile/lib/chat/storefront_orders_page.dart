@@ -155,6 +155,15 @@ String timeLeft(String iso, DateTime now) {
 
 /// orders.ts itemsSummary and orderWhat: the basket, or a booking's
 /// service and time.
+/// A basket line that is (part of) a package of a form that sells
+/// (docs/spec/forms-that-sell.md §5.2): "Package of 2 for ₦45,000", as the
+/// web's Orders says it; '' for an ordinary line.
+String packageLine(Map<String, dynamic> l) {
+  final qty = _int(l['package_qty']);
+  if (qty <= 0) return '';
+  return 'Package of $qty for ${naira(_int(l['package_kobo']))}';
+}
+
 String orderWhat(Map<String, dynamic> o) {
   if (o['kind'] == 'booking') {
     return [_str(o['service_name']), if (_str(o['starts_at']).isNotEmpty) whenLabel(_str(o['starts_at']))].where((x) => x.isNotEmpty).join(' · ');
@@ -289,6 +298,27 @@ String deliverySub(Map<String, dynamic> d) => [
   if (d['late'] == 'arrival') 'not arrived in time',
   if (_int(d['rating']) > 0) 'rated ${d['rating']} of 5',
 ].join(' · ');
+
+/// What the rider said by voice about a delivery (V6, docs/spec/voice.md
+/// §33): `said` on the delivery, else on the answer; each its words, when,
+/// the step, who said it and how (`channel`), who was told (`told`), and
+/// when the rider said it was wrong. The business never plays a rider's
+/// recording: it is the rider's business's.
+List<Map<String, dynamic>> riderSaid(Map<String, dynamic>? delivery, Map<String, dynamic>? answer) {
+  final own = _maps(delivery?['said']);
+  return own.isNotEmpty ? own : _maps(answer?['said']);
+}
+
+/// The delivery's step now was said by voice. "Delivered" said with the
+/// cash is a line of step `cash` (or `delivered: true`): it is the
+/// delivery's delivered.
+bool saidByVoice(Map<String, dynamic> d, List<Map<String, dynamic>> said) {
+  final now = _str(d['status']);
+  return said.any((x) {
+    final step = _str(x['step']);
+    return step == now || (now == 'delivered' && (step == 'cash' || x['delivered'] == true));
+  });
+}
 
 /// dispatch.ts offerOutcome: the words after an offer.
 String offerOutcome(Map<String, dynamic> o) => switch (o['status']) {
@@ -479,7 +509,8 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                     if (o['status'] == 'awaiting_payment' && _str(o['expires_at']).isNotEmpty) 'Expires ${timeLeft(_str(o['expires_at']), now)}',
                     if (o['status'] == 'price_changed' && o['price_change'] != null) priceChangeLine(_map(o['price_change'])),
                     if (_str(o['note']).isNotEmpty) _str(o['note']),
-                    if (o['status'] == 'refund_due') refundLine(_int(o['total_kobo']), o['paid_by'] as String?),
+                    // How to refund is on the order's page.
+                    if (o['status'] == 'refund_due') '${naira(_int(o['total_kobo']))} due back to the customer',
                   ];
                   return TkListRow(
                     title: [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer'),
@@ -697,7 +728,9 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                 for (final l in basket)
                   (
                     name: '${_str(l['name'])}${((l['quantity'] as num?)?.toInt() ?? 1) == 1 ? '' : ' × ${(l['quantity'] as num).toInt()}'}',
-                    sub: '',
+                    // A package of a form that sells (forms that sell §5.2):
+                    // its price is the package's, not each one's.
+                    sub: packageLine(l),
                     under: null,
                     amount: l['line_kobo'] != null ? naira(_int(l['line_kobo'])) : '',
                   ),
@@ -1324,6 +1357,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
       ],
     ];
     final riderPhone = cur == null ? '' : _str(cur['rider_phone']);
+    final said = cur == null ? const <Map<String, dynamic>>[] : riderSaid(cur, v);
     final st = cur == null ? null : deliveryStatus(_str(cur['status']));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1370,6 +1404,7 @@ class OrderDeliveryState extends State<OrderDelivery> {
                               children: [
                                 Text(
                                   [
+                                    if (saidByVoice(cur, said)) 'said by voice',
                                     if (_str(cur['zone']).isNotEmpty) _str(cur['zone']),
                                     if (_int(cur['fee_kobo']) > 0) 'fee ${naira(_int(cur['fee_kobo']))}',
                                     if (_int(cur['rating']) > 0) 'rated ${cur['rating']} of 5',
@@ -1425,6 +1460,38 @@ class OrderDeliveryState extends State<OrderDelivery> {
               ],
             ),
           ),
+        // What the rider said, and who was told (V6 drawing 8).
+        if (said.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          TkSection(
+            title: 'The rider said',
+            inset: 56,
+            children: [
+              for (final x in said)
+                TkListRow(
+                  title: '“${_str(x['words'])}”',
+                  titleLines: 2,
+                  sub: [
+                    lagosTime(_str(x['at'])),
+                    _str(x['channel']) == 'whatsapp' ? 'voice note on WhatsApp' : (_str(x['channel']) == 'telegram' ? 'voice note on Telegram' : 'by voice'),
+                    if (_str(x['told']).isNotEmpty) '${_str(x['told'])} told',
+                    if (_str(x['wrong_at']).isNotEmpty) 'said wrong ${lagosTime(_str(x['wrong_at']))}',
+                  ].join(' · '),
+                  icon: 'b-mic',
+                  square: look.violet,
+                  chevron: false,
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            child: Text(
+              'A rider’s word goes through at once, as their tap does.',
+              textAlign: TextAlign.center,
+              style: tkText(size: 13, lineHeight: 1.35, color: t.muted),
+            ),
+          ),
+        ],
         if (v != null && cur == null)
           Row(
             children: [
@@ -1534,8 +1601,11 @@ extension on String {
 /// StorefrontDeliveries: the day's deliveries (or another day's, or those
 /// under way), and how orders are offered to riders.
 class DeliveriesPage extends StatefulWidget {
-  const DeliveriesPage({super.key, required this.auth});
+  const DeliveriesPage({super.key, required this.auth, this.now});
   final Auth auth;
+
+  /// The clock, for tests; the device's when not given.
+  final DateTime Function()? now;
 
   @override
   State<DeliveriesPage> createState() => _DeliveriesPageState();
@@ -1632,7 +1702,7 @@ class _DeliveriesPageState extends State<DeliveriesPage> with Polling {
     final look = TkLook.of(context);
     final list = _list;
     final typed = _dayBox.text.trim();
-    final today = lagosDay(DateTime.now().toUtc().toIso8601String());
+    final today = lagosDay((widget.now ?? DateTime.now)().toUtc().toIso8601String());
     return TkPageScreen(
       title: 'Deliveries',
       description: 'Your riders’ deliveries: who has each order, how far it got, and how it was paid at the door.',

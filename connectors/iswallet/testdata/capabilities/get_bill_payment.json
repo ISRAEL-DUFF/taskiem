@@ -1,0 +1,28 @@
+{
+  "capability": "get_bill_payment",
+  "credentials": {
+    "api_key": "isw_test_key"
+  },
+  "input": {
+    "payout_id": "bp_1"
+  },
+  "exchanges": [
+    {
+      "name": "bill_reversed",
+      "request": {
+        "method": "GET",
+        "path": "/v1/bills/payments/bp_1",
+        "headers": { "Authorization": "Bearer isw_test_key" }
+      },
+      "response": {
+        "status": 200,
+        "body": { "id": "bp_1", "wallet_id": "6f1e", "status": "successful", "reversed": true, "amount_kobo": 1000000, "fee_kobo": 10000, "failure_code": "BILLER_REVERSED" }
+      }
+    }
+  ],
+  "expect": {
+    "status": "reversed",
+    "fee_kobo": 10000,
+    "reason": "BILLER_REVERSED"
+  }
+}

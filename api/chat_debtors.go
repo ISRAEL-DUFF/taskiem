@@ -91,6 +91,20 @@ var (
 	notACustomer = map[string]bool{"i": true, "we": true, "me": true, "you": true, "he": true, "she": true, "they": true, "who": true}
 )
 
+// debtWho is who a debt sentence names, without the words people put
+// between a name and "owes" ("Ada still owes me 5k": Ada).
+func debtWho(name string) string {
+	w := strings.Fields(name)
+	for len(w) > 1 && debtFiller[strings.ToLower(w[len(w)-1])] {
+		w = w[:len(w)-1]
+	}
+	return strings.Join(w, " ")
+}
+
+// debtFiller are the words between a name and "owes" or "paid".
+var debtFiller = map[string]bool{"still": true, "also": true, "now": true, "just": true, "really": true, "actually": true, "already": true,
+	"is": true, "has": true, "have": true, "had": true, "dey": true, "don": true, "sef": true, "too": true, "finally": true}
+
 // debtWords are the debtor book's words in Yoruba, Hausa and Igbo, as they
 // read once folded (lang.Fold: lower case, no accents or tone marks): the
 // name comes first, as in English. Drafts written without a speaker, like
@@ -212,7 +226,7 @@ func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (
 		if !ok {
 			return false, nil
 		}
-		return true, s.waOwes(ctx, c, m[1], kobo, m[3])
+		return true, s.waOwes(ctx, c, debtWho(m[1]), kobo, m[3])
 	}
 	if m := custPaidRe.FindStringSubmatch(t); m != nil && !notACustomer[strings.ToLower(m[1])] {
 		kobo, ok := parseKobo(m[2])
@@ -223,7 +237,7 @@ func (s *Server) waDebtCommand(ctx context.Context, c *chat, text, cmd string) (
 		if how == "bank" {
 			how = "transfer"
 		}
-		return true, s.waCustomerPaid(ctx, c, m[1], kobo, how)
+		return true, s.waCustomerPaid(ctx, c, debtWho(m[1]), kobo, how)
 	}
 	return s.waDebtLanguage(ctx, c, t)
 }
@@ -471,6 +485,9 @@ func (s *Server) waOwesNow(ctx context.Context, c *chat, d *chatDebt) error {
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
 	}
+	if c.made != nil {
+		c.made("debt", x.ID)
+	}
 	if x.Status == "paid" {
 		// Paid from their credit as it was recorded.
 		if err := s.Invoices.Paid(ctx, c.tenant.ID, x); err != nil {
@@ -605,6 +622,7 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 	customer := d.Customer
 	var parts []matching.CountedPart
 	var owed, credit int64
+	var paidEntry uuid.UUID
 	m := s.matcher()
 	err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 		now := time.Now()
@@ -614,6 +632,7 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 		if err != nil {
 			return err
 		}
+		paidEntry = entry
 		if fresh {
 			if err := moneylog.LockEntry(ctx, tx, entry); err != nil {
 				return err
@@ -638,6 +657,9 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 	}
 	if err != nil {
 		return err
+	}
+	if c.made != nil && paidEntry != uuid.Nil {
+		c.made("debt_payment", paidEntry)
 	}
 	if err := m.TellPaid(ctx, c.tenant.ID, parts); err != nil {
 		s.Logger.Warn("chat: telling a payment", "err", err)

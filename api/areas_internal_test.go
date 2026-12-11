@@ -67,6 +67,7 @@ func init() {
 		alwaysOn[r] = "the Schools area, which the schools package refuses itself when off"
 	}
 	alwaysOn["POST /v1/forms/{id}/links"] = "links to a form, not business links"
+	alwaysOn["POST /v1/voice/commands/{id}/links"] = "a voice note joined to a customer or product (voice_notes.go), not business links"
 	for _, r := range []string{"POST /v1/link-preview", "GET /v1/link-preview/{id}/image"} {
 		alwaysOn[r] = "previews of web links typed in any chat (people and groups too), not business links"
 	}
@@ -99,6 +100,11 @@ func init() {
 		"DELETE /v1/me/group-links/{code}/join",
 	} {
 		alwaysOn[r] = "a people group's invite link (people_groups.go, people-chatting 5b A4), not a business's links"
+	}
+	for _, r := range []string{
+		"GET /v1/me/bills/billers", "GET /v1/me/bills/billers/{id}/products", "POST /v1/me/bills/validate", "POST /v1/me/bills/purchases",
+	} {
+		alwaysOn[r] = "bills from a person's own wallet on You (you_pay.go, personal-money §5): their money space has Money on, and a business session's parts never gate the person's own money"
 	}
 }
 

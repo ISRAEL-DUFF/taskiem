@@ -251,4 +251,14 @@ func TestOwnBankChange(t *testing.T) {
 	if _, ok := payrolla.ReadEmployeeEvent([]byte(`{"type":"run.computed","data":{}}`)); ok {
 		t.Fatal("a run event read as an employee's")
 	}
+	// approval.recorded about a bank change: who and where; one about a
+	// run is not a bank change's.
+	ap, ok := payrolla.ReadBankChangeApproval([]byte(`{"id":"evt_9","type":"approval.recorded","data":{"subject":"bank_change","subject_id":"` + held.ID +
+		`","action":"rejected","by":{"user_id":"u1","name":"Ada Obi"},"via":"payrolla","employee_id":"` + emp + `"}}`))
+	if !ok || ap.ChangeID != held.ID || ap.Action != "rejected" || ap.By != "Ada Obi" || ap.Via != "payrolla" || ap.EmployeeID != emp || ap.ID != "evt_9" {
+		t.Fatalf("approval of a bank change: %+v %v", ap, ok)
+	}
+	if _, ok := payrolla.ReadBankChangeApproval([]byte(`{"type":"approval.recorded","data":{"subject":"run","subject_id":"r1","action":"approved"}}`)); ok {
+		t.Fatal("a run's approval read as a bank change's")
+	}
 }

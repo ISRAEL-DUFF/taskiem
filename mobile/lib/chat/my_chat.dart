@@ -27,6 +27,8 @@ import '../app/links.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/prefs.dart' show Prefs;
 import '../app/session.dart' show uuid4;
+import '../kit/forms.dart' show errorWords;
+import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
@@ -46,7 +48,9 @@ import 'composer.dart';
 import 'edits.dart';
 import 'discover.dart' show DiscoverProfileScreen;
 import 'door.dart';
+import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerPreview;
+import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'pay_transfer.dart' show payMyInvoice;
 import 'made_tools.dart' show MadeRun;
 import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns;
@@ -61,7 +65,7 @@ import 'save_as.dart' show saveAsItems, saveNamed;
 import 'saved_card.dart' show askShare, saveSavedCard, sendSaved;
 import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
-import 'menu.dart' show HeldActs, MessageSelection, SelectionHead, SelectionScope;
+import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
 import 'pay_collect.dart' show PayListBar;
 
 
@@ -485,8 +489,12 @@ class _ArchivedChatsScreenState extends State<ArchivedChatsScreen> {
 /// A message of the conversation; one of yours on its way is [local], with
 /// its file, and [failed] with why when it could not go.
 class MyLine {
-  MyLine(this.m, {this.local = false, this.file, this.run});
+  MyLine(this.m, {this.local = false, this.file, this.run, this.voice});
   final PersonMessage m;
+
+  /// A voice note's words and what came of it, or the business's answer
+  /// at once (voice V7, voice_customers.dart).
+  final VoiceParts? voice;
   final bool local;
   final PickedFile? file;
 
@@ -546,6 +554,11 @@ class MyChatData extends ChangeNotifier {
   String get tag => 'you:$id';
 
   PersonChat? chat;
+
+  /// Said once in the thread, once the person has sent a voice note here
+  /// (voice V7): "Voice notes you send are kept 30 days so … can play them
+  /// back."
+  String? voiceNotice;
   List<MyLine>? messages;
   bool hasOlder = false;
   String? error;
@@ -599,9 +612,11 @@ class MyChatData extends ChangeNotifier {
     if (_reading) return;
     _reading = true;
     try {
-      final c = await api.getMyChat(id: id);
+      final j = await auth.transport.send('GET', base);
+      final c = PersonChat.fromJson(j as Map<String, dynamic>);
       if (_disposed) return;
       chat = c;
+      voiceNotice = j['voice_notice'] is String ? j['voice_notice'] as String : null;
       _changed();
     } on Object catch (e) {
       _fail(e);
@@ -615,9 +630,9 @@ class MyChatData extends ChangeNotifier {
     if (_pulling && !first) return;
     _pulling = true;
     try {
-      final out = await api.listMyChatMessages(id: id);
+      final (out, parts) = await _page();
       if (_disposed) return;
-      final page = [for (final m in out.messages) MyLine(m)];
+      final page = [for (final m in out.messages) MyLine(m, voice: parts[m.id])];
       // Older messages read before stay while the server has more before
       // the latest page; when it has none, the page is the whole chat.
       final from = page.isEmpty ? null : page.first.m.createdAt;
@@ -637,15 +652,25 @@ class MyChatData extends ChangeNotifier {
     }
   }
 
+  /// A page of messages (listMyChatMessages), with what voice adds to
+  /// each as the server sent it.
+  Future<(ListMyChatMessagesResponse, Map<String, VoiceParts>)> _page({String? before}) async {
+    final j = await auth.transport.send('GET', '$base/messages', query: {'before': ?before});
+    return (ListMyChatMessagesResponse.fromJson(j as Map<String, dynamic>), VoiceParts.ofPage(j));
+  }
+
+  /// Your voice notes kept for the business (voice V7), played from here.
+  late final ChatFiles voices = ChatFiles(auth.transport, pathOf: (m) => '$base/messages/${Uri.encodeComponent(m.id)}/voice');
+
   /// The page before the oldest shown.
   Future<void> older() async {
     final oldest = messages?.where((m) => !m.local).firstOrNull;
     if (oldest == null || _loadingOlder) return;
     _loadingOlder = true;
     try {
-      final out = await api.listMyChatMessages(id: id, before: oldest.id);
+      final (out, parts) = await _page(before: oldest.id);
       if (_disposed) return;
-      messages = _merge(messages ?? const [], [for (final m in out.messages) MyLine(m)]);
+      messages = _merge(messages ?? const [], [for (final m in out.messages) MyLine(m, voice: parts[m.id])]);
       _olderLoaded = true;
       _olderMore = out.more;
       hasOlder = out.more;
@@ -821,6 +846,7 @@ class MyChatData extends ChangeNotifier {
     _disposed = true;
     _back.close();
     files.dispose();
+    voices.dispose();
     theirRuns.dispose();
     super.dispose();
   }
@@ -1013,6 +1039,19 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   late final _sel = MessageSelection(actsOf: _actsOf);
 
   /// What may be done with a message held: Copy, Save as… and Edit.
+  /// Deletes your voice note's recording, asked first (voice V7): the
+  /// business's kept copy and yours; the words stay.
+  Future<void> _deleteRecording(String message) async {
+    if (!await showTkConfirm(context, title: 'Delete the recording?', body: '${d.name} can no longer play it. The words stay in the chat.', ok: 'Delete', danger: true) || !mounted) return;
+    try {
+      await d.auth.transport.send('DELETE', '${d.base}/messages/${Uri.encodeComponent(message)}/voice');
+      if (mounted) showTkToast(context, 'Recording deleted');
+      await d.refresh();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    }
+  }
+
   HeldActs? _actsOf(String id) {
     final x = d.messages?.where((x) => x.m.id == id).firstOrNull;
     if (x == null || x.local) return null;
@@ -1020,15 +1059,20 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     final a = m.attachment;
     final words = m.card == null && !(a != null && {'Photo', 'Voice note', 'File', a.name}.contains(m.body)) ? m.body.trim() : '';
     final file = a != null && a.kind != 'voice';
-    final items = saveAsItems(
-      context,
-      d.auth,
-      words: words,
-      filePath: file ? '/v1/me/chats/${d.id}/files/${m.id}' : '',
-      fileName: a?.name ?? 'File',
-      fileType: a?.type ?? '',
-      from: (kind: 'person', chat: d.id, message: m.id, from: m.mine ? '' : d.name),
-    );
+    final items = [
+      ...saveAsItems(
+        context,
+        d.auth,
+        words: words,
+        filePath: file ? '/v1/me/chats/${d.id}/files/${m.id}' : '',
+        fileName: a?.name ?? 'File',
+        fileType: a?.type ?? '',
+        from: (kind: 'person', chat: d.id, message: m.id, from: m.mine ? '' : d.name),
+      ),
+      // Your voice note kept for the business (voice V7): its recording
+      // deleted, on both sides; the words stay.
+      if (m.mine && x.voice?.voice?.playable == true) MenuItem('trash', 'Delete the recording', () => unawaited(_deleteRecording(m.id)), danger: true),
+    ];
     final c = d.chat;
     final edit = c != null &&
         !c.blocked &&
@@ -1050,6 +1094,126 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     );
   }
 
+  /// What the chat's orders and invoices say now, by reference and by
+  /// invoice: their own lists (`GET …/orders`, an invoice's `…/transfer`),
+  /// not a card's words, frozen when it was sent. Read as "Pay from my
+  /// wallet" is pressed and after paying; a card whose order or invoice
+  /// says it is not payable from the wallet any more loses the button.
+  final _ordersNow = <String, DoorOrder>{};
+  final _invoicesNow = <String, CustomerTransfer>{};
+
+  // One press, one payment page: pressed again while it is read, nothing.
+  bool _walletBusy = false;
+
+  /// Pay from my wallet on a card (personal-money.md §10.1): a pay link's
+  /// order, an invoice with something due, an order waiting for its
+  /// payment; only where the server offers it (`pay_from_wallet`, read
+  /// with the messages) and its order or invoice, as last read, does too.
+  /// The amount is what is due now, read again as it is pressed.
+  VoidCallback? _walletAction(CustomerCard c) {
+    final business = d.chat?.business ?? '';
+    if (c.payFromWallet != true) return null;
+    final ref = c.reference ?? '';
+    final invoice = c.invoiceId ?? '';
+    final orderNow = _ordersNow[ref], invoiceNow = _invoicesNow[invoice];
+    return switch (c.type) {
+      'pay' || 'order' when ref.isNotEmpty && business.isNotEmpty && (c.type == 'pay' || c.status == 'awaiting_payment') && (orderNow == null || orderNow.payFromWallet == true) =>
+        () => unawaited(_payOrder(business, ref)),
+      'invoice' when invoice.isNotEmpty && (invoiceNow == null ? (c.totalKobo ?? 0) > 0 && c.status != 'paid' : invoiceNow.payFromWallet == true) =>
+        () => unawaited(_payInvoice(invoice, c.title)),
+      _ => null,
+    };
+  }
+
+  /// An order from the chat's orders as it is now: paid from the wallet at
+  /// what it asks now (`due_kobo`), or said to be no longer payable.
+  Future<void> _payOrder(String business, String ref) => _walletOnce(() async {
+    final r = await d.auth.api.myChatOrders(id: d.id);
+    _ordersNow
+      ..clear()
+      ..addEntries(r.orders.map((o) => MapEntry(o.reference, o)));
+    final o = _ordersNow[ref];
+    if (o == null || o.payFromWallet != true || o.dueKobo <= 0) return _notNow();
+    await _wallet(WalletPays.order(business: business, reference: ref, what: 'Order $ref from ${d.name}'), o.dueKobo);
+  });
+
+  /// An invoice as its transfer says now: paid from the wallet at what is
+  /// due (part paid, what is left), or said to be no longer payable.
+  Future<void> _payInvoice(String invoice, String? title) => _walletOnce(() async {
+    final t = await d.auth.api.getMyInvoiceTransfer(id: d.id, invoice: invoice);
+    _invoicesNow[invoice] = t;
+    if (t.payFromWallet != true || t.dueKobo <= 0) return _notNow();
+    await _wallet(WalletPays.invoice(chat: d.id, invoice: invoice, what: title), t.dueKobo);
+  });
+
+  Future<void> _walletOnce(Future<void> Function() go) async {
+    if (_walletBusy) return;
+    _walletBusy = true;
+    try {
+      await go();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      _walletBusy = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// Confirm, or Confirm and pay, under an order the business sent to
+  /// confirm (order_buttons.go): kept as your message and taken as your
+  /// yes; Confirm and pay then opens its pay page. Once at a time.
+  bool _confirming = false;
+
+  Future<void> _confirmOrder(PersonMessageConfirm c, {required bool pay}) async {
+    if (_confirming) return;
+    setState(() => _confirming = true);
+    try {
+      final r = await d.api.confirmMyChatOrder(
+        id: d.id,
+        body: ConfirmMyChatOrderRequest(button: pay ? c.payButton! : c.button, clientId: 'confirm:${c.draftId}:${pay ? 'pay' : 'yes'}'),
+      );
+      if (!mounted) return;
+      final url = r.url;
+      switch (r.status) {
+        case 'held':
+          showTkToast(context, '${d.name} changed the order. They’ll get back to you');
+        case _ when url != null && url.isNotEmpty:
+          _openUrl(url, 'The pay page didn’t open. Try again.');
+        default:
+          showTkToast(context, r.status == 'already' ? 'You confirmed it already' : 'Order confirmed');
+      }
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+      unawaited(d.refresh());
+    }
+  }
+
+  void _notNow() {
+    if (!mounted) return;
+    showTkToast(context, 'Nothing to pay from your wallet on it now: it was paid, or is paid another way.');
+    unawaited(d.refresh());
+  }
+
+  /// Paid from the wallet (or not): the chat read again, its cards as
+  /// they are now, with its orders and the invoice's transfer.
+  Future<void> _wallet(WalletPays what, int? amountKobo) async {
+    await payFromWallet(context, d.auth, what, amountKobo: amountKobo);
+    if (!mounted) return;
+    await Future.wait([
+      d.refresh(),
+      d.auth.api.myChatOrders(id: d.id).then((r) {
+        _ordersNow
+          ..clear()
+          ..addEntries(r.orders.map((o) => MapEntry(o.reference, o)));
+      }, onError: (Object _) {}),
+      if (what.invoice case final i?)
+        d.auth.api.getMyInvoiceTransfer(id: d.id, invoice: i.invoiceId).then<void>((t) => _invoicesNow[i.invoiceId] = t, onError: (Object _) {}),
+    ]);
+    if (mounted) setState(() {});
+  }
+
   (String, VoidCallback)? _cardAction(CustomerCard c) => switch (c.type) {
     'pay' when (c.url ?? '').isNotEmpty => ('Pay', () => _openUrl(c.url!, 'The pay page didn’t open. Try again.')),
     // Paying it by transfer, in the chat (the payments flow, part 1,
@@ -1068,6 +1232,8 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         url: c.url,
         dueKobo: c.totalKobo,
         now: d.now,
+        // Shown on the transfer where it says `pay_from_wallet`.
+        onWallet: (s) => unawaited(_walletOnce(() => _wallet(WalletPays.invoice(chat: d.id, invoice: c.invoiceId!, what: c.title), s.leftKobo > 0 ? s.leftKobo : c.totalKobo))),
       ),
     ),
     'invoice' when (c.url ?? '').isNotEmpty => ((c.totalKobo ?? 0) > 0 && c.status != 'paid' ? 'Pay' : 'See the invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),
@@ -1078,6 +1244,63 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     'saved' when c.saved != null => ('Save this', () => saveSavedCard(context, d.auth, c.saved!)),
     _ => null,
   };
+
+  /// Your voice note (§35 drawings 1 and 2): Play, its words, and when it
+  /// went to the business, the quiet line that they answer it themselves;
+  /// or the business's answer at once, as a card with Track it or Pay.
+  Widget _voiced(MyLine x, VoiceParts v, {required bool first, required bool last, required Color meta}) {
+    final m = x.m;
+    final stamp = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (m.line == 'whatsapp') LineMark(line: m.line, color: meta),
+        Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
+        if (m.mine) ...[const SizedBox(width: 4), DoorTicks(sending: false, read: m.readAt != null, meta: meta)],
+      ],
+    );
+    if (!m.mine) {
+      final a = v.answer!;
+      final url = a.url;
+      return BubbleHold(
+        label: 'Message from ${d.name}',
+        onHold: (_) => _sel.hold(m.id),
+        child: VoiceAnswerCard(
+          answer: a,
+          business: d.name,
+          stamp: stamp,
+          onAction: url.isNotEmpty
+              ? () => _openUrl(url, a.owed ? 'The pay page didn’t open. Try again.' : 'The order didn’t open. Try again.')
+              : (a.owed ? null : () => showMyOrdersSheet(context, d)),
+        ),
+      );
+    }
+    final voice = v.voice!;
+    // The notice said once (GET /v1/me/chats/{id} voice_notice): over your
+    // first voice note in the chat.
+    final firstVoice = d.messages?.firstWhere((l) => l.m.mine && l.voice?.voice != null, orElse: () => x).id == x.id;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (firstVoice && (d.voiceNotice ?? '').isNotEmpty) ThreadNoticeLine(text: d.voiceNotice!),
+        BubbleHold(
+          label: 'Your message',
+          onHold: (_) => _sel.hold(m.id),
+          child: VoiceNoteBubble(
+            voice: voice,
+            mine: true,
+            first: first,
+            last: last,
+            stamp: stamp,
+            // Play only while the server says it is kept (`playable`).
+            player: voice.playable
+                ? customerVoicePlayer(id: m.id, mine: true, at: m.createdAt, voice: voice, label: 'Your voice note', attachment: m.attachment, files: d.files, kept: d.voices)
+                : null,
+          ),
+        ),
+        if (voice.quiet.isNotEmpty) VoiceSentToStaff(line: voice.quiet),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1171,6 +1394,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                         final next = nextOf[x.id];
                         final last = next == null || next.m.mine != m.mine || next.m.card != null || dayLabel(next.m.createdAt, now) != dayLabel(m.createdAt, now);
                         final meta = m.mine && m.card == null ? t.chatOutMeta : t.muted;
+                        // The notice said once, your voice note with its
+                        // words, and the answer at once (voice V7).
+                        if (m.kind == 'notice') return Padding(key: ValueKey(x.id), padding: const EdgeInsets.only(top: 4), child: ThreadNoticeLine(text: m.body));
+                        final v = x.voice;
+                        if (v != null && !x.local && ((m.mine && v.voice != null) || (!m.mine && v.answer != null))) {
+                          return Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: _voiced(x, v, first: first, last: last, meta: meta));
+                        }
                         final act = m.card == null ? null : _cardAction(m.card!);
                         return Padding(
                           padding: EdgeInsets.only(top: first ? 6 : 0),
@@ -1195,7 +1425,14 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             warn: !m.mine && m.warnTransfer == true,
                             cardAction: act?.$1,
                             onCard: act?.$2,
-                            under: m.offer == true && c?.offers == 'yes'
+                            onWallet: m.card == null || m.mine ? null : _walletAction(m.card!),
+                            under: m.confirm != null && !m.mine && !x.local
+                                ? OrderConfirmButtons(
+                                    confirm: m.confirm!,
+                                    busy: _confirming,
+                                    onConfirm: (pay) => unawaited(_confirmOrder(m.confirm!, pay: pay)),
+                                  )
+                                : m.offer == true && c?.offers == 'yes'
                                 ? Padding(padding: const EdgeInsets.only(top: 2), child: TkLink(label: 'Stop offers from $name', bold: true, onTap: _stopOffers))
                                 : null,
                             stamp: Row(
@@ -1227,6 +1464,19 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                       text: _text,
                       bottom: pad.bottom,
                       rules: doorFiles,
+                      // Attach's Saved (10 December 2026): an "@" in the box,
+                      // on the saved things, as typing it does.
+                      attachMore: () => [
+                        TkGridItem(
+                          label: 'Saved',
+                          icon: 'b-bookmark',
+                          colour: TkGridColour.saved,
+                          onTap: () {
+                            _saved.beginSaved();
+                            _composer.currentState?.focusBox();
+                          },
+                        ),
+                      ],
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,

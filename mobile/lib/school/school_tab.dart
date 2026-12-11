@@ -17,12 +17,17 @@ import '../kit/modal.dart' show showTkToast;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'school_words.dart';
+import '../voice/voice_command.dart' show VoiceCommandPage;
+import '../voice/voice_queue.dart' show VoiceCommand, voiceApi;
+import '../voice/voice_school.dart';
 import 'students_page.dart';
 import 'school_money.dart';
 import 'school_chasing.dart';
 import 'school_clearance.dart';
 import 'school_setup.dart';
 import 'close_page.dart';
+import 'results_pages.dart' show ResultsPage;
+import 'results_words.dart' show ResultsCan, classState, resultsApi;
 
 /// Pushes a school page.
 Future<T?> pushSchool<T>(BuildContext context, Widget page) => Navigator.of(context).push<T>(TkRoute<T>(pageBuilder: (_, _, _) => page));
@@ -38,7 +43,13 @@ class SchoolTab extends StatefulWidget {
 class _SchoolTabState extends State<SchoolTab> {
   Map<String, dynamic>? _ov;
   int? _waiting;
+  int? _toCheck;
   String? _error;
+
+  /// Needs you (V4): cash this person recorded waiting for approval, and
+  /// reminders said by voice not sent.
+  List<Map<String, dynamic>> _yours = const [];
+  List<VoiceCommand> _held = const [];
 
   Auth get _auth => widget.auth;
 
@@ -52,13 +63,37 @@ class _SchoolTabState extends State<SchoolTab> {
     try {
       final r = mapOf(await _auth.transport.send('GET', '$schoolApi/overview${_auth.reveal()}'));
       int? waiting;
+      var yours = const <Map<String, dynamic>>[];
       try {
         final p = mapOf(await _auth.transport.send('GET', '$schoolApi/payments?status=pending'));
         waiting = maps(p?['postings']).length;
+        // Cash this person recorded (by voice or typed), waiting for a second person.
+        yours = maps(p?['postings']).where((x) => x['yours'] == true).toList();
       } on Object {
         waiting = null;
       }
-      if (mounted) setState(() => (_ov = mapOf(r?['overview']), _waiting = waiting, _error = null));
+      // Reminders said by voice, held for Send (V4 drawing 1).
+      var held = const <VoiceCommand>[];
+      try {
+        final v = mapOf(await _auth.transport.send('GET', voiceApi, query: const {'tab': 'to_sort'}));
+        held = [
+          for (final c in maps(v?['commands']))
+            if (str(c['state']) == 'held' && voiceIsSchoolReminder(VoiceCommand(c))) VoiceCommand(c),
+        ];
+      } on Object {
+        held = const [];
+      }
+      // Results waiting for a look (to check, to publish, a correction).
+      int? toCheck;
+      if (_auth.seesResults) {
+        try {
+          final x = mapOf(await _auth.transport.send('GET', '$resultsApi/classes'));
+          toCheck = maps(x?['classes']).where((c) => classState(c).todo).length;
+        } on Object {
+          toCheck = null;
+        }
+      }
+      if (mounted) setState(() => (_ov = mapOf(r?['overview']), _waiting = waiting, _toCheck = toCheck, _error = null, _yours = yours, _held = held));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
@@ -106,10 +141,19 @@ class _SchoolTabState extends State<SchoolTab> {
               }(),
               onTap: () => _go(ClearancePage(auth: _auth)),
             ),
+            if (_auth.seesResults)
+              TkListRow(
+                title: 'Results',
+                icon: 'b-school',
+                square: look.blue,
+                sub: (_toCheck ?? 0) > 0 ? '$_toCheck to check' : '',
+                subColor: (_toCheck ?? 0) > 0 ? look.orangeInk : null,
+                onTap: () => _go(ResultsPage(auth: _auth)),
+              ),
             TkListRow(title: 'Payments and cash', icon: 'b-cash', square: look.teal, amount: (_waiting ?? 0) > 0 ? '$_waiting waiting' : null, onTap: () => _go(PaymentsPage(auth: _auth))),
             TkListRow(title: 'Receipts', icon: 'b-receipt', square: look.orange, onTap: () => _go(ReceiptsPage(auth: _auth))),
             TkListRow(title: 'Classes, terms and fees', icon: 'b-fees', square: const Color(0xFF8E8E93), onTap: () => _go(TermsPage(auth: _auth))),
-            TkListRow(title: 'School settings', icon: 'gear', square: const Color(0xFF8E8E93), onTap: () => _go(SchoolSettingsPage(auth: _auth))),
+            TkListRow(title: 'School settings', icon: 'b-tools', square: look.blue, onTap: () => _go(SchoolSettingsPage(auth: _auth))),
           ],
         ),
       ],
@@ -139,61 +183,102 @@ class _SchoolTabState extends State<SchoolTab> {
             Text('of ${naira(expected)} · ${kobo(o['invoiced'])} of ${kobo(o['enrolled'])} invoiced', style: tkText(size: 13, color: t.muted)),
             const SizedBox(height: 12),
             TkProgress(expected == 0 ? 0 : (collected / expected).clamp(0.0, 1.0), color: look.lime, semanticsLabel: 'Collected of expected'),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: _kv(t, 'Still owed', naira(kobo(o['outstanding_kobo'])))),
-                Expanded(child: _kv(t, 'Due by today', naira(kobo(o['expected_by_now_kobo'])))),
+          ],
+        ),
+      ),
+      if (_yours.isNotEmpty || _held.isNotEmpty)
+        TkSection(
+          title: 'Needs you',
+          inset: 56,
+          children: [
+            if (_yours.isNotEmpty)
+              TkListRow(
+                title: '${_yours.length} cash ${_yours.length == 1 ? 'payment' : 'payments'} waiting',
+                sub: _yours.length == 1
+                    ? '${nameOr(_yours.first)}, ${naira(kobo(_yours.first['amount_kobo']))}'
+                    : 'A second person approves each',
+                amountSub: _yours.length == 1 ? '${str(_yours.first['approver']).isEmpty ? 'a second person' : str(_yours.first['approver'])} approves' : null,
+                icon: 'b-cash',
+                square: look.teal,
+                onTap: () => _go(PaymentsPage(auth: _auth, status: 'pending')),
+              ),
+            if (_held.isNotEmpty)
+              TkListRow(
+                title: '${_held.length} ${_held.length == 1 ? 'reminder' : 'reminders'} not sent',
+                sub: _held.length == 1
+                    ? () {
+                        final r = voiceReminderOf(_held.first);
+                        return [if (r.to.isNotEmpty) r.to[0].toUpperCase() + r.to.substring(1), if (r.children.isNotEmpty) voiceChildrenWords(r.children.length)].join(' · ');
+                      }()
+                    : 'Said by voice, waiting for Send',
+                icon: 'b-send',
+                square: look.orange,
+                onTap: () => _go(_held.length == 1 ? VoiceCommandPage(auth: _auth, command: _held.first) : VoiceRemindersPage(auth: _auth, held: _held)),
+              ),
+          ],
+        ),
+      () {
+        final owed = kobo(o['outstanding_kobo']);
+        final debtors = kobo(o['debtors_kobo']);
+        final overdue = kobo(o['overdue_kobo']);
+        final ok = last?['reconciles'] == true;
+        final problems = kobo(last?['problems']);
+        final tiles = <(TkStat, VoidCallback?)>[
+          ((label: 'Still owed', ink: owed > 0 ? look.redInk : t.text, value: naira(owed), line: overdue > 0 ? '${naira(overdue)} overdue' : 'none overdue'), () => _go(DebtorsPage(auth: _auth))),
+          // What debtors owe, when it is not the same figure.
+          if (debtors != owed) ((label: 'Owed by debtors', ink: look.redInk, value: naira(debtors), line: '${kobo(o['debtors'])} students'), () => _go(DebtorsPage(auth: _auth))),
+          ((label: 'Due by today', ink: t.text, value: naira(kobo(o['expected_by_now_kobo'])), line: ''), null),
+          ((label: 'This week', ink: t.text, value: naira(kobo(o['this_week_kobo'])), line: 'since Monday'), null),
+          if (clearance != null)
+            (
+              (
+                label: 'Cleared',
+                ink: t.text,
+                value: '${kobo(clearance['cleared'])} of ${kobo(clearance['students'])}',
+                line: kobo(clearance['students']) == 0 ? 'no students yet' : '${(100 * kobo(clearance['cleared']) / kobo(clearance['students'])).round()}% of students',
+              ),
+              () => _go(ClearancePage(auth: _auth)),
+            ),
+          ((label: 'Matched by itself', ink: t.text, value: '${kobo(mapOf(o['matched'])?['auto_percent'])}%', line: ''), null),
+          if (last == null)
+            ((label: 'The day’s close', ink: t.text, value: 'Not yet', line: 'after midnight'), () => _go(CloseDayPage(auth: _auth)))
+          else
+            (
+              (
+                label: ok ? 'Reconciled' : 'The day’s close',
+                ink: ok ? t.text : look.redInk,
+                value: ok ? dayWords(str(last['day'])) : '$problems ${problems == 1 ? 'problem' : 'problems'}',
+                line: ok
+                    ? '${lagosClock(str(last['ran_at']))} by ${str(last['ran_by']) == 'platform' ? 'Taskiem' : 'a person'}'
+                    : '${dayWords(str(last['day']))} · ${lagosClock(str(last['ran_at']))}',
+              ),
+              () => _go(CloseDayPage(auth: _auth, day: str(last['day']))),
+            ),
+        ];
+        return TkStatTiles([for (final x in tiles) x.$1], onTaps: [for (final x in tiles) x.$2]);
+      }(),
+      if (total > 0)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TkSection(title: 'How parents paid'),
+            const SizedBox(height: 6),
+            TkSplitBar(
+              parts: [
+                for (var i = 0; i < how.length; i++)
+                  (label: howPaidWords[str(how[i]['how'])] ?? str(how[i]['how']), share: (100 * kobo(how[i]['kobo']) / total).round(), color: colours[i % colours.length]),
               ],
             ),
           ],
         ),
-      ),
-      TkHighlights(
-        tiles: [
-          TkHighlight(label: 'This week', icon: 'b-calendar', color: look.tealInk, value: naira(kobo(o['this_week_kobo'])), line: 'collected since Monday'),
-          TkHighlight(
-            label: 'Owed',
-            icon: 'b-clock',
-            color: look.redInk,
-            value: naira(kobo(o['debtors_kobo'])),
-            line: kobo(o['overdue_kobo']) > 0 ? '${naira(kobo(o['overdue_kobo']))} overdue' : 'none overdue',
-            onTap: () => _go(DebtorsPage(auth: _auth)),
-          ),
-          TkHighlight(label: 'Matched', icon: 'b-check', color: look.limeInk, value: '${kobo(mapOf(o['matched'])?['auto_percent'])}%', line: 'by itself'),
-          if (clearance != null)
-            TkHighlight(
-              label: 'Cleared',
-              icon: 'b-shield',
-              color: look.violetInk,
-              value: '${kobo(clearance['cleared'])} of ${kobo(clearance['students'])}',
-              line: kobo(clearance['students']) == 0 ? 'no students yet' : '${(100 * kobo(clearance['cleared']) / kobo(clearance['students'])).round()}% of students',
-              onTap: () => _go(ClearancePage(auth: _auth)),
-            ),
-          if (total > 0)
-            TkHighlight(
-              wide: true,
-              label: 'How parents paid',
-              icon: 'b-bank',
-              color: look.orangeInk,
-              chart: TkSplitBar(
-                parts: [
-                  for (var i = 0; i < how.length; i++)
-                    (label: howPaidWords[str(how[i]['how'])] ?? str(how[i]['how']), share: (100 * kobo(how[i]['kobo']) / total).round(), color: colours[i % colours.length]),
-                ],
-              ),
-            ),
-          if (kobo(o['pass_through_kobo']) > 0)
-            TkHighlight(
-              wide: true,
-              label: 'Collected for others',
-              icon: 'schools',
-              color: look.blueInk,
-              value: naira(kobo(o['pass_through_kobo'])),
-              line: maps(o['pass_through']).map((b) => '${str(b['body'])} ${naira(kobo(b['kobo']))}').join(' · '),
-            ),
-        ],
-      ),
+      if (kobo(o['pass_through_kobo']) > 0)
+        TkSection(
+          title: 'Collected for others',
+          children: [
+            TkListRow(title: 'In all', amountKobo: kobo(o['pass_through_kobo']), summary: true),
+            for (final b in maps(o['pass_through'])) TkListRow(title: str(b['body']), amountKobo: kobo(b['kobo']), summary: true),
+          ],
+        ),
       if (kobo(o['debtors']) > 0)
         TkSection(
           title: 'Owing, by how late',
@@ -230,32 +315,8 @@ class _SchoolTabState extends State<SchoolTab> {
               ),
           ],
         ),
-      TkSection(
-        title: 'The day’s close',
-        inset: 56,
-        children: [
-          if (last == null)
-            TkListRow(title: 'No day closed yet', sub: 'Taskiem closes each day after midnight', icon: 'b-clock', square: const Color(0xFF8E8E93), onTap: () => _go(CloseDayPage(auth: _auth))),
-          if (last != null)
-            TkListRow(
-              title: last['reconciles'] == true ? '${dayWords(str(last['day']))} reconciles' : '${dayWords(str(last['day']))}: ${kobo(last['problems'])} ${kobo(last['problems']) == 1 ? 'problem' : 'problems'}',
-              sub: 'Taken ${lagosClock(str(last['ran_at']))} by ${str(last['ran_by']) == 'platform' ? 'Taskiem' : 'a person'}',
-              icon: last['reconciles'] == true ? 'b-check' : 'b-alert',
-              square: last['reconciles'] == true ? look.lime : look.red,
-              onTap: () => _go(CloseDayPage(auth: _auth, day: str(last['day']))),
-            ),
-        ],
-      ),
     ];
   }
-
-  Widget _kv(TkTokens t, String k, String v) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(k, style: tkText(size: 12, color: t.muted)),
-      Text(v, style: tkText(size: 14, weight: 650, color: t.text).copyWith(fontFeatures: tkTabular)),
-    ],
-  );
 }
 
 /// One age of what is owed: its words, a bar for how many, the count.

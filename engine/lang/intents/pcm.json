@@ -227,6 +227,11 @@
       "my orders for",
       "orders for",
       "wetin people order for"
+    ],
+    "sell_on_page": [
+      "make page for",
+      "add page for",
+      "open page for"
     ]
   },
   "fillers": [
@@ -407,5 +412,40 @@
       "login",
       "my plan"
     ]
-  }
+  },
+  "you": {
+    "balance": [
+      "my balance",
+      "wetin remain for my wallet",
+      "how much remain for my wallet",
+      "how much dey my wallet",
+      "how much i get",
+      "how much i get for wallet",
+      "check my balance",
+      "wetin be my balance"
+    ],
+    "account_number": [
+      "my account number",
+      "give me my account number",
+      "wetin be my account number",
+      "my wallet account number",
+      "my wallet number",
+      "where people go pay me"
+    ]
+  },
+  "you_pay": {
+    "pay_share": ["pay my share give", "pay my share to", "pay my share", "pay my own share give", "pay my own share", "send my share give", "send my share"],
+    "pay_order": ["pay for order", "pay order", "pay my order"]
+  },
+  "money_in": {
+    "owner_money": ["na my money", "my money", "my own money", "oga money", "owner money", "money wey i put", "i put am"],
+    "loan": ["loan", "na loan", "borrow", "i borrow", "we borrow", "money wey i borrow"],
+    "own_transfer": ["from our account", "from my account", "from my other account", "i transfer am from my account", "our own account"],
+    "sale": ["sale", "na sale", "wetin we sell", "sell"],
+    "not_ours": ["mistake", "dem send am by mistake", "no be our own", "no be our money", "make we send am back", "wrong transfer"],
+    "not_for_invoice": ["no be for invoice", "no be invoice", "e no be for invoice", "no invoice"]
+  },
+  "money_in_lead": ["na", "e be", "dat one na", "that one na"],
+  "order_yes": ["yes o", "oya", "e dey ok", "e dey alright", "na so", "no wahala", "ehen", "okay o", "ok o", "confam", "i don confam", "e correct", "correct o", "sharp"],
+  "order_yes_also": ["abeg", "o", "thank you", "tanks"]
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import {
   aboutOrderDraft,
+  confirmButtons,
+  confirmedWords,
   theirErrorWords,
   linkChoices,
   whatsappHere,
@@ -300,5 +302,21 @@ describe("theirErrorWords", () => {
     expect(theirErrorWords(new ApiError(404, "no tool /x", []))).toBe("This isn't available any more.");
     expect(theirErrorWords(new ApiError(429, "slow down", []))).toBe("Too many tries just now. Try again in a while.");
     expect(theirErrorWords(new ApiError(409, "that confirmation has expired; start the tool again", [], {}))).toBe("That confirmation has expired; start the tool again");
+  });
+});
+
+describe("Confirm under an order sent to confirm", () => {
+  const confirm = { draft_id: "d1", button: "oc1.a.b", pay_button: "oc1.c.d" };
+  it("shows on the business's message that carries it, not on yours, one sending, or any other", () => {
+    expect(confirmButtons({ mine: false, confirm })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: "oc1.c.d" });
+    expect(confirmButtons({ mine: false, confirm: { draft_id: "d1", button: "oc1.a.b" } })).toEqual({ draft: "d1", confirm: "oc1.a.b", pay: undefined });
+    expect(confirmButtons({ mine: true, confirm })).toBeNull();
+    expect(confirmButtons({ mine: false, local: true, confirm })).toBeNull();
+    expect(confirmButtons({ mine: false })).toBeNull();
+  });
+  it("says what the press did", () => {
+    expect(confirmedWords({ status: "confirmed", reference: "MK-12" }, "Mama's Kitchen")).toBe("Order MK-12 confirmed");
+    expect(confirmedWords({ status: "already" }, "Mama's Kitchen")).toBe("You confirmed it already");
+    expect(confirmedWords({ status: "held" }, "Mama's Kitchen")).toBe("Mama's Kitchen changed the order. They'll get back to you");
   });
 });

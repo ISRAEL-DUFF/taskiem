@@ -93,6 +93,7 @@ void main() {
     Size size = const Size(390, 2000),
     List<String>? perms,
     Future<http.Response?> Function(http.Request req)? also,
+    TkMode mode = TkMode.light,
   }) async {
     // Each its own screen, not the last one's kept.
     await t.pumpWidget(const SizedBox());
@@ -166,7 +167,7 @@ void main() {
       now: () => f.at,
     );
     if (perms != null) chats.auth.me = Me.fromJson({...f.json('/v1/me'), 'permissions': perms});
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: home(chats)));
+    await t.pumpWidget(TaskiemApp(mode: mode, home: home(chats)));
     await settle(t);
     return (sent: sent, chats: chats);
   }
@@ -220,6 +221,111 @@ void main() {
     await settle(t);
     expect(find.text('Ngozi Eze'), findsOneWidget);
     expect(find.bySemanticsLabel('Call 08031234567'), findsOneWidget);
+  });
+
+  testWidgets('a rider’s steps said by voice: said by voice on the row, the lines the rider said, no Play while not playable (V6)', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(status: 'delivered'),
+      deliveries: [
+        {
+          'id': 'D1',
+          'rider': 'Bayo',
+          'rider_phone': '08030000000',
+          'status': 'delivered',
+          'fee_kobo': 150000,
+          'offered_at': '2026-11-12T10:00:00Z',
+          'accepted_at': '2026-11-12T10:02:00Z',
+          'picked_up_at': '2026-11-12T10:20:00Z',
+          'arrived_at': '2026-11-12T10:40:00Z',
+          'delivered_at': '2026-11-12T10:44:00Z',
+          'said': [
+            // As the server has them: no recording for the business to play
+            // (it is in the rider's business), no told.
+            {'id': 's1', 'words': 'picked up', 'at': '2026-11-12T10:20:00Z', 'step': 'picked_up', 'by': 'Bayo', 'channel': 'app', 'playable': false},
+            {'id': 's2', 'words': 'I’m at the door', 'at': '2026-11-12T10:40:00Z', 'step': 'arrived', 'by': 'Bayo', 'channel': 'app', 'playable': false},
+            {'id': 's3', 'words': 'I don deliver am', 'at': '2026-11-12T10:44:00Z', 'step': 'delivered', 'by': 'Bayo', 'channel': 'whatsapp', 'playable': false},
+          ],
+        },
+      ],
+    );
+    expect(find.text('Bayo · delivered 11:44'), findsOneWidget);
+    expect(find.text('said by voice · fee ₦1,500'), findsOneWidget);
+    expect(find.text('The rider said'), findsOneWidget);
+    expect(find.text('“I’m at the door”'), findsOneWidget);
+    expect(find.text('11:40 · by voice'), findsOneWidget);
+    expect(find.text('11:44 · voice note on WhatsApp'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^What was said')), findsNothing, reason: 'not playable by the business');
+    expect(find.textContaining('Their voice is kept'), findsNothing);
+    await looks(t, 'storefront-order-said');
+    await expectPressable(t);
+  });
+
+  // V6-10 and V6-12: "delivered" said with the cash is a line of step
+  // cash: the delivery is said by voice; who was told is the server's
+  // `told`; a rider's recording is never played here.
+  testWidgets('delivered said with the cash counts as said by voice; told shown; no Play of the rider’s recording', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(status: 'delivered'),
+      deliveries: [
+        {
+          'id': 'D1',
+          'rider': 'Bayo',
+          'status': 'delivered',
+          'fee_kobo': 150000,
+          'offered_at': '2026-11-12T10:00:00Z',
+          'accepted_at': '2026-11-12T10:02:00Z',
+          'picked_up_at': '2026-11-12T10:20:00Z',
+          'arrived_at': '2026-11-12T10:40:00Z',
+          'delivered_at': '2026-11-12T10:44:00Z',
+          'said': [
+            // An old server's command_id and seconds: never read.
+            {'id': 's1', 'words': 'delivered, collected eighteen five cash', 'at': '2026-11-12T10:44:00Z', 'step': 'cash', 'by': 'Bayo', 'channel': 'app', 'told': 'Ngozi', 'playable': true, 'command_id': 'v9', 'seconds': 4},
+          ],
+        },
+      ],
+    );
+    expect(find.text('said by voice · fee ₦1,500'), findsOneWidget);
+    expect(find.text('11:44 · by voice · Ngozi told'), findsOneWidget);
+    expect(find.textContaining('Their voice is kept'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^What was said')), findsNothing);
+  });
+
+  // Forms that sell L1 (docs/spec/forms-that-sell.md §5.6): an order from a
+  // form selling one product in packages, paid at the door: the package
+  // is one line at its own price, said as a package, with the area's fee.
+  testWidgets('an order of a package: one line at the package’s price, said as a package', (t) async {
+    expect(packageLine({'name': 'Ear cleaner', 'quantity': 2, 'line_kobo': 4500000, 'package_qty': 2, 'package_kobo': 4500000}), 'Package of 2 for ₦45,000');
+    expect(packageLine({'name': 'Jollof rice', 'quantity': 2, 'line_kobo': 500000}), '');
+    for (final dark in [false, true]) {
+      await serve(
+        t,
+        (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+        mode: dark ? TkMode.dark : TkMode.light,
+        order: _order(
+          status: 'received',
+          more: {
+            'basket': [
+              {'name': 'Smart Ear Cleaner', 'quantity': 2, 'price_kobo': 2250000, 'line_kobo': 4500000, 'package_qty': 2, 'package_kobo': 4500000},
+            ],
+            'total_kobo': 4650000,
+            'zone': 'Lekki',
+            'delivery_kobo': 150000,
+            'payment': 'on_delivery',
+            'paid_at': null,
+          },
+        ),
+      );
+      expect(find.text('Smart Ear Cleaner × 2'), findsOneWidget);
+      expect(find.text('Package of 2 for ₦45,000'), findsOneWidget);
+      expect(find.text('₦45,000'), findsOneWidget);
+      expect(find.text('Delivery to Lekki'), findsOneWidget);
+      expect(find.text('₦46,500'), findsWidgets);
+      await snap(t, 'order-package-${dark ? 'dark' : 'light'}');
+    }
   });
 
   testWidgets('a rider on the way: their steps; taken back after yes; a delivered one confirmed', (t) async {
@@ -297,7 +403,7 @@ void main() {
   });
 
   testWidgets('deliveries: the day’s; under way; how orders are offered saved; turned on, replacing their workflow after yes', (t) async {
-    final r = await serve(t, (c) => DeliveriesPage(auth: c.auth), replaces: true);
+    final r = await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), replaces: true);
     await looks(t, 'deliveries');
     expect(find.text('OR-5K2Q'), findsOneWidget);
     expect(find.textContaining('Bayo · Yaba · fee ₦1,500 · not arrived in time'), findsOneWidget);
@@ -493,7 +599,7 @@ void main() {
     // Not shown without pii.reveal: the words why; no Undo without invoice.manage.
     expect(find.text('The customer’s details are hidden. Someone who may see personal data can show them.'), findsOneWidget);
     expect(find.bySemanticsLabel('Undo the match'), findsNothing);
-    await serve(t, (c) => DeliveriesPage(auth: c.auth), perms: ['order.handle']);
+    await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), perms: ['order.handle']);
     expect(find.bySemanticsLabel('How orders are offered'), findsNothing);
     expect(find.bySemanticsLabel('Turn on deliveries'), findsNothing);
   });
@@ -504,14 +610,14 @@ void main() {
     await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), also: (req) async => off(req));
     expect(find.text('No rider has it yet.'), findsNothing);
     expect(find.bySemanticsLabel('Offer to a free rider'), findsNothing);
-    await serve(t, (c) => DeliveriesPage(auth: c.auth), also: (req) async => off(req));
+    await serve(t, (c) => DeliveriesPage(auth: c.auth, now: () => _now), also: (req) async => off(req));
     expect(find.text('Deliveries need text messages, which are not set up on this Taskiem yet.'), findsOneWidget);
   });
 
   testWidgets('turning on refused: the words stay in the card after the page reads again', (t) async {
     await serve(
       t,
-      (c) => DeliveriesPage(auth: c.auth),
+      (c) => DeliveriesPage(auth: c.auth, now: () => _now),
       also: (req) async => req.method == 'POST' && req.url.path == '/v1/dispatch/workflow' ? json({'error': 'Connect WhatsApp first.'}, 422) : null,
     );
     await t.tap(find.bySemanticsLabel('Turn on deliveries'));
@@ -526,7 +632,7 @@ void main() {
     final asked = <String>[];
     await serve(
       t,
-      (c) => DeliveriesPage(auth: c.auth),
+      (c) => DeliveriesPage(auth: c.auth, now: () => _now),
       also: (req) async {
         if (req.url.path == '/v1/deliveries') asked.add(req.url.query);
         return null;
@@ -699,7 +805,7 @@ void main() {
     );
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: StorefrontOrderPage(auth: chats.auth, reference: 'OR-5K2Q', now: () => _now)), drive: settle);
     await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: StorefrontOrdersPage(auth: chats.auth, now: () => _now)), drive: settle);
-    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: DeliveriesPage(auth: chats.auth)), drive: settle);
+    await expectLargeText(t, TaskiemApp(mode: TkMode.light, home: DeliveriesPage(auth: chats.auth, now: () => _now)), drive: settle);
   });
 
   // A new customer's first order (saved objects S3): saved for next time.

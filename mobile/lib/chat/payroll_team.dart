@@ -9,6 +9,7 @@
 // account number and a code go to Payrolla once and are kept nowhere.
 
 import 'dart:async';
+import 'dart:convert' show jsonDecode;
 
 import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
@@ -16,8 +17,8 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
-import '../kit/forms.dart' show errorWords, nairaKobo;
-import '../kit/kit.dart' show TkSmallButton;
+import '../kit/forms.dart' show TkSwitchRow, errorWords, nairaKobo;
+import '../kit/kit.dart' show TkSmallButton, TkTextButton;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
@@ -28,6 +29,7 @@ import '../theme/look.dart';
 import 'approve.dart' show TkTextBox;
 import 'cards.dart' show CardPill;
 import 'groups.dart' show askSure, pickAction, pickOneOf;
+import 'live.dart' show ChatLive, LiveEvent, LivePayrollBankChange;
 import 'payroll_settings.dart' show payrollKey;
 import 'payslip.dart' show MyPayslipsSection;
 import 'words.dart' show CardTone, naira;
@@ -40,9 +42,10 @@ Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).p
 /// Opens Payroll → Team.
 Future<void> openPayrollTeam(BuildContext context, Auth auth, {String backLabel = 'Back to Payroll'}) => _push(context, PayrollTeamPage(auth: auth, backLabel: backLabel));
 
-/// Opens Payroll → Account changes.
-Future<void> openPayrollChanges(BuildContext context, Auth auth, {String backLabel = 'Back to Payroll'}) =>
-    _push(context, PayrollChangesPage(auth: auth, backLabel: backLabel));
+/// Opens Payroll → Account changes; [live], the chat's live stream, reads
+/// the list again when one is decided elsewhere.
+Future<void> openPayrollChanges(BuildContext context, Auth auth, {String backLabel = 'Back to Payroll', ChatLive? live}) =>
+    _push(context, PayrollChangesPage(auth: auth, backLabel: backLabel, live: live));
 
 /// Opens My pay.
 Future<void> openMyPay(BuildContext context, Auth auth, {String backLabel = 'Back'}) => _push(context, MyPayPage(auth: auth, backLabel: backLabel));
@@ -165,14 +168,30 @@ class _AccountFieldsState extends State<_AccountFields> {
   }
 }
 
-/// Add someone to payroll; from a staff member when [from] is given.
+/// Add someone to payroll; from a staff member when [from] is given, or
+/// from a name said in the chat ([name]). From the chat's card ([card]),
+/// saving it makes the card the done card. It pops the person added.
 class PayrollAddSheet extends StatefulWidget {
-  const PayrollAddSheet({super.key, required this.auth, this.from});
+  const PayrollAddSheet({super.key, required this.auth, this.from, this.name, this.card});
   final Auth auth;
   final GetPayrollTeamResponseStaffItem? from;
+  final String? name;
+  final String? card;
 
   @override
   State<PayrollAddSheet> createState() => _PayrollAddSheetState();
+}
+
+/// Today, for the Add someone form's start date (tests set a day).
+@visibleForTesting
+DateTime Function() payrollToday = DateTime.now;
+
+String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// "1 December 2026".
+String payrollDateWords(DateTime d) {
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return '${d.day} ${months[d.month - 1]} ${d.year}';
 }
 
 class _PayrollAddSheetState extends State<PayrollAddSheet> {
@@ -182,8 +201,14 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
   final _email = TextEditingController();
   final _dept = TextEditingController();
   final _gross = TextEditingController();
+  final _basic = TextEditingController();
+  final _housing = TextEditingController();
+  final _transport = TextEditingController();
   final _account = TextEditingController();
   ListPayrollBanksResponseBanksItem? _bank;
+  DateTime _start = payrollToday();
+  bool _parts = false;
+  bool _pensionable = true;
   final String _key = payrollKey();
   String? _problem;
   bool _busy = false;
@@ -193,28 +218,43 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
   void initState() {
     super.initState();
     final f = widget.from;
+    final full = (f?.name ?? widget.name ?? '').trim();
+    final words = full.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    _first.text = words.length > 1 ? words.sublist(0, words.length - 1).join(' ') : full;
+    _last.text = words.length > 1 ? words.last : '';
     if (f != null) {
-      final words = f.name.trim().split(RegExp(r'\s+'));
-      _first.text = words.length > 1 ? words.sublist(0, words.length - 1).join(' ') : f.name.trim();
-      _last.text = words.length > 1 ? words.last : '';
       _phone.text = f.phone ?? '';
       _email.text = f.email ?? '';
     }
+    // A problem said goes once something is changed.
+    for (final c in [_first, _last, _phone, _email, _gross, _basic, _housing, _transport, _account]) {
+      c.addListener(_changed);
+    }
+  }
+
+  void _changed() {
+    if (_problem != null) setState(() => _problem = null);
   }
 
   @override
   void dispose() {
-    for (final c in [_first, _last, _phone, _email, _dept, _gross, _account]) {
+    for (final c in [_first, _last, _phone, _email, _dept, _gross, _basic, _housing, _transport, _account]) {
       c.dispose();
     }
     super.dispose();
   }
+
+  /// A part of the pay: 0 when empty, null when it is not an amount.
+  int? _part(TextEditingController c) => c.text.trim().isEmpty ? 0 : nairaKobo(c.text);
 
   String? _missing() {
     if (_first.text.trim().isEmpty || _last.text.trim().isEmpty) return 'Give their first and last names.';
     if (_phone.text.trim().isEmpty && _email.text.trim().isEmpty) return 'Give a phone number or an email, for their payslip.';
     final g = nairaKobo(_gross.text);
     if (g == null || g <= 0) return 'Give their monthly pay.';
+    final parts = [_part(_basic), _part(_housing), _part(_transport)];
+    if (parts.any((p) => p == null || p < 0)) return 'Basic, housing and transport are amounts, like 150,000.';
+    if (parts.fold<int>(0, (a, p) => a + p!) > g) return 'Basic, housing and transport can’t add up to more than the monthly pay.';
     if (_bank == null || _account.text.replaceAll(RegExp(r'[\s-]'), '').length != 10) return 'Choose their bank and type the 10-digit account number.';
     return null;
   }
@@ -235,10 +275,17 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
           phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
           email: _email.text.trim().isEmpty ? null : _email.text.trim(),
           department: _dept.text.trim().isEmpty ? null : _dept.text.trim(),
-          startDate: _today(),
-          pay: PayrollPayInput(grossKobo: nairaKobo(_gross.text)!, pensionable: true),
+          startDate: _ymd(_start),
+          pay: PayrollPayInput(
+            grossKobo: nairaKobo(_gross.text)!,
+            basicKobo: _part(_basic),
+            housingKobo: _part(_housing),
+            transportKobo: _part(_transport),
+            pensionable: _pensionable,
+          ),
           bank: AddPayrollEmployeeRequestBank(bankCode: _bank!.code, accountNumber: _account.text.replaceAll(RegExp(r'[\s-]'), '')),
           staffUser: widget.from?.userId,
+          card: widget.card,
         ),
       );
       if (mounted) setState(() => _done = r.employee);
@@ -249,6 +296,9 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
     }
   }
 
+  TkKitField _money(String label, TextEditingController c, {Key? key}) =>
+      TkKitField(label: label, child: TkTextBox(key: key, controller: c, money: true, prefix: '₦', size: 15, height: 46));
+
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
@@ -258,31 +308,169 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
       return TkFormSheet(
         title: 'Added to payroll',
         action: 'Done',
-        onAction: () => Navigator.of(context).pop(true),
+        onAction: () => Navigator.of(context).pop(done),
         children: [
           TkCallout(leading: TkSquare('b-check', color: look.lime), title: _str(b?['account_name']), sub: '${done.name} is paid into ${payrollBankLine(b)}', subLines: 3, color: look.lime),
         ],
       );
     }
+    final who = widget.from?.name ?? widget.name;
     return TkFormSheet(
       title: 'Add someone to payroll',
-      crumb: widget.from?.name,
+      crumb: (who ?? '').isEmpty ? null : who,
       action: _busy ? 'Adding…' : 'Add to payroll',
       onAction: _busy ? null : () => unawaited(_save()),
       children: [
         TkFormGroup(title: 'Who', children: [
-          TkKitField(label: 'First name', child: TkTextBox(controller: _first, max: 80, size: 15, height: 46)),
-          TkKitField(label: 'Last name', child: TkTextBox(controller: _last, max: 80, size: 15, height: 46)),
+          TkKitField(label: 'First name', child: TkTextBox(key: const ValueKey('payroll-first'), controller: _first, max: 80, size: 15, height: 46)),
+          TkKitField(label: 'Last name', child: TkTextBox(key: const ValueKey('payroll-last'), controller: _last, max: 80, size: 15, height: 46)),
           TkKitField(label: 'Phone', hint: 'A phone or an email is needed, for their payslip.', child: TkTextBox(controller: _phone, phone: true, size: 15, height: 46)),
           TkKitField(label: 'Email', child: TkTextBox(controller: _email, plain: true, size: 15, height: 46)),
+          TkKitField(
+            label: 'Start date',
+            field: false,
+            child: TkPickBox(
+              label: 'Start date',
+              shown: payrollDateWords(_start),
+              onTap: () async {
+                final now = DateTime.now();
+                final d = await showDatePicker(context: context, initialDate: _start, firstDate: DateTime(now.year - 2), lastDate: DateTime(now.year + 1, 12, 31));
+                if (d != null) setState(() => _start = d);
+              },
+            ),
+          ),
           TkKitField(label: 'Department', child: TkTextBox(controller: _dept, max: 80, size: 15, height: 46)),
         ]),
         TkFormGroup(title: 'Pay', children: [
-          TkKitField(label: 'Monthly pay', child: TkTextBox(key: const ValueKey('payroll-gross'), controller: _gross, money: true, prefix: '₦', size: 15, height: 46)),
+          _money('Monthly pay', _gross, key: const ValueKey('payroll-gross')),
+          if (_parts) ...[
+            _money('Basic', _basic, key: const ValueKey('payroll-basic')),
+            _money('Housing', _housing, key: const ValueKey('payroll-housing')),
+            _money('Transport', _transport, key: const ValueKey('payroll-transport')),
+          ],
+          TkSwitchRow(label: 'Pension is taken from this pay', on: _pensionable, onChanged: (v) => setState(() => _pensionable = v)),
         ]),
+        if (!_parts)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TkTextButton(label: 'Split into basic, housing and transport', onTap: () => setState(() => _parts = true)),
+          ),
         _AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => _bank = b)),
         if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
       ],
+    );
+  }
+}
+
+/// The chat's Add someone card ("add musa to payroll", a payroll_add
+/// message): its staff member's user id or "new", the name said, and
+/// Payrolla's id for them once added. Nothing of pay or an account.
+({String staff, String name, String? employee})? payrollAddCardOf(String text) {
+  try {
+    final v = jsonDecode(text);
+    if (v is Map && v['staff'] is String && (v['staff'] as String).isNotEmpty && v['name'] is String) {
+      final e = v['employee'];
+      return (staff: v['staff'] as String, name: v['name'] as String, employee: e is String && e.isNotEmpty ? e : null);
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
+}
+
+/// "Added Musa Bello — Access Bank ••2222".
+String payrollAddedWords(PayrollTeamMember m) {
+  final b = _map(m.bank);
+  return b == null ? 'Added ${m.name} to payroll' : 'Added ${m.name} — ${payrollBankLine(b)}';
+}
+
+/// The chat's Add someone card: Add to payroll opens the form over the
+/// chat, filled in from the staff member as Team has them now; saved, the
+/// card says who was added, read from Payrolla when shown.
+class PayrollAddChatCard extends StatefulWidget {
+  const PayrollAddChatCard({super.key, required this.auth, required this.id, required this.staff, required this.name, this.employee});
+  final Auth auth;
+
+  /// The card's message id, sent with the form so the card becomes the
+  /// done card.
+  final String id;
+  final String staff;
+  final String name;
+  final String? employee;
+
+  @override
+  State<PayrollAddChatCard> createState() => _PayrollAddChatCardState();
+}
+
+class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
+  late String? _added = widget.employee;
+  PayrollTeamMember? _member;
+  bool _failed = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_added != null) unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    try {
+      final r = await widget.auth.api.getPayrollEmployee(employee: _added!);
+      if (mounted) setState(() => _member = r.employee);
+    } on Object {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _open() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    GetPayrollTeamResponseStaffItem? from;
+    try {
+      if (widget.staff != 'new') {
+        final team = await widget.auth.api.getPayrollTeam();
+        from = team.staff.where((s) => s.userId == widget.staff).firstOrNull;
+      }
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    final r = await showTkSheet<PayrollTeamMember>(context, (_) => PayrollAddSheet(auth: widget.auth, from: from, name: widget.name, card: widget.id));
+    if (r != null && mounted) setState(() => (_added = r.id, _member = r));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final m = _member;
+    if (_added != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: TkCallout(
+          leading: TkSquare('b-check', color: look.lime),
+          title: 'Added to payroll',
+          sub: m != null ? payrollAddedWords(m) : (_failed ? 'You can’t see the team here.' : 'Loading…'),
+          subLines: 3,
+          color: look.lime,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: TkCallout(
+        leading: TkSquare('b-person', color: look.teal),
+        title: 'Add ${widget.name} to payroll',
+        sub: 'Their pay and bank account go in a form, checked with the bank before you save.',
+        subLines: 5,
+        color: look.teal,
+        button: _busy ? 'Opening…' : 'Add to payroll',
+        semantics: 'Add ${widget.name} to payroll',
+        onPressed: _busy ? null : () => unawaited(_open()),
+      ),
     );
   }
 }
@@ -313,8 +501,6 @@ class _PayrollChangeSheetState extends State<PayrollChangeSheet> {
     }
     super.dispose();
   }
-
-  String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<void> _save() async {
     final m = widget.member;
@@ -482,8 +668,8 @@ class _PayrollTeamPageState extends State<PayrollTeamPage> {
   }
 
   Future<void> _add([GetPayrollTeamResponseStaffItem? from]) async {
-    final r = await showTkSheet<bool>(context, (_) => PayrollAddSheet(auth: _auth, from: from));
-    await _after(r == true ? true : null);
+    final r = await showTkSheet<PayrollTeamMember>(context, (_) => PayrollAddSheet(auth: _auth, from: from));
+    await _after(r == null ? null : true);
   }
 
   Future<void> _act(PayrollTeamMember m) async {
@@ -710,9 +896,14 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> {
 
 /// Payroll → Account changes.
 class PayrollChangesPage extends StatefulWidget {
-  const PayrollChangesPage({super.key, required this.auth, this.backLabel = 'Back to Payroll'});
+  const PayrollChangesPage({super.key, required this.auth, this.backLabel = 'Back to Payroll', this.live});
   final Auth auth;
   final String backLabel;
+
+  /// The chat's live stream: a payroll_bank_change event for a change on
+  /// the list (decided elsewhere: another approver, a chat app, Payrolla)
+  /// reads it again.
+  final ChatLive? live;
 
   @override
   State<PayrollChangesPage> createState() => _PayrollChangesPageState();
@@ -722,11 +913,21 @@ class _PayrollChangesPageState extends State<PayrollChangesPage> {
   GetPayrollBankChangesResponse? _list;
   Object? _error;
   String? _said;
+  StreamSubscription<LiveEvent>? _heard;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _heard = widget.live?.events.listen((e) {
+      if (e is LivePayrollBankChange && (_list?.changes.any((c) => c.id == e.change) ?? false)) unawaited(_load());
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_heard?.cancel());
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -953,7 +1154,8 @@ class _MyPayPageState extends State<MyPayPage> {
               ),
             TkListRow(
               title: 'Your phone in Payrolla',
-              sub: '${(me.phone ?? '').isEmpty ? 'None' : me.phone} · your employer changes it in Payrolla',
+              sub: (me.phone ?? '').isEmpty ? 'None' : me.phone!,
+              amountSub: 'Employer sets it',
               icon: 'b-phone',
               square: look.teal,
               chevron: false,

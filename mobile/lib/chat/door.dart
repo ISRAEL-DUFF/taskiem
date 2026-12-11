@@ -18,7 +18,7 @@ import '../theme/theme.dart';
 import 'attachments.dart';
 import 'bookings_page.dart' show orderStatus;
 import 'link_preview.dart' show LinkPreviewCard, LinkedText;
-import 'cards.dart' show CardButton, CardPill, CardProgress, CardViewRow, cardDecoration;
+import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration;
 import 'chats.dart' show ChatAvatar;
 import 'saved_card.dart' show SavedCardView;
 import 'thread.dart';
@@ -109,8 +109,12 @@ int deliveryStep(DeliveryProgress d) => switch (d.status) {
 /// act on it. As drawn: the kind small in capitals with its state as a
 /// pill, the amount large, a line of what it is, then its button.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.action, this.onAction});
+  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet});
   final CustomerCard card;
+
+  /// Pay from my wallet, beside its Pay (the person's side, where the
+  /// server offers it).
+  final VoidCallback? onWallet;
 
   /// The button's words (Pay, Book, See in their shop) and what it does.
   final String? action;
@@ -165,11 +169,26 @@ class DoorCard extends StatelessWidget {
           ],
           // An order's or a delivery's way to it is the app's card foot
           // (View order ›, under a hairline); any other a button.
+          // An order still waiting for its payment: from the wallet, over
+          // its foot.
+          if (onWallet != null && c.type == 'order') ...[
+            const SizedBox(height: 10),
+            CardButton(label: 'Pay from my wallet', semantics: 'Pay ${c.reference ?? ''} from my wallet', onTap: onWallet),
+          ],
           if (action != null && onAction != null && (c.type == 'order' || c.type == 'delivery'))
             CardViewRow(label: action!, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
           else if (action != null && onAction != null) ...[
             const SizedBox(height: 10),
-            CardButton(label: action!, primary: c.type == 'pay' || c.type == 'invoice' || c.type == 'booking', onTap: onAction),
+            if (onWallet != null)
+              // Its Pay and, beside it, from the wallet.
+              CardActionRows(
+                children: [
+                  CardButton(label: action!, primary: true, onTap: onAction),
+                  CardButton(label: 'Pay from my wallet', semantics: 'Pay ${amount == null ? '' : '${naira(amount)} '}from my wallet', onTap: onWallet),
+                ],
+              )
+            else
+              CardButton(label: action!, primary: c.type == 'pay' || c.type == 'invoice' || c.type == 'booking', onTap: onAction),
           ],
         ],
       ),
@@ -244,6 +263,7 @@ class DoorBubble extends StatelessWidget {
     this.offer = false,
     this.cardAction,
     this.onCard,
+    this.onWallet,
     this.under,
     this.local,
     this.warn = false,
@@ -275,6 +295,9 @@ class DoorBubble extends StatelessWidget {
   final bool offer;
   final String? cardAction;
   final VoidCallback? onCard;
+
+  /// The card's Pay from my wallet (the person's side).
+  final VoidCallback? onWallet;
 
   /// Under the bubble: Stop offers from {business}.
   final Widget? under;
@@ -312,7 +335,7 @@ class DoorBubble extends StatelessWidget {
                 if (c.type == 'saved' && c.saved != null)
                   SavedCardView(card: c.saved!, mine: mine, onSave: onCard)
                 else
-                  DoorCard(card: c, action: cardAction, onAction: onCard),
+                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],
@@ -337,7 +360,7 @@ class DoorBubble extends StatelessWidget {
               // The first link's card, at the top as on WhatsApp.
               if (preview != null && local == null) LinkPreviewCard(preview: preview!, transport: files.transport, path: previewPath),
               if (a != null) AttachmentView(m: doorFileMessage(id: id, mine: mine, a: a, at: at), files: files, other: other, room: room, local: local),
-              if (c != null) Padding(padding: const EdgeInsets.only(top: 4), child: DoorCard(card: c, action: cardAction, onAction: onCard)),
+              if (c != null) Padding(padding: const EdgeInsets.only(top: 4), child: DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet)),
               if (words.isNotEmpty) LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink)),
             ],
           );
@@ -465,4 +488,33 @@ class LineMark extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Confirm and Confirm and pay under a business's message that is an order
+/// sent to the person to confirm, while it waits on their yes (the
+/// founder's New order demo; api/order_buttons.go): as WhatsApp's reply
+/// buttons, the order's own words above them. Confirm and pay, where
+/// offered, is the main step; [onConfirm] is told which was pressed.
+class OrderConfirmButtons extends StatelessWidget {
+  const OrderConfirmButtons({super.key, required this.confirm, required this.onConfirm, this.busy = false});
+  final PersonMessageConfirm confirm;
+  final void Function(bool pay) onConfirm;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final pay = (confirm.payButton ?? '').isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: CardActionRows(
+          children: [
+            CardButton(label: 'Confirm', semantics: 'Confirm the order', primary: !pay, busy: busy, onTap: () => onConfirm(false)),
+            if (pay) CardButton(label: 'Confirm and pay', semantics: 'Confirm the order and pay', primary: true, busy: busy, onTap: () => onConfirm(true)),
+          ],
+        ),
+      ),
+    );
+  }
 }

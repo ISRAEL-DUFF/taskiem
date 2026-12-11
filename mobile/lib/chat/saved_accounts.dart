@@ -34,8 +34,10 @@ import 'composer.dart' show Pickers;
 import 'saved_files.dart';
 import 'saved_import.dart' show SavedImportSheet;
 import 'saved_kinds.dart';
-import 'words.dart' show CardTone;
+import 'words.dart' show CardTone, initialsOf;
 import 'saved_runs.dart' show SavedRunsSection;
+import 'saved_suggest.dart' show SavedSuggestions, loadSuggestions;
+import 'saved_smart.dart';
 
 /// A name as typed, as the server keeps it: no @, lowercase, spaces as "-".
 String cleanSavedName(String typed) => typed.trim().toLowerCase().replaceFirst(RegExp('^@'), '').replaceAll(RegExp(r'[\s_]+'), '-');
@@ -186,7 +188,36 @@ class SavedApi {
 
   Future<SavedObjectResult> change(String id, SavedObjectIn body) => mine ? _a.changeMySaved(id: id, body: body) : _a.changeSaved(id: id, body: body);
 
-  Future<void> remove(String id) => mine ? _a.removeMySaved(id: id) : _a.removeSaved(id: id);
+  /// Removed; a Smarto it was in that is left with one part gives the
+  /// offer of its name back to that part.
+  Future<List<SavedNameBack>> remove(String id) async =>
+      mine ? ((await _a.removeMySaved(id: id))?.nameBack ?? const []) : ((await _a.removeSaved(id: id))?.nameBack ?? const []);
+
+  /// [body] saved under the name the 409's group_offer gave it, and grouped
+  /// with what has [name] (Smartos, saved-smart-objects §5.1).
+  Future<({SavedObject saved, SavedObject added, String? checkProblem})> group(String name, SavedObjectIn body) async {
+    if (mine) {
+      final r = await _a.groupMySaved(body: GroupMySavedRequest(name: name, saved: body));
+      return (saved: r.saved, added: r.added, checkProblem: r.checkProblem);
+    }
+    final r = await _a.groupSaved(body: GroupSavedRequest(name: name, saved: body));
+    return (saved: r.saved, added: r.added, checkProblem: r.checkProblem);
+  }
+
+  /// A Smarto's parts set: the Smarto now, or removed (none left), or one
+  /// left to offer the name back to.
+  Future<({SavedObject? saved, bool removed, SavedNameBack? nameBack})> setParts(String id, List<SavedPartIn> parts) async {
+    if (mine) {
+      final r = await _a.setPartsMySaved(id: id, body: SetPartsMySavedRequest(parts: parts));
+      return (saved: r.saved, removed: r.removed ?? false, nameBack: r.nameBack);
+    }
+    final r = await _a.setPartsSaved(id: id, body: SetPartsSavedRequest(parts: parts));
+    return (saved: r.saved, removed: r.removed ?? false, nameBack: r.nameBack);
+  }
+
+  /// A Smarto gone, its parts kept; [nameTo], one of them, takes its name.
+  Future<void> ungroup(String id, {String? nameTo}) =>
+      mine ? _a.ungroupMySaved(id: id, body: UngroupMySavedRequest(nameTo: nameTo)) : _a.ungroupSaved(id: id, body: UngroupSavedRequest(nameTo: nameTo));
 
   /// A passkey's confirmation of [operation] (saved.change, saved.reveal)
   /// on one account.
@@ -260,6 +291,9 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   String _kind = '';
   // Kinds the owner made (saved objects S1, part 5).
   SavedKindList? _kinds;
+  // Things that look like one person's, offered for grouping (Smartos
+  // phase 4): read with the list.
+  List<SavedSuggestion> _offers = const [];
 
   SavedKind? _kindOf(SavedObject x) => _kinds?.kinds.where((k) => k.id == x.kindId).firstOrNull;
 
@@ -285,6 +319,13 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
       // What a passkey showed is let go whenever the list is read again.
       _shown.clear();
       setState(() => (_list = l.saved, _limit = l.limit, _provider = p, _kinds = kinds, _error = null));
+      // The offers, read with the list: shown only when there are some.
+      if (_manage && l.saved.length > 1) {
+        final offers = await loadSuggestions(widget.auth, widget.mine);
+        if (mounted) setState(() => _offers = offers);
+      } else if (_offers.isNotEmpty) {
+        setState(() => _offers = const []);
+      }
       // Accounts saved before a payments account was connected are checked
       // as soon as one is.
       if (l.canCheck && !_checked) {
@@ -389,7 +430,14 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
     await _load();
   }
 
+  /// A Smarto's sheet: its parts, and changing them.
+  Future<void> _smart(SavedObject x) async {
+    final changed = await showTkSheet<bool>(context, (_) => SmartoSheet(api: _api, smarto: x, others: _list ?? const [], manage: _manage));
+    if (changed == true && mounted) await _load();
+  }
+
   Future<void> _row(SavedObject x) async {
+    if (x.kind == 'smart') return _smart(x);
     final bank = x.kind == 'bank_account';
     final made = _kindOf(x);
     final hidden = made != null && made.fields.any((f) => (f.sensitive ?? false) && '${x.values?[f.key] ?? ''}'.isNotEmpty);
@@ -458,10 +506,16 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
     final yes = await askSure(context, title: 'Remove @${x.name}?', body: 'Its name is free to use again.', ok: 'Remove', danger: true);
     if (!yes || !mounted) return;
     try {
-      await _api.remove(x.id);
+      final back = await _api.remove(x.id);
       if (!mounted) return;
       showTkToast(context, '@${x.name} removed');
-      await _load();
+      // A Smarto it was in has one part left: that part offered its name.
+      for (final b in back) {
+        final part = _list?.where((o) => o.id == b.part).firstOrNull;
+        if (!mounted || b.smart == null || b.part == null || part == null) break;
+        await offerNameBack(context, _api, smart: b.smart!, part: b.part!, name: b.name ?? '', partName: part.name);
+      }
+      if (mounted) await _load();
     } on Object catch (e) {
       if (mounted) showTkToast(context, sayFailure(e), error: true);
     }
@@ -488,9 +542,10 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
     final made = _kinds?.kinds ?? const <SavedKind>[];
     final held = [
       for (final k in savedKinds.keys) if (every?.any((x) => x.kind == k) ?? false) k,
+      if (every?.any((x) => x.kind == 'smart') ?? false) 'smart',
       for (final k in made) if (every?.any((x) => x.kindId == k.id) ?? false) 'k:${k.id}',
     ];
-    String heldName(String k) => k.startsWith('k:') ? made.firstWhere((m) => 'k:${m.id}' == k).name : savedKinds[k]!.many;
+    String heldName(String k) => k == 'smart' ? smartoMany : (k.startsWith('k:') ? made.firstWhere((m) => 'k:${m.id}' == k).name : savedKinds[k]!.many);
     final kind = held.contains(_kind) ? _kind : '';
     final list = every == null ? null : [for (final x in every) if (kind.isEmpty || (kind.startsWith('k:') ? 'k:${x.kindId}' == kind : x.kind == kind)) x];
     final p = _provider;
@@ -533,6 +588,15 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
           ),
         ],
         if (list == null && _error == null) const TkLoading(label: 'Loading your saved things…'),
+        // Things that look like one person's, offered for grouping (Smartos phase 4).
+        if (_manage && _offers.isNotEmpty)
+          SavedSuggestions(
+            auth: widget.auth,
+            mine: widget.mine,
+            suggestions: _offers,
+            onChanged: (l) => setState(() => _offers = l),
+            onGrouped: () => unawaited(_load()),
+          ),
         if (every != null && every.isEmpty)
           const TkPanel(children: [TkEmpty(icon: 'b-bank', title: 'Nothing saved yet', line: 'Save an account, a person, a place or a text once, and call it up by its name, like @bayo.')]),
         if (held.length > 1)
@@ -553,6 +617,20 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                   final bank = x.kind == 'bank_account';
                   final c = savedCheck(x);
                   final shown = _shown[x.id];
+                  // A Smarto: its initials, and the labels of its parts.
+                  if (x.kind == 'smart') {
+                    return TkListRow(
+                      key: ValueKey('saved ${x.id}'),
+                      title: x.title,
+                      sub: x.hint.isEmpty ? '@${x.name}' : '@${x.name} · ${x.hint}',
+                      // The size of the icons beside it, so the rows line up.
+                      face: TkFace(initialsOf(x.title), size: 28),
+                      icon: 'b-list',
+                      square: look.teal,
+                      semanticsLabel: '${x.title}, @${x.name}, a $smartoOne: ${x.hint}',
+                      onTap: () => _smart(x),
+                    );
+                  }
                   return TkListRow(
                     key: ValueKey('saved ${x.id}'),
                     title: x.title,
@@ -588,7 +666,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                   square: look.violet,
                   onTap: _manage ? () => _kindRow(k) : null,
                 ),
-              if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'Make a kind', sub: 'A car, a generator, a tenant: with the fields you need', icon: 'b-plus', square: look.violet, onTap: _editKind),
+              if (_manage && made.length < (_kinds?.limit ?? 40)) TkListRow(title: 'Make a kind', sub: 'A car, a generator, a tenant', icon: 'b-plus', square: look.violet, onTap: _editKind),
             ],
           ),
         if (p?.connected != null) SettingsNote('Names are checked with the bank through ${p!.connected!.wallet ? 'your Taskiem wallet' : p.connected!.name}.'),
@@ -752,7 +830,8 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
         accountNumber: account.accountNumber,
         passkey: x != null && _accountChanges ? await widget.api.proof('saved.change', x.id) : null,
       );
-      final r = x == null ? await widget.api.add(body) : await widget.api.change(x.id, body);
+      if (!mounted) return;
+      final r = x == null ? await saveOrGroup(context, widget.api, body) : await widget.api.change(x.id, body);
       if (mounted) Navigator.of(context).pop(r.checkProblem ?? '');
     } on PasskeyCancelled {
       if (mounted) setState(() => _busy = false);
@@ -824,8 +903,12 @@ class _SavedAccountSheetState extends State<SavedAccountSheet> {
 /// email and the director's BVN, sent once to the partner bank; Taskiem
 /// does not keep the BVN. Pops true when it is open.
 class OpenWalletSheet extends StatefulWidget {
-  const OpenWalletSheet({super.key, required this.auth});
+  const OpenWalletSheet({super.key, required this.auth, this.why = const {}});
   final Auth auth;
+
+  /// On You (`auth.you`, personal-money.md §6): the person's own wallet, with
+  /// their email and BVN, and why each is asked (GET /v1/me/wallet's `why`).
+  final Map<String, dynamic> why;
 
   @override
   State<OpenWalletSheet> createState() => _OpenWalletSheetState();
@@ -847,10 +930,15 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
   Future<void> _open() async {
     final email = _email.text.trim();
     final bvn = _bvn.text.replaceAll(RegExp(r'\D'), '');
-    if (!email.contains('@') || bvn.length != 11) return setState(() => _error = 'Give your business email and the director’s 11-digit BVN.');
+    final you = widget.auth.isYou;
+    if (!email.contains('@') || bvn.length != 11) return setState(() => _error = you ? 'Give your email and your 11-digit BVN.' : 'Give your business email and the director’s 11-digit BVN.');
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.transport.send('POST', '/v1/settings/receive-money', body: {'business_email': email, 'bvn': bvn});
+      if (you) {
+        await widget.auth.api.openYouWallet(body: OpenYouWalletRequest(email: email, bvn: bvn));
+      } else {
+        await widget.auth.transport.send('POST', '/v1/settings/receive-money', body: {'business_email': email, 'bvn': bvn});
+      }
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
@@ -860,28 +948,36 @@ class _OpenWalletSheetState extends State<OpenWalletSheet> {
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
+    final you = widget.auth.isYou;
+    String? why(String k) => widget.why[k] is String ? widget.why[k] as String : null;
     return TkFormSheet(
-      title: 'Open a Taskiem wallet',
-      crumb: 'Saved',
+      title: you ? 'Open your wallet' : 'Open a Taskiem wallet',
+      crumb: you ? 'Wallet' : 'Saved',
       action: _busy ? 'Opening…' : 'Open my wallet',
       onAction: _busy ? null : _open,
       children: [
-        TkCallout(
-          leading: TkSquare('b-bank', color: look.lime),
-          title: 'An account number of your own',
-          sub: 'Customers pay into it, and the bank’s name for each account you save is checked through it.',
-          color: look.lime,
-          subLines: 3,
-        ),
+        if (!you)
+          TkCallout(
+            leading: TkSquare('b-bank', color: look.lime),
+            title: 'An account number of your own',
+            sub: 'Customers pay into it, and the bank’s name for each account you save is checked through it.',
+            color: look.lime,
+            subLines: 3,
+          ),
         TkFormGroup(
-          children: [
-            TkKitField(label: 'Your business email', child: TkTextBox(controller: _email, plain: true)),
-            TkKitField(
-              label: 'The director’s BVN',
-              hint: '11 digits, sent once to the partner bank to open the account. Taskiem does not keep it.',
-              child: TkTextBox(controller: _bvn, digits: 11),
-            ),
-          ],
+          children: you
+              ? [
+                  TkKitField(label: 'Your email', hint: why('email'), child: TkTextBox(key: const ValueKey('wallet-email'), controller: _email, plain: true)),
+                  TkKitField(label: 'Your BVN', hint: why('bvn') ?? '11 digits, sent once to the bank. Taskiem does not keep it.', child: TkTextBox(key: const ValueKey('wallet-bvn'), controller: _bvn, digits: 11)),
+                ]
+              : [
+                  TkKitField(label: 'Your business email', child: TkTextBox(controller: _email, plain: true)),
+                  TkKitField(
+                    label: 'The director’s BVN',
+                    hint: '11 digits, sent once to the partner bank to open the account. Taskiem does not keep it.',
+                    child: TkTextBox(controller: _bvn, digits: 11),
+                  ),
+                ],
         ),
         if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
@@ -960,7 +1056,7 @@ class _SavedThingSheetState extends State<SavedThingSheet> {
     try {
       final body = SavedObjectIn(name: cleanSavedName(_name.text), title: _title.text.trim(), kind: x == null ? widget.kind : null, details: details);
       if (x == null) {
-        await widget.api.add(body);
+        await saveOrGroup(context, widget.api, body);
       } else {
         await widget.api.change(x.id, body);
       }

@@ -56,6 +56,7 @@ final _invoices = [
 
 void main() {
   setUpAll(loadFonts);
+  setUp(() => matchClock = () => DateTime.utc(2026, 11, 12, 12));
 
   test('payments grouped; the words of a match, a split and an account', () {
     final g = groupSuggestions([_suggestion('S1', 'INV-0001', 60), _suggestion('S2', 'INV-0002', 90)]);
@@ -296,7 +297,7 @@ void main() {
     expect(find.textContaining('the match waits for a second person'), findsOneWidget);
   });
 
-  testWidgets('money nothing was suggested for, under its heading', (t) async {
+  testWidgets('money nothing was suggested for, under Not explained yet', (t) async {
     await open(
       t,
       (c) => InvoiceMatchPage(auth: c.auth),
@@ -313,7 +314,7 @@ void main() {
         },
       ],
     );
-    expect(find.text('No invoice suggested'), findsOneWidget);
+    expect(find.text('Not explained yet'), findsOneWidget, reason: 'nothing says it could be owed');
     expect(find.text('Held for you: entered by hand. Nothing was counted towards an invoice.'), findsOneWidget);
     await looks(t, 'invoice-match-unsuggested');
   });
@@ -361,7 +362,8 @@ void main() {
     await t.pump();
     await t.tap(find.text('INV-0008'));
     await settle(t);
-    expect(sent.single, 'POST /v1/money/entries/E1/match {"invoice":"INV-0008"}');
+    // Through the Taskiem chat's match, which says it with Undo.
+    expect(sent.single, 'POST /v1/taskiem-chat/money-match {"entry":"E1","invoice":"INV-0008"}');
     expect(done, 1);
     await t.pump(const Duration(seconds: 3));
   });

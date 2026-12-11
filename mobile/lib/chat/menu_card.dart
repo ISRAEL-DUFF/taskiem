@@ -21,7 +21,10 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/mobile.dart';
 import '../kit/sheet.dart';
 import 'approve.dart' show TkTextBox;
+import 'bills.dart' show buyBills;
+import 'groups.dart' show pickOneOf;
 import 'pay_sheet.dart' show openPay, PaySheet;
+import 'products_page.dart' show openActionInApp;
 import '../kit/icon.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -70,7 +73,7 @@ const _icons = {
   'sell': 'b-cart', 'stock': 'b-box', 'products': 'b-bag', 'services': 'b-clock', 'prices': 'b-fees', 'orders': 'b-receipt',
   'tables': 'b-table', 'purchases': 'b-truck', 'bills': 'b-receipt', 'invoices': 'b-receipt', 'money': 'b-money', 'rider': 'b-bike',
   'storefront': 'b-store', 'bookings': 'b-calendar', 'customers': 'b-hand', 'tasks': 'b-check', 'approvals': 'b-check-ring',
-  'workflows': 'b-flow', 'saved': 'b-pin', 'school': 'b-school', 'you': 'b-person', 'handover': 'b-cash',
+  'workflows': 'b-flow', 'saved': 'b-pin', 'school': 'b-school', 'you': 'b-person', 'handover': 'b-cash', 'airtime': 'b-bolt',
 };
 String menuIcon(String name) => _icons[name] ?? 'b-more';
 
@@ -105,11 +108,33 @@ Future<List<ChatTopic>> catalogueOf(Auth auth) {
   return f;
 }
 
+/// Airtime, data and bills in a topic that pays people, after its pay
+/// forms: the app's own row (the founder, 8 December 2026), opening the
+/// bills page as the Pay page's row did before it moved to the Wallet.
+const billsActionId = 'app.bills';
+final _billsAction = ChatAction(
+  id: billsActionId,
+  title: 'Airtime, data and bills',
+  line: 'Airtime, data, electricity and TV',
+  icon: 'airtime',
+  does: 'shows',
+  opens: 'page',
+);
+
+/// A topic's actions with the bills row after its pay forms (where it has
+/// any; a person who may pay).
+List<ChatAction> withBills(ChatTopic t) {
+  final last = t.actions.lastIndexWhere((a) => a.confirm == 'passkey' && (a.fields ?? const []).isNotEmpty);
+  if (last < 0 || t.actions.any((a) => a.id == billsActionId)) return t.actions;
+  return [...t.actions.take(last + 1), _billsAction, ...t.actions.skip(last + 1)];
+}
+
 /// A topic's actions, the picked one first.
 List<ChatAction> orderedActions(ChatTopic t, String? pick) {
-  final i = t.actions.indexWhere((a) => a.id == pick);
-  if (i <= 0) return t.actions;
-  return [t.actions[i], ...t.actions.take(i), ...t.actions.skip(i + 1)];
+  final actions = withBills(t);
+  final i = actions.indexWhere((a) => a.id == pick);
+  if (i <= 0) return actions;
+  return [actions[i], ...actions.take(i), ...actions.skip(i + 1)];
 }
 
 class MenuCard extends StatefulWidget {
@@ -237,6 +262,12 @@ class _MenuCardState extends State<MenuCard> {
 
   Future<void> _press(ChatAction a) async {
     final fields = a.fields ?? const [];
+    // Airtime, data and bills: its own page, nothing sent to Taskiem.
+    if (a.id == billsActionId) {
+      final bought = await buyBills(context, widget.auth, from: 'chat');
+      if (bought != null && mounted) _fold(a);
+      return;
+    }
     final picked = a.id == widget.menu.pick && _topic == widget.menu.topic;
     // The row Taskiem picked with values it took from the message: the form
     // with them in it, even for an action with a tool of its own, whose
@@ -252,6 +283,11 @@ class _MenuCardState extends State<MenuCard> {
     }
     if (!carry && a.opens == 'form' && a.tool != null && widget.onTool(a.tool!, a.add == true)) return _fold(a, tell: true);
     if (a.opens == 'page' && a.page != null && widget.onPage(a.page!)) return _fold(a, tell: true);
+    // What the app has a screen of its own for (Products, Change a price,
+    // Hide or show, Price lists, Record a sale, the handover), where the
+    // menu has no tool for it: that screen, never a form of questions or a
+    // link in words. Values taken from the words go with it.
+    if (openActionInApp(context, widget.auth, a, values: picked ? widget.menu.values : const {})) return _fold(a, tell: true);
     // An action that takes values: its form here (M4), filled with what
     // Taskiem took from the message.
     if (fields.isNotEmpty) {
@@ -623,6 +659,18 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
     onPick: (v) => _boxes[f.key]!.text = v,
   );
 
+  Future<void> _pickSaved(ChatField f) async {
+    final all = _choices[f.key] ?? const <String>[];
+    final v = await pickOneOf(
+      context,
+      title: f.label,
+      choices: [for (final c in all) (c, c, '')],
+      value: _boxes[f.key]!.text,
+      searchHint: all.length > 8 ? 'Search your saved things' : null,
+    );
+    if (v != null && mounted) _boxes[f.key]!.text = v;
+  }
+
   bool get _ready => _fields.every((f) => f.optional == true || _boxes[f.key]!.text.trim().isNotEmpty);
 
   @override
@@ -638,6 +686,19 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
           for (final f in _fields) ...[
             if (f.kind == 'choice')
               TkKitField(label: f.label, hint: f.hint, field: false, child: _chips(f))
+            // A saved thing: picked from the list of them, as a bank is
+            // (never a row of chips to scroll through).
+            else if (f.kind == 'saved' && (_choices[f.key] ?? const []).isNotEmpty)
+              TkKitField(
+                label: f.label,
+                hint: f.hint,
+                field: false,
+                child: TkPickBox(
+                  label: f.label,
+                  shown: _boxes[f.key]!.text.isEmpty ? 'Choose…' : _boxes[f.key]!.text,
+                  onTap: () => unawaited(_pickSaved(f)),
+                ),
+              )
             else
               TkKitField(
                 label: f.optional == true ? '${f.label} (optional)' : f.label,
@@ -653,7 +714,7 @@ class _ActionFormSheetState extends State<ActionFormSheet> {
                 ),
               ),
             // The business's own: its riders, their areas, its items.
-            if (f.kind != 'choice' && (_choices[f.key] ?? const []).isNotEmpty) _chips(f),
+            if (f.kind != 'choice' && f.kind != 'saved' && (_choices[f.key] ?? const []).isNotEmpty) _chips(f),
           ],
         ],
       ),

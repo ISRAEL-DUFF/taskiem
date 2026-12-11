@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -67,6 +68,14 @@ func readPayWords(text string) (payCommand, bool) {
 		x.AccountNumber = n
 		x.BankName = saved.BankNamed(strings.Replace(who, d, " ", 1))
 	} else {
+		// "@adeyemi opay", "@adeyemi's gtb", "@adeyemi ending 5485": the
+		// name, the rest saying which of a Smarto's accounts (saved.Pick
+		// reads them from the whole message).
+		if strings.HasPrefix(who, "@") {
+			if i := strings.IndexAny(who, " ,'’"); i > 0 {
+				who = who[:i]
+			}
+		}
 		name, err := saved.Name(who)
 		if err != nil || strings.Contains(strings.TrimPrefix(who, "@"), " ") || strings.Trim(name, "0123456789") == "" {
 			return payCommand{}, false
@@ -136,9 +145,18 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	if cmd.AccountNumber != "" && cmd.BankName == "" {
 		return true, c.say(ctx, s, c.t("wa.pay.which_bank"))
 	}
-	in := payIn{Payee: cmd.Payee, AccountNumber: cmd.AccountNumber, BankName: cmd.BankName, AmountKobo: cmd.AmountKobo,
+	in := payIn{Payee: cmd.Payee, PayeeWords: text, AccountNumber: cmd.AccountNumber, BankName: cmd.BankName, AmountKobo: cmd.AmountKobo,
 		Purpose: cmd.Purpose, PurposeNote: cmd.PurposeNote, Note: cmd.Note, From: "chat", Where: "taskiem"}
 	owner := slices.Contains(c.p.Roles, "owner")
+	// A Smarto: its account settled first (the one said, the main one, or
+	// asked which; docs/spec/saved-smart-objects.md §6.2).
+	if cmd.Payee != "" {
+		if part, ok, done, err := s.payeeSmartPart(ctx, c, cmd.Payee, text, owner); done || err != nil {
+			return true, err
+		} else if ok {
+			in.Payee, in.Mine, in.smartOf = part.row.Name, part.mine, part.smart
+		}
+	}
 	x, err := s.preparePayment(ctx, c.tenant.ID, c.p.UserID, owner, in, c.p.Actor())
 	var pr payRefused
 	if errors.As(err, &pr) && pr.code == "no_payee" && owner && cmd.Payee != "" {
@@ -158,18 +176,73 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	}); err != nil {
 		return true, err
 	}
+	if c.cards() && c.p.UserID != uuid.Nil {
+		// The app's and the web's own Taskiem chat: the payment as a card
+		// with Check and pay (its Confirm, the PIN on the phone), not a link
+		// to a web page (the founder, 4 December 2026).
+		if ok, err := s.sayPayReady(ctx, c, x); ok || err != nil {
+			return true, err
+		}
+	}
 	if err := c.say(ctx, s, s.payPreparedWords(c, x)); err != nil {
 		return true, err
 	}
 	return true, s.waOfferPayPin(ctx, c, x)
 }
 
+// sayPayReady puts a prepared payment in the person's own Taskiem chat as
+// a card that carries the payment (kind pay_ready): its words without the
+// link, and Check and pay on the card. False when it could not be kept
+// (the words with the link are said instead).
+func (s *Server) sayPayReady(ctx context.Context, c *chat, x payment) (bool, error) {
+	text := s.payReadyWords(c, x)
+	if c.note != "" {
+		text, c.note = c.note+"\n\n"+text, ""
+	}
+	id := uuid.Must(uuid.NewV7())
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		env, err := s.sealMemberText(ctx, tx, c.tenant.ID, c.p.UserID, text)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO chat_history (id, tenant_id, user_id, channel, inbound, kind, body, buttons, expires_at, payment_id)
+			VALUES ($1, $2, $3, 'web', false, 'pay_ready', $4, '{}', now() + $5::interval, $6)`,
+			id, c.tenant.ID, c.p.UserID, env, s.chatHistoryTTL().String(), x.ID)
+		return err
+	}); err != nil {
+		s.Logger.Warn("chat: a payment card not kept; its link said instead", "err", err)
+		return false, nil
+	}
+	if live := liveOf(ctx); live != nil && live.user == c.p.UserID {
+		pid := x.ID
+		live.add(TaskiemMessage{ID: id, Channel: "web", Kind: "pay_ready", Text: text, Payment: &pid, PaymentStatus: x.Status, PaymentKind: x.Kind, CreatedAt: time.Now().UTC()})
+	}
+	return true, nil
+}
+
+// payReadyWords are a prepared payment's words on its card: what it is and
+// what to know, without where to confirm it (the card's button says).
+func (s *Server) payReadyWords(c *chat, x payment) string {
+	// The card shows the Smarto's part itself, with Change: not twice.
+	x.Smart = nil
+	lines := strings.Split(s.payPreparedWords(c, x), "\n")
+	return strings.Join(lines[:len(lines)-1], "\n")
+}
+
 // payPreparedWords say a prepared payment, with what the person confirming
 // should know, and where to confirm it.
 func (s *Server) payPreparedWords(c *chat, x payment) string {
+	if x.Kind == "bill" {
+		return s.billPreparedWords(c, x)
+	}
 	to := x.Payee
 	if x.AccountName != nil && *x.AccountName != "" && !strings.EqualFold(*x.AccountName, x.Payee) {
 		to += " (" + *x.AccountName + ")"
+	}
+	// From a Smarto: which of its accounts ("@adeyemi · GTB"), so a main
+	// one forgotten is seen before paying.
+	if x.Smart != nil {
+		to += " · @" + x.Smart.Name + " " + x.Smart.Label
 	}
 	what := paymentPurposeWords(x.Purpose)
 	if x.PurposeNote != "" {
@@ -200,15 +273,19 @@ func (s *Server) payPreparedWords(c *chat, x payment) string {
 	if x.Again {
 		lines = append(lines, c.t("wa.pay.again"))
 	}
+	return strings.Join(append(lines, s.payConfirmLine(c, x)), "\n")
+}
+
+// payConfirmLine says where a prepared payment is confirmed: the last line
+// of its words, which its card leaves out.
+func (s *Server) payConfirmLine(c *chat, x payment) string {
 	if s.PublicURL != "" && c.ch.Name() == "web" {
 		// The app's (or the web's) own Taskiem chat: the link opens the
 		// payment there, confirmed with the PIN on the phone, the passkey on
 		// the web (the founder, 2 December 2026).
-		lines = append(lines, c.t("wa.pay.confirm_tap", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String()))
+		return c.t("wa.pay.confirm_tap", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String())
 	} else if s.PublicURL != "" {
-		lines = append(lines, c.t("wa.pay.confirm_link", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String()))
-	} else {
-		lines = append(lines, c.t("wa.pay.confirm_app"))
+		return c.t("wa.pay.confirm_link", "link", strings.TrimRight(s.PublicURL, "/")+"/payments/"+x.ID.String())
 	}
-	return strings.Join(lines, "\n")
+	return c.t("wa.pay.confirm_app")
 }

@@ -22,7 +22,9 @@ func TestTypedCommandsAreTheirActions(t *testing.T) {
 			for _, fl := range a.Fields {
 				v[fl.Key] = "thing" + fl.Key
 				if len(fl.Choices) > 0 {
-					v[fl.Key] = fl.Choices[len(fl.Choices)-1]
+					// The first choice: a payment for "other" with words of
+					// its own is typed as those words ("for Taskiem survey").
+					v[fl.Key] = fl.Choices[0]
 				}
 			}
 			cmd = a.Make(v)

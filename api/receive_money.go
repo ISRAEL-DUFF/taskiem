@@ -422,6 +422,14 @@ func (s *Server) makeReceiveWallet(r *http.Request, c *connector.Connector, mode
 // issueBusinessNumber asks for the business's own number when it has none
 // yet, and records it, or iswallet's reason for not issuing it.
 func (s *Server) issueBusinessNumber(ctx context.Context, tenant uuid.UUID, c *connector.Connector, business string) error {
+	return s.issueAccountNumber(ctx, tenant, c, business)
+}
+
+// issueAccountNumber asks for the wallet's own number, in name, when it has
+// none yet, and records it, or iswallet's reason for not issuing it. The
+// number is kept findable for wallet to wallet (a business's, and a
+// person's: docs/spec/personal-money.md phase 2), and for nothing else.
+func (s *Server) issueAccountNumber(ctx context.Context, tenant uuid.UUID, c *connector.Connector, business string) error {
 	var m *receiveMoney
 	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		var err error
@@ -1137,12 +1145,8 @@ func (s *Server) tenantTx(ctx context.Context, tenant uuid.UUID, fn func(pgx.Tx)
 // a business that receives money with Taskiem (W3, W4); false when the
 // text is neither.
 func (s *Server) waReceiveCommand(ctx context.Context, c *chat, cmd string) (bool, error) {
-	var balance bool
-	switch cmd {
-	case "my account number", "account number", "my account", "my bank account", "pay me", "my number for payments":
-	case "balance", "my balance", "wallet balance", "my wallet":
-		balance = true
-	default:
+	balance, ok := receiveAsked(cmd)
+	if !ok {
 		return false, nil
 	}
 	if !c.p.Can(PermInvoiceRead) {
@@ -1172,37 +1176,61 @@ func (s *Server) waReceiveCommand(ctx context.Context, c *chat, cmd string) (boo
 	return true, c.say(ctx, s, c.t("wa.receive.balance", "amount", invoicing.Naira(available)))
 }
 
+// receiveAsked reports whether a command (normalizeCommand's) asks for
+// the wallet's account number or its balance (balance).
+func receiveAsked(cmd string) (balance, ok bool) {
+	switch cmd {
+	case "my account number", "account number", "my account", "my bank account", "pay me", "my number for payments":
+		return false, true
+	case "balance", "my balance", "wallet balance", "my wallet":
+		return true, true
+	}
+	return false, false
+}
+
 // receiveBalance is what the business's Taskiem wallet holds now, in
 // naira's kobo; ok is false when it does not receive money with Taskiem or
 // iswallet did not answer.
 func (s *Server) receiveBalance(ctx context.Context, tenant uuid.UUID) (int64, bool) {
+	available, _, ok := s.receiveBalances(ctx, tenant)
+	return available, ok
+}
+
+// receiveBalances is what the wallet holds now: what can be spent, and
+// its whole ledger (with what is still pending); ok as receiveBalance.
+func (s *Server) receiveBalances(ctx context.Context, tenant uuid.UUID) (available, total int64, ok bool) {
 	var m *receiveMoney
 	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		var err error
 		m, err = loadReceiveMoney(ctx, tx, tenant)
 		return err
 	}); err != nil || m == nil {
-		return 0, false
+		return 0, 0, false
 	}
 	reg, err := s.Registry.For(ctx, tenant.String())
 	if err != nil {
-		return 0, false
+		return 0, 0, false
 	}
 	conn, ok := connectorByID(reg, receiveConnector)
 	if !ok {
-		return 0, false
+		return 0, 0, false
 	}
 	out, err := s.connectionAction(ctx, tenant, conn, "get_balance", "receive_money.balance", map[string]any{"wallet_id": m.WalletID}, "")
 	if err != nil {
-		return 0, false
+		return 0, 0, false
 	}
-	var available int64
 	list, _ := out["balances"].([]any)
 	for _, x := range list {
 		b, _ := x.(map[string]any)
 		if cur, _ := b["currency"].(string); cur == "" || cur == "NGN" {
-			available += kobo(b["available"])
+			a := kobo(b["available"])
+			available += a
+			if _, has := b["total"]; has {
+				total += kobo(b["total"])
+			} else {
+				total += a + kobo(b["pending"])
+			}
 		}
 	}
-	return available, true
+	return available, total, true
 }

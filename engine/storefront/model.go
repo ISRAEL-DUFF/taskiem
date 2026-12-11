@@ -251,6 +251,11 @@ func (h Hours) OpenNow(t time.Time) (open, known bool) {
 	mins := t.Hour()*60 + t.Minute()
 	within := func(sp Span, m int) bool {
 		o, c := minutes(sp.Open), minutes(sp.Close)
+		if c == lastMinute && o < c {
+			// "Until 23:59" is until the day ends: the last minute open
+			// too (a shop open 00:00–23:59 is open all day).
+			c = 24 * 60
+		}
 		if c > o {
 			return m >= o && m < c
 		}
@@ -269,6 +274,9 @@ func (h Hours) OpenNow(t time.Time) (open, known bool) {
 	}
 	return false, true
 }
+
+// lastMinute is 23:59, a day's last minute, in minutes.
+const lastMinute = 23*60 + 59
 
 func minutes(s string) int {
 	if len(s) != 5 {

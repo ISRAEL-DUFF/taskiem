@@ -43,6 +43,9 @@ import 'labels_page.dart' show LabelsPage;
 import 'spending.dart' show SpendingCard;
 import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
+import 'money_in_settings.dart' show MoneyInSettingsPage;
+import 'money_week_card.dart' show AccountantRow;
+import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, moneyReasons;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show formKey;
 import 'stock_page.dart' show feeInput;
@@ -139,6 +142,18 @@ String riderDayLine(Map<String, dynamic> r) => [
   if (_int(r['remitted_kobo']) > 0) '${naira(_int(r['remitted_kobo']))} handed in',
   if (_int(r['fees_kobo']) > 0) 'fees ${naira(_int(r['fees_kobo']))}',
   if (r['rating'] is num) 'rated ${(r['rating'] as num).toStringAsFixed(1)}',
+].join(' · ');
+
+/// A rider's day on Money's row, less its count (premium: the count sits
+/// at the row's end): paid at the door by transfer and in cash, handed
+/// in, the fees, the rating ("₦8,500 by transfer · ₦3,000 cash · fees
+/// ₦4,000 · ★ 4.5").
+String riderMoneyLine(Map<String, dynamic> r) => [
+  if (_int(r['door_transfer_kobo']) > 0) '${naira(_int(r['door_transfer_kobo']))} by transfer',
+  if (_int(r['cash_kobo']) > 0) '${naira(_int(r['cash_kobo']))} cash',
+  if (_int(r['remitted_kobo']) > 0) '${naira(_int(r['remitted_kobo']))} handed in',
+  if (_int(r['fees_kobo']) > 0) 'fees ${naira(_int(r['fees_kobo']))}',
+  if (r['rating'] is num) '★ ${(r['rating'] as num).toStringAsFixed(1)}',
 ].join(' · ');
 
 /// money.ts collectedForLine.
@@ -523,7 +538,7 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             ),
             TkListRow(
               title: 'To match',
-              sub: _waiting.isEmpty ? 'Nothing to match' : (_waiting.length == 1 ? '1 payment not matched' : '${_waiting.length} payments not matched'),
+              sub: _waiting.isEmpty ? 'Nothing to match' : (_waiting.length == 1 ? '1 payment' : '${_waiting.length} payments'),
               icon: 'b-check',
               square: look.teal,
               amountKobo: unmatched,
@@ -548,10 +563,8 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 8),
-                    child: Text('Where it came from', style: tkText(size: 13.5, weight: 500, lineHeight: 1.3, color: t.muted)),
-                  ),
+                  const TkSection(title: 'Where it came from'),
+                  const SizedBox(height: 6),
                   TkSplitBar(
                     parts: [
                       for (var i = 0; i < top.length; i++) (label: channelWords(_str(top[i]['channel'])), share: share(_int(top[i]['in_settled_kobo'])), color: colours[i]),
@@ -562,6 +575,21 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               ),
             );
           }(),
+        // Money in by kind (docs/spec/money-in-not-for-an-invoice.md §8.3):
+        // Income, then what the period's money in was; each opens
+        // Transactions narrowed to it, Not explained yet To match.
+        if (s != null && _int(s['in_settled_kobo']) > 0 && s['in_by_kind'] is Map)
+          MoneyInByKind(
+            summary: s,
+            onOpen: (to) {
+              if (to.toMatch) {
+                _push(context, InvoiceMatchPage(auth: widget.auth));
+                return;
+              }
+              final x = txPeriodFrom(_choice, p);
+              openTransactions(context, widget.auth, period: x.period, custom: x.custom, direction: 'in', matched: to.matched, reason: to.reason, sales: to.sales, q: to.q, now: widget.now);
+            },
+          ),
         // Recent, as a bank app's home: the period's last few, All
         // transactions for the rest (the same period).
         if (s != null && (_recent ?? const []).isNotEmpty)
@@ -575,60 +603,42 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             },
             children: [for (final m in _recent!) txRow(context, m, now: _now, onTap: () => openTransaction(context, widget.auth, m, now: widget.now))],
           ),
-        TkSection(
-          title: 'Go to',
-          inset: 56,
-          children: [
-            TkListRow(title: 'Invoices', sub: 'What customers owe you', icon: 'b-receipt', square: look.blue, onTap: () => _push(context, InvoicesPage(auth: widget.auth, backLabel: 'Back to Money'))),
-            TkListRow(title: 'Bills', sub: 'What you owe linked suppliers', icon: 'b-receipt', square: look.orange, onTap: () => _push(context, BillsPage(auth: widget.auth, backLabel: 'Back to Money', now: widget.now))),
-            TkListRow(title: 'Bank statement', sub: 'Upload one, see what waits', icon: 'b-bank', square: look.violet, onTap: () => _push(context, MoneyStatementsPage(auth: widget.auth))),
-            TkListRow(title: 'Cash and expenses', icon: 'b-cash', square: look.teal, onTap: () => _push(context, MoneyEntriesPage(auth: widget.auth))),
-            TkListRow(title: 'Fees', sub: 'What each payments account charges', icon: 'b-card', square: look.lime, onTap: () => _push(context, MoneyFeesPage(auth: widget.auth))),
-            if (widget.auth.can('table.read'))
-              TkListRow(title: 'Things we have', sub: 'What you bought to keep', icon: 'b-hash', square: look.violet, onTap: () => _push(context, ThingsPage(auth: widget.auth))),
-          ],
-        ),
-        if (s != null)
-          TkSection(
-            title: 'In this period',
-            children: [
-              TkListRow(
-                title: 'Fees taken',
-                sub: rate.isNotEmpty ? '$rate of the money they were taken on' : 'What each payments account charges',
-                icon: 'card',
-                amountKobo: _int(s['fees_kobo']),
-                summary: true,
-                onTap: () => _push(context, MoneyFeesPage(auth: widget.auth)),
-              ),
-              TkListRow(
-                title: 'Invoices paid',
-                sub: counted(_int(s['invoices_paid']), 'invoice'),
-                icon: 'invoices',
-                amountKobo: _int(s['invoices_paid_kobo']),
-                summary: true,
-                onTap: () => _push(context, InvoicesPage(auth: widget.auth)),
-              ),
-              if (_int(s['leaks_opened']) > 0)
-                TkListRow(
-                  title: 'Leaks found',
-                  sub: counted(_int(s['leaks_opened']), 'leak'),
-                  icon: 'alerts',
-                  amountKobo: _int(s['leaks_opened_kobo']),
-                  summary: true,
-                  onTap: () => _push(context, MoneyLeaksPage(auth: widget.auth)),
-                ),
+        if (s != null) ...[
+          const TkSection(title: 'In this period'),
+          TkStatTiles(
+            [
+              (label: 'Fees taken', ink: t.text, value: naira(_int(s['fees_kobo'])), line: rate.isNotEmpty ? 'at $rate' : 'No fees'),
+              (label: 'Invoices paid', ink: t.text, value: naira(_int(s['invoices_paid_kobo'])), line: counted(_int(s['invoices_paid']), 'invoice')),
+              if (_int(s['leaks_opened']) > 0) (label: 'Leaks found', ink: look.redInk, value: naira(_int(s['leaks_opened_kobo'])), line: counted(_int(s['leaks_opened']), 'leak')),
               if (_int(s['collected_for_others_kobo']) > 0)
-                TkListRow(
-                  title: 'Collected for others',
-                  sub: '${collectedForLine(s)}. Your own: ${naira(_int(s['own_in_settled_kobo']))}',
-                  icon: 'schools',
-                  amountKobo: _int(s['collected_for_others_kobo']),
-                  summary: true,
-                ),
+                (label: 'Collected for others', ink: t.text, value: naira(_int(s['collected_for_others_kobo'])), line: 'Your own ${naira(_int(s['own_in_settled_kobo']))}'),
+            ],
+            onTaps: [
+              () => _push(context, MoneyFeesPage(auth: widget.auth)),
+              () => _push(context, InvoicesPage(auth: widget.auth)),
+              if (_int(s['leaks_opened']) > 0) () => _push(context, MoneyLeaksPage(auth: widget.auth)),
+              if (_int(s['collected_for_others_kobo']) > 0) null,
             ],
           ),
+          if (_int(s['collected_for_others_kobo']) > 0 && collectedForLine(s).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, top: 8),
+              child: Text(collectedForLine(s), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+            ),
+        ],
         // Spending by label for the period (what a business buys §5.4).
         if (s != null && widget.auth.can('invoice.read')) SpendingCard(auth: widget.auth, from: p.from, to: p.to, now: widget.now),
+        const TkSection(title: 'Go to'),
+        TkTiles(
+          tiles: [
+            (icon: 'b-receipt', label: 'Invoices', badge: 0, onTap: () => _push(context, InvoicesPage(auth: widget.auth, backLabel: 'Back to Money')), semantics: null),
+            (icon: 'b-receipt', label: 'Bills', badge: 0, onTap: () => _push(context, BillsPage(auth: widget.auth, backLabel: 'Back to Money', now: widget.now)), semantics: null),
+            (icon: 'b-bank', label: 'Bank statement', badge: 0, onTap: () => _push(context, MoneyStatementsPage(auth: widget.auth)), semantics: null),
+            (icon: 'b-cash', label: 'Cash and expenses', badge: 0, onTap: () => _push(context, MoneyEntriesPage(auth: widget.auth)), semantics: null),
+            (icon: 'b-card', label: 'Fees', badge: 0, onTap: () => _push(context, MoneyFeesPage(auth: widget.auth)), semantics: null),
+            if (widget.auth.can('table.read')) (icon: 'b-hash', label: 'Things we have', badge: 0, onTap: () => _push(context, ThingsPage(auth: widget.auth)), semantics: null),
+          ],
+        ),
         if (s != null)
           TkSection(
             title: 'By channel',
@@ -639,11 +649,8 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
                   title: channelWords(_str(c['channel'])),
                   letters: channelWords(_str(c['channel'])),
                   semanticsLabel: '${channelWords(_str(c['channel']))}, ${c['channel']}',
-                  sub: [
-                    'Out ${naira(_int(c['out_settled_kobo']))}',
-                    'fees ${naira(_int(c['fees_kobo']))}',
-                    counted(_int(c['movements']), 'movement'),
-                  ].join(' · '),
+                  sub: 'Out ${naira(_int(c['out_settled_kobo']))} · fees ${naira(_int(c['fees_kobo']))}',
+                  amountSub: counted(_int(c['movements']), 'movement'),
                   amountKobo: _int(c['in_settled_kobo']),
                   summary: true,
                   status: _int(c['in_pending_kobo']) > 0 ? '${naira(_int(c['in_pending_kobo']))} pending' : null,
@@ -652,13 +659,27 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
             ],
           ),
         // Money's settings: the labels spending is grouped by, renamed and
-        // merged by those who manage money (what a business buys §5.4).
-        if (widget.auth.can('invoice.manage'))
+        // merged by those who manage money (what a business buys §5.4);
+        // money that is not for an invoice, what Taskiem recognises on its
+        // own (money-in-not-for-an-invoice.md §8.4), seen by all who read
+        // invoices; Your accountant, emailed the week's files from the
+        // weekly money card (money_week_card.dart).
+        if (widget.auth.can('invoice.manage') || widget.auth.can('invoice.read'))
           TkSection(
             title: 'Settings',
             inset: 56,
             children: [
-              TkListRow(title: 'Labels', sub: 'What you spend on: rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
+              if (widget.auth.can('invoice.manage'))
+                TkListRow(title: 'Labels', sub: 'Rename and merge', icon: 'b-hash', square: look.teal, onTap: () => _push(context, LabelsPage(auth: widget.auth))),
+              if (widget.auth.can('invoice.read'))
+                TkListRow(
+                  title: 'Money that is not for an invoice',
+                  sub: 'Own money, accounts, payers’ rules',
+                  icon: 'b-check-ring',
+                  square: look.teal,
+                  onTap: () => _push(context, MoneyInSettingsPage(auth: widget.auth)),
+                ),
+              if (widget.auth.can('invoice.read')) AccountantRow(auth: widget.auth),
             ],
           ),
         if (riders.isNotEmpty)
@@ -668,7 +689,11 @@ class _MoneyPageState extends State<MoneyPage> with Polling {
               for (final r in riders)
                 TkListRow(
                   title: _str(r['rider']),
-                  sub: riderDayLine(r),
+                  // Premium: the count at the end, the money figures the
+                  // line itself (two lines at most, never cut).
+                  sub: riderMoneyLine(r),
+                  subLines: 2,
+                  amountSub: '${_int(r['delivered'])} delivered',
                   status: _int(r['owed_kobo']) > 0 ? 'owes ${naira(_int(r['owed_kobo']))}' : null,
                   statusTone: CardTone.warn,
                 ),
@@ -957,6 +982,14 @@ String closedLine(Map<String, dynamic> l, Map<String, String> names, String? me)
   return by.isNotEmpty ? '$how, closed by $by' : how;
 }
 
+/// money.ts reopenedLine: an open leak a person reopened (Undo after a
+/// close), "Reopened by you".
+String reopenedLine(Map<String, dynamic> l, Map<String, String> names, String? me) {
+  if (_str(l['status']) != 'open' || _str(l['reopened_at']).isEmpty) return '';
+  final by = whoWords(_str(l['reopened_by']), names, me);
+  return by.isNotEmpty ? 'Reopened by $by' : 'Reopened';
+}
+
 /// money.ts closeProblem.
 String? closeProblem(String status, String recovered, String note) {
   if (status.isEmpty) return 'Choose how it was closed.';
@@ -1226,6 +1259,8 @@ class _LeakCardState extends State<_LeakCard> {
             ],
           ),
           if (_str(l['note']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Note: ${_str(l['note'])}', style: tkText(size: 12.5, color: t.muted))),
+          if (reopenedLine(l, widget.names, me?.id) case final r when r.isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 4), child: Text('$r on ${dateLabel(_str(l['reopened_at']))}', style: tkText(size: 12.5, color: t.muted))),
           const SizedBox(height: 12),
           if (!open)
             Text(
@@ -1286,37 +1321,69 @@ class _CloseLeakState extends State<_CloseLeak> {
   bool _busy = false;
   String? _error;
 
+  /// Not a leak, on a leak about money in, asks what the money was
+  /// (docs/spec/money-in-not-for-an-invoice.md §5.3); I don't know yet
+  /// leaves it in To match.
+  final _what = ExplainDraft()..reason = 'unknown';
+  Reasons? _reasons;
+  bool _asked = false;
+
+  bool get _moneyIn => widget.leak['kind'] == 'unmatched' && _str(widget.leak['entry_id']).isNotEmpty;
+  bool get _asksWhat => _how == 'not_a_leak' && _moneyIn;
+
   @override
   void initState() {
     super.initState();
     _recovered.addListener(() => setState(() {}));
     _note.addListener(() => setState(() {}));
+    _what.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _recovered.dispose();
     _note.dispose();
+    _what.dispose();
     super.dispose();
   }
 
+  void _choose(String v) {
+    setState(() => _how = v);
+    if (v == 'not_a_leak' && _moneyIn && !_asked) {
+      _asked = true;
+      loadReasons(widget.auth).then((r) {
+        if (mounted && r != null) setState(() => _reasons = r);
+      });
+    }
+  }
+
   Future<void> _close() async {
-    final problem = closeProblem(_how, _recovered.text, _note.text);
+    final problem = closeProblem(_how, _recovered.text, _note.text) ?? (_asksWhat ? _what.problem(withAmount: false) : null);
     setState(() => _tried = true);
     if (problem != null) return;
     final kobo = _how == 'recovered' ? nairaKobo(_recovered.text) ?? 0 : null;
+    final says = _asksWhat && _what.says;
     setState(() => (_busy = true, _error = null));
     try {
-      await widget.auth.transport.send(
+      final r = await widget.auth.transport.send(
         'POST',
         '/v1/money/leaks/${Uri.encodeComponent(_str(widget.leak['id']))}/close',
-        body: {'status': _how, 'recovered_kobo': ?kobo, if (_note.text.trim().isNotEmpty) 'note': _note.text.trim()},
+        body: {
+          'status': _how,
+          'recovered_kobo': ?kobo,
+          if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+          if (says) 'explain': _what.body(withAmount: false),
+        },
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-      widget.onDone(_how == 'recovered' ? '${widget.kind} closed: recovered ${naira(kobo!)}.' : '${widget.kind} closed as ${leakStatus(_how).label.toLowerCase()}.');
+      widget.onDone(
+        _how == 'recovered'
+            ? '${widget.kind} closed: recovered ${naira(kobo!)}.'
+            : '${widget.kind} closed as ${leakStatus(_how).label.toLowerCase()}.${says && r is Map && r['explanation'] is Map ? ' ${explainedLine(r['explanation'])}' : ''}',
+      );
     } on Object catch (e) {
-      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+      if (mounted) setState(() => (_error = explainRefusal(e), _busy = false));
     }
   }
 
@@ -1325,7 +1392,7 @@ class _CloseLeakState extends State<_CloseLeak> {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final l = widget.leak;
-    final problem = closeProblem(_how, _recovered.text, _note.text);
+    final problem = closeProblem(_how, _recovered.text, _note.text) ?? (_asksWhat ? _what.problem(withAmount: false) : null);
     final squares = {'recovered': ('b-check', look.lime), 'written_off': ('b-x', look.blue), 'not_a_leak': ('b-query', look.teal)};
     return TkFormSheet(
       title: 'How it was closed',
@@ -1346,18 +1413,24 @@ class _CloseLeakState extends State<_CloseLeak> {
                   square: squares[v]?.$2 ?? look.lime,
                   semanticsLabel: '$label. $help',
                   trailing: _how == v ? TkIcon('b-check', size: 20, stroke: 2.4, color: look.limeInk) : null,
-                  onTap: () => setState(() => _how = v),
+                  onTap: () => _choose(v),
                 ),
               ),
           ],
         ),
-        if (_how == 'recovered')
-          TkKitField(
-            label: 'Amount recovered (₦)',
-            hint: 'The leak is ${naira(_int(l['amount_kobo']))}.',
-            child: TkTextBox(controller: _recovered, money: true),
-          ),
-        TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500)),
+        if (_asksWhat) ExplainFields(draft: _what, withAmount: false, withNote: false, unknown: true, reasons: _reasons?.reasons ?? moneyReasons, words: _reasons?.words ?? const []),
+        // In a group, so the boxes show on the sheet's ground.
+        TkFormGroup(
+          children: [
+            if (_how == 'recovered')
+              TkKitField(
+                label: 'Amount recovered (₦)',
+                hint: 'The leak is ${naira(_int(l['amount_kobo']))}.',
+                child: TkTextBox(controller: _recovered, money: true),
+              ),
+            TkKitField(label: 'Note (optional)', child: TkTextBox(controller: _note, lines: 2, max: 500)),
+          ],
+        ),
         if (_tried && problem != null) _problemText(t, problem),
         if (_error != null) TkErrorBox(_error!),
       ],

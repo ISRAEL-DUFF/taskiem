@@ -2,6 +2,7 @@ import { PhoneSetting } from "./ChangeNumber";
 import { useState } from "react";
 import { ApiError, del, get, post, put, type Invitation, type InvitationAccepted } from "../api";
 import { useAuth } from "../auth";
+import { NoVoice } from "../voice";
 import { addPasskey, passkeysSupported, proof, stepUpAssert } from "../passkeys";
 import { ErrorBox, Field, Items, PageHeader, Row, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { ChangePassword } from "./Password";
@@ -238,7 +239,9 @@ interface MePin {
   renew?: boolean;
 }
 
-function YourPin() {
+/** On You (personal-money.md §6), the PIN is set with a code to the
+ * person's phone: You's session asks no passkey for account changes. */
+export function YourPin({ you = false }: { you?: boolean } = {}) {
   const { me } = useAuth();
   const phone = me?.user?.phone ?? null;
   const pin = useLoad<MePin>(() => get<MePin>("/v1/me/pin"), [phone]);
@@ -258,7 +261,7 @@ function YourPin() {
   const digits = p?.digits ?? 4;
   const ways = p?.ways ?? [];
   const way =
-    ways.includes("passkey") && passkeysSupported() && !(byCode && ways.includes("code"))
+    !you && ways.includes("passkey") && passkeysSupported() && !(byCode && ways.includes("code"))
       ? "passkey"
       : ways.includes("code")
         ? "code"
@@ -351,6 +354,8 @@ function YourPin() {
             void (way === "code" && sentTo === null ? sendCode() : save());
           }}
         >
+          {/* No microphone while a PIN is typed. */}
+          <NoVoice />
           {pinInput(p.set ? "New PIN" : "PIN", value, setValue, "4 digits, not one repeated nor a run like 1234")}
           {pinInput("The same PIN again", again, setAgain)}
           {way === "totp" && (

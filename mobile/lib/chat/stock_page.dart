@@ -17,7 +17,7 @@ import '../kit/modal.dart';
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
 import '../kit/look.dart';
-import '../kit/mobile.dart' show TkChips, TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection;
+import '../kit/mobile.dart' show TkChips, TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection, tkPush;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
@@ -27,6 +27,7 @@ import 'code_scanner.dart';
 import 'groups.dart' show pickOneOf;
 import 'product_form.dart' show sizesWords;
 import 'purchases_page.dart' show PurchasesCard, SuppliesPage;
+import 'sale_page.dart';
 import 'stock_items.dart';
 import 'things_page.dart' show ThingsPage;
 import 'words.dart' show CardTone, Tone, naira;
@@ -339,7 +340,7 @@ class _StockPageState extends State<StockPage> {
                 if (c != null)
                   TkListRow(
                     title: 'Last count',
-                    sub: '${whenLabel(c['counted_at'] as String? ?? '')} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'} counted${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
+                    sub: '${whenLabel(c['counted_at'] as String? ?? '')} · ${_maps(c['lines']).length == 1 ? '1 item' : '${_maps(c['lines']).length} items'}${(c['reason'] as String? ?? '').isNotEmpty ? ' · ${c['reason']}' : ''}',
                     icon: 'b-check',
                     square: lost > 0 ? look.red : look.lime,
                     amountKobo: lost > 0 ? lost : null,
@@ -542,6 +543,9 @@ class _StockPageState extends State<StockPage> {
               return w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
             }()
           : stockItemSub(r),
+      // Its facts (what it is sold as, cost, levels, supplier, what to
+      // order) are the line itself: two lines at most, never cut.
+      subLines: 2,
       amount: stockQuantity(r.count, r.unit),
       status: r.low ? 'Low' : null,
       statusAccent: (fill: look.orange, ink: look.orangeInk),
@@ -641,6 +645,7 @@ class _StockPageState extends State<StockPage> {
     final look = TkLook.of(context);
     final unsold = _maps(day['unsold']);
     final sales = _maps(day['sales']);
+    final byVoice = (day['by_voice'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
     final canSell = items.isNotEmpty;
     return [
       if (unsold.isNotEmpty)
@@ -669,14 +674,19 @@ class _StockPageState extends State<StockPage> {
           title: 'Sold today',
           children: [
             for (final x in sales)
-              TkListRow(
-                title: saleTitle(x),
-                letters: _maps(x['lines']).firstOrNull?['item'] as String? ?? '₦',
-                sub: saleSub(x),
-                amountKobo: _int(x['amount_kobo']) ?? 0,
-                status: x['status'] == 'waiting' ? 'Waiting' : null,
-                statusAccent: (fill: look.orange, ink: look.orangeInk),
-              ),
+              () {
+                final voice = byVoice[x['id']] as String?;
+                return TkListRow(
+                  title: saleTitle(x),
+                  letters: _maps(x['lines']).firstOrNull?['item'] as String? ?? '₦',
+                  sub: voice == null ? saleSub(x) : '${saleSub(x)} · by voice',
+                  amountKobo: _int(x['amount_kobo']) ?? 0,
+                  status: x['status'] == 'waiting' ? 'Waiting' : null,
+                  statusAccent: (fill: look.orange, ink: look.orangeInk),
+                  chevron: false,
+                  onTap: () => tkPush<void>(context, SalePage(auth: widget.auth, sale: x, voiceId: voice)),
+                );
+              }(),
           ],
         ),
     ];
