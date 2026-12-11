@@ -1093,10 +1093,18 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
+	// The invitation is taken up only if its writer could still give its
+	// roles (roles.go, invitationGrantor).
+	by, grantor, err := s.invitationWriter(ctx, tenant, p.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	var roles []string
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var source string
-		if err := tx.QueryRow(ctx, `DELETE FROM member_invitations WHERE user_id = $1 RETURNING roles, source`, p.UserID).Scan(&roles, &source); err != nil {
+		var err error
+		if roles, source, err = takeInvitationTx(ctx, tx, p.UserID, by, grantor); err != nil {
 			return err
 		}
 		for _, role := range roles {
@@ -1111,10 +1119,13 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 			}
 			roles = append(roles, ch.granted...)
 		}
-		_, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.accept', $2, jsonb_build_object('roles', $3::jsonb, 'ip', $4::text))`,
+		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.accept', $2, jsonb_build_object('roles', $3::jsonb, 'ip', $4::text))`,
 			tenant, p.UserID.String(), toJSONB(roles), clientIP(r))
 		return err
 	})
+	if errors.Is(err, errInvitationLapsed) {
+		s.lapseInvitation(ctx, tenant, p.UserID, clientIP(r))
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

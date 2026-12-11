@@ -467,11 +467,36 @@ func (s *Server) inviteJoin(ctx context.Context, ic *inviteChat, inv *inviteRow,
 			return err
 		}
 	}
+	// Joining takes up the invitation only if its writer could still give
+	// its roles (security review AUTHZ-4; roles.go, invitationGrantor): one
+	// written by someone since removed, or for a role grown past them,
+	// gives nothing.
+	var writer *uuid.UUID
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{inv.Tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT invited_by FROM chat_invites WHERE id = $1`, inv.ID).Scan(&writer)
+	}); err != nil {
+		return err
+	}
+	var grantor *Principal
+	if writer != nil {
+		grantor = s.invitationGrantor(ctx, inv.Tenant, writer.String())
+	}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{inv.Tenant}, func(tx pgx.Tx) error {
 		// The name the business gave them, when it gave one.
 		var given string
-		if err := tx.QueryRow(ctx, `SELECT name FROM chat_invites WHERE id = $1`, inv.ID).Scan(&given); err != nil {
+		var roles []string
+		var by *uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT name, roles, invited_by FROM chat_invites WHERE id = $1 FOR UPDATE`, inv.ID).Scan(&given, &roles, &by); err != nil {
 			return err
+		}
+		if (by == nil) != (writer == nil) || by != nil && *by != *writer {
+			return errInviteGone // rewritten just now: the new one is offered again
+		}
+		inv.Roles = roles // as they are now, not as the offer read them
+		if stands, err := invitationStands(ctx, tx, grantor, inv.Roles); err != nil {
+			return err
+		} else if !stands {
+			return errInvitationLapsed
 		}
 		if name == "" {
 			name = given
@@ -531,6 +556,19 @@ func (s *Server) inviteJoin(ctx context.Context, ic *inviteChat, inv *inviteRow,
 	})
 	if be := (errSignupBind{}); errors.As(err, &be) {
 		return ic.say(ctx, s, ic.t("invite.chat_taken"))
+	}
+	if errors.Is(err, errInvitationLapsed) {
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{inv.Tenant}, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE chat_invites SET state = 'cancelled', answered_at = now() WHERE id = $1 AND state = 'sent'`, inv.ID); err != nil {
+				return err
+			}
+			raw, _ := json.Marshal(map[string]any{"channel": channel, "roles": inv.Roles, "invite": inv.ID})
+			_, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'system', 'invitations', 'member.invitation.lapsed', $2, $3)`, inv.Tenant, inv.ID.String(), raw)
+			return err
+		}); err != nil {
+			return err
+		}
+		return ic.say(ctx, s, ic.t("invite.gone"))
 	}
 	if errors.Is(err, errInviteGone) {
 		return ic.say(ctx, s, ic.t("invite.gone"))

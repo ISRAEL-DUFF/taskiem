@@ -40,16 +40,17 @@ func (s *Server) staffInviteTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	if inviter = clip(strings.TrimSpace(inviter), 80); inviter == "" {
 		inviter = business
 	}
+	// Who writes it: the person, or the owner of the API key that did.
+	var by *uuid.UUID
+	if h := p.Human(); h != uuid.Nil {
+		by = &h
+	}
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, `SELECT id FROM chat_invites WHERE tenant_id = $1 AND channel = 'whatsapp' AND address = $2 AND state = 'sent' AND expires_at > now()
 		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, tenant, number).Scan(&id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		id = uuid.Must(uuid.NewV7())
-		var by *uuid.UUID
-		if p.UserID != uuid.Nil {
-			by = &p.UserID
-		}
 		if _, err := tx.Exec(ctx, `INSERT INTO chat_invites (id, tenant_id, channel, address, roles, invited_by, inviter, name, expires_at)
 			VALUES ($1, $2, 'whatsapp', $3, $4, $5, $6, $7, now() + $8::interval)`, id, tenant, number, roles, by, inviter, name, chatInviteTTL.String()); err != nil {
 			return uuid.Nil, "", err
@@ -57,8 +58,10 @@ func (s *Server) staffInviteTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	case err != nil:
 		return uuid.Nil, "", err
 	default:
+		// Rewritten, the invitation is this person's: it stands on what
+		// they may give when it is taken up (roles.go, invitationGrantor).
 		if _, err := tx.Exec(ctx, `UPDATE chat_invites SET roles = $2, name = CASE WHEN $3 = '' THEN name ELSE $3 END, inviter = $4,
-			expires_at = now() + $5::interval WHERE id = $1`, id, roles, name, inviter, chatInviteTTL.String()); err != nil {
+			invited_by = $6, expires_at = now() + $5::interval WHERE id = $1`, id, roles, name, inviter, chatInviteTTL.String(), by); err != nil {
 			return uuid.Nil, "", err
 		}
 	}

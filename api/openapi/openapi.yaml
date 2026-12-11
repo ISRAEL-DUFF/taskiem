@@ -30619,6 +30619,9 @@ paths:
       tags:
       - Account
       summary: Accept an invitation
+      description: Makes the person a member with the roles offered, if whoever wrote the invitation could still give
+        them (they are still a member who manages members and holds what the roles carry now). Otherwise the invitation
+        has lapsed (410) and is removed.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -46451,7 +46454,8 @@ paths:
       - Members
       summary: Create or change a role
       description: Nobody can create or widen a role carrying a permission they do not hold, or change one at all
-        that they could not grant as it stands; widening a role members hold also needs `member.manage`.
+        that they could not grant as it stands; widening a role members hold, or a pending invitation carries, also
+        needs `member.manage`.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -46507,6 +46511,7 @@ paths:
       tags:
       - Members
       summary: Delete a custom role
+      description: Refused (409) while a member holds the role or a pending invitation carries it.
       security:
       - sessionCookie: []
         csrfHeader: []

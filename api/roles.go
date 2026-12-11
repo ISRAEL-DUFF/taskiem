@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/access"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/push"
 )
 
@@ -166,6 +168,12 @@ func (s *Server) putRole(w http.ResponseWriter, r *http.Request) {
 			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM memberships WHERE role = $1)`, name).Scan(&held); err != nil {
 				return err
 			}
+			// Invitations waiting with the name are holders too.
+			if invited, err := roleInvited(r.Context(), tx, name); err != nil {
+				return err
+			} else if invited > 0 {
+				held = true
+			}
 			if held {
 				if !p.Can(PermMemberManage) {
 					return fmt.Errorf("%w: members hold %s already; turning it into a custom role needs %s", errForbidden, name, PermMemberManage)
@@ -193,6 +201,11 @@ func (s *Server) putRole(w http.ResponseWriter, r *http.Request) {
 				if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM memberships WHERE role = $1)`, name).Scan(&held); err != nil {
 					return err
 				}
+				if invited, err := roleInvited(r.Context(), tx, name); err != nil {
+					return err
+				} else if invited > 0 {
+					held = true
+				}
 				if held {
 					return fmt.Errorf("%w: members hold %s; widening it needs %s", errForbidden, name, PermMemberManage)
 				}
@@ -214,7 +227,7 @@ func (s *Server) putRole(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, roleInfo{Name: name, Description: req.Description, Permissions: perms})
 }
 
-// deleteRole removes a custom role no one holds.
+// deleteRole removes a custom role no one holds and no invitation carries.
 func (s *Server) deleteRole(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 	err := s.tx(r, func(tx pgx.Tx) error {
@@ -224,6 +237,13 @@ func (s *Server) deleteRole(w http.ResponseWriter, r *http.Request) {
 		}
 		if held > 0 {
 			return fmt.Errorf("%w: %d member(s) hold %s; take it from them first", errConflict, held, name)
+		}
+		// An invitation waiting with it would bring it back as a business
+		// role, or under a new role of the same name.
+		if invited, err := roleInvited(r.Context(), tx, name); err != nil {
+			return err
+		} else if invited > 0 {
+			return fmt.Errorf("%w: %d invitation(s) carry %s; cancel them first", errConflict, invited, name)
 		}
 		tag, err := tx.Exec(r.Context(), `DELETE FROM roles WHERE name = $1`, name)
 		if err != nil {
@@ -270,6 +290,129 @@ func canGrant(ctx context.Context, tx pgx.Tx, p *Principal, roles []string) erro
 		}
 	}
 	return nil
+}
+
+// errInvitationLapsed refuses an invitation whose roles its writer could
+// no longer give.
+var errInvitationLapsed = fmt.Errorf("%w: this invitation is no longer good: ask to be invited again", errGone)
+
+// invitationGrantor is who wrote an invitation, as they stand in the
+// business now: by is a person's id, or "key:" and an API key's (its
+// owner then). nil when they are no longer an active member of it.
+//
+// An invitation is a grant that waits (security review AUTHZ-4): the
+// check made when it was written says nothing about the day it is
+// accepted. So accepting asks again whether its writer could still invite
+// with these roles as they are now, and an invitation whose writer was
+// removed, or lost the standing, or whose role has grown past them, gives
+// nothing.
+func (s *Server) invitationGrantor(ctx context.Context, tenant uuid.UUID, by string) *Principal {
+	user, err := uuid.Parse(by)
+	if id, ok := strings.CutPrefix(by, "key:"); ok {
+		key, kerr := uuid.Parse(id)
+		if kerr != nil {
+			return nil
+		}
+		var owner *uuid.UUID
+		err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT owner_id FROM api_keys WHERE id = $1`, key).Scan(&owner)
+		})
+		if err == nil && owner == nil {
+			return nil
+		}
+		if owner != nil {
+			user = *owner
+		}
+	}
+	if err != nil {
+		return nil
+	}
+	p, err := s.principalOf(ctx, tenant, user)
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
+// invitationStands reports whether an invitation's roles may be taken up:
+// its writer (invitationGrantor) still manages members and could grant
+// each role as it is now.
+func invitationStands(ctx context.Context, tx pgx.Tx, grantor *Principal, roles []string) (bool, error) {
+	if grantor == nil || !grantor.Can(PermMemberManage) {
+		return false, nil
+	}
+	err := canGrant(ctx, tx, grantor, roles)
+	if errors.Is(err, errForbidden) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// invitationWriter reads who wrote the invitation a person holds in a
+// business, and how that writer stands now (nil for one that stands on
+// something else: SCIM's, whose roles its provisioning gives at accept,
+// and a partner's, which is the partner's own).
+func (s *Server) invitationWriter(ctx context.Context, tenant, user uuid.UUID) (by string, grantor *Principal, err error) {
+	var source string
+	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT invited_by, source FROM member_invitations WHERE user_id = $1`, user).Scan(&by, &source)
+	})
+	if err != nil || source != "manual" {
+		return by, nil, err
+	}
+	return by, s.invitationGrantor(ctx, tenant, by), nil
+}
+
+// takeInvitationTx removes the person's invitation in the transaction's
+// business and answers its roles and source. by and grantor are what
+// invitationWriter read: an invitation rewritten since is refused (try
+// again), and one whose writer could no longer give its roles is
+// errInvitationLapsed (the caller then ends it, lapseInvitation).
+func takeInvitationTx(ctx context.Context, tx pgx.Tx, user uuid.UUID, by string, grantor *Principal) (roles []string, source string, err error) {
+	var writer string
+	if err := tx.QueryRow(ctx, `DELETE FROM member_invitations WHERE user_id = $1 RETURNING roles, source, invited_by`, user).Scan(&roles, &source, &writer); err != nil {
+		return nil, "", err
+	}
+	if writer != by {
+		return nil, "", fmt.Errorf("%w: the invitation changed just now: try again", errConflict)
+	}
+	if source != "manual" || len(roles) == 0 {
+		return roles, source, nil
+	}
+	stands, err := invitationStands(ctx, tx, grantor, roles)
+	if err != nil {
+		return nil, "", err
+	}
+	if !stands {
+		return nil, "", errInvitationLapsed
+	}
+	return roles, source, nil
+}
+
+// lapseInvitation ends an invitation found lapsed, and records it.
+func (s *Server) lapseInvitation(ctx context.Context, tenant, user uuid.UUID, ip string) {
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var roles []string
+		if err := tx.QueryRow(ctx, `DELETE FROM member_invitations WHERE user_id = $1 RETURNING roles`, user).Scan(&roles); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.lapsed', $2, jsonb_build_object('roles', $3::jsonb, 'ip', $4::text))`,
+			tenant, user.String(), toJSONB(roles), ip)
+		return err
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.Logger.Error("invitations: ending a lapsed one", "err", err)
+	}
+}
+
+// roleInvited counts the pending invitations that carry a role: they are
+// holders in waiting, so a role is not widened or removed as if nobody
+// held it.
+func roleInvited(ctx context.Context, tx pgx.Tx, role string) (int, error) {
+	var n int
+	err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM member_invitations WHERE $1 = ANY (roles)) +
+		(SELECT count(*) FROM chat_invites WHERE $1 = ANY (roles) AND state = 'sent' AND expires_at > now())`, role).Scan(&n)
+	return n, err
 }
 
 // errLastOwner refuses taking owner from a business's only owner.
