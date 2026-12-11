@@ -382,7 +382,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			passkeyRequiredOut(w)
 			return
 		}
-		if p.Agent == nil && p.EnrolOnly && !enrolOnly[r.Method+" "+r.URL.Path] {
+		if p.EnrolOnly && !enrolOnly[r.Method+" "+r.URL.Path] {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "administrators sign in with a passkey: add one to continue", "enrol_passkey": true})
 			return
 		}
