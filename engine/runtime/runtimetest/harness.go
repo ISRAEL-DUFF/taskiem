@@ -159,8 +159,39 @@ func (e *Env) AddTenant(t testing.TB) uuid.UUID {
 	return id
 }
 
-// PublishIn is Publish in another tenant.
+// PublishIn is Publish in another tenant. The workflow stands for one
+// Taskiem keeps for the business (recorded in managed_workflow_versions),
+// so its paying steps are sent without an approval of their own: the
+// engine's tests of effects, retries and recovery pay with fakepay.
+// PublishOwn publishes a workflow of the business's own, held to the
+// money guard (runtime/moneyguard.go).
 func (e *Env) PublishIn(t testing.TB, tenant uuid.UUID, wdJSON string) uuid.UUID {
+	t.Helper()
+	id := e.publish(t, tenant, wdJSON)
+	sum := sha256.Sum256([]byte(wdJSON))
+	ctx := context.Background()
+	err := db.InTenantTx(ctx, e.DB.App, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE workflows SET managed = 'test harness' WHERE id = $1`, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO managed_workflow_versions (tenant_id, workflow_id, version, digest) VALUES ($1, $2, 1, $3)`, tenant, id, sum[:])
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// PublishOwn stores a published version of a workflow of the business's
+// own (in the test tenant): not one Taskiem keeps, so a step of it that
+// sends money out needs an approval (runtime/moneyguard.go).
+func (e *Env) PublishOwn(t testing.TB, wdJSON string) uuid.UUID {
+	t.Helper()
+	return e.publish(t, e.Tenant, wdJSON)
+}
+
+func (e *Env) publish(t testing.TB, tenant uuid.UUID, wdJSON string) uuid.UUID {
 	t.Helper()
 	if _, err := wd.Load([]byte(wdJSON)); err != nil {
 		t.Fatal(err)

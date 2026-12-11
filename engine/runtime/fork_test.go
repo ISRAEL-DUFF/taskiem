@@ -21,6 +21,12 @@ func addVersion(t *testing.T, e *rt.Env, wf uuid.UUID, v int, doc string) {
 	err := db.InTenantTx(ctx, e.DB.App, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, digest, state) VALUES ($1, $2, $3, $4, $5, 'published')`,
 			wf, v, e.Tenant, doc, sum[:])
+		if err != nil {
+			return err
+		}
+		// As the harness publishes: a version Taskiem wrote, so its steps
+		// that pay are not held to an approval (moneyguard.go).
+		_, err = tx.Exec(ctx, `INSERT INTO managed_workflow_versions (tenant_id, workflow_id, version, digest) VALUES ($1, $2, $3, $4)`, e.Tenant, wf, v, sum[:])
 		return err
 	})
 	if err != nil {

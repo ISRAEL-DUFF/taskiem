@@ -819,6 +819,22 @@ func (s *Store) applyEffects(ctx context.Context, tx pgx.Tx, run runRow, def *wd
 		if p.Constraints != nil {
 			constraints, _ = json.Marshal(p.Constraints)
 		}
+		// An approval a payment waits behind is voted with a passkey,
+		// whatever its policy asks: the money guard counts no other vote
+		// (moneyguard.go). A managed workflow's is as Taskiem wrote it.
+		if stepUpRank(p.StepUp) < stepUpRank(StepUpPasskey) && s.Registry != nil {
+			if lk, err := s.Registry.For(ctx, tenant.String()); err != nil {
+				return nil, err
+			} else if _, id := history.SplitInstance(ev.StepID); gatesMoney(def, lk, id) {
+				managed, err := managedRun(ctx, tx, run.workflowID, run.version)
+				if err != nil {
+					return nil, err
+				}
+				if !managed {
+					p.StepUp = StepUpPasskey
+				}
+			}
+		}
 		// An escalation re-opens the step at its first level with new approvers.
 		if _, err := tx.Exec(ctx, `INSERT INTO approvals (tenant_id, run_id, step_id, role, policy, required, subject, timeout_at, levels, level, step_up, constraints, policy_version)
 			VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, $8, $9, 0, NULLIF($10, ''), $11, NULLIF($12, 0))
