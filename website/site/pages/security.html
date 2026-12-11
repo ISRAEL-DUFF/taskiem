@@ -16,7 +16,7 @@
 @keyframes swapB{0%,8%{opacity:0}12%,85%{opacity:1}95%,100%{opacity:0}}
 .lreq{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
 .lreq b{font-size:19px;color:var(--head);letter-spacing:-.02em}
-.lreq span{font-family:var(--f-mono);font-size:12px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.lreq span{font-family:var(--f-text);font-size:14px;color:var(--muted);font-weight:600}
 .lpaid{margin-top:6px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:14px;background:var(--lime);color:var(--pine);font-weight:800;animation:lpaid 8s infinite}
 @keyframes lpaid{0%,52%{opacity:0;transform:translateY(8px)}58%,85%{opacity:1;transform:none}95%,100%{opacity:0}}
 /* the record: a chain that grows and checks itself */
@@ -25,16 +25,16 @@
 .blk + .blk{margin-top:18px}
 .blk + .blk::before{content:"";position:absolute;left:28px;top:-19px;height:18px;border-left:2px dashed rgba(200,241,105,.5)}
 .blk code{font-family:var(--f-mono);font-size:12px;color:var(--lime)}
-.blk small{font-family:var(--f-mono);font-size:11.5px;color:rgba(255,255,255,.55)}
+.blk small{font-family:var(--f-text);font-size:11.5px;color:rgba(255,255,255,.55)}
 .blk.new{animation:blknew 6s var(--spring) infinite}
 @keyframes blknew{0%,10%{opacity:0;transform:translateY(-14px) scale(.96)}18%,90%{opacity:1;transform:none}100%{opacity:0}}
-.verify{margin-top:16px;display:flex;align-items:center;gap:10px;font-family:var(--f-mono);font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--lime)}
+.verify{margin-top:16px;display:flex;align-items:center;gap:10px;font-family:var(--f-text);font-size:14.5px;color:var(--lime);font-weight:600}
 .verify i{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 10px var(--lime);animation:blink 1.2s infinite}
 /* private: a value stays masked until someone allowed reveals it, and that is recorded */
 .pii{display:grid;gap:8px}
 .pii .r{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--ground);border:1px solid var(--line);font-size:14.5px}
 .pii .r span:first-child{color:var(--muted);font-size:13px}
-.pii .v{position:relative;font-family:var(--f-mono);color:var(--ink);height:1.4em;overflow:hidden}
+.pii .v{position:relative;font-family:var(--f-text);color:var(--ink);height:1.4em;overflow:hidden}
 .pii .v i{position:absolute;inset:0;font-style:normal;animation:mask 7s infinite}
 .pii .v i + i{animation-name:unmask}
 @keyframes mask{0%,40%{opacity:1}46%,70%{opacity:0}76%,100%{opacity:1}}
