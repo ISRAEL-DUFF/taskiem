@@ -26,7 +26,7 @@ The [card maker](https://claude.ai/artifact/8cR1TFT5U9RiVB6RpwiruJ) makes both c
 
 ### Profile and cover pictures
 
-In `social/images/`, all in the relay brand, drawn by `make-images.cjs` from the brand's files (run it from the repo root to redraw them):
+In `social/images/`, all in the relay brand, drawn by `make-images.mjs` from the brand's files (run it from the repo root to redraw them):
 
 | File | Where it goes |
 | --- | --- |

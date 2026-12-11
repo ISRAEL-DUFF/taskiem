@@ -1,11 +1,19 @@
-const { chromium } = require('playwright');
-const fs = require('fs');
-// Draws the social profile and cover images in the relay brand. Run from the repo root:
-//   node docs/strategy/marketing/social/images/make-images.cjs docs/strategy/marketing/social/images
-const path = require('path');
-const R = path.resolve(__dirname, '../../../../..');
-const D = __dirname;
-const BR = R + '/docs/brand/relay', FN = R + '/tools/docsite/assets/fonts';
+// Draws the social profile picture and covers in the relay brand.
+//
+//   node docs/strategy/marketing/social/images/make-images.mjs docs/strategy/marketing/social/images
+//
+// Needs Playwright with Chromium (as the card maker does).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const R = path.resolve(here, "../../../../..");
+const BR = R + "/docs/brand/relay", FN = R + "/tools/docsite/assets/fonts";
+const require = createRequire(path.join(R, "web", "package.json"));
+let chromium;
+try { ({ chromium } = require("playwright")); } catch { ({ chromium } = await import("playwright")); }
 const wm = fs.readFileSync(BR + '/wordmark-reversed.svg', 'utf8');
 const av = fs.readFileSync(BR + '/avatar.svg', 'utf8');
 const css = `
@@ -38,7 +46,7 @@ const chat = `<div class="chat">
 </div>`;
 // layout: W,H, scale, safe box {x,y,w,h}, font sizes
 function cover(o){
-  const {W,H,s,box,h1,sub,wmH,chatW,chatF,showChat=true,showSub=true,gap} = o;
+  const {W,H,box,h1,sub,wmH,chatW,chatF,showChat=true,showSub=true,gap} = o;
   return `<div class="c" style="width:${W}px;height:${H}px">
   <div class="glow" style="width:${H*2}px;height:${H*2}px;right:${-H*.6}px;top:${-H*.5}px"></div>
   <div style="position:absolute;left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;display:flex;align-items:center;justify-content:space-between;gap:${gap}px">
@@ -63,7 +71,7 @@ const jobs = {
 (async()=>{
   const b = await chromium.launch();
   const p = await b.newPage();
-  const out = process.argv[2] || D + '/out';
+  const out = process.argv[2] || here;
   fs.mkdirSync(out,{recursive:true});
   for (const [name,o] of Object.entries(jobs)){
     await p.setViewportSize({width:o.W,height:o.H});
