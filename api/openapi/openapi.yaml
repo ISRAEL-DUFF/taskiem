@@ -47241,15 +47241,42 @@ paths:
                     type: boolean
                   can_change:
                     type: boolean
+                  require_second_way:
+                    type: string
+                    enum: ['off', privileged, everyone]
+                    description: 'The owner''s switch, "require a second way to sign in" (a passkey or an authenticator
+                      app): `off` (the default), `privileged` (the people who can pay, approve, publish or manage
+                      members) or `everyone`.'
+                  second_way_grace_days:
+                    type: integer
+                  second_way_due_at:
+                    type: string
+                    format: date-time
+                    description: When the grace ends. From then, a member the switch covers who has no second way loses
+                      the affected powers until they add one.
+                  members_without_second_way:
+                    type: integer
+                    description: How many members the switch covers (or would cover as `privileged`, while it is off)
+                      have neither a passkey nor an authenticator.
+                  you_have_second_way:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
     put:
       operationId: putSecurity
       tags:
       - Account
-      summary: Require passkeys for administrators, on or off
-      description: Owners only, confirmed as a factor change is (`account.reauth`, target `business.require_passkeys`).
-        Turning it on needs a passkey of the owner's own.
+      summary: Require passkeys for administrators, or a second way to sign in
+      description: 'Owners only. Give one of the two settings. `require_admin_passkeys` is confirmed as a factor change is
+        (`account.reauth`, target `business.require_passkeys`); turning it on needs a passkey of the owner''s own.
+        `require_second_way` (`off`, `privileged` or `everyone`) is the owner''s switch: a second way to sign in is a
+        passkey or an authenticator app, and is optional unless the owner requires it. Turning it on needs one of the
+        owner''s own (409 without), and a fresh proof with it (`account.reauth`, target `business.require_second_way`;
+        403 with `reauth` without). Seven days after it is turned on, or widened to `everyone`, a member it covers who
+        has neither loses the affected powers in this business until they add one: under `privileged`, paying,
+        approving, publishing and managing members and roles; under `everyone`, everything. Such a request answers 403
+        `second_way_required`. It holds for the member''s sessions, API keys and chat alike; a session made by the
+        business''s single sign-on is not held. GET /v1/me says `second_way` to a member it covers.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -47263,10 +47290,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [require_admin_passkeys]
               properties:
                 require_admin_passkeys:
                   type: boolean
+                require_second_way:
+                  type: string
+                  enum: ['off', privileged, everyone]
                 password:
                   type: string
                 totp:
@@ -47283,6 +47312,12 @@ paths:
                 properties:
                   require_admin_passkeys:
                     type: boolean
+                  require_second_way:
+                    type: string
+                    enum: ['off', privileged, everyone]
+                  second_way_due_at:
+                    type: string
+                    format: date-time
         default:
           $ref: '#/components/responses/Error'
   /v1/settings/advanced:
@@ -56737,6 +56772,24 @@ components:
                   type: boolean
                 password:
                   type: boolean
+        second_way:
+          type: object
+          description: 'The owner''s switch (PUT /v1/settings/security, `require_second_way`), for a member it covers:
+            its scope, whether the member has a passkey or an authenticator, when the grace ends, and whether their
+            powers are held back now.'
+          properties:
+            scope:
+              type: string
+              enum: [privileged, everyone]
+            covered:
+              type: boolean
+            has:
+              type: boolean
+            held:
+              type: boolean
+            due_at:
+              type: string
+              format: date-time
         number_check:
           type: object
           description: 'The recycled-number check (docs/spec/taskiem-for-everyone.md §5.4): `required` when this session

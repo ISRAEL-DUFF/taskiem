@@ -70,6 +70,30 @@ A tenant resets the passkeys only of people who belong to it alone: passkeys are
 
 The personal setting applies to the person, in every tenant. The business setting applies to that tenant alone: an administrator held by one business signs in with a password to another that does not require passkeys.
 
+## Requiring a second way to sign in
+
+A second way to sign in is a passkey or an authenticator app. It is **optional by default** (the founder's decision of 11 December 2026, after the security review's finding AUTH-4). Where it is not required, a member who signs in with a code to their phone alone is only as safe as their number: whoever comes to hold the number can act as them.
+
+An owner can require it, under **Settings → Security → Require a second way to sign in** (`PUT /v1/settings/security` with `require_second_way`):
+
+| Value | Who must have a second way |
+| --- | --- |
+| `off` | Nobody (the default) |
+| `privileged` | People who can pay, approve, publish or manage members |
+| `everyone` | Every member |
+
+- **Only an owner sets it**, and only with a second way of their own. The owner confirms with a fresh passkey or authenticator code (`account.reauth`, target `business.require_second_way`). An API key cannot set it.
+- **Seven days of grace.** The grace runs from when the switch is turned on, and again from when it is widened to `everyone`. During it nothing is held back. `GET /v1/me` tells a member the switch covers (`second_way`: `scope`, `has`, `due_at`, `held`), so the apps can ask them to add one.
+- **After the grace**, a member the switch covers who has neither a passkey nor an authenticator loses the affected powers in that business until they add one. Under `privileged` these are: paying (`money.pay`, `payroll.approve`), approving (`approval.decide`, `school.approve`, `school.results.approve`, and approvals that name a role of the business's own), publishing (`workflow.publish`, `page.publish`) and managing members (`member.manage`, `role.manage`). Under `everyone` it is everything in that business. Such a request answers `403` with `second_way_required`.
+- **It holds everywhere the member acts**: their sessions, their API keys and their chat. Adding a passkey or an authenticator needs no permission, so a held member can always add one. The powers return at once.
+- **Single sign-on.** A session made by the business's single sign-on is not held: the identity provider vouches for the person.
+- `privileged` covers a member through their permissions, or through holding a role of the business's own (such a role decides the approvals that name it).
+- `GET /v1/settings/security` shows the setting, when the grace ends and how many members it covers have no second way yet.
+
+Not built yet: asking the owner at setup and at the first payment whether to turn it on; a notice to each member when the switch is turned on; the phone app's screen for it.
+
+The switch lives in `api/second_way.go` (migration 01582). Test: `api/second_way_test.go`.
+
 ## Single sign-on
 
 An owner connects an OpenID Connect or SAML 2.0 identity provider under **Members → Single sign-on** (`POST /v1/sso`), and adds and verifies its domains. A provider signs in whoever it says is on those domains, owners included, so setting one up or pointing it at a domain is the owner's alone (`403` for anyone else, and for API keys); admins see the connections and change their roles, enforcement and JIT (`PUT /v1/sso/{id}`). A connection signs in someone who holds owner only once an owner has set it up or approved it (`owner_approved`): one an administrator added before setup was the owner's alone still signs other members in, but owners use their password or passkey until an owner approves it under **Members → Single sign-on** (`PUT /v1/sso/{id}` with `"owner_approved": true`, owners only; `false` withdraws it). Connections whose creator is an owner now counted as approved when this rule came in. It needs `TASKIEM_PUBLIC_URL`, which the provider's settings name: the OIDC redirect URI is `<public URL>/v1/auth/sso/oidc/callback`; for SAML, Taskiem publishes its metadata (entity id, ACS URL) at the address the page shows.

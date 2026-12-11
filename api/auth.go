@@ -119,6 +119,10 @@ type Principal struct {
 	SignedInAt time.Time
 	// Device marks a phone app's session, which stays signed in (devices.go).
 	Device bool
+	// SecondWay is the owner's switch as it stands for this member
+	// (second_way.go); heldBySecondWay are the permissions it took.
+	SecondWay       secondWay
+	heldBySecondWay map[string]bool
 	// EnrolOnly marks a password session of an administrator held to
 	// passkeys: it may only enrol one.
 	EnrolOnly bool
@@ -165,6 +169,15 @@ func (p *Principal) Can(perm string) bool {
 	return p.Permissions[perm]
 }
 
+// heldFor is whether the owner's switch holds back perm ("a|b": either),
+// which the principal would otherwise have (second_way.go).
+func (p *Principal) heldFor(perm string) bool {
+	if a, b, either := strings.Cut(perm, "|"); either {
+		return p.heldBySecondWay[a] || p.heldFor(b)
+	}
+	return p.heldBySecondWay[perm]
+}
+
 // businessRoles are the principal's roles that are not built in (a
 // "credit_officer"): each lets its holder decide approvals naming it.
 func (p *Principal) businessRoles() []string {
@@ -184,13 +197,16 @@ func (p *Principal) mayDecide(role *string) bool {
 	if p.Can(PermApprovalDecide) {
 		return true
 	}
+	if p.SecondWay.Held {
+		return false // approving is held back (second_way.go)
+	}
 	return role != nil && slices.Contains(p.businessRoles(), *role)
 }
 
 // mayDecideAny reports whether the principal may decide some approvals.
 func (p *Principal) mayDecideAny() bool {
 	// Working the orders decides the shop's own order steps (orderVoteRoles).
-	return p.Can(PermApprovalDecide) || len(p.businessRoles()) > 0 || p.Can(PermOrders)
+	return p.Can(PermApprovalDecide) || (len(p.businessRoles()) > 0 && !p.SecondWay.Held) || p.Can(PermOrders)
 }
 
 // currentApprovalRole is an approval's current role.
@@ -510,14 +526,35 @@ func (s *Server) loadRoles(ctx context.Context, p *Principal) error {
 				p.Permissions[perm] = true
 			}
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+		if len(p.Roles) == 0 || p.UserID == uuid.Nil {
+			return nil
+		}
+		// The owner's switch (second_way.go): past its grace, a member
+		// with no passkey or authenticator loses the affected powers.
+		w, err := s.secondWayTx(ctx, tx, p.TenantID, p.UserID, p.Permissions, len(p.businessRoles()) > 0)
+		if err != nil {
+			return err
+		}
+		if p.AuthMethod == "sso" {
+			w.Has, w.Held = true, false // the identity provider vouches
+		}
+		p.holdSecondWay(w)
+		return nil
 	})
 }
 
 func (s *Server) need(perm string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !principalFrom(r.Context()).Can(perm) {
+			if p := principalFrom(r.Context()); !p.Can(perm) {
+				if p.heldFor(perm) {
+					secondWayHeldOut(w)
+					return
+				}
 				writeErr(w, http.StatusForbidden, "requires "+perm)
 				return
 			}
@@ -647,6 +684,10 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	slices.Sort(perms)
 	out := map[string]any{"tenant_id": p.TenantID, "roles": p.Roles, "permissions": perms, "auth_method": p.AuthMethod, "enrol_passkey": p.EnrolOnly,
 		"passkey_reason": p.PasskeyReason}
+	if p.SecondWay.Covered {
+		// The owner's switch asks this member for a second way (second_way.go).
+		out["second_way"] = secondWayOut(p.SecondWay)
+	}
 	if codeSession(p) {
 		// A number unused for 180 days (number_check.go).
 		if hold, err := s.numberHoldOf(r, p); err == nil && hold.held {

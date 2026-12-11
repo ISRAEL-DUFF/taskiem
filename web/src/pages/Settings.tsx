@@ -97,6 +97,91 @@ interface SecurityView {
   you_have_passkey: boolean;
   deployment_requires: boolean;
   can_change: boolean;
+  /** The owner's switch: who must have a second way to sign in. */
+  require_second_way: SecondWayScope;
+  second_way_grace_days: number;
+  second_way_due_at?: string;
+  members_without_second_way: number;
+  you_have_second_way: boolean;
+}
+
+type SecondWayScope = "off" | "privileged" | "everyone";
+
+const secondWayWords: Record<SecondWayScope, string> = {
+  off: "Nobody has to (each person chooses)",
+  privileged: "People who can pay, approve, publish or manage members",
+  everyone: "Everyone",
+};
+
+/** "Require a second way to sign in" (the founder's decision of 11
+ * December 2026): optional by default. An owner may ask it of the people
+ * who can pay, approve, publish or manage members, or of everyone. After
+ * the days of grace, someone with no passkey or authenticator app cannot
+ * do those things until they add one. */
+function SecondWay({ v, reload }: { v: SecurityView; reload: () => void }) {
+  const { me } = useAuth();
+  const [scope, setScope] = useState<SecondWayScope>(v.require_second_way);
+  const [typed, setTyped] = useState("");
+  const act = useAction();
+  const f = me?.factors;
+  const changed = scope !== v.require_second_way;
+  return (
+    <>
+      <h3>Require a second way to sign in</h3>
+      <p className="hint">
+        A second way is a passkey or an authenticator app. With it, a code to someone's phone number is not enough to act as them. Once you turn this on, people have{" "}
+        {v.second_way_grace_days} days to add one. After that, anyone it covers who has none cannot pay, approve, publish or manage members here until they add one.{" "}
+        {v.members_without_second_way > 0 &&
+          `${v.members_without_second_way} ${v.members_without_second_way === 1 ? "person has" : "people have"} none yet${v.require_second_way === "off" ? " among those who can pay, approve, publish or manage members." : "."}`}
+        {v.second_way_due_at && ` The days of grace end ${fmtTime(v.second_way_due_at)}.`}
+      </p>
+      {!v.can_change ? (
+        <p>
+          <strong>Now:</strong> {secondWayWords[v.require_second_way]}
+        </p>
+      ) : (
+        <form
+          className="row"
+          style={{ alignItems: "flex-end", flexWrap: "wrap" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(async () => {
+              await put("/v1/settings/security", { require_second_way: scope, ...(await proof(f, typed, "business.require_second_way")) });
+              setTyped("");
+              reload();
+            }, "Saved");
+          }}
+        >
+          <Field label="Who must have one">
+            <select value={scope} onChange={(e) => setScope(e.target.value as SecondWayScope)} data-testid="second-way-scope">
+              {(Object.keys(secondWayWords) as SecondWayScope[]).map((k) => (
+                <option key={k} value={k}>
+                  {secondWayWords[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {changed && !f?.passkey && f?.totp && (
+            <Field label="Authenticator code">
+              <input type="text" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} required />
+            </Field>
+          )}
+          {changed && !f?.passkey && !f?.totp && f?.password && (
+            <Field label="Your password">
+              <PasswordInput autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} required />
+            </Field>
+          )}
+          <button className="primary" type="submit" disabled={act.busy || !changed || (scope !== "off" && !v.you_have_second_way)}>
+            Save
+          </button>
+        </form>
+      )}
+      {v.can_change && scope !== "off" && !v.you_have_second_way && (
+        <p className="hint">Add a passkey or an authenticator app of your own first, on your Account page.</p>
+      )}
+      <ErrorBox error={act.error} />
+    </>
+  );
 }
 
 /** Security: whether the business requires passkeys for its
@@ -159,6 +244,7 @@ function Security() {
           </form>
         )
       )}
+      <SecondWay v={v} reload={view.reload} />
     </div>
   );
 }

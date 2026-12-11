@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -231,13 +232,18 @@ func (s *Server) getSecurity(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	ctx := r.Context()
 	var on bool
-	var without int
+	var without, noWay int
+	var scope string
+	var wayAt *time.Time
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT require_admin_passkeys FROM tenants WHERE id = $1`, p.TenantID).Scan(&on); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT require_admin_passkeys, require_second_way, require_second_way_at FROM tenants WHERE id = $1`, p.TenantID).Scan(&on, &scope, &wayAt); err != nil {
 			return err
 		}
 		var err error
-		without, err = s.adminsWithoutPasskey(ctx, tx, p.TenantID)
+		if without, err = s.adminsWithoutPasskey(ctx, tx, p.TenantID); err != nil {
+			return err
+		}
+		noWay, err = s.membersWithoutSecondWay(ctx, tx, p.TenantID, scope)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
@@ -250,8 +256,21 @@ func (s *Server) getSecurity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"require_admin_passkeys": on, "admins_without_passkey": without,
-		"you_have_passkey": mine, "deployment_requires": s.RequireAdminPasskeys, "can_change": isOwner(p)})
+	out := map[string]any{"require_admin_passkeys": on, "admins_without_passkey": without,
+		"you_have_passkey": mine, "deployment_requires": s.RequireAdminPasskeys, "can_change": isOwner(p),
+		// The owner's switch (second_way.go).
+		"require_second_way": scope, "second_way_grace_days": int(secondWayGrace.Hours() / 24), "members_without_second_way": noWay,
+		"you_have_second_way": mine || p.SecondWay.Has}
+	if wayAt != nil {
+		out["second_way_due_at"] = wayAt.Add(secondWayGrace).UTC().Format(time.RFC3339)
+	}
+	if p.UserID != uuid.Nil && !mine {
+		_ = s.tx(r, func(tx pgx.Tx) error {
+			out["you_have_second_way"] = s.totpEnrolled(ctx, tx, p.UserID)
+			return nil
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // adminsWithoutPasskey counts the business's administrators who have no
@@ -316,15 +335,20 @@ func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Require *bool `json:"require_admin_passkeys"`
+		Require   *bool   `json:"require_admin_passkeys"`
+		SecondWay *string `json:"require_second_way"`
 		factorProof
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if req.Require == nil {
-		s.fail(w, r, fmt.Errorf("%w: require_admin_passkeys is true or false", errBadRequest))
+	if (req.Require == nil) == (req.SecondWay == nil) {
+		s.fail(w, r, fmt.Errorf("%w: give one of require_admin_passkeys (true or false) and require_second_way (off, privileged or everyone)", errBadRequest))
+		return
+	}
+	if req.SecondWay != nil {
+		s.putSecondWay(w, r, *req.SecondWay, req.factorProof)
 		return
 	}
 	ctx := r.Context()
