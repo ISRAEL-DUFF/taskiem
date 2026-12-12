@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -42,9 +41,17 @@ func (c *client) upload(manifest, module []byte) (int, map[string]any) {
 	return resp.StatusCode, out
 }
 
+// ledgerFlow pays through the example ledger. A payments connector's write
+// sends money out, so it stands behind an approval that shows what is sent
+// (docs/governance.md, Workflows that pay).
 const ledgerFlow = `{"schema":"wd/v1","id":"wf_pay","version":1,"name":"pay","trigger":{"type":"manual"},
-  "steps":[{"id":"pay","type":"connector","connector":"x_example_ledger@1","action":"create_payment",
+  "steps":[{"id":"ok","type":"approval","config":{"role":"owner","timeout":"24h","subject":{"amount":"=trigger.body.amount","account_number":"=trigger.body.account_number"}}},
+    {"id":"pay","type":"connector","connector":"x_example_ledger@1","action":"create_payment","needs":["ok"],"when":"=steps.ok.output.decision == 'approved'",
     "connection":"main","input":{"amount":"=trigger.body.amount","account_number":"=trigger.body.account_number"}}]}`
+
+// ledgerReads reads the example ledger's balance: nothing is sent.
+const ledgerReads = `{"schema":"wd/v1","id":"wf_balance","version":1,"name":"balance","trigger":{"type":"manual"},
+  "steps":[{"id":"balance","type":"connector","connector":"x_example_ledger@1","action":"get_balance","connection":"main","input":{}}]}`
 
 func TestTenantConnectorUploadAndRun(t *testing.T) {
 	manifest, module := wasmtest.Example(t)
@@ -116,9 +123,9 @@ func TestTenantConnectorUploadAndRun(t *testing.T) {
 	// Acme pays through it, end to end.
 	acme.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "x_example_ledger@1", "name": "main",
 		"credentials": map[string]string{"api_key": "ledger-key"}})
-	wf := publishFlow(t, acme, ledgerFlow)
+	wf, key := publishPaying(t, w, acme, ledgerFlow)
 	run := acme.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"amount": 5000, "account_number": "0123456789"}})["run_id"].(string)
-	w.env.Drain(t)
+	approveToPay(t, w, acme, key, run)
 	got := acme.must(200, "GET", "/v1/runs/"+run, nil)
 	if st := got["run"].(map[string]any)["status"]; st != "completed" || !strings.Contains(toJSON(got), "pay_9") {
 		t.Fatalf("run: %v\n%s", st, toJSON(got["events"]))
@@ -161,21 +168,14 @@ func TestTenantConnectorRunKeepsItsVersion(t *testing.T) {
 	}
 	acme.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "x_example_ledger@1", "name": "main",
 		"credentials": map[string]string{"api_key": "ledger-key"}})
-	flow := `{"schema":"wd/v1","id":"wf_pay","version":1,"name":"pay","trigger":{"type":"manual"},
-  "steps":[{"id":"ok","type":"approval","config":{"role":"owner","timeout":"24h"}},
-    {"id":"pay","type":"connector","connector":"x_example_ledger@1","action":"create_payment","needs":["ok"],
-    "connection":"main","input":{"amount":"=trigger.body.amount","account_number":"=trigger.body.account_number"}}]}`
-	wf := publishFlow(t, acme, flow)
+	wf, key := publishPaying(t, w, acme, ledgerFlow)
 	start := func() runtime.RunRef {
 		id := acme.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"amount": 5000, "account_number": "0123456789"}})["run_id"].(string)
 		return runtime.RunRef{TenantID: tenant, ID: uuid.MustParse(id)}
 	}
 	approve := func(ref runtime.RunRef) {
 		t.Helper()
-		if err := w.env.Store.DecideApproval(context.Background(), ref, "ok", "approved", "checker", "web"); err != nil {
-			t.Fatal(err)
-		}
-		w.env.Drain(t)
+		approveToPay(t, w, acme, key, ref.ID.String())
 	}
 	waiting := start()
 

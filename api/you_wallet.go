@@ -1378,7 +1378,7 @@ func (s *Server) youWithdraw(w http.ResponseWriter, r *http.Request) {
 		if wfNow == nil || *wfNow != wf || deref(code) != to.BankCode || deref(number) != to.AccountNumber {
 			return changed
 		}
-		version, err := deployedVersion(ctx, tx, wf, "prod")
+		version, err := s.managedVersionTx(ctx, tx, s.remakeFor(r), wf)
 		if err != nil {
 			return err
 		}

@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -364,6 +365,30 @@ func TestLinkedMoneyNamesItsInvoice(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+	// A run is held to the payment it names (PAY-4): another amount or
+	// account is refused, the bill's own figures claim it for that run,
+	// and no second run takes it.
+	held := &links.Payments{Pool: w.env.DB.App}
+	run, other := uuid.New(), uuid.New()
+	right := links.BillPaymentCheck{AmountKobo: 1000000, BankCode: "035", AccountNumber: "8800000001", Token: pay.Token}
+	for what, in := range map[string]links.BillPaymentCheck{
+		"another amount":  {AmountKobo: 900000000, BankCode: "035", AccountNumber: "8800000001", Token: pay.Token},
+		"another account": {AmountKobo: 1000000, BankCode: "035", AccountNumber: "0000000009", Token: pay.Token},
+		"another bank":    {AmountKobo: 1000000, BankCode: "044", AccountNumber: "8800000001", Token: pay.Token},
+	} {
+		if _, err := held.CheckBillPayment(ctx, buyerT, run, pay.ID, in); !errors.Is(err, links.ErrInvalid) {
+			t.Errorf("a run with %s passed the bill's check: %v", what, err)
+		}
+	}
+	if got, err := held.CheckBillPayment(ctx, buyerT, run, pay.ID, right); err != nil || got.RunID == nil || *got.RunID != run {
+		t.Fatalf("the bill's own figures: %+v %v", got, err)
+	}
+	if _, err := held.CheckBillPayment(ctx, buyerT, run, pay.ID, right); err != nil {
+		t.Errorf("the same run, asked again: %v", err)
+	}
+	if _, err := held.CheckBillPayment(ctx, buyerT, other, pay.ID, right); !errors.Is(err, links.ErrInvalid) {
+		t.Errorf("a second run took the payment: %v", err)
 	}
 	// The token answers once the rail took the money (the payout step
 	// answered): not while the payment waits for its approver.

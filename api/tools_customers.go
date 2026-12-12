@@ -178,7 +178,7 @@ func (s *Server) customerVerdict(ctx context.Context, tx pgx.Tx, tenant uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	care, err := wdcheck.ToolCare(def, reg, find)
+	care, err := wdcheck.ToolCare(def, reg, find, s.childrenCare(ctx, tx, reg, t.Workflow))
 	if err != nil {
 		return nil, err
 	}

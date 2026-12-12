@@ -1054,7 +1054,10 @@ type managedWorkflow struct {
 // its next version, and publishes it: or, with four-eyes on publishing,
 // asks for it to be published, which a second person approves.
 func (s *Server) managedWorkflowTx(r *http.Request, tx pgx.Tx, mw managedWorkflow, doc []byte, have *uuid.UUID, fourEyes bool) (uuid.UUID, int, error) {
-	ctx := r.Context()
+	// Taskiem's own writing: the one writer of a managed workflow's
+	// versions, and the one publisher of a paying workflow that needs no
+	// owner's passkey (managed.go, moneyguard.go).
+	ctx := managedWrite(r.Context())
 	p := principalFrom(ctx)
 	var wf uuid.UUID
 	var err error
@@ -1074,6 +1077,9 @@ func (s *Server) managedWorkflowTx(r *http.Request, tx pgx.Tx, mw managedWorkflo
 		if _, err := tx.Exec(ctx, `UPDATE workflow_versions SET template_id = $3 WHERE workflow_id = $1 AND version = $2`, wf, v, mw.Template); err != nil {
 			return uuid.Nil, 0, err
 		}
+	}
+	if err := recordManagedTx(ctx, tx, p.TenantID, wf, v, mw.Name, doc); err != nil {
+		return uuid.Nil, 0, err
 	}
 	detail := map[string]any{"name": mw.Name, "version": v, "state": "draft", "via": "receive_money"}
 	if mw.Template != "" {
@@ -1184,13 +1190,22 @@ const withdrawStepUp = "receive_money.withdraw"
 // authenticator code (the founder, 2 December 2026: as a bank app asks for
 // the PIN before money leaves). Wrong PINs count with every other PIN try
 // (five in 15 minutes lock it). With no proof it answers 403 step_up with
-// the ways the person has, "pin" first. An API key is not asked: it has no
-// second factor, and the approval rule still holds what it starts. It
-// returns how it was confirmed ("" for a key), or false once it answered.
+// the ways the person has, "pin" first. An API key, which has no second
+// factor, is refused: a withdrawal is asked for by a person. It returns
+// how it was confirmed, or false once it answered.
 func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withdrawReq) (string, bool) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil {
-		return "", true
+		// A withdrawal is asked for by a person (security audit, finding
+		// AUTHZ-7): a key has no PIN and no passkey to prove one with.
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			return auditTx(r, tx, "receive_money.withdraw.refused", p.TenantID.String(), map[string]any{"why": "not a person", "via": p.AuthMethod})
+		}); err != nil {
+			s.fail(w, r, err)
+			return "", false
+		}
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "a person confirms withdrawals, with their PIN, passkey or authenticator code: an API key cannot ask for one", "code": "person_only"})
+		return "", false
 	}
 	target := p.TenantID.String()
 	if req.PIN != "" {
@@ -1297,7 +1312,7 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 	var version int
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		version, err = deployedVersion(r.Context(), tx, *m.WithdrawWorkflow, "prod")
+		version, err = s.managedVersionTx(r.Context(), tx, s.remakeFor(r), *m.WithdrawWorkflow)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)

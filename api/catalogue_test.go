@@ -17,8 +17,11 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 )
 
+// catalogueFlow pays through the catalogue's ledger, behind an approval
+// that shows what is sent (docs/governance.md, Workflows that pay).
 const catalogueFlow = `{"schema":"wd/v1","id":"wf_pay","version":1,"name":"pay","trigger":{"type":"manual"},
-  "steps":[{"id":"pay","type":"connector","connector":"p_acme_ledger@1","action":"create_payment",
+  "steps":[{"id":"ok","type":"approval","config":{"role":"owner","timeout":"24h","subject":{"amount":"=trigger.body.amount","account_number":"=trigger.body.account_number"}}},
+    {"id":"pay","type":"connector","connector":"p_acme_ledger@1","action":"create_payment","needs":["ok"],"when":"=steps.ok.output.decision == 'approved'",
     "connection":"main","input":{"amount":"=trigger.body.amount","account_number":"=trigger.body.account_number"}}]}`
 
 // fullChecklist confirms every review checklist item (engine/catalogue).
@@ -216,12 +219,12 @@ func TestCatalogueSubmitReviewInstall(t *testing.T) {
 	// drift, recorded for Globex.
 	globex.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "p_acme_ledger@1", "name": "main",
 		"credentials": map[string]string{"api_key": "ledger-key"}})
-	wf := publishFlow(t, globex, catalogueFlow)
+	wf, passkey := publishPaying(t, w, globex, catalogueFlow)
 	mu.Lock()
 	status = "settled"
 	mu.Unlock()
 	run := globex.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"amount": 5000, "account_number": "0123456789"}})["run_id"].(string)
-	w.env.Drain(t)
+	approveToPay(t, w, globex, passkey, run)
 	res := globex.must(200, "GET", "/v1/runs/"+run, nil)
 	if st := res["run"].(map[string]any)["status"]; st != "completed" || !strings.Contains(toJSON(res), "pay_7") {
 		t.Fatalf("run: %v\n%s", st, toJSON(res["events"]))

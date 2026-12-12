@@ -74,7 +74,7 @@ func TestToolCare(t *testing.T) {
 		"a form asks a person: yes": {toolDoc(plainTool, `[{"id":"ask","type":"form","config":{"title":"Why?","schema":{"type":"object","properties":{"why":{"type":"string"}}},"to":{"email":"a@b.test"}}}]`, ""),
 			wdcheck.CareYes, []string{"ask"}},
 	} {
-		got, err := wdcheck.ToolCare(c.doc, reg, find)
+		got, err := wdcheck.ToolCare(c.doc, reg, find, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

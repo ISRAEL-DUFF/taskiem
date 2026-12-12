@@ -51,6 +51,18 @@ func (s *Store) startSubflow(ctx context.Context, tx pgx.Tx, run runRow, ev deci
 	case err != nil:
 		return nil, err
 	}
+	// A workflow Taskiem keeps for the business (Pay one person and the
+	// like) pays on its own word: it is started by Taskiem's own screens,
+	// which hold the run to a confirmed payment, and by no other workflow
+	// but another Taskiem keeps (moneyguard.go).
+	var kept, parentKept bool
+	if err := tx.QueryRow(ctx, `SELECT (SELECT managed IS NOT NULL FROM workflows WHERE id = $1), (SELECT managed IS NOT NULL FROM workflows WHERE id = $2)`,
+		wf, run.workflowID).Scan(&kept, &parentKept); err != nil {
+		return nil, err
+	}
+	if kept && !parentKept {
+		return failStep("Taskiem keeps the workflow %s for the business and starts it itself: another workflow does not run it", name)
+	}
 	version := p.Subflow.Version
 	if version == 0 {
 		if active == nil {

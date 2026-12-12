@@ -34,6 +34,8 @@ const (
 	publishNotReady  = "not_ready"
 	publishInTheApp  = "in_the_app"
 	publishForbidden = "forbidden"
+	// publishWithPasskey: it pays, so its owner publishes it in the app.
+	publishWithPasskey = "passkey"
 )
 
 // publishFromChat publishes version v of wf for the chat's person, as the
@@ -93,6 +95,14 @@ func (s *Server) publishFromChat(ctx context.Context, c *chat, wf uuid.UUID, v i
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "workflow.publish", fmt.Sprintf("%s/%d", wf, v), map[string]any{"digest": digest})
 	})
+	if errors.Is(err, errOwnerPublishes) {
+		// A workflow that pays is the owner's to publish, with a passkey,
+		// which a chat cannot take (moneyguard.go): it stays a draft.
+		if isOwnerOf(c.p) {
+			return publishWithPasskey, nil, nil
+		}
+		return publishForbidden, nil, nil
+	}
 	if err != nil {
 		return "", nil, err
 	}
@@ -121,6 +131,8 @@ func (s *Server) publishReply(ctx context.Context, c *chat, state, name string, 
 		return c.t("wa.publish.in_app", "link", s.waLink(c, "/workflows/"+wf.String()))
 	case publishForbidden:
 		return c.t("wa.publish.denied", "org", c.tenant.Name)
+	case publishWithPasskey:
+		return c.t("wa.tool.step_up", "tool", whatsapp.SafeText(name))
 	}
 	return c.t("wa.publish.not_ready", "name", whatsapp.SafeText(name)) + "\n" + s.needLines(c, needs)
 }

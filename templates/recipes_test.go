@@ -52,7 +52,7 @@ func TestRecipeGuards(t *testing.T) {
 	}
 	list, _ := lib.Get("tool-list-and-act")
 	doc, _ := list.Instantiate(list.Examples(), "")
-	care, err := wdcheck.ToolCare(doc, reg, nil)
+	care, err := wdcheck.ToolCare(doc, reg, nil, nil)
 	if err != nil || care.Level != wdcheck.CareYes || len(care.If) != 1 {
 		t.Fatalf("care: %+v %v", care, err)
 	}

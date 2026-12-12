@@ -824,6 +824,20 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 			p.mode = modeDone
 			return w.recordFailure(ctx, tx, p, "fatal", err.Error())
 		}
+		// A step that sends money out is sent only from a workflow Taskiem
+		// keeps, or behind an approval given with a passkey by someone who
+		// may pay it (moneyguard.go). Checked before the intent: a step
+		// with one recorded passed it then.
+		if len(intents) == 0 {
+			why, err := w.moneyGuard(ctx, tx, p, def, wfID, version)
+			if err != nil {
+				return err
+			}
+			if why != "" {
+				p.mode = modeDone
+				return w.recordFailure(ctx, tx, p, "fatal", why)
+			}
+		}
 		if !p.class.IsWrite() {
 			return takeRate(ctx, tx, p)
 		}

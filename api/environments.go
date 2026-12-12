@@ -41,6 +41,12 @@ func deployTargets(ctx context.Context, tx pgx.Tx, gitEnv string) ([]string, err
 
 // deployTx makes version v what env runs, and registers its triggers there.
 func (s *Server) deployTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, env string, v int, d *wd.Definition, by *string, from string) error {
+	// Of a workflow Taskiem keeps, only the newest version Taskiem wrote
+	// (managed.go): a publish, a promotion, a Git sync or a new
+	// environment puts nothing else in front of its runs.
+	if err := managedDeployable(ctx, tx, wf, v); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO deployments (tenant_id, workflow_id, environment, version, deployed_by, promoted_from) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''))
 		ON CONFLICT (workflow_id, environment) DO UPDATE SET version = $4, deployed_by = $5, promoted_from = NULLIF($6, ''), deployed_at = now()`,
 		tenant, wf, env, v, by, from); err != nil {

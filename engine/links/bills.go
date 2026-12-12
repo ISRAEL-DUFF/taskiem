@@ -589,6 +589,55 @@ func (p *Payments) PayoutSent(ctx context.Context, tx pgx.Tx, tenant, run uuid.U
 	return MarkPayoutSentTx(ctx, tx, tenant, run, payoutRef)
 }
 
+// BillPaymentCheck is what a run is about to pay for a bill payment.
+type BillPaymentCheck struct {
+	AmountKobo    int64
+	BankCode      string
+	AccountNumber string
+	Token         string
+}
+
+// CheckBillPayment holds a run to the bill payment it names, before it
+// asks for approval or pays (security audit, finding PAY-4): the payment
+// is this business's, still pending, started with this run or with none
+// yet (it is then this run's, and no other's), and what the run would pay
+// (the amount, the bank, the account, what the transfer carries) is what
+// Taskiem recorded from the bill when the payment was started. Anything
+// else is ErrInvalid: a run with an account or an amount written in pays
+// nothing.
+func (p *Payments) CheckBillPayment(ctx context.Context, tenant, run, payment uuid.UUID, in BillPaymentCheck) (BillPayment, error) {
+	var out BillPayment
+	err := db.InTenantTx(ctx, p.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var amount int64
+		var bank, account, token, status string
+		var of *uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT amount_kobo, bank_code, account_number, token, status, run_id FROM bill_payments WHERE id = $1 FOR UPDATE`, payment).
+			Scan(&amount, &bank, &account, &token, &status, &of)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		switch {
+		case status != "pending":
+			return fmt.Errorf("%w: this payment of a bill is %s already", ErrInvalid, status)
+		case of != nil && *of != run:
+			return fmt.Errorf("%w: this payment of a bill was started with another run", ErrInvalid)
+		case amount != in.AmountKobo || bank != in.BankCode || account != in.AccountNumber || token != in.Token:
+			return fmt.Errorf("%w: the amount, the bank, the account or the reference of this run is not the bill payment's", ErrInvalid)
+		}
+		if of == nil {
+			if _, err := tx.Exec(ctx, `UPDATE bill_payments SET run_id = $2 WHERE id = $1`, payment, run); err != nil {
+				return err
+			}
+		}
+		out, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM bill_payments p JOIN bills b ON b.id = p.bill_id WHERE p.id = $1`, payment))
+		return err
+	})
+	return out, err
+}
+
 // FinishBillPayment is FinishBillPaymentTx in a transaction of tenant's.
 func (p *Payments) FinishBillPayment(ctx context.Context, tenant, payment uuid.UUID, status, accountName string) (BillPayment, error) {
 	var out BillPayment

@@ -6,6 +6,7 @@ import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Json, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { requestDetails, requestTitle, type Posting } from "../lib/schoolPayments";
 import { subjectWords } from "../lib/approvals";
+import { postPublish } from "../lib/ownerPublish";
 import { shortWhen } from "../lib/time";
 import { Icon } from "../icons";
 import { VoiceTextarea } from "../voiceType";
@@ -290,7 +291,11 @@ function PublishReviews() {
   const act = useAction();
   if (!data || data.requests.length === 0) return error ? <ErrorBox error={error} /> : null;
   const decide = (r: PublishRequest, verdict: "approve" | "reject") =>
-    act.run(async () => (await post(`/v1/workflows/${r.workflow_id}/versions/${r.version}/publish/${verdict}`), reload()), "Decision recorded");
+    act.run(
+      // Approving a workflow that pays asks its owner for a passkey (lib/ownerPublish).
+      async () => (await postPublish(`/v1/workflows/${r.workflow_id}/versions/${r.version}/publish/${verdict}`), reload()),
+      "Decision recorded",
+    );
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Publishing to review</h2>

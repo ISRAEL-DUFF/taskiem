@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -241,6 +242,14 @@ func (s *Server) getPolicy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"versions": out})
 }
 
+// taskiemPolicy reports whether name is an approval rule Taskiem keeps
+// for a business (taskiem_payments, taskiem_withdrawals): who approves a
+// payment or a withdrawal. Only Taskiem's own settings write one (security
+// audit, finding AUTHZ-2): the policy routes and Git sync do not. A
+// version Taskiem wrote that waits for a second person is still approved
+// through decidePolicy.
+func taskiemPolicy(name string) bool { return strings.HasPrefix(name, "taskiem_") }
+
 // putPolicy saves a new version of a policy. With four-eyes on policy
 // edits it waits for a second person; otherwise it is active at once. Runs
 // already started keep the version they started with.
@@ -248,6 +257,10 @@ func (s *Server) putPolicy(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 	if !policy.ValidName(name) {
 		s.fail(w, r, fmt.Errorf("%w: policy names are lower-case letters, digits and _", errBadRequest))
+		return
+	}
+	if taskiemPolicy(name) {
+		s.fail(w, r, fmt.Errorf("%w: Taskiem keeps the approval rules named taskiem_ (who approves payments and withdrawals): change them under Payments and Receive money", errForbidden))
 		return
 	}
 	var req struct {
@@ -799,8 +812,17 @@ func (s *Server) decidePublish(approve bool) http.HandlerFunc {
 		}
 		var req struct {
 			Comment string `json:"comment"`
+			// Passkey confirms approving a version that sends money out:
+			// an owner's (moneyguard.go).
+			stepUpProof
 		}
 		_ = decodeBody(r, &req)
+		if approve {
+			var ok bool
+			if r, ok = s.ownerPublishProof(w, r, req.stepUpProof, wf, v, false); !ok {
+				return
+			}
+		}
 		var d publishDecision
 		err = s.tx(r, func(tx pgx.Tx) error {
 			var err error
@@ -809,6 +831,10 @@ func (s *Server) decidePublish(approve bool) http.HandlerFunc {
 			})
 			return err
 		})
+		if errors.Is(err, errOwnerPublishes) {
+			s.refuseOwnerPublish(w, r, wf, v)
+			return
+		}
 		s.answerPublishDecision(w, r, p.TenantID, wf, v, approve, d, err)
 	}
 }

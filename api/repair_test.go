@@ -178,10 +178,10 @@ func (rw *repairWorld) prompts() string {
 }
 
 const (
-	stepCharge = `{"id":"charge","type":"connector","connector":"fakepay@1","action":"transfer",
+	stepCharge = `{"id":"charge","type":"connector","connector":"fakework@1","action":"transfer",
 	  "input":{"amount":"=trigger.body.amount","logical_id":"=trigger.body.id","memo":"=secrets.charge_memo"}}`
-	stepVerify = `{"id":"verify","type":"connector","needs":["charge"],"connector":"fakepay@1","action":"verify","input":{"reference":"=steps.charge.output.reference"}}`
-	stepNotify = `{"id":"notify","type":"connector","needs":["verify"],"connector":"fakepay@1","action":"notify","retry":{"max":0},
+	stepVerify = `{"id":"verify","type":"connector","needs":["charge"],"connector":"fakework@1","action":"verify","input":{"reference":"=steps.charge.output.reference"}}`
+	stepNotify = `{"id":"notify","type":"connector","needs":["verify"],"connector":"fakework@1","action":"notify","retry":{"max":0},
 	  "input":{"logical_id":"=trigger.body.id + '-' + trigger.body.customer.name"}}`
 	missingCustomer = "trigger.body.customer.name"
 	defaulted       = "(has(trigger.body.customer) ? trigger.body.customer.name : 'unknown')"
@@ -453,7 +453,7 @@ func TestRepairTransientRetry(t *testing.T) {
 		return rt.NoFault
 	}
 	rw.owner.must(204, "PUT", "/v1/secrets/prod/charge_memo", map[string]any{"value": "m"})
-	notify := `{"id":"notify","type":"connector","needs":["verify"],"connector":"fakepay@1","action":"notify","retry":{"max":0},"input":{"logical_id":"=trigger.body.id + '-n'"}}`
+	notify := `{"id":"notify","type":"connector","needs":["verify"],"connector":"fakework@1","action":"notify","retry":{"max":0},"input":{"logical_id":"=trigger.body.id + '-n'"}}`
 	wf := rw.publish(t, stepCharge+","+stepVerify+","+notify)
 	run := rw.failRun(t, wf, map[string]any{"amount": 500, "id": "o-5"}, "failed")
 	p := rw.only(t, run)

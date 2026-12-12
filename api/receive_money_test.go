@@ -409,9 +409,13 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 	partner.must(200, "POST", path, map[string]any{"decision": "approved",
 		"passkey": stepUp(t, partner, partnerKey, "approval.decide", run["run_id"].(string)+"/"+step+"/approved")})
 
-	// Started another way, the workflow takes no account of the starter's.
-	owner.must(422, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"environment": "prod",
+	// It is not started another way: Taskiem keeps it and starts it itself.
+	owner.must(403, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"environment": "prod",
 		"input": map[string]any{"amount_naira": 100, "request_id": "x", "bank_code": "044", "account_number": "9999999999"}})
+	// Nor does an API key ask for a withdrawal: a person does (AUTHZ-7).
+	if st, e := keyFor(t, owner, "", "run.start", "invoice.read").do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 100000}); st != 403 || e["code"] != "person_only" {
+		t.Errorf("an API key asked for a withdrawal: %d %v", st, e)
+	}
 	// A key limited to another environment reaches none of it.
 	dev := keyFor(t, owner, "dev", "run.start", "invoice.read")
 	dev.must(403, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 100000})

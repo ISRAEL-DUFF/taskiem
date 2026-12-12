@@ -548,6 +548,7 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 //	approval.decide       <run>/<step>/<approved|rejected>
 //	account.reauth        passkey.add, passkey.remove/<id>, totp.setup,
 //	                      password.change, whatsapp.link, whatsapp.pin
+//	workflow.publish      <workflow>/<version>/<digest>, for one that pays
 //	key.rotate, key.byok.enable, key.byok.credentials, key.byok.disable
 //	                      <tenant id>
 //	receive_money.account, receive_money.sweep
@@ -564,6 +565,7 @@ var stepUpOps = map[string]bool{
 	payOpConfirm: true, payOpApprove: true, payOpBatch: true, staffOpAccount: true,
 	payrollOpReveal:     true,
 	payoutAccountStepUp: true, sweepStepUp: true, withdrawStepUp: true,
+	stepUpOpPublish: true,
 }
 
 // stepUpScope is what a step-up challenge is bound to.

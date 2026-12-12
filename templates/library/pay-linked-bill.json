@@ -2,7 +2,7 @@
   "id": "pay-linked-bill",
   "title": "Linked trade: settle with approval",
   "summary": "Settle a bill from a linked business on Taskiem from your own account, after one sign-off; their invoice is counted settled by itself.",
-  "description": "Started by Pay on a bill from a linked business. The name on their account is checked with your connected account, someone with the chosen role signs it off seeing that name, and the transfer goes once (it carries the bill's reference, so their Taskiem counts it towards that invoice, and a retry never sends twice). Taskiem waits for the bank to confirm and records the outcome on the bill; a transfer that could not be made is recorded as not paid, and one the bank never confirmed as unknown, so the bill is never left unrecorded.",
+  "description": "Started by Pay on a bill from a linked business. Taskiem first checks the run against the bill's own payment (the amount, the bank and the account it recorded from the bill), so a run with other details pays nothing. The name on their account is checked with your connected account, someone with the chosen role signs it off with a passkey, seeing that name, and the transfer goes once (it carries the bill's reference, so their Taskiem counts it towards that invoice, and a retry never sends twice). Taskiem waits for the bank to confirm and records the outcome on the bill; a transfer that could not be made is recorded as not paid, and one the bank never confirmed as unknown, so the bill is never left unrecorded.",
   "category": "suppliers",
   "tags": [
     "linked"
@@ -124,6 +124,20 @@
     },
     "steps": [
       {
+        "id": "check_bill",
+        "type": "connector",
+        "name": "Check this is the bill's own payment",
+        "connector": "bills@1",
+        "action": "check",
+        "input": {
+          "payment_id": "=trigger.body.payment_id",
+          "amount_kobo": "=trigger.body.amount_kobo",
+          "bank_code": "=trigger.body.bank_code",
+          "account_number": "=trigger.body.account_number",
+          "token": "=trigger.body.token"
+        }
+      },
+      {
         "id": "check_name",
         "type": "capability",
         "uses": "resolve_account",
@@ -132,13 +146,17 @@
         "input": {
           "bank_code": "=trigger.body.bank_code",
           "account_number": "=trigger.body.account_number"
-        }
+        },
+        "needs": [
+          "check_bill"
+        ]
       },
       {
         "id": "approve_payment",
         "type": "approval",
         "name": "Get the payment approved",
         "needs": [
+          "check_bill",
           "check_name"
         ],
         "config": {
@@ -163,6 +181,7 @@
         "name": "Pay the supplier",
         "connection": "{{rail_connection}}",
         "needs": [
+          "check_bill",
           "check_name",
           "approve_payment"
         ],

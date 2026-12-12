@@ -206,6 +206,9 @@ func (s *Server) undeploy(w http.ResponseWriter, r *http.Request) {
 		if err := s.refuseGitManaged(r.Context(), tx, wf); err != nil {
 			return err
 		}
+		if err := refuseManaged(r.Context(), tx, wf); err != nil {
+			return err
+		}
 		v, err := deployedVersion(r.Context(), tx, wf, env)
 		if err != nil {
 			return err
