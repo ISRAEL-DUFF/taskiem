@@ -143,13 +143,18 @@ func (s *Server) openConnectLink(ctx context.Context, tok string) (*connectLink,
 // connectAsker reports whether the request comes from the person the link
 // was made for: their own session, in any business or on their own side.
 // A session held to its passkey, or held for a number long unused, is not
-// one. With a cookie, the request carries the header our own pages send.
+// one; nor is one made by single sign-on, outside the link's business. With a cookie, the request carries the header our own pages send.
 func (s *Server) connectAsker(r *http.Request, l *connectLink) bool {
 	p, err := s.resolve(r)
 	if err != nil || p == nil || p.UserID != l.User || p.KeyID != uuid.Nil || p.Agent != nil || p.EndUser != nil || p.PasskeyRequired {
 		return false
 	}
 	if p.viaCookie && r.Method != http.MethodGet && r.Header.Get(csrfHeader) == "" {
+		return false
+	}
+	// A session made by single sign-on is its business's only: it does
+	// not stand for the person in another business's link.
+	if p.AuthMethod == "sso" && p.TenantID != l.Tenant {
 		return false
 	}
 	if codeSession(p) {
