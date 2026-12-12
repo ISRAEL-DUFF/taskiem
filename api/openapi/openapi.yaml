@@ -43717,6 +43717,11 @@ paths:
         another business, or has a side of their own (a money space, or an account by phone), nothing is removed and no
         session is ended. Instead (200) this business's own "passkeys for administrators" rule lets them sign in
         another way for 7 days; they remove their own passkeys, or an operator resets them.
+
+        A reset is a factor change: the caller gives the proof FactorProof describes (a passkey assertion is for
+        `account.reauth` and `passkey.reset/<user>`); 403 with `reauth` without it. It is made by a person, never with
+        an API key, and never for the caller's own id (403): one's own passkeys are removed with
+        `DELETE /v1/me/passkeys/{id}`.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -43732,6 +43737,11 @@ paths:
           type: string
           format: uuid
         description: User id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FactorProof'
       responses:
         '200':
           description: The member also uses Taskiem outside this business; their passkeys stay, and this business's

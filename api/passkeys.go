@@ -476,6 +476,10 @@ const passkeyWaiver = 7 * 24 * time.Hour
 // administrators" rule lets them sign in to this business another way,
 // their passkeys and their sessions untouched; they remove their own, or
 // an operator resets them (taskiem passkeys reset).
+//
+// It is a factor change, so it asks a fresh proof of the caller's own
+// (proveFactor, action passkey.reset/<user>; 403 reauth), and it is never
+// for the caller's own id.
 func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 	user, err := uuid.Parse(chi.URLParam(r, "user"))
 	if err != nil {
@@ -483,6 +487,27 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	// A reset is a factor change: it is made by a person, for someone
+	// else, with a fresh proof of the caller's own. One's own passkeys
+	// are removed under Account, each behind its proof (removePasskey):
+	// taken through here, a session alone would delete them all, and the
+	// password would then enrol another's.
+	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.Agent != nil {
+		writeErr(w, http.StatusForbidden, "a member's passkeys are reset by a person who confirms it is them, not with an API key")
+		return
+	}
+	if user == p.UserID {
+		writeErr(w, http.StatusForbidden, "these are your own passkeys: remove them under Account, or ask another owner to reset them")
+		return
+	}
+	var proof factorProof
+	if err := decodeOptional(r, &proof); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !s.proveFactor(w, r, proof, "passkey.reset/"+user.String()) {
+		return
+	}
 	var lifted *time.Time
 	err = s.tx(r, func(tx pgx.Tx) error {
 		lifted = nil

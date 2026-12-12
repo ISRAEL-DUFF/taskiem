@@ -23,7 +23,8 @@ func TestBusinessCannotDeleteAPasskeyThatGuardsAPersonalWallet(t *testing.T) {
 	key := addPasskey(t, ada, "Phone")
 	ada.must(201, "POST", "/v1/me/wallet", map[string]any{"email": "ada@acme.test", "bvn": "22212345678"})
 	// The business requires passkeys of its administrators.
-	owner = w.passkeyLogin(t, addPasskey(t, owner, "Owner's"), 200)
+	ownerKey := addPasskey(t, owner, "Owner's")
+	owner = w.passkeyLogin(t, ownerKey, 200)
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE tenants SET require_admin_passkeys = true WHERE id = $1`, tenantOf(t, owner)); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func TestBusinessCannotDeleteAPasskeyThatGuardsAPersonalWallet(t *testing.T) {
 		t.Fatalf("an administrator held to her passkey signed in with a password: %d", st)
 	}
 
-	out := owner.must(200, "DELETE", "/v1/members/"+adaID.String()+"/passkeys", nil)
+	out := owner.must(200, "DELETE", "/v1/members/"+adaID.String()+"/passkeys", map[string]any{"passkey": reauth(t, owner, ownerKey, "passkey.reset/"+adaID.String())})
 	if out["passkeys_removed"] != false || out["hold_lifted_until"] == nil {
 		t.Fatalf("the reset of someone with a side of their own: %v", out)
 	}

@@ -201,14 +201,14 @@ func TestPasskeyResetStaysInTenant(t *testing.T) {
 	acme.must(201, "POST", "/v1/members", map[string]any{"email": "ada@acme.test", "password": testPassword, "roles": []string{"approver"}})
 	ada := w.login(t, "ada@acme.test", testPassword)
 	addPasskey(t, ada, "Phone")
-	acme.must(204, "DELETE", "/v1/members/"+memberID(t, acme, "ada@acme.test")+"/passkeys", nil) // hers alone
+	acme.must(204, "DELETE", "/v1/members/"+memberID(t, acme, "ada@acme.test")+"/passkeys", map[string]any{"password": testPassword}) // hers alone
 	key := addPasskey(t, w.login(t, "ada@acme.test", testPassword), "Phone")
 
 	evil := w.tenant(t, "Evil", "owner@evil.test")
 	evil.must(201, "POST", "/v1/members", map[string]any{"email": "ada@acme.test", "roles": []string{"viewer"}})
 	pk := w.passkeyLogin(t, key, 200)
 	pk.must(200, "POST", "/v1/me/invitations/"+tenantOf(t, evil)+"/accept", nil)
-	if st, body := evil.do("DELETE", "/v1/members/"+memberID(t, evil, "ada@acme.test")+"/passkeys", nil); st != 200 || body["passkeys_removed"] != false || body["hold_lifted_until"] == nil {
+	if st, body := evil.do("DELETE", "/v1/members/"+memberID(t, evil, "ada@acme.test")+"/passkeys", map[string]any{"password": testPassword}); st != 200 || body["passkeys_removed"] != false || body["hold_lifted_until"] == nil {
 		t.Fatalf("reset of someone who also belongs elsewhere: %d %v", st, body)
 	}
 	w.passkeyLogin(t, key, 200)

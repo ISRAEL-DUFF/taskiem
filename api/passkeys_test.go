@@ -102,8 +102,10 @@ func TestAdminsAreHeldToPasskeys(t *testing.T) {
 		t.Fatalf("%d passkeys", n)
 	}
 	pk.must(201, "POST", "/v1/members", map[string]any{"email": "own2@acme.test", "password": "correct horse battery", "roles": []string{"owner"}})
-	own2 := w.passkeyLogin(t, addPasskey(t, w.login(t, "own2@acme.test", "correct horse battery"), "Phone"), 200)
-	own2.must(204, "DELETE", "/v1/members/"+memberID(t, own2, "owner@acme.test")+"/passkeys", nil)
+	key2 := addPasskey(t, w.login(t, "own2@acme.test", "correct horse battery"), "Phone")
+	own2 := w.passkeyLogin(t, key2, 200)
+	lost := memberID(t, own2, "owner@acme.test")
+	own2.must(204, "DELETE", "/v1/members/"+lost+"/passkeys", map[string]any{"passkey": reauth(t, own2, key2, "passkey.reset/"+lost)})
 	w.passkeyLogin(t, key, 401)
 	if st, _ := pk.do("GET", "/v1/me", nil); st != 401 {
 		t.Errorf("the reset member's sessions survived: %d", st)

@@ -60,7 +60,7 @@ An administrator is anyone holding `member.manage`, `role.manage`, `secret.manag
 - **With one,** their password and chat no longer sign them in to that business, and a password or chat session already open there is refused.
 
 **Lost passkeys:**
-- A member who loses their passkeys is reset by someone able to grant all their roles (Members, `DELETE /v1/members/{id}/passkeys`), which also ends their sessions. This removes passkeys only for someone who belongs to the business alone (see below).
+- A member who loses their passkeys is reset by someone able to grant all their roles (Members, `DELETE /v1/members/{id}/passkeys`), which also ends their sessions. The reset is a factor change, so whoever resets gives a fresh proof of their own, as for adding a passkey (`account.reauth`, target `passkey.reset/<user id>`; `403 {"reauth": [...]}` without it). It is made by a person, not an API key, and never for one's own id: one's own passkeys are removed under Account, each behind its proof. This removes passkeys only for someone who belongs to the business alone (see below).
 - When no such person can, an operator runs `taskiem passkeys reset --email …`.
 - Every addition, removal, reset and change of these settings is audited.
 
