@@ -303,9 +303,18 @@ func TestDiscoverNarrowFunctions(t *testing.T) {
 	other.must(200, "PUT", "/v1/settings/discover", map[string]any{"listed": false})
 
 	for fn, want := range map[string]string{
-		"taskiem_discover_search(text,text,text[],double precision,double precision,integer,integer)": "TABLE(business uuid, name text, category text, area text, photo jsonb, hours jsonb, can_chat boolean, km double precision)",
+		"taskiem_discover_search(text,text,text[],double precision,double precision,integer,integer)": "TABLE(business uuid, name text, category text, area text, photo jsonb, hours jsonb, can_chat boolean, checked boolean, km double precision)",
 		"taskiem_discover_profile(uuid)": "TABLE(business uuid, name text, tagline text, category text, area text, address text, map_link text, photo jsonb, photos jsonb, " +
-			"hours jsonb, shop text, can_chat boolean, has_shop boolean, has_book boolean)",
+			"hours jsonb, shop text, can_chat boolean, has_shop boolean, has_book boolean, checked boolean)",
+		// The market (01492): tile columns only.
+		"taskiem_market_items(text,text,text,text,double precision,double precision,boolean,text,bigint,bigint,text,timestamp with time zone,bytea,integer,integer)": "TABLE(business uuid, " +
+			"business_name text, business_area text, business_photo jsonb, hours jsonb, checked boolean, km double precision, item_id text, kind text, name text, line text, " +
+			"price_kobo bigint, photo_320 text, photo_800 text, few_left boolean, minutes integer, next_free timestamp with time zone)",
+		"taskiem_market_home(text,double precision,double precision,timestamp with time zone,bytea)": "TABLE(row_key text, business uuid, " +
+			"business_name text, business_area text, business_photo jsonb, hours jsonb, checked boolean, km double precision, item_id text, kind text, name text, line text, " +
+			"price_kobo bigint, photo_320 text, photo_800 text, few_left boolean, minutes integer, next_free timestamp with time zone)",
+		"taskiem_market_open_near(text,double precision,double precision,timestamp with time zone,bytea,integer)": "TABLE(business uuid, name text, category text, area text, " +
+			"photo jsonb, hours jsonb, can_chat boolean, checked boolean, km double precision)",
 	} {
 		var got string
 		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT pg_get_function_result($1::regprocedure)`, fn).Scan(&got); err != nil || got != want {
@@ -329,6 +338,14 @@ func TestDiscoverNarrowFunctions(t *testing.T) {
 	var rows int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM discover_index`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("another business read the index: %d %v", rows, err)
+	}
+	// The market: read through its definer, never its table.
+	items, _, err := discover.Market(ctx, tx, discover.MarketQuery{}, time.Now())
+	if err != nil || len(items) != 2 || items[0].Business.ID != w.biz {
+		t.Fatalf("the market from another business: %+v %v", items, err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM market_items`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("another business read the market: %d %v", rows, err)
 	}
 	if _, err := discover.ProfileOf(ctx, tx, tenantUUID(t, other), time.Now()); !errors.Is(err, discover.ErrNotFound) {
 		t.Fatalf("an unlisted business's profile: %v", err)

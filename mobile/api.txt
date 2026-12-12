@@ -160,6 +160,10 @@ discoverSearch
 discoverCategories
 discoverProfile
 discoverReport
+# The market (§10.1): products and services across businesses, and its
+# first screen.
+discoverItems
+discoverHome
 getDiscoverSettings
 putDiscoverSettings
 

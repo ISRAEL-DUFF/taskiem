@@ -32991,6 +32991,135 @@ paths:
                           type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/discover/items:
+    get:
+      operationId: discoverItems
+      tags:
+      - You
+      summary: The market's items
+      description: 'The market (taskiem-for-everyone §10.1): products and services of every business shown in Discover,
+        products while its listing offers Their shop and services while it offers Book, as of the last time its listing
+        was written. `kind` (product or service; both), `q` (an item''s name, description and category, and its
+        business''s name, each word as Discover''s search reads it), `category` (a key of GET /v1/discover/categories),
+        `area` (as Discover''s), `near` (lat,lng: `km`, and the nearest first by default), `open_now`, `delivers_to` (an
+        area the shop delivers to), `min_kobo` and `max_kobo`, `sort` (nearest, price_up, price_down; without one, or
+        nearest with no `near`, the best matches for `q`, then those with a photo, then the newest). Never a hidden
+        listing, nor a business the person reported. 20 a page (`offset`, 0 to 200; `more` while another waits). Nothing
+        of a request is kept. A personal session reaches it, and a business session for its person; API keys are
+        refused (403). Shares the search''s 30 a minute per person (429).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [product, service]
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: category
+        in: query
+        schema:
+          type: string
+      - name: area
+        in: query
+        schema:
+          type: string
+          maxLength: 80
+      - name: near
+        in: query
+        description: The person's place, lat,lng (6.5,3.38)
+        schema:
+          type: string
+      - name: open_now
+        in: query
+        schema:
+          type: boolean
+      - name: delivers_to
+        in: query
+        schema:
+          type: string
+          maxLength: 80
+      - name: min_kobo
+        in: query
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - name: max_kobo
+        in: query
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum: [nearest, price_up, price_down]
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 200
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoverMarketEntry'
+                  more:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/home:
+    get:
+      operationId: discoverHome
+      tags:
+      - You
+      summary: The market's first screen
+      description: 'The market''s first screen in one call, in `area` (none: anywhere): a row for each category with
+        products there (up to 10 each, at most 3 from one business; a category with fewer than 3 is left out), the
+        fullest first; `book`, up to 10 services with a free time, the soonest first; `open_near`, up to 10 businesses open
+        now, the nearest first with `near` (lat,lng). When the area has none of them, anywhere: `scope` says which
+        (area or anywhere). Never a hidden listing, nor a business the person reported. Nothing of a request is kept.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: area
+        in: query
+        schema:
+          type: string
+          maxLength: 80
+      - name: near
+        in: query
+        description: The person's place, lat,lng (6.5,3.38)
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The first screen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverHome'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/discover/{business}:
     get:
       operationId: discoverProfile
@@ -65343,9 +65472,116 @@ components:
         can_chat:
           type: boolean
           description: It takes chats (the Chat button).
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
         km:
           type: number
           description: How far it is, when the search gave `near` and the business its place.
+    DiscoverItemPhoto:
+      type: object
+      description: An item's photo's URLs by width, "320" and "800" (as other photos, keyed by width).
+      additionalProperties:
+        type: string
+    DiscoverMarketEntry:
+      type: object
+      required: [business, item]
+      description: One tile of the market, a product or a service and its business.
+      properties:
+        business:
+          type: object
+          required: [id, name, area, open_now, checked, photo]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: The business, as GET /v1/discover/{business} takes it.
+            name:
+              type: string
+            area:
+              type: string
+            km:
+              type: number
+              description: How far it is, when `near` was given and the business gave its place.
+            open_now:
+              type: boolean
+            checked:
+              type: boolean
+              description: The business proved who it is beyond a phone; show a shield.
+            photo:
+              type: object
+              additionalProperties:
+                type: string
+              description: Its photo's sizes, by width; `{}` without one (show its initials).
+        item:
+          type: object
+          required: [id, kind, name, few_left]
+          properties:
+            id:
+              type: string
+            kind:
+              type: string
+              enum: [product, service]
+            name:
+              type: string
+            line:
+              type: string
+              description: Its description's first line, at most 120 letters.
+            price_kobo:
+              type: integer
+              format: int64
+            photo:
+              $ref: '#/components/schemas/DiscoverItemPhoto'
+            few_left:
+              type: boolean
+              description: 5 or fewer left.
+            minutes:
+              type: integer
+              description: A service's length.
+            next_free:
+              type: string
+              format: date-time
+              description: A service's next free start, as of the last time the market was written.
+    DiscoverHome:
+      type: object
+      required: [scope, rows, book, open_near]
+      description: The market's first screen.
+      properties:
+        scope:
+          type: string
+          enum: [area, anywhere]
+          description: Where it looked, the area asked for, or anywhere (no area asked for, or nothing in it).
+        area:
+          type: string
+          description: The area looked in, with scope `area`.
+        rows:
+          type: array
+          description: A row for each category with 3 or more products, the fullest first.
+          items:
+            type: object
+            required: [key, name, items]
+            properties:
+              key:
+                type: string
+              name:
+                type: string
+              items:
+                type: array
+                maxItems: 10
+                items:
+                  $ref: '#/components/schemas/DiscoverMarketEntry'
+        book:
+          type: array
+          maxItems: 10
+          description: Services with a free time, the soonest first.
+          items:
+            $ref: '#/components/schemas/DiscoverMarketEntry'
+        open_near:
+          type: array
+          maxItems: 10
+          description: Businesses open now, the nearest first.
+          items:
+            $ref: '#/components/schemas/DiscoverResult'
     DiscoverListing:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book]
@@ -65387,6 +65623,9 @@ components:
           type: boolean
         has_book:
           type: boolean
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
     DiscoverProfile:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book, category_name, open_now, line]
@@ -65436,6 +65675,9 @@ components:
         has_book:
           type: boolean
           description: Book is offered, in the chat.
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
         chat:
           type: string
           format: uuid

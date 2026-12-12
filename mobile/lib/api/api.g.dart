@@ -702,6 +702,18 @@ class TaskiemApi {
     return DiscoverReportResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// The market's items (`GET /v1/discover/items`)
+  Future<DiscoverItemsResponse> discoverItems({String? kind, String? q, String? category, String? area, String? near, String? openNow, String? deliversTo, String? minKobo, String? maxKobo, String? sort, String? offset}) async {
+    final j = await _t.send('GET', '/v1/discover/items', query: {'kind': ?kind, 'q': ?q, 'category': ?category, 'area': ?area, 'near': ?near, 'open_now': ?openNow, 'delivers_to': ?deliversTo, 'min_kobo': ?minKobo, 'max_kobo': ?maxKobo, 'sort': ?sort, 'offset': ?offset});
+    return DiscoverItemsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The market's first screen (`GET /v1/discover/home`)
+  Future<DiscoverHome> discoverHome({String? area, String? near}) async {
+    final j = await _t.send('GET', '/v1/discover/home', query: {'area': ?area, 'near': ?near});
+    return DiscoverHome.fromJson(j as Map<String, dynamic>);
+  }
+
   /// The business's listing in Discover (`GET /v1/settings/discover`)
   Future<DiscoverSettings> getDiscoverSettings() async {
     final j = await _t.send('GET', '/v1/settings/discover');
@@ -10439,7 +10451,7 @@ class DiscoverSearchResponse {
 
 /// A business a search in Discover found.
 class DiscoverResult {
-  const DiscoverResult({required this.area, required this.business, required this.canChat, required this.category, required this.categoryName, this.km, required this.line, required this.name, required this.openNow, required this.photo});
+  const DiscoverResult({required this.area, required this.business, required this.canChat, required this.category, required this.categoryName, this.checked, this.km, required this.line, required this.name, required this.openNow, required this.photo});
 
   final String area;
   final String business;
@@ -10447,6 +10459,9 @@ class DiscoverResult {
   final bool canChat;
   final String category;
   final String categoryName;
+  /// The business proved who it is beyond a phone (its business, or a field
+  /// agent's visit); show a shield.
+  final bool? checked;
   /// How far it is, when the search gave `near` and the business its place.
   final double? km;
   /// The line under its name ("Open now, closes at 18:00", "Closed now. Opens
@@ -10463,6 +10478,7 @@ class DiscoverResult {
         canChat: j['can_chat'] as bool,
         category: j['category'] as String,
         categoryName: j['category_name'] as String,
+        checked: j['checked'] == null ? null : j['checked'] as bool,
         km: j['km'] == null ? null : (j['km'] as num).toDouble(),
         line: j['line'] as String,
         name: j['name'] as String,
@@ -10476,6 +10492,7 @@ class DiscoverResult {
         'can_chat': canChat,
         'category': category,
         'category_name': categoryName,
+        'checked': ?checked,
         'km': ?km,
         'line': line,
         'name': name,
@@ -10518,7 +10535,7 @@ class DiscoverCategoriesResponseCategoriesItem {
 /// A business's profile in Discover (its listing, with its hours' line and the
 /// person's own chat).
 class DiscoverProfile {
-  const DiscoverProfile({this.address, this.area, required this.business, required this.canChat, this.category, required this.categoryName, this.chat, required this.hasBook, required this.hasShop, required this.hours, required this.line, this.mapLink, required this.name, required this.openNow, this.photo, required this.photos, this.shop, this.tagline});
+  const DiscoverProfile({this.address, this.area, required this.business, required this.canChat, this.category, required this.categoryName, this.chat, this.checked, required this.hasBook, required this.hasShop, required this.hours, required this.line, this.mapLink, required this.name, required this.openNow, this.photo, required this.photos, this.shop, this.tagline});
 
   final String? address;
   final String? area;
@@ -10529,6 +10546,9 @@ class DiscoverProfile {
   final String categoryName;
   /// The person's own conversation with the business, when they have one.
   final String? chat;
+  /// The business proved who it is beyond a phone (its business, or a field
+  /// agent's visit); show a shield.
+  final bool? checked;
   /// Book is offered, in the chat.
   final bool hasBook;
   /// Their shop is offered, in the chat.
@@ -10555,6 +10575,7 @@ class DiscoverProfile {
         category: j['category'] == null ? null : j['category'] as String,
         categoryName: j['category_name'] as String,
         chat: j['chat'] == null ? null : j['chat'] as String,
+        checked: j['checked'] == null ? null : j['checked'] as bool,
         hasBook: j['has_book'] as bool,
         hasShop: j['has_shop'] as bool,
         hours: j['hours'] as Map<String, dynamic>,
@@ -10576,6 +10597,7 @@ class DiscoverProfile {
         'category': ?category,
         'category_name': categoryName,
         'chat': ?chat,
+        'checked': ?checked,
         'has_book': hasBook,
         'has_shop': hasShop,
         'hours': hours,
@@ -10639,6 +10661,172 @@ class DiscoverReportResponse {
   Map<String, dynamic> toJson() => {
         'reported': reported,
         'words': words,
+      };
+}
+
+class DiscoverItemsResponse {
+  const DiscoverItemsResponse({required this.items, required this.more});
+
+  final List<DiscoverMarketEntry> items;
+  final bool more;
+
+  factory DiscoverItemsResponse.fromJson(Map<String, dynamic> j) => DiscoverItemsResponse(
+        items: (j['items'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        more: j['more'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'items': items.map((e) => e.toJson()).toList(),
+        'more': more,
+      };
+}
+
+/// One tile of the market, a product or a service and its business.
+class DiscoverMarketEntry {
+  const DiscoverMarketEntry({required this.business, required this.item});
+
+  final DiscoverMarketEntryBusiness business;
+  final DiscoverMarketEntryItem item;
+
+  factory DiscoverMarketEntry.fromJson(Map<String, dynamic> j) => DiscoverMarketEntry(
+        business: DiscoverMarketEntryBusiness.fromJson(j['business'] as Map<String, dynamic>),
+        item: DiscoverMarketEntryItem.fromJson(j['item'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'business': business.toJson(),
+        'item': item.toJson(),
+      };
+}
+
+class DiscoverMarketEntryBusiness {
+  const DiscoverMarketEntryBusiness({required this.area, required this.checked, required this.id, this.km, required this.name, required this.openNow, required this.photo});
+
+  final String area;
+  /// The business proved who it is beyond a phone; show a shield.
+  final bool checked;
+  /// The business, as GET /v1/discover/{business} takes it.
+  final String id;
+  /// How far it is, when `near` was given and the business gave its place.
+  final double? km;
+  final String name;
+  final bool openNow;
+  /// Its photo's sizes, by width; `{}` without one (show its initials).
+  final Map<String, dynamic> photo;
+
+  factory DiscoverMarketEntryBusiness.fromJson(Map<String, dynamic> j) => DiscoverMarketEntryBusiness(
+        area: j['area'] as String,
+        checked: j['checked'] as bool,
+        id: j['id'] as String,
+        km: j['km'] == null ? null : (j['km'] as num).toDouble(),
+        name: j['name'] as String,
+        openNow: j['open_now'] as bool,
+        photo: j['photo'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': area,
+        'checked': checked,
+        'id': id,
+        'km': ?km,
+        'name': name,
+        'open_now': openNow,
+        'photo': photo,
+      };
+}
+
+class DiscoverMarketEntryItem {
+  const DiscoverMarketEntryItem({required this.fewLeft, required this.id, required this.kind, this.line, this.minutes, required this.name, this.nextFree, this.photo, this.priceKobo});
+
+  /// 5 or fewer left.
+  final bool fewLeft;
+  final String id;
+  final String kind;
+  /// Its description's first line, at most 120 letters.
+  final String? line;
+  /// A service's length.
+  final int? minutes;
+  final String name;
+  /// A service's next free start, as of the last time the market was written.
+  final DateTime? nextFree;
+  final Map<String, dynamic>? photo;
+  final int? priceKobo;
+
+  factory DiscoverMarketEntryItem.fromJson(Map<String, dynamic> j) => DiscoverMarketEntryItem(
+        fewLeft: j['few_left'] as bool,
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        line: j['line'] == null ? null : j['line'] as String,
+        minutes: j['minutes'] == null ? null : (j['minutes'] as num).toInt(),
+        name: j['name'] as String,
+        nextFree: j['next_free'] == null ? null : DateTime.parse(j['next_free'] as String),
+        photo: j['photo'] == null ? null : j['photo'] as Map<String, dynamic>,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'few_left': fewLeft,
+        'id': id,
+        'kind': kind,
+        'line': ?line,
+        'minutes': ?minutes,
+        'name': name,
+        'next_free': ?nextFree?.toUtc().toIso8601String(),
+        'photo': ?photo,
+        'price_kobo': ?priceKobo,
+      };
+}
+
+/// The market's first screen.
+class DiscoverHome {
+  const DiscoverHome({this.area, required this.book, required this.openNear, required this.rows, required this.scope});
+
+  /// The area looked in, with scope `area`.
+  final String? area;
+  /// Services with a free time, the soonest first.
+  final List<DiscoverMarketEntry> book;
+  /// Businesses open now, the nearest first.
+  final List<DiscoverResult> openNear;
+  /// A row for each category with 3 or more products, the fullest first.
+  final List<DiscoverHomeRowsItem> rows;
+  /// Where it looked, the area asked for, or anywhere (no area asked for, or
+  /// nothing in it).
+  final String scope;
+
+  factory DiscoverHome.fromJson(Map<String, dynamic> j) => DiscoverHome(
+        area: j['area'] == null ? null : j['area'] as String,
+        book: (j['book'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        openNear: (j['open_near'] as List).map((e) => DiscoverResult.fromJson(e as Map<String, dynamic>)).toList(),
+        rows: (j['rows'] as List).map((e) => DiscoverHomeRowsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        scope: j['scope'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'book': book.map((e) => e.toJson()).toList(),
+        'open_near': openNear.map((e) => e.toJson()).toList(),
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'scope': scope,
+      };
+}
+
+class DiscoverHomeRowsItem {
+  const DiscoverHomeRowsItem({required this.items, required this.key, required this.name});
+
+  final List<DiscoverMarketEntry> items;
+  final String key;
+  final String name;
+
+  factory DiscoverHomeRowsItem.fromJson(Map<String, dynamic> j) => DiscoverHomeRowsItem(
+        items: (j['items'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        key: j['key'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'items': items.map((e) => e.toJson()).toList(),
+        'key': key,
+        'name': name,
       };
 }
 
@@ -10713,13 +10901,16 @@ class DiscoverSettings {
 
 /// A business's listing in Discover.
 class DiscoverListing {
-  const DiscoverListing({this.address, this.area, required this.business, required this.canChat, this.category, required this.hasBook, required this.hasShop, required this.hours, this.location, this.mapLink, required this.name, this.photo, required this.photos, this.shop, this.tagline});
+  const DiscoverListing({this.address, this.area, required this.business, required this.canChat, this.category, this.checked, required this.hasBook, required this.hasShop, required this.hours, this.location, this.mapLink, required this.name, this.photo, required this.photos, this.shop, this.tagline});
 
   final String? address;
   final String? area;
   final String business;
   final bool canChat;
   final String? category;
+  /// The business proved who it is beyond a phone (its business, or a field
+  /// agent's visit); show a shield.
+  final bool? checked;
   final bool hasBook;
   final bool hasShop;
   /// Opening hours, Monday first (as a storefront's).
@@ -10739,6 +10930,7 @@ class DiscoverListing {
         business: j['business'] as String,
         canChat: j['can_chat'] as bool,
         category: j['category'] == null ? null : j['category'] as String,
+        checked: j['checked'] == null ? null : j['checked'] as bool,
         hasBook: j['has_book'] as bool,
         hasShop: j['has_shop'] as bool,
         hours: j['hours'] as Map<String, dynamic>,
@@ -10757,6 +10949,7 @@ class DiscoverListing {
         'business': business,
         'can_chat': canChat,
         'category': ?category,
+        'checked': ?checked,
         'has_book': hasBook,
         'has_shop': hasShop,
         'hours': hours,
