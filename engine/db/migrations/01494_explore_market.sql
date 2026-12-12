@@ -71,7 +71,9 @@ BEGIN
     v_where := v_where || ' AND taskiem_hours_open(d.hours, $7)';
   END IF;
   IF v_to IS NOT NULL THEN
-    v_where := v_where || ' AND EXISTS (SELECT 1 FROM unnest(m.delivers_to) z WHERE z = $8 OR position($8 IN z) > 0)';
+    -- Delivered to the area, or a service that comes to you there.
+    v_where := v_where || ' AND (EXISTS (SELECT 1 FROM unnest(m.delivers_to) z WHERE z = $8 OR position($8 IN z) > 0)'
+      || ' OR (m.kind = ''service'' AND m.comes_to_you AND EXISTS (SELECT 1 FROM unnest(m.travels_to) z WHERE z = $8 OR position($8 IN z) > 0)))';
   END IF;
   IF p_min_kobo IS NOT NULL THEN
     v_where := v_where || ' AND m.price_kobo >= $9';

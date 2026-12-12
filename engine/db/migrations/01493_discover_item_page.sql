@@ -13,7 +13,11 @@
 --   who looked is kept nowhere.
 -- * market_items.comes_to_you: a service done at the customer's place
 --   (the services table's "Comes to you" column, engine/storefront
---   Columns.ComesToYou), answered by the market's definers.
+--   Columns.ComesToYou), answered by the market's definers; and
+--   market_items.travels_to, the areas such a service travels to
+--   (Columns.TravelsTo), lower-cased: "Delivers to <area>" (p_delivers_to)
+--   finds a product delivered there or a service that comes to you
+--   there.
 -- * A booking made, moved or cancelled (storefront_claims on the
 --   booking calendar) marks the business for the sweep, so its services'
 --   next free times are written again
@@ -22,7 +26,8 @@
 
 -- +goose Up
 ALTER TABLE market_items ADD COLUMN comes_to_you boolean NOT NULL DEFAULT false;
-GRANT SELECT (comes_to_you) ON market_items TO taskiem_dispatch;
+ALTER TABLE market_items ADD COLUMN travels_to text[] NOT NULL DEFAULT '{}';
+GRANT SELECT (comes_to_you, travels_to) ON market_items TO taskiem_dispatch;
 
 DROP FUNCTION taskiem_market_items(text, text, text, text, double precision, double precision, boolean, text, bigint, bigint, text, timestamptz, bytea, int, int);
 DROP FUNCTION taskiem_market_home(text, double precision, double precision, timestamptz, bytea);
@@ -69,7 +74,9 @@ BEGIN
     v_where := v_where || ' AND taskiem_hours_open(d.hours, $7)';
   END IF;
   IF v_to IS NOT NULL THEN
-    v_where := v_where || ' AND EXISTS (SELECT 1 FROM unnest(m.delivers_to) z WHERE z = $8 OR position($8 IN z) > 0)';
+    -- Delivered to the area, or a service that comes to you there.
+    v_where := v_where || ' AND (EXISTS (SELECT 1 FROM unnest(m.delivers_to) z WHERE z = $8 OR position($8 IN z) > 0)'
+      || ' OR (m.kind = ''service'' AND m.comes_to_you AND EXISTS (SELECT 1 FROM unnest(m.travels_to) z WHERE z = $8 OR position($8 IN z) > 0)))';
   END IF;
   IF p_min_kobo IS NOT NULL THEN
     v_where := v_where || ' AND m.price_kobo >= $9';
@@ -537,5 +544,6 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
-REVOKE SELECT (comes_to_you) ON market_items FROM taskiem_dispatch;
+REVOKE SELECT (comes_to_you, travels_to) ON market_items FROM taskiem_dispatch;
+ALTER TABLE market_items DROP COLUMN travels_to;
 ALTER TABLE market_items DROP COLUMN comes_to_you;

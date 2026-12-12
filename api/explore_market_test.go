@@ -36,10 +36,13 @@ func TestExploreMarket(t *testing.T) {
 
 	// Mama's Kitchen takes bookings: a service with free times.
 	svcTable := mamas.must(201, "POST", "/v1/tables", map[string]any{"name": "services", "columns": []map[string]any{
-		{"name": "name", "type": "text", "required": true}, {"name": "price", "type": "number"}, {"name": "minutes", "type": "integer"}}})["id"].(string)
-	mamas.must(201, "POST", "/v1/tables/"+svcTable+"/rows", map[string]any{"row": map[string]any{"name": "Party catering", "price": "80000", "minutes": 120}}, "Idempotency-Key", "s1")
+		{"name": "name", "type": "text", "required": true}, {"name": "price", "type": "number"}, {"name": "minutes", "type": "integer"},
+		{"name": "comes_to_you", "type": "boolean"}, {"name": "travels_to", "type": "text"}}})["id"].(string)
+	mamas.must(201, "POST", "/v1/tables/"+svcTable+"/rows", map[string]any{"row": map[string]any{"name": "Party catering", "price": "80000", "minutes": 120,
+		"comes_to_you": true, "travels_to": "Surulere, Lekki"}}, "Idempotency-Key", "s1")
 	mamas.must(200, "PUT", "/v1/storefront/bookings", map[string]any{"services_table": svcTable,
-		"services_columns": map[string]any{"name": "name", "price": "price", "duration": "minutes"}, "availability": everyDay()})
+		"availability": everyDay(), "services_columns": map[string]any{"name": "name", "price": "price", "duration": "minutes",
+			"comes_to_you": "comes_to_you", "travels_to": "travels_to"}})
 	tpl, _ := templates.Default().Get("storefront-booking")
 	def, err := tpl.Instantiate(map[string]any{}, "Bookings")
 	if err != nil {
@@ -75,6 +78,26 @@ func TestExploreMarket(t *testing.T) {
 	}
 	if got := exploreNames(t, kola, "kind=service"); !sameNames(got, "Party catering") {
 		t.Fatalf("services: %v", got)
+	}
+	// Delivers to an area: a service that comes to you there counts.
+	if got := exploreNames(t, kola, "delivers_to=SURULERE"); !sameNames(got, "Party catering") {
+		t.Fatalf("a service that comes to Surulere: %v", got)
+	}
+	if got := exploreNames(t, kola, "delivers_to=Ikeja"); len(got) != 0 {
+		t.Fatalf("an area no one comes to: %v", got)
+	}
+	// No near: our own place (Kola Buka's listing, in Yaba) gives km and
+	// Nearest; the order asked stays.
+	if got := exploreNames(t, kola, "sort=nearest"); len(got) != 7 || got[0] != "Tomatoes, big basket" {
+		t.Fatalf("the nearest to our own place: %v", got)
+	}
+	for _, it := range kola.must(200, "POST", "/v1/explore/items", map[string]any{"category": "wholesale"})["items"].([]any) {
+		if b := it.(map[string]any)["business"].(map[string]any); b["km"] == nil {
+			t.Fatalf("no km from our own place: %v", it)
+		}
+	}
+	if got := exploreNames(t, kola, "category=wholesale&sort=price_up"); !sameNames(got, "Palm oil, 25 litres", "Rice, 50kg bag") {
+		t.Fatalf("our own place keeps the order asked: %v", got)
 	}
 
 	// The first rows: Supplies from wholesale and farm only, the nearest

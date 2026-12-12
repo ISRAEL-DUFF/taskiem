@@ -189,6 +189,15 @@ type stored struct {
 	removedNote string
 }
 
+// OwnPlaceTx is the place the business gave its listing (Discover's
+// settings), nil when it gave none: where Find a business's market
+// reckons how far and the nearest from, as the business's own place, in
+// its own scope.
+func OwnPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*Location, error) {
+	st, err := storedTx(ctx, tx, tenant)
+	return st.loc, err
+}
+
 func storedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (stored, error) {
 	var s stored
 	var cat, area, note *string

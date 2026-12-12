@@ -3,8 +3,10 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/webauthn"
 
@@ -380,5 +382,159 @@ func TestRatingAsk(t *testing.T) {
 	tick()
 	if n := len(cards()); n != 2 {
 		t.Fatalf("asked again: %d", n)
+	}
+}
+
+// The review's fixes (PR #289): only an order or a booking is asked about
+// or rated (never an enquiry, a quote, tickets…); a size's stars reach its
+// product's tile and page; a kept rating changed is shown and open to a
+// report again, a removed one cannot be changed (nor its card offer
+// Change); and the business's count is of the ratings its average is of.
+func TestRatingFixes(t *testing.T) {
+	ctx := context.Background()
+	w := newRatingWorld(t)
+	// The catalogue takes sizes: an Ankara top in S and M.
+	sf := w.owner.must(200, "GET", "/v1/storefront", nil)
+	table := sf["catalogue_table"].(string)
+	cols := sf["catalogue_columns"].(map[string]any)
+	for _, col := range []string{"variant_of", "variant", "choices"} {
+		if s, out := w.owner.do("POST", "/v1/tables/"+table+"/columns", map[string]any{"name": col, "type": "text"}); s != 200 && s != 201 {
+			t.Fatalf("a %s column: %d %v", col, s, out)
+		}
+		cols[col] = col
+	}
+	w.owner.must(200, "PUT", "/v1/storefront", map[string]any{"slug": sf["slug"], "draft": sf["draft"], "catalogue_table": table, "catalogue_columns": cols})
+	top := rowID(w.owner.must(201, "POST", "/v1/tables/"+table+"/rows", map[string]any{"row": map[string]any{"name": "Ankara top", "price": 9000, "available": true,
+		"choices": `[{"name":"Size","values":["S","M"]}]`}}, "Idempotency-Key", "top"))
+	for _, z := range []string{"S", "M"} {
+		w.owner.must(201, "POST", "/v1/tables/"+table+"/rows", map[string]any{"row": map[string]any{"name": "Ankara top " + z, "price": 9000, "available": true,
+			"variant_of": top, "variant": `{"Size":"` + z + `"}`}}, "Idempotency-Key", "top-"+z)
+	}
+	w.owner.must(200, "POST", "/v1/storefront/catalogue/refresh", nil)
+	w.owner.must(200, "POST", "/v1/storefront/publish", nil)
+	w.discoverTick(t)
+	path := func(chat, ref string) string { return "/v1/me/chats/" + chat + "/ratings/" + ref }
+
+	// Three people order the top in M and rate it 5, 4 and 3: the
+	// product's tile and page show 4.0 from 3, with the reviews.
+	var people []*client
+	var chats, refs []string
+	for i, number := range []string{"+2348031110081", "+2348031110082", "+2348031110083"} {
+		c, _ := w.personIn(t, number)
+		chat := w.chatOf(t, c)
+		sizeM := ""
+		for _, x := range itemPage(t, c, w.biz.String(), "product", top)["item"].(map[string]any)["sizes"].([]any) {
+			if z := x.(map[string]any); z["variant"].(map[string]any)["Size"] == "M" {
+				sizeM = z["id"].(string)
+			}
+		}
+		if sizeM == "" {
+			t.Fatalf("no size M")
+		}
+		o := c.must(201, "POST", "/v1/me/chats/"+chat+"/orders", map[string]any{"lines": []any{map[string]any{"item_id": sizeM, "quantity": 1}}, "fulfilment": "pickup"},
+			"Idempotency-Key", fmt.Sprintf("size-%d", i))["order"].(map[string]any)
+		if err := w.srv.Orders.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+		ref := o["reference"].(string)
+		w.delivered(t, ref)
+		view := c.must(200, "GET", path(chat, ref), nil)
+		items := view["items"].([]any)
+		if len(items) != 1 || items[0].(map[string]any)["item_id"] != top || items[0].(map[string]any)["name"] != "Ankara top" {
+			t.Fatalf("a size is rated as its product: %v", view)
+		}
+		c.must(201, "POST", path(chat, ref), rateBody(5-i, fmt.Sprintf("Fits well %d", i), top, 5-i))
+		people, chats, refs = append(people, c), append(chats, chat), append(refs, ref)
+	}
+	var underSize int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM order_rating_items WHERE item_id <> $1`, top).Scan(&underSize); err != nil || underSize != 0 {
+		t.Fatalf("stars saved under a size: %d %v", underSize, err)
+	}
+	w.discoverTick(t)
+	tiles, _ := marketItems(t, people[0], "kind=product&q=ankara")
+	if x, _ := marketItem(tiles, "Ankara top"); x == nil || x["rating_avg"] != float64(4) || x["rating_count"] != float64(3) {
+		t.Fatalf("the product's tile: %v", tiles)
+	}
+	item := itemPage(t, people[0], w.biz.String(), "product", top)["item"].(map[string]any)
+	if reviews, _ := item["reviews"].([]any); item["rating_avg"] != float64(4) || item["rating_count"] != float64(3) || len(reviews) != 3 {
+		t.Fatalf("the product's page: %v", item)
+	}
+
+	// The business's count is of the ratings with its stars: one more
+	// rating of the item alone leaves it 3 (4.0), as the market's.
+	ref4 := w.order(t, people[0], chats[0], "items-only", "Jollof rice")
+	w.delivered(t, ref4)
+	people[0].must(201, "POST", path(chats[0], ref4), rateBody(0, "", w.items["Jollof rice"], 1))
+	if l := w.owner.must(200, "GET", "/v1/ratings", nil); l["rating_avg"] != float64(4) || l["rating_count"] != float64(3) || len(l["ratings"].([]any)) != 4 {
+		t.Fatalf("the business's average and count: %v", l)
+	}
+
+	// Kept by Taskiem, then changed: shown as a new rating, and open to a
+	// report again.
+	idOf := func(ref string) string {
+		var id string
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT r.id::text FROM order_ratings r JOIN storefront_orders o ON o.id = r.order_id WHERE o.reference = $1`, ref).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	kept, removed := idOf(refs[0]), idOf(refs[1])
+	w.sql(t, `UPDATE order_ratings SET review = 'kept', report_reason = 'Abusive', reported_by = 'x', reported_at = now(), reviewed_at = now() WHERE id = $1`, kept)
+	w.owner.must(409, "POST", "/v1/ratings/"+kept+"/report", map[string]any{"reason": "Again"})
+	people[0].must(200, "POST", path(chats[0], refs[0]), rateBody(1, "Now rude words", top, 1))
+	var review *string
+	var reportedAt *time.Time
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT review, reported_at FROM order_ratings WHERE id = $1`, kept).Scan(&review, &reportedAt); err != nil || review != nil || reportedAt != nil {
+		t.Fatalf("a kept rating changed keeps its review: %v %v %v", review, reportedAt, err)
+	}
+	if r := w.owner.must(200, "POST", "/v1/ratings/"+kept+"/report", map[string]any{"reason": "Abusive"}); r["review"] != "pending" {
+		t.Fatalf("a changed rating reported again: %v", r)
+	}
+	// Reported and waiting: changed, it stays hidden until Taskiem decides.
+	people[0].must(200, "POST", path(chats[0], refs[0]), rateBody(2, "Changed while reported", top, 2))
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT review FROM order_ratings WHERE id = $1`, kept).Scan(&review); err != nil || review == nil || *review != "pending" {
+		t.Fatalf("a pending rating changed leaves the queue: %v %v", review, err)
+	}
+
+	// Removed by Taskiem: it cannot be changed, and its card offers no
+	// Change.
+	w.sql(t, `UPDATE order_ratings SET review = 'removed', report_reason = 'Abusive', reported_by = 'x', reported_at = now(), reviewed_at = now() WHERE id = $1`, removed)
+	if e := people[1].must(409, "POST", path(chats[1], refs[1]), rateBody(5, "Nice now", top, 5)); !strings.Contains(e["error"].(string), "Taskiem removed this rating") {
+		t.Fatalf("a removed rating changed: %v", e)
+	}
+	if v := people[1].must(200, "GET", path(chats[1], refs[1]), nil); v["can_rate"] != false || v["removed"] != true {
+		t.Fatalf("a removed rating's view: %v", v)
+	}
+	if err := w.srv.RatingAsksTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.sql(t, `UPDATE storefront_orders SET completed_at = now() - interval '25 hours' WHERE reference = $1`, refs[1])
+	if err := w.srv.RatingAsksTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var rated map[string]any
+	for _, m := range people[1].must(200, "GET", "/v1/me/chats/"+chats[1]+"/messages", nil)["messages"].([]any) {
+		if c, ok := m.(map[string]any)["card"].(map[string]any); ok && c["type"] == "rate" {
+			rated, _ = c["rated"].(map[string]any)
+		}
+	}
+	if rated == nil || rated["change"] != false || rated["removed"] != true {
+		t.Fatalf("a removed rating's card: %v", rated)
+	}
+
+	// Not a purchase: never asked about, and not rated through the API.
+	for _, kind := range []string{"enquiry", "callback", "quote", "trade", "hire", "space", "tickets", "class"} {
+		ref := w.order(t, people[2], chats[2], "kind-"+kind, "Chapman")
+		w.sql(t, `UPDATE storefront_orders SET kind = $2, status = 'completed' WHERE reference = $1`, ref, kind)
+		w.sql(t, `UPDATE storefront_orders SET completed_at = now() - interval '25 hours' WHERE reference = $1`, ref)
+		if err := w.srv.RatingAsksTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var asked bool
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT rating_asked_at IS NOT NULL FROM storefront_orders WHERE reference = $1`, ref).Scan(&asked); err != nil || asked {
+			t.Fatalf("a %s asked about: %v %v", kind, asked, err)
+		}
+		people[2].must(404, "GET", path(chats[2], ref), nil)
+		people[2].must(404, "POST", path(chats[2], ref), rateBody(5, "", w.items["Chapman"], 5))
 	}
 }

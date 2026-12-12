@@ -29,16 +29,18 @@
 -- * The definers: the market's averages for tiles and listings
 --   (taskiem_market_ratings, shown listings only, averages from 3
 --   ratings), and the sweep's list of orders to ask about
---   (taskiem_rating_asks_due: an order of a person's delivered a day ago,
---   or a booking a day after its start, never one cancelled, declined or
---   a no-show, and never asked before; within a week).
+--   (taskiem_rating_asks_due: an order (order, app, chat) of a person's
+--   delivered a day ago, or a booking a day after its start, never one
+--   cancelled, declined or a no-show, and never asked before; within a
+--   week; no enquiry, callback, quote, trade, hire, space, tickets or
+--   class).
 
 -- +goose Up
 ALTER TABLE storefront_orders ADD COLUMN completed_at timestamptz;
 ALTER TABLE storefront_orders ADD COLUMN rating_asked_at timestamptz;
 GRANT SELECT (completed_at, rating_asked_at, person_id, starts_at) ON storefront_orders TO taskiem_dispatch;
 CREATE INDEX storefront_orders_rate_due ON storefront_orders (completed_at)
-  WHERE person_id IS NOT NULL AND rating_asked_at IS NULL AND status = 'completed';
+  WHERE person_id IS NOT NULL AND rating_asked_at IS NULL AND status = 'completed' AND kind IN ('order', 'app', 'chat');
 CREATE INDEX storefront_orders_rate_due_bookings ON storefront_orders (starts_at)
   WHERE person_id IS NOT NULL AND rating_asked_at IS NULL AND kind = 'booking';
 
@@ -150,18 +152,22 @@ $$;
 -- +goose StatementEnd
 
 -- The orders to ask a person to rate (the sweep, at most p_limit): an
--- order of a person's (made in the app, or confirmed in their app chat)
--- delivered (completed) a day to a week ago, or a booking whose start was
--- a day to a week ago and that went ahead (accepted, paid or completed:
--- never cancelled, declined, a no-show or refunded); never asked before.
--- The oldest first. Ids only.
+-- order of a person's for products (kind order from the page, app made
+-- in the app, chat confirmed from their messages) delivered (completed)
+-- a day to a week ago, or a booking whose start was a day to a week ago
+-- and that went ahead (accepted, paid or completed: never cancelled,
+-- declined, a no-show or refunded); never asked before. No other kind:
+-- an enquiry, a callback, a quote or a trade is no purchase, and a hire,
+-- a space, tickets or a class is a front's form whose lines are not the
+-- market's items (api/ratings.go refuses them too). The oldest first.
+-- Ids only.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_rating_asks_due(p_limit int)
 RETURNS TABLE (tenant_id uuid, order_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT x.tenant_id, x.id FROM (
     SELECT o.tenant_id, o.id, o.completed_at AS at FROM storefront_orders o
-     WHERE o.person_id IS NOT NULL AND o.rating_asked_at IS NULL AND o.status = 'completed' AND o.kind <> 'booking'
+     WHERE o.person_id IS NOT NULL AND o.rating_asked_at IS NULL AND o.status = 'completed' AND o.kind IN ('order', 'app', 'chat')
        AND o.completed_at <= now() - interval '1 day' AND o.completed_at > now() - interval '7 days'
     UNION ALL
     SELECT o.tenant_id, o.id, o.starts_at FROM storefront_orders o

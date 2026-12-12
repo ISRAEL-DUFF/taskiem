@@ -73,6 +73,9 @@ type marketRow struct {
 	DeliversTo []string   `json:"delivers_to"`
 	Words      string     `json:"words"`
 	ComesToYou bool       `json:"comes_to_you"`
+	// TravelsTo: the areas a service that comes to you travels to,
+	// lower-cased (as DeliversTo), for the market's "Delivers to".
+	TravelsTo []string `json:"travels_to"`
 }
 
 // marketTx writes the business's market (its products while the listing
@@ -132,6 +135,14 @@ func marketTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, st Settings, now
 			m := it.DurationMinutes
 			r.Minutes = &m
 			r.ComesToYou = it.ComesToYou
+			r.TravelsTo = []string{}
+			if it.ComesToYou {
+				for _, a := range it.TravelsTo {
+					if a = strings.ToLower(a); !slices.Contains(r.TravelsTo, a) {
+						r.TravelsTo = append(r.TravelsTo, a)
+					}
+				}
+			}
 			if t, ok := next[it.ID]; ok {
 				t = t.UTC()
 				r.NextFree = &t
@@ -159,16 +170,16 @@ func marketTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, st Settings, now
 		lat, lng = &l.Location.Lat, &l.Location.Lng
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO market_items (tenant_id, kind, item_id, position, name, line, price_kobo, photo_320, photo_800, few_left, minutes,
-		  next_free, item_category, categories, area, lat, lng, delivers_to, words, comes_to_you, refreshed_at)
+		  next_free, item_category, categories, area, lat, lng, delivers_to, words, comes_to_you, travels_to, refreshed_at)
 		SELECT $1, r.kind, r.item_id, r.position, r.name, r.line, r.price_kobo, r.photo_320, r.photo_800, r.few_left, r.minutes,
-		  r.next_free, r.item_category, $3, $4, $5, $6, COALESCE(r.delivers_to, '{}'), r.words, COALESCE(r.comes_to_you, false), now()
+		  r.next_free, r.item_category, $3, $4, $5, $6, COALESCE(r.delivers_to, '{}'), r.words, COALESCE(r.comes_to_you, false), COALESCE(r.travels_to, '{}'), now()
 		  FROM jsonb_to_recordset($2::jsonb) AS r(kind text, item_id text, position int, name text, line text, price_kobo bigint, photo_320 text,
-		    photo_800 text, few_left boolean, minutes int, next_free timestamptz, item_category text, delivers_to text[], words text, comes_to_you boolean)
+		    photo_800 text, few_left boolean, minutes int, next_free timestamptz, item_category text, delivers_to text[], words text, comes_to_you boolean, travels_to text[])
 		ON CONFLICT (tenant_id, kind, item_id) DO UPDATE SET position = EXCLUDED.position, name = EXCLUDED.name, line = EXCLUDED.line,
 		  price_kobo = EXCLUDED.price_kobo, photo_320 = EXCLUDED.photo_320, photo_800 = EXCLUDED.photo_800, few_left = EXCLUDED.few_left,
 		  minutes = EXCLUDED.minutes, next_free = EXCLUDED.next_free, item_category = EXCLUDED.item_category, categories = EXCLUDED.categories,
 		  area = EXCLUDED.area, lat = EXCLUDED.lat, lng = EXCLUDED.lng, delivers_to = EXCLUDED.delivers_to, words = EXCLUDED.words,
-		  comes_to_you = EXCLUDED.comes_to_you, refreshed_at = now()`,
+		  comes_to_you = EXCLUDED.comes_to_you, travels_to = EXCLUDED.travels_to, refreshed_at = now()`,
 		tenant, raw, l.categoryKeys(), l.Area, lat, lng)
 	return err
 }

@@ -72,6 +72,9 @@ type personRating struct {
 	Words         string       `json:"words"`
 	RatedAt       *time.Time   `json:"rated_at,omitempty"`
 	ChangeUntil   *time.Time   `json:"change_until,omitempty"`
+	// Removed: Taskiem removed this rating after the business reported
+	// it; it cannot be changed (CanRate false, Closed says so).
+	Removed bool `json:"removed,omitempty"`
 }
 
 // cardRated is a rate card's "You rated it", added as the person's
@@ -80,6 +83,8 @@ type personRating struct {
 type cardRated struct {
 	Stars  int  `json:"stars"`
 	Change bool `json:"change"`
+	// Removed: Taskiem removed it (Change is then never offered).
+	Removed bool `json:"removed,omitempty"`
 }
 
 // shownAs is a person's name as their words are shown: the first name and
@@ -123,9 +128,26 @@ func rateOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, where string,
 	return o, err
 }
 
+// ratableKinds are the kinds of order a person rates (migration 01495's
+// taskiem_rating_asks_due): products bought (an order from the page, one
+// placed in the app, one confirmed from the person's messages), and a
+// booking of a service. An enquiry, a callback, a quote or a trade is no
+// purchase; a hire, a space, tickets or a class is a front's form whose
+// lines are not the market's items, so it has nothing to rate: none of
+// them is asked about, and none can be rated (as if there were no such
+// order).
+var ratableKinds = []string{"order", "app", "chat", "booking"}
+
+// ratable is whether the order is of a kind a person rates.
+func (o rateOrder) ratable() bool { return slices.Contains(ratableKinds, o.kind) }
+
 // doneAt is when the order was delivered, or the booking took place
-// (its start, once it went ahead); ok false while neither.
+// (its start, once it went ahead); ok false while neither, and never for
+// a kind that is not rated.
 func (o rateOrder) doneAt(now time.Time) (time.Time, bool) {
+	if !o.ratable() {
+		return time.Time{}, false
+	}
 	if o.kind == "booking" {
 		if o.startsAt == nil || o.startsAt.After(now) || !slices.Contains([]string{"accepted", "paid", "completed"}, o.status) {
 			return time.Time{}, false
@@ -143,6 +165,9 @@ func (o rateOrder) doneAt(now time.Time) (time.Time, bool) {
 
 // notYet is why an order cannot be rated yet.
 func (o rateOrder) notYet() string {
+	if !o.ratable() {
+		return "Only an order or a booking can be rated."
+	}
 	if o.kind == "booking" {
 		return "You can rate this booking once it has taken place."
 	}
@@ -178,8 +203,10 @@ func (o rateOrder) itemsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]
 	if err != nil {
 		return nil, err
 	}
+	// A line names a size (its own id) or a product: the sizes as items
+	// (as a basket takes them), each mapped to its product below.
 	byID := map[string]storefront.Item{}
-	for _, it := range cat {
+	for _, it := range storefront.WithSizes(cat) {
 		byID[it.ID] = it
 	}
 	seen := map[string]bool{}
@@ -223,8 +250,8 @@ func ratingViewTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, o rateOrder,
 	var id uuid.UUID
 	var bstars *int
 	var created, updated time.Time
-	err = tx.QueryRow(ctx, `SELECT id, business_stars, words, created_at, updated_at FROM order_ratings WHERE tenant_id = $1 AND order_id = $2`, tenant, o.id).
-		Scan(&id, &bstars, &out.Words, &created, &updated)
+	err = tx.QueryRow(ctx, `SELECT id, business_stars, words, created_at, updated_at, COALESCE(review, '') = 'removed' FROM order_ratings WHERE tenant_id = $1 AND order_id = $2`, tenant, o.id).
+		Scan(&id, &bstars, &out.Words, &created, &updated, &out.Removed)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		done, ok := o.doneAt(now)
@@ -246,9 +273,12 @@ func ratingViewTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, o rateOrder,
 	out.RatedAt = &updated
 	until := created.Add(ratingDays * 24 * time.Hour)
 	out.ChangeUntil = &until
-	if now.Before(until) {
+	switch {
+	case out.Removed:
+		out.Closed = "Taskiem removed this rating, so it cannot be changed."
+	case now.Before(until):
 		out.CanRate = true
-	} else {
+	default:
 		out.Closed = fmt.Sprintf("A rating can be changed for %d days.", ratingDays)
 	}
 	rows, err := tx.Query(ctx, `SELECT kind, item_id, name, stars FROM order_rating_items WHERE rating_id = $1`, id)
@@ -377,8 +407,10 @@ func (s *Server) personRatingRoute(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if o.person == nil || *o.person != person {
-			return pgx.ErrNoRows // someone else's: as if there were none
+		if o.person == nil || *o.person != person || !o.ratable() {
+			// Someone else's, or not a purchase (an enquiry, a quote…): as
+			// if there were none.
+			return pgx.ErrNoRows
 		}
 		view, id, err := ratingViewTx(ctx, tx, c.Business, o, c.Name, shownAs(name), now)
 		if err != nil || !write {
@@ -418,7 +450,16 @@ func (s *Server) personRatingRoute(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO order_ratings (id, tenant_id, order_id, person_id, reference, business_stars, words, name)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (order_id) DO UPDATE SET business_stars = EXCLUDED.business_stars, words = EXCLUDED.words, name = EXCLUDED.name, updated_at = now()
+			ON CONFLICT (order_id) DO UPDATE SET business_stars = EXCLUDED.business_stars, words = EXCLUDED.words, name = EXCLUDED.name, updated_at = now(),
+			  -- Changed, a rating Taskiem kept is a new rating: shown, and
+			  -- open to a report again. One reported stays hidden until
+			  -- Taskiem decides (on its words now); a removed one is
+			  -- refused above.
+			  review = CASE WHEN order_ratings.review = 'kept' THEN NULL ELSE order_ratings.review END,
+			  report_reason = CASE WHEN order_ratings.review = 'kept' THEN NULL ELSE order_ratings.report_reason END,
+			  reported_by = CASE WHEN order_ratings.review = 'kept' THEN NULL ELSE order_ratings.reported_by END,
+			  reported_at = CASE WHEN order_ratings.review = 'kept' THEN NULL ELSE order_ratings.reported_at END,
+			  reviewed_at = CASE WHEN order_ratings.review = 'kept' THEN NULL ELSE order_ratings.reviewed_at END
 			RETURNING id`, id, c.Business, o.id, person, o.ref, bstars, in.Words, shown).Scan(&id); err != nil {
 			return err
 		}
@@ -464,7 +505,7 @@ func (s *Server) markRated(ctx context.Context, person, business uuid.UUID, msgs
 	got := map[string]cardRated{}
 	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT r.reference, COALESCE(r.business_stars, round((SELECT avg(i.stars) FROM order_rating_items i WHERE i.rating_id = r.id))::int, 0),
-			  r.created_at > now() - make_interval(days => $4)
+			  r.created_at > now() - make_interval(days => $4) AND COALESCE(r.review, '') <> 'removed', COALESCE(r.review, '') = 'removed'
 			FROM order_ratings r WHERE r.person_id = $1 AND r.tenant_id = $2 AND r.reference = ANY ($3)`, person, business, refs, ratingDays)
 		if err != nil {
 			return err
@@ -473,7 +514,7 @@ func (s *Server) markRated(ctx context.Context, person, business uuid.UUID, msgs
 		for rows.Next() {
 			var ref string
 			var x cardRated
-			if err := rows.Scan(&ref, &x.Stars, &x.Change); err != nil {
+			if err := rows.Scan(&ref, &x.Stars, &x.Change, &x.Removed); err != nil {
 				return err
 			}
 			got[ref] = x
@@ -625,7 +666,7 @@ func (s *Server) listRatings(w http.ResponseWriter, r *http.Request) {
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		var avg *float64
 		var n int
-		if err := tx.QueryRow(ctx, `SELECT round(avg(r.business_stars), 1)::float8, count(*)::int FROM order_ratings r WHERE r.tenant_id = $1 AND `+discover.Shown,
+		if err := tx.QueryRow(ctx, `SELECT round(avg(r.business_stars), 1)::float8, count(r.business_stars)::int FROM order_ratings r WHERE r.tenant_id = $1 AND `+discover.Shown,
 			p.TenantID).Scan(&avg, &n); err != nil {
 			return err
 		}

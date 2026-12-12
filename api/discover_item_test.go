@@ -119,6 +119,17 @@ func TestDiscoverItemPage(t *testing.T) {
 	if svcTile == nil || svcTile["comes_to_you"] != true || svcTile["photo"] == nil || svcTile["id"] != svc {
 		t.Fatalf("the service's tile: %v", tiles)
 	}
+	// Delivers to an area: products whose shop delivers there (Yaba, its
+	// only zone), and a service that comes to you there.
+	if got := marketNames(t, tolu, "delivers_to=surulere"); !sameNames(got, "Home cooking class") {
+		t.Fatalf("delivers to Surulere: %v", got)
+	}
+	if got := marketNames(t, tolu, "delivers_to=Yaba"); !contains(got, "Home cooking class") || !contains(got, "Jollof rice") {
+		t.Fatalf("delivers to Yaba: %v", got)
+	}
+	if got := marketNames(t, tolu, "delivers_to=Ikeja"); len(got) != 0 {
+		t.Fatalf("delivers to Ikeja: %v", got)
+	}
 	tiles, _ = marketItems(t, tolu, "kind=product&q=ankara")
 	topTile, _ := marketItem(tiles, "Ankara top")
 	if len(tiles) != 1 || topTile["id"] != top || topTile["comes_to_you"] != false {

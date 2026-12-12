@@ -1958,6 +1958,7 @@ market_items.rating_count
 market_items.added_at
 market_items.refreshed_at
 market_items.comes_to_you
+market_items.travels_to
 storefront_orders.completed_at
 storefront_orders.rating_asked_at
 order_ratings.tenant_id

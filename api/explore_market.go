@@ -33,6 +33,10 @@ import (
 //     Explore card's state) and never a chat: ordering is in the link's
 //     chat, once linked.
 //
+// Where the business is (km on the tiles, Nearest) is its own place, as
+// its Discover listing gives it (discover.OwnPlaceTx), when the body sends
+// no near: the phone never sends where the person holding it is.
+//
 // Read in the business's own transaction, through the narrow definers
 // (taskiem_explore_market_items, taskiem_explore_market_home); an item's
 // page through the customer door as a look by the person signed in, once
@@ -109,6 +113,13 @@ func (s *Server) exploreItems(w http.ResponseWriter, r *http.Request) {
 	var more bool
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
+		// Our own place, when the body gives none: km and Nearest from
+		// it; the order asked (none: the best matches) stays.
+		if in.Near == nil {
+			if in.Near, err = discover.OwnPlaceTx(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
+				return err
+			}
+		}
 		items, more, err = discover.ExploreMarket(r.Context(), tx, in, time.Now())
 		return err
 	})
@@ -146,6 +157,11 @@ func (s *Server) exploreHome(w http.ResponseWriter, r *http.Request) {
 	var home discover.Home
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
+		if in.Near == nil {
+			if in.Near, err = discover.OwnPlaceTx(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
+				return err
+			}
+		}
 		home, err = discover.ExploreHomeOf(r.Context(), tx, area, in.Near, time.Now())
 		return err
 	})

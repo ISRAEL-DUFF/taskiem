@@ -6622,7 +6622,7 @@ class CustomerCard {
   /// place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as
   /// messages are read: your rating of it, "You rated it" with its stars (the
   /// business's, else the items' average), and whether Change is still offered
-  /// (30 days).
+  /// (30 days; never for one Taskiem removed).
   final CustomerCardRated? rated;
   final String? reference;
   final SavedCard? saved;
@@ -6678,20 +6678,26 @@ class CustomerCard {
 /// order?", sent once a day after an order was delivered or a booking took
 /// place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as messages
 /// are read: your rating of it, "You rated it" with its stars (the business's,
-/// else the items' average), and whether Change is still offered (30 days).
+/// else the items' average), and whether Change is still offered (30 days;
+/// never for one Taskiem removed).
 class CustomerCardRated {
-  const CustomerCardRated({required this.change, required this.stars});
+  const CustomerCardRated({required this.change, this.removed, required this.stars});
 
   final bool change;
+  /// Taskiem removed this rating after the business reported it; it cannot be
+  /// changed.
+  final bool? removed;
   final int stars;
 
   factory CustomerCardRated.fromJson(Map<String, dynamic> j) => CustomerCardRated(
         change: j['change'] as bool,
+        removed: j['removed'] == null ? null : j['removed'] as bool,
         stars: (j['stars'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
         'change': change,
+        'removed': ?removed,
         'stars': stars,
       };
 }
@@ -10136,7 +10142,7 @@ class ConfirmMyChatOrderResponse {
 /// Your rating of one of your orders or bookings, and what the rate sheet
 /// shows.
 class PersonRating {
-  const PersonRating({required this.booking, required this.business, this.businessStars, required this.canRate, this.changeUntil, this.closed, required this.items, this.ratedAt, required this.reference, required this.shownAs, required this.words});
+  const PersonRating({required this.booking, required this.business, this.businessStars, required this.canRate, this.changeUntil, this.closed, required this.items, this.ratedAt, required this.reference, this.removed, required this.shownAs, required this.words});
 
   /// A booking (its business row reads "Their service").
   final bool booking;
@@ -10152,6 +10158,9 @@ class PersonRating {
   final List<PersonRatingItemsItem> items;
   final DateTime? ratedAt;
   final String reference;
+  /// Taskiem removed this rating after the business reported it; it cannot be
+  /// changed (`can_rate` false, `closed` says so).
+  final bool? removed;
   /// The name your words show with ("Chidi O.").
   final String shownAs;
   final String words;
@@ -10166,6 +10175,7 @@ class PersonRating {
         items: (j['items'] as List).map((e) => PersonRatingItemsItem.fromJson(e as Map<String, dynamic>)).toList(),
         ratedAt: j['rated_at'] == null ? null : DateTime.parse(j['rated_at'] as String),
         reference: j['reference'] as String,
+        removed: j['removed'] == null ? null : j['removed'] as bool,
         shownAs: j['shown_as'] as String,
         words: j['words'] as String,
       );
@@ -10180,6 +10190,7 @@ class PersonRating {
         'items': items.map((e) => e.toJson()).toList(),
         'rated_at': ?ratedAt?.toUtc().toIso8601String(),
         'reference': reference,
+        'removed': ?removed,
         'shown_as': shownAs,
         'words': words,
       };

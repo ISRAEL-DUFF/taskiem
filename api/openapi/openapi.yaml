@@ -19250,8 +19250,10 @@ paths:
       description: 'The market''s items (taskiem-for-everyone §10.1) for a business looking for suppliers (Find a
         business): the same body, filters, sorts, pages and tiles as POST /v1/discover/items, with Explore''s rules in
         place of a person''s reports: never ourselves, only an active business that is findable or linked with us, never
-        a suspended page or one reported and not yet looked at, and only listings Discover may show. A business''s own
-        session; read through the narrow definer, nothing of a request kept. 30 a minute per business (429).'
+        a suspended page or one reported and not yet looked at, and only listings Discover may show. Without `near`, the
+        business''s own place (its Discover listing''s location, when it gave one) gives `km` and `sort` nearest; the
+        order asked stays (none: the best matches). A business''s own session; read through the narrow definer, nothing
+        of a request kept. 30 a minute per business (429).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -19322,7 +19324,8 @@ paths:
       summary: Find a business's first rows
       description: 'The market''s rows for a business, in `area` (none: anywhere), in POST /v1/discover/home''s shape:
         `rows` holds Supplies (key `supplies`: up to 10 products of the wholesale and farm categories, at most 3 from one
-        business, the nearest first with `near`, else those with a photo, then the newest), `book` Services for your
+        business, the nearest first with `near` (without one, the business''s own place as its Discover listing gives it),
+        else those with a photo, then the newest), `book` Services for your
         business (up to 10, the soonest free first, then those with no free time), `open_near` stays empty (Find a
         business keeps its sections, GET /v1/explore). When the area has neither, anywhere (`scope`). Explore''s rules,
         as POST /v1/explore/items. 30 a minute per business (429).'
@@ -33070,7 +33073,7 @@ paths:
       tags:
       - You
       summary: Your rating of an order or a booking
-      description: 'What the rate sheet shows for one of your orders or bookings with the business of the chat (taskiem-for-everyone §10.1, ratings): its items (each product once, a size counting for its product, or the booked service) with their photos, the stars you gave each and the business, your words, the name your words show with (`shown_as`, "Chidi O."), and whether you can rate it now (`can_rate`: once delivered, or once the booking took place, for 30 days; a rating given can be changed for 30 days) or why not (`closed`). Through the customer door (`customer.rate`, a read: not written to the business''s chain). 404 for an order that is not yours.'
+      description: 'What the rate sheet shows for one of your orders or bookings with the business of the chat (taskiem-for-everyone §10.1, ratings): its items (each product once, a size counting for its product, or the booked service) with their photos, the stars you gave each and the business, your words, the name your words show with (`shown_as`, "Chidi O."), and whether you can rate it now (`can_rate`: once delivered, or once the booking took place, for 30 days; a rating given can be changed for 30 days) or why not (`closed`). Through the customer door (`customer.rate`, a read: not written to the business''s chain). 404 for an order that is not yours, or that is not a purchase (only an order of products or a booking is rated: never an enquiry, a callback, a quote, a trade, a hire, a space, tickets or a class).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -33102,7 +33105,7 @@ paths:
       tags:
       - You
       summary: Rate an order or a booking
-      description: 'Gives (201) or changes (200) your rating of one of your orders or bookings with the business of the chat: stars 1 to 5 for each item you rate (`items`; 0 or left out: not rated), for the business (`business_stars`: their service, packing and delivery), and words if you want (`words`, at most 500 characters, shown with your first name and initial; stars without words show no name, the business included). At least one star. One rating per order: a second POST changes it, for 30 days after it was first given. Only once it was delivered, or the booking took place, and only your own (404 otherwise). 409 with the words why when it cannot be rated now. Through the customer door (`customer.rate`): taken even when the business blocked you. 20 a minute.'
+      description: 'Gives (201) or changes (200) your rating of one of your orders or bookings with the business of the chat: stars 1 to 5 for each item you rate (`items`; 0 or left out: not rated), for the business (`business_stars`: their service, packing and delivery), and words if you want (`words`, at most 500 characters, shown with your first name and initial; stars without words show no name, the business included). At least one star. One rating per order: a second POST changes it, for 30 days after it was first given; a changed rating that Taskiem looked at and kept shows as a new one (and can be reported again), and one Taskiem removed cannot be changed (409). Only once it was delivered, or the booking took place, only an order of products or a booking, and only your own (404 otherwise). 409 with the words why when it cannot be rated now. Through the customer door (`customer.rate`): taken even when the business blocked you. 20 a minute.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -33335,7 +33338,7 @@ paths:
         was written. `kind` (product or service; both), `q` (an item''s name, description and category, and its
         business''s name, each word as Discover''s search reads it), `category` (a key of GET /v1/discover/categories),
         `area` (as Discover''s), `near` (the person''s place: `km`, and the nearest first by default), `open_now`,
-        `delivers_to` (an area the shop delivers to), `min_kobo` and `max_kobo`, `sort` (nearest, price_up, price_down;
+        `delivers_to` (an area: a product whose shop delivers there, or a service that comes to you and travels there), `min_kobo` and `max_kobo`, `sort` (nearest, price_up, price_down;
         without one, or nearest with no `near`, the best matches for `q`, then those with a photo, then the newest).
         Never a hidden listing, nor a business the person reported. 20 a page (`offset`, 0 to 200; `more` while another
         waits). A POST, as the search is, so the place travels in the body; an empty body asks for everything. Nothing
@@ -66561,12 +66564,15 @@ components:
           type: object
           additionalProperties: false
           required: [stars, change]
-          description: 'On the person''s side only, on a rate card (type `rate`: "How was your order?", sent once a day after an order was delivered or a booking took place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as messages are read: your rating of it, "You rated it" with its stars (the business''s, else the items'' average), and whether Change is still offered (30 days).'
+          description: 'On the person''s side only, on a rate card (type `rate`: "How was your order?", sent once a day after an order was delivered or a booking took place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as messages are read: your rating of it, "You rated it" with its stars (the business''s, else the items'' average), and whether Change is still offered (30 days; never for one Taskiem removed).'
           properties:
             stars:
               type: integer
             change:
               type: boolean
+            removed:
+              type: boolean
+              description: Taskiem removed this rating after the business reported it; it cannot be changed.
         lines:
           type: array
           items:
@@ -66654,6 +66660,9 @@ components:
           type: string
           format: date-time
           description: Until when your rating can be changed.
+        removed:
+          type: boolean
+          description: Taskiem removed this rating after the business reported it; it cannot be changed (`can_rate` false, `closed` says so).
     BusinessRating:
       type: object
       required: [id, stars, items, date]
