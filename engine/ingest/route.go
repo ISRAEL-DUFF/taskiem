@@ -93,6 +93,24 @@ func (h *Handler) deliverInto(ctx context.Context, w http.ResponseWriter, r *htt
 			ev.dedup = key
 		}
 	}
+	// A delivery whose check signs nothing (a fixed header) is confirmed
+	// with the provider itself before anything is delivered: the body is
+	// then what the provider's own record says, never the sender's word.
+	if ev.conn != nil && !ev.test {
+		if confirm := ev.conn.Confirmers[ev.name]; confirm != nil {
+			body, err := h.confirm(ctx, confirm, t.tenant, ev.env, ev.conn, t.connection, ev.body)
+			if errors.Is(err, connector.ErrUnconfirmed) {
+				h.Logger.Warn("ingest: delivery not confirmed by the provider", "tenant", t.tenant, "connector", ev.ref, "trigger", ev.name, "event", ev.event, "err", err)
+				replyErr(w, http.StatusUnauthorized, "not confirmed by the provider")
+				return nil, false
+			}
+			if err != nil {
+				h.unavailable(w, r, fmt.Errorf("confirming the event: %w", err))
+				return nil, false
+			}
+			ev.body = body
+		}
+	}
 	out := map[string]any{"event": ev.event}
 	payload := map[string]any{"event": ev.event, "body": ev.body}
 	trig := map[string]any{"type": "connector_event", "connector": ev.ref, "trigger": ev.name, "event": ev.event, "body": ev.body}

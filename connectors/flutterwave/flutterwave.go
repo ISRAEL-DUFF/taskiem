@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -61,7 +62,81 @@ func New(o Options) *connector.Connector {
 		"create_dynamic_account":    connector.ActionFunc(c.createDynamicAccount),
 		"create_static_account":     connector.ActionFunc(c.createStaticAccount),
 		"list_transactions":         connector.ActionFunc(c.listTransactions),
-	}}
+	}, Confirmers: map[string]connector.Confirmer{"event": c.confirmEvent}}
+}
+
+// confirmEvent bears a delivery out at Flutterwave before it is believed.
+// Its webhooks carry only a fixed hash (verif-hash), which signs nothing:
+// whoever knows it can write any body. So the charge or the transfer is
+// looked up by its id with the connection's key (GET
+// /transactions/{id}/verify, GET /transfers/{id}), and its reference,
+// status, amount and currency must be the delivery's. One Flutterwave
+// does not have, or has otherwise, is refused. The body returned carries
+// Flutterwave's own values.
+func (c *client) confirmEvent(ctx context.Context, call connector.EventCall, body any) (any, error) {
+	b, _ := body.(map[string]any)
+	data, _ := b["data"].(map[string]any)
+	event := str(b, "event")
+	refuse := func(why string, a ...any) (any, error) {
+		return nil, fmt.Errorf("flutterwave %s: %s: %w", event, fmt.Sprintf(why, a...), connector.ErrUnconfirmed)
+	}
+	var path, refField string
+	switch event {
+	case "charge.completed":
+		path, refField = "/transactions/%d/verify", "tx_ref"
+	case "transfer.completed":
+		path, refField = "/transfers/%d", "reference"
+	default:
+		return refuse("not an event Taskiem can look up")
+	}
+	id, err := money.Minor(data["id"])
+	if err != nil || id <= 0 {
+		return refuse("the delivery names no id to look up")
+	}
+	creds, hc, err := call.Connect()
+	if err != nil {
+		return nil, err
+	}
+	var got struct {
+		ID        int64  `json:"id"`
+		TxRef     string `json:"tx_ref"`
+		Reference string `json:"reference"`
+		Status    string `json:"status"`
+		Amount    any    `json:"amount"`
+		Currency  string `json:"currency"`
+	}
+	err = c.do(ctx, connector.Request{Credentials: creds, HTTP: hc}, http.MethodGet, fmt.Sprintf(path, id), nil, &got)
+	if ae := apiErr(err); ae != nil && (ae.status == http.StatusBadRequest || ae.status == http.StatusNotFound) {
+		return refuse("Flutterwave has no record %d: %s", id, ae.message)
+	}
+	if err != nil {
+		return nil, err
+	}
+	ref := got.TxRef
+	if event == "transfer.completed" {
+		ref = got.Reference
+	}
+	scale := scaleOf(got.Currency)
+	said, saidErr := money.Parse(data["amount"], scale)
+	has, hasErr := money.Parse(got.Amount, scale)
+	switch {
+	case got.ID != id:
+		return refuse("Flutterwave answered record %d for %d", got.ID, id)
+	case ref == "" || ref != str(data, refField):
+		return refuse("record %d has another reference", id)
+	case got.Status == "" || !strings.EqualFold(got.Status, str(data, "status")):
+		return refuse("record %d is %s at Flutterwave", id, got.Status)
+	case saidErr != nil || hasErr != nil || said != has:
+		return refuse("record %d is for another amount", id)
+	case got.Currency == "" || str(data, "currency") != "" && str(data, "currency") != got.Currency:
+		return refuse("record %d is in another currency", id)
+	}
+	// The delivery, with what Flutterwave's record says.
+	confirmed := maps.Clone(data)
+	confirmed["status"], confirmed["currency"], confirmed[refField] = got.Status, got.Currency, ref
+	out := maps.Clone(b)
+	out["data"] = confirmed
+	return out, nil
 }
 
 type client struct {

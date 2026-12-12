@@ -2,7 +2,9 @@ package connector
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -115,6 +117,27 @@ type EventCall struct {
 // refuses the delivery so the provider sends it again; a fatal one is the
 // connector's to describe in the body it returns instead.
 type Enricher func(ctx context.Context, c EventCall, body any) (any, error)
+
+// Confirmer confirms a delivery with the provider itself before anything
+// is delivered: the trigger's own signal, the rail's normalised event (and
+// so the money log, an invoice or an order marked paid) and the runs it
+// starts. It is for triggers whose verify scheme signs nothing (a fixed
+// header or token: whoever knows it can write any body), where the
+// provider's own record, read with the connection's key, is the proof. It
+// returns the body as that record confirms it. ErrUnconfirmed refuses the
+// delivery (401): the provider has no such record, or its record says
+// something else. Any other error asks the provider to send it again (503).
+type Confirmer func(ctx context.Context, c EventCall, body any) (any, error)
+
+// ErrUnconfirmed is a delivery the provider's own record does not bear out.
+var ErrUnconfirmed = errors.New("not confirmed by the provider")
+
+// SignsNothing reports whether a verify scheme proves only that the
+// sender knows a fixed value, binding neither the body nor the time: a
+// rail's money events heard through such a trigger need a Confirmer.
+func SignsNothing(scheme string) bool {
+	return slices.Contains([]string{"header_secret", "bearer", "body_token", "query_secret", "path_secret"}, scheme)
+}
 
 // Keyer gives a verified delivery's dedup key from what only the
 // connector can read (a notification encrypted to the business), in place
