@@ -7,6 +7,7 @@ Made with ElevenLabs from the social content brief (`taskiem-social-content`, 11
 | File | Use | Size |
 | --- | --- | --- |
 | `taskiem-launch-film-9x16.mp4` | Launch film: Reels, TikTok, Stories, WhatsApp Status, Facebook. 33 s, voiceover, music, captions burned in | 1080 × 1920 |
+| `taskiem-launch-film-4x5.mp4` | The same film cut for feeds: Instagram and Facebook feed, LinkedIn, X. Captions, chat and workflow card re-laid out for the shorter frame | 1080 × 1350 |
 | `carousel-slide-1…6-*.png` | The introductory carousel (Instagram, Facebook, LinkedIn). Slide 1 uses the life-scene cover option | 1080 × 1350 |
 | `single-image-1080x1350.png` | X, WhatsApp Channel, one-photo posts (slide 1 without `1 / 6 →`) | 1080 × 1350 |
 | `story-1080x1920.png` | Story. Add the link sticker "See how it works" → taskiem.ng in the bottom 250 px | 1080 × 1920 |
