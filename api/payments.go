@@ -336,8 +336,11 @@ type payeeAccount struct {
 	staff    *uuid.UUID
 	personal bool
 	title    string
-	bank     saved.BankAccount
-	checked  *string
+	// name: a business's saved account's own name (@bayo), which with its
+	// title is how the payee is remembered once the account is removed.
+	name    string
+	bank    saved.BankAccount
+	checked *string
 }
 
 // payeeOf reads the saved account a payment is made to: the business's,
@@ -449,6 +452,9 @@ func (s *Server) payeeOf(ctx context.Context, tenant, person uuid.UUID, owner bo
 			}
 		}
 		out = payeeAccount{title: x.Title, bank: b, checked: x.CheckedName, personal: in.Mine, saved: &id, smart: smart}
+		if !in.Mine {
+			out.name = x.Name
+		}
 		return nil
 	})
 	return out, err
@@ -711,12 +717,18 @@ func (s *Server) preparePayment(ctx context.Context, tenant, person uuid.UUID, o
 		if payee.saved != nil || payee.rider != nil || payee.staff != nil {
 			// The payee's last payment: to the staff member (whichever
 			// account they were linked to), else the rider, else the saved
-			// account.
+			// account. A business's saved account is remembered as its
+			// payee, not as its row: a saved account since removed that
+			// had its name or its title is the same payee, so one removed
+			// and saved again (with any number) is found here.
 			var last map[string]any
 			var lastCode, lastProvider string
-			err := tx.QueryRow(ctx, `SELECT account_sealed, bank_code, provider_channel FROM payments WHERE tenant_id = $1
-				AND CASE WHEN $4::uuid IS NOT NULL THEN staff_id = $4 WHEN $3::uuid IS NOT NULL THEN rider_id = $3 ELSE saved_id = $2 END
-				AND status IN ('paid', 'sending', 'unknown') ORDER BY created_at DESC LIMIT 1`, tenant, payee.saved, payee.rider, payee.staff).Scan(&last, &lastCode, &lastProvider)
+			var lastSaved *uuid.UUID
+			err := tx.QueryRow(ctx, `SELECT account_sealed, bank_code, provider_channel, saved_id FROM payments WHERE tenant_id = $1
+				AND CASE WHEN $4::uuid IS NOT NULL THEN staff_id = $4 WHEN $3::uuid IS NOT NULL THEN rider_id = $3 ELSE saved_id = $2 OR saved_id IN (
+					SELECT id FROM saved_objects WHERE tenant_id = $1 AND kind = 'bank_account' AND archived_at IS NOT NULL AND $5 <> '' AND (name = $5 OR lower(title) = lower($6))) END
+				AND status IN ('paid', 'sending', 'unknown') ORDER BY created_at DESC LIMIT 1`, tenant, payee.saved, payee.rider, payee.staff, payee.name, payee.title).
+				Scan(&last, &lastCode, &lastProvider, &lastSaved)
 			switch {
 			case errors.Is(err, pgx.ErrNoRows):
 			case err != nil:
@@ -729,6 +741,13 @@ func (s *Server) preparePayment(ctx context.Context, tenant, person uuid.UUID, o
 				// Bank codes are each payments account's own: compared
 				// only when the last payment went through the same one.
 				changed = fmt.Sprint(was) != payee.bank.AccountNumber || lastProvider == rl.Channel() && lastCode != code
+				// The payee was last paid through a saved account since
+				// removed: this one was saved in its place, by whoever may
+				// manage saved accounts and with no passkey, so it is a
+				// changed account until a payment to it is confirmed.
+				if payee.staff == nil && payee.rider == nil && payee.saved != nil && lastSaved != nil && *lastSaved != *payee.saved {
+					changed = true
+				}
 			}
 		}
 		// On You, over the wallet's tier or the person's own day: said now.

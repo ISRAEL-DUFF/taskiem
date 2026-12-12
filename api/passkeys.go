@@ -566,6 +566,7 @@ var stepUpOps = map[string]bool{
 	payrollOpReveal:     true,
 	payoutAccountStepUp: true, sweepStepUp: true, withdrawStepUp: true,
 	stepUpOpPublish: true,
+	runOpResolve:    true,
 }
 
 // stepUpScope is what a step-up challenge is bound to.

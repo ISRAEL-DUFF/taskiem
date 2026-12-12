@@ -132,3 +132,101 @@ func TestPayoutRemembersTheAccount(t *testing.T) {
 		}
 	}
 }
+
+const walletRailManifest = `
+manifest: connector/v1
+id: iswallet
+version: 1.0.0
+name: Wallet
+category: payments
+kind: rail
+auth: { type: none }
+base_url: https://api.wallet.example
+actions:
+  move:
+    title: Move
+    class: idempotent_write
+    idempotency: { field: ref, encoding: base32_lower, length: 32, prefix: "tsk_" }
+    input:
+      type: object
+      required: [from, to, amount]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        amount: { type: integer }
+        memo: { type: string }
+        ref: { type: string }
+    output: { type: object, properties: { transfer_id: { type: string }, status: { type: string }, amount: { type: integer }, currency: { type: string } } }
+capabilities:
+  pay_wallet:
+    action: move
+    input: { from: "=input.source", to: "=input.wallet_id", amount: "=input.amount_kobo", memo: "=input.narration" }
+    output: { payout_id: "=output.transfer_id", status: settled, fee_kobo: 0 }
+    requires: [source]
+    fixed: { currency: NGN }
+`
+
+const payWalletWD = `{"schema":"wd/v1","id":"wf_paywallet","version":1,"name":"Pay a wallet","trigger":{"type":"manual"},"steps":[
+  {"id":"pay","type":"capability","uses":"pay_wallet","connection":"taskiem",
+   "input":{"amount_kobo":"=trigger.kobo","wallet_id":"=trigger.to","source":"w_from","narration":"Thanks"},
+   "effect":{"idempotency_seed":"='pw:' + trigger.to"},"retry":{"max":1,"initial":"10ms","backoff":"fixed"}}
+]}`
+
+// The line kept for the wallet paid is what the provider says it moved, in
+// naira: never the amount the payer's step asked for. An answer with no
+// amount, or in another currency, keeps no line at all.
+func TestWalletPaidIsCreditedWhatTheProviderMoved(t *testing.T) {
+	e := rt.New(t)
+	e.Store.MoneyLog = &moneylog.Log{Pool: e.DB.App, PII: e.Vault}
+	m, probs := connector.Parse([]byte(walletRailManifest))
+	if len(probs) > 0 {
+		t.Fatal(probs)
+	}
+	answers := map[string]map[string]any{
+		"w_short":  {"amount": 300000, "currency": "NGN"},
+		"w_usd":    {"amount": 500000, "currency": "USD"},
+		"w_silent": {},
+		"w_right":  {"amount": 500000, "currency": "NGN"},
+	}
+	if err := e.Registry.Register(&connector.Connector{Manifest: m, Actions: map[string]connector.Action{
+		"move": connector.ActionFunc(func(_ context.Context, req connector.Request) (connector.Response, error) {
+			to, _ := req.Input["to"].(string)
+			out := map[string]any{"transfer_id": "tr_" + to, "status": "completed"}
+			for k, v := range answers[to] {
+				out[k] = v
+			}
+			return connector.Response{Output: out}, nil
+		}),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	connect(t, e, "taskiem", "iswallet")
+	wf := e.Publish(t, payWalletWD)
+	for to := range answers {
+		e.Start(t, wf, map[string]any{"kobo": 500000, "to": to})
+	}
+	e.Drain(t)
+
+	got := map[string]int64{}
+	if err := db.InTenantTx(ctx, e.DB.App, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT to_wallet, amount_kobo FROM wallet_transfers_in`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var to string
+			var n int64
+			if err := rows.Scan(&to, &n); err != nil {
+				return err
+			}
+			got[to] = n
+		}
+		return rows.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["w_short"] != 300000 || got["w_right"] != 500000 {
+		t.Errorf("kept %v, want w_short 300000 and w_right 500000 only", got)
+	}
+}

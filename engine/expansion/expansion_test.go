@@ -63,7 +63,7 @@ func TestExpandOnEachRail(t *testing.T) {
 		if rail.id == "iswallet" {
 			doc = strings.Replace(doc, `"narration": "Salary"}`, `"narration": "Salary", "source": "w1"}`, 1)
 		}
-		d, choices, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: rail.id})
+		d, choices, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: rail.id, ID: "c1"})
 		if err != nil {
 			t.Fatalf("%s: %v", rail.id, err)
 		}
@@ -80,7 +80,7 @@ func TestExpandOnEachRail(t *testing.T) {
 		if race := d.Step("settle__wait"); race == nil || race.Type != "parallel" || race.When == "" {
 			t.Fatalf("%s: no race: %+v", rail.id, race)
 		}
-		if sig := d.Step("settle__settled"); sig == nil || sig.Signal.Event != rail.ref+":payout.settled" || sig.Signal.Correlation != "=steps.pay.output.payout_id" {
+		if sig := d.Step("settle__settled"); sig == nil || sig.Signal.Event != rail.ref+":payout.settled#c1" || sig.Signal.Correlation != "=steps.pay.output.payout_id" {
 			t.Fatalf("%s: settled signal %+v", rail.id, sig)
 		}
 		if look := d.Step("settle__lookup"); look == nil || look.Connector != rail.ref || look.Capability.Uses != "get_payout" {
@@ -96,7 +96,7 @@ func TestExpandOnEachRail(t *testing.T) {
 }
 
 func TestPaystackIsTwoSteps(t *testing.T) {
-	d, _, err := expand(t, payroll, expansion.Connection{Name: "rail", Connector: "paystack"})
+	d, _, err := expand(t, payroll, expansion.Connection{Name: "rail", Connector: "paystack", ID: "c1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,11 +123,11 @@ func TestRefusals(t *testing.T) {
 		want      string
 	}{
 		{"no connection", payroll, nil, `there is no connection called "rail"`},
-		{"requires", payroll, []expansion.Connection{{"rail", "iswallet"}}, "iswallet needs the wallet or account to pay from (source) to pay a bank account"},
-		{"unsupported", strings.Replace(payroll, `"narration": "Salary"}`, `"narration": "Salary", "source": "w1"}`, 1), []expansion.Connection{{"rail", "flutterwave"}}, "Flutterwave cannot take source"},
-		{"fixed", strings.Replace(payroll, `"narration": "Salary"}`, `"narration": "Salary", "currency": "USD"}`, 1), []expansion.Connection{{"rail", "moniepoint"}}, "Moniepoint (Monnify) takes currency NGN only, not USD"},
-		{"not a rail", payroll, []expansion.Connection{{"rail", "googlesheets"}}, "your Google Sheets connection cannot pay a bank account. Connect a rail that can, such as"},
-		{"default needs one", strings.Replace(payroll, `"connection": "rail",`, "", 1), []expansion.Connection{{"a", "paystack"}, {"b", "anchor"}}, "several connections can pay a bank account (a, b)"},
+		{"requires", payroll, []expansion.Connection{{Name: "rail", Connector: "iswallet"}}, "iswallet needs the wallet or account to pay from (source) to pay a bank account"},
+		{"unsupported", strings.Replace(payroll, `"narration": "Salary"}`, `"narration": "Salary", "source": "w1"}`, 1), []expansion.Connection{{Name: "rail", Connector: "flutterwave"}}, "Flutterwave cannot take source"},
+		{"fixed", strings.Replace(payroll, `"narration": "Salary"}`, `"narration": "Salary", "currency": "USD"}`, 1), []expansion.Connection{{Name: "rail", Connector: "moniepoint"}}, "Moniepoint (Monnify) takes currency NGN only, not USD"},
+		{"not a rail", payroll, []expansion.Connection{{Name: "rail", Connector: "googlesheets"}}, "your Google Sheets connection cannot pay a bank account. Connect a rail that can, such as"},
+		{"default needs one", strings.Replace(payroll, `"connection": "rail",`, "", 1), []expansion.Connection{{Name: "a", Connector: "paystack"}, {Name: "b", Connector: "anchor"}}, "several connections can pay a bank account (a, b)"},
 	} {
 		_, _, err := expand(t, c.doc, c.conns...)
 		var ref *expansion.Refusal
@@ -147,7 +147,7 @@ func TestCannot(t *testing.T) {
 
 func TestDefaultConnection(t *testing.T) {
 	doc := strings.Replace(payroll, `"connection": "rail",`, "", 1)
-	d, _, err := expand(t, doc, expansion.Connection{Name: "sheets", Connector: "googlesheets"}, expansion.Connection{Name: "live", Connector: "anchor"})
+	d, _, err := expand(t, doc, expansion.Connection{Name: "sheets", Connector: "googlesheets", ID: "c1"}, expansion.Connection{Name: "live", Connector: "anchor", ID: "c1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestDefaultConnection(t *testing.T) {
 func TestPayWalletFinalHasNothingToWaitFor(t *testing.T) {
 	doc := strings.NewReplacer(`"uses": "pay_bank"`, `"uses": "pay_wallet"`,
 		`"bank_code": "=item.bank", "account_number": "=item.account", "account_name": "=item.name", `, `"wallet_id": "=item.account", "source": "w1", `).Replace(payroll)
-	_, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "iswallet"})
+	_, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "iswallet", ID: "c1"})
 	if err == nil || !strings.Contains(err.Error(), "nothing to wait for") {
 		t.Fatalf("got %v", err)
 	}
@@ -174,7 +174,7 @@ func TestNoCapabilitiesUnchanged(t *testing.T) {
 }
 
 func TestOutcomeCompiles(t *testing.T) {
-	d, _, err := expand(t, payroll, expansion.Connection{Name: "rail", Connector: "anchor"})
+	d, _, err := expand(t, payroll, expansion.Connection{Name: "rail", Connector: "anchor", ID: "c1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestCompositeOnError(t *testing.T) {
 	doc := strings.Replace(payroll, `"retry": {"max": 5}},`, `"retry": {"max": 5},
        "on_error": {"steps": [{"id": "note", "type": "transform", "config": {"output": {"why": "=steps.pay.error.message"}}},
                               {"id": "more", "type": "transform", "needs": ["note"], "config": {"output": "=steps[\"note\"].output"}}]}},`, 1)
-	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "paystack"})
+	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "paystack", ID: "c1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,11 +219,11 @@ func TestWaitFromAListAndBlankInputs(t *testing.T) {
 	  {"id":"watch","type":"foreach","config":{"items":"=trigger.body.payouts","steps":[
 	    {"id":"back","type":"capability","uses":"await_reversal","connection":"rail","timeout":"35d","input":{"payout_id":"=item"}}]}},
 	  {"id":"pay","type":"capability","uses":"pay_bank","connection":"rail","input":{"amount_kobo":100,"bank_code":"058","account_number":"0123456789","account_name":"A","narration":"n","source":""}}]}`
-	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "paystack"})
+	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "paystack", ID: "c1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sig := d.Step("back__reversed"); sig == nil || sig.Signal.Event != "paystack@1:payout.reversed" || sig.Signal.Correlation != "=item" {
+	if sig := d.Step("back__reversed"); sig == nil || sig.Signal.Event != "paystack@1:payout.reversed#c1" || sig.Signal.Correlation != "=item" {
 		t.Fatalf("watch %+v", sig)
 	}
 	if _, ok := d.Step("pay").Input["source"]; ok {
@@ -240,14 +240,14 @@ const linkOrder = `{"schema":"wd/v1","id":"wf_link","version":1,"name":"Link","t
 
 func TestAwaitPaymentOnEachRail(t *testing.T) {
 	for _, rail := range []struct{ id, ref string }{{"paystack", "paystack@1"}, {"moniepoint", "moniepoint@1"}} {
-		d, choices, err := expand(t, linkOrder, expansion.Connection{Name: "rail", Connector: rail.id})
+		d, choices, err := expand(t, linkOrder, expansion.Connection{Name: "rail", Connector: rail.id, ID: "c1"})
 		if err != nil {
 			t.Fatalf("%s: %v", rail.id, err)
 		}
 		if race := d.Step("paid__wait"); race == nil || race.Type != "parallel" || len(race.Needs) != 1 {
 			t.Fatalf("%s: no race: %+v", rail.id, race)
 		}
-		if sig := d.Step("paid__paid"); sig == nil || sig.Signal.Event != rail.ref+":payment.received" || sig.Signal.Correlation != "=steps.link.output.payment_id" {
+		if sig := d.Step("paid__paid"); sig == nil || sig.Signal.Event != rail.ref+":payment.received#c1" || sig.Signal.Correlation != "=steps.link.output.payment_id" {
 			t.Fatalf("%s: paid signal %+v", rail.id, sig)
 		}
 		if look := d.Step("paid__lookup"); look == nil || look.Connector != rail.ref || look.Capability.Uses != "get_payment" {
@@ -262,7 +262,7 @@ func TestAwaitPaymentOnEachRail(t *testing.T) {
 		}
 	}
 	// A rail that makes no payment pages cannot.
-	if _, _, err := expand(t, linkOrder, expansion.Connection{Name: "rail", Connector: "iswallet"}); err == nil {
+	if _, _, err := expand(t, linkOrder, expansion.Connection{Name: "rail", Connector: "iswallet", ID: "c1"}); err == nil {
 		t.Error("iswallet made a payment page")
 	}
 }
@@ -272,7 +272,7 @@ func TestAwaitPaymentOnEachRail(t *testing.T) {
 func TestReversalWatchByLookup(t *testing.T) {
 	doc := `{"schema":"wd/v1","id":"wf_w","version":1,"name":"w","trigger":{"type":"manual"},"steps":[
 	  {"id":"back","type":"capability","uses":"await_reversal","connection":"rail","timeout":"35d","input":{"payout_id":"=trigger.body.payout"}}]}`
-	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "flutterwave"})
+	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "flutterwave", ID: "c1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,19 +300,19 @@ func TestAwaitPaymentIntoAOneTimeAccount(t *testing.T) {
 		{"paystack", "paystack@1", "pay_with_transfer"},
 		{"flutterwave", "flutterwave@1", "create_dynamic_account"},
 	} {
-		d, _, err := expand(t, transferInvoice, expansion.Connection{Name: "rail", Connector: rail.id})
+		d, _, err := expand(t, transferInvoice, expansion.Connection{Name: "rail", Connector: rail.id, ID: "c1"})
 		if err != nil {
 			t.Fatalf("%s: %v", rail.id, err)
 		}
 		if acct := d.Step("acct"); acct == nil || acct.Action != rail.action || acct.Capability.Uses != "collect_transfer" {
 			t.Fatalf("%s: account step %+v", rail.id, acct)
 		}
-		if sig := d.Step("paid__paid"); sig == nil || sig.Signal.Event != rail.ref+":payment.received" || sig.Signal.Correlation != "=steps.acct.output.payment_id" {
+		if sig := d.Step("paid__paid"); sig == nil || sig.Signal.Event != rail.ref+":payment.received#c1" || sig.Signal.Correlation != "=steps.acct.output.payment_id" {
 			t.Fatalf("%s: paid signal %+v", rail.id, sig)
 		}
 	}
 	// OPay opens accounts but does not yet say when one is paid.
-	if _, _, err := expand(t, transferInvoice, expansion.Connection{Name: "rail", Connector: "opay"}); err == nil || !strings.Contains(err.Error(), "does not say when a customer pays") {
+	if _, _, err := expand(t, transferInvoice, expansion.Connection{Name: "rail", Connector: "opay", ID: "c1"}); err == nil || !strings.Contains(err.Error(), "does not say when a customer pays") {
 		t.Errorf("opay: %v", err)
 	}
 }
@@ -332,7 +332,7 @@ func TestBillSettlesByItsOwnEvents(t *testing.T) {
      "when": "=steps.pay.output.status == 'pending'", "input": {"payout_id": "=steps.pay.output.payout_id"}}
   ]
 }`
-	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "iswallet"})
+	d, _, err := expand(t, doc, expansion.Connection{Name: "rail", Connector: "iswallet", ID: "c1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestBillSettlesByItsOwnEvents(t *testing.T) {
 		t.Fatalf("pay %+v", pay)
 	}
 	for branch, ev := range map[string]string{"settled": "completed", "failed": "failed", "reversed": "reversed"} {
-		if sig := d.Step("settle__" + branch); sig == nil || sig.Signal.Event != "iswallet@1:bill_payment."+ev || sig.Signal.Correlation != "=steps.pay.output.payout_id" {
+		if sig := d.Step("settle__" + branch); sig == nil || sig.Signal.Event != "iswallet@1:bill_payment."+ev+"#c1" || sig.Signal.Correlation != "=steps.pay.output.payout_id" {
 			t.Fatalf("%s: %+v", branch, sig)
 		}
 	}

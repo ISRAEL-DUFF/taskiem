@@ -366,11 +366,26 @@ func (c *client) transfer(ctx context.Context, req connector.Request) (connector
 		if !rec.Terminal {
 			return connector.Response{}, fmt.Errorf("iswallet: transfer %s is still %s: %w", rec.ResourceID, rec.Status, effects.ErrUnknownOutcome)
 		}
+		// Final and not completed: the first send moved no money (or it
+		// went back), so this is a failure, never a payment made.
+		if rec.Status != "completed" {
+			return connector.Response{}, fmt.Errorf("iswallet: transfer %s is recorded as %s, not completed: no money moved: %w", rec.ResourceID, rec.Status, effects.ErrFatal)
+		}
 		return connector.Response{Output: map[string]any{"transfer_id": rec.ResourceID, "status": rec.Status, "amount": rec.Amount, "currency": rec.Currency}}, nil
 	}
 	var r map[string]any
 	if err := c.do(ctx, req, http.MethodPost, "/v1/transfers", body, &r); err != nil {
 		return connector.Response{}, err
+	}
+	// Only a completed transfer is answered as one (pay_wallet reads the
+	// answer as settled): one iswallet says failed moved nothing, and any
+	// other status is not known to be final either way.
+	switch status := str(r, "status"); status {
+	case "completed":
+	case "failed", "reversed", "rejected":
+		return connector.Response{}, fmt.Errorf("iswallet: transfer %s came back %s, not completed: no money moved: %w", str(r, "transfer_id"), status, effects.ErrFatal)
+	default:
+		return connector.Response{}, fmt.Errorf("iswallet: transfer %s came back %q, not completed; check the wallet's ledger: %w", str(r, "transfer_id"), status, effects.ErrUnknownOutcome)
 	}
 	return connector.Response{Output: pick(r, "transfer_id", "txn_id", "status", "amount", "currency", "completed_at")}, nil
 }
@@ -423,8 +438,10 @@ func (c *client) getPayout(ctx context.Context, req connector.Request) (connecto
 	}
 	// An outflow id names any payout of the client: one debited from a
 	// wallet outside the allow-list is not this connection's to read.
-	if len(connector.ListValues(req.Credentials["wallet_ids"])) > 0 {
-		if w, ok := r["wallet_id"].(string); ok && !slices.Contains(connector.ListValues(req.Credentials["wallet_ids"]), w) {
+	// An answer that names no wallet is withheld too: the check never
+	// passes on what it cannot see.
+	if list := connector.ListValues(req.Credentials["wallet_ids"]); len(list) > 0 {
+		if w, _ := r["wallet_id"].(string); !slices.Contains(list, w) {
 			return connector.Response{}, fmt.Errorf("iswallet %w: payout %s was debited from wallet %q, which is not one of this connection's wallet_ids; its details are withheld: %w",
 				ErrWalletNotAllowed, str(req.Input, "outflow_id"), w, effects.ErrFatal)
 		}

@@ -242,6 +242,11 @@ type Error struct {
 	// attempt sends under a new key, the next attempt group (contract:
 	// idempotency.md), not the key the provider may have cached a failure for.
 	Reissue bool `json:"reissue,omitempty"`
+	// SameKey is set by an operator's retry of a parked step that sends
+	// money out: the next attempt sends under the key already in force,
+	// never a new one, so a payout that did go through is not made twice
+	// (the provider answers from its record of that key).
+	SameKey bool `json:"same_key,omitempty"`
 }
 
 // Failure kinds for a tenant key that could not be unwrapped (decision
@@ -275,7 +280,7 @@ func (e Error) Settles() bool {
 // key failure or on an operator's retry, which does not count against the
 // retry budget: a person asked for the attempt.
 func (e Error) Resumed() bool {
-	return e.Kind == KindKeyRestored || e.Kind == KindKeyRestoredReconcile || e.Reissue
+	return e.Kind == KindKeyRestored || e.Kind == KindKeyRestoredReconcile || e.Reissue || e.SameKey
 }
 
 type FailedPayload struct {

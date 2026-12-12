@@ -1170,6 +1170,14 @@ func (h *Handler) enrich(ctx context.Context, f connector.Enricher, tenant uuid.
 	return f(ctx, h.eventCall(ctx, tenant, env, conn, connection, opts), body)
 }
 
+// confirm asks a connector's confirmer to bear a delivery out with the
+// provider, as enrich asks its enricher, with no trigger options.
+func (h *Handler) confirm(ctx context.Context, f connector.Confirmer, tenant uuid.UUID, env string, conn *connector.Connector, connection string, body any) (any, error) {
+	ctx, cancel := context.WithTimeout(ctx, enrichTimeout)
+	defer cancel()
+	return f(ctx, h.eventCall(ctx, tenant, env, conn, connection, nil), body)
+}
+
 // key asks a connector's keyer for a verified event's dedup key, as enrich
 // asks its enricher, with no trigger options.
 func (h *Handler) key(ctx context.Context, f connector.Keyer, tenant uuid.UUID, env string, conn *connector.Connector, connection string, body any) (string, error) {

@@ -133,6 +133,10 @@ type Connector struct {
 	// Enrichers complete a verified delivery before its runs start (a
 	// record the provider left out). Keyed by trigger; optional.
 	Enrichers map[string]Enricher
+	// Confirmers confirm a delivery with the provider before anything is
+	// delivered, for triggers whose verify scheme signs nothing. Keyed by
+	// trigger; required where such a trigger carries a rail's events.
+	Confirmers map[string]Confirmer
 	// Keyers give a verified delivery's dedup key, for triggers whose
 	// manifest dedup cannot read the event itself (an encrypted body).
 	// Keyed by trigger; optional. Deliveries to a tenant's own address
@@ -367,6 +371,20 @@ func (c *Connector) Check() error {
 	for name := range c.Enrichers {
 		if _, ok := c.Manifest.Triggers[name]; !ok {
 			return fmt.Errorf("connector %s: enricher %q is not a trigger in the manifest", c.Manifest.ID, name)
+		}
+	}
+	for name := range c.Confirmers {
+		if _, ok := c.Manifest.Triggers[name]; !ok {
+			return fmt.Errorf("connector %s: confirmer %q is not a trigger in the manifest", c.Manifest.ID, name)
+		}
+	}
+	// A rail's events are written to the money log and mark invoices and
+	// orders paid: heard through a trigger that signs nothing, they are
+	// believed only once the provider's own record confirms them.
+	for name, ev := range c.Manifest.Events {
+		if t, ok := c.Manifest.Triggers[ev.Trigger]; ok && t.Verify != nil && SignsNothing(t.Verify.Scheme) && c.Confirmers[ev.Trigger] == nil {
+			return fmt.Errorf("connector %s: event %s is heard through trigger %q, whose %s check signs nothing: it needs a confirmer that looks the event up at the provider",
+				c.Manifest.ID, name, ev.Trigger, t.Verify.Scheme)
 		}
 	}
 	for name := range c.Keyers {

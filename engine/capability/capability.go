@@ -195,9 +195,15 @@ func SettleOf(uses string) Settle {
 
 // SignalName is the signal a rail's normalised event is delivered to runs
 // as (engine/ingest), correlated on the event's Correlation field:
-// paystack@1:payout.settled. Trigger names have no dot, so it never meets
-// a trigger's own signal (paystack@1:transfer_event).
-func SignalName(ref, event string) string { return ref + ":" + event }
+// paystack@1:payout.settled#<the connection's id>. The connection is the
+// one the delivery was verified for, by its id: a run waiting for a
+// payout it made on one connection is never ended by an event another
+// connection of the same connector vouches for, nor by a connection
+// made later under the same name. Trigger names have no dot, so it never
+// meets a trigger's own signal (paystack@1:transfer_event).
+func SignalName(ref, event, connectionID string) string {
+	return ref + ":" + event + "#" + connectionID
+}
 
 // EventTitle is a normalised event's title, or its name.
 func EventTitle(name string) string {

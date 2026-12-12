@@ -493,6 +493,19 @@ func FromPayout(channel string, input, output map[string]any) (Entry, bool) {
 // transfer's id at iswallet, as transfer:<id>.
 func WalletTransferRef(transferID string) string { return "transfer:" + transferID }
 
+// WalletTransferMoved is the naira a wallet to wallet transfer moved, as
+// the provider's own answer to the transfer says (amount, in kobo, and
+// currency NGN). ok is false when the answer gives no positive amount or
+// names another currency: the wallet paid is then credited nothing from
+// the payer's step.
+func WalletTransferMoved(answer map[string]any) (int64, bool) {
+	n := kobo(answer, "amount")
+	if n == nil || *n <= 0 || str(answer, "currency") != "NGN" {
+		return 0, false
+	}
+	return *n, true
+}
+
 // WalletTransferIn is that line (written by the api's sweep of
 // wallet_transfers_in): money in, settled, from the payer by name and by
 // their wallet's own account number (payerAccount, sealed as any payer's

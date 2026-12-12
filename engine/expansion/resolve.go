@@ -15,6 +15,9 @@ import (
 type Connection struct {
 	Name      string
 	Connector string // connector id: paystack
+	// ID is the connection's id: what a wait for the rail's events is
+	// bound to (capability.SignalName).
+	ID string
 }
 
 // ErrNoConnection: the environment has no connection for a capability
@@ -80,7 +83,7 @@ func railOf(c Connection, uses string, reg connector.Lookup) (Rail, bool) {
 	if best == nil {
 		return Rail{}, false
 	}
-	return Rail{Ref: best.Ref(), Connection: c.Name, Name: best.Manifest.Name, Manifest: best.Manifest}, true
+	return Rail{Ref: best.Ref(), Connection: c.Name, ConnectionID: c.ID, Name: best.Manifest.Name, Manifest: best.Manifest}, true
 }
 
 func declares(m *connector.Manifest, uses string) bool {

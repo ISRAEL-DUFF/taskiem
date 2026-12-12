@@ -342,3 +342,62 @@ func TestOrderAutoMatch(t *testing.T) {
 		t.Errorf("tenants to copy: %v %v", tenants, err)
 	}
 }
+
+// Money a rail takes back after it was counted towards an order does not
+// leave the order quietly paid. An order that has not gone on is open
+// again; one whose work has started stays as it is and is marked "money
+// went back". The owners are told either way.
+func TestMoneyTakenBackReachesTheOrder(t *testing.T) {
+	ctx := context.Background()
+	w := newMatchWorld(t)
+	alerts := func() int {
+		t.Helper()
+		return w.count(`SELECT count(*) FROM alerts WHERE tenant_id = $1 AND kind = 'order_money_reversed'`, w.env.Tenant)
+	}
+
+	// Paid through its checkout page: the order went on (its run started).
+	ref, o := w.atOrder(250000)
+	key := storefront.PaymentKey(o.ID)
+	w.heard("payment.received", map[string]any{"payment_id": key, "amount_kobo": int64(250000)})
+	w.once(ref)
+	w.heard("payment.returned", map[string]any{"payment_id": key, "reason": "recalled"})
+	if got := w.count(`SELECT count(*) FROM storefront_orders WHERE id = $1 AND money_back_at IS NOT NULL AND money_back_kobo = 250000`, o.ID); got != 1 {
+		t.Errorf("an order that went on is not marked money went back")
+	}
+	if after := w.order(ref); after.Status != "received" || after.PaidAt == nil {
+		t.Errorf("an order that went on was moved: %+v", after)
+	}
+	if alerts() != 1 {
+		t.Fatalf("%d alerts for the order that went on, want 1", alerts())
+	}
+	// Heard again: nothing more.
+	w.heard("payment.returned", map[string]any{"payment_id": key, "reason": "recalled"})
+	if alerts() != 1 {
+		t.Errorf("%d alerts after the reversal was heard again", alerts())
+	}
+
+	// Taken without online payment and paid by a transfer a person
+	// matched: it has not gone on, so it is open again.
+	ref2 := w.noOnlinePayment(180000)
+	w.heard("payment.received", map[string]any{"payment_id": "TRF-77", "amount_kobo": int64(180000)})
+	var entry uuid.UUID
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id FROM money_entries WHERE tenant_id = $1 AND reference = 'TRF-77' AND status = 'settled'`, w.env.Tenant).Scan(&entry); err != nil {
+		t.Fatal(err)
+	}
+	w.in(func(tx pgx.Tx) error {
+		if _, err := w.orders.CountPayment(ctx, tx, w.env.Tenant, ref2, storefront.PaymentIn{EntryID: &entry, AmountKobo: 180000, How: "manual", By: "user:ada"}); err != nil {
+			return err
+		}
+		return matching.MatchedTx(ctx, tx, w.env.Tenant, entry)
+	})
+	if paid := w.order(ref2); paid.PaidAt == nil {
+		t.Fatalf("not paid by the transfer: %+v", paid)
+	}
+	w.heard("payment.returned", map[string]any{"payment_id": "TRF-77", "reason": "recalled"})
+	if open := w.order(ref2); open.PaidAt != nil || open.PaidKobo != 0 {
+		t.Errorf("an order that had not gone on is still paid: %+v", open)
+	}
+	if alerts() != 2 {
+		t.Errorf("%d alerts, want one for each order", alerts())
+	}
+}

@@ -27,3 +27,15 @@ Reusing the key does protect against one mistake: an operator who chooses retry 
 
 - The safety of a retry now rests on the operator's check, which was already required (a note recording what the provider shows) and audited.
 - Histories written before this change carry no `reissue` flag and replay exactly as before.
+
+## Amendment, 2026-12-11: a step that pays money out is not re-issued
+
+A parked step that sends money out (a capability step answering a payout, such as `pay_bank`, `pay_wallet` or `pay_bill`, or a connector step calling the action a rail maps one to) is the exception.
+
+- **Retry keeps the key.** The step is sent again under the key it first went with (`same_key` on the failure the retry records), never a new one. If the payout did go through, the rail answers from its record and the payee is not paid twice. If the rail kept a failure for that key, the step fails with it, and a person who may pay makes a new payment. The retry still does not count against the step's retries.
+- **Completed takes a payout.** The output recorded must be the capability's own (a `payout_id` and a `status`), not anything typed.
+- **Completed and retry are paying.** On `POST /v1/runs/{run}/steps/{step}/resolve` they need `money.pay` as well as `run.resolve`, the amount within the person's pay limit (an owner has none; a step whose amount Taskiem cannot read is the owner's), and a passkey for operation `run.resolve` on `<run id>/<step>`. An API key cannot. **Failed** (it did not happen) needs `run.resolve` alone: it moves no money and records none as paid.
+
+Why: an operator or admin holds `run.resolve` but not `money.pay`. Before this, either could record a debt as paid with a made-up output, or pay a payee twice by retrying a payout that had in fact gone through.
+
+Other steps are re-issued as decided above.

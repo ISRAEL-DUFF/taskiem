@@ -210,11 +210,17 @@ type Order struct {
 	// PaidInShares: paid only by its shares' own pay links (an order placed
 	// together, each paying their share; Submission.InShares).
 	PaidInShares bool `json:"paid_in_shares,omitempty"`
-	subject      string
-	storefront   uuid.UUID
-	action       uuid.UUID
-	paymentRef   string
-	customerEnv  map[string]any
+	// MoneyBackAt is when a rail first took back money counted towards
+	// the order after it had gone on (so it could not go back to unpaid),
+	// and MoneyBackKobo how much of what it was paid went back
+	// (Orders.MoneyBack).
+	MoneyBackAt   *time.Time `json:"money_back_at,omitempty"`
+	MoneyBackKobo int64      `json:"money_back_kobo,omitempty"`
+	subject       string
+	storefront    uuid.UUID
+	action        uuid.UUID
+	paymentRef    string
+	customerEnv   map[string]any
 }
 
 // CustomerID is the order's customer as matching knows customers
@@ -234,7 +240,7 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  WHEN EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.order_id = storefront_orders.id AND p.undoes IS NULL
 	    AND p.by NOT LIKE 'system:paystack/%' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'other'
 	  WHEN payment_ref IS NOT NULL THEN 'card'
-	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares`
+	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, storefront_orders.money_back_at, storefront_orders.money_back_kobo`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -242,7 +248,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 	err := r.Scan(&x.ID, &x.Reference, &x.Kind, &x.Status, &x.customerEnv, &x.subject, &basket, &x.TotalKobo, &x.Fulfilment, &x.Payment, &x.PaymentURL,
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
-		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares)
+		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.MoneyBackAt, &x.MoneyBackKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}

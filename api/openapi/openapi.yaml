@@ -46599,7 +46599,7 @@ paths:
       tags:
       - Runs
       summary: Resolve a stuck step by hand
-      description: Marks a step completed (with its output), failed, or to retry.
+      description: Marks a step completed (with its output), failed, or to retry. For a step that pays money out, `completed` and `retry` also need `money.pay`, the amount within the person's pay limit (an owner has none) and a passkey (403 with `step_up` `required` until one is given; 403 `money_pay` or `over_limit` otherwise); an API key cannot. `failed` needs `run.resolve` alone.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -60931,6 +60931,7 @@ components:
           - receive_money.sweep
           - receive_money.withdraw
           - workflow.publish
+          - run.resolve
         target:
           type: string
           maxLength: 200
@@ -78026,12 +78027,18 @@ components:
           - completed
           - failed
           - retry
-          description: What the provider shows happened. `retry` (it did not happen; send it again) re-issues the effect under a new idempotency key and does not count against the step's retries.
+          description: What the provider shows happened. `retry` (it did not happen; send it again) re-issues the effect under a new idempotency key and does not count against the step's retries. A step that pays money out is sent again under the key it first went with, never a new one, so a payout that did go through is not made twice.
         output:
-          description: The step's output, when it completed.
+          description: The step's output, when it completed. For a step that pays money out it must be a payout's (`payout_id` and `status`).
         note:
           type: string
           description: What was checked with the provider.
+        totp:
+          type: string
+          description: Not accepted for a step that pays (a passkey only).
+        passkey:
+          $ref: '#/components/schemas/PasskeyCredential'
+          description: For a step that pays money out, resolved as `completed` or `retry`, a passkey assertion for a challenge from `POST /v1/me/step-up/options` with operation `run.resolve` and target `<run id>/<step>`.
       additionalProperties: false
     StepResolved:
       type: object

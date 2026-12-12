@@ -455,3 +455,82 @@ func (o *Orders) UndoPayment(ctx context.Context, tx pgx.Tx, tenant, payment uui
 	ord, err = o.GetOrder(ctx, tx, tenant, ord.Reference)
 	return ord, entry, err
 }
+
+// OrderMoneyBack is an order a rail's reversal reached.
+type OrderMoneyBack struct {
+	Order Order
+	// Kobo is how much of what the order was paid went back.
+	Kobo int64
+	// Reopened: the payment was undone and the order is unpaid again.
+	// Otherwise the order had gone on and is marked (MoneyBackAt).
+	Reopened bool
+}
+
+// MoneyBack takes back what a money log entry counted towards orders,
+// after the rail took the money back (a returned payment, a chargeback, a
+// refund): kobo of it, or all of it when kobo is nil. Each payment still
+// counted is undone as UndoPayment undoes it, so an order that has not
+// gone on is unpaid again. An order that has gone on stays as it is, its
+// payment still on its record, and is marked: money_back_at, and
+// money_back_kobo more. Newest payment first. The caller tells the owners.
+func (o *Orders) MoneyBack(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, kobo *int64, by string) ([]OrderMoneyBack, error) {
+	rows, err := tx.Query(ctx, `SELECT p.id, p.amount_kobo FROM storefront_order_payments p
+		WHERE p.tenant_id = $1 AND p.entry_id = $2 AND p.undoes IS NULL AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)
+		ORDER BY p.created_at DESC, p.id`, tenant, entry)
+	if err != nil {
+		return nil, err
+	}
+	type part struct {
+		id   uuid.UUID
+		kobo int64
+	}
+	parts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (part, error) {
+		var p part
+		return p, r.Scan(&p.id, &p.kobo)
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []OrderMoneyBack
+	for _, p := range parts {
+		back := p.kobo
+		if kobo != nil {
+			if *kobo <= 0 {
+				break
+			}
+			back = min(back, *kobo)
+			*kobo -= back
+		}
+		// Undone where the order can go back; a refusal leaves no trace.
+		sp, err := tx.Begin(ctx)
+		if err != nil {
+			return nil, err
+		}
+		ord, _, err := o.UndoPayment(ctx, sp, tenant, p.id, by)
+		if err == nil {
+			if err := sp.Commit(ctx); err != nil {
+				return nil, err
+			}
+			out = append(out, OrderMoneyBack{Order: ord, Kobo: back, Reopened: true})
+			continue
+		}
+		if rerr := sp.Rollback(ctx); rerr != nil {
+			return nil, rerr
+		}
+		if !errors.Is(err, ErrDecision) {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET money_back_at = COALESCE(money_back_at, now()), money_back_kobo = money_back_kobo + $3, updated_at = now()
+			WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, back); err != nil {
+			return nil, err
+		}
+		if err := audit(ctx, tx, tenant, "storefront.order_money_back", ord.Reference, map[string]any{"amount_kobo": back, "by": by}); err != nil {
+			return nil, err
+		}
+		if ord, err = o.GetOrder(ctx, tx, tenant, ord.Reference); err != nil {
+			return nil, err
+		}
+		out = append(out, OrderMoneyBack{Order: ord, Kobo: back})
+	}
+	return out, nil
+}

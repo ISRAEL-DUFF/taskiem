@@ -33,6 +33,8 @@ The connector is `connectors/flutterwave` (`flutterwave@1`), built on Flutterwav
 
 A Flutterwave account has one webhook URL for every event, so there is one trigger, `event`. Set that URL from the workflow's Endpoints tab (`/hooks/{tenant}/connectors/flutterwave@1/event?env=prod&connection=<name>`) and a secret hash in the Flutterwave dashboard, and put the hash in the connection. v3 sends the hash itself in `verif-hash`; Taskiem compares it in constant time. v3 events have no id, so repeats are dropped on event, transaction id and status. Turn on webhook retries in the dashboard (Flutterwave retries three times, 30 minutes apart).
 
+The hash is a secret Flutterwave sends back, not a signature of the delivery, so it does not prove what the delivery says. Before anything is done with a `charge.completed` or `transfer.completed` delivery, Taskiem looks it up at Flutterwave with the connection's own key (`GET /transactions/{id}/verify`, `GET /transfers/{id}`). The id, reference, status, amount and currency must all match what Flutterwave answers. A delivery that does not match, or that Flutterwave does not know, is refused (401) and starts nothing: no run, no money log entry, no invoice or order paid. If Flutterwave cannot be reached the delivery is answered 503, so Flutterwave sends it again. Any other event name is refused. The provider's test deliveries are not looked up.
+
 | Events | Correlation (signal steps wait for `flutterwave@1:event`) |
 | --- | --- |
 | `transfer.completed` (successful or failed: see `data.status`) | the payout's `reference` |

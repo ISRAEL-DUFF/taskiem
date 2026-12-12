@@ -98,6 +98,8 @@ People with `invoice.manage` work through the suggestions:
 - **Reject** a suggestion: it is not offered again.
 - **Match by hand** to any open invoice, or any order waiting for money, when no suggestion fits. An order takes one payment, of at least what is due.
 
+**Uploaded statements.** A line of a statement a person uploaded is never matched exactly by the system, whatever account and reference it names. It is suggested, and a person matches it. Only money a payment service reported is matched with no one asked.
+
 **A school's cash threshold.** Where the business runs [Schools](schools.md#the-second-person) with a cash threshold, money a person entered on Money (cash, or a line of a statement they uploaded) that is at or above it does not count towards an invoice when it is confirmed or matched by hand, or when, with such money already counting towards the same student's invoices without a second person within the current term (and at least the last 24 hours), it reaches the threshold: the match is recorded for a second person with `school.approve` (202, `code: needs_approval`; in chat "Not matched yet: … waits for a second person"), and made when they approve it. Automatic matching leaves such money for a person, and it is never matched exactly to an invoice's account number. Money a payment service reported is never held.
 
 People with `invoice.read` can see the suggestions, orders' included; customers' names are masked (the first letter), unless someone with `pii.reveal` asks to see them, which is audited.
@@ -132,7 +134,11 @@ Money can go back to the payer after it counted: the rail returns or reverses a 
 - a school's [receipts](schools.md#receipts) for the undone parts are voided, never deleted (the matcher's `Reversed` hook);
 - a payment heard to have gone back before it was ever looked at is never offered for matching.
 
-Parts of the payment counted towards storefront orders are left: an order has its own [refunds](storefronts.md#refunds).
+Parts of the payment counted towards **storefront orders** are taken back too, newest first:
+
+- an order that has not gone on is **unpaid again**: its payment is undone as a wrong match is (`system:reversal` in its history) and it goes back to received or accepted;
+- an order that has gone on (its workflow was started or told it was paid, it was paid at its checkout page, or it was decided since) is left as it is and **marked**: `money_back_at` and `money_back_kobo` on the order say when money first went back and how much of what it was paid has. The payment stays on its record. Nothing is cancelled by itself: the goods may already be with the customer;
+- **the owners are told** either way (alert `order_money_reversed`, once per movement and order), naming the order and the amount, never the customer. A refund on an order the business itself set to refunded or refund due is the order's own [refund](storefronts.md#refunds) and is not told again.
 
 Money that went back and names a payment the money log does not have (a refund heard before its payment, or of a payment made before the connection) changes nothing yet: Taskiem looks for the payment again every 15 minutes for 7 days and takes it back when it is found. After that it stops looking and tells the owners once a day per connection ("A refund of ₦1,000 could not be matched to a payment"), so that a payment counted some other way can be undone by hand.
 

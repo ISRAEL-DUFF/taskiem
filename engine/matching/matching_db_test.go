@@ -306,3 +306,43 @@ func TestScore(t *testing.T) {
 		}
 	}
 }
+
+// A statement a person uploads is their word, never a rail's: it cannot
+// be uploaded under a connection's own channel, and a line already in the
+// log under one (uploaded before the connection was made) is not matched
+// exactly by the system; it waits for a person.
+func TestUploadedStatementIsNotARailsProof(t *testing.T) {
+	w := newWorld(t)
+	x := w.invoice("Ada Obi", 2500000)
+	w.in(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO customer_invoice_accounts (id, tenant_id, invoice_id, seq, kind, connector, connection, payment_id, amount_kobo, status)
+			VALUES (gen_random_uuid(), $1, $2, 1, 'transfer', 'paystack', 'main', 'tsk_acct_up', 2500000, 'open')`, w.env.Tenant, x.ID)
+		return err
+	})
+	lines := []moneylog.Line{{Date: time.Now().Add(-time.Hour), Description: "Transfer from Ada", Reference: "tsk_acct_up", AmountKobo: 2500000}}
+	// Uploaded before any connection has the name: taken, as any account's.
+	if _, err := w.log.ImportStatement(ctx, w.env.Tenant, "paystack/main", "user:ada", moneylog.CommonColumns, lines); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.m.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if y := w.read(x.Number); y.Status == "paid" || len(y.Payments) != 0 {
+		t.Fatalf("an uploaded line paid the invoice by itself: %+v", y.Payments)
+	}
+	// Once a connection has the name, a statement cannot be uploaded for it.
+	w.in(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type) VALUES (gen_random_uuid(), $1, 'prod', 'paystack', 'main', 'none')`, w.env.Tenant)
+		return err
+	})
+	more := []moneylog.Line{{Date: time.Now().Add(-time.Minute), Description: "Another", Reference: "tsk_acct_up2", AmountKobo: 100000}}
+	if _, err := w.log.ImportStatement(ctx, w.env.Tenant, "paystack/main", "user:ada", moneylog.CommonColumns, more); !errors.Is(err, moneylog.ErrInvalid) {
+		t.Errorf("a statement under a connection's channel: %v, want it refused", err)
+	}
+	if _, err := w.log.ImportStatement(ctx, w.env.Tenant, "iswallet/taskiem", "user:ada", moneylog.CommonColumns, more); !errors.Is(err, moneylog.ErrInvalid) {
+		t.Errorf("a statement under Taskiem's wallet channel: %v, want it refused", err)
+	}
+	if _, err := w.log.ImportStatement(ctx, w.env.Tenant, "gtbank/current", "user:ada", moneylog.CommonColumns, more); err != nil {
+		t.Errorf("a statement for the business's own bank account: %v", err)
+	}
+}

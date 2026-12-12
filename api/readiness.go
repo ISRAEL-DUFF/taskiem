@@ -711,7 +711,7 @@ func (s *Server) listApproverRoles(w http.ResponseWriter, r *http.Request) {
 // (engine/expansion).
 func capabilityNeeds(ctx context.Context, tx pgx.Tx, l lang.Tag, env string, steps []*wd.Step, reg connector.Lookup,
 	add func(k readyKey, n readyNeed, st *wd.Step)) error {
-	rows, err := tx.Query(ctx, `SELECT name, connector FROM connections WHERE environment = $1 AND status = 'active' ORDER BY name`, env)
+	rows, err := tx.Query(ctx, `SELECT name, connector, id::text FROM connections WHERE environment = $1 AND status = 'active' ORDER BY name`, env)
 	if err != nil {
 		return err
 	}

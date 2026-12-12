@@ -17,6 +17,7 @@ import (
 
 	"github.com/israel-duff/taskiem/connectors/payrolla"
 	"github.com/israel-duff/taskiem/engine/access"
+	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/connector"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/saved"
@@ -572,6 +573,18 @@ func (s *Server) addEmployee(r *http.Request, in addEmployeeIn, detail map[strin
 		}
 		ne.ExternalRef = payrolla.StaffRef(*in.StaffUser)
 	}
+	// Adding oneself is another person's to do (ownPayroll).
+	own := in.StaffUser != nil && *in.StaffUser == p.UserID
+	if !own {
+		if own, err = s.ownContact(r, ne.Email, ne.Phone); err != nil {
+			return payrolla.Employee{}, err
+		}
+	}
+	if own {
+		if err := s.ownPayroll(r, "add"); err != nil {
+			return payrolla.Employee{}, err
+		}
+	}
 	cl, conn, err := s.payrollaClient(ctx, p, "payroll.team.add")
 	if err != nil && !errors.Is(err, errPayrollaNotConnected) {
 		return payrolla.Employee{}, err
@@ -606,6 +619,53 @@ func (s *Server) addEmployee(r *http.Request, in addEmployeeIn, detail map[strin
 		}
 	}
 	return payrolla.Employee{}, s.teamSays(ctx, p, conn, err, "employees")
+}
+
+// ownContact says whether an email or a phone number is the caller's own:
+// the email they sign in with, or their own phone number.
+func (s *Server) ownContact(r *http.Request, email, phone string) (bool, error) {
+	if email == "" && phone == "" {
+		return false, nil
+	}
+	p := principalFrom(r.Context())
+	var own bool
+	err := s.tx(r, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND $2 <> '' AND lower(u.email) = lower($2))
+			OR ($3 <> '' AND COALESCE(taskiem_auth_phone_of($1), '') = $3)`, p.UserID, email, phone).Scan(&own)
+	})
+	return own, err
+}
+
+// ownPayroll holds a person who prepares payroll to other people's pay.
+// Adding themselves to payroll (what "add"), or changing their own pay
+// ("pay"), is refused: another person who prepares payroll, or the owner,
+// does it. The owners are told that it was tried, once a day for each
+// person. An owner may do both for themselves, but not from the Telegram
+// Mini App, which knows only their Telegram account: they sign in.
+func (s *Server) ownPayroll(r *http.Request, what string) error {
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	if p.AuthMethod == "telegram_mini_app" {
+		return refusePay(http.StatusForbidden, "own_pay", "You can't add yourself to payroll from Telegram. Sign in to Taskiem to do it, or ask someone else who prepares payroll.")
+	}
+	if isOwnerOf(p) {
+		return nil
+	}
+	name := s.actingName(ctx, p)
+	title, msg := name+" tried to add themselves to payroll", "You can't add yourself to payroll. Ask the owner, or someone else who prepares payroll."
+	if what == "pay" {
+		title, msg = name+" tried to change their own pay", "You can't change your own pay. Ask the owner, or someone else who prepares payroll."
+	}
+	_ = s.tx(r, func(tx pgx.Tx) error {
+		if err := auditTx(r, tx, "payroll.own_pay_refused", "user:"+p.UserID.String(), map[string]any{"what": what}); err != nil {
+			return err
+		}
+		_, err := alerts.TellOwners(ctx, tx, p.TenantID, alerts.Alert{Kind: "payroll_own_pay", Dedup: p.UserID.String() + ":" + what + ":" + time.Now().UTC().Format(time.DateOnly),
+			Title: title, Body: "Taskiem refused it: a person who prepares payroll does not set their own pay. If it is right, make the change yourself, or ask someone else who prepares payroll.",
+			Link: "/payroll", Detail: map[string]any{"user_id": p.UserID.String(), "what": what}})
+		return err
+	})
+	return refusePay(http.StatusForbidden, "own_pay", msg)
 }
 
 // addPayrollEmployee is POST /v1/payroll/team {key, first_name, last_name,
@@ -745,6 +805,20 @@ func (s *Server) changePayrollEmployee(w http.ResponseWriter, r *http.Request) {
 	if len(fields) == 0 {
 		s.payFail(w, r, refusePay(http.StatusBadRequest, "nothing", "Nothing to change."))
 		return
+	}
+	if ch.Pay != nil {
+		// One's own pay is another person's to change (ownPayroll).
+		links, err := s.payrollaLinks(ctx, p.TenantID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if links[id].UserID == p.UserID {
+			if err := s.ownPayroll(r, "pay"); err != nil {
+				s.payFail(w, r, err)
+				return
+			}
+		}
 	}
 	cl, conn, err := s.payrollaClient(ctx, p, "payroll.team.change")
 	if err != nil && !errors.Is(err, errPayrollaNotConnected) {

@@ -643,3 +643,81 @@ func TestNoTransferEventIsMoney(t *testing.T) {
 		}
 	}
 }
+
+// answer serves one JSON body for any request and counts the requests.
+func answer(t *testing.T, body string) (*httptest.Server, *int) {
+	t.Helper()
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &n
+}
+
+// A connection held to its own wallets reads a payout or a bill payment
+// only when the answer names one of them: an answer that names no wallet
+// is withheld, not passed on.
+func TestPayoutReadWithoutAWalletIsWithheld(t *testing.T) {
+	for action, tc := range map[string]struct {
+		input map[string]any
+		body  string
+	}{
+		"get_payout":       {map[string]any{"outflow_id": "8d3f"}, `{"outflow_id":"8d3f","amount":4500000,"status":"confirmed","fee":5350}`},
+		"get_bill_payment": {map[string]any{"id": "bp_1"}, `{"id":"bp_1","status":"successful","amount":1900000,"token":"1234-5678-9012-3456-7890","units":"45.2"}`},
+	} {
+		srv, _ := answer(t, tc.body)
+		c := New(Options{BaseURL: srv.URL, Now: func() time.Time { return now }})
+		do := func(creds map[string]string) (connector.Response, error) {
+			return c.Actions[action].Execute(context.Background(), connector.Request{Input: tc.input, HTTP: srv.Client(), Credentials: creds})
+		}
+		r, err := do(map[string]string{"api_key": "isw_platform", "shared_client": "true", "wallet_ids": "6f1e"})
+		if !errors.Is(err, ErrWalletNotAllowed) || effects.Classify(err) != effects.KindFatal || r.Output != nil {
+			t.Errorf("%s with no wallet in the answer: %v %v, want it withheld", action, r.Output, err)
+		}
+		// A connection of the client's own (no allow-list) is unchanged.
+		if _, err := do(map[string]string{"api_key": "isw_own"}); err != nil {
+			t.Errorf("%s on an unlimited connection: %v", action, err)
+		}
+	}
+}
+
+// A resend that finds the first transfer recorded as final but not
+// completed moved no money: it is a failure, never a payment made.
+func TestTransferFoundFailedIsNotPaid(t *testing.T) {
+	for _, status := range []string{"failed", "reversed"} {
+		srv, _ := answer(t, `{"idempotency_key":"`+key+`","kind":"transfer","resource_id":"tr_1","status":"`+status+`","terminal":true,"wallet_id":"6f1e","amount":4500000,"currency":"NGN"}`)
+		c := New(Options{BaseURL: srv.URL, Now: func() time.Time { return now }})
+		req := write(2, now.Add(-25*time.Hour))
+		req.Input, req.HTTP = map[string]any{"from_wallet_id": "6f1e", "to_wallet_id": "9c2a", "amount": 4500000}, srv.Client()
+		req.Credentials = map[string]string{"api_key": "isw_test_key"}
+		r, err := c.Actions["transfer"].Execute(context.Background(), req)
+		if effects.Classify(err) != effects.KindFatal || r.Output != nil {
+			t.Errorf("a %s transfer on lookup: %v %v, want a fatal error", status, r.Output, err)
+		}
+	}
+}
+
+// A transfer is answered as made only when iswallet says completed
+// (pay_wallet reads the answer as settled): a first answer that failed is
+// an error with no money moved, and one not final parks. pay_wallet moves
+// naira only.
+func TestTransferAnswersOnlyACompletedTransfer(t *testing.T) {
+	for status, want := range map[string]effects.ErrorKind{"failed": effects.KindFatal, "reversed": effects.KindFatal, "pending": effects.KindUnknownOutcome, "": effects.KindUnknownOutcome} {
+		srv, _ := answer(t, `{"transfer_id":"tr_1","txn_id":"txn_1","amount":4500000,"currency":"NGN","status":"`+status+`"}`)
+		c := New(Options{BaseURL: srv.URL, Now: func() time.Time { return now }})
+		req := write(1, now)
+		req.Input, req.HTTP = map[string]any{"from_wallet_id": "6f1e", "to_wallet_id": "9c2a", "amount": 4500000}, srv.Client()
+		req.Credentials = map[string]string{"api_key": "isw_test_key"}
+		r, err := c.Actions["transfer"].Execute(context.Background(), req)
+		if effects.Classify(err) != want || r.Output != nil {
+			t.Errorf("a transfer answered %q: %v %v, want %v", status, r.Output, err, want)
+		}
+	}
+	pw := New(Options{}).Manifest.Capabilities["pay_wallet"]
+	if pw.Fixed["currency"] != "NGN" || pw.Input["currency"] != "NGN" {
+		t.Errorf("pay_wallet is not held to NGN: fixed %v, input %v", pw.Fixed, pw.Input)
+	}
+}

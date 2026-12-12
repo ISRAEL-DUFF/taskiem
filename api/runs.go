@@ -403,10 +403,17 @@ func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"run_id": ref.ID, "status": st})
 }
 
+// runOpResolve is the step-up operation for resolving a parked step that
+// pays money out, on target "<run id>/<step>".
+const runOpResolve = "run.resolve"
+
 type resolveReq struct {
 	Resolution string `json:"resolution"` // completed | failed | retry
 	Output     any    `json:"output,omitempty"`
 	Note       string `json:"note"`
+	// A payout step recorded as completed, or sent again, is confirmed
+	// with a passkey.
+	stepUpProof
 }
 
 // resolveStep settles a step parked in needs_reconciliation after the
@@ -433,7 +440,44 @@ func (s *Server) resolveStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	step := chi.URLParam(r, "step")
+	// A step that sends money out: saying it was paid, or sending it
+	// again, is paying. It asks what paying asks: the right to pay, within
+	// the person's limit (an owner has none), and their passkey. Saying it
+	// did not happen moves no money and records none.
+	payout, err := s.Store.ParkedPayout(r.Context(), ref, step)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if payout != nil && req.Resolution != runtime.ResolveFailed {
+		p := principalFrom(r.Context())
+		if !p.Can(PermMoneyPay) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "This step pays money out. Only someone who may pay can record it as paid or send it again; you can still record that it did not happen.", "code": "money_pay"})
+			return
+		}
+		if !isOwnerOf(p) {
+			var one int64
+			if err := s.tx(r, func(tx pgx.Tx) error {
+				var err error
+				one, _, err = payLimitOf(r.Context(), tx, p.TenantID, p.Roles)
+				return err
+			}); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if payout.AmountKobo <= 0 || payout.AmountKobo > one {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "This payment is over what you may pay without the owner. The owner records it as paid or sends it again.", "code": "over_limit"})
+				return
+			}
+		}
+		if _, ok := s.payPasskey(w, r, req.stepUpProof, runOpResolve, ref.ID.String()+"/"+step, "payout steps", "resolving a step that pays", nil); !ok {
+			return
+		}
+	}
 	if err := s.Store.ResolveStep(r.Context(), ref, step, req.Resolution, req.Output, req.Note, principalFrom(r.Context()).Actor()); err != nil {
+		if errors.Is(err, runtime.ErrPayoutOutput) {
+			err = fmt.Errorf("%w: %s. Record what the provider shows: the payout's id and status", errBadRequest, err)
+		}
 		s.fail(w, r, err)
 		return
 	}

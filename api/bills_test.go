@@ -227,6 +227,24 @@ func TestBillPay(t *testing.T) {
 		t.Errorf("paid twice: %v", e)
 	}
 
+	// Only the run started to pay it records how it went: another run of
+	// the business's, naming the payment, marks nothing.
+	finish := billsconn.New(payments).Actions["finish_bill_payment"]
+	asRun := func(run uuid.UUID) error {
+		_, err := finish.Execute(connector.WithCaller(ctx, connector.Caller{Tenant: uuid.MustParse(buyerID), Run: run, Environment: "prod"}),
+			connector.Request{Input: map[string]any{"payment_id": pay["id"], "status": "paid", "account_name": "DANGOTE/ADA"}})
+		return err
+	}
+	if err := asRun(uuid.Must(uuid.NewV7())); err == nil {
+		t.Fatalf("a run that is not the payment's recorded it as paid")
+	}
+	if b := buyer.must(200, "GET", "/v1/bills/"+id, nil); b["status"] != "paying" || b["sent_kobo"] != float64(0) {
+		t.Fatalf("after another run's word: %v", b)
+	}
+	if err := asRun(uuid.MustParse(out["run_id"].(string))); err != nil {
+		t.Fatalf("the payment's own run: %v", err)
+	}
+
 	// The workflow records the bank's confirmation: sent, no longer paying;
 	// paid when the supplier's match counts it.
 	if _, err := payments.FinishBillPayment(ctx, uuid.MustParse(buyerID), uuid.MustParse(pay["id"].(string)), "paid", "DANGOTE/ADA"); err != nil {

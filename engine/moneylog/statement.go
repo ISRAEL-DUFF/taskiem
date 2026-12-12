@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
 // Statements and entries people add (spec 7.4, T6): a bank statement
@@ -317,6 +318,14 @@ func (l *Log) ImportStatement(ctx context.Context, tenant uuid.UUID, channel, by
 	}
 	var out Imported
 	err := db.InTenantTx(ctx, l.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		// A statement is a person's word about an account of their own.
+		// It never goes under a connection's channel, where the rail's
+		// own events are, and are matched as the rail's proof.
+		if rail, err := RailChannel(ctx, tx, tenant, channel); err != nil {
+			return err
+		} else if rail {
+			return fmt.Errorf("%w: %s is a connected payments account, which reports its own money; name the bank account the statement is for, such as gtbank/current", ErrInvalid, channel)
+		}
 		entries := make([]Entry, 0, len(lines))
 		for _, ln := range lines {
 			amount, dir := ln.AmountKobo, "in"
@@ -383,6 +392,19 @@ func StatementColumns(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel 
 		return CommonColumns, nil
 	}
 	return c, err
+}
+
+// RailChannel reports whether channel is a connection's own
+// ("paystack/main", in any environment), or one of Taskiem's own
+// (secrets.PlatformName: "iswallet/taskiem" is Taskiem's wallets): a
+// channel only the rail's events write to.
+func RailChannel(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel string) (bool, error) {
+	if strings.HasSuffix(channel, "/"+secrets.PlatformName) {
+		return true, nil
+	}
+	var is bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE tenant_id = $1 AND connector || '/' || name = $2)`, tenant, channel).Scan(&is)
+	return is, err
 }
 
 // channelRe is a name for an account statements are uploaded for, or
