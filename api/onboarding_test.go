@@ -160,7 +160,7 @@ func TestSignupVerifyEmail(t *testing.T) {
 		t.Errorf("not verified: %v", me)
 	}
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "op@stores.test", "password": testPassword, "roles": []string{"operator"}})
-	owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ci", "permissions": []string{"run.start"}})
+	owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ci", "permissions": []string{"run.start"}})
 	if len(auditActions(t, owner, "user.email.verify")) != 1 {
 		t.Error("verification not audited")
 	}

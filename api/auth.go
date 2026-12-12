@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -119,6 +120,10 @@ type Principal struct {
 	SignedInAt time.Time
 	// Device marks a phone app's session, which stays signed in (devices.go).
 	Device bool
+	// SecondWay is the owner's switch as it stands for this member
+	// (second_way.go); heldBySecondWay are the permissions it took.
+	SecondWay       secondWay
+	heldBySecondWay map[string]bool
 	// EnrolOnly marks a password session of an administrator held to
 	// passkeys: it may only enrol one.
 	EnrolOnly bool
@@ -165,6 +170,15 @@ func (p *Principal) Can(perm string) bool {
 	return p.Permissions[perm]
 }
 
+// heldFor is whether the owner's switch holds back perm ("a|b": either),
+// which the principal would otherwise have (second_way.go).
+func (p *Principal) heldFor(perm string) bool {
+	if a, b, either := strings.Cut(perm, "|"); either {
+		return p.heldBySecondWay[a] || p.heldFor(b)
+	}
+	return p.heldBySecondWay[perm]
+}
+
 // businessRoles are the principal's roles that are not built in (a
 // "credit_officer"): each lets its holder decide approvals naming it.
 func (p *Principal) businessRoles() []string {
@@ -184,13 +198,16 @@ func (p *Principal) mayDecide(role *string) bool {
 	if p.Can(PermApprovalDecide) {
 		return true
 	}
+	if p.SecondWay.Held {
+		return false // approving is held back (second_way.go)
+	}
 	return role != nil && slices.Contains(p.businessRoles(), *role)
 }
 
 // mayDecideAny reports whether the principal may decide some approvals.
 func (p *Principal) mayDecideAny() bool {
 	// Working the orders decides the shop's own order steps (orderVoteRoles).
-	return p.Can(PermApprovalDecide) || len(p.businessRoles()) > 0 || p.Can(PermOrders)
+	return p.Can(PermApprovalDecide) || (len(p.businessRoles()) > 0 && !p.SecondWay.Held) || p.Can(PermOrders)
 }
 
 // currentApprovalRole is an approval's current role.
@@ -257,11 +274,25 @@ func principalFrom(ctx context.Context) *Principal {
 }
 
 const (
-	sessionCookie = "taskiem_session"
-	sessionTTL    = 12 * time.Hour
-	apiKeyPrefix  = "tsk_key_"
-	csrfHeader    = "X-Taskiem-Request"
+	sessionCookieName = "taskiem_session"
+	sessionTTL        = 12 * time.Hour
+	apiKeyPrefix      = "tsk_key_"
+	csrfHeader        = "X-Taskiem-Request"
 )
+
+// sessionCookie is the session cookie's name. Where cookies are Secure
+// (production) it carries the __Host- prefix: a browser takes such a
+// cookie only from this host over https, with Path=/ and no Domain, so
+// another host under the same domain cannot plant a session of its own
+// choosing for this one (security review WEB-6). The plain name is not
+// read there at all. Over plain http (local development, tests) browsers
+// refuse the prefix, so the plain name is used.
+func (s *Server) sessionCookie() string {
+	if s.SecureCookies {
+		return "__Host-" + sessionCookieName
+	}
+	return sessionCookieName
+}
 
 func hashToken(tok string) []byte {
 	h := sha256.Sum256([]byte(tok))
@@ -342,6 +373,11 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "you signed in with your organisation's single sign-on, which opens that business only: sign in yourself for your own side", "sso_session": true})
 			return
 		}
+		// An account unused for 180 days, reached by a code to its number:
+		// nothing opens until a second proof (number_check.go).
+		if !s.numberGate(w, r, p) {
+			return
+		}
 		if p.Agent != nil && !agentAllowed(r.Method, r.URL.Path) {
 			writeErr(w, http.StatusForbidden, "in a business, a field agent works on its page and the tables behind it only")
 			return
@@ -355,7 +391,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			passkeyRequiredOut(w)
 			return
 		}
-		if p.Agent == nil && p.EnrolOnly && !enrolOnly[r.Method+" "+r.URL.Path] {
+		if p.EnrolOnly && !enrolOnly[r.Method+" "+r.URL.Path] {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "administrators sign in with a passkey: add one to continue", "enrol_passkey": true})
 			return
 		}
@@ -378,7 +414,7 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 	tok, viaCookie := "", false
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		tok = strings.TrimPrefix(h, "Bearer ")
-	} else if c, err := r.Cookie(sessionCookie); err == nil {
+	} else if c, err := r.Cookie(s.sessionCookie()); err == nil {
 		tok, viaCookie = c.Value, true
 	}
 	if tok == "" || strings.HasPrefix(tok, opsTokenPrefix) {
@@ -516,14 +552,35 @@ func (s *Server) loadRoles(ctx context.Context, p *Principal) error {
 				p.Permissions[perm] = true
 			}
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+		if len(p.Roles) == 0 || p.UserID == uuid.Nil {
+			return nil
+		}
+		// The owner's switch (second_way.go): past its grace, a member
+		// with no passkey or authenticator loses the affected powers.
+		w, err := s.secondWayTx(ctx, tx, p.TenantID, p.UserID, p.Permissions, len(p.businessRoles()) > 0)
+		if err != nil {
+			return err
+		}
+		if p.AuthMethod == "sso" {
+			w.Has, w.Held = true, false // the identity provider vouches
+		}
+		p.holdSecondWay(w)
+		return nil
 	})
 }
 
 func (s *Server) need(perm string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !principalFrom(r.Context()).Can(perm) {
+			if p := principalFrom(r.Context()); !p.Can(perm) {
+				if p.heldFor(perm) {
+					secondWayHeldOut(w)
+					return
+				}
 				writeErr(w, http.StatusForbidden, "requires "+perm)
 				return
 			}
@@ -583,6 +640,21 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// The account's own lock, kept in the database for every server: after
+	// four wrong passwords in a row each further one makes the next try
+	// wait, longer each time (migration 01584). It is kept by the email as
+	// typed, account or none, so it tells nobody who has one; while it
+	// runs, the right password waits too.
+	who := loginKey(req.Email)
+	var wait int
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_login_wait($1)`, who).Scan(&wait); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if wait > 0 {
+		loginWaitOut(w, wait)
+		return
+	}
 	var userID uuid.UUID
 	var hash *string
 	var status string
@@ -593,7 +665,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ok := checkPassword(stored, req.Password) && err == nil && hash != nil && status == "active"
 	if !ok {
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_login_failed($1)`, who).Scan(&wait); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		writeErr(w, http.StatusUnauthorized, "invalid email or password")
+		return
+	}
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_login_ok($1)`, who); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	// Someone held to passkeys who has one signs in with it
@@ -611,10 +691,23 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	s.startSession(w, r, userID, tenant, "password", req.Bearer)
 }
 
+// loginKey is how an email's wrong passwords are counted: a digest of the
+// email as sign-in compares it.
+func loginKey(email string) []byte {
+	h := sha256.Sum256([]byte("login:" + strings.ToLower(strings.TrimSpace(email))))
+	return h[:]
+}
+
+// loginWaitOut tells a sign-in to wait: 429 with Retry-After.
+func loginWaitOut(w http.ResponseWriter, seconds int) {
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	writeErr(w, http.StatusTooManyRequests, "too many wrong passwords for this email: wait a little, then try again, or reset the password")
+}
+
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	// The session that authenticated this request, chosen as resolve
 	// chooses it: a bearer token before a cookie.
-	tok := sessionToken(r)
+	tok := s.sessionToken(r)
 	var err error
 	switch p := principalFrom(r.Context()); {
 	case p.Invitee:
@@ -631,7 +724,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec // as in login
+	http.SetCookie(w, &http.Cookie{Name: s.sessionCookie(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec // as in login
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -653,6 +746,16 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	slices.Sort(perms)
 	out := map[string]any{"tenant_id": p.TenantID, "roles": p.Roles, "permissions": perms, "auth_method": p.AuthMethod, "enrol_passkey": p.EnrolOnly,
 		"passkey_reason": p.PasskeyReason}
+	if p.SecondWay.Covered {
+		// The owner's switch asks this member for a second way (second_way.go).
+		out["second_way"] = secondWayOut(p.SecondWay)
+	}
+	if codeSession(p) {
+		// A number unused for 180 days (number_check.go).
+		if hold, err := s.numberHoldOf(r, p); err == nil && hold.held {
+			out["number_check"] = numberCheckOut(hold)
+		}
+	}
 	if p.UserID != uuid.Nil {
 		var email, name string
 		chatSignin, passkeyOnly := true, false
@@ -1041,10 +1144,18 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": unprovedMsg, "verify_email": true})
 		return
 	}
+	// The invitation is taken up only if its writer could still give its
+	// roles (roles.go, invitationGrantor).
+	by, grantor, err := s.invitationWriter(ctx, tenant, p.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	var roles []string
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var source string
-		if err := tx.QueryRow(ctx, `DELETE FROM member_invitations WHERE user_id = $1 RETURNING roles, source`, p.UserID).Scan(&roles, &source); err != nil {
+		var err error
+		if roles, source, err = takeInvitationTx(ctx, tx, p.UserID, by, grantor); err != nil {
 			return err
 		}
 		for _, role := range roles {
@@ -1059,10 +1170,13 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 			}
 			roles = append(roles, ch.granted...)
 		}
-		_, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.accept', $2, jsonb_build_object('roles', $3::jsonb, 'ip', $4::text))`,
+		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.accept', $2, jsonb_build_object('roles', $3::jsonb, 'ip', $4::text))`,
 			tenant, p.UserID.String(), toJSONB(roles), clientIP(r))
 		return err
 	})
+	if errors.Is(err, errInvitationLapsed) {
+		s.lapseInvitation(ctx, tenant, p.UserID, clientIP(r))
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -1102,10 +1216,17 @@ type keyReq struct {
 	Permissions []string `json:"permissions"`
 	Environment string   `json:"environment,omitempty"`
 	ExpiresDays int      `json:"expires_days,omitempty"`
+	factorProof
 }
 
 // createKey issues a scoped API key and shows it once. A key cannot carry a
 // permission its creator lacks.
+//
+// A key lasts up to a year and outlives the session that made it, so a
+// session alone does not make one (security review AUTH-6): a person
+// makes it, with a fresh proof as a factor change has (proveFactor,
+// account.reauth and api_key.create). An API key makes no key: a leaked
+// one would otherwise mint others that survive its own revocation.
 func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 	var req keyReq
 	if err := decodeBody(r, &req); err != nil {
@@ -1117,6 +1238,10 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil || p.Agent != nil {
+		writeErr(w, http.StatusForbidden, "an API key is made by a person who is signed in, not with an API key")
+		return
+	}
 	for _, perm := range req.Permissions {
 		if !p.Can(perm) {
 			s.fail(w, r, fmt.Errorf("%w: cannot grant %s", errForbidden, perm))
@@ -1127,13 +1252,15 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: name and permissions are required", errBadRequest))
 		return
 	}
-	// A key made with a key limited to one environment is limited to it too.
 	env, err := keyEnvironment(p, req.Environment)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	req.Environment = env
+	if !s.proveFactor(w, r, req.factorProof, "api_key.create") {
+		return
+	}
 	days := req.ExpiresDays
 	if days <= 0 || days > 365 {
 		days = 90

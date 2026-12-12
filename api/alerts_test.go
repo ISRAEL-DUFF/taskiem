@@ -214,7 +214,7 @@ func TestAlertRuleKinds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ci", "permissions": []string{"run.read"}, "expires_days": 2})
+	owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ci", "permissions": []string{"run.read"}, "expires_days": 2})
 	al.Now = func() time.Time { return time.Now().Add(2 * time.Second) }
 	if err := al.Tick(ctx); err != nil {
 		t.Fatal(err)

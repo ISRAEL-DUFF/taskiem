@@ -465,7 +465,7 @@ func TestChangePassword(t *testing.T) {
 	}
 
 	// API keys have no password.
-	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ci", "permissions": []string{"run.read"}})["key"].(string)
+	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ci", "permissions": []string{"run.read"}})["key"].(string)
 	(&client{t: t, base: w.base, token: key}).must(403, "POST", "/v1/me/password", map[string]any{"current_password": testPassword, "new_password": newPassword})
 }
 

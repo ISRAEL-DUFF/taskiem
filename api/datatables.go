@@ -33,23 +33,26 @@ import (
 // tables API makes, so every one is in secret_reads like a step's.
 const tablesPurpose = "tables.api"
 
-// tablesRoutes mounts the data tables API.
+// tablesRoutes mounts the data tables API. Tables belong to the business,
+// not to an environment: prod's workflows read the same rows. So every
+// write is tenant-wide, and a key limited to one environment cannot make
+// it (security review AUTHZ-8).
 func (s *Server) tablesRoutes(r chi.Router) {
 	r.With(s.need(PermTableRead)).Get("/tables/status", s.tablesStatus)
-	r.With(s.need(PermTableEdit), s.need(PermConnectionManage)).Put("/tables/project", s.putTablesProject)
+	r.With(s.need(PermTableEdit), s.need(PermConnectionManage), s.tenantWide).Put("/tables/project", s.putTablesProject)
 	r.With(s.need(PermTableRead)).Get("/tables", s.listTables)
-	r.With(s.need(PermTableEdit)).Post("/tables", s.createTable)
+	r.With(s.need(PermTableEdit), s.tenantWide).Post("/tables", s.createTable)
 	r.With(s.need(PermTableRead)).Get("/tables/{id}", s.getTable)
-	r.With(s.need(PermTableEdit)).Patch("/tables/{id}", s.patchTable)
-	r.With(s.need(PermTableEdit)).Delete("/tables/{id}", s.deleteTable)
-	r.With(s.need(PermTableEdit)).Post("/tables/{id}/columns", s.addTableColumn)
-	r.With(s.need(PermTableEdit)).Delete("/tables/{id}/columns/{name}", s.dropTableColumn)
+	r.With(s.need(PermTableEdit), s.tenantWide).Patch("/tables/{id}", s.patchTable)
+	r.With(s.need(PermTableEdit), s.tenantWide).Delete("/tables/{id}", s.deleteTable)
+	r.With(s.need(PermTableEdit), s.tenantWide).Post("/tables/{id}/columns", s.addTableColumn)
+	r.With(s.need(PermTableEdit), s.tenantWide).Delete("/tables/{id}/columns/{name}", s.dropTableColumn)
 	r.With(s.need(PermTableRead)).Get("/tables/{id}/rows", s.listTableRows)
 	r.With(s.need(PermTableRead)).Post("/tables/{id}/rows/query", s.queryTableRows)
-	r.With(s.need(PermTableEdit)).Post("/tables/{id}/rows", s.insertTableRows)
-	r.With(s.need(PermTableEdit)).Patch("/tables/{id}/rows/{row}", s.updateTableRow)
-	r.With(s.need(PermTableEdit)).Delete("/tables/{id}/rows/{row}", s.deleteTableRow)
-	r.With(s.need(PermTableEdit)).Post("/tables/{id}/import", s.importTableRows)
+	r.With(s.need(PermTableEdit), s.tenantWide).Post("/tables/{id}/rows", s.insertTableRows)
+	r.With(s.need(PermTableEdit), s.tenantWide).Patch("/tables/{id}/rows/{row}", s.updateTableRow)
+	r.With(s.need(PermTableEdit), s.tenantWide).Delete("/tables/{id}/rows/{row}", s.deleteTableRow)
+	r.With(s.need(PermTableEdit), s.tenantWide).Post("/tables/{id}/import", s.importTableRows)
 	r.With(s.need(PermTableRead)).Get("/tables/{id}/export", s.exportTableRows)
 }
 

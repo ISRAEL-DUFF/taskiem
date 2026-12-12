@@ -264,7 +264,7 @@ func TestPagesSavedThings(t *testing.T) {
 	}
 
 	// An API key has no saved things.
-	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ci", "permissions": []string{"run.read"}})
+	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ci", "permissions": []string{"run.read"}})
 	kc := &client{t: t, base: w.base, token: key["key"].(string)}
 	kv := kc.must(200, "GET", "/v1/pages/generators/view", nil)
 	if l := blockOf(t, kv, "list"); l["unavailable"] == nil || l["rows"] != nil {

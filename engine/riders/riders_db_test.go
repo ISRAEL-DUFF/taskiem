@@ -256,3 +256,56 @@ func TestRiderAreas(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// A Telegram account is a rider only through a link in that rider's own
+// business that is not stopped and not old (security review SQLB-3): a
+// number changes hands, and the account that once proved it to another
+// business, or said STOP, is not the rider it now belongs to.
+func TestTelegramRiderLinkIsTheBusinessesOwnAndExpires(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	x, y := w.env.Tenant, w.env.AddTenant(t)
+	const phone = "+2348031239901"
+	// Years ago the number's earlier holder proved it to business X.
+	w.in(x, func(tx pgx.Tx) error {
+		_, err := w.r.Book.LinkTx(ctx, tx, x, phone, reach.Telegram, "tg:777")
+		return err
+	})
+	// The number is now a rider's, in business Y.
+	musa := w.add(y, "Musa", phone)
+	if n, err := w.r.Say(ctx, "", reach.Telegram, "tg:777", riders.Said{State: "off"}); err != nil || n != 0 {
+		t.Fatalf("a link in another business switched the rider off: %d %v", n, err)
+	}
+	if got, _ := w.r.Get(ctx, y, musa.ID); got.Presence.State != "free" {
+		t.Fatalf("presence %+v", got.Presence)
+	}
+	// The rider's own link in Y works.
+	w.in(y, func(tx pgx.Tx) error {
+		_, err := w.r.Book.LinkTx(ctx, tx, y, phone, reach.Telegram, "tg:888")
+		return err
+	})
+	if n, err := w.r.Say(ctx, "", reach.Telegram, "tg:888", riders.Said{State: "off"}); err != nil || n != 1 {
+		t.Fatalf("the rider's own link: %d %v", n, err)
+	}
+	if n, err := w.r.Say(ctx, "", reach.Telegram, "tg:888", riders.Said{State: "on"}); err != nil || n != 1 {
+		t.Fatalf("on: %d %v", n, err)
+	}
+	// Stopped: no longer the rider.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE reach_channels SET stopped_at = now() WHERE tenant_id = $1 AND channel = 'telegram'`, y); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.r.Say(ctx, "", reach.Telegram, "tg:888", riders.Said{State: "off"}); err != nil || n != 0 {
+		t.Fatalf("a stopped link: %d %v", n, err)
+	}
+	// Old: the account shares its contact again.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE reach_channels SET stopped_at = NULL, linked_at = now() - interval '181 days' WHERE tenant_id = $1 AND channel = 'telegram'`, y); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.r.Say(ctx, "", reach.Telegram, "tg:888", riders.Said{State: "off"}); err != nil || n != 0 {
+		t.Fatalf("a link older than 180 days: %d %v", n, err)
+	}
+	var open int
+	if err := w.env.DB.App.QueryRow(ctx, `SELECT count(*) FROM taskiem_rider_deliveries(NULL, 'telegram', $1)`, w.r.Book.AddressHash(reach.Telegram, "tg:888")).Scan(&open); err != nil || open != 0 {
+		t.Fatalf("deliveries: %d %v", open, err)
+	}
+}

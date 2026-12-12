@@ -60,6 +60,7 @@ func TestRefusals(t *testing.T) {
 		"unsolicited":        {reqID: "-"},
 		"other audience":     {mut: func(a *samltest.Assertion) { a.Audience = "https://evil.test" }},
 		"other recipient":    {mut: func(a *samltest.Assertion) { a.Recipient = "https://evil.test/acs" }},
+		"no recipient":       {mut: func(a *samltest.Assertion) { a.NoRecipient = true }},
 		"expired":            {mut: func(a *samltest.Assertion) { a.IssuedAt = time.Now().Add(-time.Hour) }},
 		"other issuer":       {mut: func(a *samltest.Assertion) { a.Issuer = "https://evil.test" }},
 		"someone else's key": {signer: samltest.New("https://idp.bank.test", "https://idp.bank.test/sso")},

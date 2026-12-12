@@ -137,7 +137,7 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	this := uuid.Nil
-	if tok := sessionToken(r); tok != "" {
+	if tok := s.sessionToken(r); tok != "" {
 		_ = s.inPersonsTenants(ctx, p.UserID, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `SELECT device_id FROM sessions WHERE token_hash = $1 AND device_id IS NOT NULL`, hashToken(tok)).Scan(&this)
 		})

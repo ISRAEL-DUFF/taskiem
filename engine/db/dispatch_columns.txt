@@ -676,6 +676,10 @@ link_settings.tenant_id
 link_typing.link_id
 link_typing.tenant_id
 link_typing.until
+login_failures.email_hash
+login_failures.failures
+login_failures.last_at
+login_failures.locked_until
 member_invitations.tenant_id
 member_invitations.user_id
 memberships.role
@@ -738,6 +742,9 @@ money_reversals.entry_id
 money_reversals.tenant_id
 money_reversals.undone
 notifications.updated_at
+number_holds.held_at
+number_holds.mine_at
+number_holds.user_id
 oauth_connection_requests.connector
 oauth_connection_requests.created_at
 oauth_connection_requests.environment

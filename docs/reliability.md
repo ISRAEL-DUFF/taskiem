@@ -241,7 +241,7 @@ The canary does what a customer does. Every minute it sends a signed webhook to 
 Set it up once:
 
 1. Create an internal tenant for it: `taskiem bootstrap --tenant "Taskiem canary" --email canary@<your domain>`. With billing on, put it on a plan without payment: `taskiem billing grant TENANT_ID enterprise`.
-2. Sign in as that owner, or create an owner API key, and run `taskiem canary setup --url https://<api> --key <owner key> [--hooks-url https://<hooks>/hooks]`. It creates and publishes the canary workflow (`wf_taskiemcanary`), stores a random webhook key, creates an API key that can only read runs (365 days), and prints:
+2. Sign in as that owner and make two API keys under **Members & keys** (making a key needs the owner's password or passkey; a key cannot make one): an owner key for setup, and the canary's own key with `run.read` only, limited to `prod`, for up to 365 days. Run `taskiem canary setup --url https://<api> --key <owner key> --read-key <the canary's key> [--hooks-url https://<hooks>/hooks]`. It creates and publishes the canary workflow (`wf_taskiemcanary`), stores a random webhook key, and prints:
 
    ```
    TASKIEM_CANARY_HOOK_URL=https://<hooks>/hooks/<tenant>/taskiem-canary?env=prod
@@ -252,7 +252,7 @@ Set it up once:
 
 3. Put them in the scheduler role's Secret. The scheduler probes every `TASKIEM_CANARY_INTERVAL` (`1m`, 15s to 1h), each probe allowed `TASKIEM_CANARY_TIMEOUT` (`1m`).
 
-Running setup again issues a new webhook key and API key (the old webhook key stops working at once): do it before the key expires, and after anyone may have seen the values. `taskiem canary probe [--count N]` runs probes now and exits non-zero on a failure (useful after a deploy). `taskiem canary run` probes forever with metrics on `TASKIEM_METRICS_LISTEN`: run it outside the cluster (another region or provider) to see what customers see when the cluster's own network is the problem.
+Running setup again issues a new webhook key (the old one stops working at once): do it after anyone may have seen the values. Replace the canary's API key before it expires, and revoke the owner key once setup is done. `taskiem canary probe [--count N]` runs probes now and exits non-zero on a failure (useful after a deploy). `taskiem canary run` probes forever with metrics on `TASKIEM_METRICS_LISTEN`: run it outside the cluster (another region or provider) to see what customers see when the cluster's own network is the problem.
 
 The canary tenant is a normal tenant under row-level security: its webhook key is in its own vault, its API key reads runs only, and its runs are purged after a day.
 

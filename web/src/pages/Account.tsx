@@ -1162,8 +1162,12 @@ function PasskeyOnly() {
 function ChatSignIn() {
   const { me, refresh } = useAuth();
   const act = useAction();
+  // Turning it on again asks for something stronger than a code: the
+  // passkey on pressing, else the authenticator's code or the password.
+  const [typed, setTyped] = useState("");
   const on = me?.user?.chat_signin;
   if (on === undefined) return null;
+  const asks = !on && !me?.factors?.passkey && (me?.factors?.totp || me?.factors?.password);
   return (
     <section className="card">
       <h2 style={{ marginTop: 0 }}>Sign in with WhatsApp or Telegram</h2>
@@ -1172,13 +1176,25 @@ function ChatSignIn() {
           ? "You can sign in here with a code sent to your WhatsApp or Telegram, or by sending sign in to Taskiem in your chat. Each time, your chat is told."
           : "Off: no code is sent to your chat, and sign-in links from your chat do not work."}
       </p>
+      {asks && (
+        <Field label={me?.factors?.totp ? "Code from your authenticator app" : "Your password"} hint="To turn this on, we check it's you.">
+          <input
+            type={me?.factors?.totp ? "text" : "password"}
+            inputMode={me?.factors?.totp ? "numeric" : undefined}
+            autoComplete={me?.factors?.totp ? "one-time-code" : "current-password"}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </Field>
+      )}
       <ErrorBox error={act.error} />
       <button
         type="button"
         disabled={act.busy}
         onClick={() =>
           void act.run(async () => {
-            await put("/v1/me/chat-signin", { on: !on });
+            await put("/v1/me/chat-signin", on ? { on: false } : { on: true, ...(await proof(me?.factors, typed, "chat_signin.on")) });
+            setTyped("");
             await refresh();
           }, false)
         }

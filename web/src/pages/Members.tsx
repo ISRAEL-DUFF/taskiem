@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { del, get, post, put } from "../api";
 import { useAuth } from "../auth";
+import { proof } from "../passkeys";
 import { AgentVisits } from "./AgentVisits";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row, PasswordInput } from "../ui";
 import { Icon } from "../icons";
@@ -363,12 +364,16 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
 }
 
 function NewKey({ onClose }: { onClose: () => void }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const all = usePermissions();
   const [name, setName] = useState("");
   const [perms, setPerms] = useState<string[]>(["run.start", "run.read"]);
   const [env, setEnv] = useState("");
   const [shown, setShown] = useState("");
+  // Making a key asks for a fresh proof that it is the person: their
+  // passkey on saving, else their authenticator's code or password.
+  const [typed, setTyped] = useState("");
+  const f = me?.factors;
   const act = useAction();
   if (shown) {
     return (
@@ -386,7 +391,13 @@ function NewKey({ onClose }: { onClose: () => void }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(async () => setShown((await post<{ key: string }>("/v1/api-keys", { name, permissions: perms, ...(env && { environment: env }) })).key), false);
+          void act.run(
+            async () =>
+              setShown(
+                (await post<{ key: string }>("/v1/api-keys", { name, permissions: perms, ...(env && { environment: env }), ...(await proof(f, typed, "api_key.create")) })).key,
+              ),
+            false,
+          );
         }}
       >
         <Field label="Name">
@@ -409,6 +420,16 @@ function NewKey({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </Field>
+        {!f?.passkey && f?.totp && (
+          <Field label="Authenticator code" hint="A key works for months, so we check it's you.">
+            <input type="text" inputMode="numeric" autoComplete="one-time-code" value={typed} onChange={(e) => setTyped(e.target.value)} required />
+          </Field>
+        )}
+        {!f?.passkey && !f?.totp && f?.password && (
+          <Field label="Your password" hint="A key works for months, so we check it's you.">
+            <PasswordInput autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} required />
+          </Field>
+        )}
         <ErrorBox error={act.error} />
         <div className="toolbar">
           <button type="submit" className="primary" disabled={act.busy || perms.length === 0}>
@@ -572,6 +593,7 @@ type SCIMConfig = {
 };
 
 function Provisioning() {
+  const { me } = useAuth();
   const cfg = useLoad(() => get<SCIMConfig>("/v1/scim"), []);
   const [edit, setEdit] = useState<{ defaults: string; mapping: string } | null>(null);
   const [token, setToken] = useState("");
@@ -591,7 +613,15 @@ function Provisioning() {
     }, "Saved");
   const newToken = () =>
     act.run(async () => {
-      const out = await post<{ key: string }>("/v1/api-keys", { name: "SCIM provisioning", permissions: ["scim.provision"], expires_days: 365 });
+      // Making a key asks for a fresh proof: the passkey, else what the person types.
+      const f = me?.factors;
+      const typed = f?.passkey ? "" : f?.totp ? (window.prompt("Code from your authenticator app") ?? "") : f?.password ? (window.prompt("Your password") ?? "") : "";
+      const out = await post<{ key: string }>("/v1/api-keys", {
+        name: "SCIM provisioning",
+        permissions: ["scim.provision"],
+        expires_days: 365,
+        ...(await proof(f, typed, "api_key.create")),
+      });
       setToken(out.key);
     }, false);
   return (

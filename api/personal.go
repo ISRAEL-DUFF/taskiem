@@ -27,7 +27,7 @@ import (
 // account, switching, starting something (stream B's /v1/me/start), their
 // phone, second proofs, invitations and signing out.
 var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/me/businesses|POST /v1/me/switch|POST /v1/me/start|` +
-	`POST /v1/me/phone/(start|verify)|POST /v1/auth/second-proof/(email/start|email/verify|password|passkey/options|passkey)|` +
+	`POST /v1/me/phone/(start|verify|passkey/options)|POST /v1/me/number-check|POST /v1/auth/second-proof/(email/start|email/verify|password|passkey/options|passkey)|` +
 	`GET /v1/me/invitations|POST /v1/me/invitations/[^/]+/(accept|decline)|POST /v1/auth/logout|` +
 	// A person's chats with businesses (customer_door.go, stage 2).
 	`(GET|POST) /v1/me/chats|(GET|PUT) /v1/me/chats/[^/]+|GET /v1/me/chats/[^/]+/(messages|files/[^/]+|previews/[^/]+|shop|services|services/[^/]+/times|orders|orders/[^/]+/pay)|` +
@@ -86,17 +86,26 @@ var ssoAllowed = map[string]bool{
 
 // deviceCookie names a browser, so a second proof made there holds for it
 // (§5.4). It carries nothing but a random name, kept as a hash.
-const deviceCookie = "taskiem_device"
+const deviceCookieName = "taskiem_device"
+
+// deviceCookie is the device cookie's name: host-locked where cookies are
+// Secure, as the session cookie is (auth.go).
+func (s *Server) deviceCookie() string {
+	if s.SecureCookies {
+		return "__Host-" + deviceCookieName
+	}
+	return deviceCookieName
+}
 
 // deviceHashOf is the device a request comes from, as user_devices keeps it:
 // the phone app's install, else the browser's device cookie; nil for a
 // client that is neither (an API or CLI client), which is never proved.
-func deviceHashOf(r *http.Request, app uuid.UUID) []byte {
+func (s *Server) deviceHashOf(r *http.Request, app uuid.UUID) []byte {
 	if app != uuid.Nil {
 		h := sha256.Sum256([]byte("app:" + app.String()))
 		return h[:]
 	}
-	if c, err := r.Cookie(deviceCookie); err == nil && len(c.Value) >= 32 && len(c.Value) <= 64 {
+	if c, err := r.Cookie(s.deviceCookie()); err == nil && len(c.Value) >= 32 && len(c.Value) <= 64 {
 		h := sha256.Sum256([]byte("web:" + c.Value))
 		return h[:]
 	}
@@ -107,17 +116,17 @@ func deviceHashOf(r *http.Request, app uuid.UUID) []byte {
 // for a cookie session is given a device cookie when it has none.
 func (s *Server) signinDeviceKey(w http.ResponseWriter, r *http.Request, bearer bool) []byte {
 	if d := deviceOf(r.Context()); d != nil {
-		return deviceHashOf(r, d.ID)
+		return s.deviceHashOf(r, d.ID)
 	}
 	if bearer {
 		return nil
 	}
-	if k := deviceHashOf(r, uuid.Nil); k != nil {
+	if k := s.deviceHashOf(r, uuid.Nil); k != nil {
 		return k
 	}
 	v := newToken()
 	//nolint:gosec // Secure is configuration: off only for plain-HTTP local development.
-	http.SetCookie(w, &http.Cookie{Name: deviceCookie, Value: v, Path: "/", HttpOnly: true, Secure: s.SecureCookies,
+	http.SetCookie(w, &http.Cookie{Name: s.deviceCookie(), Value: v, Path: "/", HttpOnly: true, Secure: s.SecureCookies,
 		SameSite: http.SameSiteLaxMode, MaxAge: 400 * 24 * 60 * 60})
 	h := sha256.Sum256([]byte("web:" + v))
 	return h[:]
@@ -127,13 +136,13 @@ func (s *Server) signinDeviceKey(w http.ResponseWriter, r *http.Request, bearer 
 func (s *Server) sessionDeviceKey(r *http.Request, p *Principal) []byte {
 	if p.Device {
 		var id *uuid.UUID
-		if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_session_device($1)`, hashToken(sessionToken(r))).Scan(&id); err == nil && id != nil {
-			return deviceHashOf(r, *id)
+		if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_session_device($1)`, hashToken(s.sessionToken(r))).Scan(&id); err == nil && id != nil {
+			return s.deviceHashOf(r, *id)
 		}
 		return nil
 	}
 	if p.viaCookie {
-		return deviceHashOf(r, uuid.Nil)
+		return s.deviceHashOf(r, uuid.Nil)
 	}
 	return nil
 }
@@ -383,6 +392,12 @@ func (s *Server) personalMe(w http.ResponseWriter, r *http.Request, p *Principal
 	out := map[string]any{"tenant_id": nil, "personal": true, "roles": []string{}, "permissions": []string{}, "auth_method": p.AuthMethod,
 		"user": user, "businesses": businesses, "second_proof": secondProofOut(proof, len(businesses) > 0)}
 	signInWayOut(user, proof.ways, len(businesses) > 0)
+	hold, err := s.numberHoldOf(r, p)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out["number_check"] = numberCheckOut(hold)
 	if len(businesses) == 0 {
 		var invited []uuid.UUID
 		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_invited_tenants($1)`, p.UserID).Scan(&invited); err == nil && len(invited) > 0 {
@@ -436,7 +451,7 @@ func (s *Server) enterJoined(w http.ResponseWriter, r *http.Request, p *Principa
 	}
 	next := newToken()
 	var moved bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_session_move($1, $2, $3, $4)`, hashToken(sessionToken(r)), hashToken(next), tenant, clientIP(r)).Scan(&moved); err != nil {
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_session_move($1, $2, $3, $4)`, hashToken(s.sessionToken(r)), hashToken(next), tenant, clientIP(r)).Scan(&moved); err != nil {
 		return nil, err
 	}
 	if !moved {

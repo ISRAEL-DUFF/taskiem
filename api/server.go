@@ -105,6 +105,12 @@ type Server struct {
 	diary         diaryQueue
 	// chatGate caps the open Chat page streams (chat_stream.go).
 	chatGate chatStreamGate
+	// chatActorGate caps them per person or API key, so one member's tabs
+	// do not take the whole business's.
+	chatActorGate chatStreamGate
+	// runGate caps the open run streams per person, key or end user
+	// (stream.go).
+	runGate chatStreamGate
 	// liveGate caps the open live connections of You (people_live.go), per
 	// person and per server.
 	liveGate chatStreamGate
@@ -539,6 +545,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/me/switch", s.switchBusiness)
 			r.Post("/me/phone/start", s.phoneChangeStart) // changing your phone (phone_signin.go)
 			r.Post("/me/phone/verify", s.phoneChangeVerify)
+			r.Post("/me/phone/passkey/options", s.phoneChangePasskeyOptions)
+			r.Post("/me/number-check", s.numberCheck)                         // a number unused for 180 days (number_check.go)
 			r.Post("/auth/second-proof/email/start", s.secondProofEmailStart) // second proofs (second_proof.go)
 			r.Post("/auth/second-proof/email/verify", s.secondProofEmailVerify)
 			r.Post("/auth/second-proof/password", s.secondProofPassword)
@@ -637,10 +645,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/connectors", s.listConnectors)
 			r.Get("/capabilities", s.listCapabilities)
 			r.With(s.need(PermWorkflowRead)).Get("/connector-drift", s.listDrift)
-			r.With(s.need(PermConnectionManage)).Post("/connector-drift/acknowledge", s.acknowledgeDrift)
+			r.With(s.need(PermConnectionManage), s.tenantWide).Post("/connector-drift/acknowledge", s.acknowledgeDrift)
 			r.With(s.need(PermWorkflowRead)).Get("/tenant-connectors", s.listTenantConnectors)
-			r.With(s.need(PermConnectorManage), s.tenantCode).Post("/tenant-connectors", s.uploadTenantConnector)
-			r.With(s.need(PermConnectorManage)).Post("/tenant-connectors/{id}/{version}/disable", s.disableTenantConnector)
+			r.With(s.need(PermConnectorManage), s.tenantWide, s.tenantCode).Post("/tenant-connectors", s.uploadTenantConnector)
+			r.With(s.need(PermConnectorManage), s.tenantWide).Post("/tenant-connectors/{id}/{version}/disable", s.disableTenantConnector)
 			// The public connector catalogue (docs/connector-submissions.md).
 			r.With(s.need(PermWorkflowRead)).Get("/catalogue", s.listCatalogue)
 			r.With(s.need(PermWorkflowRead)).Get("/catalogue/connectors/{id}/{version}", s.getCatalogueVersion)
@@ -852,13 +860,13 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermStorefrontManage)).Post("/embed-sites/{id}/send-to-designer", s.sendToDesigner) // web_designer.go
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/embed-sites/{id}", s.removeEmbedSite)
 			r.With(s.need(PermAlertManage)).Get("/alerts/channels", s.listAlertChannels)
-			r.With(s.need(PermAlertManage)).Post("/alerts/channels", s.createAlertChannel)
-			r.With(s.need(PermAlertManage)).Delete("/alerts/channels/{id}", s.deleteAlertChannel)
-			r.With(s.need(PermAlertManage)).Post("/alerts/channels/{id}/test", s.testAlertChannel)
+			r.With(s.need(PermAlertManage), s.tenantWide).Post("/alerts/channels", s.createAlertChannel)
+			r.With(s.need(PermAlertManage), s.tenantWide).Delete("/alerts/channels/{id}", s.deleteAlertChannel)
+			r.With(s.need(PermAlertManage), s.tenantWide).Post("/alerts/channels/{id}/test", s.testAlertChannel)
 			r.With(s.need(PermAlertManage)).Get("/alerts/rules", s.listAlertRules)
-			r.With(s.need(PermAlertManage)).Post("/alerts/rules", s.createAlertRule)
-			r.With(s.need(PermAlertManage)).Put("/alerts/rules/{id}", s.updateAlertRule)
-			r.With(s.need(PermAlertManage)).Delete("/alerts/rules/{id}", s.deleteAlertRule)
+			r.With(s.need(PermAlertManage), s.tenantWide).Post("/alerts/rules", s.createAlertRule)
+			r.With(s.need(PermAlertManage), s.tenantWide).Put("/alerts/rules/{id}", s.updateAlertRule)
+			r.With(s.need(PermAlertManage), s.tenantWide).Delete("/alerts/rules/{id}", s.deleteAlertRule)
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Post("/environments", s.createEnvironment)
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Put("/environments/{env}", s.putEnvironment)
 			r.With(s.need(PermWorkflowEdit), s.tenantCode).Post("/validate", s.validate)
@@ -1024,7 +1032,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermRoleManage), s.tenantWide, s.feature(billing.FeatureCustomRoles, false)).Put("/roles/{name}", s.putRole)
 			r.With(s.need(PermRoleManage), s.tenantWide).Delete("/roles/{name}", s.deleteRole)
 			r.With(s.need(PermMemberManage)).Get("/api-keys", s.listKeys)
-			r.With(s.need(PermMemberManage)).Post("/api-keys", s.createKey)
+			r.With(s.need(PermMemberManage), s.tenantWide).Post("/api-keys", s.createKey)
 			r.With(s.need(PermMemberManage), s.tenantWide).Delete("/api-keys/{id}", s.revokeKey)
 
 			r.With(s.need(PermAuditRead), s.tenantWide).Get("/audit", s.listAudit)
@@ -1039,8 +1047,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowRead)).Get("/policies", s.listPolicies)
 			r.With(s.need(PermWorkflowRead)).Get("/policies/{name}", s.getPolicy)
 			r.With(s.need(PermPolicyManage), s.tenantWide).Put("/policies/{name}", s.putPolicy)
-			r.With(s.need(PermPolicyManage)).Post("/policies/{name}/versions/{v}/approve", s.decidePolicy(true))
-			r.With(s.need(PermPolicyManage)).Post("/policies/{name}/versions/{v}/reject", s.decidePolicy(false))
+			r.With(s.need(PermPolicyManage), s.tenantWide).Post("/policies/{name}/versions/{v}/approve", s.decidePolicy(true))
+			r.With(s.need(PermPolicyManage), s.tenantWide).Post("/policies/{name}/versions/{v}/reject", s.decidePolicy(false))
 			r.Get("/delegations", s.listDelegations)
 			r.With(s.need(PermApprovalDecide)).Post("/delegations", s.createDelegation)
 			r.Delete("/delegations/{id}", s.revokeDelegation)

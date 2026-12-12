@@ -29,7 +29,7 @@ To review catalogue submissions an operator must also be on the reviewer list (`
 | Passkey | **Sign in with your passkey** at `/ops/login`. The passkey must be one enrolled as an operator: a passkey the same person uses as a member of an organisation does not sign them in here, and an operator's passkey does not sign in to an organisation. |
 | Single sign-on | Optional: OpenID Connect from one issuer you configure (`TASKIEM_OPS_OIDC_*`). Only an existing, active operator signs in, by the verified email address; there are no accounts made by sign-in. The first sign-in pins the issuer's subject to the account, and a different subject with the same email is refused. SSO signs in only: writes still need the operator's passkey. |
 
-A session lasts one hour (`TASKIEM_OPS_SESSION_TTL`, 5 minutes to 8 hours) and is not extended by use. It is an `HttpOnly`, `SameSite=Strict` cookie (`taskiem_ops_session`, `Secure` in production) sent only to `/v1/ops`, so the browser never sends it to the tenant API. Requests other than `GET` need the `X-Taskiem-Request` header, as in the tenant console. Signing out ends the session in the database.
+A session lasts one hour (`TASKIEM_OPS_SESSION_TTL`, 5 minutes to 8 hours) and is not extended by use. It is an `HttpOnly`, `SameSite=Strict` cookie (`__Secure-taskiem_ops_session`, `Secure`, in production; `taskiem_ops_session` over plain http in development) sent only to `/v1/ops`, so the browser never sends it to the tenant API. Requests other than `GET` need the `X-Taskiem-Request` header, as in the tenant console. Signing out ends the session in the database.
 
 ## Every write asks for the passkey again
 

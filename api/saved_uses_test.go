@@ -117,7 +117,7 @@ func TestSavedFileSentByWorkflow(t *testing.T) {
 	other := w.tenant(t, "Other", "other@savedfile.test")
 	other.must(404, "GET", "/v1/saved/"+file["id"].(string)+"/runs", nil)
 	// A key for one environment sees that environment's runs only.
-	dev := &client{t: t, base: w.base, token: owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "dev", "permissions": []string{"run.read"}, "environment": "dev"})["key"].(string)}
+	dev := &client{t: t, base: w.base, token: owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "dev", "permissions": []string{"run.read"}, "environment": "dev"})["key"].(string)}
 	if uses := dev.must(200, "GET", "/v1/saved/"+file["id"].(string)+"/runs", nil)["runs"].([]any); len(uses) != 0 {
 		t.Fatalf("a dev key sees prod's runs: %v", uses)
 	}

@@ -528,7 +528,7 @@ func TestPersonalAcceptsInvitation(t *testing.T) {
 	acme := tenantOf(t, owner)
 	you, made := phoneIn(t, w, sms, "+2348031230207", nil)
 	ctx := context.Background()
-	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by) VALUES ($1, $2, '{viewer}', 'test')`, acme, made["user_id"]); err != nil {
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by) VALUES ($1, $2, '{viewer}', (SELECT id::text FROM users WHERE email = 'owner@acme.test'))`, acme, made["user_id"]); err != nil {
 		t.Fatal(err)
 	}
 	if me := you.must(200, "GET", "/v1/me", nil); me["invitations_only"] != true {

@@ -255,7 +255,7 @@ func nameOK(s string) bool {
 }
 
 const canaryUsage = `usage:
-  taskiem canary setup [--url API] [--key OWNER_KEY] [--hooks-url URL] [--env prod]
+  taskiem canary setup [--url API] [--key OWNER_KEY] [--read-key CANARY_KEY] [--hooks-url URL] [--env prod]
         create (or refresh) the canary workflow in this internal tenant, its webhook key and a
         read-only API key, and print the settings for the scheduler role
   taskiem canary probe [--count N]   run probes now with the TASKIEM_CANARY_* settings; non-zero if one fails
@@ -315,6 +315,7 @@ func canaryCmd(ctx context.Context, args []string, stdout io.Writer) error {
 func canarySetup(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("canary setup", flag.ContinueOnError)
 	hooks := fs.String("hooks-url", strings.TrimRight(os.Getenv("TASKIEM_HOOKS_URL"), "/"), "where providers reach /hooks (default $TASKIEM_HOOKS_URL, else --url + /hooks)")
+	readKey := fs.String("read-key", "", "the canary's own API key, made under Members & keys with run.read only (an API key cannot make one)")
 	envName := fs.String("env", "prod", "environment to publish in")
 	remote := remoteFlags(fs)
 	if err := fs.Parse(args); err != nil {
@@ -355,11 +356,11 @@ func canarySetup(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := c.do(ctx, "POST", "/v1/workflows/"+wf+"/versions/1/publish", nil, nil); err != nil {
 		return fmt.Errorf("canary setup: publishing: %w", err)
 	}
-	var key struct {
-		Key string `json:"key"`
-	}
-	if err := c.do(ctx, "POST", "/v1/api-keys", map[string]any{"name": "taskiem-canary", "permissions": []string{"run.read"}, "environment": *envName, "expires_days": 365}, &key); err != nil {
-		return fmt.Errorf("canary setup: creating the read-only key: %w", err)
+	// An API key makes no API key (a person does, with a fresh proof), so
+	// the canary's read-only key is made in the app and given here.
+	key := struct{ Key string }{Key: *readKey}
+	if key.Key == "" {
+		key.Key = "<an API key with run.read only, limited to " + *envName + ": make it under Members & keys>"
 	}
 	h := *hooks
 	if h == "" {
@@ -367,7 +368,7 @@ func canarySetup(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	fmt.Fprintf(stdout, `
 Put these in the scheduler role's Secret (or the environment of taskiem canary run).
-The key expires in 365 days: run setup again before then.
+Make the canary's API key under Members & keys (run.read only) and replace it before it expires.
 
 TASKIEM_CANARY_HOOK_URL=%s/%s%s?env=%s
 TASKIEM_CANARY_SECRET=%s

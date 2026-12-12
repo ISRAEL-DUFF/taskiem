@@ -119,17 +119,6 @@ func inviteeAllowed(method, path string) bool {
 	return inviteeRoutes.MatchString(method + " " + strings.TrimSuffix(path, "/"))
 }
 
-// requestToken is the session or key token the request carries.
-func requestToken(r *http.Request) string {
-	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		return strings.TrimPrefix(h, "Bearer ")
-	}
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		return c.Value
-	}
-	return ""
-}
-
 // resolveInvitee reads an invitee session; nil when tok is not one.
 func (s *Server) resolveInvitee(r *http.Request, tok string, viaCookie bool) (*Principal, error) {
 	p := Principal{viaCookie: viaCookie, Permissions: map[string]bool{}, Invitee: true}
@@ -155,7 +144,7 @@ func (s *Server) upgradeInvitee(w http.ResponseWriter, r *http.Request, p *Princ
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_auth_invitee_end($1)`, hashToken(requestToken(r))); err != nil {
+	if _, err := s.Store.Pool.Exec(r.Context(), `SELECT taskiem_auth_invitee_end($1)`, hashToken(s.sessionToken(r))); err != nil {
 		return nil, err
 	}
 	// The new session goes the way the invitee session came: a cookie

@@ -34,7 +34,7 @@ func (w *world) partner(t *testing.T, name, email string) *partner {
 	owner := w.tenant(t, name, email)
 	id := uuid.MustParse(owner.must(200, "GET", "/v1/me", nil)["tenant_id"].(string))
 	setPartner(t, w, id, 0, 0, 0)
-	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "server", "permissions": []string{"partner.read", "partner.manage"}})["key"].(string)
+	key := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "server", "permissions": []string{"partner.read", "partner.manage"}})["key"].(string)
 	return &partner{id: id, owner: owner, key: &client{t: t, base: w.base, token: key}}
 }
 
@@ -157,14 +157,14 @@ func TestSubTenantIsolation(t *testing.T) {
 	// Only partner keys reach the partner API: not sessions, not keys
 	// without the permissions, not another partner, not a non-partner.
 	p.owner.must(403, "GET", "/v1/partner/sub-tenants", nil)
-	plain := p.owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "plain", "permissions": []string{"workflow.read"}})["key"].(string)
+	plain := p.owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "plain", "permissions": []string{"workflow.read"}})["key"].(string)
 	(&client{t: t, base: w.base, token: plain}).must(403, "GET", "/v1/partner/sub-tenants", nil)
 	other := w.partner(t, "Other", "owner@other.test")
 	other.key.must(404, "GET", "/v1/partner/sub-tenants/"+a+"/workflows", nil)
 	other.key.must(404, "POST", "/v1/partner/sub-tenants/"+a+"/suspend", nil)
 	other.key.must(404, "POST", "/v1/partner/embed-apps/"+app+"/tokens", map[string]any{"end_user_id": "x", "sub_tenant": a, "permissions": []string{"workflow.read"}})
 	stranger := w.tenant(t, "Plain", "owner@plain.test")
-	sk := stranger.must(201, "POST", "/v1/api-keys", map[string]any{"name": "k", "permissions": []string{"partner.read", "partner.manage"}})["key"].(string)
+	sk := stranger.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "k", "permissions": []string{"partner.read", "partner.manage"}})["key"].(string)
 	(&client{t: t, base: w.base, token: sk}).must(403, "GET", "/v1/partner/sub-tenants", nil)
 	(&client{t: t, base: w.base, token: sk}).must(403, "POST", "/v1/partner/sub-tenants", map[string]any{"name": "x"})
 	// A partner's own end-user token minting cannot reach another partner's sub-tenant.

@@ -31,9 +31,14 @@ import (
 // chat sent a link to the web's Connections page, it now offers to
 // connect from the chat: `connect <service>` sends a one-time connect
 // link for one service, one business and the person who asked, from the
-// chat that asked, good for 15 minutes. The link needs no web sign-in:
-// its token is the authority, for that one connection only, and the
-// person must still hold connection.manage when it is used. The page it
+// chat that asked, good for 15 minutes. The link is for that one
+// connection only, and the person must still hold connection.manage when
+// it is used. The link alone connects nothing (security review GAP-6):
+// whoever sends the key, or starts the consent, is signed in to Taskiem
+// as the person who asked (connectAsker), or on Telegram is the account
+// the Mini App was opened by. So a link someone else sees attaches
+// nothing of theirs, and a business cannot send one to an outsider to
+// collect their key. The page it
 // opens is the web's guided form for a key (checked with the service
 // before anything is saved), or starts the provider's consent for a
 // service that signs in, with decision 0034's state, browser cookie and
@@ -135,6 +140,37 @@ func (s *Server) openConnectLink(ctx context.Context, tok string) (*connectLink,
 	return l, p, c, business, nil
 }
 
+// connectAsker reports whether the request comes from the person the link
+// was made for: their own session, in any business or on their own side.
+// A session held to its passkey, or held for a number long unused, is not
+// one. With a cookie, the request carries the header our own pages send.
+func (s *Server) connectAsker(r *http.Request, l *connectLink) bool {
+	p, err := s.resolve(r)
+	if err != nil || p == nil || p.UserID != l.User || p.KeyID != uuid.Nil || p.Agent != nil || p.EndUser != nil || p.PasskeyRequired {
+		return false
+	}
+	if p.viaCookie && r.Method != http.MethodGet && r.Header.Get(csrfHeader) == "" {
+		return false
+	}
+	if codeSession(p) {
+		if h, err := s.numberHoldOf(r, p); err != nil || h.held {
+			return false
+		}
+	}
+	return true
+}
+
+// connectNeedsSession reports whether using the link takes the asker's
+// session: always, but for Telegram's key form, which the Mini App signs.
+func connectNeedsSession(l *connectLink, c *connector.Connector) bool {
+	return l.Channel != "telegram" || c.Manifest.Auth.OAuth2 != nil
+}
+
+// connectSignIn refuses a link used by anyone but its asker.
+func connectSignIn(w http.ResponseWriter) {
+	writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in to Taskiem as the person who asked for this link, then open it again", "sign_in": true})
+}
+
 // connectLimited paces the connect page per address and per link.
 func (s *Server) connectLimited(w http.ResponseWriter, r *http.Request) bool {
 	tok := chi.URLParam(r, "token")
@@ -173,12 +209,12 @@ func (s *Server) getConnectLink(w http.ResponseWriter, r *http.Request) {
 	info := connectorInfo{Ref: c.Ref(), ID: m.ID, Version: m.Version, Name: m.Name, Kind: m.KindOf(), Category: m.Category, Description: m.Description, Auth: m.Auth,
 		Actions: map[string]connectorAction{}, Triggers: []string{}, OAuthLinkable: s.oauthLinkable(c), OAuthModes: s.oauthModes(c)}
 	writeJSON(w, http.StatusOK, map[string]any{"business": business, "connector": info, "channel": l.Channel, "expires_at": l.Expires.UTC(),
-		"back": s.connectBack(l.Channel), "mini_app": l.Channel == "telegram"})
+		"back": s.connectBack(l.Channel), "mini_app": l.Channel == "telegram", "sign_in": connectNeedsSession(l, c) && !s.connectAsker(r, l)})
 }
 
-// connectWithKey answers POST /v1/connect/{token}: the key form. On
-// Telegram, the Mini App's initData must be the account the link was sent
-// to. The link is spent before the key is checked, and given back if it
+// connectWithKey answers POST /v1/connect/{token}: the key form, from the
+// asker's own session (401 with sign_in otherwise). On Telegram, the Mini
+// App's initData must be the account the link was sent to instead. The link is spent before the key is checked, and given back if it
 // is refused, so it makes one connection however often it is sent.
 func (s *Server) connectWithKey(w http.ResponseWriter, r *http.Request) {
 	if s.connectLimited(w, r) {
@@ -197,6 +233,10 @@ func (s *Server) connectWithKey(w http.ResponseWriter, r *http.Request) {
 	l, p, c, business, err := s.openConnectLink(ctx, chi.URLParam(r, "token"))
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if connectNeedsSession(l, c) && !s.connectAsker(r, l) {
+		connectSignIn(w)
 		return
 	}
 	if err := s.connectMiniApp(l, req.InitData); err != nil {
@@ -279,6 +319,12 @@ func (s *Server) connectWithOAuth(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Manifest.Auth.OAuth2 == nil {
 		s.fail(w, r, fmt.Errorf("%w: %s is connected with its keys, not by signing in", errBadRequest, c.Manifest.Name))
+		return
+	}
+	// The consent is the asker's to start, on every channel: whoever else
+	// opened the link would attach their own account at the provider.
+	if !s.connectAsker(r, l) {
+		connectSignIn(w)
 		return
 	}
 	consent, browser, name, err := s.beginOAuthConnection(ctx, p, c, l.Environment, "", req.Mode)

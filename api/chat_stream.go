@@ -64,7 +64,10 @@ const (
 	// How many streams one business may hold open (its people's tabs), and
 	// how many this server holds in all.
 	chatStreamsPerTenant = 12
-	chatStreamsTotal     = 2000
+	// How many of them one person (or API key) may hold: their own tabs
+	// and phones, not everyone's allowance.
+	chatStreamsPerActor = 4
+	chatStreamsTotal    = 2000
 	// How many changes one look takes up; a full batch is followed at once by another.
 	chatStreamBatch = 200
 )
@@ -128,6 +131,17 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+	releaseActor, ok := s.chatActorGate.acquireN(liveActor(p), chatStreamsPerActor, "person")
+	if !ok {
+		telemetry.ChatStreamRefused.WithLabelValues("person").Inc()
+		w.Header().Set("Retry-After", "30")
+		writeErr(w, http.StatusTooManyRequests, "you have too many chat streams open: close another tab, or the page will poll instead")
+		return
+	}
+	defer releaseActor()
+	// Signed in again every so often (streamStill): a session ended closes
+	// the stream.
+	still := s.streamViewerOf(r)
 	telemetry.ChatStreamsOpen.Inc()
 	defer telemetry.ChatStreamsOpen.Dec()
 	viewer := viewerOf(p)
@@ -201,6 +215,9 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 	tick := time.NewTicker(chatStreamEvery)
 	defer tick.Stop()
 	for time.Now().Before(deadline) {
+		if !s.streamStill(r, still) {
+			return
+		}
 		var sends []func() error
 		more := false
 		polled := time.Now()

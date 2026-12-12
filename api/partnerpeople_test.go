@@ -116,7 +116,7 @@ func TestPartnerInvitesIntoSubTenant(t *testing.T) {
 	rival.key.must(404, "PUT", "/v1/partner/sub-tenants/"+sub+"/roles/spy", map[string]any{"permissions": []string{"run.read"}})
 	p.key.must(404, "GET", "/v1/partner/sub-tenants/"+rivalSub+"/invitations", nil)
 	// A read-only key cannot invite.
-	ro := &client{t: t, base: w.base, token: p.owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ro", "permissions": []string{"partner.read"}})["key"].(string)}
+	ro := &client{t: t, base: w.base, token: p.owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ro", "permissions": []string{"partner.read"}})["key"].(string)}
 	ro.must(403, "POST", "/v1/partner/sub-tenants/"+sub+"/invitations", map[string]any{"email": "x@company.test", "roles": []string{"viewer"}})
 
 	// Ada follows the link: a passkey, a member, signed in.

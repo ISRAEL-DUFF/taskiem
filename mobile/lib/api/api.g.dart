@@ -3191,7 +3191,7 @@ class Session {
   /// The organisations the person can sign in to.
   final Object? tenants;
   /// The session token, only when the request asked with `"bearer": true`;
-  /// otherwise the session is the `taskiem_session` cookie.
+  /// otherwise the session is the session cookie.
   final String? token;
   final String? userId;
 
@@ -3537,7 +3537,7 @@ class SignupResult {
 }
 
 class Me {
-  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
+  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, this.numberCheck, required this.permissions, this.personal, this.roles, this.schools, this.secondProof, this.secondWay, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
 
   /// Whether the business sees the web app's technical parts (the Advanced
   /// switch).
@@ -3569,6 +3569,14 @@ class Me {
   final bool? gateOnly;
   /// Someone in no organisation, with invitations waiting.
   final bool? invitationsOnly;
+  /// The recycled-number check (docs/spec/taskiem-for-everyone.md §5.4):
+  /// `required` when this session was made by a code to a number whose account
+  /// had not been used for 180 days. Every route but GET /v1/me, the second
+  /// proofs, POST /v1/me/number-check and signing out then answers 403
+  /// `number_check_required`, until this device gives a second proof or, for an
+  /// account with none to give, until `opens_at` (30 days after the person
+  /// answered that the number is still theirs).
+  final MeNumberCheck? numberCheck;
   final List<String> permissions;
   /// A personal session, on the person's own side (tenant_id null, no roles);
   /// false for a business session.
@@ -3580,6 +3588,11 @@ class Me {
   /// needed to enter the person's businesses from this device, whether the
   /// device has one, and which the person could give.
   final MeSecondProof? secondProof;
+  /// The owner's switch (PUT /v1/settings/security, `require_second_way`), for
+  /// a member it covers: its scope, whether the member has a passkey or an
+  /// authenticator, when the grace ends, and whether their powers are held back
+  /// now.
+  final MeSecondWay? secondWay;
   /// The person is named a subject or class teacher in the school's results
   /// set-up, so they see Results for their classes (docs/spec/school-results.md
   /// 11).
@@ -3609,11 +3622,13 @@ class Me {
         fieldAgent: j['field_agent'] == null ? null : j['field_agent'] as bool,
         gateOnly: j['gate_only'] == null ? null : j['gate_only'] as bool,
         invitationsOnly: j['invitations_only'] == null ? null : j['invitations_only'] as bool,
+        numberCheck: j['number_check'] == null ? null : MeNumberCheck.fromJson(j['number_check'] as Map<String, dynamic>),
         permissions: (j['permissions'] as List).map((e) => e as String).toList(),
         personal: j['personal'] == null ? null : j['personal'] as bool,
         roles: j['roles'],
         schools: j['schools'] == null ? null : j['schools'] as bool,
         secondProof: j['second_proof'] == null ? null : MeSecondProof.fromJson(j['second_proof'] as Map<String, dynamic>),
+        secondWay: j['second_way'] == null ? null : MeSecondWay.fromJson(j['second_way'] as Map<String, dynamic>),
         teaches: j['teaches'] == null ? null : j['teaches'] as bool,
         tenantId: j['tenant_id'],
         tenantKind: j['tenant_kind'] == null ? null : j['tenant_kind'] as String,
@@ -3634,11 +3649,13 @@ class Me {
         'field_agent': ?fieldAgent,
         'gate_only': ?gateOnly,
         'invitations_only': ?invitationsOnly,
+        'number_check': ?numberCheck?.toJson(),
         'permissions': permissions.map((e) => e).toList(),
         'personal': ?personal,
         'roles': ?roles,
         'schools': ?schools,
         'second_proof': ?secondProof?.toJson(),
+        'second_way': ?secondWay?.toJson(),
         'teaches': ?teaches,
         'tenant_id': ?tenantId,
         'tenant_kind': ?tenantKind,
@@ -3679,6 +3696,33 @@ class BusinessEntry {
         'lock': ?lock,
         'locked': locked,
         'name': name,
+      };
+}
+
+/// The recycled-number check (docs/spec/taskiem-for-everyone.md §5.4):
+/// `required` when this session was made by a code to a number whose account
+/// had not been used for 180 days. Every route but GET /v1/me, the second
+/// proofs, POST /v1/me/number-check and signing out then answers 403
+/// `number_check_required`, until this device gives a second proof or, for an
+/// account with none to give, until `opens_at` (30 days after the person
+/// answered that the number is still theirs).
+class MeNumberCheck {
+  const MeNumberCheck({this.answered, this.opensAt, this.required});
+
+  final bool? answered;
+  final DateTime? opensAt;
+  final bool? required;
+
+  factory MeNumberCheck.fromJson(Map<String, dynamic> j) => MeNumberCheck(
+        answered: j['answered'] == null ? null : j['answered'] as bool,
+        opensAt: j['opens_at'] == null ? null : DateTime.parse(j['opens_at'] as String),
+        required: j['required'] == null ? null : j['required'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'answered': ?answered,
+        'opens_at': ?opensAt?.toUtc().toIso8601String(),
+        'required': ?required,
       };
 }
 
@@ -3724,6 +3768,36 @@ class MeSecondProofWays {
         'email': ?email,
         'passkey': ?passkey,
         'password': ?password,
+      };
+}
+
+/// The owner's switch (PUT /v1/settings/security, `require_second_way`), for a
+/// member it covers: its scope, whether the member has a passkey or an
+/// authenticator, when the grace ends, and whether their powers are held back
+/// now.
+class MeSecondWay {
+  const MeSecondWay({this.covered, this.dueAt, this.has, this.held, this.scope});
+
+  final bool? covered;
+  final DateTime? dueAt;
+  final bool? has;
+  final bool? held;
+  final String? scope;
+
+  factory MeSecondWay.fromJson(Map<String, dynamic> j) => MeSecondWay(
+        covered: j['covered'] == null ? null : j['covered'] as bool,
+        dueAt: j['due_at'] == null ? null : DateTime.parse(j['due_at'] as String),
+        has: j['has'] == null ? null : j['has'] as bool,
+        held: j['held'] == null ? null : j['held'] as bool,
+        scope: j['scope'] == null ? null : j['scope'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'covered': ?covered,
+        'due_at': ?dueAt?.toUtc().toIso8601String(),
+        'has': ?has,
+        'held': ?held,
+        'scope': ?scope,
       };
 }
 
@@ -3893,7 +3967,7 @@ class StartSomethingResponse {
   /// The tenants the person can sign in to, the new one among them.
   final List<String>? tenants;
   /// The new session token, only for a bearer session; otherwise the session is
-  /// the `taskiem_session` cookie.
+  /// the session cookie.
   final String? token;
   final String userId;
 
@@ -4165,7 +4239,7 @@ class PhoneChangeStartRequest {
 }
 
 class PhoneChangeStartResponse {
-  const PhoneChangeStartResponse({required this.expiresIn, required this.needsOldCode, this.oldSentVia, this.oldTestCode, required this.sentVia, this.testCode});
+  const PhoneChangeStartResponse({required this.expiresIn, required this.needsOldCode, this.oldSentVia, this.oldTestCode, this.reauth, required this.sentVia, this.testCode});
 
   final int expiresIn;
   final bool needsOldCode;
@@ -4174,6 +4248,9 @@ class PhoneChangeStartResponse {
   /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
   /// present otherwise.
   final String? oldTestCode;
+  /// The fresh proofs the person gives with the change, where they have one
+  /// (then `needs_old_code` is false).
+  final List<String>? reauth;
   final String sentVia;
   /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
   /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
@@ -4185,6 +4262,7 @@ class PhoneChangeStartResponse {
         needsOldCode: j['needs_old_code'] as bool,
         oldSentVia: j['old_sent_via'] == null ? null : j['old_sent_via'] as String,
         oldTestCode: j['old_test_code'] == null ? null : j['old_test_code'] as String,
+        reauth: j['reauth'] == null ? null : (j['reauth'] as List).map((e) => e as String).toList(),
         sentVia: j['sent_via'] as String,
         testCode: j['test_code'] == null ? null : j['test_code'] as String,
       );
@@ -4194,28 +4272,38 @@ class PhoneChangeStartResponse {
         'needs_old_code': needsOldCode,
         'old_sent_via': ?oldSentVia,
         'old_test_code': ?oldTestCode,
+        'reauth': ?reauth?.map((e) => e).toList(),
         'sent_via': sentVia,
         'test_code': ?testCode,
       };
 }
 
 class PhoneChangeVerifyRequest {
-  const PhoneChangeVerifyRequest({required this.code, this.oldCode, this.phone});
+  const PhoneChangeVerifyRequest({required this.code, this.oldCode, this.passkey, this.password, this.phone, this.totp});
 
   final String code;
   final String? oldCode;
+  final Map<String, dynamic>? passkey;
+  final String? password;
   final String? phone;
+  final String? totp;
 
   factory PhoneChangeVerifyRequest.fromJson(Map<String, dynamic> j) => PhoneChangeVerifyRequest(
         code: j['code'] as String,
         oldCode: j['old_code'] == null ? null : j['old_code'] as String,
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        password: j['password'] == null ? null : j['password'] as String,
         phone: j['phone'] == null ? null : j['phone'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'code': code,
         'old_code': ?oldCode,
+        'passkey': ?passkey,
+        'password': ?password,
         'phone': ?phone,
+        'totp': ?totp,
       };
 }
 
@@ -12132,7 +12220,7 @@ class GiveStaffTaskResponse {
 }
 
 class GetConnectLinkResponse {
-  const GetConnectLinkResponse({this.back, required this.business, required this.channel, required this.connector, required this.expiresAt, this.miniApp});
+  const GetConnectLinkResponse({this.back, required this.business, required this.channel, required this.connector, required this.expiresAt, this.miniApp, this.signIn});
 
   /// A link back to the chat.
   final String? back;
@@ -12142,6 +12230,9 @@ class GetConnectLinkResponse {
   final DateTime expiresAt;
   /// On Telegram the key form needs the Mini App's initData.
   final bool? miniApp;
+  /// The caller is not signed in as the person the link was made for, and must
+  /// be to use it.
+  final bool? signIn;
 
   factory GetConnectLinkResponse.fromJson(Map<String, dynamic> j) => GetConnectLinkResponse(
         back: j['back'] == null ? null : j['back'] as String,
@@ -12150,6 +12241,7 @@ class GetConnectLinkResponse {
         connector: Connector.fromJson(j['connector'] as Map<String, dynamic>),
         expiresAt: DateTime.parse(j['expires_at'] as String),
         miniApp: j['mini_app'] == null ? null : j['mini_app'] as bool,
+        signIn: j['sign_in'] == null ? null : j['sign_in'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
@@ -12159,6 +12251,7 @@ class GetConnectLinkResponse {
         'connector': connector.toJson(),
         'expires_at': expiresAt.toUtc().toIso8601String(),
         'mini_app': ?miniApp,
+        'sign_in': ?signIn,
       };
 }
 

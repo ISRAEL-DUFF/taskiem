@@ -431,7 +431,7 @@ func TestTenantIsolationAndKeys(t *testing.T) {
 	}
 
 	// Keys: scoped permissions and environment; shown once; revocable.
-	out := acme.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ci", "permissions": []string{"run.start", "run.read"}, "environment": "dev"})
+	out := acme.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ci", "permissions": []string{"run.start", "run.read"}, "environment": "dev"})
 	key := &client{t: t, base: w.base, token: out["key"].(string)}
 	in := map[string]any{"bvn": "22212345678", "amount": 10}
 	key.must(403, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": in, "environment": "prod"})

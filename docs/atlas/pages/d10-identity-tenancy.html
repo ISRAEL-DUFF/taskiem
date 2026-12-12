@@ -22,10 +22,10 @@
 <div class="table-wrap"><table>
   <thead><tr><th>Caller</th><th>Proves itself with</th><th>Reaches</th></tr></thead>
   <tbody>
-    <tr><td>A person</td><td>A session cookie (<code>taskiem_session</code>) after password, passkey or SSO sign-in</td><td><code>/v1</code>, in one of their tenants at a time</td></tr>
+    <tr><td>A person</td><td>A session cookie (<code>__Host-taskiem_session</code>) after password, passkey or SSO sign-in</td><td><code>/v1</code>, in one of their tenants at a time</td></tr>
     <tr><td>An API key</td><td><code>Bearer tsk_key_…</code></td><td><code>/v1</code>, in its tenant, optionally one environment. A partner's key also reaches its sub-tenants through <code>/v1/partner</code></td></tr>
     <tr><td>An end user of a partner's product</td><td><code>Bearer tsk_eut_…</code>, minted by the partner</td><td><code>/v1/embed/{app}</code> only, in one sub-tenant</td></tr>
-    <tr><td>A Taskiem operator</td><td><code>taskiem_ops_session</code>, with a passkey for every write</td><td><code>/v1/ops</code> only, never a tenant's API</td></tr>
+    <tr><td>A Taskiem operator</td><td><code>__Secure-taskiem_ops_session</code>, with a passkey for every write</td><td><code>/v1/ops</code> only, never a tenant's API</td></tr>
   </tbody>
 </table></div>
 <p>The tokens are all 256 random bits, stored only as their SHA-256, so a copy of the database holds nothing that signs anyone in. A different prefix for each kind means one can never be taken for another: the tenant middleware ignores operator tokens, and the operator console refuses any <code>Authorization</code> header at all (<x-ref path="api/ops.go" symbol="func (s *Server) operatorAuth(next http.Handler) http.Handler {"><code>operatorAuth</code></x-ref>).</p>

@@ -636,6 +636,6 @@ func TestCustomerDoorIsolation(t *testing.T) {
 	if got := w.owner.must(200, "GET", "/v1/me/chats", nil); len(got["chats"].([]any)) != 0 {
 		t.Fatalf("the owner's own chats: %v", got)
 	}
-	key := w.owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "k", "permissions": []string{"order.handle"}})["key"].(string)
+	key := w.owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "k", "permissions": []string{"order.handle"}})["key"].(string)
 	(&client{t: t, base: w.base, token: key}).must(403, "GET", "/v1/me/chats", nil)
 }

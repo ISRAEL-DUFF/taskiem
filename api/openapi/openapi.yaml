@@ -14,7 +14,7 @@ info:
 
     | Who | How | Where |
     | --- | --- | --- |
-    | The web app | The `taskiem_session` cookie set by sign-in, plus the `X-Taskiem-Request` header (any value) on every request but GET and HEAD | Every member route |
+    | The web app | The `__Host-taskiem_session` cookie set by sign-in (`taskiem_session` over plain http, in development), plus the `X-Taskiem-Request` header (any value) on every request but GET and HEAD | Every member route |
     | The CLI, scripts | `Authorization: Bearer <token>`: the `token` sign-in answers | Every member route |
     | Automation | `Authorization: Bearer tsk_key_…`: an API key (`POST /v1/api-keys`) | Every member route; the partner API takes only keys reaching every environment |
     | An embed app's end users | `Authorization: Bearer tsk_eut_…`: an end-user token the partner mints | `/v1/embed/{app}/…` only |
@@ -17494,7 +17494,7 @@ paths:
       tags:
       - Links
       summary: Stream the changes in your conversations
-      description: 'Server-sent events: what changes in your conversations with linked businesses, as it happens. A message event is a message of a conversation, new or changed (its read mark, its reactions), as the messages API gives it. A gone event is a message deleted for your side. A conversation event is a change of a conversation''s settings (muted, archived, pinned). A typing event is the conversations whose other side is typing now. A taskiem event is the person''s own conversation with Taskiem, on every channel (what GET /v1/taskiem-chat gives). A payroll_run event ({run_id}, no figures), to those who may see payroll, is a payroll that changed (decided anywhere, worked out again, paid): its open cards read GET /v1/payroll/runs/{run} again. A payroll_bank_change event ({change_id}, no account), to those who may see account changes, is a held salary account change that was decided (approved or rejected, anywhere): an open Account changes list reads GET /v1/payroll/bank-changes again. Each has an id, its time in microseconds, so a client that reconnects with Last-Event-ID is sent what it missed and nothing twice, going back at most an hour. A ready event comes on connecting and a ping event at least every ten seconds, so a client can tell a quiet stream from a stalled one; the stream closes after half an hour and clients reconnect. A business may hold twelve open (429 with Retry-After past that), and a client that cannot should poll the messages API as before. With Linked businesses turned off, no message, gone, conversation or typing event comes (nor is replayed); taskiem events still do.'
+      description: 'Server-sent events: what changes in your conversations with linked businesses, as it happens. A message event is a message of a conversation, new or changed (its read mark, its reactions), as the messages API gives it. A gone event is a message deleted for your side. A conversation event is a change of a conversation''s settings (muted, archived, pinned). A typing event is the conversations whose other side is typing now. A taskiem event is the person''s own conversation with Taskiem, on every channel (what GET /v1/taskiem-chat gives). A payroll_run event ({run_id}, no figures), to those who may see payroll, is a payroll that changed (decided anywhere, worked out again, paid): its open cards read GET /v1/payroll/runs/{run} again. A payroll_bank_change event ({change_id}, no account), to those who may see account changes, is a held salary account change that was decided (approved or rejected, anywhere): an open Account changes list reads GET /v1/payroll/bank-changes again. Each has an id, its time in microseconds, so a client that reconnects with Last-Event-ID is sent what it missed and nothing twice, going back at most an hour. A ready event comes on connecting and a ping event at least every ten seconds, so a client can tell a quiet stream from a stalled one; the stream closes after half an hour and clients reconnect. A business may hold twelve open, and one person or key four of them (429 with Retry-After past that), and a client that cannot should poll the messages API as before. The stream closes within 30 seconds of its session or key ending. With Linked businesses turned off, no message, gone, conversation or typing event comes (nor is replayed); taskiem events still do.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -24526,6 +24526,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       requestBody:
         content:
           application/json:
@@ -24559,6 +24560,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -24583,6 +24585,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -24648,6 +24651,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       requestBody:
         content:
           application/json:
@@ -24681,6 +24685,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -24726,6 +24731,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: alert.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -24765,13 +24771,16 @@ paths:
       - Members
       summary: Create an API key
       description: Issues a key with the permissions given (no more than the caller holds), optionally limited to
-        one environment. The answer holds the key; it is never shown again. Needs a confirmed email.
+        one environment. The answer holds the key; it is never shown again. Needs a confirmed email, and a fresh
+        proof that it is the person, as FactorProof describes (a passkey assertion is for `account.reauth` and
+        `api_key.create`); 403 with `reauth` without it. Made by a person who is signed in, never with an API key.
       security:
       - sessionCookie: []
         csrfHeader: []
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: member.manage
+      x-taskiem-all-environments: true
       requestBody:
         required: true
         content:
@@ -25152,7 +25161,10 @@ paths:
       - Authentication
       summary: Sign in with a password
       description: 'Takes only `application/json`. A browser gets the session cookie only; a client that sends `"bearer":
-        true` gets the session token in the body and no cookie. Limited per address and per account.'
+        true` gets the session token in the body and no cookie. Limited per address and per account. After four
+        wrong passwords in a row for an email, each further one makes the next try for that email wait (429 with
+        `Retry-After`): 30 seconds, doubling to 15 minutes; the right password waits too. A right password, or a day
+        without a wrong one, clears the count.'
       security: []
       requestBody:
         required: true
@@ -27140,8 +27152,10 @@ paths:
       - Connectors
       summary: What a connect link connects
       description: A connect link sent from chat (docs/spec/chat-way-in.md 7) names one service, one business and one person,
-        for 15 minutes; the token is the authority. Answers the business, the connector (as GET /v1/connectors lists it) and
-        where to go back to. 410 when the link is used or expired; 403 when the person can no longer manage connections.
+        for 15 minutes. Answers the business, the connector (as GET /v1/connectors lists it) and where to go back to, and
+        whether the caller must sign in first (`sign_in`), for the link is used only by the person who asked, signed in
+        with their session cookie or token. 410 when the link is used or expired; 403 when the person can no longer
+        manage connections.
       security: []
       parameters:
       - name: token
@@ -27178,6 +27192,9 @@ paths:
                   mini_app:
                     type: boolean
                     description: On Telegram the key form needs the Mini App's initData.
+                  sign_in:
+                    type: boolean
+                    description: The caller is not signed in as the person the link was made for, and must be to use it.
         '410':
           description: Used or expired.
           content:
@@ -27192,8 +27209,10 @@ paths:
       - Connectors
       summary: Connect a key-based service through a connect link
       description: Checks the keys as the web's form does (their starts, the mode, and with the service) and saves the
-        connection as the link's person, in prod; the link is spent, and the chat is told. On Telegram, `init_data` must be
-        the Mini App's, signed for the bot, for the account the link was sent to.
+        connection as the link's person, in prod; the link is spent, and the chat is told. The caller is signed in as
+        that person (their session cookie with the `X-Taskiem-Request` header, or their token); 401 with `sign_in`
+        otherwise. On Telegram, `init_data` must be the Mini App's, signed for the bot, for the account the link was sent
+        to, and no session is needed.
       security: []
       parameters:
       - name: token
@@ -27265,7 +27284,7 @@ paths:
       - Connectors
       summary: Start a service's consent from a connect link
       description: As POST /v1/connections/oauth/start, for the link's person and service; the callback ends on the connect
-        page and spends the link.
+        page and spends the link. The caller is signed in as that person, on every channel; 401 with `sign_in` otherwise.
       security: []
       parameters:
       - name: token
@@ -28499,6 +28518,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: connection.manage
+      x-taskiem-all-environments: true
       requestBody:
         content:
           application/json:
@@ -30610,6 +30630,9 @@ paths:
       tags:
       - Account
       summary: Accept an invitation
+      description: Makes the person a member with the roles offered, if whoever wrote the invitation could still give
+        them (they are still a member who manages members and holds what the roles carry now). Otherwise the invitation
+        has lapsed (410) and is removed.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -31122,6 +31145,94 @@ paths:
                     type: integer
                   needs_old_code:
                     type: boolean
+                  reauth:
+                    type: array
+                    description: The fresh proofs the person gives with the change, where they have one (then
+                      `needs_old_code` is false).
+                    items:
+                      type: string
+                      enum: [passkey, totp, password]
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/number-check:
+    post:
+      operationId: numberCheck
+      tags:
+      - Account
+      summary: Say a number unused for a long time is still yours
+      description: 'An account not used for 180 days is held when a code to its number signs in to it (`number_check` in
+        GET /v1/me): the number may be someone else''s now. `answer: mine` says it is still the person''s. With a second
+        proof to give (`ways`), the person then gives it (POST /v1/auth/second-proof/...), and the account opens on that
+        device. With none, the account opens at `opens_at`, 30 days after the first answer. Not for API keys.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              properties:
+                answer:
+                  type: string
+                  enum: [mine]
+      responses:
+        '200':
+          description: The hold now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [required, answered, ways]
+                properties:
+                  required:
+                    type: boolean
+                  answered:
+                    type: boolean
+                  opens_at:
+                    type: string
+                    format: date-time
+                  ways:
+                    type: object
+                    description: As SecondProofWays.
+                    properties:
+                      passkey:
+                        type: boolean
+                      email:
+                        type: boolean
+                      password:
+                        type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/phone/passkey/options:
+    post:
+      operationId: phoneChangePasskeyOptions
+      tags:
+      - Account
+      summary: A passkey challenge for changing your phone number
+      description: WebAuthn assertion options (`publicKey`) for the person's own passkeys, good only for changing their
+        phone (POST /v1/me/phone/verify with `passkey`). 409 `no_passkey` without one; 403 for an API key.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    type: object
+                    additionalProperties: true
         default:
           $ref: '#/components/responses/Error'
   /v1/me/phone/verify:
@@ -31130,11 +31241,14 @@ paths:
       tags:
       - Account
       summary: Confirm your new phone number
-      description: 'The code sent to the new number (`phone` may be left out: the pending one), and `old_code` where
-        `needs_old_code` said so (403 `old_code_required` without it). 401 `code_wrong` for a wrong or expired code; 409
-        when the number belongs to another account. The account keeps everything; WhatsApp and Telegram bindings are not
-        moved. Every other session of the person ends, and every other device must give a second proof again. Audited as
-        `auth.phone_change` in each of the person''s businesses.'
+      description: 'The code sent to the new number (`phone` may be left out: the pending one), with a fresh proof that
+        it is the person: a session alone never moves the phone, however it was made. A person with a passkey or an
+        authenticator gives one (`passkey`, an assertion for a challenge from POST /v1/me/phone/passkey/options, or
+        `totp`); one with only a password gives `password` (403 with `reauth` without it). A person with none of these
+        gives `old_code`, a code to the old number (403 `old_code_required` without it). 401 `code_wrong` for a wrong or
+        expired code; 409 when the number belongs to another account. The account keeps everything; WhatsApp and
+        Telegram bindings are not moved. Every other session of the person ends, and every other device must give a
+        second proof again. Audited as `auth.phone_change` in each of the person''s businesses.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -31154,6 +31268,13 @@ paths:
                   type: string
                 old_code:
                   type: string
+                password:
+                  type: string
+                totp:
+                  type: string
+                passkey:
+                  type: object
+                  additionalProperties: true
       responses:
         '200':
           description: Changed
@@ -39081,7 +39202,7 @@ paths:
       tags:
       - Links
       summary: Stream the changes in your conversations
-      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. Only taskiem events: the person''s Taskiem chat on You. Server-sent events: what changes in your conversations with linked businesses, as it happens. A message event is a message of a conversation, new or changed (its read mark, its reactions), as the messages API gives it. A gone event is a message deleted for your side. A conversation event is a change of a conversation''s settings (muted, archived, pinned). A typing event is the conversations whose other side is typing now. A taskiem event is the person''s own conversation with Taskiem, on every channel (what GET /v1/taskiem-chat gives). Each has an id, its time in microseconds, so a client that reconnects with Last-Event-ID is sent what it missed and nothing twice, going back at most an hour. A ready event comes on connecting and a ping event at least every ten seconds, so a client can tell a quiet stream from a stalled one; the stream closes after half an hour and clients reconnect. A business may hold twelve open (429 with Retry-After past that), and a client that cannot should poll the messages API as before. With Linked businesses turned off, no message, gone, conversation or typing event comes (nor is replayed); taskiem events still do.'
+      description: 'On You (docs/spec/personal-money.md §5): run as the owner of the person''s own money space, from their own session or a business one; 409 `no_wallet` before the wallet is open, `wallet_closed`; 423 `on_hold`. Only taskiem events: the person''s Taskiem chat on You. Server-sent events: what changes in your conversations with linked businesses, as it happens. A message event is a message of a conversation, new or changed (its read mark, its reactions), as the messages API gives it. A gone event is a message deleted for your side. A conversation event is a change of a conversation''s settings (muted, archived, pinned). A typing event is the conversations whose other side is typing now. A taskiem event is the person''s own conversation with Taskiem, on every channel (what GET /v1/taskiem-chat gives). Each has an id, its time in microseconds, so a client that reconnects with Last-Event-ID is sent what it missed and nothing twice, going back at most an hour. A ready event comes on connecting and a ping event at least every ten seconds, so a client can tell a quiet stream from a stalled one; the stream closes after half an hour and clients reconnect. A business may hold twelve open, and one person or key four of them (429 with Retry-After past that), and a client that cannot should poll the messages API as before. The stream closes within 30 seconds of its session or key ending. With Linked businesses turned off, no message, gone, conversation or typing event comes (nor is replayed); taskiem events still do.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -41012,7 +41133,7 @@ paths:
       tags:
       - People
       summary: Your live connection
-      description: 'Server-sent events: what changes in your own people chats as it happens, so the app and the web need not poll every few seconds (keep polling as the fallback, and merge). `message`: a message of one of your chats, new or changed (delivered, read, a reaction, a star, deleted for everyone): `{chat_id, request, message: PeopleMessage}`; `request` is true for a message waiting in your Requests. `chat`: one of your chats changed (a new chat or request, its last message, accepted, muted, archived): `{id, hidden: false, chat: PeopleChat}`, or deleted for you: `{id, hidden: true}`. `gone`: a message deleted for you on another device, `{chat_id, id}`, or a request you deleted, `{chat_id, id: null}`. `typing`: the chats whose other person is typing now, `{typing: [chat ids]}` (sent when it changes). `presence`: the people you chat with whose online or last seen changed, as their settings and yours let you see them, `{people: [{person_id, chat_id, online, last_seen_at}]}` (all of them on connecting; both null when hidden). Message, chat and gone events have an id, the change''s time in microseconds: reconnecting with Last-Event-ID sends what was missed (at most an hour back); an event may come twice across a reconnection. A `ready` event comes first, `{connection}`, and a `ping` at least every ten seconds; the connection closes after half an hour and clients reconnect. Presence follows the connection: while one of your connections is in front you are online (last seen now); when the last closes, or says it is away (`POST /v1/me/presence {online: false, connection}`), you are away, last seen then. `away=1` opens one that starts away. Only your own copy is ever on it. Ten open per person (429 with Retry-After). Groups (stage 5b): `group_message`, a message of one of your groups that you see, new or changed (a reaction, deleted for everyone, a share marked paid, your own star elsewhere): `{group_id, message: GroupMessage}`; `group`, one of your groups changed (a new message, its info or settings, your own membership): `{id, hidden: false, group: Group}`, or deleted for you until a new message: `{id, hidden: true}`; `group_receipts`, the ticks of your own recent messages in a group moved: `{group_id, messages: [{id, status}]}`; `group_invite`, an invite waiting for you: `{group_id, invite: GroupInvite}`, or one that went (taken back by an admin, accepted or declined on another device, the group gone): `{group_id, invite: null}`; `group_typing`, who is typing in your groups now: `{groups: [{group_id, people: [ids]}]}` (sent when it changes). A group message deleted for you elsewhere, or a group whose copy you deleted, is `gone` with the group''s id as `chat_id`. Ordering together (5b C): `basket`, a shared basket you reach changed (a line, its holder, closed, reopened, placed, a share card sent), or its placed order moved (its state, what was paid, its delivery; looked at every few seconds): `{basket: Basket}`.'
+      description: 'Server-sent events: what changes in your own people chats as it happens, so the app and the web need not poll every few seconds (keep polling as the fallback, and merge). `message`: a message of one of your chats, new or changed (delivered, read, a reaction, a star, deleted for everyone): `{chat_id, request, message: PeopleMessage}`; `request` is true for a message waiting in your Requests. `chat`: one of your chats changed (a new chat or request, its last message, accepted, muted, archived): `{id, hidden: false, chat: PeopleChat}`, or deleted for you: `{id, hidden: true}`. `gone`: a message deleted for you on another device, `{chat_id, id}`, or a request you deleted, `{chat_id, id: null}`. `typing`: the chats whose other person is typing now, `{typing: [chat ids]}` (sent when it changes). `presence`: the people you chat with whose online or last seen changed, as their settings and yours let you see them, `{people: [{person_id, chat_id, online, last_seen_at}]}` (all of them on connecting; both null when hidden). Message, chat and gone events have an id, the change''s time in microseconds: reconnecting with Last-Event-ID sends what was missed (at most an hour back); an event may come twice across a reconnection. A `ready` event comes first, `{connection}`, and a `ping` at least every ten seconds; the connection closes after half an hour, and within 30 seconds of its session ending, and clients reconnect. Presence follows the connection: while one of your connections is in front you are online (last seen now); when the last closes, or says it is away (`POST /v1/me/presence {online: false, connection}`), you are away, last seen then. `away=1` opens one that starts away. Only your own copy is ever on it. Ten open per person (429 with Retry-After). Groups (stage 5b): `group_message`, a message of one of your groups that you see, new or changed (a reaction, deleted for everyone, a share marked paid, your own star elsewhere): `{group_id, message: GroupMessage}`; `group`, one of your groups changed (a new message, its info or settings, your own membership): `{id, hidden: false, group: Group}`, or deleted for you until a new message: `{id, hidden: true}`; `group_receipts`, the ticks of your own recent messages in a group moved: `{group_id, messages: [{id, status}]}`; `group_invite`, an invite waiting for you: `{group_id, invite: GroupInvite}`, or one that went (taken back by an admin, accepted or declined on another device, the group gone): `{group_id, invite: null}`; `group_typing`, who is typing in your groups now: `{groups: [{group_id, people: [ids]}]}` (sent when it changes). A group message deleted for you elsewhere, or a group whose copy you deleted, is `gone` with the group''s id as `chat_id`. Ordering together (5b C): `basket`, a shared basket you reach changed (a line, its holder, closed, reopened, placed, a share card sent), or its placed order moved (its state, what was paid, its delivery; looked at every few seconds): `{basket: Basket}`.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -41284,7 +41405,7 @@ paths:
                   token:
                     type: string
                     description: 'The new session token, only for a bearer session; otherwise the session is the
-                      `taskiem_session` cookie.'
+                      session cookie.'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/devices:
@@ -41627,8 +41748,11 @@ paths:
       tags:
       - Account
       summary: Turn signing in with WhatsApp or Telegram on or off
-      description: On by default. Off, no code is sent to the person's chat and links from chat are refused. Not for API
-        keys.
+      description: On by default. Off, no code is sent to the person's chat or phone and links from chat are refused.
+        Turning it off needs nothing more. Turning it on needs a fresh proof by something stronger than a code, as
+        FactorProof describes (a passkey assertion is for `account.reauth` and `chat_signin.on`); 403 with `reauth`
+        without it. A session made by a code, of a person with no passkey, authenticator or password, cannot turn it
+        on. Not for API keys.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -41644,6 +41768,13 @@ paths:
               properties:
                 'on':
                   type: boolean
+                password:
+                  type: string
+                totp:
+                  type: string
+                passkey:
+                  type: object
+                  additionalProperties: true
       responses:
         '200':
           description: The setting.
@@ -45680,6 +45811,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: policy.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: name
         in: path
@@ -45732,6 +45864,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: policy.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: name
         in: path
@@ -46330,7 +46463,8 @@ paths:
       - Members
       summary: Create or change a role
       description: Nobody can create or widen a role carrying a permission they do not hold, or change one at all
-        that they could not grant as it stands; widening a role members hold also needs `member.manage`.
+        that they could not grant as it stands; widening a role members hold, or a pending invitation carries, also
+        needs `member.manage`.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -46386,6 +46520,7 @@ paths:
       tags:
       - Members
       summary: Delete a custom role
+      description: Refused (409) while a member holds the role or a pending invitation carries it.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -46653,7 +46788,9 @@ paths:
       tags:
       - Runs
       summary: Stream a run's events
-      description: Server-sent events, one per history event, until the run ends. Resumes after `Last-Event-ID`.
+      description: Server-sent events, one per history event, until the run ends. Resumes after `Last-Event-ID`. Closes
+        within 30 seconds of the session, key or token ending or losing `run.read`. One person, key or end user holds
+        eight open (429 with Retry-After past that).
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -47142,15 +47279,42 @@ paths:
                     type: boolean
                   can_change:
                     type: boolean
+                  require_second_way:
+                    type: string
+                    enum: ['off', privileged, everyone]
+                    description: 'The owner''s switch, "require a second way to sign in" (a passkey or an authenticator
+                      app): `off` (the default), `privileged` (the people who can pay, approve, publish or manage
+                      members) or `everyone`.'
+                  second_way_grace_days:
+                    type: integer
+                  second_way_due_at:
+                    type: string
+                    format: date-time
+                    description: When the grace ends. From then, a member the switch covers who has no second way loses
+                      the affected powers until they add one.
+                  members_without_second_way:
+                    type: integer
+                    description: How many members the switch covers (or would cover as `privileged`, while it is off)
+                      have neither a passkey nor an authenticator.
+                  you_have_second_way:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
     put:
       operationId: putSecurity
       tags:
       - Account
-      summary: Require passkeys for administrators, on or off
-      description: Owners only, confirmed as a factor change is (`account.reauth`, target `business.require_passkeys`).
-        Turning it on needs a passkey of the owner's own.
+      summary: Require passkeys for administrators, or a second way to sign in
+      description: 'Owners only. Give one of the two settings. `require_admin_passkeys` is confirmed as a factor change is
+        (`account.reauth`, target `business.require_passkeys`); turning it on needs a passkey of the owner''s own.
+        `require_second_way` (`off`, `privileged` or `everyone`) is the owner''s switch: a second way to sign in is a
+        passkey or an authenticator app, and is optional unless the owner requires it. Turning it on needs one of the
+        owner''s own (409 without), and a fresh proof with it (`account.reauth`, target `business.require_second_way`;
+        403 with `reauth` without). Seven days after it is turned on, or widened to `everyone`, a member it covers who
+        has neither loses the affected powers in this business until they add one: under `privileged`, paying,
+        approving, publishing and managing members and roles; under `everyone`, everything. Such a request answers 403
+        `second_way_required`. It holds for the member''s sessions, API keys and chat alike; a session made by the
+        business''s single sign-on is not held. GET /v1/me says `second_way` to a member it covers.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -47164,10 +47328,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [require_admin_passkeys]
               properties:
                 require_admin_passkeys:
                   type: boolean
+                require_second_way:
+                  type: string
+                  enum: ['off', privileged, everyone]
                 password:
                   type: string
                 totp:
@@ -47184,6 +47350,12 @@ paths:
                 properties:
                   require_admin_passkeys:
                     type: boolean
+                  require_second_way:
+                    type: string
+                    enum: ['off', privileged, everyone]
+                  second_way_due_at:
+                    type: string
+                    format: date-time
         default:
           $ref: '#/components/responses/Error'
   /v1/settings/advanced:
@@ -50402,6 +50574,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: connector.manage
+      x-taskiem-all-environments: true
       requestBody:
         required: true
         content:
@@ -50459,6 +50632,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: connector.manage
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -52158,6 +52332,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit,connection.manage
+      x-taskiem-all-environments: true
       requestBody:
         required: true
         content:
@@ -53393,6 +53568,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       requestBody:
         required: true
         content:
@@ -53486,6 +53662,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53536,6 +53713,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53597,6 +53775,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53662,6 +53841,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53793,6 +53973,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53915,6 +54096,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -53984,6 +54166,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -54041,6 +54224,7 @@ paths:
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
       parameters:
       - name: id
         in: path
@@ -54506,8 +54690,9 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: taskiem_session
-      description: The web app's session, set by sign-in (`POST /v1/auth/login`, a passkey or single sign-on). HttpOnly,
+      name: __Host-taskiem_session
+      description: The web app's session, set by sign-in (`POST /v1/auth/login`, a passkey or single sign-on). The
+        `__Host-` prefix locks it to this host over https; over plain http (development) it is `taskiem_session`. HttpOnly,
         SameSite=Strict, 12 hours. Requests that change something (anything but GET and HEAD) made with the cookie
         must also send the `X-Taskiem-Request` header (csrfHeader), or they are refused with 403.
     csrfHeader:
@@ -56533,7 +56718,7 @@ components:
         token:
           type: string
           description: 'The session token, only when the request asked with `"bearer": true`; otherwise the session
-            is the `taskiem_session` cookie.'
+            is the session cookie.'
         tenant_id:
           type:
           - string
@@ -56683,6 +56868,39 @@ components:
                   type: boolean
                 password:
                   type: boolean
+        second_way:
+          type: object
+          description: 'The owner''s switch (PUT /v1/settings/security, `require_second_way`), for a member it covers:
+            its scope, whether the member has a passkey or an authenticator, when the grace ends, and whether their
+            powers are held back now.'
+          properties:
+            scope:
+              type: string
+              enum: [privileged, everyone]
+            covered:
+              type: boolean
+            has:
+              type: boolean
+            held:
+              type: boolean
+            due_at:
+              type: string
+              format: date-time
+        number_check:
+          type: object
+          description: 'The recycled-number check (docs/spec/taskiem-for-everyone.md §5.4): `required` when this session
+            was made by a code to a number whose account had not been used for 180 days. Every route but GET /v1/me, the
+            second proofs, POST /v1/me/number-check and signing out then answers 403 `number_check_required`, until this
+            device gives a second proof or, for an account with none to give, until `opens_at` (30 days after the person
+            answered that the number is still theirs).'
+          properties:
+            required:
+              type: boolean
+            answered:
+              type: boolean
+            opens_at:
+              type: string
+              format: date-time
         user:
           type: object
           properties:
@@ -60529,6 +60747,13 @@ components:
         expires_days:
           type: integer
           description: 1 to 365; default 90.
+        password:
+          type: string
+          description: The proof, for a person with no passkey or authenticator.
+        totp:
+          type: string
+        passkey:
+          $ref: '#/components/schemas/PasskeyCredential'
     ApiKeyCreated:
       type: object
       required:

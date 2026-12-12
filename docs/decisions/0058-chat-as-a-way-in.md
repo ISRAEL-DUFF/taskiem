@@ -56,6 +56,33 @@ Built in six milestones on one branch (the plan's §6.7, §7.5, §8.1, §9.1, §
 - **The model** routes a stranger's free text to sign-up and nothing else, on the platform's account; members' routing gained connect and plan.
 - **Not built:** the account a sign-in connected as, in the chat's "connected" message.
 
+## Amendment, 2026-12-11: a connect link is used only by the person who asked
+
+Point 5 said a connect link needs no web sign-in. A security review (finding GAP-6) showed what that allows. Anyone who sees a live link can attach their own account at the provider to the business, so its money or data goes to them. And a member can send a link to someone outside the business, on Taskiem's real address, to collect that person's key.
+
+Point 5 now reads: **a connect link is for one connection, and only the person who asked can use it.** The key form and the start of a provider's consent are taken only from that person's own Taskiem session (`401` with `sign_in` otherwise). The page asks them to sign in first; an owner whose chat is their only way in signs in with a code sent to that chat. Telegram's key form is unchanged: the Mini App's signed `initData` already says who opened it. A provider's consent started from Telegram needs the session too, since it opens in a browser.
+
+The rest of point 5 stands: one service, one business, one person, 15 minutes, spent when the connection is made.
+
+## Amendment, 2026-12-11: account commands on a business's own number, to be revisited
+
+A business can connect its own WhatsApp number on its own Meta app ([own numbers](../whatsapp.md#own-numbers)). On that number its members can still send the account commands (`sign in`, `password`, `sign out everywhere`) and set and use their PIN, as on Taskiem's shared number.
+
+**The risk** (security review of 11 December 2026, findings CHAN-1, CHAN-2 and CHAN-6). Whoever holds the business's own Meta app holds its app secret, its webhook and its Flows key. They can:
+
+- capture a member's sign-in link or password link sent to that number, and so enter the member's whole account, not only that business (CHAN-1);
+- read a member's PIN, typed in a form on that app (CHAN-2);
+- forge messages from a member's number, and so approve as them, get round second-person rules inside that business, and write the audit trail in their name (CHAN-6).
+
+**What was decided.** On 11 December 2026 the founder chose to leave this as it is for now. No business has its own number live with real members yet.
+
+**The two options on the table:**
+
+- **A.** Account commands and the PIN work only on Taskiem's own number. A business's own number carries the business's work and nothing of the person's account.
+- **B.** A sign-in from a business's own number makes a session for that business only, and the PIN used there is a separate PIN for that business.
+
+**This must be revisited before the first business with its own number goes live with real members.** Until then the three findings stay open as accepted risks.
+
 ## Provenance
 
 From the founder on 29 October 2026, after stock by chat (0057) merged: "write the plan for whatsapp as the way in. but don't remove the current way in today, they should coexists if possible. Also, whatever implementation we do for whatsapp, we should also do for telegram too. (and we should also consider doing them for Slack as well, is this even possible?)".

@@ -85,7 +85,11 @@ func (s *Server) agentPrincipal(ctx context.Context, p *Principal, header string
 	if err != nil {
 		return nil, err
 	}
-	out := &Principal{TenantID: tenant, UserID: p.UserID, AuthMethod: p.AuthMethod, Agent: a, Permissions: map[string]bool{}, viaCookie: p.viaCookie}
+	// The hold on the session it rides on comes with it: a password or
+	// chat session held to its passkey is no freer for naming an agent
+	// session (passkey_rule.go).
+	out := &Principal{TenantID: tenant, UserID: p.UserID, AuthMethod: p.AuthMethod, SignedInAt: p.SignedInAt, Agent: a, Permissions: map[string]bool{}, viaCookie: p.viaCookie,
+		EnrolOnly: p.EnrolOnly, PasskeyRequired: p.PasskeyRequired, PasskeyReason: p.PasskeyReason}
 	for _, x := range agentPermissions {
 		out.Permissions[x] = true
 	}

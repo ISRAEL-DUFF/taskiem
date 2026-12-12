@@ -23,7 +23,7 @@ func addMember(t *testing.T, w *world, owner *client, name string, roles ...stri
 // keyFor issues an API key as c and returns a client using it.
 func keyFor(t *testing.T, c *client, env string, perms ...string) *client {
 	t.Helper()
-	out := c.must(201, "POST", "/v1/api-keys", map[string]any{"name": "k", "permissions": perms, "environment": env})
+	out := c.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "k", "permissions": perms, "environment": env})
 	return &client{t: t, base: c.base, token: out["key"].(string)}
 }
 
@@ -75,12 +75,13 @@ func TestAPIKeyFollowsItsOwner(t *testing.T) {
 	owner.must(204, "DELETE", "/v1/members/"+bobID+"/roles/viewer", nil)
 	key.must(401, "GET", "/v1/workflows", nil)
 
-	// Environment limits carry over to keys made with a limited key.
+	// A key does not make a key, limited to one environment or not: making
+	// one needs a person and a fresh proof (security review AUTH-6).
 	dev := keyFor(t, owner, "dev", "member.manage", "secret.manage")
-	dev.must(403, "POST", "/v1/api-keys", map[string]any{"name": "wider", "permissions": []string{"secret.manage"}, "environment": "prod"})
-	child := keyFor(t, dev, "", "secret.manage")
-	child.must(403, "PUT", "/v1/secrets/prod/token", map[string]any{"value": "x"})
-	child.must(204, "PUT", "/v1/secrets/dev/token", map[string]any{"value": "x"})
+	dev.must(403, "POST", "/v1/api-keys", map[string]any{"name": "wider", "permissions": []string{"secret.manage"}, "environment": "prod", "password": testPassword})
+	dev.must(403, "POST", "/v1/api-keys", map[string]any{"name": "same", "permissions": []string{"secret.manage"}, "environment": "dev", "password": testPassword})
+	all := keyFor(t, owner, "", "member.manage", "secret.manage")
+	all.must(403, "POST", "/v1/api-keys", map[string]any{"name": "child", "permissions": []string{"secret.manage"}, "password": testPassword})
 }
 
 // Keys limited to one environment cannot act on all of them, and see only
@@ -127,7 +128,7 @@ func TestEnvironmentLimitedKeysCannotManageIdentity(t *testing.T) {
 	cfg := map[string]any{"issuer": idp.URL, "client_id": idp.ClientID, "client_secret": idp.ClientSecret}
 	conn := owner.must(201, "POST", "/v1/sso", map[string]any{"protocol": "oidc", "name": "Okta", "oidc": cfg, "default_roles": []string{"viewer"}})["id"].(string)
 	owner.must(201, "POST", "/v1/sso/"+conn+"/domains", map[string]any{"domain": "acme.test"})
-	prod := owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "prod", "permissions": []string{"workflow.read"}, "environment": "prod"})["id"].(string)
+	prod := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "prod", "permissions": []string{"workflow.read"}, "environment": "prod"})["id"].(string)
 
 	perms := []string{"member.manage", "workflow.read", "run.read", "table.read", "invoice.read", "school.read"}
 	dev := keyFor(t, owner, "dev", perms...)
@@ -159,7 +160,57 @@ func TestEnvironmentLimitedKeysCannotManageIdentity(t *testing.T) {
 	all.must(204, "DELETE", "/v1/api-keys/"+prod, nil)
 	all.must(200, "PUT", "/v1/settings/advanced", map[string]any{"advanced": true})
 	all.must(204, "PUT", "/v1/sso/"+conn, map[string]any{"default_roles": []string{"viewer"}})
-	(&client{t: t, base: w.base, token: owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "scim", "permissions": []string{"scim.provision"}})["key"].(string)}).must(200, "GET", "/scim/v2/Users", nil)
+	(&client{t: t, base: w.base, token: owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "scim", "permissions": []string{"scim.provision"}})["key"].(string)}).must(200, "GET", "/scim/v2/Users", nil)
+}
+
+// What belongs to the business and not to an environment is refused to a
+// key limited to one (security review AUTHZ-8): the business's own
+// connectors, its tables, its alert channels and rules, connector drift
+// and deciding a policy all reach prod from a dev key otherwise.
+func TestEnvironmentLimitedKeysCannotWriteWhatEveryEnvironmentShares(t *testing.T) {
+	w := newWorld(t)
+	owner := w.tenant(t, "Acme", "owner@acme.test")
+	perms := []string{"connector.manage", "connection.manage", "table.edit", "table.read", "alert.manage", "policy.manage"}
+	dev := keyFor(t, owner, "dev", perms...)
+	id := "0192f000-0000-7000-8000-00000000f801"
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"POST", "/v1/tenant-connectors", map[string]any{}},
+		{"POST", "/v1/tenant-connectors/x/1.0.0/disable", nil},
+		{"POST", "/v1/connector-drift/acknowledge", map[string]any{}},
+		{"PUT", "/v1/tables/project", map[string]any{}},
+		{"POST", "/v1/tables", map[string]any{"name": "stock"}},
+		{"PATCH", "/v1/tables/" + id, map[string]any{"name": "stock"}},
+		{"DELETE", "/v1/tables/" + id, nil},
+		{"POST", "/v1/tables/" + id + "/columns", map[string]any{}},
+		{"DELETE", "/v1/tables/" + id + "/columns/a", nil},
+		{"POST", "/v1/tables/" + id + "/rows", map[string]any{}},
+		{"PATCH", "/v1/tables/" + id + "/rows/1", map[string]any{}},
+		{"DELETE", "/v1/tables/" + id + "/rows/1", nil},
+		{"POST", "/v1/tables/" + id + "/import", map[string]any{}},
+		{"POST", "/v1/alerts/channels", map[string]any{}},
+		{"DELETE", "/v1/alerts/channels/" + id, nil},
+		{"POST", "/v1/alerts/channels/" + id + "/test", nil},
+		{"POST", "/v1/alerts/rules", map[string]any{}},
+		{"PUT", "/v1/alerts/rules/" + id, map[string]any{}},
+		{"DELETE", "/v1/alerts/rules/" + id, nil},
+		{"POST", "/v1/policies/payouts/versions/1/approve", nil},
+		{"POST", "/v1/policies/payouts/versions/1/reject", nil},
+	} {
+		// The bodies are empty on purpose: the refusal comes before one is read.
+		if st, out := dev.do(c.method, c.path, c.body, invalidBody("refused before the body is read")...); st != 403 || !strings.Contains(fmt.Sprint(out["error"]), "limited to dev") {
+			t.Errorf("%s %s: a dev key was not refused for reaching every environment: %d %v", c.method, c.path, st, out)
+		}
+	}
+	// It still reads them, and a key reaching every environment writes.
+	dev.must(200, "GET", "/v1/tables", nil)
+	dev.must(200, "GET", "/v1/alerts/channels", nil)
+	all := keyFor(t, owner, "", perms...)
+	if st, out := all.do("POST", "/v1/alerts/rules", map[string]any{}); st == 403 {
+		t.Fatalf("a key reaching every environment refused: %v", out)
+	}
 }
 
 // The secrets API cannot reach the platform's reserved environments.

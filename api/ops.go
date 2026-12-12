@@ -49,7 +49,7 @@ type OpsOIDC struct {
 }
 
 const (
-	opsCookie       = "taskiem_ops_session"
+	opsCookieName   = "taskiem_ops_session"
 	opsCookiePath   = "/v1/ops"
 	opsSSOCookie    = "taskiem_ops_sso"
 	opsTokenPrefix  = "tsk_ops_"
@@ -173,13 +173,23 @@ func (s *Server) opsRecordViews(next http.Handler) http.Handler {
 // operatorAuth admits an operator's session cookie and nothing else: an
 // Authorization header (a tenant's session or API key, a status token) is
 // refused outright, so no tenant credential ever reaches these routes.
+// opsCookie is the operator session cookie's name. Where cookies are
+// Secure it carries the __Secure- prefix, so only an https response can
+// set it (it has a Path, which __Host- does not allow).
+func (s *Server) opsCookie() string {
+	if s.SecureCookies {
+		return "__Secure-" + opsCookieName
+	}
+	return opsCookieName
+}
+
 func (s *Server) operatorAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
 			writeErr(w, http.StatusUnauthorized, "the operator console takes an operator session only, never a tenant's credentials")
 			return
 		}
-		c, err := r.Cookie(opsCookie)
+		c, err := r.Cookie(s.opsCookie())
 		if err != nil || !strings.HasPrefix(c.Value, opsTokenPrefix) {
 			writeErr(w, http.StatusUnauthorized, "operator sign-in required")
 			return
@@ -244,14 +254,14 @@ func (s *Server) startOpsSession(w http.ResponseWriter, r *http.Request, operato
 		return err
 	}
 	//nolint:gosec // Secure is configuration: off only for plain-HTTP local development.
-	http.SetCookie(w, &http.Cookie{Name: opsCookie, Value: tok, Path: opsCookiePath, HttpOnly: true, Secure: s.SecureCookies,
+	http.SetCookie(w, &http.Cookie{Name: s.opsCookie(), Value: tok, Path: opsCookiePath, HttpOnly: true, Secure: s.SecureCookies,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(ttl.Seconds())})
 	return nil
 }
 
 func (s *Server) clearOpsCookie(w http.ResponseWriter) {
 	//nolint:gosec // as in startOpsSession
-	http.SetCookie(w, &http.Cookie{Name: opsCookie, Value: "", Path: opsCookiePath, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: s.opsCookie(), Value: "", Path: opsCookiePath, MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode})
 }
 
 func (s *Server) opsLogout(w http.ResponseWriter, r *http.Request) {

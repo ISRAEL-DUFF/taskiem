@@ -100,7 +100,7 @@ func TestEndUserFourEyesPublish(t *testing.T) {
 		t.Errorf("after rejecting: %v", a)
 	}
 	// A partner key with read only cannot decide.
-	ro := p.owner.must(201, "POST", "/v1/api-keys", map[string]any{"name": "ro", "permissions": []string{"partner.read"}})["key"].(string)
+	ro := p.owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ro", "permissions": []string{"partner.read"}})["key"].(string)
 	u.call(201, "POST", "/workflows/"+wf+"/versions", map[string]any{"definition": json.RawMessage(v2)})
 	u.call(202, "POST", "/workflows/"+wf+"/versions/4/publish", nil)
 	(&client{t: t, base: w.base, token: ro}).must(403, "POST", "/v1/partner/sub-tenants/"+sub+"/publish-requests/"+wf+"/4/approve", nil)

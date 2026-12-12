@@ -159,6 +159,16 @@ func (s *Server) acceptInvitationLink(w http.ResponseWriter, r *http.Request) {
 	name := firstRunes(strings.TrimSpace(req.Name), 200)
 	selector, secretHash, _ := parseResetToken(req.Token)
 	ctx := r.Context()
+	// Taken up only if its writer could still give its roles (roles.go).
+	by, grantor, err := s.invitationWriter(ctx, tenant, user)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusBadRequest, invitationLinkBadMsg)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	var roles []string
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var used, usedTenant uuid.UUID
@@ -171,7 +181,8 @@ func (s *Server) acceptInvitationLink(w http.ResponseWriter, r *http.Request) {
 		if used != user || usedTenant != tenant {
 			return errInvitationLink
 		}
-		if err := tx.QueryRow(ctx, `DELETE FROM member_invitations WHERE user_id = $1 RETURNING roles`, user).Scan(&roles); err != nil {
+		var err error
+		if roles, _, err = takeInvitationTx(ctx, tx, user, by, grantor); err != nil {
 			return err
 		}
 		for _, role := range roles {
@@ -196,10 +207,13 @@ func (s *Server) acceptInvitationLink(w http.ResponseWriter, r *http.Request) {
 			tenant, user.String(), keyName, b64.EncodeToString(cred.ID), cred.BackupEligible, clientIP(r)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.accept', $2, jsonb_build_object('roles', $3::jsonb, 'via', 'link', 'ip', $4::text))`,
+		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.accept', $2, jsonb_build_object('roles', $3::jsonb, 'via', 'link', 'ip', $4::text))`,
 			tenant, user.String(), toJSONB(roles), clientIP(r))
 		return err
 	})
+	if errors.Is(err, errInvitationLapsed) {
+		s.lapseInvitation(ctx, tenant, user, clientIP(r))
+	}
 	if errors.Is(err, errInvitationLink) {
 		writeErr(w, http.StatusBadRequest, invitationLinkBadMsg)
 		return

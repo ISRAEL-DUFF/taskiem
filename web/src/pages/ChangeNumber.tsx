@@ -3,14 +3,15 @@ import { ApiError, post } from "../api";
 import { useAuth } from "../auth";
 import { CODE_EXPIRED, codeProblem, NOT_A_PHONE, plainly, sentWords, showPhone, testModeVia, toE164 } from "../lib/phone";
 import { toast } from "../toast";
+import { assert as passkeyAssert } from "../passkeys";
 import { ErrorBox, Field, Modal, useAction } from "../ui";
-import { ProofStep } from "./Switch";
 import { CodeField, codeDigits, TestCode, useCountdown } from "./WayIn";
 
 // Settings > Phone > Change number (docs/spec/taskiem-for-everyone.md §5.5):
-// a code to the new number, and where this device has not proved itself, a
-// code to the old one too, or another proof (a passkey, an email link, the
-// password; never the PIN). The account keeps everything.
+// a code to the new number, with a fresh proof that it is the person. A
+// session alone never moves the phone: someone with a passkey, an
+// authenticator or a password gives one (`reauth`); anyone else gives a
+// code sent to the old number. The account keeps everything.
 
 interface Started {
   sent_via: string;
@@ -19,6 +20,8 @@ interface Started {
   test_code?: string;
   old_test_code?: string;
   needs_old_code: boolean;
+  /** The fresh proofs the person gives with the change: passkey, totp, password. */
+  reauth?: string[];
 }
 
 /** The phone's row in Settings: the number, and Change number (or Add). */
@@ -45,13 +48,16 @@ export function PhoneSetting() {
 export function ChangeNumber({ onClose }: { onClose: () => void }) {
   const { me, refresh } = useAuth();
   const old = me?.user?.phone ?? null;
-  const [step, setStep] = useState<"new" | "old" | "proof" | "code">("new");
+  const [step, setStep] = useState<"new" | "old" | "code">("new");
   const [typed, setTyped] = useState("");
   const [phone, setPhone] = useState("");
   const [sent, setSent] = useState<Started | null>(null);
   const [needsOld, setNeedsOld] = useState(false);
   const [code, setCode] = useState("");
   const [oldCode, setOldCode] = useState("");
+  // What the person types to prove it is them: their authenticator's code
+  // or their password. A passkey is asked for on confirming.
+  const [typedProof, setTypedProof] = useState("");
   const [note, setNote] = useState<string | null>(null);
   // Changed: nothing more is sent while the sheet closes.
   const [done, setDone] = useState(false);
@@ -68,22 +74,10 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
       setSent(r);
       setCode("");
       setOldCode("");
+      setTypedProof("");
       wait(60);
       return r;
     });
-
-  if (step === "proof")
-    return (
-      <ProofStep
-        ways={me?.second_proof?.ways ?? { passkey: false, email: false, password: false }}
-        onClose={() => setStep("old")}
-        onProved={async () => {
-          setNeedsOld(false);
-          setStep("code");
-          await refresh();
-        }}
-      />
-    );
 
   return (
     <Modal title={old ? "Change your number" : "Add your phone"} onClose={onClose}>
@@ -139,10 +133,8 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
                 Yes, send it a code
               </button>
             </p>
-            <p>
-              <button type="button" disabled={act.busy} onClick={() => setStep("proof")}>
-                No, prove it's me another way
-              </button>
+            <p className="sub">
+              If you no longer have it, add a passkey or a password in your account settings first. Then change your number here with that.
             </p>
           </>
         )}
@@ -154,7 +146,15 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
               sending.current = true;
               void act.run(async () => {
                 try {
-                  await post("/v1/me/phone/verify", { code, ...(needsOld ? { old_code: oldCode } : {}) });
+                  const ways = sent.reauth ?? [];
+                  const proof = ways.includes("passkey")
+                    ? { passkey: await passkeyAssert("/v1/me/phone/passkey/options") }
+                    : ways.includes("totp")
+                      ? { totp: typedProof }
+                      : ways.includes("password")
+                        ? { password: typedProof }
+                        : {};
+                  await post("/v1/me/phone/verify", { code, ...(needsOld ? { old_code: oldCode } : {}), ...proof });
                 } catch (err) {
                   sending.current = false;
                   // Run out: a new code, from the number.
@@ -198,6 +198,17 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
                 <input inputMode="numeric" autoComplete="off" value={oldCode} onChange={(e) => setOldCode(codeDigits(e.target.value))} required />
               </Field>
             )}
+            {sent.reauth?.includes("passkey") ? (
+              <p className="sub">To keep your account safe, we ask for your passkey when you confirm.</p>
+            ) : sent.reauth?.includes("totp") ? (
+              <Field label="Code from your authenticator app" hint="To keep your account safe, we check it's you.">
+                <input inputMode="numeric" autoComplete="one-time-code" value={typedProof} onChange={(e) => setTypedProof(codeDigits(e.target.value))} required />
+              </Field>
+            ) : sent.reauth?.includes("password") ? (
+              <Field label="Your password" hint="To keep your account safe, we check it's you.">
+                <input type="password" autoComplete="current-password" value={typedProof} onChange={(e) => setTypedProof(e.target.value)} required />
+              </Field>
+            ) : null}
             <ErrorBox error={act.error} />
             <button className="primary" type="submit" disabled={act.busy || done || code.length !== 6 || (needsOld && oldCode.length !== 6)}>
               {act.busy || done ? "Checking…" : "Confirm the new number"}

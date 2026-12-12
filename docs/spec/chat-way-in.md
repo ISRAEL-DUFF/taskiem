@@ -20,7 +20,7 @@ Six milestones, C1 to C6, after the people items of C0. C1 and C2 close the stra
 | Chat-born | A person or business made from chat. A chat-born person has an account like anyone else's, with no password and a placeholder sign-in name until they add an email |
 | Channel identity | What a chat proves about the person writing: a WhatsApp number (WhatsApp delivered the message from it), a Telegram account and the phone number it shared as its own contact, or a Slack user in a workspace that installed Taskiem's app |
 | Shared channel | Taskiem's own WhatsApp number, Telegram bot and Slack app, which every business uses. A business's own WhatsApp number is not one: strangers who write to it are its customers |
-| Connect link | A one-time link chat sends to connect one service to one business, opened in the phone's browser, needing no web sign-in (§7.3) |
+| Connect link | A one-time link chat sends to connect one service to one business, opened in the phone's browser by the person who asked, signed in (§7.3) |
 | Secure form | Where a secret is typed: a WhatsApp form (Flow), whose answers are encrypted to Taskiem; a Telegram Mini App, a Taskiem page opened inside Telegram; or the connect page. Never a chat message |
 
 ## 3. Where we are
@@ -171,7 +171,7 @@ A key-based service (Paystack, Moniepoint, OPay, Termii, Flutterwave and the res
 
 ### 7.3 The connect page: OAuth, and keys in a browser
 
-A service that signs in (Google, Zoho, QuickBooks, Mailchimp, Xenibase) needs a browser. Chat sends a connect link: `https://<public URL>/c/<token>`, a one-time token (24 random bytes, kept only as its SHA-256), for one service, one business, one person and the chat that asked, good for 15 minutes. It needs no web sign-in: the token is the authority, for that one connection only.
+A service that signs in (Google, Zoho, QuickBooks, Mailchimp, Xenibase) needs a browser. Chat sends a connect link: `https://<public URL>/c/<token>`, a one-time token (24 random bytes, kept only as its SHA-256), for one service, one business, one person and the chat that asked, good for 15 minutes. It is for that one connection only, and only the person who asked can use it: the key form and the start of the consent are taken from their own Taskiem session, so the page asks them to sign in first (an owner whose chat is their only way in signs in with a code sent to that chat). A link someone else sees attaches nothing of theirs, and a member cannot send one to an outsider to collect their key (decision 0058, amendment of 11 December 2026). Telegram's key form needs no session: the Mini App's `initData` says who opened it.
 
 - Opening it shows the business's name and the service ("Connect Google to **Ada Foods**"), and **Continue** starts the provider's consent as the web does, with the browser cookie and PKCE of 0034. The token is spent when the callback completes the connection, or at 15 minutes, so a denied consent or the wrong account can try again from the same link meanwhile.
 - The provider sends the browser back to the callback that exists; when the connection came from a connect link, the page ends with "Google is connected. You can go back to WhatsApp" (a `wa.me` or `t.me` link back, or Slack's), and the chat says so too: "Google is connected (ada@example.com). Carrying on with **Remind my debtors**."

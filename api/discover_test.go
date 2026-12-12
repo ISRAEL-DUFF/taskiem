@@ -286,7 +286,7 @@ func TestDiscover(t *testing.T) {
 	tolu.must(404, "POST", "/v1/me/chats", map[string]any{"business_id": bolaID, "from": "discover"})
 
 	// An API key is not a person.
-	key := mamas.must(201, "POST", "/v1/api-keys", map[string]any{"name": "k", "permissions": []string{"order.handle"}})["key"].(string)
+	key := mamas.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "k", "permissions": []string{"order.handle"}})["key"].(string)
 	keyed := &client{t: t, base: w.base, token: key}
 	keyed.must(403, "POST", "/v1/discover/search", map[string]any{"q": "mama"})
 }

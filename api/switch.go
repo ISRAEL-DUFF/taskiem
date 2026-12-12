@@ -55,7 +55,7 @@ func (s *Server) listBusinesses(w http.ResponseWriter, r *http.Request) {
 // (docs/spec/taskiem-for-everyone.md §5.4).
 func (s *Server) switchBusiness(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	tok := sessionToken(r)
+	tok := s.sessionToken(r)
 	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.AuthMethod == "" || tok == "" || p.Agent != nil {
 		writeErr(w, http.StatusForbidden, "only a signed-in person switches business")
 		return
