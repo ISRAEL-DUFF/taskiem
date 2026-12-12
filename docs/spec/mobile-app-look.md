@@ -1717,6 +1717,89 @@ the words under it and its round buttons.
   public (Their shop, Book, its page, hours, address, map); a business
   that turned Discover off shows its card's alone.
 
+## The market (12 December 2026)
+
+What is for sale first, then who sells it (the founder's drawing,
+"Discover as a market", taskiem-for-everyone §10.1). Built in
+`lib/chat/market.dart` from the market's kit parts (`lib/kit/market.dart`)
+and the find pages' (`find_look.dart`); a person reads Discover's routes
+(`PersonMarket`), a business Find a business's (`BusinessMarket`).
+
+- **Cards** (`TkProductCard`, `TkServiceCard` on a `TkMarketTile`): the
+  photo square with corners of 14 (none, or not loaded: a plain soft tile
+  with the name's first letter, never empty); "Few left" (amber words on
+  a white pill) at the photo's bottom left, a service's length ("4 h",
+  "45 min", "1 day") at its bottom right; the name in up to two lines; a
+  product's first line of description, or a service's next free time in
+  the accent ("Free today 15:30", Lagos time; none when the server has
+  none), one line that fades; the price bold and whole (it wraps, never
+  "…"; none: "Price on request", muted); stars only once 3 or more people
+  rated it (none yet: ratings are the next step); the business with the
+  shield when checked · how far (or "Comes to you"). One label per card
+  to a screen reader: name, price, length, business, how far, Few left,
+  the free time.
+- **Rows** (`TkMarketRail`): cards about 150 wide across, under a
+  `FindSectionHead` with See all (the category's page). **Grids**
+  (`TkProductGrid`): two across, 16 from the edges, 12 apart.
+- **Discover** (`DiscoverTab`, when the market has anything here and no
+  words or categories are asked): the categories as tiles (`TkTiles`,
+  four across: Food, Fashion, Phones, Beauty, Farm, Home, Wholesale and
+  More, the rest in `pickOneOf`), then from `POST /v1/discover/home`: the
+  fullest category's row ("Food in Yaba"), Open near you as the find
+  pages' cards, "Book in Yaba" (services, the soonest free first), the
+  other categories' rows, then **All businesses**: the category chips
+  and every business as rows, as before. When the server looked anywhere
+  (nothing in the area), the titles say "across Nigeria". Words typed: a
+  "Products for “rice”" row over the businesses found, See all the search
+  page. A market that cannot be read (an older server) leaves the page as
+  it was.
+- **A category or a search** (`MarketCategoryScreen`): the head with the
+  back arrow and the category's short name (or "Search results", or
+  Book), the search box with the area chip, the segmented switch
+  (`TkSegments`: Products, Services, Businesses; Find a business has no
+  Businesses tab, its sections are its businesses), then `TkChipRow`:
+  Sort (Nearest, Price low to high, Price high to low, `pickOneOf`),
+  Filters (a sheet: Open now, Delivers to the area, a price range with
+  `TkMoneyField`; Clear), Open now. The cards two across, 20 at a time,
+  Show more a `TkSmallButton`. No count over the grid: the server says
+  only whether more wait. Nothing found: the words and Look anywhere in
+  Nigeria, or Clear the filters.
+- **A product** (`MarketItemScreen`): the photos at the top, swiped, with
+  dots; back and share as round buttons over them (share into a people
+  chat); the name at 20, the price at 26 (it follows the size chosen),
+  "Only 3 left" in amber; the sizes and colours as `TkChoiceChips` with
+  their prices (one sold out off, `off:`); the description; **Sold by**
+  (the business's face, Open now or Closed now · how far, carried from
+  the tile, as the page takes no place; a tap opens the business's
+  page); **Delivery** (each area with its fee, whole; Pick it up with the
+  address and Free); More from <business>. The foot fixed: a round Chat
+  and **Order from <business>**: the person's chat (opened, or started
+  `from: "discover"`), then its shop's own check step (`ShopSheet`, the
+  bag holding this item or size, one), where delivery or pickup, the
+  area, the address (saved ones too) and a note are chosen as from the
+  chat; placed, the chat opens. Closed: the button off and the shop's
+  words over it; sold out the same.
+- **A service**: the name, the price, "About 4 hours"; **Pick a time**:
+  the days from today to the last with a free time (`TkDayStrip`: Today
+  and the weekdays with their dates, a day with no free time off), then
+  that day's times as `TkChoiceChips` (Finding free times… while read);
+  the next free time chosen at first; **Where** (at their place, or Comes
+  to you with the areas); Sold by; the foot a round Chat and **Book today,
+  15:30** ("Book Mon 14 Dec, 09:00"; "Pick a time" and off with none
+  chosen): the booking in the person's chat with its Idempotency-Key,
+  then the chat opens on it.
+- **Find a business** (`ExploreScreen`): over its sections, the tiles
+  (Wholesale, Farm, Food, Delivery, Building, Fashion, Phones, More), the
+  Supplies row (wholesale and farm products) and Services for your
+  business, from `POST /v1/explore/home`; the sections (Near you,
+  Trusted, Delivery…) as before. A card opens the same pages; the foot is
+  **Connect to order** (the same request as a card's Connect), then
+  "Requested", and once linked **Order in your chat with them** (or Book
+  in your chat with them): the link's chat, their shop or Book over it.
+  A product's page there says "Shop prices. Trade prices once linked"
+  until linked: the server does not say whether a supplier keeps price
+  lists, so it is said for every one.
+
 ## Find a business: a business's card, and signing in
 
 A business's card over the page (from "@" in a chat; a row of Find a

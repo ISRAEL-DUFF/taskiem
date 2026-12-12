@@ -119,7 +119,8 @@ void main() {
         f.auth(also: (req) async {
           final own = await also?.call(req);
           if (own != null) return own;
-          if (req.method == 'GET') return null;
+          // Reads (the market's rows are a read too) are not what was sent.
+          if (req.method == 'GET' || req.url.path == '/v1/explore/home') return null;
           sent.add((req.method, req.url.path, req.body.isEmpty ? null : jsonDecode(req.body)));
           return _answer(<String, Object>{});
         }),
@@ -518,7 +519,7 @@ void main() {
     final sent = <(String, Object?)>[];
     final chats = ChatsData(
       f.auth(also: (req) async {
-        if (req.method != 'GET') {
+        if (req.method != 'GET' && req.url.path != '/v1/explore/home') {
           sent.add((req.url.path, req.body.isEmpty ? null : jsonDecode(req.body)));
           return _answer(<String, Object>{});
         }

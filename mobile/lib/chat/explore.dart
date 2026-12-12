@@ -36,6 +36,7 @@ import 'business_shop.dart' show BusinessShop;
 import 'chats.dart';
 import 'discover.dart' show DiscoverReportSheet, categoriesWords;
 import 'find_look.dart';
+import 'market.dart';
 import 'shop.dart' show openShopOf;
 import 'words.dart';
 
@@ -328,6 +329,58 @@ class _ExploreScreenState extends State<ExploreScreen> {
   ChatsData get d => widget.chats;
   String get _typed => _q.text.trim();
 
+  /// The market's rows for us (Supplies, Services for your business),
+  /// over the sections; none when it cannot be read.
+  DiscoverHome? _market;
+  late final _reader = BusinessMarket(d, _openLink);
+
+  /// A linked business's chat, from a market page: every page over Find a
+  /// business closes, then Find a business, and the chat opens with [out]'s
+  /// tool over it.
+  void _openLink(ExploreOpen out) {
+    final route = ModalRoute.of(context);
+    final nav = Navigator.of(context);
+    nav.popUntil((r) => r == route);
+    nav.pop();
+    widget.onOpen(out.conv);
+    unawaited(openLinkTool(nav.context, d, out.conv, out.tool));
+  }
+
+  void _loadMarket() {
+    final where = _where;
+    final area = where.anywhere ? '' : (where.area ?? '');
+    d.api.exploreHome(body: ExploreHomeRequest(area: area.isEmpty ? null : area)).then((h) {
+      if (mounted && where == _where) setState(() => _market = h);
+    }, onError: (Object _) {
+      if (mounted && where == _where) setState(() => _market = null);
+    });
+  }
+
+  /// A market page over Find a business: a category's, or a row's See all.
+  void _openMarket({String? category, String kind = 'product', String? title}) {
+    final area = _where.anywhere ? '' : (_where.area ?? '');
+    unawaited(tkPush<void>(context, MarketCategoryScreen(reader: _reader, category: category, kind: kind, title: title, area: area)));
+  }
+
+  /// The market's tiles and rows, over the sections.
+  List<Widget> _marketRows(BuildContext context) {
+    final h = _market;
+    if (h == null || (h.rows.isEmpty && h.book.isEmpty)) return const [];
+    return [
+      marketTiles(context, first: businessTiles, onPick: (k) => _openMarket(category: k)),
+      for (final r in h.rows) ...marketRow(context, _reader, title: r.name, items: r.items, onSeeAll: () => _openMarket(category: 'wholesale')),
+      if (h.book.isNotEmpty)
+        ...marketRow(
+          context,
+          _reader,
+          title: 'Services for your business',
+          items: h.book,
+          service: true,
+          onSeeAll: () => _openMarket(kind: 'service', title: 'Services for your business'),
+        ),
+    ];
+  }
+
   /// A business looked at here (its photos swiped, or acted on): first in
   /// Recently viewed.
   void _seen(ExploreCard c) {
@@ -446,6 +499,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _loadStart() {
+    _loadMarket();
     final where = _where;
     d.api.explore(area: _areaAsked, anywhere: _anywhereAsked).then((r) {
       // Another place chosen meanwhile: this page is not its.
@@ -766,6 +820,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   /// Read again (pulled down): the start page as it is now.
   Future<void> _reload() async {
+    _loadMarket();
     try {
       final where = _where;
       final r = await d.api.explore(area: _areaAsked, anywhere: _anywhereAsked);
@@ -864,7 +919,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final results = _found != null && _found!.q == typed ? _found!.r : null;
     final s = _start;
     final trusted = {for (final c in s?.trustedCards ?? const <ExploreCard>[]) c.business};
+    final start = typed.isEmpty && _cats.isEmpty && s != null;
     final body = <Widget>[
+      if (start) ..._marketRows(context),
       if (s != null)
         FindChips(
           categories: [for (final c in s.categoryList) (c.key, c.name)],

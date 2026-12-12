@@ -1,0 +1,340 @@
+// The market on the phone (docs/spec/taskiem-for-everyone.md §10.1;
+// docs/spec/mobile-app-look.md, "The market"): Discover's first screen from
+// the server's rows; See all, Sort, Filters and Show more as the requests
+// they send; a product's size and its price, and Order through the chat's
+// own check step; a service's day and time, and Book; Find a business's
+// Connect to order; no stars without ratings; a tile with no photo.
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/discover.dart';
+import 'package:taskiem/chat/explore.dart' show ExploreScreen;
+import 'package:taskiem/chat/market.dart';
+import 'package:taskiem/kit/hours.dart' show tkHoursNow;
+import 'package:taskiem/kit/market.dart';
+import 'package:taskiem/main.dart';
+import 'package:taskiem/theme/theme.dart';
+
+import 'looks.dart';
+import 'market_data.dart';
+import 'my_chats_test.dart' show Api, answer, chat, drain, phone, press, settle;
+import 'support.dart' show Fixture, loadFonts;
+
+/// A person, served the market.
+Api marketApi() {
+  final api = Api();
+  api.routes['GET /v1/discover/categories'] = (_) => {
+    'categories': [for (final e in marketCategoryNames.entries) {'key': e.key, 'name': e.value}],
+  };
+  api.routes['POST /v1/discover/search'] = (_) => {'results': [openNear('b1', 'Ada’s Kitchen')], 'more': false};
+  // The area asked for, or anywhere.
+  api.routes['POST /v1/discover/home'] = (r) {
+    final area = api.body(r)['area'] as String?;
+    return area == null ? marketHome(scope: 'anywhere') : marketHome(area: area);
+  };
+  api.routes['POST /v1/discover/items'] = (r) {
+    final b = api.body(r);
+    final kind = b['kind'] as String? ?? 'product';
+    final page = kind == 'service' ? bookRow : [...foodRow, ...fashionRow];
+    return {'items': b['offset'] == null ? page : [product('p9', 'Fried rice & turkey', 5200)], 'more': b['offset'] == null};
+  };
+  api.routes['GET /v1/discover/b1/items/p1'] = (_) => productPage();
+  api.routes['GET /v1/discover/b2/items/s1'] = (_) => servicePage();
+  api.routes['GET /v1/discover/b2/services/s1/times'] = (r) => serviceTimes(r.url.queryParameters['day']);
+  return api;
+}
+
+/// The chats opened, by id.
+final opened = <String>[];
+Future<void> _open(String id, {String? notice, String draft = '', String? tool}) async => opened.add(id);
+
+Future<void> pump(WidgetTester t, Widget home, {TkMode mode = TkMode.light}) async {
+  await t.pumpWidget(TaskiemApp(mode: mode, home: home));
+  await settle(t);
+  await settle(t);
+}
+
+void main() {
+  setUpAll(loadFonts);
+  setUp(() {
+    opened.clear();
+    marketNow = () => marketAt;
+    tkHoursNow = () => marketAt;
+  });
+
+  test('a free time and the Book button in Lagos time', () {
+    expect(marketFreeWords(DateTime.utc(2026, 12, 12, 14, 30), marketAt), 'today 15:30');
+    expect(marketFreeWords(DateTime.utc(2026, 12, 13, 8), marketAt), 'tomorrow 09:00');
+    expect(marketFreeWords(DateTime.utc(2026, 12, 14, 8), marketAt), 'Mon 09:00');
+    expect(marketFreeWords(DateTime.utc(2026, 12, 21, 8), marketAt), 'Mon 21 Dec, 09:00');
+    expect(bookWords(DateTime.utc(2026, 12, 12, 14, 30), marketAt), 'Book today, 15:30');
+    expect(bookWords(DateTime.utc(2026, 12, 14, 8), marketAt), 'Book Mon 14 Dec, 09:00');
+    expect(tkLengthWords(240), '4 h');
+    expect(tkLengthWords(45), '45 min');
+    expect(tkLengthWords(90), '1 h 30 min');
+    expect(tkLengthWords(1440), '1 day');
+  });
+
+  testWidgets('Discover leads with the market: tiles, rows from the server, Book, open near you, then every business', (t) async {
+    phone(t, 2400);
+    final api = marketApi();
+    await pump(t, DiscoverTab(auth: api.auth(), onOpenChat: _open));
+    expect(api.sent('POST', '/v1/discover/home'), hasLength(1));
+    expect(find.bySemanticsLabel('Food and drinks'), findsWidgets, reason: 'the tiles');
+    expect(find.text('Food across Nigeria'), findsOneWidget, reason: 'no area: anywhere, said honestly');
+    expect(find.text('Fashion across Nigeria'), findsOneWidget);
+    expect(find.text('Book across Nigeria'), findsOneWidget);
+    expect(find.text('Open near you'), findsOneWidget);
+    expect(find.text('All businesses'), findsOneWidget);
+    // One label per card: name, price, business, how far, Few left.
+    expect(find.bySemanticsLabel('Goat meat pepper soup. ₦3,500. Ada’s Kitchen. 1.2 km. Few left'), findsOneWidget);
+    expect(find.bySemanticsLabel('Knotless braids, mid-back. ₦25,000. 4 hours. Glow Beauty Lounge. 900 m. Free today 15:30'), findsOneWidget);
+    expect(find.text('Free today 15:30'), findsOneWidget);
+    expect(find.textContaining('Rated'), findsNothing, reason: 'no ratings: no stars');
+    expect(find.text('J'), findsWidgets, reason: 'no photo: the first letter on a soft tile');
+    expect(find.text('Comes to you', findRichText: true), findsNothing);
+    expect(find.text(' · Comes to you'), findsOneWidget, reason: 'a service that comes to you says so in place of how far');
+
+    // See all: the category's page, asking for its products.
+    await press(t, find.bySemanticsLabel('See all: Food across Nigeria'));
+    expect(find.byType(MarketCategoryScreen), findsOneWidget);
+    expect(api.body(api.sent('POST', '/v1/discover/items').last), {'kind': 'product', 'category': 'food'});
+    await drain(t);
+  });
+
+  testWidgets('an area: the rows say where, and See all looks there', (t) async {
+    phone(t, 2400);
+    final api = marketApi();
+    await pump(t, DiscoverTab(auth: api.auth(), onOpenChat: _open));
+    await press(t, find.bySemanticsLabel(RegExp('^Area: ')));
+    await t.enterText(find.descendant(of: find.bySemanticsLabel('Area (Yaba, Lekki…)'), matching: find.byType(EditableText)).first, 'Yaba');
+    await t.pump();
+    await press(t, find.text('Show businesses'));
+    await settle(t);
+    expect(api.body(api.sent('POST', '/v1/discover/home').last), {'area': 'Yaba'});
+    expect(find.text('Food in Yaba'), findsOneWidget);
+    expect(find.text('Book in Yaba'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('See all: Book in Yaba'));
+    expect(api.body(api.sent('POST', '/v1/discover/items').last), {'kind': 'service', 'area': 'Yaba'});
+    expect(find.text('Book'), findsWidgets, reason: 'the page named for the row');
+    await drain(t);
+  });
+
+  testWidgets('a category: Sort, Filters and Open now change the request; Show more pages; Services and Businesses tabs', (t) async {
+    phone(t, 2400);
+    final api = marketApi();
+    final auth = api.auth();
+    await pump(t, MarketCategoryScreen(reader: PersonMarket(auth, _open), category: 'food', area: 'Yaba', onArea: discoverAreaPicker));
+    Map<String, dynamic> last() => api.body(api.sent('POST', '/v1/discover/items').last);
+    expect(last(), {'kind': 'product', 'category': 'food', 'area': 'Yaba'});
+    expect(find.byType(TkProductGrid), findsOneWidget);
+    expect(find.text('Food'), findsOneWidget, reason: 'the head names the category');
+
+    await press(t, find.bySemanticsLabel('Sort: Nearest. Change it'));
+    await press(t, find.text('Price low to high'));
+    expect(last()['sort'], 'price_up');
+
+    await press(t, find.bySemanticsLabel('Open now'));
+    expect(last()['open_now'], true);
+
+    await press(t, find.bySemanticsLabel('Filters, 1 on'));
+    await press(t, find.text('Delivers to Yaba'));
+    await t.enterText(find.byType(EditableText).at(1), '1000');
+    await t.enterText(find.byType(EditableText).at(2), '6000');
+    await press(t, find.text('Show results'));
+    expect(last(), {'kind': 'product', 'category': 'food', 'area': 'Yaba', 'open_now': true, 'delivers_to': 'Yaba', 'min_kobo': 100000, 'max_kobo': 600000, 'sort': 'price_up'});
+    expect(find.bySemanticsLabel('Filters, 3 on'), findsOneWidget);
+
+    await press(t, find.text('Show more'));
+    expect(last()['offset'], 7, reason: 'after the items shown');
+    expect(find.bySemanticsLabel(RegExp('^Fried rice & turkey')), findsOneWidget);
+    expect(find.text('Show more'), findsNothing);
+
+    await press(t, find.bySemanticsLabel('Services'));
+    expect(last()['kind'], 'service');
+    expect(find.byType(TkServiceCard), findsWidgets);
+    await press(t, find.bySemanticsLabel('Businesses'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'area': 'Yaba', 'categories': ['food']});
+    expect(find.text('Ada’s Kitchen'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('a product: a size changes the price; Order starts the chat and sends the size through its check step', (t) async {
+    phone(t, 1600);
+    final api = marketApi();
+    api.routes['POST /v1/me/chats'] = (_) => chat(id: 'c1', name: 'Ada’s Kitchen', offers: 'no', ask: false);
+    api.routes['GET /v1/me/addresses'] = (_) => {'addresses': <Object>[]};
+    api.routes['GET /v1/me/chats/c1/shop'] = (_) => {
+      'open': true,
+      'payment': 'after_accept',
+      'pickup': true,
+      'delivery': true,
+      'zones': [
+        {'name': 'Yaba', 'fee_kobo': 100000},
+      ],
+      'items': [
+        {
+          'id': 'p1',
+          'name': 'Jollof rice & chicken',
+          'price_kobo': 450000,
+          'available': true,
+          'sizes': [
+            {'id': 'p1-s', 'variant': {'Size': 'Small'}, 'price_kobo': 300000, 'available': true},
+            {'id': 'p1-b', 'variant': {'Size': 'Big'}, 'price_kobo': 600000, 'available': true},
+          ],
+        },
+      ],
+    };
+    api.routes['POST /v1/me/chats/c1/orders'] = (_) => answer({
+      'order': {'reference': 'AK-1001', 'kind': 'app', 'status': 'sent', 'summary': '1 × Jollof rice & chicken (Big)', 'total_kobo': 600000, 'due_kobo': 0, 'pay': false, 'created_at': '2026-12-12T10:00:00Z'},
+    }, 201);
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b1', item: 'p1', kind: 'product'));
+    expect(find.text('Jollof rice & chicken'), findsOneWidget);
+    expect(find.text('₦3,000'), findsOneWidget, reason: 'the first size there is');
+    expect(find.text('Only 3 left'), findsOneWidget);
+    expect(find.text('Sold by'), findsOneWidget);
+    expect(find.text('Pick it up'), findsOneWidget);
+    expect(find.text('More from Ada’s Kitchen'), findsOneWidget);
+    expect(find.textContaining('Rated'), findsNothing);
+    await press(t, find.text('Big · ₦6,000'));
+    expect(find.text('₦6,000'), findsOneWidget, reason: 'the price follows the size');
+    await t.tap(find.text('Family · ₦9,000'));
+    await t.pump();
+    expect(find.text('₦6,000'), findsOneWidget, reason: 'a size sold out cannot be chosen');
+
+    await press(t, find.bySemanticsLabel('Order from Ada’s Kitchen'));
+    expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
+    expect(find.text('Check your order'), findsOneWidget, reason: 'the chat shop’s own check step');
+    await press(t, find.textContaining('Place order'));
+    final placed = api.sent('POST', '/v1/me/chats/c1/orders').single;
+    expect(api.body(placed)['lines'], [
+      {'item_id': 'p1-b', 'quantity': 1},
+    ]);
+    expect(api.body(placed)['fulfilment'], 'pickup');
+    expect(placed.headers['Idempotency-Key'], isNotNull);
+    await t.pump(const Duration(seconds: 3));
+    await settle(t);
+    expect(opened, ['c1'], reason: 'placed: the chat opens');
+    await drain(t);
+  });
+
+  testWidgets('a product whose business we chat with: its chat, no new one', (t) async {
+    phone(t, 1600);
+    final api = marketApi();
+    api.routes['GET /v1/discover/b1/items/p1'] = (_) => productPage(chat: 'c7');
+    api.routes['GET /v1/me/chats/c7'] = (_) => chat(id: 'c7', name: 'Ada’s Kitchen', offers: 'no', ask: false);
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b1', item: 'p1', kind: 'product'));
+    await press(t, find.bySemanticsLabel('Chat with Ada’s Kitchen'));
+    expect(api.sent('POST', '/v1/me/chats'), isEmpty);
+    expect(opened, ['c7']);
+    await drain(t);
+  });
+
+  testWidgets('a service: the next free time chosen, another day and time, Book sends the start with a key and opens the chat', (t) async {
+    phone(t, 1600);
+    final api = marketApi();
+    api.routes['POST /v1/me/chats'] = (_) => chat(id: 'c2', name: 'Glow Beauty Lounge', offers: 'no', ask: false);
+    api.routes['POST /v1/me/chats/c2/bookings'] = (_) => answer({
+      'booking': {'reference': 'BK-1', 'service_id': 's1', 'service_name': 'Knotless braids, mid-back', 'starts_at': '2026-12-14T09:00:00Z', 'ends_at': '2026-12-14T13:00:00Z'},
+    }, 201);
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b2', item: 's1', kind: 'service'));
+    expect(find.text('About 4 hours'), findsOneWidget);
+    expect(find.text('Book today, 15:30'), findsOneWidget, reason: 'the next free time, chosen');
+    expect(find.bySemanticsLabel('Sunday 13 December'), findsOneWidget);
+    final sunday = t.getSemantics(find.bySemanticsLabel('Sunday 13 December'));
+    expect(sunday.flagsCollection.isEnabled, isNot(true), reason: 'no free time on Sunday');
+    await press(t, find.bySemanticsLabel('Monday 14 December'));
+    expect(api.sent('GET', '/v1/discover/b2/services/s1/times').last.url.queryParameters['day'], '2026-12-14');
+    expect(find.text('Pick a time'), findsWidgets, reason: 'another day: no time chosen');
+    await press(t, find.text('10:00'));
+    expect(find.text('Book Mon 14 Dec, 10:00'), findsOneWidget);
+    await press(t, find.text('Book Mon 14 Dec, 10:00'));
+    final booked = api.sent('POST', '/v1/me/chats/c2/bookings').single;
+    expect(api.body(booked)['service_id'], 's1');
+    expect(DateTime.parse(api.body(booked)['start'] as String), DateTime.utc(2026, 12, 14, 9));
+    expect(booked.headers['Idempotency-Key'], startsWith('book-'));
+    expect(opened, ['c2']);
+    await drain(t);
+  });
+
+  testWidgets('drawn, light and dark', (t) async {
+    phone(t, 844);
+    final api = marketApi();
+    await pump(t, DiscoverTab(auth: api.auth(), onOpenChat: _open));
+    await looks(t, 'discover-market');
+    await drain(t);
+    await pump(t, MarketCategoryScreen(reader: PersonMarket(api.auth(), _open), category: 'food', area: 'Yaba', onArea: discoverAreaPicker));
+    await looks(t, 'market-category');
+    await drain(t);
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b1', item: 'p1', kind: 'product'));
+    await looks(t, 'market-product');
+    await drain(t);
+    await pump(t, MarketItemScreen(reader: PersonMarket(api.auth(), _open), business: 'b2', item: 's1', kind: 'service'));
+    await looks(t, 'market-service');
+    await drain(t);
+  });
+
+  group('Find a business', () {
+    Future<(ChatsData, Fixture)> business(WidgetTester t, {String connect = 'none'}) async {
+      final f = Fixture('explore');
+      final sent = <String>[];
+      final chats = ChatsData(
+        f.auth(
+          also: (req) async {
+            final path = '${req.method} ${req.url.path}';
+            if (path == 'GET /v1/explore/w/items/w1') {
+              return answer({...productPage(connect: connect), 'business': {...productPage()['business'] as Map, 'id': 'w', 'name': 'Bayo Rice Mills'}});
+            }
+            if (path == 'POST /v1/links') {
+              sent.add(req.body);
+              return answer({'link': {'id': 'l1', 'business': 'w', 'name': 'Bayo Rice Mills', 'state': 'requested', 'asked_by_us': true}}, 201);
+            }
+            if (path == 'POST /v1/explore/home') {
+              return answer({'scope': 'anywhere', 'rows': [{'key': 'supplies', 'name': 'Supplies', 'items': [product('w1', 'Rice, 50kg bag', 78000, business: 'w', bizName: 'Bayo Rice Mills', km: null)]}], 'book': <Object>[], 'open_near': <Object>[]});
+            }
+            return null;
+          },
+        ),
+        now: () => f.at,
+      );
+      linksSent = sent;
+      return (chats, f);
+    }
+
+    testWidgets('a product from Find: shop prices, then Connect to order sends the link request', (t) async {
+      phone(t, 1600);
+      final (chats, _) = await business(t);
+      await pump(t, MarketItemScreen(reader: BusinessMarket(chats, (_) {}), business: 'w', item: 'w1', kind: 'product'));
+      expect(find.text('Shop prices. Trade prices once linked'), findsOneWidget);
+      expect(find.bySemanticsLabel('Chat with Bayo Rice Mills'), findsNothing, reason: 'a business orders in the link’s chat');
+      await press(t, find.bySemanticsLabel('Connect to order from Bayo Rice Mills'));
+      expect(linksSent, hasLength(1));
+      expect(linksSent.single, contains('"business":"w"'));
+      expect(find.text('Requested'), findsOneWidget);
+      await drain(t);
+    });
+
+    testWidgets('the start: Supplies over the sections, drawn light and dark', (t) async {
+      phone(t, 844);
+      final (chats, _) = await business(t);
+      await pump(t, ExploreScreen(chats: chats, onOpen: (_) {}));
+      expect(find.text('Supplies'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Rice, 50kg bag. ₦78,000. Bayo Rice Mills')), findsOneWidget);
+      await looks(t, 'find-market');
+      await drain(t);
+    });
+
+    testWidgets('linked: Order in your chat with them', (t) async {
+      phone(t, 1600);
+      final (chats, _) = await business(t, connect: 'active');
+      await pump(t, MarketItemScreen(reader: BusinessMarket(chats, (_) {}), business: 'w', item: 'w1', kind: 'product'));
+      expect(find.text('Order in your chat with them'), findsOneWidget);
+      expect(find.text('Shop prices. Trade prices once linked'), findsNothing);
+      await drain(t);
+    });
+  });
+}
+
+/// The link requests Find's page sent.
+List<String> linksSent = [];
