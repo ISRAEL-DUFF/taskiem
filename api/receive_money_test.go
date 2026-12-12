@@ -413,11 +413,11 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 	owner.must(403, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"environment": "prod",
 		"input": map[string]any{"amount_naira": 100, "request_id": "x", "bank_code": "044", "account_number": "9999999999"}})
 	// Nor does an API key ask for a withdrawal: a person does (AUTHZ-7).
-	if st, e := keyFor(t, owner, "", "run.start", "invoice.read").do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 100000}); st != 403 || e["code"] != "person_only" {
+	if st, e := keyForPasskey(t, owner, key, "", "run.start", "invoice.read").do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 100000}); st != 403 || e["code"] != "person_only" {
 		t.Errorf("an API key asked for a withdrawal: %d %v", st, e)
 	}
 	// A key limited to another environment reaches none of it.
-	dev := keyFor(t, owner, "dev", "run.start", "invoice.read")
+	dev := keyForPasskey(t, owner, key, "dev", "run.start", "invoice.read")
 	dev.must(403, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 100000})
 	dev.must(403, "GET", "/v1/receive-money/balance", nil)
 
@@ -503,7 +503,7 @@ func TestReceiveMoneySweeps(t *testing.T) {
 	for _, bad := range []map[string]any{{"mode": "daily"}, {"mode": "weekly", "day": "friday"}, {"mode": "above", "above_kobo": 5000}} {
 		owner.must(400, "PUT", "/v1/settings/receive-money/sweep", bad)
 	}
-	dev := keyFor(t, owner, "dev", "run.start", "invoice.read")
+	dev := keyForPasskey(t, owner, key, "dev", "run.start", "invoice.read")
 	dev.must(403, "PUT", "/v1/settings/receive-money/sweep", weekly)
 
 	st := owner.must(200, "PUT", "/v1/settings/receive-money/sweep", sweepBody(t, owner, key, "0123456789", weekly))

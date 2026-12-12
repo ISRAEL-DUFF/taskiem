@@ -107,7 +107,7 @@ func TestAdminCannotPublishAWorkflowThatPays(t *testing.T) {
 	if code, body := adminKey.do("POST", path, nil); code != 403 {
 		t.Fatalf("an admin's API key published a workflow that pays: %d %v", code, body)
 	}
-	ownerKey := keyFor(t, owner, "", "workflow.edit", "workflow.publish", "workflow.read")
+	ownerKey := keyForPasskey(t, owner, key, "", "workflow.edit", "workflow.publish", "workflow.read")
 	if code, body := ownerKey.do("POST", path, nil); code != 403 {
 		t.Fatalf("the owner's API key published a workflow that pays: %d %v", code, body)
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/israel-duff/taskiem/engine/oidc/oidctest"
+	"github.com/israel-duff/taskiem/engine/webauthn/webauthntest"
 )
 
 const pw = "correct horse battery"
@@ -24,6 +25,14 @@ func addMember(t *testing.T, w *world, owner *client, name string, roles ...stri
 func keyFor(t *testing.T, c *client, env string, perms ...string) *client {
 	t.Helper()
 	out := c.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "k", "permissions": perms, "environment": env})
+	return &client{t: t, base: c.base, token: out["key"].(string)}
+}
+
+// keyForPasskey is keyFor for a person who has a passkey: making a key
+// asks for it (security audit AUTH-6).
+func keyForPasskey(t *testing.T, c *client, key *webauthntest.Authenticator, env string, perms ...string) *client {
+	t.Helper()
+	out := c.must(201, "POST", "/v1/api-keys", map[string]any{"passkey": stepUp(t, c, key, "account.reauth", "api_key.create"), "name": "k", "permissions": perms, "environment": env})
 	return &client{t: t, base: c.base, token: out["key"].(string)}
 }
 

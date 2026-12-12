@@ -117,7 +117,7 @@ func TestSCIMDoesNotJoinAddressesItDoesNotSpeakFor(t *testing.T) {
 	defer idp.Close()
 	w.oidcConnection(t, bank, idp, "bank.test")
 	bank.must(200, "PUT", "/v1/scim", map[string]any{"default_roles": []string{"viewer"}, "group_roles": map[string]any{}})
-	key := &client{t: t, base: w.base, token: bank.must(201, "POST", "/v1/api-keys", map[string]any{"name": "idp", "permissions": []string{"scim.provision"}})["key"].(string)}
+	key := &client{t: t, base: w.base, token: bank.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "idp", "permissions": []string{"scim.provision"}})["key"].(string)}
 	create := func(email string) {
 		key.must(201, "POST", "/scim/v2/Users", map[string]any{"schemas": []string{"urn:ietf:params:scim:schemas:core:2.0:User"},
 			"userName": email, "emails": []map[string]any{{"value": email, "primary": true}}})
