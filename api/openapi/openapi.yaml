@@ -19078,7 +19078,7 @@ paths:
       tags:
       - Links
       summary: Businesses to browse
-      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category), or with categories= the businesses in any of several (Filters; category and categories together count as one list; each must be one of categories, else 400). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it).
+      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category), or with categories= the businesses in any of several (Filters; category and categories together count as one list; each must be one of categories, else 400). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it). For where to look (Find a business's area chip), area= looks in that area in place of our own (Near you and Delivery's covering-first, with section=near and section=delivery paging the same; matched as our own area is, in any case; at most 80 characters, else 400), anywhere=true in none (Near you lists findable businesses from anywhere, by name; Delivery puts no area first); with either, across is not filled in. With q, an area asked for puts its businesses first among what the search finds. The other sections are not by area.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -19120,6 +19120,19 @@ paths:
           type: integer
           minimum: 0
           maximum: 1000
+      - name: area
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 80
+        description: The area to look in, by name (one of GET /v1/explore/areas, or any typed), in place of our own
+      - name: anywhere
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true to look in no area (businesses from anywhere); wins over area
       responses:
         '200':
           description: The businesses
@@ -19127,6 +19140,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExploreResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/areas:
+    get:
+      operationId: exploreAreas
+      tags:
+      - Links
+      summary: Areas to look in
+      description: The areas the businesses Explore may show us are listed in, each with how many, the busiest first, at most 50 (Find a business's Busy areas). Each area once, in any case, written as most of its businesses write it. Never counted ourselves, a business we are linked with, a suspended page or one reported and not yet looked at.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The areas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExploreAreas'
         default:
           $ref: '#/components/responses/Error'
   /v1/explore/{business}:
@@ -70985,6 +71018,23 @@ components:
           type: string
         map_link:
           type: string
+    ExploreAreas:
+      type: object
+      additionalProperties: false
+      required: [areas]
+      properties:
+        areas:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [area, 'n']
+            properties:
+              area:
+                type: string
+              'n':
+                type: integer
+                description: How many businesses to find there
     ExploreResult:
       type: object
       additionalProperties: false
@@ -71064,7 +71114,13 @@ components:
           type: boolean
         area:
           type: string
-          description: Our own area, as near you reads it (the first page only)
+          description: The area Near you and Delivery looked in, as near you reads it (the first page only); the one asked for with area=, else our own; left out with anywhere=true
+        anywhere:
+          type: boolean
+          description: True when anywhere=true was asked (the first page only)
+        own_area:
+          type: string
+          description: Our own area, whatever area was looked in (the first page only); the picker's Near my business
         blind:
           type: object
           additionalProperties: false

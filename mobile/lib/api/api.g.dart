@@ -816,9 +816,15 @@ class TaskiemApi {
   }
 
   /// Businesses to browse (`GET /v1/explore`)
-  Future<ExploreResult> explore({String? q, String? section, String? category, String? categories, String? ids, String? offset}) async {
-    final j = await _t.send('GET', '/v1/explore', query: {'q': ?q, 'section': ?section, 'category': ?category, 'categories': ?categories, 'ids': ?ids, 'offset': ?offset});
+  Future<ExploreResult> explore({String? q, String? section, String? category, String? categories, String? ids, String? offset, String? area, String? anywhere}) async {
+    final j = await _t.send('GET', '/v1/explore', query: {'q': ?q, 'section': ?section, 'category': ?category, 'categories': ?categories, 'ids': ?ids, 'offset': ?offset, 'area': ?area, 'anywhere': ?anywhere});
     return ExploreResult.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Areas to look in (`GET /v1/explore/areas`)
+  Future<ExploreAreas> exploreAreas() async {
+    final j = await _t.send('GET', '/v1/explore/areas');
+    return ExploreAreas.fromJson(j as Map<String, dynamic>);
   }
 
   /// One business's page in Find a business (`GET /v1/explore/{business}`)
@@ -11820,13 +11826,17 @@ class DeleteCountedByResponse {
 }
 
 class ExploreResult {
-  const ExploreResult({this.across, this.acrossMore, this.area, this.blind, this.categories, this.categoryMore, required this.delivery, required this.deliveryMore, this.featured, required this.fresh, this.inCategory, this.known, required this.more, required this.near, required this.nearMore, this.popular, this.popularMore, required this.results, this.trusted, this.trustedMore});
+  const ExploreResult({this.across, this.acrossMore, this.anywhere, this.area, this.blind, this.categories, this.categoryMore, required this.delivery, required this.deliveryMore, this.featured, required this.fresh, this.inCategory, this.known, required this.more, required this.near, required this.nearMore, this.ownArea, this.popular, this.popularMore, required this.results, this.trusted, this.trustedMore});
 
   /// Across Nigeria, in Near you's place when no business in our area can be
   /// shown or our area is not set (the fullest cards first)
   final List<ExploreCard>? across;
   final bool? acrossMore;
-  /// Our own area, as near you reads it (the first page only)
+  /// True when anywhere=true was asked (the first page only)
+  final bool? anywhere;
+  /// The area Near you and Delivery looked in, as near you reads it (the first
+  /// page only); the one asked for with area=, else our own; left out with
+  /// anywhere=true
   final String? area;
   final ExploreResultBlind? blind;
   final List<ExploreResultCategoriesItem>? categories;
@@ -11843,6 +11853,9 @@ class ExploreResult {
   final bool more;
   final List<ExploreCard> near;
   final bool nearMore;
+  /// Our own area, whatever area was looked in (the first page only); the
+  /// picker's Near my business
+  final String? ownArea;
   final List<ExploreCard>? popular;
   final bool? popularMore;
   final List<ExploreCard> results;
@@ -11852,6 +11865,7 @@ class ExploreResult {
   factory ExploreResult.fromJson(Map<String, dynamic> j) => ExploreResult(
         across: j['across'] == null ? null : (j['across'] as List).map((e) => ExploreCard.fromJson(e as Map<String, dynamic>)).toList(),
         acrossMore: j['across_more'] == null ? null : j['across_more'] as bool,
+        anywhere: j['anywhere'] == null ? null : j['anywhere'] as bool,
         area: j['area'] == null ? null : j['area'] as String,
         blind: j['blind'] == null ? null : ExploreResultBlind.fromJson(j['blind'] as Map<String, dynamic>),
         categories: j['categories'] == null ? null : (j['categories'] as List).map((e) => ExploreResultCategoriesItem.fromJson(e as Map<String, dynamic>)).toList(),
@@ -11865,6 +11879,7 @@ class ExploreResult {
         more: j['more'] as bool,
         near: (j['near'] as List).map((e) => ExploreCard.fromJson(e as Map<String, dynamic>)).toList(),
         nearMore: j['near_more'] as bool,
+        ownArea: j['own_area'] == null ? null : j['own_area'] as String,
         popular: j['popular'] == null ? null : (j['popular'] as List).map((e) => ExploreCard.fromJson(e as Map<String, dynamic>)).toList(),
         popularMore: j['popular_more'] == null ? null : j['popular_more'] as bool,
         results: (j['results'] as List).map((e) => ExploreCard.fromJson(e as Map<String, dynamic>)).toList(),
@@ -11875,6 +11890,7 @@ class ExploreResult {
   Map<String, dynamic> toJson() => {
         'across': ?across?.map((e) => e.toJson()).toList(),
         'across_more': ?acrossMore,
+        'anywhere': ?anywhere,
         'area': ?area,
         'blind': ?blind?.toJson(),
         'categories': ?categories?.map((e) => e.toJson()).toList(),
@@ -11888,6 +11904,7 @@ class ExploreResult {
         'more': more,
         'near': near.map((e) => e.toJson()).toList(),
         'near_more': nearMore,
+        'own_area': ?ownArea,
         'popular': ?popular?.map((e) => e.toJson()).toList(),
         'popular_more': ?popularMore,
         'results': results.map((e) => e.toJson()).toList(),
@@ -12004,6 +12021,38 @@ class ExploreResultCategoriesItem {
         'key': key,
         'n': n,
         'name': name,
+      };
+}
+
+class ExploreAreas {
+  const ExploreAreas({required this.areas});
+
+  final List<ExploreAreasAreasItem> areas;
+
+  factory ExploreAreas.fromJson(Map<String, dynamic> j) => ExploreAreas(
+        areas: (j['areas'] as List).map((e) => ExploreAreasAreasItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'areas': areas.map((e) => e.toJson()).toList(),
+      };
+}
+
+class ExploreAreasAreasItem {
+  const ExploreAreasAreasItem({required this.area, required this.n});
+
+  final String area;
+  /// How many businesses to find there
+  final int n;
+
+  factory ExploreAreasAreasItem.fromJson(Map<String, dynamic> j) => ExploreAreasAreasItem(
+        area: j['area'] as String,
+        n: (j['n'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': area,
+        'n': n,
       };
 }
 
