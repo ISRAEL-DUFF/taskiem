@@ -1423,6 +1423,17 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		if matched && slices.Contains([]lang.Intent{lang.IntentInvoice, lang.IntentExpense, lang.IntentCashIn, lang.IntentCashOut, lang.IntentSold, lang.IntentReceived, lang.IntentCount, lang.IntentStock, lang.IntentTakeOff}, m.Intent) {
 			matched = false
 		}
+		// The account's doors (a sign-in link, a password link, signing out
+		// everywhere) open to who holds the chat's phone. A signed-in
+		// session's chat proves no phone, so there they are the Account
+		// page's, behind its own proof; and a session made by single
+		// sign-on reaches nothing of the person's own (security audit R2-1
+		// to R2-3).
+		if (c.ch.Name() == "web" || c.p.AuthMethod == "sso") && slices.Contains([]string{"sign in", "signin", "log in", "login", "web link", "sign in link", "web app",
+			"password", "set password", "set a password", "choose password", "choose a password", "change password", "new password",
+			"sign out everywhere", "log out everywhere", "sign out all", "sign out of the web"}, cmd) {
+			return c.say(ctx, s, c.t("chat.account.web", "where", s.accountWhere()))
+		}
 		// A way into the web app for someone with no password (N6).
 		switch cmd {
 		case "sign in", "signin", "log in", "login", "web link", "sign in link", "web app":

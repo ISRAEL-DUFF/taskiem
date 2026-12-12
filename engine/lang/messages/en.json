@@ -7699,6 +7699,11 @@
       "reviewed": true,
       "context": "pin: the person has a password, passkey or authenticator, so sets the PIN in the app or on the web, with a code to their phone or their passkey. {where} is the account page"
     },
+    "chat.account.web": {
+      "text": "You are signed in here already. To change your password or sign out everywhere, go to {where}.",
+      "reviewed": true,
+      "context": "account: sign in, password or sign out everywhere asked in the web or app chat, where the person is signed in already and the chat proves no phone. {where} is the account page"
+    },
     "chatpin.set_already": {
       "text": "You have a PIN already. To change it, open Settings › PIN in the Taskiem app or the web app, at {where}: we send a code to this number first.",
       "reviewed": true,

@@ -6512,6 +6512,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: pin: the person has a password, passkey or authenticator, so sets the PIN in the app or on the web, with a code to their phone or their passkey. {where} is the account page"
     },
+    "chat.account.web": {
+      "text": "O ti wọlé níbí tẹ́lẹ̀. Láti yí ọ̀rọ̀ aṣínà rẹ padà tàbí jáde níbi gbogbo, lọ sí {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: account: sign in, password or sign out everywhere asked in the web or app chat, where the person is signed in already and the chat proves no phone. {where} is the account page"
+    },
     "chatpin.set_already": {
       "text": "O ti ní PIN tẹ́lẹ̀. Láti yí i padà, ṣí Settings › PIN nínú ohun èlò Taskiem tàbí ohun èlò wẹ́ẹ̀bù, ní {where}: a ó kọ́kọ́ fi kóòdù ránṣẹ́ sí nọ́mbà yìí.",
       "reviewed": false,
