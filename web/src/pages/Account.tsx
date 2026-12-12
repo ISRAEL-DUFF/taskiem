@@ -106,9 +106,15 @@ export function ConfirmEmailFirst({ error }: { error: unknown }) {
 /** The member's passkeys: sign-in and step-up with the device's lock. */
 export function Passkeys({ onAdded }: { onAdded?: () => void }) {
   const { me, refresh } = useAuth();
+  // A single sign-on session is a business session only: it may add a
+  // passkey with a proof of the person's own, and is not shown their list.
+  const sso = me?.auth_method === "sso";
   const list = useLoad(
-    () => get<{ passkeys: Passkey[] }>("/v1/me/passkeys"),
-    [],
+    () =>
+      sso
+        ? Promise.resolve({ passkeys: [] as Passkey[] })
+        : get<{ passkeys: Passkey[] }>("/v1/me/passkeys"),
+    [sso],
   );
   const [name, setName] = useState("");
   const [typed, setTyped] = useState("");
@@ -968,35 +974,54 @@ export function Account() {
   const [code, setCode] = useState("");
   const [typed, setTyped] = useState("");
   const act = useAction();
+  // A session made by single sign-on is a business session only: the
+  // server refuses it everything of the person's own (their phone, PIN,
+  // phones, linked chats, invitations, email and password), so those parts
+  // are not shown. What stays is what a business may ask of them: a
+  // passkey and this business's authenticator.
+  const sso = me?.auth_method === "sso";
   return (
     <>
       <PageHeader
         title="Account"
         description="Your sign-in methods, invitations, and linked WhatsApp number, Telegram account and Slack."
       />
-      <SignInWayCallout />
+      {sso && (
+        <div className="notice" role="note" data-testid="sso-account">
+          You signed in with your organisation's single sign-on, which opens
+          this business only. To change your phone, PIN, email, password or
+          linked chats, sign in yourself.
+        </div>
+      )}
+      {!sso && <SignInWayCallout />}
       <Appearance />
-      {me?.user && (
+      {!sso && me?.user && (
         <section className="card">
           <h2 style={{ marginTop: 0 }}>Phone</h2>
           <PhoneSetting />
         </section>
       )}
-      <Invitations />
-      <div id="sign-in-way">
-        <AddEmail />
-        <ChangePassword />
-      </div>
-      <ChatSignIn />
+      {!sso && <Invitations />}
+      {!sso && (
+        <div id="sign-in-way">
+          <AddEmail />
+          <ChangePassword />
+        </div>
+      )}
+      {!sso && <ChatSignIn />}
       <Passkeys />
-      <PasskeyOnly />
-      <div id="your-pin">
-        <YourPin />
-      </div>
-      <FingerprintPhones />
-      <WhatsApp />
-      <Telegram />
-      <Slack />
+      {!sso && (
+        <>
+          <PasskeyOnly />
+          <div id="your-pin">
+            <YourPin />
+          </div>
+          <FingerprintPhones />
+          <WhatsApp />
+          <Telegram />
+          <Slack />
+        </>
+      )}
       <section className="card">
         <h2 style={{ marginTop: 0 }}>Authenticator app</h2>
         <p className="hint">

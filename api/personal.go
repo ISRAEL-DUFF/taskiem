@@ -75,13 +75,41 @@ func personalAllowed(method, path string) bool {
 		customerToolPersonRoutes.MatchString(route)
 }
 
-// ssoAllowed are the only person routes a session made by single sign-on
-// reaches: who it is, their businesses, the terms, and signing out. (Switching
-// answers for itself, switch.go.) Such a session is a business session only:
-// the identity provider is the business's, so what it vouches for stops at
-// that business (security audit AUTHZ-1).
+// ssoAllowed are the only routes about the person (/v1/me, /v1/auth) that
+// a session made by single sign-on reaches. Such a session is a business
+// session only: the identity provider is the business's, so what it
+// vouches for stops at that business (security audit AUTHZ-1). Everything
+// else under /v1/me and /v1/auth is refused, so a route added later is shut
+// until it is listed here (ssoRefused; TestSSOPersonRoutesAreListed).
+//
+//   - Who it is, their businesses, the terms, signing out. (Switching
+//     answers for itself, switch.go.)
+//   - How they hear from this business (notifications.go).
+//   - The business's step-up, and the second way a business may require
+//     (second_way.go): a challenge for an approval, adding a passkey, and
+//     the authenticator kept in this business. Each of these asks a proof
+//     of the person's own, which single sign-on never is (proveFactor).
+//   - Confirming their email from its link: the link is the authority,
+//     and a new one goes only to the account's own address.
 var ssoAllowed = map[string]bool{
 	"GET /v1/me": true, "GET /v1/me/businesses": true, "POST /v1/me/terms": true, "POST /v1/me/switch": true, "POST /v1/auth/logout": true,
+	"GET /v1/me/notification-settings": true, "PUT /v1/me/notification-settings": true,
+	"POST /v1/me/step-up/options": true, "POST /v1/me/passkeys/options": true, "POST /v1/me/passkeys": true,
+	"POST /v1/me/totp": true, "POST /v1/me/totp/confirm": true, "DELETE /v1/me/totp": true,
+	"POST /v1/me/email/verify": true, "POST /v1/me/email/verify/resend": true,
+}
+
+// ssoRefused reports whether a single sign-on session is kept from a
+// route: every route about the person, whatever its address, but those in
+// ssoAllowed. The rule is the address, not a list of the routes to shut:
+// a list missed the PIN's second address, the person's phones and turning
+// code sign-in off.
+func ssoRefused(method, path string) bool {
+	path = strings.TrimSuffix(path, "/")
+	if ssoAllowed[method+" "+path] {
+		return false
+	}
+	return strings.HasPrefix(path, "/v1/me/") || strings.HasPrefix(path, "/v1/auth/") || personalAllowed(method, path)
 }
 
 // deviceCookie names a browser, so a second proof made there holds for it

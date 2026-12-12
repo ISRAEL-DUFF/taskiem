@@ -365,11 +365,11 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "this is your own side: switch to a business for this", "personal_only": true})
 			return
 		}
-		if p.AuthMethod == "sso" && personalAllowed(r.Method, r.URL.Path) && !ssoAllowed[r.Method+" "+strings.TrimSuffix(r.URL.Path, "/")] {
+		if p.AuthMethod == "sso" && ssoRefused(r.Method, r.URL.Path) {
 			// Single sign-on vouches for the person in one business, by that
 			// business's identity provider: it opens nothing of their own
-			// side (their wallet, chats, phone, PIN), which is not the
-			// business's to enter (personal.go).
+			// side (their wallet, chats, phone, PIN, devices, how they sign
+			// in), which is not the business's to enter (personal.go).
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "you signed in with your organisation's single sign-on, which opens that business only: sign in yourself for your own side", "sso_session": true})
 			return
 		}

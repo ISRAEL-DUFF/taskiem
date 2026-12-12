@@ -31,7 +31,7 @@ info:
     | 401 | — | Authentication required, or sign-in refused (`passkey_required`, `sso_required` say why) |
     | 402 | `plan_feature_required` | The plan lacks `feature` |
     | 402 | `billing_degraded` | Unpaid or cancelled: payment lifts it |
-    | 403 | — | A permission is missing (`requires workflow.publish`), a step-up is needed (`step_up`), a factor change needs a proof (`reauth`), or a gate session called anything but who it is and sign-out (`gate_only`) |
+    | 403 | — | A permission is missing (`requires workflow.publish`), a step-up is needed (`step_up`), a factor change needs a proof (`reauth`), a gate session called anything but who it is and sign-out (`gate_only`), or a single sign-on session called a route about the person, under `/v1/me` or `/v1/auth`, that is not one of the few it may reach (`sso_session`) |
     | 404 | — | Not found, or not visible to the caller |
     | 409 | `downgrade_blocked` | A plan change the tenant's use does not fit, with `blockers`; other conflicts have no code |
     | 422 | — | A definition or run input is not valid, with `problems` |
