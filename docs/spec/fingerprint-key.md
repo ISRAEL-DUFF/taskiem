@@ -67,7 +67,9 @@ exist yet.
 **Attestation (MOB-11).** A phone may send what its secure hardware says
 of the key with the request (`attestation`): on Android the key's
 certificate chain (`android-key`), on an iPhone the App Attest object
-(`apple-appattest`). It is kept beside the key and named in the audit. An
+(`apple-appattest`). It is kept beside the key and named in the audit. No
+database function reads it back: the functions' role may write it and not
+read it (migration 01600). An
 Android chain must be of the very key sent, or the request is refused. It
 is recorded, not yet required: the chain is not checked up to Google's
 root, and the app does not send one yet.

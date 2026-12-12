@@ -3,6 +3,7 @@ package e2e
 import (
 	"bytes"
 	"crypto/hmac"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"hash"
@@ -19,6 +20,8 @@ import (
 	"github.com/israel-duff/taskiem/connectors/builtin"
 	"github.com/israel-duff/taskiem/engine/ingest"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
+	"github.com/israel-duff/taskiem/engine/webauthn"
+	"github.com/israel-duff/taskiem/engine/webauthn/webauthntest"
 )
 
 // stack is the API and the edge on one test server, over the harness engine.
@@ -33,9 +36,65 @@ func newStack(t *testing.T, opts builtin.Options) *stack {
 		t.Fatal(err)
 	}
 	hooks := &ingest.Handler{Store: e.Store, Secrets: e.Vault, Connections: e.Vault, Registry: e.Registry}
-	srv := httptest.NewServer((&api.Server{Store: e.Store, Vault: e.Vault, Registry: e.Registry, AllowSignup: true, Ingest: hooks}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: e.Store, Vault: e.Vault, Registry: e.Registry, AllowSignup: true, Ingest: hooks,
+		WebAuthn: webauthn.Config{RPID: rpID, RPName: "Taskiem", Origins: []string{origin}}}).Handler())
 	t.Cleanup(srv.Close)
 	return &stack{Env: e, url: srv.URL}
+}
+
+// The relying party the stack's passkeys are made for.
+const rpID, origin = "taskiem.test", "https://app.taskiem.test"
+
+// addPasskey registers a software passkey for the signed-in person, who
+// proves themselves with their password.
+func (s *stack) addPasskey(t *testing.T, token string) *webauthntest.Authenticator {
+	t.Helper()
+	a := webauthntest.New(rpID, origin)
+	opts := s.must(t, 200, token, "POST", "/v1/me/passkeys/options", map[string]any{"password": "correct horse battery"})
+	user := opts["publicKey"].(map[string]any)["user"].(map[string]any)
+	a.UserHandle, _ = base64.RawURLEncoding.DecodeString(user["id"].(string))
+	s.must(t, 201, token, "POST", "/v1/me/passkeys", map[string]any{"name": "Phone", "credential": a.Register(challengeOf(t, opts)).JSON()})
+	return a
+}
+
+func challengeOf(t *testing.T, opts map[string]any) []byte {
+	t.Helper()
+	ch, err := base64.RawURLEncoding.DecodeString(opts["publicKey"].(map[string]any)["challenge"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ch
+}
+
+// stepUp is a passkey assertion for a fresh challenge asked for op and
+// target.
+func (s *stack) stepUp(t *testing.T, token string, key *webauthntest.Authenticator, op, target string) map[string]any {
+	t.Helper()
+	return key.Assert(challengeOf(t, s.must(t, 200, token, "POST", "/v1/me/step-up/options", map[string]any{"operation": op, "target": target}))).JSON()
+}
+
+// ownerPublishes publishes version 1 of a workflow that sends money out:
+// refused without the owner's passkey, then published with the one asked
+// for that version.
+func (s *stack) ownerPublishes(t *testing.T, owner string, key *webauthntest.Authenticator, wf string) {
+	t.Helper()
+	path := "/v1/workflows/" + wf + "/versions/1/publish"
+	asked := s.must(t, 403, owner, "POST", path, nil)
+	if asked["code"] != "owner_publishes" || asked["operation"] != "workflow.publish" {
+		t.Fatalf("the owner was not asked for a passkey: %v", asked)
+	}
+	s.must(t, 200, owner, "POST", path, map[string]any{"passkey": s.stepUp(t, owner, key, "workflow.publish", asked["target"].(string))})
+}
+
+// approves gives a run's approval step with a passkey: refused without
+// one, since the step stands before a payment.
+func (s *stack) approves(t *testing.T, token string, key *webauthntest.Authenticator, run, step string) {
+	t.Helper()
+	path := "/v1/approvals/" + run + "/" + step
+	if st, out := s.call(t, token, "POST", path, map[string]any{"decision": "approved"}); st != 403 {
+		t.Fatalf("approved a payment with no passkey: %d %v", st, out)
+	}
+	s.must(t, 200, token, "POST", path, map[string]any{"decision": "approved", "passkey": s.stepUp(t, token, key, "approval.decide", run+"/"+step+"/approved")})
 }
 
 // call makes an API or webhook request and decodes the JSON reply.

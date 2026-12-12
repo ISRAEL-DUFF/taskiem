@@ -17,11 +17,12 @@ import (
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 )
 
-// payoutsWD pays a batch another system posts, after approval, by any
-// rail that can pay bank accounts, and follows each payout to its end.
+// payoutsWD pays a batch another system posts, after an approval that
+// shows each person's amount and account, by any rail that can pay bank
+// accounts, and follows each payout to its end.
 const payoutsWD = `{"schema":"wd/v1","id":"wf_batchPayouts","version":1,"name":"Pay a batch","trigger":{"type":"webhook","config":{"path":"/payouts/approved","auth":"hmac","dedup":"=trigger.body.batch_id"}},
  "steps":[
-  {"id":"approve","type":"approval","config":{"role":"approver","count":1,"timeout":"24h","subject":{"batch":"=trigger.body.batch_id","people":"=size(trigger.body.people)"}}},
+  {"id":"approve","type":"approval","config":{"role":"approver","count":1,"timeout":"24h","subject":{"batch":"=trigger.body.batch_id","people":"=trigger.body.people"}}},
   {"id":"pay_all","type":"foreach","needs":["approve"],"when":"=steps.approve.output.decision == 'approved'","config":{"items":"=trigger.body.people","max_concurrency":5,"steps":[
     {"id":"pay","type":"capability","uses":"pay_bank","connection":"main",
      "input":{"amount_kobo":"=item.kobo","bank_code":"=item.bank_code","account_number":"=item.account_number","account_name":"=item.account_name","narration":"='Batch ' + trigger.body.batch_id","source":"=trigger.body.wallet"},
@@ -32,7 +33,9 @@ const payoutsWD = `{"schema":"wd/v1","id":"wf_batchPayouts","version":1,"name":"
 
 // Capability payouts on the real stack with iswallet (decision 0044): a
 // signed webhook starts the run once however often it is delivered;
-// nothing moves before approval, and not by the workflow's author; each
+// the owner publishes it with a passkey; nothing moves before approval,
+// given with a passkey by someone who may pay that much and not by the
+// workflow's author; each
 // bank payout is made once, its lost answer replayed under the same key;
 // iswallet's signed events end each wait through ingest (a forged one is
 // refused, one for a payout the run did not make wakes nothing); a
@@ -50,7 +53,11 @@ func TestCapabilityPayoutsOnIswalletEndToEnd(t *testing.T) {
 	anon := ""
 	tenant := s.must(t, 201, anon, "POST", "/v1/signup", map[string]any{"tenant": "Ada Logistics", "email": "ops@ada.test", "password": "correct horse battery"})["tenant_id"].(string)
 	owner := s.login(t, "ops@ada.test")
-	s.must(t, 201, owner, "POST", "/v1/members", map[string]any{"email": "cfo@ada.test", "roles": []string{"approver"}})
+	// The CFO approves, and may pay up to ₦500,000 in one payment: more
+	// than any here.
+	s.must(t, 201, owner, "PUT", "/v1/roles/payer", map[string]any{"permissions": []string{"money.pay"}})
+	s.must(t, 201, owner, "POST", "/v1/members", map[string]any{"email": "cfo@ada.test", "roles": []string{"approver", "payer"}})
+	s.must(t, 200, owner, "PUT", "/v1/pay-limits/payer", map[string]any{"one_kobo": 50_000_000, "day_kobo": 200_000_000})
 	// A business chooses no password for a member; the CFO chose this one
 	// from the link in their email.
 	if _, err := s.DB.Admin.Exec(context.Background(), `UPDATE users SET password_chosen_at = now(), email_verified_at = now(),
@@ -58,12 +65,13 @@ func TestCapabilityPayoutsOnIswalletEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfo := s.login(t, "cfo@ada.test")
+	ownerKey, cfoKey := s.addPasskey(t, owner), s.addPasskey(t, cfo)
 	s.must(t, 201, owner, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "iswallet@1", "name": "main",
 		"credentials": map[string]string{"api_key": "isw_test_key", "webhook_secret": "whsec_test"}})
 	s.must(t, 204, owner, "POST", "/v1/egress", map[string]any{"environment": "prod", "host": "127.0.0.1"})
 	s.secret(t, owner, "webhook_wf_batchPayouts", "batch-hook-key")
 	wf := s.must(t, 201, owner, "POST", "/v1/workflows", map[string]any{"name": "Pay a batch", "definition": json.RawMessage(payoutsWD)})["id"].(string)
-	s.must(t, 200, owner, "POST", "/v1/workflows/"+wf+"/versions/1/publish", nil)
+	s.ownerPublishes(t, owner, ownerKey, wf)
 	var hook string
 	for _, tr := range s.must(t, 200, owner, "GET", "/v1/workflows/"+wf+"/triggers", nil)["triggers"].([]any) {
 		if m := tr.(map[string]any); m["environment"] == "prod" {
@@ -91,11 +99,13 @@ func TestCapabilityPayoutsOnIswalletEndToEnd(t *testing.T) {
 	if len(isw.moves) != 0 {
 		t.Fatal("money moved before approval")
 	}
-	s.must(t, 403, owner, "POST", "/v1/approvals/"+run+"/approve", map[string]any{"decision": "approved"}) // wrote the workflow
+	// The owner wrote the workflow: not theirs to approve, passkey or no.
+	s.must(t, 403, owner, "POST", "/v1/approvals/"+run+"/approve", map[string]any{"decision": "approved",
+		"passkey": s.stepUp(t, owner, ownerKey, "approval.decide", run+"/approve/approved")})
 	isw.mu.Lock()
 	isw.failPayout = true // Ada's payout moves money, but its answer is lost
 	isw.mu.Unlock()
-	s.must(t, 200, cfo, "POST", "/v1/approvals/"+run+"/approve", map[string]any{"decision": "approved"})
+	s.approves(t, cfo, cfoKey, run, "approve")
 
 	rt.WaitFor(t, 20*time.Second, "the payouts", func() bool {
 		s.Drain(t)
