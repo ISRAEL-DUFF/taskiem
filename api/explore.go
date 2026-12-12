@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -13,7 +14,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/discover"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -26,6 +29,7 @@ import (
 
 func (s *Server) exploreRoutes(r chi.Router) {
 	r.Get("/explore", s.explore)
+	r.Get("/explore/{business}", s.exploreProfile)
 	r.Get("/explore/{business}/logo", s.exploreLogo)
 	r.Get("/explore/{business}/photos/{photo}", s.explorePhoto)
 }
@@ -201,6 +205,77 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, linkErr(err))
 		return
 	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// exploreProfileOut is one business's page in Find a business: its card,
+// as Explore's sections give it (our link with it included), and what its
+// Discover listing shows the public, when it has one that may be shown
+// now. Each of the listing's fields is left out when the listing is not
+// there or does not have it: the page then leaves that row out.
+type exploreProfileOut struct {
+	Card links.ExploreCard `json:"card"`
+	// Listed says its Discover listing may be shown now: the fields below
+	// come from it, and a report on it reaches Taskiem's moderators (POST
+	// /v1/discover/{business}/report).
+	Listed bool `json:"listed,omitempty"`
+	// Their shop and Book, as Discover offers them.
+	HasShop bool `json:"has_shop,omitempty"`
+	HasBook bool `json:"has_book,omitempty"`
+	// Shop is its published storefront's address.
+	Shop string `json:"shop,omitempty"`
+	// Hours, whether they have it open now and the line under its name
+	// ("Open now, closes at 18:00"), only for a business that keeps hours.
+	Hours   *storefront.Hours `json:"hours,omitempty"`
+	OpenNow *bool             `json:"open_now,omitempty"`
+	Line    string            `json:"line,omitempty"`
+	Address string            `json:"address,omitempty"`
+	MapLink string            `json:"map_link,omitempty"`
+}
+
+// exploreProfile is GET /v1/explore/{business}: a business's page in Find
+// a business. Only a business Explore may show us (findable, or linked
+// with us; never ourselves, a suspended page or one reported and not yet
+// looked at), else the same 404 as its logo. Beyond its card, only what
+// its Discover listing already shows the public, read through Discover's
+// own narrow definer: nothing of a business that turned Discover off, or
+// whose listing may not be shown.
+func (s *Server) exploreProfile(w http.ResponseWriter, r *http.Request) {
+	business, err := uuid.Parse(chi.URLParam(r, "business"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var out exploreProfileOut
+	err = s.tx(r, func(tx pgx.Tx) error {
+		cards, err := links.ExploreKnownTx(r.Context(), tx, []uuid.UUID{business})
+		if err != nil {
+			return err
+		}
+		if len(cards) == 0 {
+			return links.ErrNotFound
+		}
+		out.Card = cards[0]
+		p, err := discover.ProfileOf(r.Context(), tx, business, time.Now())
+		if errors.Is(err, discover.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		out.Listed, out.HasShop, out.HasBook, out.Shop = true, p.HasShop, p.HasBook, p.Shop
+		out.Address, out.MapLink = p.Address, p.MapLink
+		if p.Line != "" {
+			hours, open := p.Hours, p.OpenNow
+			out.Hours, out.OpenNow, out.Line = &hours, &open, p.Line
+		}
+		return nil
+	})
+	if err != nil {
+		s.fail(w, r, linkErr(err))
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
 }
 

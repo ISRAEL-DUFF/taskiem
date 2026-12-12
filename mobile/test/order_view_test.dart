@@ -110,7 +110,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Accept'));
     await settle(t);
     expect(r.sent.single, 'POST /v1/trade-orders/o1/accept {}');
-    expect(r.lines.single, 'Accepted order AD-7Q4K2P from Rivers Foods');
+    expect(r.lines.single, 'You accepted order AD-7Q4K2P from Rivers Foods');
   });
 
   testWidgets('an order declined after yes; kept on Keep it', (t) async {
@@ -125,7 +125,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Decline').last);
     await settle(t);
     expect(r.sent.single, 'POST /v1/trade-orders/o1/decline {}');
-    expect(r.lines.single, 'Declined order AD-7Q4K2P from Rivers Foods');
+    expect(r.lines.single, 'You declined order AD-7Q4K2P');
   });
 
   testWidgets('an accepted order has no buttons', (t) async {

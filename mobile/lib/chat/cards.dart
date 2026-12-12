@@ -12,6 +12,7 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/look.dart' show tkTabular;
 import '../kit/motion.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -540,23 +541,33 @@ class TaskiemNote extends StatelessWidget {
   }
 }
 
-/// kit.tsx DiaryLine: a change we made ourselves, told as a line in a
-/// soft pill, with a tick; "and 2 earlier changes" unfolds the rest.
+/// kit.tsx DiaryLine: a change we made ourselves, told as a notice
+/// (docs/spec/mobile-app-look.md, "Notices"; drawn 11 December 2026): a
+/// small box with corners of 8, centred, the tick at the start of the first
+/// line, the words left-aligned, the time small and muted at the end;
+/// [more] (a fold's link, Try again) inside the box under the words.
 class DiaryLine extends StatelessWidget {
-  const DiaryLine({super.key, required this.words, this.sub, required this.when, this.more, this.onTap});
+  const DiaryLine({super.key, required this.words, this.sub, required this.when, this.time, this.more, this.onTap, this.semantics});
 
   final String words;
   final String? sub;
 
   /// "You, 10:42": said, not drawn.
   final String when;
+
+  /// "10:42": drawn at the end of the words.
+  final String? time;
   final Widget? more;
   final VoidCallback? onTap;
+
+  /// What the box is, said before its words (a fold that opens: "Button").
+  final bool? semantics;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final fresh = TkFresh.of(context);
+    final words = keepCodesWhole(this.words);
     final arrow = words.lastIndexOf(' → ');
     final spans = <InlineSpan>[
       if (arrow >= 0) ...[
@@ -589,47 +600,61 @@ class DiaryLine extends StatelessWidget {
         ),
     ];
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: LayoutBuilder(
         builder: (context, box) => Center(
           child: ConstrainedBox(
-            // `.tk-diary { max-width: 92% }`
-            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.92),
-            child: Column(
-              children: [
-                Semantics(
-                  label: when,
-                  child: TkPress(
-                    onTap: onTap,
-                    // kit.tsx: a fresh line `.tk-land`s, lit in lime.
-                    child: TkLand(
-                      fresh: fresh,
-                      decoration: BoxDecoration(
-                        color: t.panel,
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 2), blurRadius: 8)],
-                      ),
-                      child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      // `display: inline-flex; flex-wrap: wrap; justify-content:
-                      // center; gap: 4px 8px`: words too long to sit beside the
-                      // tick put it on a line of its own, above them.
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          TkIcon('tick', size: 16, color: t.ok),
-                          Text.rich(TextSpan(children: spans), style: tkText(size: 13, color: t.text)),
-                        ],
-                      ),
-                    ),
+            // `.tk-diary { max-width: 86% }`
+            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.86),
+            child: Semantics(
+              label: when,
+              button: semantics,
+              child: TkPress(
+                onTap: onTap,
+                // kit.tsx: a fresh line `.tk-land`s, lit in lime.
+                child: TkLand(
+                  fresh: fresh,
+                  decoration: BoxDecoration(
+                    color: t.panel,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 1), blurRadius: 1)],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    // The tick at the start of the first line, the words
+                    // beside it (a wrapped line starts under the words, not
+                    // under the tick), the time at their end.
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 22),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Flexible(child: Text.rich(TextSpan(children: spans), style: tkText(size: 13, lineHeight: 1.4, color: t.text))),
+                                  if (time != null && time!.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 6, bottom: 1),
+                                      child: ExcludeSemantics(child: Text(time!, style: tkText(size: 11, lineHeight: 1.3, color: t.muted).copyWith(fontFeatures: tkTabular))),
+                                    ),
+                                ],
+                              ),
+                              ?more,
+                            ],
+                          ),
+                        ),
+                        // Kept on the middle of the first line as the words grow.
+                        Positioned(left: 0, top: 1.5 + (MediaQuery.textScalerOf(context).scale(18.2) - 18.2) / 2, child: TkIcon('tick', size: 15, color: t.ok)),
+                      ],
                     ),
                   ),
                 ),
-                if (more != null) Padding(padding: const EdgeInsets.only(top: 4), child: more),
-              ],
+              ),
             ),
           ),
         ),
@@ -637,6 +662,13 @@ class DiaryLine extends StatelessWidget {
     );
   }
 }
+
+/// A reference such as "P-F8N6E3" or "INV-0042" kept on one line: an
+/// invisible word joiner (U+2060) after its hyphen, so large text never
+/// breaks it as "P-" / "F8N6E3". It takes no room and needs no glyph.
+String keepCodesWhole(String words) => words.replaceAllMapped(_codeHyphen, (m) => '${m[1]}-\u2060');
+
+final _codeHyphen = RegExp(r'\b([A-Z0-9]+)-(?=[A-Z0-9])');
 
 /// chat.css `.tk-progress`: the steps as a bar of [steps] columns, the one
 /// it is at in words under it.

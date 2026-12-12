@@ -765,7 +765,7 @@ func (s *Server) offerOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Status == "offered" && out.Rider != "" {
-		s.diaryChange(r.Context(), p, fmt.Sprintf("Offered order %s to %s", ref, out.Rider))
+		s.diaryOrder(r.Context(), p, ref, "offered", fmt.Sprintf("Offered order %s to %s", ref, out.Rider))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

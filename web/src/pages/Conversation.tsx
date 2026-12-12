@@ -1136,6 +1136,7 @@ function DiaryRun({
         to={m.card ? cardHref(m.card) : undefined}
         fresh={fresh(m)}
         more={more}
+        time={clock(m.created_at)}
         when={
           <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
             You, {clock(m.created_at)}

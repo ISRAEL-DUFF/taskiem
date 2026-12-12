@@ -821,6 +821,12 @@ class TaskiemApi {
     return ExploreResult.fromJson(j as Map<String, dynamic>);
   }
 
+  /// One business's page in Find a business (`GET /v1/explore/{business}`)
+  Future<ExploreProfile> exploreProfile({required String business}) async {
+    final j = await _t.send('GET', '/v1/explore/${Uri.encodeComponent(business)}');
+    return ExploreProfile.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Tasks for staff (`GET /v1/staff/tasks`)
   Future<ListStaffTasksResponse> listStaffTasks({String? all}) async {
     final j = await _t.send('GET', '/v1/staff/tasks', query: {'all': ?all});
@@ -6887,8 +6893,9 @@ class TaskiemChat {
 }
 
 class TaskiemMessage {
-  const TaskiemMessage({this.batch, this.buttons, required this.channel, required this.createdAt, this.heard, required this.id, required this.inbound, required this.kind, this.payment, this.paymentKind, this.paymentStatus, required this.text, this.voice});
+  const TaskiemMessage({this.approval, this.batch, this.buttons, required this.channel, required this.createdAt, this.heard, required this.id, required this.inbound, required this.kind, this.orderRef, this.orderStep, this.payment, this.paymentKind, this.paymentStatus, required this.text, this.voice});
 
+  final TaskiemApproval? approval;
   /// The batch of payments a diary line is about
   final String? batch;
   final List<TaskiemMessageButtonsItem>? buttons;
@@ -6947,6 +6954,12 @@ class TaskiemMessage {
   /// PageOrderCard JSON, the order as it stands when the chat is read (GET
   /// /v1/taskiem-chat/page-orders/{id} reads it again).
   final String kind;
+  /// On a diary line about an order's step, the order's reference, so one
+  /// order's lines fold into one line that opens to show each step
+  final String? orderRef;
+  /// With order_ref, the step: accept, decline, ready, dispatched, delivered,
+  /// cancel or offered (others may come)
+  final String? orderStep;
   /// The payment a diary line, receipt, paid_you or pay_ready card is about
   final String? payment;
   /// On a paid_you or pay_ready card, what its payment is: a transfer, or a
@@ -6966,6 +6979,7 @@ class TaskiemMessage {
   final TaskiemMessageVoice? voice;
 
   factory TaskiemMessage.fromJson(Map<String, dynamic> j) => TaskiemMessage(
+        approval: j['approval'] == null ? null : TaskiemApproval.fromJson(j['approval'] as Map<String, dynamic>),
         batch: j['batch'] == null ? null : j['batch'] as String,
         buttons: j['buttons'] == null ? null : (j['buttons'] as List).map((e) => TaskiemMessageButtonsItem.fromJson(e as Map<String, dynamic>)).toList(),
         channel: j['channel'] as String,
@@ -6974,6 +6988,8 @@ class TaskiemMessage {
         id: j['id'] as String,
         inbound: j['inbound'] as bool,
         kind: j['kind'] as String,
+        orderRef: j['order_ref'] == null ? null : j['order_ref'] as String,
+        orderStep: j['order_step'] == null ? null : j['order_step'] as String,
         payment: j['payment'] == null ? null : j['payment'] as String,
         paymentKind: j['payment_kind'] == null ? null : j['payment_kind'] as String,
         paymentStatus: j['payment_status'] == null ? null : j['payment_status'] as String,
@@ -6982,6 +6998,7 @@ class TaskiemMessage {
       );
 
   Map<String, dynamic> toJson() => {
+        'approval': ?approval?.toJson(),
         'batch': ?batch,
         'buttons': ?buttons?.map((e) => e.toJson()).toList(),
         'channel': channel,
@@ -6990,11 +7007,124 @@ class TaskiemMessage {
         'id': id,
         'inbound': inbound,
         'kind': kind,
+        'order_ref': ?orderRef,
+        'order_step': ?orderStep,
         'payment': ?payment,
         'payment_kind': ?paymentKind,
         'payment_status': ?paymentStatus,
         'text': text,
         'voice': ?voice?.toJson(),
+      };
+}
+
+/// On an approval request sent on a chat app, the approval as it stands when
+/// the chat is read, drawn as its card in place of the request's words; decided
+/// with POST /v1/approvals/{run}/{step}
+class TaskiemApproval {
+  const TaskiemApproval({this.expiresAt, this.order, required this.runId, this.soleApprover, required this.state, required this.stepId, required this.stepName, this.stepUp, this.subject, required this.workflow});
+
+  /// When it expires, while it is open
+  final DateTime? expiresAt;
+  /// The order it accepts or declines, on the shop's own order workflow, for a
+  /// person who works the orders
+  final TaskiemApprovalOrder? order;
+  final String runId;
+  /// Nobody else can decide it
+  final bool? soleApprover;
+  /// open (waiting, and the person may decide it now), approved or rejected
+  /// (what the person decided), closed (decided by someone else, expired or
+  /// cancelled)
+  final String state;
+  final String stepId;
+  final String stepName;
+  /// The confirmation deciding it asks for (totp or passkey)
+  final String? stepUp;
+  /// What it is about, opened and masked as the Approvals page shows it, while
+  /// it is open or once the person decided it
+  final Object? subject;
+  final String workflow;
+
+  factory TaskiemApproval.fromJson(Map<String, dynamic> j) => TaskiemApproval(
+        expiresAt: j['expires_at'] == null ? null : DateTime.parse(j['expires_at'] as String),
+        order: j['order'] == null ? null : TaskiemApprovalOrder.fromJson(j['order'] as Map<String, dynamic>),
+        runId: j['run_id'] as String,
+        soleApprover: j['sole_approver'] == null ? null : j['sole_approver'] as bool,
+        state: j['state'] as String,
+        stepId: j['step_id'] as String,
+        stepName: j['step_name'] as String,
+        stepUp: j['step_up'] == null ? null : j['step_up'] as String,
+        subject: j['subject'],
+        workflow: j['workflow'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expires_at': ?expiresAt?.toUtc().toIso8601String(),
+        'order': ?order?.toJson(),
+        'run_id': runId,
+        'sole_approver': ?soleApprover,
+        'state': state,
+        'step_id': stepId,
+        'step_name': stepName,
+        'step_up': ?stepUp,
+        'subject': ?subject,
+        'workflow': workflow,
+      };
+}
+
+/// The order it accepts or declines, on the shop's own order workflow, for a
+/// person who works the orders
+class TaskiemApprovalOrder {
+  const TaskiemApprovalOrder({this.customer, this.deliveryKobo, required this.lines, required this.paid, required this.reference, required this.totalKobo});
+
+  /// The customer's first name, or masked for those who may not see customers'
+  /// details
+  final String? customer;
+  final int? deliveryKobo;
+  final List<TaskiemApprovalOrderLinesItem> lines;
+  final bool paid;
+  final String reference;
+  final int totalKobo;
+
+  factory TaskiemApprovalOrder.fromJson(Map<String, dynamic> j) => TaskiemApprovalOrder(
+        customer: j['customer'] == null ? null : j['customer'] as String,
+        deliveryKobo: j['delivery_kobo'] == null ? null : (j['delivery_kobo'] as num).toInt(),
+        lines: (j['lines'] as List).map((e) => TaskiemApprovalOrderLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        paid: j['paid'] as bool,
+        reference: j['reference'] as String,
+        totalKobo: (j['total_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customer': ?customer,
+        'delivery_kobo': ?deliveryKobo,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'paid': paid,
+        'reference': reference,
+        'total_kobo': totalKobo,
+      };
+}
+
+class TaskiemApprovalOrderLinesItem {
+  const TaskiemApprovalOrderLinesItem({required this.lineKobo, required this.name, required this.quantity, this.unit});
+
+  final int lineKobo;
+  final String name;
+  final int quantity;
+  /// What quantity counts when it is time (day, hour)
+  final String? unit;
+
+  factory TaskiemApprovalOrderLinesItem.fromJson(Map<String, dynamic> j) => TaskiemApprovalOrderLinesItem(
+        lineKobo: (j['line_kobo'] as num).toInt(),
+        name: j['name'] as String,
+        quantity: (j['quantity'] as num).toInt(),
+        unit: j['unit'] == null ? null : j['unit'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'line_kobo': lineKobo,
+        'name': name,
+        'quantity': quantity,
+        'unit': ?unit,
       };
 }
 
@@ -11874,6 +12004,58 @@ class ExploreResultCategoriesItem {
         'key': key,
         'n': n,
         'name': name,
+      };
+}
+
+/// A business's page in Find a business (GET /v1/explore/{business}).
+class ExploreProfile {
+  const ExploreProfile({this.address, required this.card, this.hasBook, this.hasShop, this.hours, this.line, this.listed, this.mapLink, this.openNow, this.shop});
+
+  final String? address;
+  final ExploreCard card;
+  /// Book is offered, as in Discover
+  final bool? hasBook;
+  /// Their shop is offered, as in Discover
+  final bool? hasShop;
+  /// Opening hours, Monday first (as a storefront's), only for a business that
+  /// keeps hours
+  final Map<String, dynamic>? hours;
+  /// The line under its name ("Open now, closes at 18:00"), only beside hours
+  final String? line;
+  /// Its Discover listing may be shown now; the fields beside it come from that
+  /// listing, and a report on it (POST /v1/discover/{business}/report) reaches
+  /// Taskiem's moderators
+  final bool? listed;
+  final String? mapLink;
+  /// Open now by its hours, only beside hours
+  final bool? openNow;
+  /// Its published storefront's address
+  final String? shop;
+
+  factory ExploreProfile.fromJson(Map<String, dynamic> j) => ExploreProfile(
+        address: j['address'] == null ? null : j['address'] as String,
+        card: ExploreCard.fromJson(j['card'] as Map<String, dynamic>),
+        hasBook: j['has_book'] == null ? null : j['has_book'] as bool,
+        hasShop: j['has_shop'] == null ? null : j['has_shop'] as bool,
+        hours: j['hours'] == null ? null : j['hours'] as Map<String, dynamic>,
+        line: j['line'] == null ? null : j['line'] as String,
+        listed: j['listed'] == null ? null : j['listed'] as bool,
+        mapLink: j['map_link'] == null ? null : j['map_link'] as String,
+        openNow: j['open_now'] == null ? null : j['open_now'] as bool,
+        shop: j['shop'] == null ? null : j['shop'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'card': card.toJson(),
+        'has_book': ?hasBook,
+        'has_shop': ?hasShop,
+        'hours': ?hours,
+        'line': ?line,
+        'listed': ?listed,
+        'map_link': ?mapLink,
+        'open_now': ?openNow,
+        'shop': ?shop,
       };
 }
 

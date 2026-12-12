@@ -19129,6 +19129,33 @@ paths:
                 $ref: '#/components/schemas/ExploreResult'
         default:
           $ref: '#/components/responses/Error'
+  /v1/explore/{business}:
+    get:
+      operationId: exploreProfile
+      tags:
+      - Links
+      summary: One business's page in Find a business
+      description: Its card, as Explore's sections give it (our link with it included), and what its Discover listing shows the public, when it has one that may be shown now (Their shop and Book offered, its storefront's address, its hours with whether it is open now and the line under its name, its address and map link); each of those is left out when there is none. The same 404 as the logo for a business that may not be shown (not findable and not linked with us, a suspended page, one reported and not yet looked at) or ourselves.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The business's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExploreProfile'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/explore/{business}/logo:
     get:
       operationId: exploreLogo
@@ -64690,6 +64717,14 @@ components:
           type: string
           format: uuid
           description: The batch of payments a diary line is about
+        order_ref:
+          type: string
+          description: On a diary line about an order's step, the order's reference, so one order's lines fold into one line that opens to show each step
+        order_step:
+          type: string
+          description: 'With order_ref, the step: accept, decline, ready, dispatched, delivered, cancel or offered (others may come)'
+        approval:
+          $ref: '#/components/schemas/TaskiemApproval'
         voice:
           type: object
           additionalProperties: false
@@ -64730,6 +64765,73 @@ components:
         created_at:
           type: string
           format: date-time
+    TaskiemApproval:
+      type: object
+      additionalProperties: false
+      required: [run_id, step_id, step_name, workflow, state]
+      description: 'On an approval request sent on a chat app, the approval as it stands when the chat is read, drawn as its card in place of the request''s words; decided with POST /v1/approvals/{run}/{step}'
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        step_id:
+          type: string
+        step_name:
+          type: string
+        workflow:
+          type: string
+        state:
+          type: string
+          enum: [open, approved, rejected, closed]
+          description: open (waiting, and the person may decide it now), approved or rejected (what the person decided), closed (decided by someone else, expired or cancelled)
+        sole_approver:
+          type: boolean
+          description: Nobody else can decide it
+        step_up:
+          type: string
+          description: The confirmation deciding it asks for (totp or passkey)
+        expires_at:
+          type: string
+          format: date-time
+          description: When it expires, while it is open
+        subject:
+          description: What it is about, opened and masked as the Approvals page shows it, while it is open or once the person decided it
+        order:
+          type: object
+          additionalProperties: false
+          required: [reference, lines, total_kobo, paid]
+          description: The order it accepts or declines, on the shop's own order workflow, for a person who works the orders
+          properties:
+            reference:
+              type: string
+            customer:
+              type: string
+              description: The customer's first name, or masked for those who may not see customers' details
+            lines:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [name, quantity, line_kobo]
+                properties:
+                  name:
+                    type: string
+                  quantity:
+                    type: integer
+                  unit:
+                    type: string
+                    description: What quantity counts when it is time (day, hour)
+                  line_kobo:
+                    type: integer
+                    format: int64
+            delivery_kobo:
+              type: integer
+              format: int64
+            total_kobo:
+              type: integer
+              format: int64
+            paid:
+              type: boolean
     TaskiemChat:
       type: object
       additionalProperties: false
@@ -70849,6 +70951,40 @@ components:
           type: string
           enum: [free, busy, "off"]
           description: A delivery business's state, when a business uses it as a rider
+    ExploreProfile:
+      type: object
+      additionalProperties: false
+      required: [card]
+      description: A business's page in Find a business (GET /v1/explore/{business}).
+      properties:
+        card:
+          $ref: '#/components/schemas/ExploreCard'
+        listed:
+          type: boolean
+          description: Its Discover listing may be shown now; the fields beside it come from that listing, and a report on it (POST /v1/discover/{business}/report) reaches Taskiem's moderators
+        has_shop:
+          type: boolean
+          description: Their shop is offered, as in Discover
+        has_book:
+          type: boolean
+          description: Book is offered, as in Discover
+        shop:
+          type: string
+          description: Its published storefront's address
+        hours:
+          type: object
+          additionalProperties: true
+          description: Opening hours, Monday first (as a storefront's), only for a business that keeps hours
+        open_now:
+          type: boolean
+          description: Open now by its hours, only beside hours
+        line:
+          type: string
+          description: The line under its name ("Open now, closes at 18:00"), only beside hours
+        address:
+          type: string
+        map_link:
+          type: string
     ExploreResult:
       type: object
       additionalProperties: false

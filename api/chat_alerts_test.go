@@ -205,7 +205,7 @@ func TestChatAlerts(t *testing.T) {
 	if find(alerts(buyer), "approval", "") != nil {
 		t.Fatal("approved, still a card")
 	}
-	if d := diaryOf(t, buyer); !hasLine(d, "Approved "+ar["step_name"].(string)+" ("+ar["workflow"].(string)+")") {
+	if d := diaryOf(t, buyer); !hasLine(d, "You approved "+ar["step_name"].(string)) {
 		t.Fatalf("the decision's diary: %q", d)
 	}
 	_ = buyerID

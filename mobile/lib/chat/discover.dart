@@ -1,11 +1,13 @@
 // Discover on You (docs/spec/taskiem-for-everyone.md §10; "As built: stage
 // 3, Discover"): businesses a person can find, apart from Explore (which is
-// businesses finding businesses). A search by name or what they want, an
-// area, and Filters: Explore's categories (`GET /v1/discover/categories`) in
-// a sheet, several at once (`kit/filters.dart`), those chosen as chips under
-// the search with Clear; then the results (`POST /v1/discover/search`
-// with `categories`, 20 a page by `offset`, Show more through the same
-// filters): each with
+// businesses finding businesses), drawn as Find a business is
+// (find_look.dart). One search by name or what they want, the area a chip
+// in it (its box in a sheet), the category chips (`GET
+// /v1/discover/categories`: Filters for several at once, `kit/filters.dart`,
+// and Clear); then the results (`POST /v1/discover/search` with
+// `categories`, 20 a page by `offset`, Show more through the same
+// filters): the first as cards (Near you when the server says how far),
+// the rest as rows, each with
 // its photo, name, category, area, open now and **Chat**. A business's
 // profile (`GET /v1/discover/{business}`): its photos, hours, address and
 // map link, what it says of itself, **Their shop**, **Book** and **Chat**
@@ -25,16 +27,16 @@ import '../app/links.dart';
 import '../kit/filters.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
+import '../kit/round_actions.dart';
 import '../kit/sheet.dart';
-import '../screens/chat_link.dart' show hoursLines;
-import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'biz_page.dart';
 import 'door.dart' show BusinessFace, photoUrl;
 import 'explore.dart' show categoryLook;
+import 'find_look.dart';
 import 'my_chat.dart';
 import 'people_cards.dart' show shareWithPeople;
 
@@ -294,54 +296,92 @@ class _DiscoverTabState extends State<DiscoverTab> {
   void _profile(DiscoverResult r) =>
       tkPush<void>(context, DiscoverProfileScreen(auth: widget.auth, business: r.business, name: r.name, onOpenChat: widget.onOpenChat));
 
+  /// The area: its box in a sheet, searched as it is typed.
+  Future<void> _pickArea() => showTkSheet<void>(
+    context,
+    (sheet) => TkAppLook(
+      child: TkFormSheet(
+        title: 'Area',
+        action: 'Show businesses',
+        onAction: () => Navigator.of(sheet).maybePop(),
+        second: _area.text.trim().isEmpty ? null : 'Anywhere',
+        onSecond: () {
+          _area.clear();
+          Navigator.of(sheet).maybePop();
+        },
+        children: [TkSearchBox(controller: _area, hint: 'Area (Yaba, Lekki…)', margin: EdgeInsets.zero)],
+      ),
+    ),
+  );
+
+  /// A category chip: on or off (All: none).
+  void _pick(String? key) {
+    if (key == null) return _choose(const {});
+    _choose(_cats.contains(key) ? ({..._cats}..remove(key)) : {..._cats, key});
+  }
+
+  /// A result as the find pages draw it, with Chat at its end.
+  FindBiz _biz(DiscoverResult r) {
+    final url = photoUrl(r.photo, width: 160);
+    final hours = r.line.isEmpty ? '' : hoursAfterMark(r.line, r.openNow);
+    return FindBiz(
+      id: r.business,
+      name: r.name,
+      what: r.categoryName,
+      area: r.area,
+      category: r.category,
+      logo: url == null ? null : NetworkImage(url),
+      // No hours: nothing said of open or closed.
+      open: r.line.isEmpty ? null : r.openNow,
+      hours: hours == r.line ? '' : hours,
+      distance: kmWords(r.km),
+      // Chat in green words: the page's rows have no filled buttons.
+      action: r.canChat ? TkTextButton(label: 'Chat', semantics: 'Chat with ${r.name}', onTap: () => _chat(r)) : null,
+      onTap: () => _profile(r),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final results = _results;
-    return TkScreen(
+    final area = _area.text.trim();
+    final asked = _cats.isNotEmpty || _q.text.trim().isNotEmpty || area.isNotEmpty;
+    // The first few as cards (those with a distance, near the area, when
+    // the server says how far), the rest as rows; each business once.
+    final all = [for (final r in results ?? const <DiscoverResult>[]) _biz(r)];
+    final near = all.where((b) => b.distance.isNotEmpty).toList();
+    final cards = (near.isNotEmpty ? near : all).take(6).toList();
+    final rows = findOnce([cards, all], (b) => b.id)[1];
+    return FindPage(
       title: 'Discover',
       back: widget.back,
+      backLabel: 'Back',
       onRefresh: _search,
-      under: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TkSearchBox(controller: _q, hint: 'Search by name or what you want', margin: const EdgeInsets.fromLTRB(16, 4, 16, 8)),
-          TkSearchBox(controller: _area, hint: 'Area (Yaba, Lekki…)', margin: const EdgeInsets.fromLTRB(16, 0, 16, 8)),
-          TkFilterBar(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            chosen: [for (final k in _chosen) (k, _nameOf(k))],
-            onOpen: _categories.isEmpty ? null : _openFilters,
-            onRemove: (k) => _choose({..._cats}..remove(k)),
-            onClear: _cats.isEmpty && _q.text.trim().isEmpty && _area.text.trim().isEmpty ? null : _clear,
-          ),
-        ],
+      search: FindSearch(
+        controller: _q,
+        label: 'Search by name or what you want',
+        area: area,
+        onArea: _pickArea,
       ),
       children: [
-        if (_error != null) Semantics(liveRegion: true, child: TkErrorBox(_error!)),
-        if (results == null && _error == null) const TkSkeleton(rows: 4, label: 'Finding businesses…'),
-        if (results != null && results.isEmpty && _error == null)
-          TkPanel(children: [TkEmpty(icon: 'search', title: _nothing().$1, line: _nothing().$2)]),
-        if (results != null && results.isNotEmpty)
-          TkSection(
-            children: [
-              for (final r in results)
-                TkListRow(
-                  key: ValueKey('discover ${r.business}'),
-                  title: r.name,
-                  // The category, area and how far; the hours' line under it.
-                  sub: [resultLine(r), if (r.line.isNotEmpty) hoursAfterMark(r.line, r.openNow)].join('\n'),
-                  // Its hours (a schedule) on a line of their own.
-                  subLines: 2,
-                  face: BusinessFace(name: r.name, urls: r.photo, size: 40),
-                  // Open or closed only with hours: none, no mark.
-                  status: r.line.isEmpty ? null : openNowWords(r.openNow),
-                  semanticsLabel: [r.name, resultLine(r), r.line].where((x) => x.isNotEmpty).join(', '),
-                  // Chat in green words: the page's rows have no filled buttons.
-                  trailing: r.canChat ? TkTextButton(label: 'Chat', semantics: 'Chat with ${r.name}', onTap: () => _chat(r)) : null,
-                  onTap: () => _profile(r),
-                ),
-            ],
-          ),
+        FindChips(
+          categories: [for (final c in _categories) (c.key, c.name)],
+          on: _cats,
+          onPick: _pick,
+          onFilters: _categories.isEmpty ? null : _openFilters,
+          onClear: asked ? _clear : null,
+        ),
+        if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Semantics(liveRegion: true, child: TkErrorBox(_error!))),
+        if (results == null && _error == null) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Finding businesses…')),
+        if (results != null && results.isEmpty && _error == null) FindEmpty(title: _nothing().$1, words: _nothing().$2),
+        if (cards.isNotEmpty) ...[
+          FindSectionHead(title: near.isNotEmpty ? 'Near you' : (area.isNotEmpty ? 'In $area' : 'On Taskiem')),
+          FindCarousel(label: 'Businesses to look at first', items: cards),
+        ],
+        if (rows.isNotEmpty) ...[
+          const FindSectionHead(title: 'More businesses'),
+          FindRows(items: rows),
+        ],
         // The next page on a tap (its races handled in _next), drawn as the
         // app's own (TkLoadMore's small button).
         if (results != null && _more)
@@ -349,7 +389,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Center(child: TkTextButton(label: _loadingMore ? 'Loading…' : 'Show more businesses', onTap: _loadingMore ? null : _next)),
           ),
-        if (results != null) Text('Businesses choose to be found here.', textAlign: TextAlign.center, style: tkHint(t)),
+        if (results != null) const FindFoot(),
       ],
     );
   }
@@ -414,17 +454,14 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final p = _p;
-    final hours = hoursLines(p?.hours);
-    final note = p?.hours['note'];
     final canChat = p != null && (p.canChat || (p.chat ?? '').isNotEmpty);
-    final photos = p?.photos.where((x) => photoUrl(x.urls, width: 480) != null).toList() ?? const <DiscoverPhoto>[];
-    return TkScreen(
-      title: p?.name ?? widget.name ?? 'Discover',
+    final shop = p?.shop ?? '';
+    return BizPageView(
+      title: widget.name ?? 'Discover',
       backLabel: 'Back to Discover',
       onRefresh: _load,
-      children: [
+      status: [
         if (_gone)
           TkPanel(
             children: [
@@ -439,170 +476,68 @@ class _DiscoverProfileScreenState extends State<DiscoverProfileScreen> {
         else if (_error != null)
           TkErrorBox(_error!),
         if (p == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading the business…'),
-        if (p != null) ...[
-          TkTopCard(
-            padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(child: BusinessFace(name: p.name, urls: p.photo?.urls, size: 72, letterSize: 26)),
-                const SizedBox(height: 12),
-                Semantics(header: true, child: Text(p.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
-                if ((p.tagline ?? '').isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(top: 4), child: Text(p.tagline!, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
-                // No category or area: no line.
-                if (p.categoryName.isNotEmpty || (p.area ?? '').isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text([p.categoryName, p.area ?? ''].where((x) => x.isNotEmpty).join(' · '), textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted)),
-                  ),
-                // Open or closed, and when, only for a business with hours.
-                if (p.line.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  // A state in words, not a pill.
-                  Text(openNowWords(p.openNow), textAlign: TextAlign.center, style: tkText(size: 13.5, weight: 500, color: t.muted)),
-                  Padding(padding: const EdgeInsets.only(top: 6), child: Text(p.line, textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted))),
-                ],
-                const SizedBox(height: 16),
-                // The page's one filled button, Chat; Their shop, Book and
-                // sharing a link as green words under it.
-                if (canChat) ...[
-                  Semantics(
-                    label: 'Chat with ${p.name}',
-                    button: true,
-                    excludeSemantics: true,
-                    child: TkCta(label: _busy ? 'Opening…' : 'Chat', icon: 'b-chat', onTap: _busy ? null : () => _chat()),
-                  ),
-                  // Shared into a chat with a person (people-chatting §10.1):
-                  // their card, opened live; Chat starts their own chat.
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    children: [
-                      if (p.hasShop) TkTextButton(label: 'Their shop', onTap: _busy ? null : () => _chat(tool: 'shop')),
-                      if (p.hasBook) TkTextButton(label: 'Book', onTap: _busy ? null : () => _chat(tool: 'book')),
-                      TkTextButton(
-                        label: 'Share with someone',
-                        semantics: 'Share ${p.name} with someone',
-                        onTap: () => shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'business', businessId: widget.business), what: p.name),
-                      ),
-                    ],
-                  ),
-                ] else ...[
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      '${p.name} is not taking chats in Taskiem right now.${(p.shop ?? '').isNotEmpty ? ' You can still visit their page.' : ''}',
-                      textAlign: TextAlign.center,
-                      style: tkText(size: 14, color: t.muted),
-                    ),
-                  ),
-                  if ((p.shop ?? '').isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Center(child: TkTextButton(label: 'Visit their page', onTap: () => _visit(p.shop!))),
-                  ],
-                ],
-              ],
+      ],
+      page: p == null ? null : discoverPage(p),
+      // The page's one filled button, Chat; Their shop, Book and sharing
+      // as round buttons under it.
+      button: p == null || !canChat
+          ? null
+          : Semantics(
+              label: 'Chat with ${p.name}',
+              button: true,
+              onTap: _busy ? null : () => _chat(),
+              excludeSemantics: true,
+              child: TkCta(label: _busy ? 'Opening…' : 'Chat', icon: 'b-chat', waits: false, onTap: _busy ? null : () => _chat()),
             ),
-          ),
-          if (photos.isNotEmpty) _Photos(photos: photos, name: p.name),
-          if (hours.isNotEmpty && p.line.isNotEmpty)
-            TkSection(
-              title: 'Opening hours',
-
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (day, line) in hours)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            children: [
-                              SizedBox(width: 56, child: Text(day, style: tkText(size: 14, color: t.muted))),
-                              Expanded(child: Text(line, style: tkText(size: 14, color: t.text).copyWith(fontFeatures: tkTabular))),
-                            ],
-                          ),
-                        ),
-                      if (note is String && note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(note, style: tkText(size: 13, color: t.muted))),
-                    ],
-                  ),
-                ),
-              ],
+      under: p == null || canChat
+          ? null
+          : Semantics(
+              liveRegion: true,
+              child: Text(
+                '${p.name} is not taking chats in Taskiem right now.${shop.isNotEmpty ? ' You can still visit their page.' : ''}',
+                textAlign: TextAlign.center,
+                style: tkText(size: 14, color: t.muted),
+              ),
             ),
-          if ((p.address ?? '').isNotEmpty || (p.mapLink ?? '').isNotEmpty || (canChat && (p.shop ?? '').isNotEmpty))
-            TkSection(
-              title: 'Where they are',
-              inset: 56,
-              children: [
-                if ((p.address ?? '').isNotEmpty) TkListRow(title: p.address!, icon: 'b-pin', square: look.orange, semanticsLabel: 'Address: ${p.address}'),
-                if ((p.mapLink ?? '').isNotEmpty)
-                  TkListRow(
-                    title: 'Open in your map',
-                    icon: 'b-route',
-                    square: look.blue,
-                    onTap: () => openOrSay(context, () => openInBrowser(Uri.parse(p.mapLink!)), 'The map didn’t open. Try again.'),
-                  ),
-                // Their page, when the chat's buttons above don't say it.
-                if (canChat && (p.shop ?? '').isNotEmpty) TkListRow(title: 'Visit their page', icon: 'b-store', square: look.teal, onTap: () => _visit(p.shop!)),
-              ],
-            ),
-          TkSection(
-            inset: 56,
-            children: [
-              TkListRow(
-                title: 'Report ${p.name}',
-                icon: 'b-alert',
-                square: look.red,
-                onTap: () => showTkSheet<void>(context, (_) => DiscoverReportSheet(auth: widget.auth, business: p.business, name: p.name)),
+      actions: p == null
+          ? const []
+          : [
+              if (canChat && p.hasShop) TkRoundAction(label: 'Their shop', icon: 'b-bag', semantics: 'Their shop: ${p.name}', onTap: _busy ? null : () => _chat(tool: 'shop')),
+              if (canChat && p.hasBook) TkRoundAction(label: 'Book', icon: 'b-calendar', semantics: 'Book with ${p.name}', onTap: _busy ? null : () => _chat(tool: 'book')),
+              // Shared into a chat with a person (people-chatting §10.1):
+              // their card, opened live; Chat starts their own chat.
+              TkRoundAction(
+                label: 'Share',
+                icon: 'b-share',
+                semantics: 'Share ${p.name} with someone',
+                onTap: () => shareWithPeople(context, widget.auth, SendPeopleMessageRequestCard(type: 'business', businessId: widget.business), what: p.name),
               ),
             ],
-          ),
-        ],
-      ],
+      onMap: p == null || (p.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p.mapLink!)), 'The map didn’t open. Try again.'),
+      // Their page on the web, under Where they are.
+      onVisit: shop.isNotEmpty ? () => _visit(shop) : null,
+      onReport: p == null ? null : () => showTkSheet<void>(context, (_) => DiscoverReportSheet(auth: widget.auth, business: p.business, name: p.name)),
     );
   }
 }
 
-/// A business's photos, across, each with its caption read out.
-class _Photos extends StatelessWidget {
-  const _Photos({required this.photos, required this.name});
-  final List<DiscoverPhoto> photos;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    return SizedBox(
-      height: 168,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: photos.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, i) {
-          final p = photos[i];
-          return Semantics(
-            image: true,
-            label: (p.caption ?? '').isNotEmpty ? p.caption : 'Photo ${i + 1} of $name',
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Image.network(
-                photoUrl(p.urls, width: 480)!,
-                width: 220,
-                height: 168,
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
-                errorBuilder: (_, _, _) => Container(width: 220, height: 168, color: t.tkSoft),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
+/// A Discover profile as the business's page shows it.
+BizPage discoverPage(DiscoverProfile p) => BizPage(
+  name: p.name,
+  face: BusinessFace(name: p.name, urls: p.photo?.urls, size: 76, letterSize: 26),
+  what: [p.categoryName, p.area ?? ''].where((x) => x.isNotEmpty).join(' · '),
+  tagline: p.tagline ?? '',
+  line: p.line,
+  openNow: p.openNow,
+  hours: p.hours,
+  photos: [
+    for (final (i, x) in p.photos.indexed)
+      if (photoUrl(x.urls, width: 480) case final url?) BizPhoto(image: NetworkImage(url), label: (x.caption ?? '').isNotEmpty ? x.caption! : 'Photo ${i + 1} of ${p.name}'),
+  ],
+  address: p.address ?? '',
+  mapLink: p.mapLink ?? '',
+  visit: p.shop ?? '',
+);
 
 /// Report this business (§10, §15): why, and a note.
 class DiscoverReportSheet extends StatefulWidget {

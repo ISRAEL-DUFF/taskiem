@@ -43,7 +43,7 @@ import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
 import 'cards.dart' show CardButton;
-import 'chats.dart' show ChatRow;
+import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
 import 'composer.dart';
 import 'edits.dart';
 import 'discover.dart' show DiscoverProfileScreen;
@@ -332,8 +332,10 @@ String myChatPreview(ChatListItem c) {
   return '${c.lastMine ? 'You: ' : ''}${c.last}';
 }
 
-/// The rows of your chats (You's Chats, and Archived): a business marked
-/// Business, a person with their face, online and last line.
+/// The rows of your chats (You's Chats, and Archived), two lines each as
+/// the business's Chats: the name (a small shield after a checked
+/// business's) and the time; the last line (or typing…) and the unread
+/// count. A business's trust words and a group are said, not written.
 class MyChatRows extends StatelessWidget {
   const MyChatRows({super.key, required this.chats, required this.now, required this.onOpen, this.transport, this.live});
   final List<ChatListItem> chats;
@@ -347,90 +349,70 @@ class MyChatRows extends StatelessWidget {
   final Transport? transport;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows(context));
+
+  /// Each chat's row, to lay in a [ChatRowsCard] with others (a hairline
+  /// between them).
+  List<Widget> rows(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final c in chats)
-          _row(context, c, t, look),
-      ],
-    );
+    return [for (final c in chats) _row(context, c, t)];
   }
 
-  Widget _row(BuildContext context, ChatListItem c, TkTokens t, TkLook look) {
-    if (c.kind == 'group') return _group(context, c, t, look);
+  Widget _row(BuildContext context, ChatListItem c, TkTokens t) {
+    if (c.kind == 'group') return _group(context, c, t);
     final person = c.kind == 'person';
     final said = live?.presenceOf(c.id);
     final online = person && (said != null ? said.online == true : c.person?.online == true);
     final typing = person && live?.typing.contains(c.id) == true && c.blocked != true && c.gone != true;
     final trust = c.kind == 'business' ? listTrustWords(c.verified) : '';
     final line = typing
-        ? Text('typing…', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, color: look.limeInk))
-        : Text(myChatPreview(c), maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, color: t.muted));
+        ? Text('typing…', maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 15, weight: 600, color: unreadGreen(context)))
+        : Text(myChatPreview(c), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 15, color: t.muted));
     return Semantics(
-            // Online and typing are said, not only drawn.
-            label: person ? ['Chat with a person', if (online) 'online', if (typing) 'typing'].join(', ') : (trust.isEmpty ? 'Chat with a business' : 'Chat with a business, $trust'),
-            container: true,
-            child: ChatRow(
-              key: ValueKey('row my ${c.id}'),
-              title: c.name,
-              letter: c.name,
-              avatar: c.kind == 'person' && transport != null
-                  ? PersonFace(name: c.name, transport: transport!, photo: c.person?.photo, size: 48, online: online)
-                  // A business's logo, as Orders and the chat's head show it.
-                  : (c.kind == 'business' && c.photo != null ? BusinessFace(name: c.name, urls: c.photo!.urls, size: 48) : null),
-              marks: c.kind == 'business' ? const [(label: 'Business', off: false)] : const [],
-              time: chatTime(c.lastAt, now),
-              // A business's trust line, in its chat head's words, over
-              // the last line.
-              preview: trust.isEmpty
-                  ? line
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ExcludeSemantics(
-                          child: Row(
-                            children: [
-                              TkIcon('b-shield', size: 12, stroke: 2, color: look.limeInk),
-                              const SizedBox(width: 4),
-                              Expanded(child: Text(trust, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12, color: t.muted))),
-                            ],
-                          ),
-                        ),
-                        line,
-                      ],
-                    ),
-              unread: c.unread,
-              muted: c.muted,
-              onTap: () => onOpen(c),
-            ),
-          );
+      // Online, typing and a business's trust are said, not only drawn.
+      label: person ? ['Chat with a person', if (online) 'online', if (typing) 'typing'].join(', ') : (trust.isEmpty ? 'Chat with a business' : 'Chat with a business, $trust'),
+      container: true,
+      child: ChatRow(
+        key: ValueKey('row my ${c.id}'),
+        title: c.name,
+        letter: c.name,
+        avatar: c.kind == 'person' && transport != null
+            ? PersonFace(name: c.name, transport: transport!, photo: c.person?.photo, size: 48, online: online)
+            // A business's logo, as Orders and the chat's head show it.
+            : (c.kind == 'business' && c.photo != null ? BusinessFace(name: c.name, urls: c.photo!.urls, size: 48) : null),
+        shield: trust.isNotEmpty,
+        time: chatTime(c.lastAt, now),
+        preview: line,
+        unread: c.unread,
+        muted: c.muted,
+        onTap: () => onOpen(c),
+      ),
+    );
   }
 }
 
 extension on MyChatRows {
-  /// A group's row: its photo, "Group", who wrote last and what (or who is
-  /// typing), an @ when an unread message mentions you, its unread count.
-  Widget _group(BuildContext context, ChatListItem c, TkTokens t, TkLook look) {
+  /// A group's row: its photo, who wrote last and what (or who is typing),
+  /// an @ when an unread message mentions you, its unread count.
+  Widget _group(BuildContext context, ChatListItem c, TkTokens t) {
     final g = c.group;
     final typing = live?.groupTyping[c.id] ?? const <String>[];
     final mentioned = g?.mentioned == true && c.unread > 0;
     final words = g == null ? myChatPreview(c) : groupListLine(g);
+    final green = unreadGreen(context);
     final line = typing.isNotEmpty && g?.left != true
-        ? Text(typing.length == 1 ? 'typing…' : '${typing.length} typing…', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, color: look.limeInk))
+        ? Text(typing.length == 1 ? 'typing…' : '${typing.length} typing…', maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 15, weight: 600, color: green))
         : Text.rich(
             TextSpan(
               children: [
-                if (mentioned) TextSpan(text: '@ ', style: tkText(size: 14, weight: 700, color: look.limeInk)),
+                if (mentioned) TextSpan(text: '@ ', style: tkText(size: 15, weight: 700, color: green)),
                 TextSpan(text: words),
               ],
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tkText(size: 14, color: t.muted),
+            softWrap: false,
+            style: tkText(size: 15, color: t.muted),
           );
     return Semantics(
       label: ['A group', if (mentioned) 'you were mentioned', if (typing.isNotEmpty) 'typing', if (g?.left == true) 'you are no longer in it'].join(', '),
@@ -440,7 +422,6 @@ extension on MyChatRows {
         title: c.name,
         letter: c.name,
         avatar: transport == null ? null : PersonFace(name: c.name, transport: transport!, photo: g?.photo, size: 48),
-        marks: const [(label: 'Group', off: false)],
         time: chatTime(c.lastAt, now),
         preview: line,
         unread: c.unread,

@@ -190,6 +190,7 @@ deleteCountedBy
 
 # Find a business (M3)
 explore
+exploreProfile
 
 # "Give this to…" on a card: the people, and the task (M3)
 listStaffTasks

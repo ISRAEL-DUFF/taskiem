@@ -2955,9 +2955,9 @@
       "context": "A decision without approval.decide"
     },
     "wa.approval.expires": {
-      "text": "This request expires {time} UTC.",
+      "text": "This request expires {time}.",
       "reviewed": true,
-      "context": "An approval request's last line"
+      "context": "An approval request's last line; {time} is Lagos time (12 Dec 19:59)"
     },
     "wa.approval.level": {
       "text": "{env}, level {level} of {levels}",
