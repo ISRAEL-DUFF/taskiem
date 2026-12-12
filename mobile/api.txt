@@ -161,9 +161,12 @@ discoverCategories
 discoverProfile
 discoverReport
 # The market (§10.1): products and services across businesses, and its
-# first screen.
+# first screen (both POSTs: the place in the body); an item's page and a
+# service's free times without a chat.
 discoverItems
 discoverHome
+discoverItem
+discoverServiceTimes
 getDiscoverSettings
 putDiscoverSettings
 

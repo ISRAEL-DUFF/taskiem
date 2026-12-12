@@ -4,16 +4,48 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/israel-duff/taskiem/templates"
 )
 
-// marketItems reads GET /v1/discover/items as c.
+// marketBody is the body of POST /v1/discover/items (or home) asking what
+// query says, written as a query string for short: near=lat,lng, numbers
+// and open_now as JSON.
+func marketBody(t *testing.T, query string) map[string]any {
+	t.Helper()
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := map[string]any{}
+	for k := range q {
+		v := q.Get(k)
+		switch k {
+		case "near":
+			la, ln, _ := strings.Cut(v, ",")
+			lat, _ := strconv.ParseFloat(la, 64)
+			lng, _ := strconv.ParseFloat(ln, 64)
+			body[k] = map[string]any{"lat": lat, "lng": lng}
+		case "min_kobo", "max_kobo", "offset":
+			n, _ := strconv.Atoi(v)
+			body[k] = n
+		case "open_now":
+			body[k] = v == "true"
+		default:
+			body[k] = v
+		}
+	}
+	return body
+}
+
+// marketItems reads POST /v1/discover/items as c.
 func marketItems(t *testing.T, c *client, query string) ([]map[string]any, bool) {
 	t.Helper()
-	out := c.must(200, "GET", "/v1/discover/items?"+query, nil)
+	out := c.must(200, "POST", "/v1/discover/items", marketBody(t, query))
 	items := []map[string]any{}
 	for _, it := range out["items"].([]any) {
 		items = append(items, it.(map[string]any))
@@ -193,7 +225,7 @@ func TestDiscoverMarket(t *testing.T) {
 	if got := marketNames(t, ask(), "kind=product&sort=price_up"); !sameNames(got, "Fried plantain", "Chapman", "Jollof rice", "Lace top", "Ankara dress") {
 		t.Fatalf("products by price up: %v", got)
 	}
-	ask().must(400, "GET", "/v1/discover/items?kind=rental", nil)
+	ask().must(400, "POST", "/v1/discover/items", marketBody(t, "kind=rental"))
 	// Words: an item's name (a plural finds it), description and category,
 	// and its business's name.
 	for q, want := range map[string][]string{"jollof": {"Jollof rice"}, "dresses": {"Ankara dress"}, "dodo": {"Fried plantain"},
@@ -206,14 +238,14 @@ func TestDiscoverMarket(t *testing.T) {
 	if got := marketNames(t, ask(), "category=fashion&sort=price_down"); !sameNames(got, "Ankara dress", "Lace top") {
 		t.Fatalf("fashion: %v", got)
 	}
-	ask().must(400, "GET", "/v1/discover/items?category=cakes", nil)
+	ask().must(400, "POST", "/v1/discover/items", marketBody(t, "category=cakes"))
 	if got := marketNames(t, ask(), "area=ikeja&sort=price_up"); !sameNames(got, "Lace top", "Ankara dress") {
 		t.Fatalf("in Ikeja: %v", got)
 	}
 	if got := marketNames(t, ask(), "min_kobo=100000&max_kobo=900000&sort=price_up"); !sameNames(got, "Chapman", "Jollof rice", "Small chops tray", "Lace top") {
 		t.Fatalf("between 1,000 and 9,000 naira: %v", got)
 	}
-	ask().must(400, "GET", "/v1/discover/items?min_kobo=-1", nil)
+	ask().must(400, "POST", "/v1/discover/items", marketBody(t, "min_kobo=-1"))
 	if got := marketNames(t, ask(), "delivers_to=YABA&sort=price_up"); !sameNames(got, "Fried plantain", "Chapman", "Jollof rice") {
 		t.Fatalf("delivered to Yaba: %v", got)
 	}
@@ -234,8 +266,15 @@ func TestDiscoverMarket(t *testing.T) {
 	if got := marketNames(t, ask(), "near=6.509,3.378&sort=price_down&kind=product"); !sameNames(got, "Ankara dress", "Lace top", "Jollof rice", "Chapman", "Fried plantain") {
 		t.Fatalf("price down with a place: %v", got)
 	}
-	ask().must(400, "GET", "/v1/discover/items?near=91,3", nil)
-	ask().must(400, "GET", "/v1/discover/items?sort=cheapest", nil)
+	ask().must(400, "POST", "/v1/discover/items", marketBody(t, "near=91,3"))
+	ask().must(400, "POST", "/v1/discover/items", marketBody(t, "sort=cheapest"))
+	// A place is never in an address: the reads are POSTs.
+	if st, _ := ask().do("GET", "/v1/discover/items?near=6.5,3.3", nil); st == 200 {
+		t.Fatalf("GET items: %d", st)
+	}
+	if st, _ := ask().do("GET", "/v1/discover/home", nil); st == 200 {
+		t.Fatalf("GET home: %d", st)
+	}
 
 	// A change to a shop shows after one sweep.
 	mamas.must(201, "POST", "/v1/tables/"+table+"/rows", map[string]any{"row": map[string]any{"name": "Moi moi", "price": 700, "available": true}}, "Idempotency-Key", "moi")
@@ -291,7 +330,7 @@ func TestDiscoverMarket(t *testing.T) {
 	// from one business), Book, and
 	// Mama's open near; in Ikeja Fashion has only 2 products, so no row,
 	// and Ade is closed: nothing, so anywhere.
-	home := ask().must(200, "GET", "/v1/discover/home?area=Yaba&near=6.509,3.378", nil)
+	home := ask().must(200, "POST", "/v1/discover/home", marketBody(t, "area=Yaba&near=6.509,3.378"))
 	rows := home["rows"].([]any)
 	if home["scope"] != "area" || home["area"] != "Yaba" || len(rows) != 1 {
 		t.Fatalf("home in Yaba: %v", home)
@@ -311,11 +350,11 @@ func TestDiscoverMarket(t *testing.T) {
 	if open[1].(map[string]any)["name"] != "Bisi Bakes" {
 		t.Fatalf("open near, those with no place after: %v", open)
 	}
-	home = ask().must(200, "GET", "/v1/discover/home?area=Ikeja", nil)
+	home = ask().must(200, "POST", "/v1/discover/home", marketBody(t, "area=Ikeja"))
 	if home["scope"] != "anywhere" || home["area"] != nil || len(home["rows"].([]any)) != 1 || len(home["book"].([]any)) != 1 {
 		t.Fatalf("nothing in Ikeja, so anywhere: %v", home)
 	}
-	ask().must(400, "GET", "/v1/discover/home?near=1", nil)
+	ask().must(400, "POST", "/v1/discover/home", map[string]any{"near": "1"})
 
 	// Pages of 20.
 	bulk := []map[string]any{}
@@ -332,9 +371,9 @@ func TestDiscoverMarket(t *testing.T) {
 	if len(page) != 3 || more || page[0]["item"].(map[string]any)["name"] != "Rice bag 20" {
 		t.Fatalf("the second page: %d %v", len(page), more)
 	}
-	ask().must(400, "GET", "/v1/discover/items?offset=201", nil)
+	ask().must(400, "POST", "/v1/discover/items", marketBody(t, "offset=201"))
 	// Wholesale has 23 from one business: its row anywhere has 3.
-	home = ask().must(200, "GET", "/v1/discover/home", nil)
+	home = ask().must(200, "POST", "/v1/discover/home", nil)
 	found := false
 	for _, r := range home["rows"].([]any) {
 		if r := r.(map[string]any); r["key"] == "wholesale" {

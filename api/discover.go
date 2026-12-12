@@ -6,9 +6,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -37,8 +37,12 @@ import (
 // search only, and is never written or logged.
 //
 // The market (§10.1) reads the products and services of the listed
-// businesses: GET /v1/discover/items (filtered, sorted, in pages) and
-// GET /v1/discover/home (the first screen in one call).
+// businesses: POST /v1/discover/items (filtered, sorted, in pages) and
+// POST /v1/discover/home (the first screen in one call), POSTs as the
+// search is, to keep the person's place out of addresses; an item's page
+// (GET /v1/discover/{business}/items/{item}) and a service's free times
+// (GET /v1/discover/{business}/services/{service}/times), without a chat,
+// look through the customer door (customer.look, discover_item.go).
 //
 // A business turns its listing on or off and gives what it lacks in
 // GET/PUT /v1/settings/discover. Taskiem's moderators take a listing out
@@ -47,10 +51,12 @@ import (
 func (s *Server) discoverRoutes(r chi.Router) {
 	r.Post("/discover/search", s.discoverSearch)
 	r.Get("/discover/categories", s.discoverCategories)
-	r.Get("/discover/items", s.discoverItems)
-	r.Get("/discover/home", s.discoverHome)
+	r.Post("/discover/items", s.discoverItems)
+	r.Post("/discover/home", s.discoverHome)
 	r.Get("/discover/{business}", s.discoverProfile)
 	r.Post("/discover/{business}/report", s.discoverReport)
+	r.Get("/discover/{business}/items/{item}", s.discoverItemRoute)
+	r.Get("/discover/{business}/services/{service}/times", s.discoverServiceTimes)
 }
 
 // discoverPerson is the person a Discover route is for: any user session
@@ -96,8 +102,8 @@ func (s *Server) discoverSearch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if in.Near != nil && (math.IsNaN(in.Near.Lat) || math.IsNaN(in.Near.Lng) || in.Near.Lat < -90 || in.Near.Lat > 90 || in.Near.Lng < -180 || in.Near.Lng > 180) {
-		writeErr(w, http.StatusBadRequest, "near is a latitude (-90 to 90) and a longitude (-180 to 180).")
+	if !okNear(in.Near) {
+		writeErr(w, http.StatusBadRequest, badNear)
 		return
 	}
 	if in.Offset < 0 || in.Offset > discover.MaxOffset {
@@ -117,38 +123,66 @@ func (s *Server) discoverSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"results": results, "more": more})
 }
 
-// parseNear reads near=lat,lng ("" for none).
-func parseNear(v string) (*discover.Location, error) {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return nil, nil
-	}
-	la, ln, ok := strings.Cut(v, ",")
-	lat, err1 := strconv.ParseFloat(strings.TrimSpace(la), 64)
-	lng, err2 := strconv.ParseFloat(strings.TrimSpace(ln), 64)
-	if !ok || err1 != nil || err2 != nil || math.IsNaN(lat) || math.IsNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 {
-		return nil, errors.New("near is a latitude (-90 to 90) and a longitude (-180 to 180), as near=6.5,3.38")
-	}
-	return &discover.Location{Lat: lat, Lng: lng}, nil
+// badNear: a place that is not a latitude and a longitude.
+const badNear = "near is a latitude (-90 to 90) and a longitude (-180 to 180)."
+
+func okNear(near *discover.Location) bool {
+	return near == nil || !(math.IsNaN(near.Lat) || math.IsNaN(near.Lng) || near.Lat < -90 || near.Lat > 90 || near.Lng < -180 || near.Lng > 180)
 }
 
-// discoverItems is GET /v1/discover/items: the market (§10.1), the
-// products and services of the businesses shown in Discover, in pages of
-// 20: kind (product or service; both), q (an item's name, description and
-// category, the business's name), category (one of the businesses'),
-// area, near=lat,lng (how far, and the nearest first), open_now,
-// delivers_to (an area the shop delivers to), min_kobo and max_kobo, sort
-// (nearest, price_up, price_down; nearest by default with near, else the
-// best matches, those with a photo, then the newest) and offset. Never a
-// business the person reported. Nothing of the request is kept.
+// decodeMaybeBody decodes a JSON body as decodeBody does; no body at all
+// is an empty one.
+func decodeMaybeBody(r *http.Request, v any) error {
+	err := decodeBody(r, v)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
+// marketRequest is what the market is asked: the body of POST
+// /v1/discover/items (and, of it, area and near, of POST
+// /v1/discover/home).
+type marketRequest struct {
+	Kind       string             `json:"kind"`
+	Words      string             `json:"q"`
+	Category   string             `json:"category"`
+	Area       string             `json:"area"`
+	Near       *discover.Location `json:"near"`
+	OpenNow    bool               `json:"open_now"`
+	DeliversTo string             `json:"delivers_to"`
+	MinKobo    *int64             `json:"min_kobo"`
+	MaxKobo    *int64             `json:"max_kobo"`
+	Sort       string             `json:"sort"`
+	Offset     int                `json:"offset"`
+}
+
+// discoverItems is POST /v1/discover/items {kind, q, category, area,
+// near: {lat, lng}, open_now, delivers_to, min_kobo, max_kobo, sort,
+// offset}: the market (§10.1), the products and services of the
+// businesses shown in Discover, in pages of 20: kind (product or service;
+// both), q (an item's name, description and category, the business's
+// name), category (one of the businesses'), area, near (how far, and the
+// nearest first), open_now, delivers_to (an area the shop delivers to),
+// min_kobo and max_kobo, sort (nearest, price_up, price_down; nearest by
+// default with near, else the best matches, those with a photo, then the
+// newest) and offset. Never a business the person reported. A POST, as
+// the search is, so the person's place travels in the body, where no
+// address bar, history or access log keeps it; nothing of the request is
+// kept.
 func (s *Server) discoverItems(w http.ResponseWriter, r *http.Request) {
 	person, ok := discoverPerson(w, r)
 	if !ok {
 		return
 	}
-	q := r.URL.Query()
-	in := discover.MarketQuery{Kind: strings.TrimSpace(q.Get("kind")), Words: strings.TrimSpace(q.Get("q")), Category: strings.TrimSpace(q.Get("category")),
-		Area: strings.TrimSpace(q.Get("area")), DeliversTo: strings.TrimSpace(q.Get("delivers_to")), Sort: strings.TrimSpace(q.Get("sort"))}
+	var req marketRequest
+	if err := decodeMaybeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	in := discover.MarketQuery{Kind: strings.TrimSpace(req.Kind), Words: strings.TrimSpace(req.Words), Category: strings.TrimSpace(req.Category),
+		Area: strings.TrimSpace(req.Area), DeliversTo: strings.TrimSpace(req.DeliversTo), Sort: strings.TrimSpace(req.Sort), Near: req.Near,
+		OpenNow: req.OpenNow, MinKobo: req.MinKobo, MaxKobo: req.MaxKobo, Offset: req.Offset}
 	if in.Kind != "" && in.Kind != discover.KindProduct && in.Kind != discover.KindService {
 		writeErr(w, http.StatusBadRequest, "kind is product or service.")
 		return
@@ -161,36 +195,22 @@ func (s *Server) discoverItems(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "That is not one of Discover's categories.")
 		return
 	}
-	near, err := parseNear(q.Get("near"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	if !okNear(in.Near) {
+		writeErr(w, http.StatusBadRequest, badNear)
 		return
-	}
-	in.Near = near
-	if v := q.Get("open_now"); v != "" {
-		b, err := strconv.ParseBool(v)
-		if err != nil {
-			writeErr(w, http.StatusBadRequest, "open_now is true or false.")
-			return
-		}
-		in.OpenNow = b
 	}
 	for _, p := range []struct {
 		name string
-		to   **int64
-	}{{"min_kobo", &in.MinKobo}, {"max_kobo", &in.MaxKobo}} {
-		if v := q.Get(p.name); v != "" {
-			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || n < 0 {
-				writeErr(w, http.StatusBadRequest, p.name+" is a whole number of kobo, 0 or more.")
-				return
-			}
-			*p.to = &n
+		v    *int64
+	}{{"min_kobo", in.MinKobo}, {"max_kobo", in.MaxKobo}} {
+		if p.v != nil && *p.v < 0 {
+			writeErr(w, http.StatusBadRequest, p.name+" is a whole number of kobo, 0 or more.")
+			return
 		}
 	}
 	switch in.Sort {
 	case "":
-		if near != nil {
+		if in.Near != nil {
 			in.Sort = discover.SortNearest
 		}
 	case discover.SortNearest, discover.SortPriceUp, discover.SortPriceDown:
@@ -198,13 +218,9 @@ func (s *Server) discoverItems(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "sort is nearest, price_up or price_down.")
 		return
 	}
-	if v := q.Get("offset"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 || n > discover.MaxOffset {
-			writeErr(w, http.StatusBadRequest, fmt.Sprintf("offset is from 0 to %d.", discover.MaxOffset))
-			return
-		}
-		in.Offset = n
+	if in.Offset < 0 || in.Offset > discover.MaxOffset {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("offset is from 0 to %d.", discover.MaxOffset))
+		return
 	}
 	if !s.limiter("discover-search:"+person.String(), 2*time.Second, 30).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "You are searching too fast. Wait a moment and try again.")
@@ -220,32 +236,40 @@ func (s *Server) discoverItems(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "more": more})
 }
 
-// discoverHome is GET /v1/discover/home?area=&near=lat,lng: the market's
-// first screen in one call: a row for each category with products in the
-// area (3 or more, up to 10 each), the Book row (up to 10 services with a
-// free time, the soonest first) and up to 10 businesses open now, the
-// nearest first. When the area has none of them, anywhere: scope says
-// which (area or anywhere).
+// discoverHome is POST /v1/discover/home {area, near: {lat, lng}}: the
+// market's first screen in one call: a row for each category with
+// products in the area (3 or more, up to 10 each), the Book row (up to 10
+// services with a free time, the soonest first) and up to 10 businesses
+// open now, the nearest first. When the area has none of them, anywhere:
+// scope says which (area or anywhere). A POST, so the place is never in
+// an address.
 func (s *Server) discoverHome(w http.ResponseWriter, r *http.Request) {
 	person, ok := discoverPerson(w, r)
 	if !ok {
 		return
 	}
-	area := strings.TrimSpace(r.URL.Query().Get("area"))
+	var in struct {
+		Area string             `json:"area"`
+		Near *discover.Location `json:"near"`
+	}
+	if err := decodeMaybeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	area := strings.TrimSpace(in.Area)
 	if utf8.RuneCountInString(area) > 80 {
 		writeErr(w, http.StatusBadRequest, "An area is up to 80 letters.")
 		return
 	}
-	near, err := parseNear(r.URL.Query().Get("near"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	if !okNear(in.Near) {
+		writeErr(w, http.StatusBadRequest, badNear)
 		return
 	}
 	if !s.limiter("discover-search:"+person.String(), 2*time.Second, 30).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "You are searching too fast. Wait a moment and try again.")
 		return
 	}
-	home, err := discover.HomeOf(r.Context(), s.Store.Pool, area, near, s.reporterDigest(person), time.Now())
+	home, err := discover.HomeOf(r.Context(), s.Store.Pool, area, in.Near, s.reporterDigest(person), time.Now())
 	if err != nil {
 		s.fail(w, r, err)
 		return

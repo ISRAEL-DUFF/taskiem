@@ -32992,7 +32992,7 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /v1/discover/items:
-    get:
+    post:
       operationId: discoverItems
       tags:
       - You
@@ -33001,73 +33001,58 @@ paths:
         products while its listing offers Their shop and services while it offers Book, as of the last time its listing
         was written. `kind` (product or service; both), `q` (an item''s name, description and category, and its
         business''s name, each word as Discover''s search reads it), `category` (a key of GET /v1/discover/categories),
-        `area` (as Discover''s), `near` (lat,lng: `km`, and the nearest first by default), `open_now`, `delivers_to` (an
-        area the shop delivers to), `min_kobo` and `max_kobo`, `sort` (nearest, price_up, price_down; without one, or
-        nearest with no `near`, the best matches for `q`, then those with a photo, then the newest). Never a hidden
-        listing, nor a business the person reported. 20 a page (`offset`, 0 to 200; `more` while another waits). Nothing
-        of a request is kept. A personal session reaches it, and a business session for its person; API keys are
-        refused (403). Shares the search''s 30 a minute per person (429).'
+        `area` (as Discover''s), `near` (the person''s place: `km`, and the nearest first by default), `open_now`,
+        `delivers_to` (an area the shop delivers to), `min_kobo` and `max_kobo`, `sort` (nearest, price_up, price_down;
+        without one, or nearest with no `near`, the best matches for `q`, then those with a photo, then the newest).
+        Never a hidden listing, nor a business the person reported. 20 a page (`offset`, 0 to 200; `more` while another
+        waits). A POST, as the search is, so the place travels in the body; an empty body asks for everything. Nothing
+        of a request is kept or logged. A personal session reaches it, and a business session for its person; API keys
+        are refused (403). Shares the search''s 30 a minute per person (429).'
       security:
       - sessionCookie: []
+        csrfHeader: []
       - sessionToken: []
       - apiKey: []
-      parameters:
-      - name: kind
-        in: query
-        schema:
-          type: string
-          enum: [product, service]
-      - name: q
-        in: query
-        schema:
-          type: string
-          maxLength: 100
-      - name: category
-        in: query
-        schema:
-          type: string
-      - name: area
-        in: query
-        schema:
-          type: string
-          maxLength: 80
-      - name: near
-        in: query
-        description: The person's place, lat,lng (6.5,3.38)
-        schema:
-          type: string
-      - name: open_now
-        in: query
-        schema:
-          type: boolean
-      - name: delivers_to
-        in: query
-        schema:
-          type: string
-          maxLength: 80
-      - name: min_kobo
-        in: query
-        schema:
-          type: integer
-          format: int64
-          minimum: 0
-      - name: max_kobo
-        in: query
-        schema:
-          type: integer
-          format: int64
-          minimum: 0
-      - name: sort
-        in: query
-        schema:
-          type: string
-          enum: [nearest, price_up, price_down]
-      - name: offset
-        in: query
-        schema:
-          type: integer
-          minimum: 0
-          maximum: 200
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                kind:
+                  type: string
+                  enum: [product, service, '']
+                q:
+                  type: string
+                  maxLength: 100
+                category:
+                  type: string
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+                open_now:
+                  type: boolean
+                delivers_to:
+                  type: string
+                  maxLength: 80
+                min_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                max_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                sort:
+                  type: string
+                  enum: [nearest, price_up, price_down, '']
+                offset:
+                  type: integer
+                  minimum: 0
+                  maximum: 200
       responses:
         '200':
           description: The items
@@ -33086,7 +33071,7 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /v1/discover/home:
-    get:
+    post:
       operationId: discoverHome
       tags:
       - You
@@ -33094,23 +33079,26 @@ paths:
       description: 'The market''s first screen in one call, in `area` (none: anywhere): a row for each category with
         products there (up to 10 each, at most 3 from one business; a category with fewer than 3 is left out), the
         fullest first; `book`, up to 10 services with a free time, the soonest first; `open_near`, up to 10 businesses open
-        now, the nearest first with `near` (lat,lng). When the area has none of them, anywhere: `scope` says which
-        (area or anywhere). Never a hidden listing, nor a business the person reported. Nothing of a request is kept.'
+        now, the nearest first with `near`. When the area has none of them, anywhere: `scope` says which (area or
+        anywhere). Never a hidden listing, nor a business the person reported. A POST so the place travels in the body
+        (an empty body: anywhere, no place); nothing of a request is kept or logged.'
       security:
       - sessionCookie: []
+        csrfHeader: []
       - sessionToken: []
       - apiKey: []
-      parameters:
-      - name: area
-        in: query
-        schema:
-          type: string
-          maxLength: 80
-      - name: near
-        in: query
-        description: The person's place, lat,lng (6.5,3.38)
-        schema:
-          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
       responses:
         '200':
           description: The first screen
@@ -33204,6 +33192,114 @@ paths:
                     type: boolean
                   words:
                     type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/{business}/items/{item}:
+    get:
+      operationId: discoverItem
+      tags:
+      - You
+      summary: An item's page in Discover
+      description: 'A product or a service of a business in the market (taskiem-for-everyone §10.1), without a chat:
+        `business` (as the market''s, with its hours'' line, `has_shop`, `has_book` and the person''s own `chat` when
+        they have one; no `km`, as the page takes no place: the tile it was opened from has it), `item` (its whole
+        description, every photo by width, how few are left, sizes and colours with the id an order names, a service''s
+        minutes, next free start, whether it comes to you and where; `open` says whether it can be ordered or booked in
+        the chat now, `closed` why not), `delivery` for a product (pickup and where, delivery and its areas'' fees, when
+        it is paid), and `more`, up to 3 other items of the business as the market shows them. `kind` says which the id
+        is, as the market''s tile does (without it a product, else a service). A product while the listing offers Their
+        shop, a service while it offers Book. Read through the customer door as a look: nothing is written. 404 for a
+        business that is not listed, whose listing is hidden or its page suspended, one the person reported, or an item
+        it does not show. To order or book, open the chat (POST /v1/me/chats `{business_id, from: "discover"}`, or
+        `chat`) and place it there (POST /v1/me/chats/{id}/orders, POST /v1/me/chats/{id}/bookings). Shares the
+        profile''s 60 a minute per person (429).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [product, service]
+      responses:
+        '200':
+          description: The item's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverItemPage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/{business}/services/{service}/times:
+    get:
+      operationId: discoverServiceTimes
+      tags:
+      - You
+      summary: Free times for a service in Discover
+      description: 'The days with a free time (as far ahead as the business takes bookings), and the free times of one
+        day (`day`, or the first with any), for one of its services, without a chat: exactly what its chat''s Book sheet
+        shows (GET /v1/me/chats/{id}/services/{service}/times). Only whether a time is free, never who booked. While the
+        listing offers Book; 404 as an item''s page. Read through the customer door as a look: nothing is written.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: service
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: day
+        in: query
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The days and times
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [service, days, times]
+                properties:
+                  service:
+                    $ref: '#/components/schemas/LinkService'
+                  days:
+                    type: array
+                    items:
+                      type: string
+                      format: date
+                  day:
+                    type: string
+                    format: date
+                  times:
+                    type: array
+                    items:
+                      type: string
+                      format: date-time
         default:
           $ref: '#/components/responses/Error'
   /v1/settings/discover:
@@ -61936,6 +62032,12 @@ components:
         buffer:
           type: string
           description: Minutes kept free after each booking (default 0)
+        comes_to_you:
+          type: string
+          description: A services table's yes/no column, whether the business comes to the customer (Discover's market)
+        travels_to:
+          type: string
+          description: A services table's text column, the areas it travels to, separated by commas or new lines
     StorefrontRequest:
       type: object
       required: [slug, draft]
@@ -62190,6 +62292,14 @@ components:
           type: integer
         buffer_minutes:
           type: integer
+        comes_to_you:
+          type: boolean
+          description: A service the business does at the customer's place
+        travels_to:
+          type: array
+          items:
+            type: string
+          description: The areas it travels to
     StorefrontCatalogue:
       type: object
       required: [items, synced_at, error]
@@ -62222,6 +62332,16 @@ components:
           maxLength: 60
         available:
           type: boolean
+        comes_to_you:
+          type: boolean
+          description: A service's, where the list maps a comes to you column
+        travels_to:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 80
+          description: The areas a service travels to, where the list maps a travels to column
     FrontItems:
       type: object
       required: [table_id, items, takes]
@@ -65542,6 +65662,9 @@ components:
               type: string
               format: date-time
               description: A service's next free start, as of the last time the market was written.
+            comes_to_you:
+              type: boolean
+              description: A service the business does at the customer's place.
     DiscoverHome:
       type: object
       required: [scope, rows, book, open_near]
@@ -65582,6 +65705,148 @@ components:
           description: Businesses open now, the nearest first.
           items:
             $ref: '#/components/schemas/DiscoverResult'
+    DiscoverItemPage:
+      type: object
+      required: [business, item, more]
+      description: An item's page in Discover.
+      properties:
+        business:
+          type: object
+          required: [id, name, area, open_now, hours, checked, photo, has_shop, has_book]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            area:
+              type: string
+            open_now:
+              type: boolean
+            line:
+              type: string
+              description: The line under its name ("Open now, closes at 18:00").
+            hours:
+              type: object
+              additionalProperties: true
+              description: Opening hours, Monday first (as a storefront's).
+            checked:
+              type: boolean
+              description: The business proved who it is beyond a phone; show a shield.
+            photo:
+              type: object
+              additionalProperties:
+                type: string
+              description: Its photo's sizes, by width; `{}` without one.
+            has_shop:
+              type: boolean
+            has_book:
+              type: boolean
+            chat:
+              type: string
+              format: uuid
+              description: The person's own conversation with the business, when they have one.
+        item:
+          type: object
+          required: [id, kind, name, photos, available, comes_to_you, open]
+          properties:
+            id:
+              type: string
+            kind:
+              type: string
+              enum: [product, service]
+            name:
+              type: string
+            description:
+              type: string
+              description: Its whole description.
+            price_kobo:
+              type: integer
+              format: int64
+            photos:
+              type: array
+              description: Every photo, the main one first, each its URLs by width.
+              items:
+                $ref: '#/components/schemas/StorefrontImage'
+            available:
+              type: boolean
+            few_left:
+              type: integer
+              description: How many are left, when 5 or fewer.
+            category:
+              type: string
+            sizes:
+              type: array
+              description: A product's sizes and colours; an order's line names one by its id (item_id).
+              items:
+                type: object
+                required: [id, variant, available]
+                properties:
+                  id:
+                    type: string
+                  variant:
+                    type: object
+                    additionalProperties:
+                      type: string
+                  price_kobo:
+                    type: integer
+                  available:
+                    type: boolean
+                  few_left:
+                    type: integer
+                  photo:
+                    $ref: '#/components/schemas/StorefrontImage'
+            choices:
+              type: array
+              items:
+                $ref: '#/components/schemas/VariantChoice'
+            ready_in:
+              type: integer
+              description: Minutes a dish takes.
+            minutes:
+              type: integer
+              description: A service's length.
+            next_free:
+              type: string
+              format: date-time
+              description: A service's next free start, as its chat's Book sheet has it; none while bookings are closed.
+            comes_to_you:
+              type: boolean
+              description: A service the business does at the customer's place.
+            travels_to:
+              type: array
+              items:
+                type: string
+              description: The areas it travels to, for a service that comes to you.
+            open:
+              type: boolean
+              description: It can be ordered or booked in the business's chat now.
+            closed:
+              type: string
+              description: Why it cannot, in words to show.
+        delivery:
+          type: object
+          required: [pickup, delivery, zones, payment]
+          description: How a product is had.
+          properties:
+            pickup:
+              type: boolean
+            pickup_address:
+              type: string
+            delivery:
+              type: boolean
+            zones:
+              type: array
+              items:
+                $ref: '#/components/schemas/DeliveryZone'
+            payment:
+              type: string
+              description: When it is paid (at_order, after_accept, none).
+        more:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/DiscoverMarketEntry'
     DiscoverListing:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book]

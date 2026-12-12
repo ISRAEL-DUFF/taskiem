@@ -306,13 +306,13 @@ func TestDiscoverNarrowFunctions(t *testing.T) {
 		"taskiem_discover_search(text,text,text[],double precision,double precision,integer,integer)": "TABLE(business uuid, name text, category text, area text, photo jsonb, hours jsonb, can_chat boolean, checked boolean, km double precision)",
 		"taskiem_discover_profile(uuid)": "TABLE(business uuid, name text, tagline text, category text, area text, address text, map_link text, photo jsonb, photos jsonb, " +
 			"hours jsonb, shop text, can_chat boolean, has_shop boolean, has_book boolean, checked boolean)",
-		// The market (01492): tile columns only.
+		// The market (01492, 01493): tile columns only.
 		"taskiem_market_items(text,text,text,text,double precision,double precision,boolean,text,bigint,bigint,text,timestamp with time zone,bytea,integer,integer)": "TABLE(business uuid, " +
 			"business_name text, business_area text, business_photo jsonb, hours jsonb, checked boolean, km double precision, item_id text, kind text, name text, line text, " +
-			"price_kobo bigint, photo_320 text, photo_800 text, few_left boolean, minutes integer, next_free timestamp with time zone)",
+			"price_kobo bigint, photo_320 text, photo_800 text, few_left boolean, minutes integer, next_free timestamp with time zone, comes_to_you boolean)",
 		"taskiem_market_home(text,double precision,double precision,timestamp with time zone,bytea)": "TABLE(row_key text, business uuid, " +
 			"business_name text, business_area text, business_photo jsonb, hours jsonb, checked boolean, km double precision, item_id text, kind text, name text, line text, " +
-			"price_kobo bigint, photo_320 text, photo_800 text, few_left boolean, minutes integer, next_free timestamp with time zone)",
+			"price_kobo bigint, photo_320 text, photo_800 text, few_left boolean, minutes integer, next_free timestamp with time zone, comes_to_you boolean)",
 		"taskiem_market_open_near(text,double precision,double precision,timestamp with time zone,bytea,integer)": "TABLE(business uuid, name text, category text, area text, " +
 			"photo jsonb, hours jsonb, can_chat boolean, checked boolean, km double precision)",
 	} {

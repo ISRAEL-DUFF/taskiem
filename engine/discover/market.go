@@ -72,6 +72,7 @@ type marketRow struct {
 	Category   string     `json:"item_category"`
 	DeliversTo []string   `json:"delivers_to"`
 	Words      string     `json:"words"`
+	ComesToYou bool       `json:"comes_to_you"`
 }
 
 // marketTx writes the business's market (its products while the listing
@@ -130,6 +131,7 @@ func marketTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, st Settings, now
 			}
 			m := it.DurationMinutes
 			r.Minutes = &m
+			r.ComesToYou = it.ComesToYou
 			if t, ok := next[it.ID]; ok {
 				t = t.UTC()
 				r.NextFree = &t
@@ -157,16 +159,16 @@ func marketTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, st Settings, now
 		lat, lng = &l.Location.Lat, &l.Location.Lng
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO market_items (tenant_id, kind, item_id, position, name, line, price_kobo, photo_320, photo_800, few_left, minutes,
-		  next_free, item_category, categories, area, lat, lng, delivers_to, words, refreshed_at)
+		  next_free, item_category, categories, area, lat, lng, delivers_to, words, comes_to_you, refreshed_at)
 		SELECT $1, r.kind, r.item_id, r.position, r.name, r.line, r.price_kobo, r.photo_320, r.photo_800, r.few_left, r.minutes,
-		  r.next_free, r.item_category, $3, $4, $5, $6, COALESCE(r.delivers_to, '{}'), r.words, now()
+		  r.next_free, r.item_category, $3, $4, $5, $6, COALESCE(r.delivers_to, '{}'), r.words, COALESCE(r.comes_to_you, false), now()
 		  FROM jsonb_to_recordset($2::jsonb) AS r(kind text, item_id text, position int, name text, line text, price_kobo bigint, photo_320 text,
-		    photo_800 text, few_left boolean, minutes int, next_free timestamptz, item_category text, delivers_to text[], words text)
+		    photo_800 text, few_left boolean, minutes int, next_free timestamptz, item_category text, delivers_to text[], words text, comes_to_you boolean)
 		ON CONFLICT (tenant_id, kind, item_id) DO UPDATE SET position = EXCLUDED.position, name = EXCLUDED.name, line = EXCLUDED.line,
 		  price_kobo = EXCLUDED.price_kobo, photo_320 = EXCLUDED.photo_320, photo_800 = EXCLUDED.photo_800, few_left = EXCLUDED.few_left,
 		  minutes = EXCLUDED.minutes, next_free = EXCLUDED.next_free, item_category = EXCLUDED.item_category, categories = EXCLUDED.categories,
 		  area = EXCLUDED.area, lat = EXCLUDED.lat, lng = EXCLUDED.lng, delivers_to = EXCLUDED.delivers_to, words = EXCLUDED.words,
-		  refreshed_at = now()`,
+		  comes_to_you = EXCLUDED.comes_to_you, refreshed_at = now()`,
 		tenant, raw, l.categoryKeys(), l.Area, lat, lng)
 	return err
 }
@@ -402,6 +404,8 @@ type MarketItem struct {
 	FewLeft   bool       `json:"few_left"`
 	Minutes   *int       `json:"minutes,omitempty"`
 	NextFree  *time.Time `json:"next_free,omitempty"`
+	// ComesToYou: a service the business does at the customer's place.
+	ComesToYou bool `json:"comes_to_you"`
 }
 
 // MarketEntry is one tile: an item and its business.
@@ -423,7 +427,7 @@ func scanEntry(r pgx.CollectableRow, now time.Time, lead ...any) (MarketEntry, e
 	var photo, hours []byte
 	var p320, p800 *string
 	dest := append(lead, &e.Business.ID, &e.Business.Name, &e.Business.Area, &photo, &hours, &e.Business.Checked, &e.Business.Km,
-		&e.Item.ID, &e.Item.Kind, &e.Item.Name, &e.Item.Line, &e.Item.PriceKobo, &p320, &p800, &e.Item.FewLeft, &e.Item.Minutes, &e.Item.NextFree)
+		&e.Item.ID, &e.Item.Kind, &e.Item.Name, &e.Item.Line, &e.Item.PriceKobo, &p320, &p800, &e.Item.FewLeft, &e.Item.Minutes, &e.Item.NextFree, &e.Item.ComesToYou)
 	if err := r.Scan(dest...); err != nil {
 		return e, err
 	}

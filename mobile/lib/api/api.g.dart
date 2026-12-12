@@ -702,16 +702,28 @@ class TaskiemApi {
     return DiscoverReportResponse.fromJson(j as Map<String, dynamic>);
   }
 
-  /// The market's items (`GET /v1/discover/items`)
-  Future<DiscoverItemsResponse> discoverItems({String? kind, String? q, String? category, String? area, String? near, String? openNow, String? deliversTo, String? minKobo, String? maxKobo, String? sort, String? offset}) async {
-    final j = await _t.send('GET', '/v1/discover/items', query: {'kind': ?kind, 'q': ?q, 'category': ?category, 'area': ?area, 'near': ?near, 'open_now': ?openNow, 'delivers_to': ?deliversTo, 'min_kobo': ?minKobo, 'max_kobo': ?maxKobo, 'sort': ?sort, 'offset': ?offset});
+  /// The market's items (`POST /v1/discover/items`)
+  Future<DiscoverItemsResponse> discoverItems({required DiscoverItemsRequest body}) async {
+    final j = await _t.send('POST', '/v1/discover/items', body: body.toJson());
     return DiscoverItemsResponse.fromJson(j as Map<String, dynamic>);
   }
 
-  /// The market's first screen (`GET /v1/discover/home`)
-  Future<DiscoverHome> discoverHome({String? area, String? near}) async {
-    final j = await _t.send('GET', '/v1/discover/home', query: {'area': ?area, 'near': ?near});
+  /// The market's first screen (`POST /v1/discover/home`)
+  Future<DiscoverHome> discoverHome({required DiscoverHomeRequest body}) async {
+    final j = await _t.send('POST', '/v1/discover/home', body: body.toJson());
     return DiscoverHome.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// An item's page in Discover (`GET /v1/discover/{business}/items/{item}`)
+  Future<DiscoverItemPage> discoverItem({required String business, required String item, String? kind}) async {
+    final j = await _t.send('GET', '/v1/discover/${Uri.encodeComponent(business)}/items/${Uri.encodeComponent(item)}', query: {'kind': ?kind});
+    return DiscoverItemPage.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Free times for a service in Discover (`GET /v1/discover/{business}/services/{service}/times`)
+  Future<DiscoverServiceTimesResponse> discoverServiceTimes({required String business, required String service, String? day}) async {
+    final j = await _t.send('GET', '/v1/discover/${Uri.encodeComponent(business)}/services/${Uri.encodeComponent(service)}/times', query: {'day': ?day});
+    return DiscoverServiceTimesResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// The business's listing in Discover (`GET /v1/settings/discover`)
@@ -10664,6 +10676,68 @@ class DiscoverReportResponse {
       };
 }
 
+class DiscoverItemsRequest {
+  const DiscoverItemsRequest({this.area, this.category, this.deliversTo, this.kind, this.maxKobo, this.minKobo, this.near, this.offset, this.openNow, this.q, this.sort});
+
+  final String? area;
+  final String? category;
+  final String? deliversTo;
+  final String? kind;
+  final int? maxKobo;
+  final int? minKobo;
+  final DiscoverLocation? near;
+  final int? offset;
+  final bool? openNow;
+  final String? q;
+  final String? sort;
+
+  factory DiscoverItemsRequest.fromJson(Map<String, dynamic> j) => DiscoverItemsRequest(
+        area: j['area'] == null ? null : j['area'] as String,
+        category: j['category'] == null ? null : j['category'] as String,
+        deliversTo: j['delivers_to'] == null ? null : j['delivers_to'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+        maxKobo: j['max_kobo'] == null ? null : (j['max_kobo'] as num).toInt(),
+        minKobo: j['min_kobo'] == null ? null : (j['min_kobo'] as num).toInt(),
+        near: j['near'] == null ? null : DiscoverLocation.fromJson(j['near'] as Map<String, dynamic>),
+        offset: j['offset'] == null ? null : (j['offset'] as num).toInt(),
+        openNow: j['open_now'] == null ? null : j['open_now'] as bool,
+        q: j['q'] == null ? null : j['q'] as String,
+        sort: j['sort'] == null ? null : j['sort'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'category': ?category,
+        'delivers_to': ?deliversTo,
+        'kind': ?kind,
+        'max_kobo': ?maxKobo,
+        'min_kobo': ?minKobo,
+        'near': ?near?.toJson(),
+        'offset': ?offset,
+        'open_now': ?openNow,
+        'q': ?q,
+        'sort': ?sort,
+      };
+}
+
+/// A place on the map.
+class DiscoverLocation {
+  const DiscoverLocation({required this.lat, required this.lng});
+
+  final double lat;
+  final double lng;
+
+  factory DiscoverLocation.fromJson(Map<String, dynamic> j) => DiscoverLocation(
+        lat: (j['lat'] as num).toDouble(),
+        lng: (j['lng'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lat': lat,
+        'lng': lng,
+      };
+}
+
 class DiscoverItemsResponse {
   const DiscoverItemsResponse({required this.items, required this.more});
 
@@ -10736,8 +10810,10 @@ class DiscoverMarketEntryBusiness {
 }
 
 class DiscoverMarketEntryItem {
-  const DiscoverMarketEntryItem({required this.fewLeft, required this.id, required this.kind, this.line, this.minutes, required this.name, this.nextFree, this.photo, this.priceKobo});
+  const DiscoverMarketEntryItem({this.comesToYou, required this.fewLeft, required this.id, required this.kind, this.line, this.minutes, required this.name, this.nextFree, this.photo, this.priceKobo});
 
+  /// A service the business does at the customer's place.
+  final bool? comesToYou;
   /// 5 or fewer left.
   final bool fewLeft;
   final String id;
@@ -10753,6 +10829,7 @@ class DiscoverMarketEntryItem {
   final int? priceKobo;
 
   factory DiscoverMarketEntryItem.fromJson(Map<String, dynamic> j) => DiscoverMarketEntryItem(
+        comesToYou: j['comes_to_you'] == null ? null : j['comes_to_you'] as bool,
         fewLeft: j['few_left'] as bool,
         id: j['id'] as String,
         kind: j['kind'] as String,
@@ -10765,6 +10842,7 @@ class DiscoverMarketEntryItem {
       );
 
   Map<String, dynamic> toJson() => {
+        'comes_to_you': ?comesToYou,
         'few_left': fewLeft,
         'id': id,
         'kind': kind,
@@ -10774,6 +10852,23 @@ class DiscoverMarketEntryItem {
         'next_free': ?nextFree?.toUtc().toIso8601String(),
         'photo': ?photo,
         'price_kobo': ?priceKobo,
+      };
+}
+
+class DiscoverHomeRequest {
+  const DiscoverHomeRequest({this.area, this.near});
+
+  final String? area;
+  final DiscoverLocation? near;
+
+  factory DiscoverHomeRequest.fromJson(Map<String, dynamic> j) => DiscoverHomeRequest(
+        area: j['area'] == null ? null : j['area'] as String,
+        near: j['near'] == null ? null : DiscoverLocation.fromJson(j['near'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'near': ?near?.toJson(),
       };
 }
 
@@ -10827,6 +10922,272 @@ class DiscoverHomeRowsItem {
         'items': items.map((e) => e.toJson()).toList(),
         'key': key,
         'name': name,
+      };
+}
+
+/// An item's page in Discover.
+class DiscoverItemPage {
+  const DiscoverItemPage({required this.business, this.delivery, required this.item, required this.more});
+
+  final DiscoverItemPageBusiness business;
+  /// How a product is had.
+  final DiscoverItemPageDelivery? delivery;
+  final DiscoverItemPageItem item;
+  final List<DiscoverMarketEntry> more;
+
+  factory DiscoverItemPage.fromJson(Map<String, dynamic> j) => DiscoverItemPage(
+        business: DiscoverItemPageBusiness.fromJson(j['business'] as Map<String, dynamic>),
+        delivery: j['delivery'] == null ? null : DiscoverItemPageDelivery.fromJson(j['delivery'] as Map<String, dynamic>),
+        item: DiscoverItemPageItem.fromJson(j['item'] as Map<String, dynamic>),
+        more: (j['more'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'business': business.toJson(),
+        'delivery': ?delivery?.toJson(),
+        'item': item.toJson(),
+        'more': more.map((e) => e.toJson()).toList(),
+      };
+}
+
+class DiscoverItemPageBusiness {
+  const DiscoverItemPageBusiness({required this.area, this.chat, required this.checked, required this.hasBook, required this.hasShop, required this.hours, required this.id, this.line, required this.name, required this.openNow, required this.photo});
+
+  final String area;
+  /// The person's own conversation with the business, when they have one.
+  final String? chat;
+  /// The business proved who it is beyond a phone; show a shield.
+  final bool checked;
+  final bool hasBook;
+  final bool hasShop;
+  /// Opening hours, Monday first (as a storefront's).
+  final Map<String, dynamic> hours;
+  final String id;
+  /// The line under its name ("Open now, closes at 18:00").
+  final String? line;
+  final String name;
+  final bool openNow;
+  /// Its photo's sizes, by width; `{}` without one.
+  final Map<String, dynamic> photo;
+
+  factory DiscoverItemPageBusiness.fromJson(Map<String, dynamic> j) => DiscoverItemPageBusiness(
+        area: j['area'] as String,
+        chat: j['chat'] == null ? null : j['chat'] as String,
+        checked: j['checked'] as bool,
+        hasBook: j['has_book'] as bool,
+        hasShop: j['has_shop'] as bool,
+        hours: j['hours'] as Map<String, dynamic>,
+        id: j['id'] as String,
+        line: j['line'] == null ? null : j['line'] as String,
+        name: j['name'] as String,
+        openNow: j['open_now'] as bool,
+        photo: j['photo'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': area,
+        'chat': ?chat,
+        'checked': checked,
+        'has_book': hasBook,
+        'has_shop': hasShop,
+        'hours': hours,
+        'id': id,
+        'line': ?line,
+        'name': name,
+        'open_now': openNow,
+        'photo': photo,
+      };
+}
+
+/// How a product is had.
+class DiscoverItemPageDelivery {
+  const DiscoverItemPageDelivery({required this.delivery, required this.payment, required this.pickup, this.pickupAddress, required this.zones});
+
+  final bool delivery;
+  /// When it is paid (at_order, after_accept, none).
+  final String payment;
+  final bool pickup;
+  final String? pickupAddress;
+  final List<DeliveryZone> zones;
+
+  factory DiscoverItemPageDelivery.fromJson(Map<String, dynamic> j) => DiscoverItemPageDelivery(
+        delivery: j['delivery'] as bool,
+        payment: j['payment'] as String,
+        pickup: j['pickup'] as bool,
+        pickupAddress: j['pickup_address'] == null ? null : j['pickup_address'] as String,
+        zones: (j['zones'] as List).map((e) => DeliveryZone.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'delivery': delivery,
+        'payment': payment,
+        'pickup': pickup,
+        'pickup_address': ?pickupAddress,
+        'zones': zones.map((e) => e.toJson()).toList(),
+      };
+}
+
+class DeliveryZone {
+  const DeliveryZone({required this.feeKobo, required this.name});
+
+  final int feeKobo;
+  final String name;
+
+  factory DeliveryZone.fromJson(Map<String, dynamic> j) => DeliveryZone(
+        feeKobo: (j['fee_kobo'] as num).toInt(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fee_kobo': feeKobo,
+        'name': name,
+      };
+}
+
+class DiscoverItemPageItem {
+  const DiscoverItemPageItem({required this.available, this.category, this.choices, this.closed, required this.comesToYou, this.description, this.fewLeft, required this.id, required this.kind, this.minutes, required this.name, this.nextFree, required this.open, required this.photos, this.priceKobo, this.readyIn, this.sizes, this.travelsTo});
+
+  final bool available;
+  final String? category;
+  final List<VariantChoice>? choices;
+  /// Why it cannot, in words to show.
+  final String? closed;
+  /// A service the business does at the customer's place.
+  final bool comesToYou;
+  /// Its whole description.
+  final String? description;
+  /// How many are left, when 5 or fewer.
+  final int? fewLeft;
+  final String id;
+  final String kind;
+  /// A service's length.
+  final int? minutes;
+  final String name;
+  /// A service's next free start, as its chat's Book sheet has it; none while
+  /// bookings are closed.
+  final DateTime? nextFree;
+  /// It can be ordered or booked in the business's chat now.
+  final bool open;
+  /// Every photo, the main one first, each its URLs by width.
+  final List<Map<String, dynamic>> photos;
+  final int? priceKobo;
+  /// Minutes a dish takes.
+  final int? readyIn;
+  /// A product's sizes and colours; an order's line names one by its id
+  /// (item_id).
+  final List<DiscoverItemPageItemSizesItem>? sizes;
+  /// The areas it travels to, for a service that comes to you.
+  final List<String>? travelsTo;
+
+  factory DiscoverItemPageItem.fromJson(Map<String, dynamic> j) => DiscoverItemPageItem(
+        available: j['available'] as bool,
+        category: j['category'] == null ? null : j['category'] as String,
+        choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => VariantChoice.fromJson(e as Map<String, dynamic>)).toList(),
+        closed: j['closed'] == null ? null : j['closed'] as String,
+        comesToYou: j['comes_to_you'] as bool,
+        description: j['description'] == null ? null : j['description'] as String,
+        fewLeft: j['few_left'] == null ? null : (j['few_left'] as num).toInt(),
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        minutes: j['minutes'] == null ? null : (j['minutes'] as num).toInt(),
+        name: j['name'] as String,
+        nextFree: j['next_free'] == null ? null : DateTime.parse(j['next_free'] as String),
+        open: j['open'] as bool,
+        photos: (j['photos'] as List).map((e) => e as Map<String, dynamic>).toList(),
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        readyIn: j['ready_in'] == null ? null : (j['ready_in'] as num).toInt(),
+        sizes: j['sizes'] == null ? null : (j['sizes'] as List).map((e) => DiscoverItemPageItemSizesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        travelsTo: j['travels_to'] == null ? null : (j['travels_to'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'available': available,
+        'category': ?category,
+        'choices': ?choices?.map((e) => e.toJson()).toList(),
+        'closed': ?closed,
+        'comes_to_you': comesToYou,
+        'description': ?description,
+        'few_left': ?fewLeft,
+        'id': id,
+        'kind': kind,
+        'minutes': ?minutes,
+        'name': name,
+        'next_free': ?nextFree?.toUtc().toIso8601String(),
+        'open': open,
+        'photos': photos.map((e) => e).toList(),
+        'price_kobo': ?priceKobo,
+        'ready_in': ?readyIn,
+        'sizes': ?sizes?.map((e) => e.toJson()).toList(),
+        'travels_to': ?travelsTo?.map((e) => e).toList(),
+      };
+}
+
+class VariantChoice {
+  const VariantChoice({required this.name, required this.values});
+
+  final String name;
+  final List<String> values;
+
+  factory VariantChoice.fromJson(Map<String, dynamic> j) => VariantChoice(
+        name: j['name'] as String,
+        values: (j['values'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'values': values.map((e) => e).toList(),
+      };
+}
+
+class DiscoverItemPageItemSizesItem {
+  const DiscoverItemPageItemSizesItem({required this.available, this.fewLeft, required this.id, this.photo, this.priceKobo, required this.variant});
+
+  final bool available;
+  final int? fewLeft;
+  final String id;
+  final Map<String, dynamic>? photo;
+  final int? priceKobo;
+  final Map<String, dynamic> variant;
+
+  factory DiscoverItemPageItemSizesItem.fromJson(Map<String, dynamic> j) => DiscoverItemPageItemSizesItem(
+        available: j['available'] as bool,
+        fewLeft: j['few_left'] == null ? null : (j['few_left'] as num).toInt(),
+        id: j['id'] as String,
+        photo: j['photo'] == null ? null : j['photo'] as Map<String, dynamic>,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        variant: j['variant'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'available': available,
+        'few_left': ?fewLeft,
+        'id': id,
+        'photo': ?photo,
+        'price_kobo': ?priceKobo,
+        'variant': variant,
+      };
+}
+
+class DiscoverServiceTimesResponse {
+  const DiscoverServiceTimesResponse({this.day, required this.days, required this.service, required this.times});
+
+  final String? day;
+  final List<String> days;
+  final LinkService service;
+  final List<DateTime> times;
+
+  factory DiscoverServiceTimesResponse.fromJson(Map<String, dynamic> j) => DiscoverServiceTimesResponse(
+        day: j['day'] == null ? null : j['day'] as String,
+        days: (j['days'] as List).map((e) => e as String).toList(),
+        service: LinkService.fromJson(j['service'] as Map<String, dynamic>),
+        times: (j['times'] as List).map((e) => DateTime.parse(e as String)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'day': ?day,
+        'days': days.map((e) => e).toList(),
+        'service': service.toJson(),
+        'times': times.map((e) => e.toUtc().toIso8601String()).toList(),
       };
 }
 
@@ -10960,24 +11321,6 @@ class DiscoverListing {
         'photos': photos.map((e) => e.toJson()).toList(),
         'shop': ?shop,
         'tagline': ?tagline,
-      };
-}
-
-/// A place on the map.
-class DiscoverLocation {
-  const DiscoverLocation({required this.lat, required this.lng});
-
-  final double lat;
-  final double lng;
-
-  factory DiscoverLocation.fromJson(Map<String, dynamic> j) => DiscoverLocation(
-        lat: (j['lat'] as num).toDouble(),
-        lng: (j['lng'] as num).toDouble(),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'lat': lat,
-        'lng': lng,
       };
 }
 
@@ -11354,23 +11697,6 @@ class PriceItemBreaksItem {
       };
 }
 
-class VariantChoice {
-  const VariantChoice({required this.name, required this.values});
-
-  final String name;
-  final List<String> values;
-
-  factory VariantChoice.fromJson(Map<String, dynamic> j) => VariantChoice(
-        name: j['name'] as String,
-        values: (j['values'] as List).map((e) => e as String).toList(),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'name': name,
-        'values': values.map((e) => e).toList(),
-      };
-}
-
 class PriceItemSizesItem {
   const PriceItemSizesItem({required this.available, required this.itemId, this.left, required this.name, this.priceKobo, required this.variant});
 
@@ -11458,12 +11784,14 @@ class StorefrontAvailability {
 }
 
 class StorefrontItem {
-  const StorefrontItem({required this.available, this.bufferMinutes, this.capacity, this.category, this.description, this.durationMinutes, required this.id, required this.name, this.photo, this.priceKobo, this.stock});
+  const StorefrontItem({required this.available, this.bufferMinutes, this.capacity, this.category, this.comesToYou, this.description, this.durationMinutes, required this.id, required this.name, this.photo, this.priceKobo, this.stock, this.travelsTo});
 
   final bool available;
   final int? bufferMinutes;
   final int? capacity;
   final String? category;
+  /// A service the business does at the customer's place
+  final bool? comesToYou;
   final String? description;
   final int? durationMinutes;
   final String id;
@@ -11472,12 +11800,15 @@ class StorefrontItem {
   final int? priceKobo;
   /// How many are left, when the catalogue tracks stock
   final int? stock;
+  /// The areas it travels to
+  final List<String>? travelsTo;
 
   factory StorefrontItem.fromJson(Map<String, dynamic> j) => StorefrontItem(
         available: j['available'] as bool,
         bufferMinutes: j['buffer_minutes'] == null ? null : (j['buffer_minutes'] as num).toInt(),
         capacity: j['capacity'] == null ? null : (j['capacity'] as num).toInt(),
         category: j['category'] == null ? null : j['category'] as String,
+        comesToYou: j['comes_to_you'] == null ? null : j['comes_to_you'] as bool,
         description: j['description'] == null ? null : j['description'] as String,
         durationMinutes: j['duration_minutes'] == null ? null : (j['duration_minutes'] as num).toInt(),
         id: j['id'] as String,
@@ -11485,6 +11816,7 @@ class StorefrontItem {
         photo: j['photo'] == null ? null : j['photo'] as Map<String, dynamic>,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         stock: j['stock'] == null ? null : (j['stock'] as num).toInt(),
+        travelsTo: j['travels_to'] == null ? null : (j['travels_to'] as List).map((e) => e as String).toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -11492,6 +11824,7 @@ class StorefrontItem {
         'buffer_minutes': ?bufferMinutes,
         'capacity': ?capacity,
         'category': ?category,
+        'comes_to_you': ?comesToYou,
         'description': ?description,
         'duration_minutes': ?durationMinutes,
         'id': id,
@@ -11499,6 +11832,7 @@ class StorefrontItem {
         'photo': ?photo,
         'price_kobo': ?priceKobo,
         'stock': ?stock,
+        'travels_to': ?travelsTo?.map((e) => e).toList(),
       };
 }
 
@@ -11535,7 +11869,7 @@ class GetStockResponse {
 }
 
 class StorefrontColumns {
-  const StorefrontColumns({this.available, this.buffer, this.capacity, this.category, this.choices, this.description, this.duration, this.name, this.photo, this.price, this.priceUnit, this.sort, this.variant, this.variantOf});
+  const StorefrontColumns({this.available, this.buffer, this.capacity, this.category, this.choices, this.comesToYou, this.description, this.duration, this.name, this.photo, this.price, this.priceUnit, this.sort, this.travelsTo, this.variant, this.variantOf});
 
   final String? available;
   /// Minutes kept free after each booking (default 0)
@@ -11545,6 +11879,9 @@ class StorefrontColumns {
   final String? category;
   /// A product's choices and their values, as JSON
   final String? choices;
+  /// A services table's yes/no column, whether the business comes to the
+  /// customer (Discover's market)
+  final String? comesToYou;
   final String? description;
   /// A services table's length in minutes (required there)
   final String? duration;
@@ -11553,6 +11890,9 @@ class StorefrontColumns {
   final String? price;
   final String? priceUnit;
   final String? sort;
+  /// A services table's text column, the areas it travels to, separated by
+  /// commas or new lines
+  final String? travelsTo;
   /// A size or colour's values, as JSON
   final String? variant;
   /// A size or colour's product row (sizes and colours)
@@ -11564,6 +11904,7 @@ class StorefrontColumns {
         capacity: j['capacity'] == null ? null : j['capacity'] as String,
         category: j['category'] == null ? null : j['category'] as String,
         choices: j['choices'] == null ? null : j['choices'] as String,
+        comesToYou: j['comes_to_you'] == null ? null : j['comes_to_you'] as String,
         description: j['description'] == null ? null : j['description'] as String,
         duration: j['duration'] == null ? null : j['duration'] as String,
         name: j['name'] == null ? null : j['name'] as String,
@@ -11571,6 +11912,7 @@ class StorefrontColumns {
         price: j['price'] == null ? null : j['price'] as String,
         priceUnit: j['price_unit'] == null ? null : j['price_unit'] as String,
         sort: j['sort'] == null ? null : j['sort'] as String,
+        travelsTo: j['travels_to'] == null ? null : j['travels_to'] as String,
         variant: j['variant'] == null ? null : j['variant'] as String,
         variantOf: j['variant_of'] == null ? null : j['variant_of'] as String,
       );
@@ -11581,6 +11923,7 @@ class StorefrontColumns {
         'capacity': ?capacity,
         'category': ?category,
         'choices': ?choices,
+        'comes_to_you': ?comesToYou,
         'description': ?description,
         'duration': ?duration,
         'name': ?name,
@@ -11588,6 +11931,7 @@ class StorefrontColumns {
         'price': ?price,
         'price_unit': ?priceUnit,
         'sort': ?sort,
+        'travels_to': ?travelsTo,
         'variant': ?variant,
         'variant_of': ?variantOf,
       };

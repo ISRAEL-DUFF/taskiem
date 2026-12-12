@@ -95,7 +95,7 @@ func (s *Server) listFrontItems(w http.ResponseWriter, r *http.Request) {
 		"table_id": t.ID,
 		"items":    items,
 		"takes": map[string]bool{"price": m.Price != "", "description": m.Description != "", "category": m.Category != "",
-			"available": m.Available != "", "photo": m.Photo != ""},
+			"available": m.Available != "", "photo": m.Photo != "", "comes_to_you": m.ComesToYou != "", "travels_to": m.TravelsTo != ""},
 	})
 }
 
@@ -106,6 +106,10 @@ type frontItemReq struct {
 	Description *string  `json:"description"`
 	Category    *string  `json:"category"`
 	Available   *bool    `json:"available"`
+	// A service's: whether the business comes to the customer, and the
+	// areas it travels to (taskiem-for-everyone §10.1).
+	ComesToYou *bool     `json:"comes_to_you"`
+	TravelsTo  *[]string `json:"travels_to"`
 }
 
 // row maps the request to the list's columns, checked by the table's own.
@@ -155,6 +159,26 @@ func (q frontItemReq) row(lc storefront.ListConfig, t datatables.Table, create b
 		row[m.Available] = *q.Available
 	} else if create && m.Available != "" {
 		row[m.Available] = true
+	}
+	if q.ComesToYou != nil {
+		if m.ComesToYou == "" {
+			return nil, fmt.Errorf("%w: this list has no comes to you", errBadRequest)
+		}
+		row[m.ComesToYou] = *q.ComesToYou
+	}
+	if q.TravelsTo != nil {
+		if m.TravelsTo == "" {
+			return nil, fmt.Errorf("%w: this list has no areas travelled to", errBadRequest)
+		}
+		if len(*q.TravelsTo) > storefront.MaxTravelAreas {
+			return nil, fmt.Errorf("%w: a service travels to up to %d areas", errBadRequest, storefront.MaxTravelAreas)
+		}
+		for _, a := range *q.TravelsTo {
+			if utf8.RuneCountInString(strings.TrimSpace(a)) > 80 || strings.ContainsAny(a, ",;\n") {
+				return nil, fmt.Errorf("%w: an area is up to 80 characters, with no commas", errBadRequest)
+			}
+		}
+		row[m.TravelsTo] = strings.Join(storefront.TravelAreas(strings.Join(*q.TravelsTo, "\n")), ", ")
 	}
 	// A Hire item's count starts at one; the owner changes it in the list.
 	if create && m.Capacity != "" {

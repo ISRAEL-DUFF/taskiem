@@ -1957,3 +1957,4 @@ market_items.rating_avg
 market_items.rating_count
 market_items.added_at
 market_items.refreshed_at
+market_items.comes_to_you
