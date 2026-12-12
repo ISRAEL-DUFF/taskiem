@@ -73,7 +73,7 @@ func TestInvitationAcceptNeedsSecondProof(t *testing.T) {
 	}
 	owner := w.tenant(t, "Acme", "owner@acme.test")
 	acme := tenantOf(t, owner)
-	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by) VALUES ($1, $2, '{admin}', 'test')`, acme, adaID); err != nil {
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by) VALUES ($1, $2, '{admin}', (SELECT id::text FROM users WHERE email = 'owner@acme.test'))`, acme, adaID); err != nil {
 		t.Fatal(err)
 	}
 	anon := &client{t: t, base: w.base}
