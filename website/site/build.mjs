@@ -33,7 +33,7 @@ const app = arg("app").replace(/\/$/, "");
 // the footer and on the contact page; each is left off while empty.
 const COMPANY = {
   name: "ISPEND DIGITAL SERVICES LIMITED",
-  rc: "RC 9682954",
+  rc: "RC 9602954",
   address: "Plot 437, Kusa Jisalo Cres, Garki Town, FCT, Nigeria",
   phone: "+234 813 564 5485",
   email: "taskiemautomation@gmail.com",
