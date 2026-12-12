@@ -6515,6 +6515,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: account: sign in, password or sign out everywhere asked in the web or app chat, where the person is signed in already and the chat proves no phone. {where} is the account page"
     },
+    "chat.account.web_signin": {
+      "text": "Ị banyela ebe a. Iji tinye ma ọ bụ gbanwee email gị ma ọ bụ PIN gị, gaa na {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: account: email or PIN asked in the web or app chat, where the person is signed in already and the chat proves no phone: these are changed on the account page, behind its proof. {where} is the account page"
+    },
     "chatpin.set_already": {
       "text": "I nweelarị PIN. Iji gbanwee ya, mepee Settings › PIN n’ime ngwa Taskiem ma ọ bụ ngwa weebụ, na {where}: anyị ga-ebu ụzọ zitere nọmba a koodu.",
       "reviewed": false,

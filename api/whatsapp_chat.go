@@ -1429,10 +1429,18 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 		// page's, behind its own proof; and a session made by single
 		// sign-on reaches nothing of the person's own (security audit R2-1
 		// to R2-3).
-		if (c.ch.Name() == "web" || c.p.AuthMethod == "sso") && slices.Contains([]string{"sign in", "signin", "log in", "login", "web link", "sign in link", "web app",
+		if sessionChat(c) && slices.Contains([]string{"sign in", "signin", "log in", "login", "web link", "sign in link", "web app",
 			"password", "set password", "set a password", "choose password", "choose a password", "change password", "new password",
 			"sign out everywhere", "log out everywhere", "sign out all", "sign out of the web"}, cmd) {
 			return c.say(ctx, s, c.t("chat.account.web", "where", s.accountWhere()))
+		}
+		// Nor does any command there change how the person signs in: their
+		// email (a link to a mailbox typed into the chat, confirmed by
+		// whoever reads it) and their PIN are the Account page's, behind
+		// its proof. On WhatsApp and Telegram they stay the chat's, for who
+		// holds its phone.
+		if sessionChat(c) && signInWayCommand(cmd, text) {
+			return c.say(ctx, s, c.t("chat.account.web_signin", "where", s.accountWhere()))
 		}
 		// A way into the web app for someone with no password (N6).
 		switch cmd {
@@ -2390,4 +2398,24 @@ func capOwnAppPrincipal(p *Principal) {
 	}
 	p.Permissions = perms
 	p.Roles = slices.DeleteFunc(slices.Clone(p.Roles), func(r string) bool { return r == "owner" })
+}
+
+// sessionChat reports whether the chat is a signed-in session's (the web
+// and app chat), or its person signed in by single sign-on: it proves no
+// phone, so the account's doors do not open in it.
+func sessionChat(c *chat) bool {
+	return c.ch.Name() == "web" || c.p.AuthMethod == "sso"
+}
+
+// signInWayCommand reports whether cmd (text, as typed) asks the chat to
+// change how the person signs in or pays: their email ("email", "email
+// ada@example.com") or their PIN. A command added later that does the
+// same is listed here, so a session's chat refuses it
+// (TestSessionChatChangesNoSignInWay).
+func signInWayCommand(cmd, text string) bool {
+	if slices.Contains([]string{"email", "my email", "add email", "add my email", "pin", "chat pin", "set pin", "set my pin", "change pin"}, cmd) {
+		return true
+	}
+	f := strings.Fields(text)
+	return len(f) == 2 && strings.EqualFold(f[0], "email") && strings.Contains(f[1], "@")
 }

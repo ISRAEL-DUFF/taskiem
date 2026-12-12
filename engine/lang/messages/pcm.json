@@ -6697,6 +6697,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: account: sign in, password or sign out everywhere asked in the web or app chat, where the person is signed in already and the chat proves no phone. {where} is the account page"
     },
+    "chat.account.web_signin": {
+      "text": "You don already sign in for here. To add or change your email or your PIN, go {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: account: email or PIN asked in the web or app chat, where the person is signed in already and the chat proves no phone: these are changed on the account page, behind its proof. {where} is the account page"
+    },
     "chatpin.set_already": {
       "text": "You don get PIN already. To change am, open Settings › PIN for Taskiem app or the web app, for {where}: we go first send code go this number.",
       "reviewed": false,

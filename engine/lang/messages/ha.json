@@ -6516,6 +6516,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: account: sign in, password or sign out everywhere asked in the web or app chat, where the person is signed in already and the chat proves no phone. {where} is the account page"
     },
+    "chat.account.web_signin": {
+      "text": "Ka riga ka shiga a nan. Don ƙara ko canza imel ɗinka ko PIN ɗinka, je zuwa {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: account: email or PIN asked in the web or app chat, where the person is signed in already and the chat proves no phone: these are changed on the account page, behind its proof. {where} is the account page"
+    },
     "chatpin.set_already": {
       "text": "Kana da PIN tuni. Don canza shi, buɗe Settings › PIN a manhajar Taskiem ko manhajar yanar gizo, a {where}: za mu fara aika lamba zuwa wannan lambar.",
       "reviewed": false,

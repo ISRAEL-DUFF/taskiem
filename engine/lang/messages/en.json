@@ -7704,6 +7704,11 @@
       "reviewed": true,
       "context": "account: sign in, password or sign out everywhere asked in the web or app chat, where the person is signed in already and the chat proves no phone. {where} is the account page"
     },
+    "chat.account.web_signin": {
+      "text": "You are signed in here already. To add or change your email or your PIN, go to {where}.",
+      "reviewed": true,
+      "context": "account: email or PIN asked in the web or app chat, where the person is signed in already and the chat proves no phone: these are changed on the account page, behind its proof. {where} is the account page"
+    },
     "chatpin.set_already": {
       "text": "You have a PIN already. To change it, open Settings › PIN in the Taskiem app or the web app, at {where}: we send a code to this number first.",
       "reviewed": true,

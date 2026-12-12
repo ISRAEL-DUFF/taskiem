@@ -6517,6 +6517,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: account: sign in, password or sign out everywhere asked in the web or app chat, where the person is signed in already and the chat proves no phone. {where} is the account page"
     },
+    "chat.account.web_signin": {
+      "text": "O ti wọlé níbí tẹ́lẹ̀. Láti fi ímeèlì tàbí PIN rẹ kún un tàbí láti yí i padà, lọ sí {where}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: account: email or PIN asked in the web or app chat, where the person is signed in already and the chat proves no phone: these are changed on the account page, behind its proof. {where} is the account page"
+    },
     "chatpin.set_already": {
       "text": "O ti ní PIN tẹ́lẹ̀. Láti yí i padà, ṣí Settings › PIN nínú ohun èlò Taskiem tàbí ohun èlò wẹ́ẹ̀bù, ní {where}: a ó kọ́kọ́ fi kóòdù ránṣẹ́ sí nọ́mbà yìí.",
       "reviewed": false,
