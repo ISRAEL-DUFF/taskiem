@@ -19162,6 +19162,160 @@ paths:
                 $ref: '#/components/schemas/ExploreAreas'
         default:
           $ref: '#/components/responses/Error'
+  /v1/explore/items:
+    post:
+      operationId: exploreItems
+      tags:
+      - Links
+      summary: The market for a business
+      description: 'The market''s items (taskiem-for-everyone §10.1) for a business looking for suppliers (Find a
+        business): the same body, filters, sorts, pages and tiles as POST /v1/discover/items, with Explore''s rules in
+        place of a person''s reports: never ourselves, only an active business that is findable or linked with us, never
+        a suspended page or one reported and not yet looked at, and only listings Discover may show. A business''s own
+        session; read through the narrow definer, nothing of a request kept. 30 a minute per business (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                kind:
+                  type: string
+                  enum: [product, service, '']
+                q:
+                  type: string
+                  maxLength: 100
+                category:
+                  type: string
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+                open_now:
+                  type: boolean
+                delivers_to:
+                  type: string
+                  maxLength: 80
+                min_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                max_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                sort:
+                  type: string
+                  enum: [nearest, price_up, price_down, '']
+                offset:
+                  type: integer
+                  minimum: 0
+                  maximum: 200
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoverMarketEntry'
+                  more:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/home:
+    post:
+      operationId: exploreHome
+      tags:
+      - Links
+      summary: Find a business's first rows
+      description: 'The market''s rows for a business, in `area` (none: anywhere), in POST /v1/discover/home''s shape:
+        `rows` holds Supplies (key `supplies`: up to 10 products of the wholesale and farm categories, at most 3 from one
+        business, the nearest first with `near`, else those with a photo, then the newest), `book` Services for your
+        business (up to 10, the soonest free first, then those with no free time), `open_near` stays empty (Find a
+        business keeps its sections, GET /v1/explore). When the area has neither, anywhere (`scope`). Explore''s rules,
+        as POST /v1/explore/items. 30 a minute per business (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+      responses:
+        '200':
+          description: The first rows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverHome'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/{business}/items/{item}:
+    get:
+      operationId: exploreItem
+      tags:
+      - Links
+      summary: An item's page in Find a business
+      description: 'A product or a service of a business in the market, for a business: Discover''s item page (GET
+        /v1/discover/{business}/items/{item}, the same `kind`), with `connect`, our link with the business (an Explore
+        card''s `state`), and never a `chat`: ordering is in the link''s chat once linked (POST /v1/links asks). Only a
+        business Explore may show us (findable or linked with us; never ourselves, a suspended page or one reported),
+        else 404; read through the customer door as a look by the person signed in (an API key is refused, 403):
+        nothing is written. Shares the profile''s 60 a minute per person (429).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [product, service]
+      responses:
+        '200':
+          description: The item's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverItemPage'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/explore/{business}:
     get:
       operationId: exploreProfile
@@ -65847,6 +66001,11 @@ components:
           maxItems: 3
           items:
             $ref: '#/components/schemas/DiscoverMarketEntry'
+        connect:
+          type: string
+          description: 'Find a business''s page only (GET /v1/explore/{business}/items/{item}): our link with the
+            business, as an Explore card''s `state` (none, requested, active, asked_us, ended, not_accepted). Discover''s
+            page leaves it out.'
     DiscoverListing:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book]

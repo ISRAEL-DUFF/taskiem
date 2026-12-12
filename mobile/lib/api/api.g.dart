@@ -857,6 +857,24 @@ class TaskiemApi {
     return ExploreProfile.fromJson(j as Map<String, dynamic>);
   }
 
+  /// The market for a business (`POST /v1/explore/items`)
+  Future<ExploreItemsResponse> exploreItems({required ExploreItemsRequest body}) async {
+    final j = await _t.send('POST', '/v1/explore/items', body: body.toJson());
+    return ExploreItemsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Find a business's first rows (`POST /v1/explore/home`)
+  Future<DiscoverHome> exploreHome({required ExploreHomeRequest body}) async {
+    final j = await _t.send('POST', '/v1/explore/home', body: body.toJson());
+    return DiscoverHome.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// An item's page in Find a business (`GET /v1/explore/{business}/items/{item}`)
+  Future<DiscoverItemPage> exploreItem({required String business, required String item, String? kind}) async {
+    final j = await _t.send('GET', '/v1/explore/${Uri.encodeComponent(business)}/items/${Uri.encodeComponent(item)}', query: {'kind': ?kind});
+    return DiscoverItemPage.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Tasks for staff (`GET /v1/staff/tasks`)
   Future<ListStaffTasksResponse> listStaffTasks({String? all}) async {
     final j = await _t.send('GET', '/v1/staff/tasks', query: {'all': ?all});
@@ -10927,9 +10945,13 @@ class DiscoverHomeRowsItem {
 
 /// An item's page in Discover.
 class DiscoverItemPage {
-  const DiscoverItemPage({required this.business, this.delivery, required this.item, required this.more});
+  const DiscoverItemPage({required this.business, this.connect, this.delivery, required this.item, required this.more});
 
   final DiscoverItemPageBusiness business;
+  /// Find a business's page only (GET /v1/explore/{business}/items/{item}): our
+  /// link with the business, as an Explore card's `state` (none, requested,
+  /// active, asked_us, ended, not_accepted). Discover's page leaves it out.
+  final String? connect;
   /// How a product is had.
   final DiscoverItemPageDelivery? delivery;
   final DiscoverItemPageItem item;
@@ -10937,6 +10959,7 @@ class DiscoverItemPage {
 
   factory DiscoverItemPage.fromJson(Map<String, dynamic> j) => DiscoverItemPage(
         business: DiscoverItemPageBusiness.fromJson(j['business'] as Map<String, dynamic>),
+        connect: j['connect'] == null ? null : j['connect'] as String,
         delivery: j['delivery'] == null ? null : DiscoverItemPageDelivery.fromJson(j['delivery'] as Map<String, dynamic>),
         item: DiscoverItemPageItem.fromJson(j['item'] as Map<String, dynamic>),
         more: (j['more'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
@@ -10944,6 +10967,7 @@ class DiscoverItemPage {
 
   Map<String, dynamic> toJson() => {
         'business': business.toJson(),
+        'connect': ?connect,
         'delivery': ?delivery?.toJson(),
         'item': item.toJson(),
         'more': more.map((e) => e.toJson()).toList(),
@@ -12642,6 +12666,84 @@ class ExploreProfile {
         'map_link': ?mapLink,
         'open_now': ?openNow,
         'shop': ?shop,
+      };
+}
+
+class ExploreItemsRequest {
+  const ExploreItemsRequest({this.area, this.category, this.deliversTo, this.kind, this.maxKobo, this.minKobo, this.near, this.offset, this.openNow, this.q, this.sort});
+
+  final String? area;
+  final String? category;
+  final String? deliversTo;
+  final String? kind;
+  final int? maxKobo;
+  final int? minKobo;
+  final DiscoverLocation? near;
+  final int? offset;
+  final bool? openNow;
+  final String? q;
+  final String? sort;
+
+  factory ExploreItemsRequest.fromJson(Map<String, dynamic> j) => ExploreItemsRequest(
+        area: j['area'] == null ? null : j['area'] as String,
+        category: j['category'] == null ? null : j['category'] as String,
+        deliversTo: j['delivers_to'] == null ? null : j['delivers_to'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+        maxKobo: j['max_kobo'] == null ? null : (j['max_kobo'] as num).toInt(),
+        minKobo: j['min_kobo'] == null ? null : (j['min_kobo'] as num).toInt(),
+        near: j['near'] == null ? null : DiscoverLocation.fromJson(j['near'] as Map<String, dynamic>),
+        offset: j['offset'] == null ? null : (j['offset'] as num).toInt(),
+        openNow: j['open_now'] == null ? null : j['open_now'] as bool,
+        q: j['q'] == null ? null : j['q'] as String,
+        sort: j['sort'] == null ? null : j['sort'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'category': ?category,
+        'delivers_to': ?deliversTo,
+        'kind': ?kind,
+        'max_kobo': ?maxKobo,
+        'min_kobo': ?minKobo,
+        'near': ?near?.toJson(),
+        'offset': ?offset,
+        'open_now': ?openNow,
+        'q': ?q,
+        'sort': ?sort,
+      };
+}
+
+class ExploreItemsResponse {
+  const ExploreItemsResponse({required this.items, required this.more});
+
+  final List<DiscoverMarketEntry> items;
+  final bool more;
+
+  factory ExploreItemsResponse.fromJson(Map<String, dynamic> j) => ExploreItemsResponse(
+        items: (j['items'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        more: j['more'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'items': items.map((e) => e.toJson()).toList(),
+        'more': more,
+      };
+}
+
+class ExploreHomeRequest {
+  const ExploreHomeRequest({this.area, this.near});
+
+  final String? area;
+  final DiscoverLocation? near;
+
+  factory ExploreHomeRequest.fromJson(Map<String, dynamic> j) => ExploreHomeRequest(
+        area: j['area'] == null ? null : j['area'] as String,
+        near: j['near'] == null ? null : DiscoverLocation.fromJson(j['near'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'near': ?near?.toJson(),
       };
 }
 

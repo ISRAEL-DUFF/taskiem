@@ -199,6 +199,9 @@ deleteCountedBy
 explore
 exploreAreas
 exploreProfile
+exploreItems
+exploreHome
+exploreItem
 
 # "Give this to…" on a card: the people, and the task (M3)
 listStaffTasks

@@ -478,6 +478,94 @@ func Market(ctx context.Context, q Querier, in MarketQuery, now time.Time) ([]Ma
 	return out, more, nil
 }
 
+// ExploreMarket reads the market for the business acting in q's
+// transaction (Find a business): the same filters, sorts and pages as
+// Market, through the narrow definer with Explore's rules in place of a
+// reporter's digest (never ourselves, only businesses findable or linked
+// with us, never a suspended or reported page). in.Reporter is not used.
+func ExploreMarket(ctx context.Context, q Querier, in MarketQuery, now time.Time) ([]MarketEntry, bool, error) {
+	lat, lng := nearArgs(in.Near)
+	rows, err := q.Query(ctx, `SELECT * FROM taskiem_explore_market_items($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+		in.Kind, in.Words, in.Category, in.Area, lat, lng, in.OpenNow, in.DeliversTo, in.MinKobo, in.MaxKobo, in.Sort, now,
+		PageSize+1, in.Offset)
+	if err != nil {
+		return nil, false, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (MarketEntry, error) { return scanEntry(r, now) })
+	if err != nil {
+		return nil, false, err
+	}
+	more := len(out) > PageSize && in.Offset+PageSize <= MaxOffset
+	if len(out) > PageSize {
+		out = out[:PageSize]
+	}
+	if out == nil {
+		out = []MarketEntry{}
+	}
+	return out, more, nil
+}
+
+// The rows of Find a business's first screen.
+const (
+	RowSupplies = "supplies"
+	RowServices = "services"
+)
+
+// ExploreHomeOf reads Find a business's first rows for the business
+// acting in q's transaction: Supplies (a row, key supplies) and Services
+// for your business (in Book's place), in an area; anywhere when the area
+// has neither. OpenNear stays empty: Find a business keeps its own
+// sections (GET /v1/explore).
+func ExploreHomeOf(ctx context.Context, q Querier, area string, near *Location, now time.Time) (Home, error) {
+	area = strings.TrimSpace(area)
+	h, err := exploreHomeIn(ctx, q, area, near, now)
+	if err != nil || area == "" {
+		return h, err
+	}
+	if len(h.Rows) == 0 && len(h.Book) == 0 {
+		return exploreHomeIn(ctx, q, "", near, now)
+	}
+	return h, nil
+}
+
+func exploreHomeIn(ctx context.Context, q Querier, area string, near *Location, now time.Time) (Home, error) {
+	h := Home{Scope: ScopeAnywhere, Rows: []HomeRow{}, Book: []MarketEntry{}, OpenNear: []Result{}}
+	if area != "" {
+		h.Scope, h.Area = ScopeArea, area
+	}
+	lat, lng := nearArgs(near)
+	rows, err := q.Query(ctx, `SELECT * FROM taskiem_explore_market_home($1, $2, $3, $4)`, area, lat, lng, now)
+	if err != nil {
+		return h, err
+	}
+	type keyed struct {
+		key string
+		e   MarketEntry
+	}
+	got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (keyed, error) {
+		var k keyed
+		var err error
+		k.e, err = scanEntry(r, now, &k.key)
+		return k, err
+	})
+	if err != nil {
+		return h, err
+	}
+	var supplies []MarketEntry
+	for _, k := range got {
+		switch k.key {
+		case RowSupplies:
+			supplies = append(supplies, k.e)
+		case RowServices:
+			h.Book = append(h.Book, k.e)
+		}
+	}
+	if len(supplies) > 0 {
+		h.Rows = append(h.Rows, HomeRow{Key: RowSupplies, Name: "Supplies", Items: supplies})
+	}
+	return h, nil
+}
+
 // Where the market's first screen looked.
 const (
 	ScopeArea     = "area"

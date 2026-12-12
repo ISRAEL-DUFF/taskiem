@@ -201,9 +201,21 @@ func (s *Server) discoverItemRoute(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "Too many tries. Wait a moment and try again.")
 		return
 	}
+	out, err := s.itemPage(r.Context(), person, business, id, kind)
+	if err != nil {
+		s.discoverLookFail(w, r, err, noSuchItem)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
+// itemPage is an item's page (product or service, by kind), read through
+// the customer door as a look for the person; Discover's route and Find a
+// business's (explore_market.go) both answer it.
+func (s *Server) itemPage(ctx context.Context, person, business uuid.UUID, id, kind string) (discoverItemPage, error) {
 	var out discoverItemPage
-	err = s.discoverLook(r.Context(), person, business, nil, func(tx pgx.Tx, p discover.Profile, chat *uuid.UUID) error {
-		ctx := r.Context()
+	err := s.discoverLook(ctx, person, business, nil, func(tx pgx.Tx, p discover.Profile, chat *uuid.UUID) error {
 		now := time.Now()
 		out.Business = discoverItemBusiness{ID: business, Name: p.Name, Area: p.Area, OpenNow: p.OpenNow, Line: p.Line, Hours: p.Hours,
 			Checked: p.Checked, Photo: map[string]string{}, HasShop: p.HasShop, HasBook: p.HasBook, Chat: chat}
@@ -239,12 +251,7 @@ func (s *Server) discoverItemRoute(w http.ResponseWriter, r *http.Request) {
 		out.More, err = moreOfBusinessTx(ctx, tx, out.Business, out.Item.Kind, out.Item.ID, now)
 		return err
 	})
-	if err != nil {
-		s.discoverLookFail(w, r, err, noSuchItem)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, out)
+	return out, err
 }
 
 // photosOf is an item's photos: the main one, then its gallery.
