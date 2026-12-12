@@ -198,7 +198,8 @@ func TestEnvironmentLimitedKeysCannotWriteWhatEveryEnvironmentShares(t *testing.
 		{"POST", "/v1/policies/payouts/versions/1/approve", nil},
 		{"POST", "/v1/policies/payouts/versions/1/reject", nil},
 	} {
-		if st, out := dev.do(c.method, c.path, c.body); st != 403 || !strings.Contains(fmt.Sprint(out["error"]), "limited to dev") {
+		// The bodies are empty on purpose: the refusal comes before one is read.
+		if st, out := dev.do(c.method, c.path, c.body, invalidBody("refused before the body is read")...); st != 403 || !strings.Contains(fmt.Sprint(out["error"]), "limited to dev") {
 			t.Errorf("%s %s: a dev key was not refused for reaching every environment: %d %v", c.method, c.path, st, out)
 		}
 	}

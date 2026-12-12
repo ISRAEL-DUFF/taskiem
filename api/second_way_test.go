@@ -50,13 +50,21 @@ func TestOwnerRequiresASecondWay(t *testing.T) {
 		t.Fatalf("an owner with no second way turned it on: %d %v", st, o)
 	}
 	secret := enrol(t, owner)
+	// A code is good once and codes come every half minute: the test winds
+	// the owner's last used step back rather than wait for the next one.
+	code := func() string {
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE member_mfa SET totp_last_step = 0 WHERE user_id = (SELECT id FROM users WHERE email = 'owner@acme.test')`); err != nil {
+			t.Fatal(err)
+		}
+		return codeAfter(secret, 1)
+	}
 	if st, o := owner.do("PUT", "/v1/settings/security", map[string]any{"require_second_way": "privileged"}); st != 403 || toJSON(o["reauth"]) != `["totp"]` {
 		t.Fatalf("no proof: %d %v", st, o)
 	}
-	if st, o := owner.do("PUT", "/v1/settings/security", map[string]any{"require_second_way": "some", "totp": codeAfter(secret, 1)}); st != 400 {
+	if st, o := owner.do("PUT", "/v1/settings/security", map[string]any{"require_second_way": "some", "totp": code()}); st != 400 {
 		t.Fatalf("a scope that is none of them: %d %v", st, o)
 	}
-	set := owner.must(200, "PUT", "/v1/settings/security", map[string]any{"require_second_way": "privileged", "totp": codeAfter(secret, 2)})
+	set := owner.must(200, "PUT", "/v1/settings/security", map[string]any{"require_second_way": "privileged", "totp": code()})
 	if set["require_second_way"] != "privileged" || set["second_way_due_at"] == nil {
 		t.Fatalf("set: %v", set)
 	}
@@ -105,7 +113,7 @@ func TestOwnerRequiresASecondWay(t *testing.T) {
 	}
 
 	// Everyone: Vic, with none, does nothing but add one.
-	owner.must(200, "PUT", "/v1/settings/security", map[string]any{"require_second_way": "everyone", "totp": codeAfter(secret, 3)})
+	owner.must(200, "PUT", "/v1/settings/security", map[string]any{"require_second_way": "everyone", "totp": code()})
 	vic.must(200, "GET", "/v1/workflows", nil) // a fresh grace on widening
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE tenants SET require_second_way_at = now() - interval '8 days' WHERE id = $1`, acme); err != nil {
 		t.Fatal(err)
@@ -117,7 +125,7 @@ func TestOwnerRequiresASecondWay(t *testing.T) {
 	vic.must(200, "GET", "/v1/workflows", nil)
 
 	// Off again: nothing is held.
-	owner.must(200, "PUT", "/v1/settings/security", map[string]any{"require_second_way": "off", "totp": codeAfter(secret, 4)})
+	owner.must(200, "PUT", "/v1/settings/security", map[string]any{"require_second_way": "off", "totp": code()})
 	if sec := owner.must(200, "GET", "/v1/settings/security", nil); sec["require_second_way"] != "off" || sec["second_way_due_at"] != nil {
 		t.Fatalf("off: %v", sec)
 	}
