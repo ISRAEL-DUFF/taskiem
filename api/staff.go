@@ -246,7 +246,7 @@ func (s *Server) inviteStaff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: choose what they do (a role)", errBadRequest))
 		return
 	}
-	if slices.Contains(roles, "owner") && !slices.Contains(p.Roles, "owner") {
+	if slices.Contains(roles, "owner") && !p.IsOwner() {
 		s.fail(w, r, fmt.Errorf("%w: only an owner can make someone an owner", errForbidden))
 		return
 	}
@@ -378,7 +378,7 @@ func (s *Server) removeStaff(w http.ResponseWriter, r *http.Request) {
 		if len(roles) == 0 {
 			return pgx.ErrNoRows
 		}
-		if slices.Contains(roles, "owner") && !slices.Contains(p.Roles, "owner") {
+		if slices.Contains(roles, "owner") && !p.IsOwner() {
 			return fmt.Errorf("%w: only an owner can remove an owner", errForbidden)
 		}
 		// Removing someone takes every role they hold, so it needs the

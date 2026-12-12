@@ -254,6 +254,10 @@ func (s *Server) connectPayroll(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p := principalFrom(ctx)
 	if !isOwnerOf(p) {
+		if p.SecondWay.Held {
+			secondWayHeldOut(w)
+			return
+		}
 		s.payFail(w, r, refusePay(http.StatusForbidden, "owner_only", "Only the owner can connect Payrolla."))
 		return
 	}

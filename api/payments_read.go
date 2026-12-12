@@ -203,7 +203,7 @@ func (s *Server) readPayment(w http.ResponseWriter, r *http.Request) {
 		// owner's OK is not paid.
 		rows, err := tx.Query(ctx, `SELECT id, amount_kobo, status, COALESCE(confirmed_at, created_at), account_sealed FROM payments
 			WHERE tenant_id = $1 AND last4 = $2 AND status IN ('sending', 'paid', 'unknown') AND (NOT personal OR $3)
-			ORDER BY created_at DESC LIMIT 20`, tenant, saved.Last4(number), slices.Contains(principalFrom(ctx).Roles, "owner"))
+			ORDER BY created_at DESC LIMIT 20`, tenant, saved.Last4(number), principalFrom(ctx).IsOwner())
 		if err != nil {
 			return err
 		}

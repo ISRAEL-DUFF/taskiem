@@ -45,8 +45,8 @@ type schoolWalletReq struct {
 // owner_ref), and becomes the wallet students' numbers pay into.
 func (s *Server) createSchoolWallet(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !slices.Contains(p.Roles, "owner") {
-		writeErr(w, http.StatusForbidden, "only an owner creates the school's wallet")
+	if !p.IsOwner() {
+		notOwnerOut(w, p, "only an owner creates the school's wallet")
 		return
 	}
 	var req schoolWalletReq

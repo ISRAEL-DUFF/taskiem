@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -284,7 +283,7 @@ func (s *Server) putEnvironment(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT promotion_from FROM environments WHERE name = $1 FOR UPDATE`, name).Scan(&before); err != nil {
 			return err
 		}
-		if before != nil && *before != req.PromotionFrom && !slices.Contains(p.Roles, "owner") {
+		if before != nil && *before != req.PromotionFrom && !p.IsOwner() {
 			return fmt.Errorf("%w: only an owner lifts or moves the gate on %s", errForbidden, name)
 		}
 		if err := checkPromotionFrom(ctx, tx, name, req.PromotionFrom); err != nil {

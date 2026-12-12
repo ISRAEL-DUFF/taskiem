@@ -514,7 +514,7 @@ func (s *Server) savedProvider(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	owner := slices.Contains(p.Roles, "owner")
+	owner := p.IsOwner()
 	out := map[string]any{"connected": nil, "owner": owner}
 	if rl != nil {
 		out["connected"] = map[string]any{"channel": rl.Channel(), "name": upperFirst(railTitle(*rl)), "wallet": rl.Channel() == "iswallet/"+secrets.PlatformName}

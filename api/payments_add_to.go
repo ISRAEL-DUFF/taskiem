@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -102,7 +101,7 @@ func (s *Server) addToFind(ctx context.Context, p *Principal, id uuid.UUID) (*ad
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		var err error
 		if f.x, err = scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM payments WHERE id = $1 AND (NOT personal OR $2)`,
-			id, slices.Contains(p.Roles, "owner"))); err != nil {
+			id, p.IsOwner())); err != nil {
 			return err
 		}
 		if !addToPaidOK(f.x) {

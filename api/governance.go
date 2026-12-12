@@ -122,8 +122,8 @@ func (s *Server) getGovernance(w http.ResponseWriter, r *http.Request) {
 // change is audited with its before and after.
 func (s *Server) putGovernance(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !slices.Contains(p.Roles, "owner") {
-		writeErr(w, http.StatusForbidden, "only an owner changes governance settings")
+	if !p.IsOwner() {
+		notOwnerOut(w, p, "only an owner changes governance settings")
 		return
 	}
 	var req governance

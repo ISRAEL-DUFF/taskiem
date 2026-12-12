@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -106,7 +105,7 @@ func (s *Server) putWhatsAppNumber(w http.ResponseWriter, r *http.Request) {
 	// tenant chose: whoever holds it can sign a delivery from any member's
 	// number, so only an owner, who already holds every right, connects one
 	// (F2).
-	if ownApp && !slices.Contains(p.Roles, "owner") {
+	if ownApp && !p.IsOwner() {
 		s.fail(w, r, fmt.Errorf("%w: only an owner can connect a number on your own Meta app", errForbidden))
 		return
 	}

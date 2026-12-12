@@ -834,7 +834,7 @@ func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, refusePay(http.StatusForbidden, "not_yours", "Paying back an order's refund is for those who manage the orders."))
 		return
 	}
-	x, err := s.preparePayment(r.Context(), p.TenantID, p.UserID, slices.Contains(p.Roles, "owner"), in, p.Actor())
+	x, err := s.preparePayment(r.Context(), p.TenantID, p.UserID, p.IsOwner(), in, p.Actor())
 	if err != nil {
 		s.payFail(w, r, err)
 		return
@@ -950,7 +950,7 @@ func (s *Server) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	ctx := r.Context()
-	owner := slices.Contains(p.Roles, "owner")
+	owner := p.IsOwner()
 	// Checked before the passkey is asked (the same payment again is asked
 	// first), and again as the payment is claimed once it is given.
 	var x payment
@@ -1658,7 +1658,7 @@ func (s *Server) listPayments(w http.ResponseWriter, r *http.Request) {
 	var out []payment
 	err := s.tx(r, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `SELECT `+paymentCols+` FROM payments WHERE ($1 = '' OR status = $1) AND (NOT personal OR $2) ORDER BY created_at DESC LIMIT 100`,
-			status, slices.Contains(principalFrom(r.Context()).Roles, "owner"))
+			status, principalFrom(r.Context()).IsOwner())
 		if err != nil {
 			return err
 		}
@@ -1686,7 +1686,7 @@ func (s *Server) getPayment(w http.ResponseWriter, r *http.Request) {
 	err = s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if x, err = scanPayment(tx.QueryRow(r.Context(), `SELECT `+paymentCols+` FROM payments WHERE id = $1 AND (NOT personal OR $2)`,
-			id, slices.Contains(principalFrom(r.Context()).Roles, "owner"))); err != nil {
+			id, principalFrom(r.Context()).IsOwner())); err != nil {
 			return err
 		}
 		if x.Status == "prepared" {
@@ -1745,8 +1745,8 @@ func (s *Server) getPayLimits(w http.ResponseWriter, r *http.Request) {
 // owner's alone.
 func (s *Server) putPayLimit(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !slices.Contains(p.Roles, "owner") {
-		writeErr(w, http.StatusForbidden, "Only an owner sets what others may pay.")
+	if !p.IsOwner() {
+		notOwnerOut(w, p, "Only an owner sets what others may pay.")
 		return
 	}
 	role := chi.URLParam(r, "role")

@@ -199,7 +199,7 @@ func (s *Server) checkRoleMapping(r *http.Request, tx pgx.Tx, req ssoReq) error 
 	for _, rs := range req.GroupRoles {
 		roles = append(roles, rs...)
 	}
-	if slices.Contains(roles, "owner") && !slices.Contains(principalFrom(r.Context()).Roles, "owner") {
+	if slices.Contains(roles, "owner") && !principalFrom(r.Context()).IsOwner() {
 		return fmt.Errorf("%w: only an owner can map a group to owner", errForbidden)
 	}
 	return canGrant(r.Context(), tx, principalFrom(r.Context()), roles)
@@ -213,7 +213,7 @@ func (s *Server) checkRoleMapping(r *http.Request, tx pgx.Tx, req ssoReq) error 
 // connection (updateSSO) stay with member.manage and checkRoleMapping;
 // turning it on or off, requiring it and adding new people do not.
 func ssoSetupOwner(r *http.Request) error {
-	if !slices.Contains(principalFrom(r.Context()).Roles, "owner") {
+	if !principalFrom(r.Context()).IsOwner() {
 		return fmt.Errorf("%w: only an owner sets up single sign-on and its domains", errForbidden)
 	}
 	return nil
@@ -395,7 +395,7 @@ func (s *Server) updateSSO(w http.ResponseWriter, r *http.Request) {
 				*f.now, gate = *f.to, true
 			}
 		}
-		if gate && !slices.Contains(p.Roles, "owner") {
+		if gate && !p.IsOwner() {
 			return fmt.Errorf("%w: only an owner turns a single sign-on connection on or off, or changes whether it is required or adds new people (disabled, enforce, jit)", errForbidden)
 		}
 		// The mapping: every role it gives, and every role it stops giving.

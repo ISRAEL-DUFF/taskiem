@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -101,7 +100,7 @@ func (s *Server) payPinCheck(ctx context.Context, p *Principal, x payment, again
 	}
 	var left int64
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-		_, needs, err := confirmCheckTx(ctx, tx, p, slices.Contains(p.Roles, "owner"), x.ID, again, false)
+		_, needs, err := confirmCheckTx(ctx, tx, p, p.IsOwner(), x.ID, again, false)
 		if err != nil {
 			return err
 		}
@@ -179,7 +178,7 @@ func (s *Server) payByPin(r *http.Request, id uuid.UUID, pin string, again bool,
 	if p == nil || p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil || p.Agent != nil || p.Run != uuid.Nil {
 		return payment{}, refusePay(http.StatusForbidden, "passkey", "Payments are confirmed by a person, not an API key.")
 	}
-	owner := slices.Contains(p.Roles, "owner")
+	owner := p.IsOwner()
 	var x payment
 	revote := false
 	if err := s.tx(r, func(tx pgx.Tx) error {

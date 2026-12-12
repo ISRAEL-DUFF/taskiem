@@ -125,7 +125,7 @@ func (s *Server) payNameCheck(w http.ResponseWriter, r *http.Request) {
 	// Only those who may pay an account number not saved look names up;
 	// each person a few at a time; each check recorded.
 	p := principalFrom(ctx)
-	if !slices.Contains(p.Roles, "owner") {
+	if !p.IsOwner() {
 		s.payFail(w, r, refusePay(http.StatusForbidden, "saved_only", "Only an owner checks an account number's name: staff pay saved accounts."))
 		return
 	}

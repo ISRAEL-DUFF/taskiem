@@ -322,7 +322,7 @@ func (s *Server) adminsWithoutPasskey(ctx context.Context, tx pgx.Tx, tenant uui
 }
 
 // isOwner is whether the person is an owner of the business.
-func isOwner(p *Principal) bool { return p.UserID != uuid.Nil && slices.Contains(p.Roles, "owner") }
+func isOwner(p *Principal) bool { return p.UserID != uuid.Nil && p.IsOwner() }
 
 // putSecurity turns "Require passkeys for administrators" on or off
 // (PUT /v1/settings/security, {require_admin_passkeys, passkey|totp|password}):
@@ -331,7 +331,7 @@ func isOwner(p *Principal) bool { return p.UserID != uuid.Nil && slices.Contains
 func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if !isOwner(p) {
-		writeErr(w, http.StatusForbidden, "only an owner can change who must sign in with a passkey")
+		notOwnerOut(w, p, "only an owner can change who must sign in with a passkey")
 		return
 	}
 	var req struct {

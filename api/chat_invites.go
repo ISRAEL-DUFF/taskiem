@@ -132,7 +132,7 @@ func (s *Server) waInvite(ctx context.Context, c *chat, text string) error {
 			inv.Shown = inv.Name + " (" + number + ")"
 		}
 	}
-	if role == "owner" && !slices.Contains(c.p.Roles, "owner") {
+	if role == "owner" && !c.p.IsOwner() {
 		return c.say(ctx, s, c.t("invite.owner_only"))
 	}
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {

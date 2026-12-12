@@ -36,10 +36,11 @@ func (s *Server) moneyRecogniseRoutes(r chi.Router) {
 
 // ownerOnly answers 403 for anyone but an owner of the business.
 func ownerOnly(w http.ResponseWriter, r *http.Request, what string) bool {
-	if principalFrom(r.Context()).HasRole("owner") {
+	p := principalFrom(r.Context())
+	if p.IsOwner() {
 		return true
 	}
-	writeErr(w, http.StatusForbidden, "Only an owner can "+what+".")
+	notOwnerOut(w, p, "Only an owner can "+what+".")
 	return false
 }
 

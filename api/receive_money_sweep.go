@@ -201,8 +201,8 @@ func stopSweepTx(r *http.Request, tx pgx.Tx, wf uuid.UUID) error {
 // account it pays (403 step_up otherwise), and every owner is told.
 func (s *Server) putSweep(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !slices.Contains(p.Roles, "owner") {
-		writeErr(w, http.StatusForbidden, "only an owner chooses when money is sent to the bank")
+	if !p.IsOwner() {
+		notOwnerOut(w, p, "only an owner chooses when money is sent to the bank")
 		return
 	}
 	var req struct {

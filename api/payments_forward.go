@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -131,7 +130,7 @@ func (s *Server) payQuote(ctx context.Context, c *chat, channel string) string {
 // (wa.pay.pasted.ask), which offer to keep the account too.
 func (s *Server) payAskWith(ctx context.Context, c *chat, reading saved.Reading, ask string) error {
 	number := reading.Details["account_number"]
-	owner := slices.Contains(c.p.Roles, "owner")
+	owner := c.p.IsOwner()
 	tenant := c.tenant.ID
 	// A saved account with this number: paid by its @name (the only way
 	// staff pay).

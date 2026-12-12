@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -153,8 +152,8 @@ func (s *Server) getAreas(w http.ResponseWriter, r *http.Request) {
 // refuses; nothing is deleted. Audited.
 func (s *Server) putAreas(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !slices.Contains(p.Roles, "owner") {
-		writeErr(w, http.StatusForbidden, "only an owner turns parts of Taskiem on or off")
+	if !p.IsOwner() {
+		notOwnerOut(w, p, "only an owner turns parts of Taskiem on or off")
 		return
 	}
 	var req struct {

@@ -220,7 +220,30 @@ func currentApprovalRole(ctx context.Context, tx pgx.Tx, run uuid.UUID, step str
 // HasRole reports whether the principal holds a membership role (an
 // owner counts for every role, as for approvals).
 func (p *Principal) HasRole(role string) bool {
-	return slices.Contains(p.Roles, role) || slices.Contains(p.Roles, "owner")
+	if role == "owner" {
+		return p.IsOwner()
+	}
+	return slices.Contains(p.Roles, role) || p.IsOwner()
+}
+
+// IsOwner is the one owner check: whether the principal is an owner of the
+// business who may act as one now. An owner held back by the business's
+// second-way switch (second_way.go) is not: the switch takes their
+// permissions, and what only an owner does asks for no permission, so it
+// is refused here. Adding a second way asks for no owner, and lifts it.
+// No handler reads the role itself (TestOwnerChecksGoThroughIsOwner).
+func (p *Principal) IsOwner() bool {
+	return slices.Contains(p.Roles, "owner") && !p.SecondWay.Held
+}
+
+// notOwnerOut is the 403 for what only an owner does: msg, or, for an
+// owner the second-way switch holds back, what lifts it.
+func notOwnerOut(w http.ResponseWriter, p *Principal, msg string) {
+	if p != nil && p.SecondWay.Held && slices.Contains(p.Roles, "owner") {
+		secondWayHeldOut(w)
+		return
+	}
+	writeErr(w, http.StatusForbidden, msg)
 }
 
 func (p *Principal) Actor() string {
@@ -979,7 +1002,7 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	if slices.Contains(req.Roles, "owner") && !slices.Contains(p.Roles, "owner") {
+	if slices.Contains(req.Roles, "owner") && !p.IsOwner() {
 		s.fail(w, r, fmt.Errorf("%w: only an owner can grant owner", errForbidden))
 		return
 	}

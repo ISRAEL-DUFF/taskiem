@@ -145,7 +145,7 @@ func (s *Server) batchID(w http.ResponseWriter, r *http.Request) (uuid.UUID, boo
 	return id, true
 }
 
-func isOwnerOf(p *Principal) bool { return slices.Contains(p.Roles, "owner") }
+func isOwnerOf(p *Principal) bool { return p.IsOwner() }
 
 // createBatch is POST /v1/payment-batches {title?, kind?, rows | copy_of,
 // from?}: each row prepared as one payment is (up to 100), those failing

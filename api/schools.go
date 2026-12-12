@@ -239,8 +239,8 @@ func nairaOrNil(kobo *int64) *int64 {
 // (bursar_role), when the plan has custom roles and the name is free.
 func (s *Server) putSchoolSettings(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !slices.Contains(p.Roles, "owner") {
-		writeErr(w, http.StatusForbidden, "only an owner turns the Schools area on or off")
+	if !p.IsOwner() {
+		notOwnerOut(w, p, "only an owner turns the Schools area on or off")
 		return
 	}
 	var req struct {

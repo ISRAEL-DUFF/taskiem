@@ -147,7 +147,7 @@ func (s *Server) waPayCommand(ctx context.Context, c *chat, text string) (bool, 
 	}
 	in := payIn{Payee: cmd.Payee, PayeeWords: text, AccountNumber: cmd.AccountNumber, BankName: cmd.BankName, AmountKobo: cmd.AmountKobo,
 		Purpose: cmd.Purpose, PurposeNote: cmd.PurposeNote, Note: cmd.Note, From: "chat", Where: "taskiem"}
-	owner := slices.Contains(c.p.Roles, "owner")
+	owner := c.p.IsOwner()
 	// A Smarto: its account settled first (the one said, the main one, or
 	// asked which; docs/spec/saved-smart-objects.md §6.2).
 	if cmd.Payee != "" {

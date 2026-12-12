@@ -327,8 +327,8 @@ type receiveMoneyReq struct {
 // could not issue it the first time.
 func (s *Server) turnOnReceiveMoney(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !slices.Contains(p.Roles, "owner") {
-		writeErr(w, http.StatusForbidden, "only an owner turns on receiving money with Taskiem")
+	if !p.IsOwner() {
+		notOwnerOut(w, p, "only an owner turns on receiving money with Taskiem")
 		return
 	}
 	var req receiveMoneyReq
@@ -739,8 +739,8 @@ type withdrawalsReq struct {
 // force is the one before.
 func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
-	if !slices.Contains(p.Roles, "owner") {
-		writeErr(w, http.StatusForbidden, "only an owner chooses where withdrawals go")
+	if !p.IsOwner() {
+		notOwnerOut(w, p, "only an owner chooses where withdrawals go")
 		return
 	}
 	var req withdrawalsReq

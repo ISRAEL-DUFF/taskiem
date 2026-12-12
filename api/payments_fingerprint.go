@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -99,7 +98,7 @@ func fingerprintPaidTodayTx(ctx context.Context, tx pgx.Tx, user uuid.UUID) (int
 func (s *Server) fingerprintCheck(ctx context.Context, p *Principal, x payment, again bool) (int64, error) {
 	var left int64
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-		_, needs, err := confirmCheckTx(ctx, tx, p, slices.Contains(p.Roles, "owner"), x.ID, again, false)
+		_, needs, err := confirmCheckTx(ctx, tx, p, p.IsOwner(), x.ID, again, false)
 		if err != nil {
 			return err
 		}
@@ -130,7 +129,7 @@ func (s *Server) fingerprintPrepared(r *http.Request, p *Principal, id uuid.UUID
 	revote := false
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		x, _, err = confirmCheckTx(ctx, tx, p, slices.Contains(p.Roles, "owner"), id, again, false)
+		x, _, err = confirmCheckTx(ctx, tx, p, p.IsOwner(), id, again, false)
 		var pr payRefused
 		if errors.As(err, &pr) && pr.code == "not_prepared" {
 			var with *string
@@ -261,7 +260,7 @@ func (s *Server) payByFingerprint(r *http.Request, id uuid.UUID, in fingerprintI
 	if err := fingerprintPayer(p); err != nil {
 		return payment{}, err
 	}
-	owner := slices.Contains(p.Roles, "owner")
+	owner := p.IsOwner()
 	x, revote, err := s.fingerprintPrepared(r, p, id, in.Again)
 	if err != nil {
 		return x, err
