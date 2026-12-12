@@ -142,23 +142,26 @@ void main() {
         home: Center(child: DiaryLine(words: words, when: 'You, 20:59', time: '20:59')),
       ),
     );
-    final text = t.getRect(find.text(words));
+    final text = t.getRect(find.text(keepCodesWhole(words)));
     final tick = t.getRect(find.byWidgetPredicate((w) => w is TkIcon && w.name == 'tick'));
     expect(text.height, greaterThan(30), reason: 'the words wrap');
     expect((tick.top - text.top).abs(), lessThan(6), reason: 'the tick at the start of the first line');
     expect(tick.right, lessThan(text.left), reason: 'beside the words, not above them');
     expect(find.text('20:59'), findsOneWidget, reason: 'its time drawn');
+    // A reference is never broken at its hyphen ("P-" / "F8N6E3").
+    expect(keepCodesWhole('Order P-F8N6E3 and INV-0042'), 'Order P-\u2060F8N6E3 and INV-\u20600042');
+    expect(keepCodesWhole('a well-known shop'), 'a well-known shop');
     expect(t.getRect(find.text('20:59')).left, greaterThan(text.left), reason: 'at the end of the words');
     expect(find.bySemanticsLabel(RegExp('You, 20:59')), findsOneWidget);
   });
 
   testWidgets('one order, one line: its latest step, with its steps to open', (t) async {
     await open(t);
-    final latest = find.textContaining('Order P-F8N6E3 is on its way', findRichText: true);
+    final latest = find.textContaining(keepCodesWhole('Order P-F8N6E3 is on its way'), findRichText: true);
     await seeInThread(t, latest);
     expect(latest, findsOneWidget);
-    expect(find.textContaining('You accepted order P-F8N6E3', findRichText: true), findsNothing, reason: 'folded into the latest');
-    expect(find.textContaining('Order P-F8N6E3 is ready', findRichText: true), findsNothing);
+    expect(find.textContaining(keepCodesWhole('You accepted order P-F8N6E3'), findRichText: true), findsNothing, reason: 'folded into the latest');
+    expect(find.textContaining(keepCodesWhole('Order P-F8N6E3 is ready'), findRichText: true), findsNothing);
     expect(find.text('3 steps · see them'), findsOneWidget);
     await t.tap(find.text('3 steps · see them'));
     await t.pump();
@@ -176,7 +179,7 @@ void main() {
 
   testWidgets('changes within 5 minutes fold in the Taskiem chat, as in a business chat', (t) async {
     await open(t);
-    final last = find.textContaining('Sent invoice INV-0009', findRichText: true);
+    final last = find.textContaining(keepCodesWhole('Sent invoice INV-0009'), findRichText: true);
     await seeInThread(t, last);
     expect(last, findsOneWidget);
     expect(find.textContaining('Stock of Rice counted', findRichText: true), findsNothing);

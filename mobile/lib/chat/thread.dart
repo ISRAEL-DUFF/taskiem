@@ -9,7 +9,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
-import 'package:flutter/rendering.dart' show RenderDecoratedBox, RenderProxyBox, RenderSliver, RenderSliverMultiBoxAdaptor, ScrollCacheExtent, SemanticsConfiguration, SemanticsHintOverrides;
+import 'package:flutter/rendering.dart' show RenderDecoratedBox, ScrollDirection, RenderProxyBox, RenderSliver, RenderSliverMultiBoxAdaptor, ScrollCacheExtent, SemanticsConfiguration, SemanticsHintOverrides;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -658,7 +658,10 @@ class ThreadViewState<T> extends State<ThreadView<T>> with SingleTickerProviderS
     _atEnd = end;
     final away = !near;
     final stuck = _sticky();
-    if (stuck != null && (stuck.label != _stuck.value?.label || stuck.top != _stuck.value?.top)) {
+    // Shown only while the reader scrolls (a finger, or its fling), as
+    // WhatsApp's: never while the thread places itself on opening.
+    final reading = scroll.position.userScrollDirection != ScrollDirection.idle;
+    if (reading && stuck != null && (stuck.label != _stuck.value?.label || stuck.top != _stuck.value?.top)) {
       _moving.value = true;
       _rest?.cancel();
       _rest = Timer(const Duration(milliseconds: 1200), () => _moving.value = false);

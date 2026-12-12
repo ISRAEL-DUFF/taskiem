@@ -567,6 +567,7 @@ class DiaryLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final fresh = TkFresh.of(context);
+    final words = keepCodesWhole(this.words);
     final arrow = words.lastIndexOf(' → ');
     final spans = <InlineSpan>[
       if (arrow >= 0) ...[
@@ -661,6 +662,13 @@ class DiaryLine extends StatelessWidget {
     );
   }
 }
+
+/// A reference such as "P-F8N6E3" or "INV-0042" kept on one line: an
+/// invisible word joiner (U+2060) after its hyphen, so large text never
+/// breaks it as "P-" / "F8N6E3". It takes no room and needs no glyph.
+String keepCodesWhole(String words) => words.replaceAllMapped(_codeHyphen, (m) => '${m[1]}-\u2060');
+
+final _codeHyphen = RegExp(r'\b([A-Z0-9]+)-(?=[A-Z0-9])');
 
 /// chat.css `.tk-progress`: the steps as a bar of [steps] columns, the one
 /// it is at in words under it.

@@ -67,6 +67,9 @@ const tkFallback = <String>[
   'InterGreekExt',
   'InterCyrillic',
   'InterCyrillicExt',
+  // Arrows (→ in "₦1,200 → ₦1,400"): cut from Inter 4.1's variable font,
+  // as Google's alphabet files have none.
+  'InterArrows',
   // Emoji: the phone's own (this name is the tests', where Chromium's Noto
   // Color Emoji is loaded to draw what the web's pictures show).
   'NotoColorEmoji',
