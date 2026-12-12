@@ -589,6 +589,36 @@ func (p *Payments) PayoutSent(ctx context.Context, tx pgx.Tx, tenant, run uuid.U
 	return MarkPayoutSentTx(ctx, tx, tenant, run, payoutRef)
 }
 
+// PayTrigger and PayDedup name the run started to pay a bill's payment
+// (trigger_receipts): how the run is known to be the payment's before
+// its id is written on the payment (SetPaymentRunTx).
+const PayTrigger = "bills/pay"
+
+func PayDedup(payment uuid.UUID) string { return "bill-payment:" + payment.String() }
+
+// FinishBillPaymentOfRun is FinishBillPayment for a workflow run: only
+// the run started to pay the payment records how it went. Any other run
+// of the business's finds no such payment (ErrNotFound), so a workflow
+// cannot mark a bill's payment paid, or failed, by naming its id.
+func (p *Payments) FinishBillPaymentOfRun(ctx context.Context, tenant, run, payment uuid.UUID, status, accountName string) (BillPayment, error) {
+	var out BillPayment
+	err := db.InTenantTx(ctx, p.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var own bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bill_payments p WHERE p.id = $1 AND p.tenant_id = $2 AND (p.run_id = $3
+			OR p.run_id IS NULL AND EXISTS (SELECT 1 FROM trigger_receipts r WHERE r.tenant_id = $2 AND r.trigger_id = $4 AND r.dedup_key = $5 AND r.run_id = $3)))`,
+			payment, tenant, run, PayTrigger, PayDedup(payment)).Scan(&own); err != nil {
+			return err
+		}
+		if !own {
+			return ErrNotFound
+		}
+		var err error
+		out, err = FinishBillPaymentTx(ctx, tx, payment, status, accountName)
+		return err
+	})
+	return out, err
+}
+
 // FinishBillPayment is FinishBillPaymentTx in a transaction of tenant's.
 func (p *Payments) FinishBillPayment(ctx context.Context, tenant, payment uuid.UUID, status, accountName string) (BillPayment, error) {
 	var out BillPayment

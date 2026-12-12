@@ -250,6 +250,14 @@ func (s *Server) putPolicy(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: policy names are lower-case letters, digits and _", errBadRequest))
 		return
 	}
+	if name == payPolicy {
+		// Who approves a payment is Taskiem's rule (the payer's own passkey,
+		// or the owner), written when payments are set up
+		// (writePayPolicyTx): never edited by hand, or a person who may
+		// change policies could approve payments.
+		s.fail(w, r, fmt.Errorf("%w: the %s policy is kept by Taskiem and cannot be edited. Who may pay, and how much, is set under Payments", errConflict, payPolicy))
+		return
+	}
 	var req struct {
 		Document json.RawMessage `json:"document"`
 	}

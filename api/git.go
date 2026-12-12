@@ -1046,6 +1046,9 @@ func (s *Server) sync(ctx context.Context, tenant, id uuid.UUID, lease time.Time
 		}
 		sort.Strings(names)
 		for _, name := range names {
+			if name == payPolicy {
+				continue // Taskiem's own (putPolicy): never taken from a repository
+			}
 			doc, err := canonical(policies[name])
 			if err != nil {
 				return err

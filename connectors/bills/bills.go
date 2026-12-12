@@ -4,7 +4,7 @@
 // bank never said).
 // Like the riders connector it acts on Taskiem's own records, for the
 // tenant of the run calling it (connector.CallerFrom), never one named in
-// its input.
+// its input, and only on the payment that run was started to pay.
 package bills
 
 import (
@@ -25,7 +25,9 @@ var manifest []byte
 
 // Ops is what the action calls.
 type Ops interface {
-	FinishBillPayment(ctx context.Context, tenant, payment uuid.UUID, status, accountName string) (links.BillPayment, error)
+	// FinishBillPaymentOfRun records how the payment the run was started
+	// to pay went; a payment that is not the run's is not found.
+	FinishBillPaymentOfRun(ctx context.Context, tenant, run, payment uuid.UUID, status, accountName string) (links.BillPayment, error)
 }
 
 // New returns the connector; ops nil makes the action fail plainly.
@@ -53,10 +55,10 @@ func (a *actions) finish(ctx context.Context, req connector.Request) (connector.
 	}
 	status, _ := req.Input["status"].(string)
 	name, _ := req.Input["account_name"].(string)
-	p, err := a.ops.FinishBillPayment(ctx, c.Tenant, id, status, name)
+	p, err := a.ops.FinishBillPaymentOfRun(ctx, c.Tenant, c.Run, id, status, name)
 	switch {
 	case errors.Is(err, links.ErrNotFound):
-		return connector.Response{}, fmt.Errorf("no such payment of a bill: %w", effects.ErrFatal)
+		return connector.Response{}, fmt.Errorf("no such payment of a bill for this run to record: %w", effects.ErrFatal)
 	case errors.Is(err, links.ErrInvalid):
 		return connector.Response{}, fmt.Errorf("%s: %w", err.Error(), effects.ErrFatal)
 	case err != nil:
