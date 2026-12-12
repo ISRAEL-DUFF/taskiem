@@ -13,6 +13,7 @@ import { runLook, stepCounts } from "../lib/lists";
 import { Badge, ErrorBox, Field, Json, JsonInput, Modal, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { stepsWords, type RunSavedRead } from "../lib/savedUses";
 import { VoiceTextarea } from "../voiceType";
+import { useStepUp, type StepUpProof } from "../stepup";
 
 interface RunDoc {
   run: RunSummary;
@@ -423,6 +424,8 @@ function Resolve({ run, step, onClose, onDone }: { run: string; step: string; on
   const [output, setOutput] = useState<unknown>({});
   const [checked, setChecked] = useState(false);
   const act = useAction();
+  // A step that pays money out asks for a passkey (the server says so).
+  const stepUp = useStepUp();
   return (
     <Modal title={`Resolve ${step}`} onClose={onClose}>
       <Field label="What the provider shows">
@@ -450,12 +453,23 @@ function Resolve({ run, step, onClose, onDone }: { run: string; step: string; on
         <button
           className="primary"
           disabled={act.busy || !note || (resolution === "retry" && !checked)}
-          onClick={() => void act.run(async () => (await post(`/v1/runs/${run}/steps/${encodeURIComponent(step)}/resolve`, { resolution, note, ...(resolution === "completed" && { output }) }), onDone()), "Step resolved")}
+          onClick={() =>
+            void act.run(
+              async () => (
+                await stepUp.request("resolving a step that pays", (proof: StepUpProof) =>
+                  post(`/v1/runs/${run}/steps/${encodeURIComponent(step)}/resolve`, { resolution, note, ...(resolution === "completed" && { output }), ...proof }),
+                ),
+                onDone()
+              ),
+              "Step resolved",
+            )
+          }
         >
           Resolve
         </button>
         <button onClick={onClose}>Cancel</button>
       </div>
+      {stepUp.modal}
     </Modal>
   );
 }

@@ -536,6 +536,7 @@ var stepUpOps = map[string]bool{
 	"pii.erase":  true,
 	payOpConfirm: true, payOpApprove: true, payOpBatch: true, staffOpAccount: true,
 	payrollOpReveal: true,
+	runOpResolve:    true,
 }
 
 // stepUpScope is what a step-up challenge is bound to.

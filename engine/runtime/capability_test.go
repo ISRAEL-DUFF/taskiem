@@ -3,6 +3,7 @@ package runtime_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -428,5 +429,53 @@ func TestTemplateStepRunsInTheRun(t *testing.T) {
 	}
 	if got["done"]["paid"] != float64(2) || len(got["staff"]["statuses"].([]any)) != 2 || got["staff"]["statuses"].([]any)[0] != "settled" {
 		t.Errorf("outputs %v", got)
+	}
+}
+
+// A parked payout is held more closely than another parked step. Recorded
+// as completed, its output must be a payout's, not anything a person
+// types. Sent again, it goes under the key it was first sent with, never
+// a new one: a payout that did go through is found by the rail and the
+// payee is not paid twice.
+func TestParkedPayoutIsRetriedUnderItsOwnKey(t *testing.T) {
+	e := rt.New(t)
+	r := newRail(t, e, "testrail", "Test Rail")
+	connect(t, e, "rail", "testrail")
+	c, _ := e.Registry.Get("testrail@1")
+	send := c.Actions["send"]
+	var keys []string
+	c.Actions["send"] = connector.ActionFunc(func(ctx context.Context, req connector.Request) (connector.Response, error) {
+		r.mu.Lock()
+		keys = append(keys, req.IdempotencyKey)
+		first := len(keys) == 1
+		r.mu.Unlock()
+		if first {
+			return connector.Response{}, effects.ErrIndeterminate // the answer was lost
+		}
+		return send.Execute(ctx, req)
+	})
+	wf := e.Publish(t, `{"schema":"wd/v1","id":"wf_one","version":1,"name":"One","trigger":{"type":"manual"},"steps":[
+	  {"id":"pay","type":"capability","uses":"pay_bank","connection":"rail","retry":{"max":0},
+	   "input":{"amount_kobo":500000,"bank_code":"058","account_number":"0123456789","account_name":"Bola Ade","narration":"Pay"}}]}`)
+	ref := e.Start(t, wf, map[string]any{})
+	e.Drain(t)
+	if st := e.Status(t, ref); st != "needs_reconciliation" {
+		t.Fatalf("setup: %s %s", st, types(events(t, e, ref)))
+	}
+	p, err := e.Store.ParkedPayout(ctx, ref, "pay")
+	if err != nil || p == nil || p.Uses != "pay_bank" || p.AmountKobo != 500000 {
+		t.Fatalf("the parked step is not seen as a payout: %+v %v", p, err)
+	}
+	if err := e.Store.ResolveStep(ctx, ref, "pay", runtime.ResolveCompleted, map[string]any{"anything": true}, "ok", "ops"); !errors.Is(err, runtime.ErrPayoutOutput) {
+		t.Fatalf("a made-up output was recorded for a payout: %v", err)
+	}
+	if err := e.Store.ResolveStep(ctx, ref, "pay", runtime.ResolveRetry, nil, "the rail shows nothing", "ops"); err != nil {
+		t.Fatal(err)
+	}
+	rt.WaitFor(t, 10*time.Second, "the retried payout", func() bool { e.Drain(t); return e.Status(t, ref) != "running" })
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(keys) != 2 || keys[0] != keys[1] {
+		t.Fatalf("the retry went under another key: %v (%s)", keys, types(events(t, e, ref)))
 	}
 }
