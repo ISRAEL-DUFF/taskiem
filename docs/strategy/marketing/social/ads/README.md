@@ -10,6 +10,7 @@ Made with ElevenLabs from the social content brief (`taskiem-social-content`, 11
 | `carousel-slide-1…6-*.png` | The introductory carousel (Instagram, Facebook, LinkedIn). Slide 1 uses the life-scene cover option | 1080 × 1350 |
 | `single-image-1080x1350.png` | X, WhatsApp Channel, one-photo posts (slide 1 without `1 / 6 →`) | 1080 × 1350 |
 | `story-1080x1920.png` | Story. Add the link sticker "See how it works" → taskiem.ng in the bottom 250 px | 1080 × 1920 |
+| `features/` | One image for each of the 26 areas of Taskiem, feed and story sizes (see `features/README.md`) | 1080 × 1350, 1080 × 1920 |
 | `plates/` | The clean AI pictures (no text) and the voiceover and music stems, to re-cut or reuse | — |
 
 Post the carousel with the Instagram/Facebook or LinkedIn caption from `01-introductory-posts.md`.
