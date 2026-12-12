@@ -18,7 +18,7 @@ func TestDeployDiffAndTail(t *testing.T) {
 	srv := startServer(t)
 	login := srv.call(t, "POST", "/v1/auth/login", "", map[string]any{"email": "admin@smoke.test", "password": "correct horse battery", "bearer": true})
 	tok := login["token"].(string)
-	key := srv.call(t, "POST", "/v1/api-keys", tok, map[string]any{"name": "ci",
+	key := srv.call(t, "POST", "/v1/api-keys", tok, map[string]any{"name": "ci", "password": "correct horse battery",
 		"permissions": []string{"workflow.read", "workflow.edit", "workflow.publish", "run.read", "run.start"}})["key"].(string)
 	t.Setenv("TASKIEM_URL", srv.base)
 	t.Setenv("TASKIEM_API_KEY", key)

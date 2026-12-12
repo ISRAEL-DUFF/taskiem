@@ -256,8 +256,9 @@ func nameOK(s string) bool {
 
 const canaryUsage = `usage:
   taskiem canary setup [--url API] [--key OWNER_KEY] [--read-key CANARY_KEY] [--hooks-url URL] [--env prod]
-        create (or refresh) the canary workflow in this internal tenant, its webhook key and a
-        read-only API key, and print the settings for the scheduler role
+        create (or refresh) the canary workflow in this internal tenant and its webhook key, and
+        print the settings for the scheduler role; CANARY_KEY is the canary's own API key
+        (run.read only), made under Members & keys: a key is not made without a fresh proof
   taskiem canary probe [--count N]   run probes now with the TASKIEM_CANARY_* settings; non-zero if one fails
   taskiem canary run                 probe every TASKIEM_CANARY_INTERVAL from outside the cluster,
                                      with metrics on TASKIEM_METRICS_LISTEN
@@ -345,7 +346,7 @@ func canarySetup(ctx context.Context, args []string, stdout io.Writer) error {
 		wf = created.ID
 		fmt.Fprintf(stdout, "created workflow %s (%s)\n", canary.WorkflowID, wf)
 	} else {
-		fmt.Fprintf(stdout, "workflow %s exists (%s): issuing a new webhook key and API key\n", canary.WorkflowID, wf)
+		fmt.Fprintf(stdout, "workflow %s exists (%s): issuing a new webhook key\n", canary.WorkflowID, wf)
 	}
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)

@@ -252,7 +252,7 @@ Set it up once:
 
 3. Put them in the scheduler role's Secret. The scheduler probes every `TASKIEM_CANARY_INTERVAL` (`1m`, 15s to 1h), each probe allowed `TASKIEM_CANARY_TIMEOUT` (`1m`).
 
-Running setup again issues a new webhook key (the old one stops working at once): do it after anyone may have seen the values. Replace the canary's API key before it expires, and revoke the owner key once setup is done. `taskiem canary probe [--count N]` runs probes now and exits non-zero on a failure (useful after a deploy). `taskiem canary run` probes forever with metrics on `TASKIEM_METRICS_LISTEN`: run it outside the cluster (another region or provider) to see what customers see when the cluster's own network is the problem.
+Running setup again issues a new webhook key (the old one stops working at once): do it after anyone may have seen the values. Replace the canary's API key before it expires, and revoke the owner key once setup is done. The canary owner's password reset, or their "sign out everywhere", ends every key they made, the canary's too: make a new one afterwards and put it in the Secret. `taskiem canary probe [--count N]` runs probes now and exits non-zero on a failure (useful after a deploy). `taskiem canary run` probes forever with metrics on `TASKIEM_METRICS_LISTEN`: run it outside the cluster (another region or provider) to see what customers see when the cluster's own network is the problem.
 
 The canary tenant is a normal tenant under row-level security: its webhook key is in its own vault, its API key reads runs only, and its runs are purged after a day.
 
@@ -337,7 +337,7 @@ The end-to-end probe has not completed a run in 15 minutes. Customers' runs are 
    - `complete`: the run did not finish. `timeout` with runs stuck: workers (the sandbox queue) or the orchestrator; `run_failed`: the run's events say why (`taskiem runs tail RUN_ID` with the canary tenant's key).
    - `output`: the run finished with the wrong result. Treat as a correctness incident (SEV1) until shown otherwise.
 2. Run `taskiem canary probe` from your machine with the same settings to tell an in-cluster problem from a public one.
-3. If the canary itself is broken (its tenant suspended, its key expired) and customers are fine, fix it and lower the incident to SEV4.
+3. If the canary itself is broken (its tenant suspended; its key expired, or ended by its owner's password reset or "sign out everywhere", which shows as `api_http_401`) and customers are fine, fix it and lower the incident to SEV4.
 
 ### Runbook: TaskiemCanaryStopped
 

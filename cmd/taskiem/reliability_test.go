@@ -29,9 +29,13 @@ func TestCanaryEndToEnd(t *testing.T) {
 	srv := startServer(t)
 	login := srv.call(t, "POST", "/v1/auth/login", "", map[string]any{"email": "admin@smoke.test", "password": "correct horse battery", "bearer": true})
 	tok := login["token"].(string)
+	// The canary's own key is made by the owner, with their password (a
+	// key is not made without a fresh proof), and given to setup.
+	readKey := srv.call(t, "POST", "/v1/api-keys", tok, map[string]any{"name": "canary", "password": "correct horse battery",
+		"permissions": []string{"run.read"}, "environment": "prod", "expires_days": 365})["key"].(string)
 
 	var out bytes.Buffer
-	if err := run([]string{"canary", "setup", "--url", srv.base, "--key", tok}, &out, &out); err != nil {
+	if err := run([]string{"canary", "setup", "--url", srv.base, "--key", tok, "--read-key", readKey}, &out, &out); err != nil {
 		t.Fatalf("setup: %v\n%s", err, out.String())
 	}
 	settings := map[string]string{}
@@ -66,7 +70,7 @@ func TestCanaryEndToEnd(t *testing.T) {
 	// Setting up again rotates the webhook key: the old one stops working.
 	old := settings["TASKIEM_CANARY_SECRET"]
 	out.Reset()
-	if err := run([]string{"canary", "setup", "--url", srv.base, "--key", tok}, &out, &out); err != nil || !strings.Contains(out.String(), "exists") {
+	if err := run([]string{"canary", "setup", "--url", srv.base, "--key", tok, "--read-key", readKey}, &out, &out); err != nil || !strings.Contains(out.String(), "exists") {
 		t.Fatalf("setup again: %v\n%s", err, out.String())
 	}
 	if strings.Contains(out.String(), old) {
