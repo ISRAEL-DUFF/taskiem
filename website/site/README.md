@@ -38,4 +38,4 @@ The `website` workflow passes the repository's Actions variables `SITE_WHATSAPP`
 
 - **Logos:** each service's own site icon, or a one-colour mark for the big brands, fetched once. Swap them for each company's official files.
 - **Copy rules:** only what the product does today. Not claimed yet: certifications, NDPA compliance, where production data is hosted, a live WhatsApp number.
-- **Fonts** load from Google Fonts.
+- **Fonts** load from Google Fonts: Inter Tight for titles, figures and buttons (`--f-display`), Inter for what is read (`--f-text`, every `p`, `li`, table cell and field), JetBrains Mono only for codes and account numbers (decision 0043, amended 11 December 2026). Labels are sentence case, never spaced capitals.
