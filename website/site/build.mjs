@@ -26,17 +26,21 @@ const arg = (name) => {
 };
 const whatsapp = arg("whatsapp").replace(/[^0-9]/g, "");
 const app = arg("app").replace(/\/$/, "");
-// The company behind Taskiem (Taskiem is the product's name). Its address and
-// phone number are shown in the footer and on the contact page; each is left
-// off while empty.
+// The company behind Taskiem (Taskiem is the product's name), exactly as on its
+// registration and on Meta's business verification: the name in capitals, the
+// RC number, the address as spelt there ("Cres"), and the one phone number
+// registered with Meta. The site shows no other phone number. Shown as text in
+// the footer and on the contact page; each is left off while empty.
 const COMPANY = {
-  name: "iSpend Digital Services Limited",
-  address: "Plot 437, Kusa Jisalo Crescent, Garki Town, FCT, Nigeria",
-  phone: "0808 436 8572",
+  name: "ISPEND DIGITAL SERVICES LIMITED",
+  rc: "RC 9682954",
+  address: "Plot 437, Kusa Jisalo Cres, Garki Town, FCT, Nigeria",
+  phone: "+234 813 564 5485",
   email: "taskiemautomation@gmail.com",
 };
 const email = (COMPANY.email || arg("email")).trim();
 const tel = COMPANY.phone.replace(/[^0-9+]/g, "").replace(/^0/, "+234");
+const legalName = COMPANY.rc ? `${COMPANY.name} (${COMPANY.rc})` : COMPANY.name;
 const factsFile = arg("facts"); // for working offline: a file written earlier by docsite -data
 
 // Where the buttons go. Without a WhatsApp number the chat buttons lead to
@@ -93,11 +97,11 @@ const footer = `<footer class="foot">
       </nav>
     </div>
     <div class="foot-co">
-      <p><b>${COMPANY.name}</b></p>
+      <p><b>${COMPANY.name}</b>${COMPANY.rc ? ` · ${COMPANY.rc}` : ""}</p>
       ${[COMPANY.address && `<p>${esc(COMPANY.address)}</p>`, (email || tel) && `<p>${[email && `<a href="mailto:${esc(email)}">${esc(email)}</a>`, tel && `<a href="tel:${tel}">${esc(COMPANY.phone)}</a>`].filter(Boolean).join(" · ")}</p>`].filter(Boolean).join("\n      ")}
     </div>
     <div class="foot-bottom">
-      <p>Taskiem is a product of ${COMPANY.name}.</p>
+      <p>Taskiem is a product of ${legalName}</p>
       <p>© ${new Date().getFullYear()} ${COMPANY.name}</p>
     </div>
   </div>
@@ -135,11 +139,11 @@ const logos = order.filter(([id]) => has(id))
 
 // ---------- the contact page's ways in ----------
 const ways = [
-  whatsapp && `<a class="way" href="${go.chat}"><span class="way-ic">WA</span><b>WhatsApp</b><span>+${whatsapp}</span><em>Chat with Taskiem →</em></a>`,
+  whatsapp && `<a class="way" href="${go.chat}"><span class="way-ic">WA</span><b>WhatsApp</b><span>Message Taskiem</span><em>Chat with Taskiem →</em></a>`,
   tel && `<a class="way" href="tel:${tel}"><span class="way-ic">☎</span><b>Phone</b><span>${esc(COMPANY.phone)}</span><em>Call us →</em></a>`,
   email && `<a class="way" href="mailto:${esc(email)}"><span class="way-ic">@</span><b>Email</b><span>${esc(email)}</span><em>Write to us →</em></a>`,
   app && `<a class="way" href="${signup}"><span class="way-ic">↗</span><b>Start on the web</b><span>${esc(app.replace(/^https?:\/\//, ""))}</span><em>Open the app →</em></a>`,
-  COMPANY.address && `<div class="way"><span class="way-ic">⌂</span><b>Office</b><span>${esc(COMPANY.address)}</span><em>${COMPANY.name}</em></div>`,
+  COMPANY.address && `<div class="way"><span class="way-ic">⌂</span><b>Office</b><span>${esc(COMPANY.address)}</span><em>${legalName}</em></div>`,
 ].filter(Boolean).join("\n") || `<p class="way-none">Taskiem's WhatsApp number and email go here once they are switched on. In the meantime, use the form.</p>`;
 
 // ---------- pages ----------

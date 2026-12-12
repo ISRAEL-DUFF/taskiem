@@ -289,10 +289,11 @@
 })();
 
 (() => {
-  // the form: a phone number is typed, then the buyer leaves
+  // the form: a phone number is begun, then the buyer leaves before finishing it
+  // (never a whole number: the site shows no phone number but the company's)
   const el = document.getElementById('ffphone');
   if (!el) return;
-  const num = '0803 211 4417';
+  const num = '0803 21';
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = num; return; }
   let i = 0;
   setInterval(() => { i = (i + 1) % 40; el.textContent = num.slice(0, Math.min(i, num.length)); }, 170);
