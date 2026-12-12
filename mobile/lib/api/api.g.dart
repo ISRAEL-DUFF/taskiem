@@ -12819,7 +12819,9 @@ class TelegramLink {
 /// Proof, beyond the session, that it is the person: a passkey assertion (for a
 /// challenge from `POST /v1/me/step-up/options` with operation
 /// `account.reauth`) or an authenticator code when they have either, otherwise
-/// their password. A 403 with `reauth` lists what will do.
+/// their password. A 403 with `reauth` lists what will do. A person whose only
+/// factor is an authenticator in another business of theirs gets `reauth`
+/// `totp` with `totp_elsewhere`: the change is made from that business.
 class FactorProof {
   const FactorProof({this.passkey, this.password, this.totp});
 
