@@ -39,6 +39,7 @@ taskiem_auth_find_passkey(bytea)	@ISRAEL-DUFF (identity)	part of: Passkeys (WebA
 taskiem_auth_find_user(text)	@ISRAEL-DUFF (identity)	API authentication (00006)
 taskiem_auth_account_unproved(uuid)	@ISRAEL-DUFF (identity)	Whether nobody has proved an account's email and whether a password signs in to it: two booleans, nothing else of the account; asked before any session exists (a password link, accepting an invitation), so it cannot check a scope (01561)
 taskiem_auth_has_passkey(uuid)	@ISRAEL-DUFF (identity)	part of: Passkeys (WebAuthn) for sign-in and step-up (spec 13.2) (00021)
+taskiem_auth_has_totp_anywhere(uuid)	@ISRAEL-DUFF (identity)	Whether a person has a confirmed authenticator app in any business they are a member of, one boolean: a session in one business cannot read the others' member_mfa rows, and a factor held elsewhere must still be asked for (01601)
 taskiem_auth_invitation_link_check(bytea,bytea)	@ISRAEL-DUFF (identity)	Checks a link without using it (00171)
 taskiem_auth_invitation_link_use(bytea,bytea)	@ISRAEL-DUFF (identity)	Uses a link, at most once, in the transaction (scoped to its tenant) that accepts the invitation (00171)
 taskiem_auth_invited_tenants(uuid)	@ISRAEL-DUFF (identity)	The active tenants inviting a person, for their own list (00027)

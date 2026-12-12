@@ -500,6 +500,9 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		if !s.proveFactor(w, r, factorProof{TOTP: req.TOTP, Passkey: req.Passkey}, "password.change") {
 			return
 		}
+	case f.TOTPElsewhere:
+		totpElsewhereOut(w)
+		return
 	case codeSession(p):
 		// No factor yet, signed in by a code to their phone or chat (a
 		// chat-born or phone-born person): their first password is a way

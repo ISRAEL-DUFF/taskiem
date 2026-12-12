@@ -563,7 +563,7 @@ func (s *Server) addEmail(w http.ResponseWriter, r *http.Request) {
 // attach a mailbox of theirs (security audit AUTH-8). The proof is the
 // strongest the account has: a fresh passkey assertion or authenticator
 // code (proveFactor, action email.add); else the password; else, for an
-// account with none of these (one born by phone or in a chat), a sign-in
+// account with none of these in any business (one born by phone or in a chat), a sign-in
 // of their own moments ago, which was a code to their phone or chat. A
 // sign-in by single sign-on is a business's word and proves nothing here.
 // It answers the request when the proof falls short.
@@ -590,6 +590,9 @@ func (s *Server) proveForEmail(w http.ResponseWriter, r *http.Request, proof fac
 		if proof.Password == "" || !checkPassword(hash, proof.Password) {
 			return need("enter your password to confirm it is you", "password")
 		}
+	case f.TOTPElsewhere:
+		totpElsewhereOut(w)
+		return false
 	case p.AuthMethod == "sso":
 		return need("you signed in with your organisation's single sign-on, which cannot add or change how you sign in: sign in yourself first", "sign_in")
 	case time.Since(p.SignedInAt) > recentSignIn:

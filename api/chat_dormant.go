@@ -69,7 +69,7 @@ func (s *Server) waChatPin(ctx context.Context, c *chat) error {
 	if err != nil {
 		return err
 	}
-	if f.Passkey || f.TOTP || f.Password {
+	if f.Passkey || f.TOTP || f.TOTPElsewhere || f.Password {
 		return c.say(ctx, s, c.t("chatpin.web", "where", s.accountWhere()))
 	}
 	// A PIN is set from the chat only when none is set: holding the chat
@@ -159,7 +159,7 @@ func (s *Server) waFlowChatPin(ctx context.Context, row flowRow, req whatsapp.Fl
 		if f, _, err := s.factorsOf(ctx, row.tenant, user); err != nil {
 			s.Logger.Error("whatsapp: a chat PIN", "err", err)
 			return screen(wrong)
-		} else if f.Passkey || f.TOTP || f.Password {
+		} else if f.Passkey || f.TOTP || f.TOTPElsewhere || f.Password {
 			const m = "Set your PIN in the Taskiem app or the web app, under Settings › PIN."
 			return finish("refused", m)
 		}

@@ -682,6 +682,9 @@ login_failures.last_at
 login_failures.locked_until
 member_invitations.tenant_id
 member_invitations.user_id
+member_mfa.tenant_id
+member_mfa.totp_confirmed_at
+member_mfa.user_id
 memberships.role
 memberships.source
 memberships.tenant_id

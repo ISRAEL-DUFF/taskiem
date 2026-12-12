@@ -493,6 +493,10 @@ func (s *Server) phoneChangeNeedsOf(r *http.Request, p *Principal) (phoneChangeN
 		// A password on an email no one confirmed proves nothing yet
 		// (proveFactor): such a person is asked as one with no factor is.
 		n.methods = []string{"password"}
+	case f.TOTPElsewhere:
+		// An authenticator in another business of theirs: asked for there
+		// (proveFactor), never a code to the old number in its place.
+		n.methods = []string{"totp"}
 	}
 	n.factor = len(n.methods) > 0
 	n.oldCode = !n.factor && n.old != ""

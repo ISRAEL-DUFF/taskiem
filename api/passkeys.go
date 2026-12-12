@@ -656,11 +656,16 @@ type factorSet struct {
 	// EmailVerified: the person proved they read their email. Until then
 	// a password may be one someone else chose (POST /v1/members).
 	EmailVerified bool `json:"-"`
+	// TOTPElsewhere: no authenticator in this tenant, but one in another
+	// business of theirs. They are not a person with no factor: a sign-in
+	// moments ago proves nothing for them (proveFactor).
+	TOTPElsewhere bool `json:"-"`
 }
 
 // factorsOf is what a member can prove themselves with in a tenant.
 // Passkeys are the person's, in every tenant; an authenticator is per
-// tenant.
+// tenant, and one in another business of theirs is told apart
+// (TOTPElsewhere): it cannot be given here, yet the person has a factor.
 func (s *Server) factorsOf(ctx context.Context, tenant, user uuid.UUID) (factorSet, string, error) {
 	var f factorSet
 	var hash *string
@@ -676,11 +681,31 @@ func (s *Server) factorsOf(ctx context.Context, tenant, user uuid.UUID) (factorS
 		}
 		return tx.QueryRow(ctx, `SELECT password_hash, email_verified_at IS NOT NULL FROM users WHERE id = $1`, user).Scan(&hash, &f.EmailVerified)
 	})
-	if hash == nil {
+	if err != nil {
 		return f, "", err
 	}
+	if !f.TOTP {
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_has_totp_anywhere($1)`, user).Scan(&f.TOTPElsewhere); err != nil {
+			return f, "", err
+		}
+	}
+	if hash == nil {
+		return f, "", nil
+	}
 	f.Password = true
-	return f, *hash, err
+	return f, *hash, nil
+}
+
+// totpElsewhereOut is the 403 for a person whose only factor is an
+// authenticator app in another business of theirs: what they ask is done
+// from that business, with its code. A sign-in moments ago is not taken
+// instead, or whoever holds their number would start a workspace and add
+// a passkey of their own from it.
+func totpElsewhereOut(w http.ResponseWriter) {
+	writeJSON(w, http.StatusForbidden, map[string]any{
+		"error":          "you have an authenticator app in another of your businesses: switch to that business and do this there, with a code from the app",
+		"reauth":         []string{"totp"},
+		"totp_elsewhere": true})
 }
 
 // proveFactor checks the proof and answers the request when it falls
@@ -688,7 +713,9 @@ func (s *Server) factorsOf(ctx context.Context, tenant, user uuid.UUID) (factorS
 // fresh assertion or code; one with neither, with their password once
 // their email is confirmed (where email can be sent); one with none of these proves by a sign-in of their own moments ago (never one by single sign-on, which is a business's word). A
 // passkey assertion must be for a challenge asked for "account.reauth"
-// and action (passkey.add, totp.setup, ...).
+// and action (passkey.add, totp.setup, ...). "None of these" counts every
+// business of theirs: someone whose authenticator is in another business
+// is sent there (403 reauth totp, totp_elsewhere).
 //
 // A session made by a code to the person's phone or chat on a device with
 // no second proof, of someone who could give one, changes no factor at all
@@ -752,6 +779,12 @@ func (s *Server) proveFactor(w http.ResponseWriter, r *http.Request, proof facto
 		if proof.Password == "" || !checkPassword(hash, proof.Password) {
 			return need("enter your password to confirm it is you", "password")
 		}
+	case f.TOTPElsewhere:
+		// Their authenticator is in another business of theirs. It is
+		// asked for there; a sign-in moments ago (which a code to their
+		// number gives) is not taken in its place.
+		totpElsewhereOut(w)
+		return false
 	default:
 		// No factor of their own (signed up through SSO): the proof is a
 		// sign-in moments ago, so a session someone took cannot enrol a
