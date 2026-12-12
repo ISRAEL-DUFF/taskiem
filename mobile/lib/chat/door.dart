@@ -18,6 +18,7 @@ import '../theme/theme.dart';
 import 'attachments.dart';
 import 'bookings_page.dart' show orderStatus;
 import 'link_preview.dart' show LinkPreviewCard, LinkedText;
+import 'rating.dart' show RateCard;
 import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration;
 import 'chats.dart' show ChatAvatar;
 import 'saved_card.dart' show SavedCardView;
@@ -90,6 +91,7 @@ String cardKind(CustomerCard c) => switch (c.type) {
   'delivery' => 'Delivery',
   'booking' => 'Book',
   'product' => 'Product',
+  'rate' => 'Asked to rate',
   _ => 'Card',
 };
 
@@ -269,7 +271,16 @@ class DoorBubble extends StatelessWidget {
     this.warn = false,
     this.preview,
     this.previewPath,
+    this.onRate,
+    this.onRateChange,
+    this.rated,
   });
+
+  /// A rate card's stars (the person's side, rating.dart): a star tapped,
+  /// Change, and their rating as last read or just sent.
+  final ValueChanged<int>? onRate;
+  final VoidCallback? onRateChange;
+  final CustomerCardRated? rated;
 
   /// The first link's card, and where its picture is (the side's previews
   /// route).
@@ -334,6 +345,8 @@ class DoorBubble extends StatelessWidget {
                 if (offer) const OfferMark(),
                 if (c.type == 'saved' && c.saved != null)
                   SavedCardView(card: c.saved!, mine: mine, onSave: onCard)
+                else if (c.type == 'rate' && onRate != null)
+                  RateCard(card: c, rated: rated ?? c.rated, onRate: onRate, onChange: onRateChange)
                 else
                   DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),

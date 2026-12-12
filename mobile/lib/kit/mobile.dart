@@ -813,6 +813,7 @@ class TkListRow extends StatelessWidget {
     this.amountKobo,
     this.summary = false,
     this.merge = true,
+    this.subLead,
   });
 
   /// Whether the row is one thing to a screen reader (its words, and its
@@ -858,6 +859,9 @@ class TkListRow extends StatelessWidget {
 
   /// How many lines the sub may take: one (premium: a row says one
   /// short thing under its title; docs/spec/mobile-app-look.md, "Premium").
+  /// A small mark before the line under the title (a business's star
+  /// before its rating, "★ 4.6 · Open now").
+  final Widget? subLead;
   final int subLines;
 
   /// The sub on one line that fades at its end, never "…": words heard
@@ -1007,8 +1011,10 @@ class TkListRow extends StatelessWidget {
                       ),
                       if (sub.isNotEmpty)
                         // Up to two lines, as drawn.
-                        Text(
-                          sub,
+                        Text.rich(
+                          subLead == null
+                              ? TextSpan(text: sub)
+                              : TextSpan(children: [WidgetSpan(alignment: PlaceholderAlignment.middle, child: subLead!), TextSpan(text: ' $sub')]),
                           maxLines: subFade ? 1 : subLines,
                           softWrap: !subFade,
                           overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,

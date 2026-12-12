@@ -15,6 +15,7 @@ import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'look.dart' show tkTabular;
+import 'stars.dart';
 import 'tap_area.dart';
 
 /// A service's length on its photo: "45 min", "4 h", "1 h 30 min", "1 day".
@@ -232,7 +233,7 @@ class _MarketCard extends StatelessWidget {
           Text('Price on request', style: tkText(size: 13.5, weight: 500, color: t.muted)),
         if (x.stars) ...[
           const SizedBox(height: 2),
-          Text('Rated ${x.ratingAvg!.toStringAsFixed(1)} (${x.ratingCount})', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, color: t.muted)),
+          TkRatingLine(avg: x.ratingAvg!, count: x.ratingCount!),
         ],
         const SizedBox(height: 2),
         Row(

@@ -89,9 +89,11 @@ void main() {
     expect(find.text('All businesses'), findsOneWidget);
     // One label per card: name, price, business, how far, Few left.
     expect(find.bySemanticsLabel('Goat meat pepper soup. ₦3,500. Ada’s Kitchen. 1.2 km. Few left'), findsOneWidget);
-    expect(find.bySemanticsLabel('Knotless braids, mid-back. ₦25,000. 4 hours. Glow Beauty Lounge. 900 m. Free today 15:30'), findsOneWidget);
+    expect(find.bySemanticsLabel('Knotless braids, mid-back. ₦25,000. 4 hours. 4.8 stars from 64 ratings. Glow Beauty Lounge. 900 m. Free today 15:30'), findsOneWidget);
     expect(find.text('Free today 15:30'), findsOneWidget);
-    expect(find.textContaining('Rated'), findsNothing, reason: 'no ratings: no stars');
+    expect(find.text('4.7 (128)'), findsOneWidget, reason: 'stars from 3 ratings');
+    expect(find.text('4.0 (2)'), findsNothing, reason: 'under 3 ratings: no stars');
+    expect(find.bySemanticsLabel(RegExp('^Small chops platter. ₦3,500. Kola’s Bakery')), findsOneWidget, reason: 'and none said');
     expect(find.text('J'), findsWidgets, reason: 'no photo: the first letter on a soft tile');
     expect(find.text('Comes to you', findRichText: true), findsNothing);
     expect(find.text(' · Comes to you'), findsOneWidget, reason: 'a service that comes to you says so in place of how far');
@@ -196,7 +198,14 @@ void main() {
     expect(find.text('Sold by'), findsOneWidget);
     expect(find.text('Pick it up'), findsOneWidget);
     expect(find.text('More from Ada’s Kitchen'), findsOneWidget);
-    expect(find.textContaining('Rated'), findsNothing);
+    // Its ratings: the stars under the name, the Ratings section with the
+    // newest words, and the business's own stars on Sold by.
+    expect(find.text('4.7 · 128 ratings'), findsOneWidget);
+    expect(find.text('Ratings'), findsOneWidget);
+    expect(find.text('128 ratings from people who ordered it', skipOffstage: false), findsOneWidget);
+    expect(find.text('Chidi O.', skipOffstage: false), findsOneWidget);
+    expect(find.text('Tasty, a little too much pepper for me.', skipOffstage: false), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Ada’s Kitchen. 4.6 stars from 212 ratings. Open now'), skipOffstage: false), findsOneWidget);
     await press(t, find.text('Big · ₦6,000'));
     expect(find.text('₦6,000'), findsOneWidget, reason: 'the price follows the size');
     await t.tap(find.text('Family · ₦9,000'));

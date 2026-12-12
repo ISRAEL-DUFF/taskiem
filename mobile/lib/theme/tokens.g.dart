@@ -79,6 +79,8 @@ class TkTokens {
   final Color danger;
   /// `--warn`
   final Color warn;
+  /// `--star`
+  final Color star;
   /// `--ok`
   final Color ok;
   /// `--info`
@@ -300,6 +302,7 @@ class TkTokens {
     required this.primaryText,
     required this.danger,
     required this.warn,
+    required this.star,
     required this.ok,
     required this.info,
     required this.codeBg,
@@ -431,6 +434,7 @@ class TkTokens {
     Color? primaryText,
     Color? danger,
     Color? warn,
+    Color? star,
     Color? ok,
     Color? info,
     Color? codeBg,
@@ -560,6 +564,7 @@ class TkTokens {
         primaryText: primaryText ?? this.primaryText,
         danger: danger ?? this.danger,
         warn: warn ?? this.warn,
+        star: star ?? this.star,
         ok: ok ?? this.ok,
         info: info ?? this.info,
         codeBg: codeBg ?? this.codeBg,
@@ -691,6 +696,7 @@ const tkLight = TkTokens(
   primaryText: Color(0xFFFFFFFF),
   danger: Color(0xFFC4321F),
   warn: Color(0xFFB45309),
+  star: Color(0xFFE0A100),
   ok: Color(0xFF1F7A50),
   info: Color(0xFF2F5BD3),
   codeBg: Color(0xFFEAEFE7),
@@ -821,6 +827,7 @@ const tkDark = TkTokens(
   primaryText: Color(0xFF0D3B2E),
   danger: Color(0xFFF97066),
   warn: Color(0xFFFDB022),
+  star: Color(0xFFF5B82E),
   ok: Color(0xFF47CD89),
   info: Color(0xFF84ADFF),
   codeBg: Color(0xFF1C1D1A),

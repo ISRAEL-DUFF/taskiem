@@ -17,20 +17,21 @@ Map<String, dynamic> marketBiz(String id, String name, {double? km, bool open = 
   'photo': <String, dynamic>{},
 };
 
-Map<String, dynamic> product(String id, String name, int naira, {String business = 'b1', String bizName = 'Ada’s Kitchen', double? km = 1.2, String line = '', bool few = false, bool checked = false}) => {
+Map<String, dynamic> product(String id, String name, int naira, {String business = 'b1', String bizName = 'Ada’s Kitchen', double? km = 1.2, String line = '', bool few = false, bool checked = false, double? stars, int? ratings}) => {
   'business': marketBiz(business, bizName, km: km, checked: checked),
-  'item': {'id': id, 'kind': 'product', 'name': name, 'line': line, 'price_kobo': naira * 100, 'few_left': few, 'comes_to_you': false},
+  'item': {'id': id, 'kind': 'product', 'name': name, 'line': line, 'price_kobo': naira * 100, 'few_left': few, 'comes_to_you': false, 'rating_avg': ?stars, 'rating_count': ?ratings},
 };
 
-Map<String, dynamic> service(String id, String name, int naira, int minutes, {String business = 'b2', String bizName = 'Glow Beauty Lounge', double? km = 0.9, String? free, bool comes = false}) => {
+Map<String, dynamic> service(String id, String name, int naira, int minutes, {String business = 'b2', String bizName = 'Glow Beauty Lounge', double? km = 0.9, String? free, bool comes = false, double? stars, int? ratings}) => {
   'business': marketBiz(business, bizName, km: km),
-  'item': {'id': id, 'kind': 'service', 'name': name, 'price_kobo': naira * 100, 'few_left': false, 'minutes': minutes, 'next_free': ?free, 'comes_to_you': comes},
+  'item': {'id': id, 'kind': 'service', 'name': name, 'price_kobo': naira * 100, 'few_left': false, 'minutes': minutes, 'next_free': ?free, 'comes_to_you': comes, 'rating_avg': ?stars, 'rating_count': ?ratings},
 };
 
 final foodRow = [
-  product('p1', 'Jollof rice & chicken', 4500, line: 'Smoky party jollof, plantain'),
-  product('p2', 'Zobo, 50cl', 800, business: 'b3', bizName: 'FreshPress Juices', km: 0.8, line: 'Chilled, with ginger'),
-  product('p3', 'Small chops platter', 3500, business: 'b4', bizName: 'Kola’s Bakery', km: 2.1, line: 'Puff-puff, samosa, spring rolls'),
+  // Stars from 3 ratings: the small chops' 2 show none.
+  product('p1', 'Jollof rice & chicken', 4500, line: 'Smoky party jollof, plantain', stars: 4.7, ratings: 128),
+  product('p2', 'Zobo, 50cl', 800, business: 'b3', bizName: 'FreshPress Juices', km: 0.8, line: 'Chilled, with ginger', stars: 4.5, ratings: 12),
+  product('p3', 'Small chops platter', 3500, business: 'b4', bizName: 'Kola’s Bakery', km: 2.1, line: 'Puff-puff, samosa, spring rolls', stars: 4.0, ratings: 2),
   product('p4', 'Goat meat pepper soup', 3500, line: 'Hot, peppery, with yam', few: true),
 ];
 
@@ -41,7 +42,7 @@ final fashionRow = [
 ];
 
 final bookRow = [
-  service('s1', 'Knotless braids, mid-back', 25000, 240, free: '2026-12-12T14:30:00Z'),
+  service('s1', 'Knotless braids, mid-back', 25000, 240, free: '2026-12-12T14:30:00Z', stars: 4.8, ratings: 64),
   service('s2', 'Men’s haircut and beard', 3500, 45, business: 'b6', bizName: 'Kings Cut Barbers', km: 1.4, free: '2026-12-12T12:00:00Z'),
   service('s3', 'Home deep clean, 3 rooms', 20000, 180, business: 'b7', bizName: 'Sparkle Cleaners', km: null, free: '2026-12-15T08:00:00Z', comes: true),
 ];
@@ -87,6 +88,8 @@ Map<String, dynamic> productPage({String? chat, String? connect}) => {
     'has_shop': true,
     'has_book': false,
     'chat': ?chat,
+    'rating_avg': 4.6,
+    'rating_count': 212,
   },
   'item': {
     'id': 'p1',
@@ -108,6 +111,12 @@ Map<String, dynamic> productPage({String? chat, String? connect}) => {
     ],
     'comes_to_you': false,
     'open': true,
+    'rating_avg': 4.7,
+    'rating_count': 128,
+    'reviews': [
+      {'name': 'Chidi O.', 'stars': 5, 'words': 'Big portion, still hot when it came. The plantain was perfect.', 'date': '2026-12-10'},
+      {'name': 'Funmi A.', 'stars': 4, 'words': 'Tasty, a little too much pepper for me.', 'date': '2026-12-08'},
+    ],
   },
   'delivery': {
     'pickup': true,
@@ -136,6 +145,8 @@ Map<String, dynamic> servicePage({String? chat}) => {
     'has_shop': false,
     'has_book': true,
     'chat': ?chat,
+    'rating_avg': 4.7,
+    'rating_count': 90,
   },
   'item': {
     'id': 's1',
@@ -149,6 +160,11 @@ Map<String, dynamic> servicePage({String? chat}) => {
     'next_free': '2026-12-12T14:30:00Z',
     'comes_to_you': false,
     'open': true,
+    'rating_avg': 4.8,
+    'rating_count': 64,
+    'reviews': [
+      {'name': 'Ngozi E.', 'stars': 5, 'words': 'Neat and quick, done in under four hours.', 'date': '2026-12-05'},
+    ],
   },
   'more': [bookRow[1]],
 };

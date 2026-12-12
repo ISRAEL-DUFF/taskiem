@@ -1734,7 +1734,7 @@ and the find pages' (`find_look.dart`); a person reads Discover's routes
   the accent ("Free today 15:30", Lagos time; none when the server has
   none), one line that fades; the price bold and whole (it wraps, never
   "…"; none: "Price on request", muted); stars only once 3 or more people
-  rated it (none yet: ratings are the next step); the business with the
+  rated it (`TkRatingLine`: "★★★★★ 4.7 (128)"); the business with the
   shield when checked · how far (or "Comes to you"). One label per card
   to a screen reader: name, price, length, business, how far, Few left,
   the free time.
@@ -1799,6 +1799,51 @@ and the find pages' (`find_look.dart`); a person reads Discover's routes
   A product's page there says "Shop prices. Trade prices once linked"
   until linked: the server does not say whether a supplier keeps price
   lists, so it is said for every one.
+
+## Ratings (12 December 2026)
+
+The founder's drawing, "Asked to rate" and "The rate sheet"
+(taskiem-for-everyone §10.1, step 5). Built in `lib/chat/rating.dart`,
+`lib/chat/ratings_page.dart` and the star parts (`lib/kit/stars.dart`).
+
+- **Stars**: the `b-star` icon, filled, in the theme's star colour
+  (`t.star`, the web's `--star`: gold, a lighter gold in the dark), the
+  ones not given soft; never the ★ character (Inter has none). To show
+  an average: `TkStars` (seen only) in `TkRatingLine` ("4.7 (128)", one
+  label: "4.7 stars from 128 ratings"). To give: `TkStarPick`, each star
+  its own 48 px button labelled "4 stars" ("4 stars for Jollof rice" in
+  the sheet), the one given selected.
+- **The rate card**, in the person's chat with the business, a day after
+  delivery or the booking: on the card's frame, centred, "How was your
+  order?" (or booking), the reference and what it held, five stars, "Tap
+  a star to rate". A star opens the rate sheet with that many on every
+  item and the business. Rated: "You rated it", the stars, and Change
+  (green words) for 30 days, opening the sheet with what was given. On
+  the business's side the same message is a plain card, "Asked to rate".
+- **The rate sheet** (`TkFormSheet`, "Rate your order"): a row per item
+  (its photo at 48, or the soft tile with its first letter; its name; its
+  stars), the business's row (its face; "Their service, packing and
+  delivery"), "Your words (optional)" (`TkTextBox`, 500, the microphone),
+  then "Shown as Chidi O. Stars without words show no name, not even to
+  <business>." Send is off until one star is given; sent, a toast
+  ("Thanks. Your rating is sent"); a refusal a toast too. A rating that
+  can no longer be given or changed says why, with OK.
+- **On the market**: cards as above; an item's page has the stars under
+  its name ("4.7 · 128 ratings"), then after the description **Ratings**:
+  the average large (the figure's size, 28), its stars, "128 ratings from
+  people who ordered it" (or booked), and the newest words, each the name
+  and initial in bold, its stars, the day, and the words in grey. Sold by
+  shows the business's own stars before its line ("★ 4.6 · Open now ·
+  1.2 km": the star leads, as `TkListRow(subLead:)` draws a mark only
+  before the line). Under 3 ratings, nothing at all.
+- **The business's Ratings** (Settings, Customers, Ratings): the average
+  on top (the one figure, "Your service") with its stars and how many,
+  then "Newest first": each rating's stars and day, the name (or "Stars
+  only, no name"), the words, each item's stars, its state in words
+  ("Hidden while Taskiem looks at it", "Taskiem kept it", "Removed by
+  Taskiem") and Report (green words): why (`pickOneOf`), then the toast
+  "Reported. Hidden while Taskiem looks at it". What the page is for is
+  under ⋯ (About this page).
 
 ## Find a business: a business's card, and signing in
 

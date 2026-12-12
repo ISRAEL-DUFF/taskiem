@@ -50,6 +50,7 @@ import 'discover.dart' show DiscoverProfileScreen;
 import 'door.dart';
 import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerPreview;
+import 'rating.dart' show openRateSheet;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'pay_transfer.dart' show payMyInvoice;
 import 'made_tools.dart' show MadeRun;
@@ -1195,6 +1196,21 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     if (mounted) setState(() {});
   }
 
+  /// Ratings sent from this chat's rate cards, by the order's reference,
+  /// over what the cards said when read.
+  final _rated = <String?, CustomerCardRated>{};
+
+  /// A rate card's star or Change: the rate sheet, then "You rated it".
+  Future<void> _rate(CustomerCard c, {int stars = 0}) async {
+    final ref = c.reference;
+    if (ref == null || ref.isEmpty) return;
+    final out = await openRateSheet(context, api: d.api, chat: d.id, reference: ref, stars: stars);
+    if (out == null || !mounted) return;
+    final given = [for (final it in out.items) ?it.stars];
+    final shown = out.businessStars ?? (given.isEmpty ? 0 : (given.reduce((a, b) => a + b) / given.length).round());
+    setState(() => _rated[ref] = CustomerCardRated(stars: shown, change: out.canRate));
+  }
+
   (String, VoidCallback)? _cardAction(CustomerCard c) => switch (c.type) {
     'pay' when (c.url ?? '').isNotEmpty => ('Pay', () => _openUrl(c.url!, 'The pay page didn’t open. Try again.')),
     // Paying it by transfer, in the chat (the payments flow, part 1,
@@ -1407,6 +1423,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             cardAction: act?.$1,
                             onCard: act?.$2,
                             onWallet: m.card == null || m.mine ? null : _walletAction(m.card!),
+                            onRate: m.card?.type == 'rate' && !m.mine && !x.local ? (n) => unawaited(_rate(m.card!, stars: n)) : null,
+                            onRateChange: m.card?.type == 'rate' ? () => unawaited(_rate(m.card!)) : null,
+                            rated: m.card?.type == 'rate' ? _rated[m.card!.reference] : null,
                             under: m.confirm != null && !m.mine && !x.local
                                 ? OrderConfirmButtons(
                                     confirm: m.confirm!,

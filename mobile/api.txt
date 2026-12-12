@@ -146,6 +146,11 @@ placeMyChatOrder
 bookInMyChat
 payMyChatOrder
 confirmMyChatOrder
+# Ratings (§10.1, step 5): the rate card's sheet, and the business's own.
+getMyRating
+rateMyOrder
+listRatings
+reportRating
 # The business's tools for its customers (made tools T5).
 myChatTools
 startMyChatTool

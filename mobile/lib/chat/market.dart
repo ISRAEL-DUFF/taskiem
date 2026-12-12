@@ -32,7 +32,8 @@ import '../kit/forms.dart' show TkMoneyField, nairaKobo;
 import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
-import '../kit/look.dart' show tkTabular;
+import '../kit/look.dart' show tkFigure, tkTabular;
+import '../kit/stars.dart';
 import '../kit/market.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart';
@@ -272,6 +273,8 @@ TkMarketTile marketTile(DiscoverMarketEntry e, {VoidCallback? onTap, DateTime? n
     business: b.name,
     where: service && (i.comesToYou ?? false) ? 'Comes to you' : (b.km != null ? kmShort(b.km) : b.area),
     checked: b.checked,
+    ratingAvg: i.ratingAvg,
+    ratingCount: i.ratingCount,
     onTap: onTap,
   );
 }
@@ -900,6 +903,11 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(header: true, child: Text(p.item.name, style: tkText(size: 20, weight: 600, lineHeight: 1.25, color: t.text))),
+            if (_rated(p.item.ratingAvg, p.item.ratingCount))
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: TkRatingLine(avg: p.item.ratingAvg!, count: p.item.ratingCount!, words: '${tkStarsWords(p.item.ratingAvg!)} · ${p.item.ratingCount} ratings', size: 13.5, star: 14),
+              ),
             const SizedBox(height: 6),
             Semantics(
               liveRegion: true,
@@ -929,11 +937,72 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
     );
   }
 
+  /// Ratings: the item's average large, its stars, how many rated it,
+  /// and the newest words (a name and initial, the stars, the day); only
+  /// from 3 ratings.
+  List<Widget> _ratings(BuildContext context, DiscoverItemPage p) {
+    final i = p.item;
+    if (!_rated(i.ratingAvg, i.ratingCount)) return const [];
+    final t = TkTheme.tokens(context);
+    final who = _service ? 'booked' : 'ordered';
+    return [
+      _label(context, 'Ratings'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Semantics(
+          label: '${tkStarsWords(i.ratingAvg!)} stars. ${i.ratingCount} ratings from people who $who it',
+          excludeSemantics: true,
+          child: Row(
+            children: [
+              Text(tkStarsWords(i.ratingAvg!), style: tkFigure(context).copyWith(fontFeatures: tkTabular)),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TkStars(value: i.ratingAvg!, size: 16),
+                    const SizedBox(height: 2),
+                    Text('${i.ratingCount} ratings from people who $who it', style: tkText(size: 13, color: t.muted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      for (final r in i.reviews ?? const <DiscoverItemPageItemReviewsItem>[])
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(child: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14.5, weight: 600, color: t.text))),
+                    const SizedBox(width: 6),
+                    Semantics(label: tkStarCount(r.stars), child: TkStars(value: r.stars.toDouble(), size: 12)),
+                    Text(' · ${ratingDay(r.date)}', style: tkText(size: 12.5, color: t.muted)),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(r.words, style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)),
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
   /// Sold by: the business as one row, a tap opens its page.
   Widget _soldBy(BuildContext context, DiscoverItemPage p) {
     final b = p.business;
     final km = kmShort(widget.tile?.business.km);
-    final sub = [b.openNow ? 'Open now' : 'Closed now', km.isNotEmpty ? km : b.area].where((x) => x.isNotEmpty).join(' · ');
+    final stars = _rated(b.ratingAvg, b.ratingCount);
+    final sub = [if (stars) tkStarsWords(b.ratingAvg!), b.openNow ? 'Open now' : 'Closed now', km.isNotEmpty ? km : b.area].where((x) => x.isNotEmpty).join(' · ');
+    final said = [if (stars) '${tkStarsWords(b.ratingAvg!)} stars from ${b.ratingCount} ratings', b.openNow ? 'Open now' : 'Closed now', km.isNotEmpty ? km : b.area]
+        .where((x) => x.isNotEmpty)
+        .join('. ');
     return _pad(TkSection(
       title: 'Sold by',
       children: [
@@ -941,8 +1010,9 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
           title: b.name,
           titleLines: 2,
           sub: sub,
+          subLead: stars ? TkIcon('b-star', size: 13, fill: true, color: TkTheme.tokens(context).star) : null,
           leading: BusinessFace(name: b.name, urls: b.photo, size: 40, letterSize: 15),
-          semanticsLabel: '${b.name}${b.checked ? ', checked' : ''}. $sub. Open their page',
+          semanticsLabel: '${b.name}${b.checked ? ', checked' : ''}. $said. Open their page',
           onTap: () => _business(p),
         ),
       ],
@@ -981,6 +1051,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
         ),
       ],
       _description(context, p),
+      ..._ratings(context, p),
       const SizedBox(height: 8),
       _soldBy(context, p),
       if (d != null && (d.pickup || d.zones.isNotEmpty))
@@ -1046,6 +1117,7 @@ class _MarketItemScreenState extends State<MarketItemScreen> {
                 ),
         ),
       ],
+      ..._ratings(context, p),
       const SizedBox(height: 8),
       _pad(TkSection(
         title: 'Where',
@@ -1279,4 +1351,16 @@ class _RoundFoot extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Stars show from 3 ratings.
+bool _rated(double? avg, int? count) => avg != null && (count ?? 0) >= 3;
+
+/// A rating's day, "10 Dec" (this year) or "10 Dec 2025".
+String ratingDay(String date, {DateTime? now}) {
+  final d = DateTime.tryParse(date);
+  if (d == null) return date;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final year = (now ?? marketNow()).year;
+  return '${d.day} ${months[d.month - 1]}${d.year == year ? '' : ' ${d.year}'}';
 }

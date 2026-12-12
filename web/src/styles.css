@@ -34,6 +34,8 @@
   --primary-text: #ffffff;
   --danger: #c4321f;
   --warn: #b45309;
+  /* A rating's stars (the market, 12 December 2026). */
+  --star: #e0a100;
   --ok: #1f7a50;
   --info: #2f5bd3;
   --code-bg: #eaefe7;
@@ -97,7 +99,7 @@
   --bg: #0d0e0c; --panel: #151614; --panel-2: #1a1b19; --text: #ededea; --muted: #9a9d95;
   --border: #262724; --border-strong: #34362f; --accent: var(--brand-dark); --accent-hover: var(--brand-dark-hover); --accent-text: var(--brand-dark-text);
   --primary: var(--brand-dark); --primary-hover: var(--brand-dark-hover); --primary-text: var(--brand-dark-text);
-  --danger: #f97066; --warn: #fdb022; --ok: #47cd89; --info: #84adff; --code-bg: #1c1d1a;
+  --danger: #f97066; --warn: #fdb022; --star: #f5b82e; --ok: #47cd89; --info: #84adff; --code-bg: #1c1d1a;
   --nav-bg: #0d0e0c; --nav-text: #c9cbc4; --nav-muted: #8a8d85; --nav-hover: rgba(255, 255, 255, 0.05); --nav-active: rgba(255, 255, 255, 0.08);
   --shadow: none; --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.5);
   --tint: rgba(200, 241, 105, 0.12); --tint-text: var(--brand-dark); --tint-warn: rgba(253, 176, 34, 0.14); --tint-warn-text: #fdb022;
@@ -118,7 +120,7 @@
     --bg: #0d0e0c; --panel: #151614; --panel-2: #1a1b19; --text: #ededea; --muted: #9a9d95;
     --border: #262724; --border-strong: #34362f; --accent: var(--brand-dark); --accent-hover: var(--brand-dark-hover); --accent-text: var(--brand-dark-text);
     --primary: var(--brand-dark); --primary-hover: var(--brand-dark-hover); --primary-text: var(--brand-dark-text);
-    --danger: #f97066; --warn: #fdb022; --ok: #47cd89; --info: #84adff; --code-bg: #1c1d1a;
+    --danger: #f97066; --warn: #fdb022; --star: #f5b82e; --ok: #47cd89; --info: #84adff; --code-bg: #1c1d1a;
     --nav-bg: #0d0e0c; --nav-text: #c9cbc4; --nav-muted: #8a8d85; --nav-hover: rgba(255, 255, 255, 0.05); --nav-active: rgba(255, 255, 255, 0.08);
     --shadow: none; --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.5);
     --tint: rgba(200, 241, 105, 0.12); --tint-text: var(--brand-dark); --tint-warn: rgba(253, 176, 34, 0.14); --tint-warn-text: #fdb022;
