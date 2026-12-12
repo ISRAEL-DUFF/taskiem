@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/capability"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
@@ -116,16 +117,18 @@ func newRail(t *testing.T, e *rt.Env, id, name string) *rail {
 	return r
 }
 
-func connect(t *testing.T, e *rt.Env, name, connectorID string) {
+func connect(t *testing.T, e *rt.Env, name, connectorID string) string {
 	t.Helper()
+	id := uuid.Must(uuid.NewV7())
 	err := db.InTenantTx(ctx, e.DB.App, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO connections (id, tenant_id, environment, connector, name, auth_type) VALUES ($1, $2, 'prod', $3, $4, 'none')`,
-			uuid.Must(uuid.NewV7()), e.Tenant, connectorID, name)
+			id, e.Tenant, connectorID, name)
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return id.String()
 }
 
 const payrollWD = `{"schema":"wd/v1","id":"wf_pay","version":1,"name":"Pay","trigger":{"type":"manual"},"steps":[
@@ -149,7 +152,7 @@ var people = map[string]any{"people": []any{
 func TestCapabilityStepsRunOnTheRail(t *testing.T) {
 	e := rt.New(t)
 	r := newRail(t, e, "testrail", "Test Rail")
-	connect(t, e, "rail", "testrail")
+	railID := connect(t, e, "rail", "testrail")
 	wf := e.Publish(t, payrollWD)
 	ref := e.Start(t, wf, people)
 	e.Drain(t)
@@ -202,10 +205,10 @@ func TestCapabilityStepsRunOnTheRail(t *testing.T) {
 	}
 
 	// The rail's normalised events end each wait: one settles, one fails.
-	if woke, err := e.Store.DeliverSignal(ctx, e.Tenant, "prod", "testrail@1:payout.settled", payouts[0], map[string]any{"event": "payout.settled", "fields": map[string]any{"payout_id": payouts[0]}}); err != nil || len(woke) != 1 {
+	if woke, err := e.Store.DeliverSignal(ctx, e.Tenant, "prod", capability.SignalName("testrail@1", "payout.settled", railID), payouts[0], map[string]any{"event": "payout.settled", "fields": map[string]any{"payout_id": payouts[0]}}); err != nil || len(woke) != 1 {
 		t.Fatalf("settled: %v %v", woke, err)
 	}
-	if woke, err := e.Store.DeliverSignal(ctx, e.Tenant, "prod", "testrail@1:payout.failed", payouts[1], map[string]any{"event": "payout.failed", "fields": map[string]any{"payout_id": payouts[1], "reason": "Account closed"}}); err != nil || len(woke) != 1 {
+	if woke, err := e.Store.DeliverSignal(ctx, e.Tenant, "prod", capability.SignalName("testrail@1", "payout.failed", railID), payouts[1], map[string]any{"event": "payout.failed", "fields": map[string]any{"payout_id": payouts[1], "reason": "Account closed"}}); err != nil || len(woke) != 1 {
 		t.Fatalf("failed: %v %v", woke, err)
 	}
 	e.Drain(t)
@@ -369,7 +372,7 @@ const payPeople = `{"id":"pay-people","title":"Pay people","summary":"S","descri
 func TestTemplateStepRunsInTheRun(t *testing.T) {
 	e := rt.New(t)
 	r := newRail(t, e, "testrail", "Test Rail")
-	connect(t, e, "rail", "testrail")
+	railID := connect(t, e, "rail", "testrail")
 	lib, err := templates.Load(fstest.MapFS{"library/pay-people.json": {Data: []byte(payPeople)}})
 	if err != nil {
 		t.Fatal(err)
@@ -399,7 +402,7 @@ func TestTemplateStepRunsInTheRun(t *testing.T) {
 		t.Fatalf("payouts %v: %s", payouts, types(events(t, e, ref)))
 	}
 	for _, p := range payouts {
-		if woke, err := e.Store.DeliverSignal(ctx, e.Tenant, "prod", "testrail@1:payout.settled", p, map[string]any{"event": "payout.settled", "fields": map[string]any{"payout_id": p}}); err != nil || len(woke) != 1 {
+		if woke, err := e.Store.DeliverSignal(ctx, e.Tenant, "prod", capability.SignalName("testrail@1", "payout.settled", railID), p, map[string]any{"event": "payout.settled", "fields": map[string]any{"payout_id": p}}); err != nil || len(woke) != 1 {
 			t.Fatalf("settled: %v %v", woke, err)
 		}
 	}

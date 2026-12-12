@@ -262,7 +262,7 @@ A pending payout (`status: pending`) is followed in templates by a `settle` step
 
 `await_settlement` expands, from the rail's `settles_by`, into:
 
-- **a rail with events:** a `parallel` with `join: any` over signals for `payout.settled`, `payout.failed` and `payout.reversed`, each correlated on the payout id, plus a deadline branch;
+- **a rail with events:** a `parallel` with `join: any` over signals for `payout.settled`, `payout.failed` and `payout.reversed`, each correlated on the payout id and bound to the id of the connection that paid (a delivery verified for another connection of the same rail ends no wait), plus a deadline branch;
 - **on timeout, or a rail without events** (Remita, Interswitch): a loop of `get_payout` lookups (every 15 minutes for the first hour, then hourly, up to the timeout).
 
 Output: `status` (`settled` \| `failed` \| `unconfirmed`) and `settled_at`. This removes the one-event-per-signal limit (§3.1) for every template, and makes the reversal watch (§5.1) one more capability step, `await_reversal`, with the same shape.

@@ -151,7 +151,7 @@ func (s *Store) Expand(ctx context.Context, tx pgx.Tx, tenant, workflow uuid.UUI
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		rows, err := tx.Query(ctx, `SELECT name, connector FROM connections WHERE environment = $1 AND status = 'active' ORDER BY name`, env)
+		rows, err := tx.Query(ctx, `SELECT name, connector, id::text FROM connections WHERE environment = $1 AND status = 'active' ORDER BY name`, env)
 		if err != nil {
 			return nil, nil, nil, err
 		}

@@ -315,9 +315,29 @@ func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	return !g.soft.Allow(), true, true
 }
 
+// connectionID is the id of the active connection a delivery was verified
+// for: the one named, or, when none was named, the environment's only one
+// of the connector. "" when there is not exactly one.
+func (h *Handler) connectionID(ctx context.Context, tenant uuid.UUID, env, connectorID, name string) (string, error) {
+	var ids []string
+	err := db.InTenantTx(ctx, h.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id::text FROM connections WHERE tenant_id = $1 AND environment = $2 AND connector = $3 AND status = 'active'
+			AND ($4 = '' OR name = $4) LIMIT 2`, tenant, env, connectorID, name)
+		if err != nil {
+			return err
+		}
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if err != nil || len(ids) != 1 {
+		return "", err
+	}
+	return ids[0], nil
+}
+
 // deliverNormalised delivers the rail's normalised event for a delivery
 // (connector/v1 rule 16), if it is one: to runs waiting on it (an
-// await_settlement waits on paystack@1:payout.settled correlated on the
+// await_settlement waits on paystack@1:payout.settled#<connection id> correlated on the
 // payout_id, whichever rail it is), and as a new run of every workflow
 // whose capability_event trigger lists it. It reports the runs it woke and
 // started; on failure it has answered the delivery.
@@ -358,13 +378,25 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 	woken := 0
 	corr := fmt.Sprint(fields[spec.Correlation])
 	if fields[spec.Correlation] != nil && corr != "" {
-		woke, _, err := h.Store.DeliverSignalOnce(ctx, t.tenant, ev.env, capability.SignalName(ev.ref, name), corr, ev.dedup+":"+name,
-			map[string]any{"event": name, "fields": fields})
+		// To the runs waiting on this connection's event, by the
+		// connection's id (capability.SignalName): the delivery was
+		// verified for this connection, so it speaks for payouts and
+		// payments made on it and no other. A delivery that names no one
+		// connection wakes no run; the wait's own lookup settles it.
+		id, err := h.connectionID(ctx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection)
 		if err != nil {
 			h.unavailable(w, r, err)
 			return 0, nil, false
 		}
-		woken = len(woke)
+		if id != "" {
+			woke, _, err := h.Store.DeliverSignalOnce(ctx, t.tenant, ev.env, capability.SignalName(ev.ref, name, id), corr, ev.dedup+":"+name,
+				map[string]any{"event": name, "fields": fields})
+			if err != nil {
+				h.unavailable(w, r, err)
+				return 0, nil, false
+			}
+			woken = len(woke)
+		}
 	}
 	var runs []uuid.UUID
 	for _, s := range t.subs {

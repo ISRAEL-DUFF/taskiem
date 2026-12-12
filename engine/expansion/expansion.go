@@ -28,8 +28,10 @@ import (
 type Rail struct {
 	// Ref is the rail's connector, as steps name it (paystack@1).
 	Ref string
-	// Connection is the connection's name in the environment.
-	Connection string
+	// Connection is the connection's name in the environment, and
+	// ConnectionID its id: waits for the rail's events are bound to it.
+	Connection   string
+	ConnectionID string
 	// Name is the rail's name for messages and the canvas (Paystack).
 	Name     string
 	Manifest *connector.Manifest
@@ -458,7 +460,7 @@ func (x *expander) wait(st map[string]any) ([]any, error) {
 		name := branchOf[ev]
 		branches = append(branches, map[string]any{"name": name, "steps": []any{map[string]any{
 			"id": id + "__" + name, "type": "signal", "name": capability.EventTitle(ev) + " (" + r.Name + ")",
-			"config": map[string]any{"event": capability.SignalName(r.Ref, ev), "correlation": corr, "timeout": timeout},
+			"config": map[string]any{"event": capability.SignalName(r.Ref, ev, r.ConnectionID), "correlation": corr, "timeout": timeout},
 		}}})
 	}
 	// A rail that sends no reversal event (Flutterwave) is watched by
@@ -549,7 +551,7 @@ func (x *expander) awaitPayment(st map[string]any) ([]any, error) {
 	branches := []any{
 		map[string]any{"name": "paid", "steps": []any{map[string]any{
 			"id": id + "__paid", "type": "signal", "name": capability.EventTitle("payment.received") + " (" + r.Name + ")",
-			"config": map[string]any{"event": capability.SignalName(r.Ref, "payment.received"), "correlation": corr, "timeout": timeout},
+			"config": map[string]any{"event": capability.SignalName(r.Ref, "payment.received", r.ConnectionID), "correlation": corr, "timeout": timeout},
 		}}},
 		map[string]any{"name": "deadline", "steps": deadlineSteps},
 	}
