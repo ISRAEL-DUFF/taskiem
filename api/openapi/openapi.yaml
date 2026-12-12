@@ -45617,7 +45617,7 @@ paths:
       tags:
       - Governance
       summary: Save an approval policy
-      description: Creates a new version; with four-eyes it waits for another person's approval.
+      description: "Creates a new version; with four-eyes it waits for another person's approval. Names starting `taskiem_` are the rules Taskiem keeps (who approves payments and withdrawals) and answer 403."
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -49124,7 +49124,7 @@ paths:
         the same run and never pays twice. A person confirms it (the founder, 2 December 2026): with their PIN (the phone's pad;
         wrong PINs count with every other PIN try, five in 15 minutes lock it: 403 pin_wrong, pin_locked, no_pin), or a passkey or
         authenticator code for the step-up receive_money.withdraw on the business. With none, 403 step_up required names the ways
-        the person has (pin first) with its operation and target. An API key is not asked: the approval rule holds what it starts.
+        the person has (pin first) with its operation and target. An API key cannot ask for a withdrawal: 403 `person_only`.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -51222,7 +51222,10 @@ paths:
       - Runs
       summary: Start a run
       description: 'Runs the version deployed in the environment (prod by default) unless the body pins another.
-        An `Idempotency-Key` header makes the request safe to retry: the same key answers the same run (200).'
+        An `Idempotency-Key` header makes the request safe to retry: the same key answers the same run (200).
+        403 for what is not started by hand (docs/governance.md, Workflows that pay): a workflow Taskiem keeps for the
+        business, one that starts on a webhook, an event, a form or a message (except by an owner, or in dev by someone who may publish),
+        and a tool that asks before it runs.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -51856,7 +51859,11 @@ paths:
         with `can_replace` false and the reason in `refused`, and no request is made. With `new_action` (fronts F2,
         offered as `can_new_action`) the held action is copied instead, off, on the same front, and a new version
         naming the copy by `action_id` is saved and published (or asked for, under four-eyes); the answer gives that
-        `version` and the `new_action`.
+        `version` and the `new_action`. A version with a step that sends money out is an owner's to publish, with a
+        passkey (docs/governance.md, Workflows that pay); without one the answer is 403 with `code` `owner_publishes`,
+        and for an owner `step_up` (required), the `operation` (`workflow.publish`) and the `target` to ask a passkey
+        challenge for (`POST /v1/me/step-up/options`); send the publish again with `passkey`. API keys cannot. Such a
+        step with no approval before it answers 422 with the problem.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -51892,6 +51899,12 @@ paths:
                 new_action:
                   type: boolean
                   description: Give this workflow a copy of the storefront form another workflow starts, off, instead
+                passkey:
+                  type: object
+                  description: An owner's passkey assertion for `workflow.publish` on this version, for a version that sends money out
+                totp:
+                  type: string
+                  description: Not enough for a version that sends money out
       responses:
         '200':
           description: Published
@@ -51951,6 +51964,8 @@ paths:
       tags:
       - Governance
       summary: Approve a publish request
+      description: A version with a step that sends money out is approved by an owner, with a passkey, as publishing
+        it is (docs/governance.md, Workflows that pay); without one the answer is 403 with `code` `owner_publishes`.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -51976,7 +51991,17 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CommentRequest'
+              type: object
+              additionalProperties: false
+              properties:
+                comment:
+                  type: string
+                passkey:
+                  type: object
+                  description: An owner's passkey assertion for `workflow.publish` on this version, for a version that sends money out
+                totp:
+                  type: string
+                  description: Not enough for a version that sends money out
       responses:
         '200':
           description: OK
@@ -60869,11 +60894,12 @@ components:
           - money.pay.batch
           - staff.account
           - payroll.reveal
+          - workflow.publish
         target:
           type: string
           maxLength: 200
           description: 'What the passkey confirms: `{run}/{step}/{decision}` for an approval, the action (`passkey.add`,
-            `totp.setup`, `password.change`) for `account.reauth`, the rider''s id for `rider.bank`, the subject id for `pii.erase`, `payment:{id}` for `money.pay`.'
+            `totp.setup`, `password.change`) for `account.reauth`, the rider''s id for `rider.bank`, the subject id for `pii.erase`, `payment:{id}` for `money.pay`, the `target` a refused publish names for `workflow.publish`.'
       additionalProperties: false
     PasskeyLoginRequest:
       type: object

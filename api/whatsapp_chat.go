@@ -1951,6 +1951,24 @@ func (s *Server) waTrigger(ctx context.Context, c *chat, name string) error {
 	if err != nil {
 		return err
 	}
+	// Not what is not started by hand: a workflow Taskiem keeps, or one
+	// that starts on a webhook or an event (moneyguard.go).
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
+		kept := all[:0]
+		for _, x := range all {
+			err := notByHand(ctx, tx, c.p, x.id, env, x.def)
+			if err != nil && !errors.Is(err, errForbidden) {
+				return err
+			}
+			if err == nil {
+				kept = append(kept, x)
+			}
+		}
+		all = kept
+		return nil
+	}); err != nil {
+		return err
+	}
 	key := matchKey(name)
 	var exact, partial []runnable
 	for _, x := range all {
@@ -2215,6 +2233,7 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 	}
 	var input any
 	var def []byte
+	var care string
 	deployed := 0
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var err error
@@ -2225,14 +2244,28 @@ func (s *Server) waConfirm(ctx context.Context, c *chat) error {
 			data.Workflow, data.Version).Scan(&def); err != nil {
 			return err
 		}
-		input, err = pii.Open(ctx, s.Store.PII, tx, c.tenant.ID, data.Inputs, pii.Taint{})
+		if input, err = pii.Open(ctx, s.Store.PII, tx, c.tenant.ID, data.Inputs, pii.Taint{}); err != nil {
+			return err
+		}
+		// Held as the run API holds a hand start (moneyguard.go). The yes
+		// just given here is a tool's yes; a passkey is not given in chat.
+		if err := notByHand(ctx, tx, c.p, data.Workflow, data.Environment, def); err != nil {
+			return err
+		}
+		care, err = s.handStartCare(ctx, tx, data.Workflow, data.Version, data.Environment, def, input)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && deployed != data.Version {
 		return c.say(ctx, s, c.t("wa.run.changed", "workflow", data.Name))
 	}
+	if errors.Is(err, errForbidden) {
+		return c.say(ctx, s, c.t("wa.run.no_match", "env", data.Environment, "name", fmt.Sprintf("%q", data.Name)))
+	}
 	if err != nil {
 		return err
+	}
+	if care == wdcheck.CareStepUp {
+		return c.say(ctx, s, c.t("wa.tool.step_up", "tool", data.Name))
 	}
 	if input == nil {
 		input = map[string]any{}

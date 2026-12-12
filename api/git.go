@@ -1046,6 +1046,10 @@ func (s *Server) sync(ctx context.Context, tenant, id uuid.UUID, lease time.Time
 		}
 		sort.Strings(names)
 		for _, name := range names {
+			// The rules Taskiem keeps are not a repository's to write.
+			if taskiemPolicy(name) {
+				continue
+			}
 			doc, err := canonical(policies[name])
 			if err != nil {
 				return err

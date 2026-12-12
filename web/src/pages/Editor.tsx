@@ -10,6 +10,7 @@ import { StartRolesPicker } from "../forms/RolePicker";
 import { UseFromChat } from "./UseFromChat";
 import { sourcesFor, type Source } from "../lib/plaincanvas";
 import { toolProblemWords } from "../lib/toolbuild";
+import { postPublish } from "../lib/ownerPublish";
 import { reloadMadeTools } from "../lib/useMadeTools";
 import { EmailAddressCard, EmailTriggerSettings } from "../canvas/EmailTrigger";
 import { WebhookListener, WebhookTriggerSettings } from "../canvas/WebhookTrigger";
@@ -299,7 +300,8 @@ export function Editor() {
         git?: Record<string, { url?: string; error?: string }>;
       };
       try {
-        r = await post(`/v1/workflows/${id}/versions/${v}/publish`, how ? { [how]: true } : undefined);
+        // A workflow that pays asks its owner for a passkey (lib/ownerPublish).
+        r = await postPublish(`/v1/workflows/${id}/versions/${v}/publish`, how ? { [how]: true } : undefined);
       } catch (e) {
         // Not ready: what it needs, each with its fix, instead of an error.
         if (e instanceof ApiError && e.status === 422 && e.body.code === "not_ready") {

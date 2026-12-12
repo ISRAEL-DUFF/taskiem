@@ -9,18 +9,23 @@ import (
 	"github.com/israel-duff/taskiem/connectors/paystack"
 )
 
+// A workflow that pays asks first, showing what it pays, and its owner
+// publishes it with a passkey (moneyguard_test.go).
 const payByAnyRail = `{"schema":"wd/v1","id":"wf_payany","version":1,"name":"pay","trigger":{"type":"manual"},"steps":[
-  {"id":"pay","type":"capability","uses":"pay_bank","connection":"main",
+  {"id":"ok","type":"approval","config":{"role":"owner","subject":{"amount_naira":5000,"bank_code":"058","account_number":"0123456789"}}},
+  {"id":"pay","type":"capability","uses":"pay_bank","connection":"main","needs":["ok"],"when":"=steps.ok.output.decision == 'approved'",
    "input":{"amount_kobo":500000,"bank_code":"058","account_number":"0123456789","account_name":"Bola Ade","narration":"Salary"}}]}`
 
 // A capability step publishes only where a connection can do it, and the
 // deployment records the rail.
 func TestCapabilityStepsDeploy(t *testing.T) {
 	w := newWorld(t)
+	withPasskeys(w)
 	if err := w.env.Registry.Register(paystack.New(paystack.Options{})); err != nil {
 		t.Fatal(err)
 	}
 	owner := w.tenant(t, "Ada Stores", "ada@ada.test")
+	key := addPasskey(t, owner, "Phone")
 
 	caps := owner.must(200, "GET", "/v1/capabilities", nil)["capabilities"].([]any)
 	found := false
@@ -47,7 +52,7 @@ func TestCapabilityStepsDeploy(t *testing.T) {
 	}
 	owner.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "paystack@1", "name": "main", "mode": "test",
 		"credentials": map[string]string{"secret_key": "sk_test_good"}})
-	owner.must(200, "POST", "/v1/workflows/"+id+"/versions/1/publish", nil)
+	ownerPublishes(t, owner, key, id)
 	// A run in an environment that is not connected is refused in plain words.
 	if e := owner.must(409, "POST", "/v1/workflows/"+id+"/runs", map[string]any{"environment": "dev", "input": map[string]any{}})["error"].(string); !strings.Contains(e, `there is no connection called "main"`) {
 		t.Fatalf("a run without the connection: %q", e)
@@ -57,7 +62,8 @@ func TestCapabilityStepsDeploy(t *testing.T) {
 		t.Fatalf("a run once connected: %d %v", st, run)
 	}
 	// A workflow published once connected records the rail it runs on.
-	id = publishFlow(t, owner, strings.Replace(payByAnyRail, "wf_payany", "wf_payany2", 1))
+	id = saveDraft(t, owner, strings.Replace(payByAnyRail, "wf_payany", "wf_payany2", 1))
+	ownerPublishes(t, owner, key, id)
 	var rails string
 	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT rails::text FROM deployments WHERE workflow_id = $1 AND environment = 'prod'`, id).Scan(&rails); err != nil {
 		t.Fatal(err)

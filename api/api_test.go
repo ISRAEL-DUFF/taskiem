@@ -73,6 +73,12 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	e := rt.New(t)
+	// fakework: fakepay's actions on a connector that is not a payments
+	// rail, for tests that need a step that writes and are not about
+	// paying (a workflow that pays waits for an approval: moneyguard_test.go).
+	if err := e.Registry.Register(e.Provider.Work()); err != nil {
+		t.Fatal(err)
+	}
 	srv := &api.Server{Store: e.Store, Vault: e.Vault, Registry: e.Registry, Connectors: e.Connectors, AllowSignup: true, Egress: e.Egress, Logger: slog.New(slog.DiscardHandler),
 		SignupPerAddress: -1} // many tenants sign up from 127.0.0.1 here; onboarding_test.go tests the limit
 	// Every answer is checked against the OpenAPI document (openapi_test.go).

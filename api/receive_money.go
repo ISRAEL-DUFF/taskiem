@@ -999,13 +999,22 @@ const withdrawStepUp = "receive_money.withdraw"
 // authenticator code (the founder, 2 December 2026: as a bank app asks for
 // the PIN before money leaves). Wrong PINs count with every other PIN try
 // (five in 15 minutes lock it). With no proof it answers 403 step_up with
-// the ways the person has, "pin" first. An API key is not asked: it has no
-// second factor, and the approval rule still holds what it starts. It
-// returns how it was confirmed ("" for a key), or false once it answered.
+// the ways the person has, "pin" first. An API key, which has no second
+// factor, is refused: a withdrawal is asked for by a person. It returns
+// how it was confirmed, or false once it answered.
 func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withdrawReq) (string, bool) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil {
-		return "", true
+		// A withdrawal is asked for by a person (security audit, finding
+		// AUTHZ-7): a key has no PIN and no passkey to prove one with.
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			return auditTx(r, tx, "receive_money.withdraw.refused", p.TenantID.String(), map[string]any{"why": "not a person", "via": p.AuthMethod})
+		}); err != nil {
+			s.fail(w, r, err)
+			return "", false
+		}
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "a person confirms withdrawals, with their PIN, passkey or authenticator code: an API key cannot ask for one", "code": "person_only"})
+		return "", false
 	}
 	target := p.TenantID.String()
 	if req.PIN != "" {

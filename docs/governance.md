@@ -170,6 +170,31 @@ The second person is a person, not an API key, and not the one behind the key th
 
 Git-led environments publish from merged commits: the repository's branch protection and review are the second pair of eyes there. Because of that, with either setting on (or for a gated environment), **connecting a repository in Git-led mode, switching to it, or pointing a Git-led connection at another provider, host, repository, branch or path needs a second person too** (see [Git](git.md)).
 
+## Workflows that pay
+
+A step **sends money out** when it pays a bank account, a wallet, a phone, a bill or a list, refunds a payment, or is a payments connector's own action that writes (one Taskiem cannot place counts as paying). The rules below hold for every such step. The worker checks them at the step, just before anything is sent, so they hold however the run was started: the app, the run API, an API key, a chat, a schedule, a webhook, another workflow.
+
+**Taskiem's own workflows.** Pay one person, Buy a bill, Pay bills from linked suppliers, Pay riders, Withdraw to my bank and Send my money to my bank are made and kept by Taskiem for the business. They pay as their own screens confirm (a passkey, a PIN or a fingerprint, within the payer's limit). Nobody edits them: saving a version, publishing, promoting, undeploying and Git sync are refused, and so is starting one by hand or from another workflow. Before each start Taskiem compares the deployed version with the one it wrote; if they differ it makes the workflow again from its template, or refuses.
+
+**A workflow of your own that pays** follows these rules.
+
+| Rule | What it means |
+| --- | --- |
+| An owner publishes it, with a passkey | `POST /v1/workflows/{id}/versions/{v}/publish` answers `403` with `code: owner_publishes`. For an owner it also carries `step_up: required`, `operation: workflow.publish` and a `target`; ask for a passkey challenge for that operation and target (`POST /v1/me/step-up/options`) and send the publish again with `passkey`. The target names the version and its digest, so the passkey confirms that definition only. An authenticator code is not enough. An API key cannot publish it. Anyone who may edit can still save it as a draft. With four-eyes, anyone who may publish can ask; the owner who approves the request gives the passkey. Publishing from a chat, from Git or from a partner's package is refused for such a version |
+| An approval comes before the paying step | The step needs an approval step (in its `needs`, or in the `needs` of a step it needs, or around it). Publishing answers `422` with a problem on the step when there is none |
+| The approval shows what is paid | The approval's `subject` carries the amount and where the money goes, as the step sends them: for `pay_bank` the amount, the bank code and the account number; for `pay_wallet` the amount and the wallet; for `pay_mobile_money` the amount and the phone; for `pay_bill` the amount, the biller and the customer; for `refund` the payment (and the amount, when part is refunded); for a list, each row's. An amount in kobo may be shown in naira. For a connector's own paying action, every value the run gives the step is shown. If the approvers were not shown one of them, the step fails and nothing is sent |
+| It is approved with a passkey | Every approval a paying step waits behind takes a passkey, whatever its policy says |
+| By an owner, or someone who may pay that much | The approver is an owner, or holds `money.pay` with a limit for one payment (Payments → Limits) at or above the amount. Where Taskiem cannot read the amount (a connector's own action, a list), only an owner's approval counts |
+| Not from the Taskiem wallet | Only Taskiem's own workflows pay from the business's Taskiem wallet. Pay from an account of your own, or use Pay |
+
+A paying step that is refused fails with the reason in the run, and nothing is sent. A schedule or a webhook can start such a workflow; the run then waits at its approval.
+
+**Starting by hand.** `POST /v1/workflows/{id}/runs` and a chat's `run` start a workflow whose trigger is `manual` or `schedule`. One that starts on a webhook, an event, a form or a message is not started with a body written by hand (`403`). An owner may still try it, and so may someone who may publish, in `dev` only. A [tool](tools.md) that asks before it runs is started as the tool, where a person answers, not on the run API.
+
+**The rules Taskiem keeps.** The approval policies named `taskiem_...` (who approves a payment, a withdrawal) are written by Payments and Receive money only. `PUT /v1/policies/taskiem_...` answers `403`, and Git sync leaves them alone.
+
+**Withdrawals** are asked for by a person with their PIN, passkey or authenticator code. An API key gets `403` (`code: person_only`).
+
 ## AI steps
 
 Owners decide whether the business's workflows may ask the AI model at run time ([AI steps](ai.md#ai-steps), decision 0050), under **Secrets & settings → AI steps** (`ai_steps` in `PUT /v1/governance`; on unless turned off; a request that leaves it out keeps it). Turned off, saving a workflow with an ai step is refused and a published one fails when the step starts. The same section shows the model and what the provider keeps of what it is sent. Publishing a version whose ai steps let personal data through (`personal_data`) writes `ai.personal_data.allow` to the audit log. Every change of the switch is audited with its before and after.

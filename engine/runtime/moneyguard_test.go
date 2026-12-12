@@ -240,3 +240,23 @@ func TestStaffApproveAPaymentWithinTheirLimit(t *testing.T) {
 		t.Fatalf("over the payer's limit: sent %d times: %s", sent(), stepFailure(t, e, ref, "pay"))
 	}
 }
+
+// A workflow Taskiem keeps pays on its own word, so no workflow of the
+// business's own runs it as a subflow with a body it wrote.
+func TestManagedWorkflowIsNotRunByAnotherWorkflow(t *testing.T) {
+	e := rt.New(t)
+	child := e.Publish(t, `{"schema":"wd/v1","id":"wf_c","version":1,"name":"Pay one person","trigger":{"type":"subflow"},"steps":[
+	  {"id":"pay","type":"connector","connector":"fakepay@1","action":"transfer","input":{"amount":"=trigger.body.amount","logical_id":"sub-pay"}}]}`)
+	sub := `{"id":"sub","type":"subflow","config":{"workflow":"` + child.String() + `"},"input":{"amount":5000}}`
+	ref := e.Start(t, e.PublishOwn(t, wfDoc(sub, "")), map[string]any{})
+	e.Drain(t)
+	if n := e.Provider.Executions("sub-pay"); n != 0 || !strings.Contains(stepFailure(t, e, ref, "sub"), "another workflow does not run it") {
+		t.Fatalf("a workflow of the business's own ran a managed one: sent %d times, %s", n, stepFailure(t, e, ref, "sub"))
+	}
+	// One Taskiem keeps may.
+	ref = e.Start(t, e.Publish(t, wfDoc(sub, "")), map[string]any{})
+	e.Drain(t)
+	if n := e.Provider.Executions("sub-pay"); n != 1 {
+		t.Fatalf("a managed workflow ran a managed one: sent %d times, %s", n, stepFailure(t, e, ref, "sub"))
+	}
+}

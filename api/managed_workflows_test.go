@@ -23,13 +23,19 @@ import (
 // owner with a passkey, and one saved account ("bayo").
 func payWorld(t *testing.T) (*waWorld, *client, *webauthntest.Authenticator) {
 	t.Helper()
+	return payWorldAt(t, "")
+}
+
+// payWorldAt is payWorld with Paystack at base (a fake), or nowhere.
+func payWorldAt(t *testing.T, base string) (*waWorld, *client, *webauthntest.Authenticator) {
+	t.Helper()
 	w := newWAWorld(t)
 	w.srv.WebAuthn = webauthn.Config{RPID: rpID, RPName: "Taskiem", Origins: []string{origin}}
 	w.srv.LoginBurst = 100
 	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
 		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
 	w.srv.AccountRails = payRails{}
-	for _, c := range []*connector.Connector{payconn.New(w.srv.PaymentsOps()), paystack.New(paystack.Options{})} {
+	for _, c := range []*connector.Connector{payconn.New(w.srv.PaymentsOps()), paystack.New(paystack.Options{BaseURL: base})} {
 		if err := w.env.Registry.Register(c); err != nil {
 			t.Fatal(err)
 		}

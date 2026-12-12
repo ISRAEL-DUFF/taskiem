@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"sync"
 
 	"github.com/israel-duff/taskiem/engine/connector"
@@ -147,6 +148,18 @@ func (p *Provider) transfer(dedup bool) connector.ActionFunc {
 		}
 		return connector.Response{Output: rec}, nil
 	}
+}
+
+// Work returns fakework: fakepay's actions, on the same provider, as a
+// connector that is not a payments rail. A workflow of a business's own
+// that pays waits for an approval (runtime's money guard); tests of
+// something else (repair, embedding, secrets) that only need a connector
+// that writes use this one.
+func (p *Provider) Work() *connector.Connector {
+	c := p.Connector()
+	m := strings.NewReplacer("id: fakepay", "id: fakework", "name: Fakepay", "name: Fakework", "category: payments", "category: other").Replace(FakepayManifest)
+	c.Manifest = connector.MustParse([]byte(m))
+	return c
 }
 
 // Connector returns the fakepay connector bound to this provider.

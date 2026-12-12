@@ -92,7 +92,7 @@ const transformFlow = `{"schema":"wd/v1","id":"wf_hello","version":1,"name":"hel
   "steps":[{"id":"greet","type":"transform","config":{"output":{"msg":"=\"hello \" + string(trigger.body.name)"}}}]}`
 
 const fakepayFlow = `{"schema":"wd/v1","id":"wf_pay","version":1,"name":"pay","trigger":{"type":"manual"},
-  "steps":[{"id":"pay","type":"connector","connector":"fakepay@1","action":"notify","input":{}}]}`
+  "steps":[{"id":"pay","type":"connector","connector":"fakework@1","action":"notify","input":{}}]}`
 
 const httpFlow = `{"schema":"wd/v1","id":"wf_http","version":1,"name":"h","trigger":{"type":"manual"},
   "steps":[{"id":"call","type":"parallel","config":{"branches":[{"name":"a","steps":[{"id":"get","type":"http","config":{"method":"GET","url":"https://example.com"}}]}]}}]}`
@@ -178,7 +178,7 @@ func TestEndUserTokens(t *testing.T) {
 	p := w.partner(t, "Wagely", "owner@wagely.test")
 	sub := p.sub(t, "Customer", nil)
 	const site, site2 = "https://app.wagely.test", "https://admin.wagely.test"
-	app, _ := p.app(t, map[string]any{"name": "web", "allowed_origins": []string{site, site2 + "/"}, "allowed_connectors": []string{"fakepay"},
+	app, _ := p.app(t, map[string]any{"name": "web", "allowed_origins": []string{site, site2 + "/"}, "allowed_connectors": []string{"fakework"},
 		"branding": map[string]any{"colours": map[string]string{"primary": "#0a7"}, "font_family": "Inter, sans-serif", "logo_url": "https://cdn.wagely.test/logo.svg"}})
 	other, _ := p.app(t, map[string]any{"name": "other", "headless": true, "allowed_connectors": []string{}})
 
@@ -424,7 +424,7 @@ func TestHeadlessFlow(t *testing.T) {
 	}
 
 	// Narrowing the app later stops runs of what it no longer allows.
-	p.key.must(200, "PUT", "/v1/partner/embed-apps/"+app, map[string]any{"name": "api", "headless": true, "allowed_connectors": []string{"fakepay"},
+	p.key.must(200, "PUT", "/v1/partner/embed-apps/"+app, map[string]any{"name": "api", "headless": true, "allowed_connectors": []string{"fakework"},
 		"end_user_permissions": []string{"workflow.read", "workflow.edit", "workflow.publish", "run.read", "run.start"}})
 	pay := u.call(201, "POST", "/workflows", map[string]any{"name": "pay", "definition": json.RawMessage(fakepayFlow)})["id"].(string)
 	u.call(200, "POST", "/workflows/"+pay+"/versions/1/publish", nil)

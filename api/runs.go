@@ -113,7 +113,11 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		if state != "published" && state != "deprecated" {
 			return fmt.Errorf("%w: version %d is %s", errConflict, version, state)
 		}
-		return nil
+		// What is not started by hand: a workflow Taskiem keeps, one that
+		// starts on a webhook or an event, a tool that asks (moneyguard.go).
+		var body any
+		_ = json.Unmarshal(req.Input, &body)
+		return s.handStartRefusal(ctx, tx, p, wf, version, env, def, body)
 	})
 	if err != nil {
 		s.fail(w, r, err)

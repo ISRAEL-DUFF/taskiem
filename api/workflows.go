@@ -738,12 +738,20 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		// another workflow holds, off, instead (fronts F2): a new version
 		// naming the copy is saved and published.
 		NewAction bool `json:"new_action"`
+		// Passkey confirms publishing a version that sends money out: an
+		// owner's, asked for workflow.publish on this version
+		// (moneyguard.go).
+		stepUpProof
 	}
 	if r.ContentLength != 0 {
 		if err := decodeBody(r, &in); err != nil && !errors.Is(err, io.EOF) {
 			s.fail(w, r, err)
 			return
 		}
+	}
+	r, ok := s.ownerPublishProof(w, r, in.stepUpProof, wf, v, in.NewAction)
+	if !ok {
+		return
 	}
 	p := principalFrom(r.Context())
 	var probs []problem
@@ -842,6 +850,10 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		writeActionTaken(w, at)
 		return
 	}
+	if errors.Is(err, errOwnerPublishes) {
+		s.refuseOwnerPublish(w, r, wf, v)
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -919,6 +931,14 @@ func (s *Server) publishToTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUI
 		return probs, "", false, errInvalid
 	}
 	if probs, err = missingPolicies(ctx, tx, def); err != nil || len(probs) > 0 {
+		if err == nil {
+			err = errInvalid
+		}
+		return probs, "", false, err
+	}
+	// One that sends money out: behind an approval, and an owner's to
+	// publish, with a passkey (moneyguard.go).
+	if probs, err = s.moneyPublishable(ctx, tx, tenant, wf, v, def, digest); err != nil || len(probs) > 0 {
 		if err == nil {
 			err = errInvalid
 		}

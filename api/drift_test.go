@@ -29,11 +29,11 @@ func TestConnectorDriftIsRecorded(t *testing.T) {
 	}
 	acme.must(201, "POST", "/v1/connections", map[string]any{"environment": "prod", "connector": "x_example_ledger@1", "name": "main",
 		"credentials": map[string]string{"api_key": "k"}})
-	wf := publishFlow(t, acme, ledgerFlow)
+	wf, key := publishPaying(t, w, acme, ledgerFlow)
 	for range 2 {
-		acme.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"amount": 1, "account_number": "0123456789"}})
+		run := acme.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"amount": 1, "account_number": "0123456789"}})["run_id"].(string)
+		approveToPay(t, w, acme, key, run)
 	}
-	w.env.Drain(t)
 
 	list := acme.must(200, "GET", "/v1/connector-drift", nil)["drift"].([]any)
 	if len(list) != 1 {

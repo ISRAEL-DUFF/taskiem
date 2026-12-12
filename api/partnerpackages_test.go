@@ -21,7 +21,7 @@ const payrollPackage = `{"schema":"wd/v1","id":"wf_payroll","version":1,"name":"
 // secretProbe hands a secret to a connector, so a run shows whose secret
 // it read.
 const secretProbe = `{"schema":"wd/v1","id":"wf_probe","version":1,"name":"probe","trigger":{"type":"manual"},
-  "steps":[{"id":"use","type":"connector","connector":"fakepay@1","action":"notify","retry":{"max":0},"input":{"logical_id":"=secrets.partner_only"}}]}`
+  "steps":[{"id":"use","type":"connector","connector":"fakework@1","action":"notify","retry":{"max":0},"input":{"logical_id":"=secrets.partner_only"}}]}`
 
 // sharePackage creates a workflow in the partner's own tenant and shares it.
 func sharePackage(t *testing.T, p *partner, doc string) string {

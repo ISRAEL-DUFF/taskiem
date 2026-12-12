@@ -434,11 +434,13 @@ func TestConnectorBridge(t *testing.T) {
 	if !strings.Contains(toJSON(ua.call(200, "GET", "/connectors", nil)), "x_example_ledger@1") {
 		t.Error("A's end user is not offered the partner's connector")
 	}
+	// A read: a workflow that pays is an owner's to publish, not an end
+	// user's (docs/governance.md, Workflows that pay).
 	runLedger := func(u *endUser) map[string]any {
 		t.Helper()
-		wf := u.call(201, "POST", "/workflows", map[string]any{"name": "pay", "definition": json.RawMessage(ledgerFlow)})["id"].(string)
+		wf := u.call(201, "POST", "/workflows", map[string]any{"name": "pay", "definition": json.RawMessage(ledgerReads)})["id"].(string)
 		u.call(200, "POST", "/workflows/"+wf+"/versions/1/publish", nil)
-		run := u.call(201, "POST", "/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{"amount": 5000, "account_number": "0123456789"}})["run_id"].(string)
+		run := u.call(201, "POST", "/workflows/"+wf+"/runs", map[string]any{})["run_id"].(string)
 		w.env.Drain(t)
 		return u.call(200, "GET", "/runs/"+run, nil)
 	}
@@ -450,7 +452,7 @@ func TestConnectorBridge(t *testing.T) {
 	// B's end user, same app, same connector: A's credential is not B's,
 	// so B's workflow is not ready to publish.
 	ub := p.endUser(t, w, app, b, "bob", "", perms...)
-	wfB := ub.call(201, "POST", "/workflows", map[string]any{"name": "pay", "definition": json.RawMessage(ledgerFlow)})["id"].(string)
+	wfB := ub.call(201, "POST", "/workflows", map[string]any{"name": "pay", "definition": json.RawMessage(ledgerReads)})["id"].(string)
 	if out := ub.call(422, "POST", "/workflows/"+wfB+"/versions/1/publish", nil); out["code"] != "not_ready" {
 		t.Errorf("B's publish without its own connection: %v", out)
 	}

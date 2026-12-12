@@ -80,7 +80,10 @@ func TestReadiness(t *testing.T) {
 	if r["ready"] != true || got["connection/main/prod"] != nil || got["variable/payout_note/prod"] != nil || got["role/credit_officer/prod"] != nil {
 		t.Fatalf("after the fixes: %v", r)
 	}
-	if st := owner.must(200, "POST", "/v1/workflows/"+wf+"/versions/1/publish", nil)["state"]; st != "published" {
+	// It pays, so its owner publishes it with a passkey.
+	withPasskeys(w)
+	ownerPublishes(t, owner, addPasskey(t, owner, "Phone"), wf)
+	if st := owner.must(200, "GET", "/v1/workflows/"+wf+"/versions/1", nil)["version"].(map[string]any)["state"]; st != "published" {
 		t.Fatalf("publish: %v", st)
 	}
 
