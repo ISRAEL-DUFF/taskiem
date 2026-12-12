@@ -66,7 +66,12 @@ class RateCard extends StatelessWidget {
             Text('You rated it', textAlign: TextAlign.center, style: tkText(size: 14.5, weight: 600, color: t.text)),
             const SizedBox(height: 4),
             Semantics(label: tkStarCount(r.stars), child: TkStars(value: r.stars.toDouble(), size: 22, gap: 3)),
-            if (r.change && onChange != null)
+            if (r.removed ?? false)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+                child: Text('Taskiem removed this rating', textAlign: TextAlign.center, style: tkText(size: 13.5, color: t.muted)),
+              )
+            else if (r.change && onChange != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: TkTextButton(label: 'Change', semantics: 'Change your rating', onTap: onChange),

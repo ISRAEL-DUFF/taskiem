@@ -21,7 +21,6 @@ import '../kit/mobile.dart';
 import '../kit/notice.dart';
 import '../kit/page.dart';
 import '../kit/stars.dart';
-import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'groups.dart' show pickOneOf;
 import 'market.dart' show ratingDay;
@@ -142,8 +141,10 @@ class _Top extends StatelessWidget {
   }
 }
 
-/// One rating: its stars and day, the name with words, the words, each
-/// item's stars, its review's state and Report.
+/// One rating, a row of the section (as WhatsApp's lists): who (their
+/// letters, or a star for stars alone) and the name it shows with, its
+/// stars and day, the words whole, each item's stars and its review's
+/// state; Report under the words, an action of its own.
 class _RatingRow extends StatelessWidget {
   const _RatingRow({required this.x, required this.busy, required this.onReport});
   final BusinessRating x;
@@ -153,9 +154,7 @@ class _RatingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final day = ratingDay(x.date);
-    final who = (x.name ?? '').isNotEmpty ? x.name! : 'Stars only, no name';
+    final named = (x.name ?? '').isNotEmpty;
     final items = [for (final i in x.items) '${i.name} ${tkStarCount(i.stars)}'].join(' · ');
     final state = switch (x.review) {
       'pending' => 'Hidden while Taskiem looks at it',
@@ -163,40 +162,26 @@ class _RatingRow extends StatelessWidget {
       'removed' => 'Removed by Taskiem',
       _ => '',
     };
-    return Container(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: look.line))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MergeSemantics(
-            child: Column(
+    final words = (x.words ?? '').isNotEmpty;
+    return TkListRow(
+      title: named ? x.name! : 'Stars only, no name',
+      letters: named ? x.name : null,
+      icon: named ? null : 'b-star',
+      subLead: Semantics(label: tkStarCount(x.stars), child: TkStars(value: x.stars.toDouble(), size: 14)),
+      sub: ratingDay(x.date),
+      under: words || items.isNotEmpty || state.isNotEmpty
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Semantics(label: tkStarCount(x.stars), child: TkStars(value: x.stars.toDouble(), size: 14)),
-                    const SizedBox(width: 6),
-                    Text(day, style: tkText(size: 13, color: t.muted)),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(who, style: tkText(size: 16, weight: 500, color: (x.name ?? '').isNotEmpty ? t.text : t.muted)),
-                if ((x.words ?? '').isNotEmpty) Text(x.words!, style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
+                if (words) Text(x.words!, style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
                 if (items.isNotEmpty) Text(items, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
                 if (state.isNotEmpty) Text(state, style: tkText(size: 13.5, weight: 600, color: t.muted)),
               ],
-            ),
-          ),
-          if (x.review == null || x.review!.isEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TkTextButton(label: busy ? 'Reporting…' : 'Report', semantics: 'Report this rating', onTap: busy ? null : onReport),
             )
-          else
-            const SizedBox(height: 8),
-        ],
-      ),
+          : null,
+      foot: x.review == null || x.review!.isEmpty
+          ? TkTextButton(label: busy ? 'Reporting…' : 'Report', semantics: 'Report this rating', onTap: busy ? null : onReport)
+          : null,
     );
   }
 }

@@ -11,6 +11,7 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/discover.dart';
 import 'package:taskiem/chat/explore.dart' show ExploreScreen;
 import 'package:taskiem/chat/market.dart';
+import 'package:taskiem/chat/people_place.dart' show PlaceFinder, PlaceProblem, PlaceRefused;
 import 'package:taskiem/kit/hours.dart' show tkHoursNow;
 import 'package:taskiem/kit/market.dart';
 import 'package:taskiem/main.dart';
@@ -45,6 +46,23 @@ Api marketApi() {
   return api;
 }
 
+/// The phone's location, as a test gives it: where, or why not.
+class _Places extends PlaceFinder {
+  _Places([this.problem]);
+  final PlaceProblem? problem;
+  int asked = 0;
+
+  @override
+  Future<({double lat, double lng, double? accuracy})> here() async {
+    asked++;
+    if (problem != null) throw PlaceRefused(problem!);
+    return (lat: 6.5244, lng: 3.3792, accuracy: 12.0);
+  }
+
+  @override
+  Future<void> openSettings(PlaceProblem problem) async {}
+}
+
 /// The chats opened, by id.
 final opened = <String>[];
 Future<void> _open(String id, {String? notice, String draft = '', String? tool}) async => opened.add(id);
@@ -59,6 +77,9 @@ void main() {
   setUpAll(loadFonts);
   setUp(() {
     opened.clear();
+    // Most tests: the phone says no, so no near is sent.
+    marketPlaceFinder = _Places(PlaceProblem.refused);
+    MarketPlace.forget();
     marketNow = () => marketAt;
     tkHoursNow = () => marketAt;
   });
@@ -102,6 +123,50 @@ void main() {
     await press(t, find.bySemanticsLabel('See all: Food across Nigeria'));
     expect(find.byType(MarketCategoryScreen), findsOneWidget);
     expect(api.body(api.sent('POST', '/v1/discover/items').last), {'kind': 'product', 'category': 'food'});
+    await drain(t);
+  });
+
+  testWidgets('where the phone is: asked once on opening with no area, sent as near, Nearest sorts with it; km to Sold by', (t) async {
+    phone(t, 2400);
+    final places = _Places();
+    marketPlaceFinder = places;
+    final api = marketApi();
+    await pump(t, DiscoverTab(auth: api.auth(), onOpenChat: _open));
+    const near = {'lat': 6.5244, 'lng': 3.3792};
+    expect(api.body(api.sent('POST', '/v1/discover/home').single), {'near': near});
+    expect(places.asked, 1);
+
+    await press(t, find.bySemanticsLabel('See all: Food across Nigeria'));
+    Map<String, dynamic> last() => api.body(api.sent('POST', '/v1/discover/items').last);
+    expect(last(), {'kind': 'product', 'category': 'food', 'near': near});
+    await press(t, find.bySemanticsLabel('Sort: Nearest. Change it'));
+    await press(t, find.text('Nearest').last);
+    expect(last(), {'kind': 'product', 'category': 'food', 'near': near, 'sort': 'nearest'});
+    expect(places.asked, 1, reason: 'read once, kept while the app runs');
+
+    // The tile's km goes with it to the item page's Sold by.
+    expect(find.bySemanticsLabel(RegExp('^Jollof rice & chicken. ₦4,500.*1.2 km')), findsOneWidget);
+    await press(t, find.bySemanticsLabel(RegExp('^Jollof rice & chicken. ₦4,500')));
+    expect(find.byType(MarketItemScreen), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Ada’s Kitchen.*1.2 km. Open their page'), skipOffstage: false), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('the phone says no: no near, no words about it, best matches; Nearest asks no more', (t) async {
+    phone(t, 2400);
+    final places = _Places(PlaceProblem.refusedForever);
+    marketPlaceFinder = places;
+    final api = marketApi();
+    await pump(t, DiscoverTab(auth: api.auth(), onOpenChat: _open));
+    expect(api.body(api.sent('POST', '/v1/discover/home').single), <String, dynamic>{});
+    expect(find.text('Food across Nigeria'), findsOneWidget, reason: 'the market shows as before');
+    expect(find.textContaining('location'), findsNothing, reason: 'nothing said');
+    await press(t, find.bySemanticsLabel('See all: Food across Nigeria'));
+    await press(t, find.bySemanticsLabel('Sort: Nearest. Change it'));
+    await press(t, find.text('Nearest').last);
+    expect(api.body(api.sent('POST', '/v1/discover/items').last), {'kind': 'product', 'category': 'food', 'sort': 'nearest'});
+    expect(find.byType(TkProductGrid), findsOneWidget);
+    expect(places.asked, 1, reason: 'not asked again after a no');
     await drain(t);
   });
 

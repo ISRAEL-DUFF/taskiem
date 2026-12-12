@@ -51,6 +51,7 @@ import 'groups.dart' show pickOneOf;
 import 'my_chat.dart' show MyChatData, OpenMyChat, sayFailure;
 import 'my_chat_tools.dart' show ShopSheet, variantWords;
 import 'people_cards.dart' show shareWithPeople;
+import 'people_place.dart' show DevicePlaceFinder, PlaceFinder;
 import 'words.dart' show naira;
 
 /// The market's clock (tests set a day): "Free today 15:30".
@@ -90,6 +91,48 @@ String bookWords(DateTime at, DateTime now) {
 
 /// How far, short, for a card: "800 m", "1.2 km".
 String kmShort(double? km) => kmWords(km).replaceFirst(' away', '');
+
+/// Where the phone is, for a person's market (km on the cards, Nearest):
+/// the phone's own question (`people_place.dart`), a test gives its own.
+PlaceFinder marketPlaceFinder = const DevicePlaceFinder();
+
+/// Where the person is, for Discover's market: asked of the phone only
+/// when they open Discover with no area chosen or pick Nearest, read once
+/// and kept while the app runs. Refused, off or not found: nothing is said
+/// and nothing is asked again while the app runs; the market shows its
+/// best matches, with no km. Never sent for a business: Find a business's
+/// server reckons from the business's own place.
+class MarketPlace {
+  MarketPlace._();
+  static DiscoverLocation? _at;
+  static bool _gaveUp = false;
+  static Future<DiscoverLocation?>? _asking;
+
+  /// Where the person is, when known.
+  static DiscoverLocation? get known => _at;
+
+  /// Asks the phone, once.
+  static Future<DiscoverLocation?> find() {
+    if (_at != null || _gaveUp) return Future.value(_at);
+    return _asking ??= _ask();
+  }
+
+  static Future<DiscoverLocation?> _ask() async {
+    try {
+      final h = await marketPlaceFinder.here();
+      _at = DiscoverLocation(lat: h.lat, lng: h.lng);
+    } on Object {
+      _gaveUp = true;
+    } finally {
+      _asking = null;
+    }
+    return _at;
+  }
+
+  /// Forgets it all (a test's start).
+  @visibleForTesting
+  static void forget() => (_at = null, _gaveUp = false, _asking = null);
+}
 
 /// The categories' short words, for the tiles and the rows' titles ("Food
 /// in Yaba").
@@ -151,13 +194,14 @@ class PersonMarket implements MarketReader {
   bool get forBusiness => false;
 
   @override
-  Future<DiscoverHome> home(String area) => api.discoverHome(body: DiscoverHomeRequest(area: area.isEmpty ? null : area));
+  Future<DiscoverHome> home(String area) => api.discoverHome(body: DiscoverHomeRequest(area: area.isEmpty ? null : area, near: MarketPlace.known));
 
   @override
   Future<({List<DiscoverMarketEntry> items, bool more})> items(MarketAsk a, int offset) async {
     final r = await api.discoverItems(
       body: DiscoverItemsRequest(
         kind: a.kind,
+        near: MarketPlace.known,
         q: a.q.isEmpty ? null : a.q,
         category: a.category,
         area: a.area.isEmpty ? null : a.area,
@@ -452,7 +496,11 @@ class _MarketCategoryScreenState extends State<MarketCategoryScreen> {
       value: _ask.sort.isEmpty ? 'nearest' : _ask.sort,
       choices: const [('nearest', 'Nearest', ''), ('price_up', 'Price low to high', ''), ('price_down', 'Price high to low', '')],
     );
-    if (v != null && mounted) _change(_ask.copy(sort: v));
+    if (v == null || !mounted) return;
+    // Nearest: where the person is, asked of the phone now (once); a
+    // business's own place is the server's.
+    if (v == 'nearest' && widget.reader is PersonMarket) await MarketPlace.find();
+    if (mounted) _change(_ask.copy(sort: v));
   }
 
   Future<void> _filters() async {

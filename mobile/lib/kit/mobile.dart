@@ -814,7 +814,17 @@ class TkListRow extends StatelessWidget {
     this.summary = false,
     this.merge = true,
     this.subLead,
+    this.under,
+    this.foot,
   });
+
+  /// More under the line, whole (a rating's words and its items' stars),
+  /// part of the row's one label.
+  final Widget? under;
+
+  /// An action of its own under the words (a rating's Report), heard and
+  /// pressed on its own, outside the row's label.
+  final Widget? foot;
 
   /// Whether the row is one thing to a screen reader (its words, and its
   /// trailing button as its own action): false for a row whose [trailing]
@@ -957,7 +967,7 @@ class TkListRow extends StatelessWidget {
       CardTone.plain => (t.tkSoft, t.muted),
     };
     final Widget Function(Widget) wrap = merge ? (c) => MergeSemantics(child: c) : (c) => Semantics(container: true, explicitChildNodes: true, child: c);
-    return wrap(
+    final row = wrap(
       Semantics(
         button: onTap != null,
         label: semanticsLabel,
@@ -965,8 +975,9 @@ class TkListRow extends StatelessWidget {
           onTap: onTap,
           scale: 0.985,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 11),
+            padding: EdgeInsets.fromLTRB(4, 11, 4, foot == null ? 11 : 0),
             child: Row(
+              crossAxisAlignment: under == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
               children: [
                 if (leading != null)
                   leading!
@@ -1020,6 +1031,7 @@ class TkListRow extends StatelessWidget {
                           overflow: subFade ? TextOverflow.fade : TextOverflow.ellipsis,
                           style: tkText(size: 13.5, weight: subColor == null ? 400 : 600, lineHeight: 1.35, color: subColor ?? t.muted),
                         ),
+                      if (under != null) Padding(padding: const EdgeInsets.only(top: 4), child: under!),
                       // Under the words, whole on one line: wider than the row
                       // (billions at the largest text), it shrinks, never cut.
                       if (below)
@@ -1088,6 +1100,15 @@ class TkListRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (foot == null) return row;
+    // Under the words (past the 40 px tile and its gap), as drawn.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(padding: const EdgeInsets.fromLTRB(58 - 6, 0, 4, 4), child: Align(alignment: Alignment.centerLeft, child: foot!)),
+      ],
     );
   }
 }

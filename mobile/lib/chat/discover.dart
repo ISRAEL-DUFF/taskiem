@@ -13,8 +13,9 @@
 // map link, what it says of itself, **Their shop**, **Book** and **Chat**
 // (the person's chat, or one started with `from: "discover"`, then the
 // tool), and **Report this business**. Searching too fast (429) is said in
-// the server's words. Near me is not here yet: the app has no way to ask
-// for the phone's place.
+// the server's words. The market's rows and items carry where the phone is
+// (`MarketPlace`, market.dart) once the person opened Discover with no
+// area chosen or picked Nearest; the businesses' search does not yet.
 
 import 'dart:async';
 
@@ -250,6 +251,10 @@ class _DiscoverTabState extends State<DiscoverTab> {
   Future<void> _loadHome(String area) async {
     _homeArea = area;
     try {
+      // No area chosen: where the person is (asked of the phone once, said
+      // nowhere when it cannot be read), for how far and the nearest.
+      if (area.isEmpty) await MarketPlace.find();
+      if (_homeArea != area) return;
       final h = await _market.home(area);
       if (mounted && _homeArea == area) setState(() => _home = h);
     } on Object {

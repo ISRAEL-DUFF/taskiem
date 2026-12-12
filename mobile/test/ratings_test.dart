@@ -162,6 +162,15 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('removed by Taskiem: You rated it, said removed, never Change', (t) async {
+    phone(t, 900);
+    await openChat(t, rateApi(rated: {'stars': 2, 'change': false, 'removed': true}, given: true));
+    expect(find.text('You rated it'), findsOneWidget);
+    expect(find.text('Taskiem removed this rating'), findsOneWidget);
+    expect(find.bySemanticsLabel('Change your rating'), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('a card shows stars only from 3 ratings', (t) async {
     phone(t, 900);
     Widget card(double? avg, int? count) => TaskiemApp(
