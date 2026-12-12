@@ -178,6 +178,34 @@ class RecentlyViewed {
   static void clear() => _memory = [];
 }
 
+/// The last three areas chosen in Find a business's Where to look, newest
+/// first, kept on the phone as Recently viewed is.
+class RecentAreas {
+  static const _key = 'explore_recent_areas';
+  static const limit = 3;
+  static List<String> _memory = [];
+
+  static List<String> read() {
+    final kept = LocalStore.current?.read(_key);
+    final raw = kept is List ? kept : _memory;
+    return [for (final a in raw) if (a is String && a.trim().isNotEmpty) a];
+  }
+
+  static List<String> add(String area) {
+    final now = [area, ...read().where((a) => a.toLowerCase() != area.toLowerCase())].take(limit).toList();
+    final store = LocalStore.current;
+    if (store != null) {
+      store.write(_key, now);
+    } else {
+      _memory = now;
+    }
+    return now;
+  }
+
+  /// Forgotten (tests).
+  static void clear() => _memory = [];
+}
+
 /// explore.ts cardLine: "Cement and sand · Ikeja"; one that delivers says
 /// so, with what and where.
 String exploreLine(ExploreCard c) {
@@ -278,6 +306,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
   List<String> _cats = const [];
   ExploreResult? _inCategory;
   late List<ExploreCard> _recent = RecentlyViewed.read();
+
+  /// Where the page looks (the area chip): near our own business, as the
+  /// server's start page does, until another is chosen.
+  FindWhere _where = const FindWhere.near();
+
+  /// Our own area, as the server last said it ("Near my business").
+  String _ownArea = '';
+
+  /// What the page asks the server for where to look.
+  String? get _areaAsked => _where.area;
+  String? get _anywhereAsked => _where.anywhere ? 'true' : null;
 
   /// Asked just now: the link the server gave back (Withdraw takes it),
   /// before the chats' list has heard.
@@ -385,7 +424,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     // The start page drawn from what was kept: again when the server's
     // copy differs (only while no section has been grown by Show more).
     _fresh = Transport.pageChanged.stream.listen((key) {
-      if (key == '/v1/explore' && mounted && !_busy && !_grown) _loadStart();
+      if ((key == '/v1/explore' || key.startsWith('/v1/explore?a')) && mounted && !_busy && !_grown) _loadStart();
     });
   }
 
@@ -406,11 +445,58 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  void _loadStart() => d.api.explore().then((r) {
-    if (mounted) setState(() => _start = r);
-  }, onError: (Object e) {
-    if (mounted && _start == null) setState(() => _error = _say(e));
-  });
+  void _loadStart() {
+    final where = _where;
+    d.api.explore(area: _areaAsked, anywhere: _anywhereAsked).then((r) {
+      // Another place chosen meanwhile: this page is not its.
+      if (mounted && where == _where) setState(() => _started(r));
+    }, onError: (Object e) {
+      if (mounted && _start == null) setState(() => _error = _say(e));
+    });
+  }
+
+  /// The start page as the server answered it, and our own area from it.
+  void _started(ExploreResult r) {
+    _start = r;
+    final own = r.ownArea ?? (_where.near ? r.area : null);
+    if (own != null) _ownArea = own;
+  }
+
+  /// Where to look (the area chip): the sheet; a place chosen reloads
+  /// every section for it.
+  Future<void> _pickWhere() async {
+    final picked = await pickFindArea(
+      context,
+      now: _where,
+      own: _ownArea,
+      recent: RecentAreas.read(),
+      busy: d.api.exploreAreas().then((r) => [for (final a in r.areas) (a.area, a.n)]),
+    );
+    if (picked == null || !mounted) return;
+    await _lookIn(picked);
+  }
+
+  /// Every section read again for [picked].
+  Future<void> _lookIn(FindWhere picked) async {
+    if (picked.area != null) RecentAreas.add(picked.area!);
+    if (picked == _where) return;
+    setState(() {
+      _where = picked;
+      _start = null;
+      _found = null;
+      _grown = false;
+      _error = null;
+    });
+    _loadStart();
+    // A search typed: asked again, in the place chosen.
+    if (_typed.isNotEmpty) {
+      _was = '';
+      _typing();
+    }
+  }
+
+  /// The place looked in, as the chip and the words say it.
+  String get _whereName => _where.anywhere ? 'Anywhere' : (_where.area ?? _ownArea);
 
   @override
   void dispose() {
@@ -434,8 +520,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final q = _typed;
     if (q.isEmpty) return;
     _soon = Timer(const Duration(milliseconds: 250), () {
-      d.api.explore(q: q).then((r) {
-        if (mounted) {
+      final where = _where;
+      d.api.explore(q: q, area: _areaAsked, anywhere: _anywhereAsked).then((r) {
+        if (mounted && where == _where) {
           setState(() {
             _found = (q: q, r: r);
             _error = null;
@@ -523,7 +610,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final k = _cats;
     setState(() => _busy = true);
     try {
-      final r = await d.api.explore(section: section, offset: '$have', categories: section == 'category' ? k.join(',') : null);
+      final r = await d.api.explore(
+        section: section,
+        offset: '$have',
+        categories: section == 'category' ? k.join(',') : null,
+        area: section == 'near' || section == 'delivery' ? _areaAsked : null,
+        anywhere: section == 'near' || section == 'delivery' ? _anywhereAsked : null,
+      );
       // Each business once: a list's order can change between pages.
       List<ExploreCard> plus(List<ExploreCard> a, List<ExploreCard> b) => [...a, ...b.where((c) => !a.any((x) => x.business == c.business))];
       if (section == 'category') {
@@ -567,6 +660,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     bool? acrossMore,
   }) => ExploreResult(
     area: s.area,
+    ownArea: s.ownArea,
+    anywhere: s.anywhere,
     blind: s.blind,
     results: s.results,
     near: near ?? s.near,
@@ -672,8 +767,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
   /// Read again (pulled down): the start page as it is now.
   Future<void> _reload() async {
     try {
-      final r = await d.api.explore();
-      if (mounted) setState(() => (_start = r, _grown = false, _error = null));
+      final where = _where;
+      final r = await d.api.explore(area: _areaAsked, anywhere: _anywhereAsked);
+      if (mounted && where == _where) {
+        setState(() {
+          _started(r);
+          _grown = false;
+          _error = null;
+        });
+      }
     } on Object catch (e) {
       if (mounted) setState(() => _error = _say(e));
     }
@@ -711,7 +813,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
-    final near = s.near.isNotEmpty
+    final asked = _where.area;
+    if (asked != null && s.near.isEmpty && !none) {
+      out.add(
+        FindEmpty(
+          words: 'No business in $asked can be found yet. Try Anywhere in Nigeria.',
+          actions: [TkLink(label: 'Anywhere in Nigeria', bold: true, onTap: () => unawaited(_lookIn(const FindWhere.anywhere())))],
+        ),
+      );
+    }
+    final near = s.near.isNotEmpty && asked != null
+        ? ('In $asked', null, s.near, s.nearMore, 'near', 'businesses in $asked')
+        : s.near.isNotEmpty && _where.anywhere
+        ? ('Across Nigeria', null, s.near, s.nearMore, 'near', 'businesses across Nigeria')
+        : s.near.isNotEmpty
         ? ('Near you', s.area, s.near, s.nearMore, 'near', 'businesses near you')
         // No one in our area (or none set): businesses from anywhere, in its place.
         : s.acrossCards.isNotEmpty
@@ -810,8 +925,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
       body.addAll(_sections(context, s));
     }
     if (s != null) body.add(const FindFoot());
-    final area = s?.area ?? '';
     final profile = Openers.businessProfile;
+    final where = _whereName;
     return Semantics(
       container: true,
       scopesRoute: true,
@@ -824,14 +939,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
         backLabel: 'Back to the chats',
         onBack: () => Navigator.of(context).pop(),
         onRefresh: _reload,
+        // How others find us: under ⋯, never the area chip.
+        menu: [if (profile != null) ('Your business in Explore', () => profile(context))],
         search: FindSearch(
           controller: _q,
           label: 'Search businesses',
           hint: 'A name, or what they sell',
-          // Our own area, set in Your business in Explore.
-          area: s == null || (area.isEmpty && profile == null) ? null : area,
-          areaLabel: area.isEmpty ? 'Add your area in Your business in Explore, to see the businesses near you' : (profile == null ? 'Area: $area' : 'Area: $area. Change it in Your business in Explore'),
-          onArea: profile == null ? null : () => profile(context),
+          // Where to look: near us (our own area), anywhere, or an area.
+          area: s == null && _where.near ? null : where,
+          areaLabel: where.isEmpty ? 'Choose where to look' : 'Looking in $where. Change where to look',
+          onArea: _pickWhere,
         ),
         children: body,
       ),

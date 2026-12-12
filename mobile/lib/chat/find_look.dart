@@ -7,6 +7,8 @@
 // the end. Each screen keeps its own data and action (Chat; Connect); these
 // are the parts they share.
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, RefreshIndicator, TextField;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle, TextInputAction;
 import 'package:flutter/widgets.dart';
@@ -14,12 +16,15 @@ import 'package:flutter/widgets.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/look.dart' show tkFaceTint;
+import '../kit/list.dart' show TkSearchBox;
 import '../kit/mobile.dart';
+import '../kit/sheet.dart' show TkSheet, showTkSheet;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chats.dart' show unreadGreen;
-import 'thread.dart' show ChatHeadBar;
+import 'groups.dart' show choiceMatches;
+import 'thread.dart' show ChatHeadBar, showHeadMenu;
 
 /// A category's icon (the filters sheet's, `categoryLook` in explore.dart);
 /// a generic one for a category the app has no icon for.
@@ -127,8 +132,22 @@ class FindBiz {
 /// the title at 20 for a page pushed over another), the search fixed under
 /// it, the rest scrolling under them; pulled down, read again.
 class FindPage extends StatelessWidget {
-  const FindPage({super.key, required this.title, required this.search, required this.children, this.back = false, this.backLabel = 'Back', this.onBack, this.onRefresh});
+  const FindPage({
+    super.key,
+    required this.title,
+    required this.search,
+    required this.children,
+    this.back = false,
+    this.backLabel = 'Back',
+    this.onBack,
+    this.onRefresh,
+    this.menu = const [],
+  });
   final String title;
+
+  /// The page's quiet actions, under ⋯ at the head's end (Find a business's
+  /// Your business in Explore), as `TkPageScreen(menu:)`.
+  final List<(String, VoidCallback)> menu;
   final bool back;
   final String backLabel;
   final VoidCallback? onBack;
@@ -175,6 +194,17 @@ class FindPage extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (menu.isNotEmpty)
+                      Builder(
+                        builder: (context) => TkHeadButton(
+                          icon: 'b-more',
+                          label: 'More',
+                          onTap: () {
+                            final box = context.findRenderObject()! as RenderBox;
+                            unawaited(showHeadMenu(context, at: box.localToGlobal(Offset.zero) & box.size, items: menu));
+                          },
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -775,6 +805,135 @@ class FindRows extends StatelessWidget {
           FindRow(key: ValueKey('find ${b.id}'), b: b),
         ],
       ],
+    );
+  }
+}
+
+/// Where a find page looks (Find a business's area chip): near our own
+/// business (its area), anywhere, or an area by name.
+@immutable
+class FindWhere {
+  const FindWhere.near() : area = null, anywhere = false;
+  const FindWhere.anywhere() : area = null, anywhere = true;
+  const FindWhere.inArea(String this.area) : anywhere = false;
+
+  /// The area by name; null for near or anywhere.
+  final String? area;
+  final bool anywhere;
+
+  bool get near => area == null && !anywhere;
+
+  /// Whether this is [name], in any case.
+  bool isArea(String name) => area != null && area!.toLowerCase() == name.toLowerCase();
+
+  @override
+  bool operator ==(Object other) => other is FindWhere && other.anywhere == anywhere && other.area?.toLowerCase() == area?.toLowerCase();
+
+  @override
+  int get hashCode => Object.hash(anywhere, area?.toLowerCase());
+}
+
+/// "Find businesses in": where to look, the one on now ticked; null when
+/// put away. A search box narrows the areas (and offers what is typed as
+/// an area of its own); then Near my business ([own], left out when we
+/// have none), Anywhere in Nigeria, the [recent] areas chosen, and the
+/// busy areas ([busy]: each with how many businesses, read as the sheet
+/// opens; left out when it cannot be read).
+Future<FindWhere?> pickFindArea(
+  BuildContext context, {
+  required FindWhere now,
+  required String own,
+  List<String> recent = const [],
+  required Future<List<(String, int)>> busy,
+}) => showTkSheet<FindWhere>(context, (context) => TkAppLook(child: FindAreaSheet(now: now, own: own, recent: recent, busy: busy)));
+
+/// pickFindArea's sheet.
+class FindAreaSheet extends StatefulWidget {
+  const FindAreaSheet({super.key, required this.now, required this.own, required this.recent, required this.busy});
+  final FindWhere now;
+  final String own;
+  final List<String> recent;
+  final Future<List<(String, int)>> busy;
+
+  @override
+  State<FindAreaSheet> createState() => _FindAreaSheetState();
+}
+
+class _FindAreaSheetState extends State<FindAreaSheet> {
+  final _q = TextEditingController();
+  List<(String, int)>? _busy;
+
+  @override
+  void initState() {
+    super.initState();
+    _q.addListener(() => setState(() {}));
+    widget.busy.then((b) {
+      if (mounted) setState(() => _busy = b);
+    }, onError: (Object _) {
+      // Not read: the sheet has no busy areas this time.
+      if (mounted) setState(() => _busy = const []);
+    });
+  }
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  Widget _row(String title, String sub, String icon, FindWhere where, {String? said}) {
+    final on = widget.now == where;
+    return Semantics(
+      selected: on,
+      child: TkListRow(
+        title: title,
+        sub: sub,
+        icon: icon,
+        semanticsLabel: said,
+        // Large text wraps the words, never cuts them.
+        titleLines: 2,
+        subLines: 2,
+        chevron: false,
+        trailing: TkTick(on),
+        onTap: () => Navigator.of(context).pop(where),
+      ),
+    );
+  }
+
+  String _count(int n) => n == 1 ? '1 business' : '$n businesses';
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = _q.text.trim();
+    final recent = [for (final a in widget.recent) if (choiceMatches(a, typed)) a];
+    final busy = [
+      for (final (a, n) in _busy ?? const <(String, int)>[])
+        if (choiceMatches(a, typed) && !widget.recent.any((r) => r.toLowerCase() == a.toLowerCase())) (a, n),
+    ];
+    // What is typed, as an area of its own, when no area listed is it.
+    final own = widget.own.trim();
+    final listed = [...widget.recent, for (final (a, _) in _busy ?? const <(String, int)>[]) a];
+    final typedRow = typed.isNotEmpty && !listed.any((a) => a.toLowerCase() == typed.toLowerCase());
+    return TkSheet(
+      title: 'Find businesses in',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        children: [
+          TkSearchBox(controller: _q, hint: 'Search an area or town', margin: const EdgeInsets.only(bottom: 4)),
+          if (typed.isEmpty)
+            TkSection(
+              children: [
+                if (own.isNotEmpty) _row('Near my business', own, 'b-pin', const FindWhere.near(), said: 'Near my business, $own'),
+                _row('Anywhere in Nigeria', 'For suppliers who deliver far', 'b-globe', const FindWhere.anywhere()),
+              ],
+            ),
+          if (typedRow) TkSection(children: [_row(typed, '', 'b-search', FindWhere.inArea(typed), said: 'Look in $typed')]),
+          if (recent.isNotEmpty) TkSection(title: 'Recent', children: [for (final a in recent) _row(a, '', 'b-clock', FindWhere.inArea(a))]),
+          if (busy.isNotEmpty)
+            TkSection(title: 'Busy areas', children: [for (final (a, n) in busy) _row(a, _count(n), 'b-pin', FindWhere.inArea(a), said: '$a, ${_count(n)}')]),
+          if (_busy == null && typed.isEmpty) const Padding(padding: EdgeInsets.only(top: 12), child: TkSkeleton(rows: 3, label: 'Finding busy areas…')),
+        ],
+      ),
     );
   }
 }

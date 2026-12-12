@@ -1610,9 +1610,28 @@ Message, or Accept with Not now). Each keeps its own data and calls.
   big title).
 - **One search box** fixed under it (`FindSearch`), the **area** a small
   chip inside it at its end (a pin, the area, a caret): Discover's opens
-  a sheet with the area's box (searched as typed); Find a business's is
-  the business's own area, opening Your business in Explore where it is
-  set ("Area" when none). No second box.
+  a sheet with the area's box (searched as typed); Find a business's
+  says where the page looks (12 December 2026, "Where to look", below).
+  No second box.
+- **Where to look** (Find a business): the chip shows the place looked in
+  (the business's own area at first; an area's name; "Anywhere"), said
+  "Looking in Yaba. Change where to look", and opens **Find businesses
+  in** (`pickFindArea`, `FindAreaSheet`): a search box ("Search an area
+  or town") narrowing the areas, then Near my business (its own area
+  under it; left out with no area set), Anywhere in Nigeria ("For
+  suppliers who deliver far"), Recent (the last three areas chosen, kept
+  on the phone, `RecentAreas`) and Busy areas (`GET /v1/explore/areas`,
+  each with how many businesses), each area once, the one on now ticked
+  (`TkTick`); a name typed that no area listed has is offered as itself.
+  A choice reads every section again (`GET /v1/explore?area=` or
+  `anywhere=true`): Near you becomes "In Ikorodu" (or Across Nigeria for
+  Anywhere), Delivery puts the riders covering it first, and its Show
+  more pages there; the other sections are Taskiem-wide, as before. An
+  area with no one: "No business in Ikorodu can be found yet. Try
+  Anywhere in Nigeria." with Anywhere in Nigeria to tap. There is no
+  "All of Lagos": the server knows no state of an area. **Your business
+  in Explore** (how others find us) is under the head's ⋯
+  (`FindPage(menu:)`); the chip never opens it.
 - Scrolling under them: **the category chips** with icons, across
   (`FindChips`): Clear (when anything is asked), Filters (the sheet,
   several at once, `pickFilters`), All, then each category the server
