@@ -225,7 +225,7 @@ func TestKeyOperationsNeedStepUp(t *testing.T) {
 	owner.must(202, "POST", "/v1/keys/rotate", map[string]any{"totp": codeAfter(secret, 1)})
 
 	// An API key is not a person and has no second factor.
-	apiKey := owner.must(201, "POST", "/v1/api-keys", map[string]any{"password": testPassword, "name": "ops", "permissions": []string{"key.manage"}})["key"].(string)
+	apiKey := owner.must(201, "POST", "/v1/api-keys", map[string]any{"passkey": stepUp(t, owner, key, "account.reauth", "api_key.create"), "name": "ops", "permissions": []string{"key.manage"}})["key"].(string)
 	bot := &client{t: t, base: w.base, token: apiKey}
 	bot.must(200, "GET", "/v1/keys", nil)
 	if st, out := bot.do("POST", "/v1/keys/rotate", map[string]any{"totp": codeAfter(secret, 1)}); st != 403 || !strings.Contains(fmt.Sprint(out["error"]), "API key") {

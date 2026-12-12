@@ -75,12 +75,13 @@ func TestAPIKeyFollowsItsOwner(t *testing.T) {
 	owner.must(204, "DELETE", "/v1/members/"+bobID+"/roles/viewer", nil)
 	key.must(401, "GET", "/v1/workflows", nil)
 
-	// Environment limits carry over to keys made with a limited key.
+	// A key does not make a key, limited to one environment or not: making
+	// one needs a person and a fresh proof (security review AUTH-6).
 	dev := keyFor(t, owner, "dev", "member.manage", "secret.manage")
-	dev.must(403, "POST", "/v1/api-keys", map[string]any{"name": "wider", "permissions": []string{"secret.manage"}, "environment": "prod"})
-	child := keyFor(t, dev, "", "secret.manage")
-	child.must(403, "PUT", "/v1/secrets/prod/token", map[string]any{"value": "x"})
-	child.must(204, "PUT", "/v1/secrets/dev/token", map[string]any{"value": "x"})
+	dev.must(403, "POST", "/v1/api-keys", map[string]any{"name": "wider", "permissions": []string{"secret.manage"}, "environment": "prod", "password": testPassword})
+	dev.must(403, "POST", "/v1/api-keys", map[string]any{"name": "same", "permissions": []string{"secret.manage"}, "environment": "dev", "password": testPassword})
+	all := keyFor(t, owner, "", "member.manage", "secret.manage")
+	all.must(403, "POST", "/v1/api-keys", map[string]any{"name": "child", "permissions": []string{"secret.manage"}, "password": testPassword})
 }
 
 // Keys limited to one environment cannot act on all of them, and see only
