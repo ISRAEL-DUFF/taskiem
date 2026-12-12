@@ -591,9 +591,9 @@ func TestChatStreamMetrics(t *testing.T) {
 		t.Errorf("after closing: %v still open", got)
 	}
 	// Turned away for the cap, by which cap.
-	refused0 := metricValue(telemetry.ChatStreamRefused.WithLabelValues("business"))
+	refused0 := metricValue(telemetry.ChatStreamRefused.WithLabelValues("person"))
 	var closers []func()
-	for i := 0; i < 12; i++ {
+	for i := 0; i < 4; i++ {
 		_, c := chatStream(t, seller, "")
 		closers = append(closers, c)
 	}
@@ -604,8 +604,8 @@ func TestChatStreamMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if got := metricValue(telemetry.ChatStreamRefused.WithLabelValues("business")) - refused0; got != 1 {
-		t.Errorf("refused for the business's cap: %v", got)
+	if got := metricValue(telemetry.ChatStreamRefused.WithLabelValues("person")) - refused0; got != 1 {
+		t.Errorf("refused for one person's cap: %v", got)
 	}
 	for _, c := range closers {
 		c()
