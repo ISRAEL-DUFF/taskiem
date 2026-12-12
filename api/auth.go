@@ -1035,9 +1035,14 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		} else if direct, err := s.joinsDirectly(ctx, tx, user, req.Email); err != nil {
 			return err
 		} else if !direct {
-			if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by) VALUES ($1, $2, $3, $4)
-				ON CONFLICT (tenant_id, user_id) DO UPDATE SET roles = ARRAY(SELECT DISTINCT unnest(member_invitations.roles || EXCLUDED.roles) ORDER BY 1),
-				invited_by = EXCLUDED.invited_by`, p.TenantID, user, req.Roles, p.Actor()); err != nil {
+			// An invitation they hold already keeps only what its writers
+			// could still give, and each role stays its own writer's
+			// (roles.go).
+			if err := s.pruneInvitation(ctx, tx, p.TenantID, user, clientIP(r)); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by, role_writers) VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT (tenant_id, user_id) DO UPDATE SET `+invitationMergeSQL, p.TenantID, user, req.Roles, p.Actor(), writtenBy(req.Roles, p.Actor())); err != nil {
 				return err
 			}
 			return auditTx(r, tx, "member.invite", user.String(), map[string]any{"roles": req.Roles})
@@ -1169,7 +1174,7 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	}
 	// The invitation is taken up only if its writer could still give its
 	// roles (roles.go, invitationGrantor).
-	by, grantor, err := s.invitationWriter(ctx, tenant, p.UserID)
+	seen, err := s.invitationWriter(ctx, tenant, p.UserID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -1178,7 +1183,7 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var source string
 		var err error
-		if roles, source, err = takeInvitationTx(ctx, tx, p.UserID, by, grantor); err != nil {
+		if roles, source, err = takeInvitationTx(ctx, tx, p.UserID, seen, clientIP(r)); err != nil {
 			return err
 		}
 		for _, role := range roles {

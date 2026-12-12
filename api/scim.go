@@ -478,8 +478,17 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 			return err
 		} else if !direct {
 			invited = true
+			// An invitation they hold already becomes SCIM's and keeps its
+			// roles: each stays its own writer's, asked again at accept
+			// whatever the source, and one that lapsed is dropped here
+			// (roles.go).
+			if err := s.pruneInvitation(ctx, tx, p.TenantID, user, clientIP(r)); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, source, invited_by) VALUES ($1, $2, 'scim', $3)
-				ON CONFLICT (tenant_id, user_id) DO UPDATE SET source = 'scim'`, p.TenantID, user, p.Actor()); err != nil {
+				ON CONFLICT (tenant_id, user_id) DO UPDATE SET source = 'scim',
+				role_writers = COALESCE((SELECT jsonb_object_agg(r, to_jsonb(member_invitations.invited_by)) FROM unnest(member_invitations.roles) r), '{}'::jsonb)
+					|| member_invitations.role_writers`, p.TenantID, user, p.Actor()); err != nil {
 				return err
 			}
 		}

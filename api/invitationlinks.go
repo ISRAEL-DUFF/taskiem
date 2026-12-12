@@ -160,7 +160,7 @@ func (s *Server) acceptInvitationLink(w http.ResponseWriter, r *http.Request) {
 	selector, secretHash, _ := parseResetToken(req.Token)
 	ctx := r.Context()
 	// Taken up only if its writer could still give its roles (roles.go).
-	by, grantor, err := s.invitationWriter(ctx, tenant, user)
+	seen, err := s.invitationWriter(ctx, tenant, user)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeErr(w, http.StatusBadRequest, invitationLinkBadMsg)
 		return
@@ -182,7 +182,7 @@ func (s *Server) acceptInvitationLink(w http.ResponseWriter, r *http.Request) {
 			return errInvitationLink
 		}
 		var err error
-		if roles, _, err = takeInvitationTx(ctx, tx, user, by, grantor); err != nil {
+		if roles, _, err = takeInvitationTx(ctx, tx, user, seen, clientIP(r)); err != nil {
 			return err
 		}
 		for _, role := range roles {

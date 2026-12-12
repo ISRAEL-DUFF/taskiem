@@ -140,9 +140,13 @@ func (s *Server) inviteToSubTenant(w http.ResponseWriter, r *http.Request) {
 		case source == "scim":
 			return fmt.Errorf("%w: the sub-tenant's identity provider invited this person already", errConflict)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, source, invited_by) VALUES ($1, $2, $3, 'partner', $4)
-			ON CONFLICT (tenant_id, user_id) DO UPDATE SET roles = ARRAY(SELECT DISTINCT unnest(member_invitations.roles || EXCLUDED.roles) ORDER BY 1),
-			source = 'partner', invited_by = EXCLUDED.invited_by`, sub, user, roles, partnerActor(p)); err != nil {
+		// One they hold already keeps only what its writers could still
+		// give, and each role stays its own writer's (roles.go).
+		if err := s.pruneInvitation(ctx, tx, sub, user, clientIP(r)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, source, invited_by, role_writers) VALUES ($1, $2, $3, 'partner', $4, $5)
+			ON CONFLICT (tenant_id, user_id) DO UPDATE SET source = 'partner', `+invitationMergeSQL, sub, user, roles, partnerActor(p), writtenBy(roles, partnerActor(p))); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT taskiem_invitation_link_issue($1, $2, $3, $4::interval)`, user, selector, secretHash, invitationLinkTTL.String()).Scan(&linked); err != nil {

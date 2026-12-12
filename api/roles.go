@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -348,45 +349,170 @@ func invitationStands(ctx context.Context, tx pgx.Tx, grantor *Principal, roles 
 	return err == nil, err
 }
 
-// invitationWriter reads who wrote the invitation a person holds in a
-// business, and how that writer stands now (nil for one that stands on
-// something else: SCIM's, whose roles its provisioning gives at accept,
-// and a partner's, which is the partner's own).
-func (s *Server) invitationWriter(ctx context.Context, tenant, user uuid.UUID) (by string, grantor *Principal, err error) {
-	var source string
-	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT invited_by, source FROM member_invitations WHERE user_id = $1`, user).Scan(&by, &source)
-	})
-	if err != nil || source != "manual" {
-		return by, nil, err
+// invitationSeen is a pending invitation as read before it is taken up or
+// added to: who wrote each of its roles, and how those writers stand in
+// the business now.
+//
+// Each role is its own writer's grant (member_invitations.role_writers; a
+// role with no entry is invited_by's). One writer for the whole invitation
+// let a role outlive its writer: a later invitation merged the roles and
+// replaced the writer, and provisioning by SCIM changed the source, which
+// the re-check read. So the re-check is per role and reads no source.
+type invitationSeen struct {
+	by       string                // invited_by, to tell an invitation rewritten since
+	writers  map[string]string     // role -> its writer
+	grantors map[string]*Principal // writer -> as they stand now; nil when gone
+}
+
+// roleWriters is who wrote each of roles: its entry, else by.
+func roleWriters(roles []string, entries map[string]string, by string) map[string]string {
+	out := make(map[string]string, len(roles))
+	for _, role := range roles {
+		if w := entries[role]; w != "" {
+			out[role] = w
+		} else {
+			out[role] = by
+		}
 	}
-	return by, s.invitationGrantor(ctx, tenant, by), nil
+	return out
+}
+
+// invitationWriter reads who wrote the invitation a person holds in a
+// business, role by role, and how each writer stands now. A partner's
+// roles are the partner's own and stand (their writer starts "partner:");
+// SCIM writes no roles into an invitation, its provisioning gives them at
+// accept.
+func (s *Server) invitationWriter(ctx context.Context, tenant, user uuid.UUID) (invitationSeen, error) {
+	var seen invitationSeen
+	var roles []string
+	var entries map[string]string
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT invited_by, roles, role_writers FROM member_invitations WHERE user_id = $1`, user).Scan(&seen.by, &roles, &entries)
+	})
+	if err != nil {
+		return seen, err
+	}
+	seen.writers = roleWriters(roles, entries, seen.by)
+	seen.grantors = map[string]*Principal{}
+	for _, w := range seen.writers {
+		if _, done := seen.grantors[w]; !done && !strings.HasPrefix(w, "partner:") {
+			seen.grantors[w] = s.invitationGrantor(ctx, tenant, w)
+		}
+	}
+	return seen, nil
+}
+
+// standingTx splits roles into those whose writers could still give them
+// and those that lapsed. A writer's roles stand or lapse together, as one
+// invitation of theirs did.
+func (seen invitationSeen) standingTx(ctx context.Context, tx pgx.Tx, roles []string) (kept, lapsed []string, err error) {
+	byWriter := map[string][]string{}
+	for _, role := range roles {
+		byWriter[seen.writers[role]] = append(byWriter[seen.writers[role]], role)
+	}
+	stands := map[string]bool{}
+	for w, theirs := range byWriter {
+		if strings.HasPrefix(w, "partner:") {
+			stands[w] = true
+			continue
+		}
+		if stands[w], err = invitationStands(ctx, tx, seen.grantors[w], theirs); err != nil {
+			return nil, nil, err
+		}
+	}
+	for _, role := range roles {
+		if stands[seen.writers[role]] {
+			kept = append(kept, role)
+		} else {
+			lapsed = append(lapsed, role)
+		}
+	}
+	return kept, lapsed, nil
 }
 
 // takeInvitationTx removes the person's invitation in the transaction's
-// business and answers its roles and source. by and grantor are what
-// invitationWriter read: an invitation rewritten since is refused (try
-// again), and one whose writer could no longer give its roles is
-// errInvitationLapsed (the caller then ends it, lapseInvitation).
-func takeInvitationTx(ctx context.Context, tx pgx.Tx, user uuid.UUID, by string, grantor *Principal) (roles []string, source string, err error) {
+// business and answers its roles and source. seen is what invitationWriter
+// read: an invitation rewritten since is refused (try again). Each role is
+// taken up only if its own writer could still give it, whatever the
+// invitation's source; the others give nothing and are recorded. A manual
+// invitation with no role left is errInvitationLapsed (the caller then
+// ends it, lapseInvitation).
+func takeInvitationTx(ctx context.Context, tx pgx.Tx, user uuid.UUID, seen invitationSeen, ip string) (roles []string, source string, err error) {
+	var tenant uuid.UUID
 	var writer string
-	if err := tx.QueryRow(ctx, `DELETE FROM member_invitations WHERE user_id = $1 RETURNING roles, source, invited_by`, user).Scan(&roles, &source, &writer); err != nil {
+	var entries map[string]string
+	if err := tx.QueryRow(ctx, `DELETE FROM member_invitations WHERE user_id = $1 RETURNING tenant_id, roles, source, invited_by, role_writers`, user).
+		Scan(&tenant, &roles, &source, &writer, &entries); err != nil {
 		return nil, "", err
 	}
-	if writer != by {
+	if writer != seen.by || !maps.Equal(roleWriters(roles, entries, writer), seen.writers) {
 		return nil, "", fmt.Errorf("%w: the invitation changed just now: try again", errConflict)
 	}
-	if source != "manual" || len(roles) == 0 {
+	if len(roles) == 0 {
 		return roles, source, nil
 	}
-	stands, err := invitationStands(ctx, tx, grantor, roles)
+	kept, lapsed, err := seen.standingTx(ctx, tx, roles)
 	if err != nil {
 		return nil, "", err
 	}
-	if !stands {
+	if len(kept) == 0 && source == "manual" {
 		return nil, "", errInvitationLapsed
 	}
-	return roles, source, nil
+	if len(lapsed) > 0 {
+		if _, err := tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.lapsed', $2, jsonb_build_object('roles', $3::jsonb, 'ip', $4::text))`,
+			tenant, user.String(), toJSONB(lapsed), ip); err != nil {
+			return nil, "", err
+		}
+	}
+	return kept, source, nil
+}
+
+// pruneInvitation drops, from the invitation a person already holds in the
+// transaction's business, the roles their writers can no longer give, and
+// records it. Every writer of invitations calls it before adding to one,
+// so a later invitation never carries a lapsed role forward.
+func (s *Server) pruneInvitation(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, ip string) error {
+	seen, err := s.invitationWriter(ctx, tenant, user)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	roles := make([]string, 0, len(seen.writers))
+	for role := range seen.writers {
+		roles = append(roles, role)
+	}
+	sort.Strings(roles)
+	kept, lapsed, err := seen.standingTx(ctx, tx, roles)
+	if err != nil || len(lapsed) == 0 {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE member_invitations SET roles = $3, role_writers = role_writers - $4::text[] WHERE tenant_id = $1 AND user_id = $2`,
+		tenant, user, nonNil(kept), lapsed); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'member.invitation.lapsed', $2, jsonb_build_object('roles', $3::jsonb, 'ip', $4::text))`,
+		tenant, user.String(), toJSONB(lapsed), ip)
+	return err
+}
+
+// invitationMergeSQL is how an invitation takes more roles from a writer
+// (the row offered, EXCLUDED): the roles are added, and each is marked with who
+// wrote it. A role already there keeps its own writer unless this writer
+// gives it again.
+const invitationMergeSQL = `roles = ARRAY(SELECT DISTINCT unnest(member_invitations.roles || EXCLUDED.roles) ORDER BY 1),
+	role_writers = COALESCE((SELECT jsonb_object_agg(r, to_jsonb(member_invitations.invited_by)) FROM unnest(member_invitations.roles) r), '{}'::jsonb)
+		|| member_invitations.role_writers || EXCLUDED.role_writers,
+	invited_by = EXCLUDED.invited_by`
+
+// writtenBy is role_writers for roles all written by one writer.
+func writtenBy(roles []string, by string) map[string]string {
+	out := make(map[string]string, len(roles))
+	for _, role := range roles {
+		out[role] = by
+	}
+	return out
 }
 
 // lapseInvitation ends an invitation found lapsed, and records it.
