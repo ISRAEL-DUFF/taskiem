@@ -134,7 +134,11 @@ Money can go back to the payer after it counted: the rail returns or reverses a 
 - a school's [receipts](schools.md#receipts) for the undone parts are voided, never deleted (the matcher's `Reversed` hook);
 - a payment heard to have gone back before it was ever looked at is never offered for matching.
 
-Parts of the payment counted towards storefront orders are left: an order has its own [refunds](storefronts.md#refunds).
+Parts of the payment counted towards **storefront orders** are taken back too, newest first:
+
+- an order that has not gone on is **unpaid again**: its payment is undone as a wrong match is (`system:reversal` in its history) and it goes back to received or accepted;
+- an order that has gone on (its workflow was started or told it was paid, it was paid at its checkout page, or it was decided since) is left as it is and **marked**: `money_back_at` and `money_back_kobo` on the order say when money first went back and how much of what it was paid has. The payment stays on its record. Nothing is cancelled by itself: the goods may already be with the customer;
+- **the owners are told** either way (alert `order_money_reversed`, once per movement and order), naming the order and the amount, never the customer. A refund on an order the business itself set to refunded or refund due is the order's own [refund](storefronts.md#refunds) and is not told again.
 
 Money that went back and names a payment the money log does not have (a refund heard before its payment, or of a payment made before the connection) changes nothing yet: Taskiem looks for the payment again every 15 minutes for 7 days and takes it back when it is found. After that it stops looking and tells the owners once a day per connection ("A refund of ₦1,000 could not be matched to a payment"), so that a payment counted some other way can be undone by hand.
 

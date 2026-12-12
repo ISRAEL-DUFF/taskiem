@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/notices"
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // Money that went back to the payer (docs/spec/schools.md 18, decided
@@ -31,7 +32,10 @@ import (
 // it, if any, is matched again by the permanent-account rule when it was
 // paid into a customer's account, else waits in To match with the reason.
 // The owners are told, and the people who match money. Parts counted
-// towards storefront orders are left: an order has its own refunds. What
+// towards storefront orders are taken back too (storefront.Orders.MoneyBack):
+// an order that has not gone on is unpaid again, one that has is marked
+// "money went back", and the owners are told either way, except of a
+// refund on an order the business itself set to be refunded. What
 // a person said of it (money not for an invoice, explain.go) is undone
 // too, newest first.
 //
@@ -51,6 +55,11 @@ const (
 // AlertReversed is the kind of the alert a business gets when money it had
 // counted towards invoices went back to the payer; once per reversal.
 const AlertReversed = "money_reversed"
+
+// AlertOrderReversed is the kind of the alert a business gets when money
+// it had counted towards a storefront order went back to the payer; once
+// per reversal and order.
+const AlertOrderReversed = "order_money_reversed"
 
 // AlertUnmatched is the kind of the alert the owners get when money that
 // went back could not be tied to a payment in the money log after
@@ -265,6 +274,20 @@ func (m *Matcher) reverse(ctx context.Context, tenant uuid.UUID, r reversal) err
 			}
 			undone = append(undone, undoneInvoice{number: p.number, part: p.id})
 		}
+		// Its parts towards orders: undone where the order can go back to
+		// unpaid, else the order is marked. Before what is left is
+		// worked out below.
+		var orders []storefront.OrderMoneyBack
+		if m.Orders != nil {
+			var back *int64
+			if r.amountKobo != nil {
+				k := *r.amountKobo
+				back = &k
+			}
+			if orders, err = m.Orders.MoneyBack(ctx, tx, tenant, *orig, back, "system:reversal"); err != nil {
+				return fmt.Errorf("taking back from orders: %w", err)
+			}
+		}
 		// What was said of it (not for an invoice) is undone with its
 		// matches, newest first: the money is never offered again as it was.
 		if _, err := undoExplanationsOf(ctx, tx, tenant, *orig, "system:reversal", now); err != nil {
@@ -319,6 +342,11 @@ func (m *Matcher) reverse(ctx context.Context, tenant uuid.UUID, r reversal) err
 				}
 				again = &e
 			} else if err := setState(ctx, tx, tenant, *orig, "unmatched", HeldPartlyReversed); err != nil {
+				return err
+			}
+		}
+		for _, o := range orders {
+			if err := m.tellOrderReversed(ctx, tx, tenant, r, o); err != nil {
 				return err
 			}
 		}
@@ -403,6 +431,32 @@ func (m *Matcher) tellReversed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	}
 	return notices.AddTx(ctx, tx, tenant, people, notices.Notice{Kind: notices.Alert, Level: notices.Warning, Title: title, Body: body, Link: link,
 		Group: "reversed:" + r.id.String()})
+}
+
+// tellOrderReversed tells the owners that money counted towards an order
+// went back. A refund of an order the business itself set to be refunded
+// is its own doing and is not told.
+func (m *Matcher) tellOrderReversed(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r reversal, o storefront.OrderMoneyBack) error {
+	if r.kind == "refund" && (o.Order.Status == "refunded" || o.Order.Status == "refund_due") {
+		return nil
+	}
+	ref := o.Order.Reference
+	what := "Money went back to the payer"
+	if r.kind == "refund" {
+		what = "A payment was refunded"
+	}
+	what += " (" + invoicing.Naira(o.Kobo) + ")"
+	title := what + ": order " + ref + " is unpaid again"
+	body := "The payment that counted towards order " + ref + " went back to the payer, so it no longer counts and the order is unpaid again. " +
+		"Ask the customer to pay again before you go on with it."
+	if !o.Reopened {
+		title = what + ": order " + ref + " was already under way"
+		body = "The payment that counted towards order " + ref + " went back to the payer after the order had gone on, so the order was left as it is and marked. " +
+			"If it has not been handed over, hold it; ask the customer to pay again, or cancel the order."
+	}
+	_, err := alerts.TellOwners(ctx, tx, tenant, alerts.Alert{Kind: AlertOrderReversed, Dedup: r.id.String() + ":" + ref, Title: title, Body: body,
+		Link: "/storefront/orders/" + ref, Detail: map[string]any{"order": ref, "entry": r.id.String(), "amount_kobo": o.Kobo, "reopened": o.Reopened}})
+	return err
 }
 
 // matchers are the tenant's active members, not owners (told already), who
