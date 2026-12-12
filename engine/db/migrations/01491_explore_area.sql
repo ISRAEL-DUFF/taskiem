@@ -125,7 +125,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
       LEFT JOIN storefront_snapshots snap ON snap.storefront_id = s.id AND snap.version = s.published_version
      WHERE t.status = 'active' AND taskiem_link_explore_open(taskiem_link_self(), t.id)
   )
-  SELECT mode() WITHIN GROUP (ORDER BY x.a), count(*)::int
+  -- A tie between spellings goes to the capitalised one ("Ikorodu" over
+  -- "ikorodu"), whatever the database's collation.
+  SELECT mode() WITHIN GROUP (ORDER BY x.a COLLATE "C"), count(*)::int
     FROM shown x
    WHERE COALESCE(x.a, '') <> ''
    GROUP BY lower(x.a)
