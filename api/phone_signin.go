@@ -703,6 +703,17 @@ func (s *Server) phoneChangeVerify(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// A change proved by a code to the old number is a person's with no
+	// factor: whoever held that number could have signed in by its code
+	// and made an API key on that alone (createAPIKey), which would outlive
+	// the sessions. So the keys end too. Someone with a factor gave it to
+	// make each key, and theirs stay.
+	if needsOld {
+		if err := s.endKeysEverywhere(ctx, p.UserID, "phone_change", clientIP(r)); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	detail := map[string]any{"number": whatsapp.MaskNumber(number), "ip": clientIP(r), "sessions_ended": ended}
 	if old != "" {
 		detail["old"] = whatsapp.MaskNumber(old)

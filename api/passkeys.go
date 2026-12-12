@@ -551,6 +551,11 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(r.Context(), `SELECT taskiem_auth_revoke_sessions($1, NULL)`, user); err != nil {
 			return err
 		}
+		// And every API key they made, which acts as them: all are in
+		// this business, the only one they belong to.
+		if err := endKeysTx(r.Context(), tx, user, []uuid.UUID{p.TenantID}, "passkey_reset", clientIP(r)); err != nil {
+			return err
+		}
 		return auditTx(r, tx, "passkey.reset", user.String(), map[string]any{"removed": tag.RowsAffected()})
 	})
 	if err != nil {

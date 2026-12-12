@@ -389,6 +389,16 @@ func endKeysTx(ctx context.Context, tx pgx.Tx, user uuid.UUID, tenants []uuid.UU
 	return nil
 }
 
+// endKeysEverywhere ends every API key the person made, in each business
+// they belong to (endKeysTx).
+func (s *Server) endKeysEverywhere(ctx context.Context, user uuid.UUID, why, ip string) error {
+	var tenants []uuid.UUID
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_tenant_scope($1, false)`, user).Scan(&tenants); err != nil || len(tenants) == 0 {
+		return err
+	}
+	return db.InTenantTx(ctx, s.Store.Pool, tenants, func(tx pgx.Tx) error { return endKeysTx(ctx, tx, user, tenants, why, ip) })
+}
+
 // choosePassword records that the person chose their password themselves
 // (signed in, or by a reset link that reached their mailbox), so it proves
 // a new device is theirs even on an email not confirmed (secondProofsOf).
