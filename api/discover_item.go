@@ -56,6 +56,10 @@ type discoverItemBusiness struct {
 	HasShop bool              `json:"has_shop"`
 	HasBook bool              `json:"has_book"`
 	Chat    *uuid.UUID        `json:"chat,omitempty"`
+	// RatingAvg and RatingCount: the business's own stars, from 3
+	// ratings (none before).
+	RatingAvg   *float64 `json:"rating_avg,omitempty"`
+	RatingCount *int     `json:"rating_count,omitempty"`
 }
 
 // discoverItem is a product or a service on its page.
@@ -86,6 +90,11 @@ type discoverItem struct {
 	// business's chat now; Closed says why not.
 	Open   bool   `json:"open"`
 	Closed string `json:"closed,omitempty"`
+	// RatingAvg and RatingCount: its stars from people who ordered or
+	// booked it, from 3 ratings; Reviews the newest 5 with words.
+	RatingAvg   *float64     `json:"rating_avg,omitempty"`
+	RatingCount *int         `json:"rating_count,omitempty"`
+	Reviews     []itemReview `json:"reviews,omitempty"`
 }
 
 // discoverSize is one of a product's sizes and colours, as an order names
@@ -218,7 +227,8 @@ func (s *Server) itemPage(ctx context.Context, person, business uuid.UUID, id, k
 	err := s.discoverLook(ctx, person, business, nil, func(tx pgx.Tx, p discover.Profile, chat *uuid.UUID) error {
 		now := time.Now()
 		out.Business = discoverItemBusiness{ID: business, Name: p.Name, Area: p.Area, OpenNow: p.OpenNow, Line: p.Line, Hours: p.Hours,
-			Checked: p.Checked, Photo: map[string]string{}, HasShop: p.HasShop, HasBook: p.HasBook, Chat: chat}
+			Checked: p.Checked, Photo: map[string]string{}, HasShop: p.HasShop, HasBook: p.HasBook, Chat: chat,
+			RatingAvg: p.RatingAvg, RatingCount: p.RatingCount}
 		if p.Photo != nil && p.Photo.URLs != nil {
 			out.Business.Photo = p.Photo.URLs
 		}
@@ -247,7 +257,16 @@ func (s *Server) itemPage(ctx context.Context, person, business uuid.UUID, id, k
 		if !found {
 			return pgx.ErrNoRows
 		}
-		var err error
+		stars, rated, err := discover.ItemStars(ctx, tx, business, out.Item.Kind, out.Item.ID)
+		if err != nil {
+			return err
+		}
+		if rated {
+			stars.Set(&out.Item.RatingAvg, &out.Item.RatingCount)
+			if out.Item.Reviews, err = itemReviewsTx(ctx, tx, business, out.Item.Kind, out.Item.ID); err != nil {
+				return err
+			}
+		}
 		out.More, err = moreOfBusinessTx(ctx, tx, out.Business, out.Item.Kind, out.Item.ID, now)
 		return err
 	})
@@ -335,7 +354,7 @@ func (s *Server) discoverServiceTx(ctx context.Context, tx pgx.Tx, business uuid
 // own order; the business in scope.
 func moreOfBusinessTx(ctx context.Context, tx pgx.Tx, b discoverItemBusiness, kind, id string, now time.Time) ([]discover.MarketEntry, error) {
 	rows, err := tx.Query(ctx, `SELECT item_id, kind, name, line, price_kobo, photo_320, photo_800, few_left, minutes,
-		  CASE WHEN next_free > $4 THEN next_free END, comes_to_you
+		  CASE WHEN next_free > $4 THEN next_free END, comes_to_you, rating_avg::float8, rating_count
 		FROM market_items WHERE tenant_id = $1 AND NOT (kind = $2 AND item_id = $3)
 		ORDER BY kind = $2 DESC, (photo_320 IS NULL AND photo_800 IS NULL), position, item_id LIMIT 3`, b.ID, kind, id, now)
 	if err != nil {
@@ -345,7 +364,7 @@ func moreOfBusinessTx(ctx context.Context, tx pgx.Tx, b discoverItemBusiness, ki
 		e := discover.MarketEntry{Business: discover.MarketBusiness{ID: b.ID, Name: b.Name, Area: b.Area, OpenNow: b.OpenNow, Checked: b.Checked, Photo: b.Photo}}
 		var p320, p800 *string
 		if err := r.Scan(&e.Item.ID, &e.Item.Kind, &e.Item.Name, &e.Item.Line, &e.Item.PriceKobo, &p320, &p800, &e.Item.FewLeft, &e.Item.Minutes,
-			&e.Item.NextFree, &e.Item.ComesToYou); err != nil {
+			&e.Item.NextFree, &e.Item.ComesToYou, &e.Item.RatingAvg, &e.Item.RatingCount); err != nil {
 			return e, err
 		}
 		if p320 != nil || p800 != nil {

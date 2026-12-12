@@ -72,7 +72,7 @@ export const VERIFICATION_LEVELS: { key: VerificationLevel; label: string; how: 
 
 // --- reviews ---
 
-export type ReviewKind = "first_publish" | "edit" | "catalogue" | "reports" | "appeal" | "business";
+export type ReviewKind = "first_publish" | "edit" | "catalogue" | "reports" | "appeal" | "business" | "ratings";
 export type ReviewStatus = "pending" | "approved" | "rejected";
 
 /** What each kind of review is, for owners and operators. */
@@ -83,6 +83,7 @@ export const REVIEW_KIND: Record<ReviewKind, string> = {
   reports: "Reports from visitors",
   appeal: "Appeal",
   business: "Business verification",
+  ratings: "Ratings the business reported",
 };
 
 export const reviewKind = (kind: string) => REVIEW_KIND[kind as ReviewKind] ?? kind.replaceAll("_", " ");
@@ -166,6 +167,7 @@ export const DECISION_HELP: Record<ReviewKind, [string, string]> = {
   reports: ["The page is restored and the reports dismissed.", "It stays suspended and the reports are marked acted on."],
   appeal: ["A suspended page is restored.", "It stays as it is."],
   business: ["The business is verified.", "It is not verified; the owner gets your note."],
+  ratings: ["The ratings are kept and shown again.", "The ratings are removed; the owner is told."],
 };
 
 // --- reports ---

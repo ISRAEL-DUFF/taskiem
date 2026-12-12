@@ -406,6 +406,10 @@ type MarketItem struct {
 	NextFree  *time.Time `json:"next_free,omitempty"`
 	// ComesToYou: a service the business does at the customer's place.
 	ComesToYou bool `json:"comes_to_you"`
+	// RatingAvg and RatingCount: its average stars and how many rated it,
+	// from MinRatings shown ratings (none before).
+	RatingAvg   *float64 `json:"rating_avg,omitempty"`
+	RatingCount *int     `json:"rating_count,omitempty"`
 }
 
 // MarketEntry is one tile: an item and its business.
@@ -475,7 +479,7 @@ func Market(ctx context.Context, q Querier, in MarketQuery, now time.Time) ([]Ma
 	if out == nil {
 		out = []MarketEntry{}
 	}
-	return out, more, nil
+	return out, more, fillEntries(ctx, q, out)
 }
 
 // ExploreMarket reads the market for the business acting in q's
@@ -502,7 +506,7 @@ func ExploreMarket(ctx context.Context, q Querier, in MarketQuery, now time.Time
 	if out == nil {
 		out = []MarketEntry{}
 	}
-	return out, more, nil
+	return out, more, fillEntries(ctx, q, out)
 }
 
 // The rows of Find a business's first screen.
@@ -563,7 +567,19 @@ func exploreHomeIn(ctx context.Context, q Querier, area string, near *Location, 
 	if len(supplies) > 0 {
 		h.Rows = append(h.Rows, HomeRow{Key: RowSupplies, Name: "Supplies", Items: supplies})
 	}
-	return h, nil
+	return h, fillHome(ctx, q, &h)
+}
+
+// fillHome adds the averages to a first screen's tiles and businesses.
+func fillHome(ctx context.Context, q Querier, h *Home) error {
+	lists := [][]MarketEntry{h.Book}
+	for _, r := range h.Rows {
+		lists = append(lists, r.Items)
+	}
+	if err := fillEntries(ctx, q, lists...); err != nil {
+		return err
+	}
+	return fillResults(ctx, q, h.OpenNear)
 }
 
 // Where the market's first screen looked.
@@ -666,5 +682,8 @@ func homeIn(ctx context.Context, q Querier, area string, near *Location, reporte
 	if h.OpenNear == nil {
 		h.OpenNear = []Result{}
 	}
-	return h, err
+	if err != nil {
+		return h, err
+	}
+	return h, fillHome(ctx, q, &h)
 }

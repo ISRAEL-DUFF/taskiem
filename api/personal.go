@@ -33,6 +33,7 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	`(GET|POST) /v1/me/chats|(GET|PUT) /v1/me/chats/[^/]+|GET /v1/me/chats/[^/]+/(messages|files/[^/]+|previews/[^/]+|shop|services|services/[^/]+/times|orders|orders/[^/]+/pay)|` +
 	`POST /v1/me/chats/[^/]+/(messages|files|read|typing|block|report|orders|orders/confirm|bookings)|DELETE /v1/me/chats/[^/]+/block|PATCH /v1/me/chats/[^/]+/messages/[^/]+|(GET|DELETE) /v1/me/chats/[^/]+/messages/[^/]+/voice|` +
 	`(GET|POST) /v1/me/chats/[^/]+/invoices/[^/]+/transfer|` +
+	`(GET|POST) /v1/me/chats/[^/]+/ratings/[^/]+|` +
 	// The composer's link previews (link_preview_chats.go).
 	`POST /v1/link-preview|GET /v1/link-preview/[^/]+/image|` +
 	// The person's own devices for pushes on You (push.go, 00460).

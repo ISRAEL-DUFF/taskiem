@@ -47,7 +47,7 @@ const lineApp = "app"
 // its state; Pay when due), a pay link, a booking offer (a service), a
 // product, or the business's closed reply.
 type customerCard struct {
-	Type      string `json:"type"` // order | pay | booking | product | invoice | delivery | saved | answer
+	Type      string `json:"type"` // order | pay | booking | product | invoice | delivery | saved | answer | rate
 	Reference string `json:"reference,omitempty"`
 	// InvoiceID is an invoice card's invoice (Reference is its number).
 	InvoiceID string `json:"invoice_id,omitempty"`
@@ -80,6 +80,10 @@ type customerCard struct {
 	// so it goes when they are erased; opened (openCustomerCard) before it
 	// is shown, never sent.
 	Sealed json.RawMessage `json:"sealed,omitempty"`
+	// Rated, on the person's side only, on a rate card (ratings.go): their
+	// rating of the order, "You rated it", and whether Change is still
+	// offered. Never kept: set as the messages are read.
+	Rated *cardRated `json:"rated,omitempty"`
 }
 
 // chatAttachment is a photo, voice note or file of an app message, as
@@ -1581,7 +1585,10 @@ func (s *Server) CustomerChatsTick(ctx context.Context) error {
 	// Pairs whose person's phone changed without the change reaching the
 	// business (§5.5 item 4): parted.
 	staleErr := s.staleLinkSweep(ctx)
-	return errors.Join(joinErr, staleErr, s.ownersTick(ctx))
+	// Orders delivered and bookings that took place a day ago: their
+	// persons asked, once, to rate them (ratings.go).
+	rateErr := s.RatingAsksTick(ctx)
+	return errors.Join(joinErr, staleErr, rateErr, s.ownersTick(ctx))
 }
 
 // ownersTick tells the owners of customers waiting 2 hours (CustomerChatsTick).

@@ -735,6 +735,7 @@ func (s *Server) Handler() http.Handler {
 			s.linkBookingRoutes(r)   // booking their services from it (link_bookings.go)
 			s.customerChatRoutes(r)  // customers' conversations (customer_chat.go)
 			s.customerAppRoutes(r)   // customers in the app: blocks, files, offers (customer_app.go)
+			s.ratingRoutes(r)        // the business's ratings, and reporting one (ratings.go)
 			s.orderDraftRoutes(r)    // orders read from them (order_drafts.go)
 			s.taskiemChatRoutes(r)   // the Taskiem conversation on the web (chat_history.go)
 			s.voiceRoutes(r)         // voice commands (voice_commands.go)

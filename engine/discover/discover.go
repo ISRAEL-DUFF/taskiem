@@ -610,6 +610,9 @@ func RefreshTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, previewDomain s
 	if err := marketTx(ctx, tx, tenant, st, time.Now()); err != nil {
 		return st, err
 	}
+	if err := ratingsTx(ctx, tx, tenant); err != nil {
+		return st, err
+	}
 	// Indexed, but perhaps hidden: the database keeps why in the row
 	// (00466), as it was just written.
 	var hidden *string
@@ -797,6 +800,10 @@ type Result struct {
 	// Km is how far it is, when the person gave their place and the
 	// business its own.
 	Km *float64 `json:"km,omitempty"`
+	// RatingAvg and RatingCount: its average stars and how many rated it,
+	// from MinRatings shown ratings (none before).
+	RatingAvg   *float64 `json:"rating_avg,omitempty"`
+	RatingCount *int     `json:"rating_count,omitempty"`
 	// hours, for the line.
 	hours storefront.Hours
 }
@@ -872,7 +879,7 @@ func Search(ctx context.Context, q Querier, in Query, now time.Time) ([]Result, 
 	if out == nil {
 		out = []Result{}
 	}
-	return out, more, nil
+	return out, more, fillResults(ctx, q, out)
 }
 
 // finish reads a result's photo and hours, and says what follows.
@@ -893,6 +900,10 @@ type Profile struct {
 	CategoryName string `json:"category_name"`
 	OpenNow      bool   `json:"open_now"`
 	Line         string `json:"line"`
+	// RatingAvg and RatingCount: the business's average stars and how
+	// many rated it, from MinRatings shown ratings (none before).
+	RatingAvg   *float64 `json:"rating_avg,omitempty"`
+	RatingCount *int     `json:"rating_count,omitempty"`
 }
 
 // ErrNotFound: no listing that may be shown.
@@ -921,7 +932,11 @@ func ProfileOf(ctx context.Context, q Querier, business uuid.UUID, now time.Time
 	_ = json.Unmarshal(hours, &p.Hours)
 	p.CategoryName = CategoryName(p.Category)
 	p.OpenNow, p.Line = HoursLine(p.Hours, now)
-	return p, nil
+	s, ok, err := BusinessStars(ctx, q, business)
+	if ok {
+		s.Set(&p.RatingAvg, &p.RatingCount)
+	}
+	return p, err
 }
 
 // HoursLine is whether hours have the business open at now, and the line

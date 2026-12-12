@@ -17787,6 +17787,85 @@ paths:
                 $ref: '#/components/schemas/CustomerChat'
         default:
           $ref: '#/components/responses/Error'
+  /v1/ratings:
+    get:
+      operationId: listRatings
+      tags:
+      - Customers
+      summary: The business's ratings
+      description: 'What people who ordered or booked through Taskiem said (taskiem-for-everyone §10.1, ratings), the newest 100: each rating''s stars (the business''s, else its items'' average), each item''s stars, the words and the day; the name it shows with only when it has words (stars alone name no one, the business included), and never the order. `review` is pending for one reported and hidden while Taskiem looks, kept or removed after. `rating_avg` (the business''s own stars) and `rating_count` count shown ratings only. A business cannot change, hide or delete a rating; it can report one.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      responses:
+        '200':
+          description: The ratings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rating_count, ratings]
+                properties:
+                  rating_avg:
+                    type: number
+                  rating_count:
+                    type: integer
+                  ratings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessRating'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/ratings/{id}/report:
+    post:
+      operationId: reportRating
+      tags:
+      - Customers
+      summary: Report a rating to Taskiem
+      description: 'Reports an abusive rating to Taskiem''s review queue (kind `ratings`), with a reason (at most 80 characters): hidden from the business''s averages and pages while Taskiem looks, then kept (shown again) or removed. A repeat while it waits is taken; 409 for one Taskiem kept or removed already. Audited as `rating.report`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 80
+      responses:
+        '200':
+          description: Reported
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review, words]
+                properties:
+                  review:
+                    type: string
+                  words:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/customer-chats/offers:
     post:
       operationId: broadcastOffer
@@ -32983,6 +33062,106 @@ paths:
                     description: 'Confirm and pay, paid by its pay link: the page to pay on.'
                   message:
                     $ref: '#/components/schemas/PersonMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/ratings/{reference}:
+    get:
+      operationId: getMyRating
+      tags:
+      - You
+      summary: Your rating of an order or a booking
+      description: 'What the rate sheet shows for one of your orders or bookings with the business of the chat (taskiem-for-everyone §10.1, ratings): its items (each product once, a size counting for its product, or the booked service) with their photos, the stars you gave each and the business, your words, the name your words show with (`shown_as`, "Chidi O."), and whether you can rate it now (`can_rate`: once delivered, or once the booking took place, for 30 days; a rating given can be changed for 30 days) or why not (`closed`). Through the customer door (`customer.rate`, a read: not written to the business''s chain). 404 for an order that is not yours.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 40
+      responses:
+        '200':
+          description: The rating
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: rateMyOrder
+      tags:
+      - You
+      summary: Rate an order or a booking
+      description: 'Gives (201) or changes (200) your rating of one of your orders or bookings with the business of the chat: stars 1 to 5 for each item you rate (`items`; 0 or left out: not rated), for the business (`business_stars`: their service, packing and delivery), and words if you want (`words`, at most 500 characters, shown with your first name and initial; stars without words show no name, the business included). At least one star. One rating per order: a second POST changes it, for 30 days after it was first given. Only once it was delivered, or the booking took place, and only your own (404 otherwise). 409 with the words why when it cannot be rated now. Through the customer door (`customer.rate`): taken even when the business blocked you. 20 a minute.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 40
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [item_id, stars]
+                    properties:
+                      item_id:
+                        type: string
+                      stars:
+                        type: integer
+                        minimum: 0
+                        maximum: 5
+                business_stars:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+                words:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: The rating, changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
+        '201':
+          description: The rating, given
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/orders/{reference}/pay:
@@ -65752,6 +65931,12 @@ components:
         km:
           type: number
           description: How far it is, when the search gave `near` and the business its place.
+        rating_avg:
+          type: number
+          description: The business's average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+        rating_count:
+          type: integer
+          description: How many rated it, from 3; none before.
     DiscoverItemPhoto:
       type: object
       description: An item's photo's URLs by width, "320" and "800" (as other photos, keyed by width).
@@ -65819,6 +66004,12 @@ components:
             comes_to_you:
               type: boolean
               description: A service the business does at the customer's place.
+            rating_avg:
+              type: number
+              description: Its average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
     DiscoverHome:
       type: object
       required: [scope, rows, book, open_near]
@@ -65900,6 +66091,12 @@ components:
               type: string
               format: uuid
               description: The person's own conversation with the business, when they have one.
+            rating_avg:
+              type: number
+              description: The business's own average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
         item:
           type: object
           required: [id, kind, name, photos, available, comes_to_you, open]
@@ -65978,6 +66175,29 @@ components:
             closed:
               type: string
               description: Why it cannot, in words to show.
+            rating_avg:
+              type: number
+              description: Its average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
+            reviews:
+              type: array
+              maxItems: 5
+              description: With 3 ratings or more, the newest 5 with words, each with the first name and initial it shows with, the item's stars and the day.
+              items:
+                type: object
+                required: [name, stars, words, date]
+                properties:
+                  name:
+                    type: string
+                  stars:
+                    type: integer
+                  words:
+                    type: string
+                  date:
+                    type: string
+                    format: date
         delivery:
           type: object
           required: [pickup, delivery, zones, payment]
@@ -66106,6 +66326,12 @@ components:
           type: string
           format: uuid
           description: The person's own conversation with the business, when they have one.
+        rating_avg:
+          type: number
+          description: The business's average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+        rating_count:
+          type: integer
+          description: How many rated it, from 3; none before.
     DiscoverSettings:
       type: object
       required: [listed, chosen, default, missing, shown, listing]
@@ -66330,7 +66556,17 @@ components:
       properties:
         type:
           type: string
-          enum: [order, pay, booking, product, invoice, delivery, saved, answer]
+          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate]
+        rated:
+          type: object
+          additionalProperties: false
+          required: [stars, change]
+          description: 'On the person''s side only, on a rate card (type `rate`: "How was your order?", sent once a day after an order was delivered or a booking took place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as messages are read: your rating of it, "You rated it" with its stars (the business''s, else the items'' average), and whether Change is still offered (30 days).'
+          properties:
+            stars:
+              type: integer
+            change:
+              type: boolean
         lines:
           type: array
           items:
@@ -66366,6 +66602,93 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'On the person''s side only, as messages are read: an order, pay link or invoice card the person''s own Taskiem wallet can pay (opened, not on hold or closed): offer "Pay from my wallet" where the card offers Pay, POST /v1/me/payments {order} or {invoice}. Never on the business''s side. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+    PersonRating:
+      type: object
+      required: [reference, business, booking, shown_as, can_rate, items, words]
+      description: Your rating of one of your orders or bookings, and what the rate sheet shows.
+      properties:
+        reference:
+          type: string
+        business:
+          type: string
+          description: The business's name.
+        booking:
+          type: boolean
+          description: A booking (its business row reads "Their service").
+        shown_as:
+          type: string
+          description: The name your words show with ("Chidi O.").
+        can_rate:
+          type: boolean
+        closed:
+          type: string
+          description: Why it cannot be rated or changed now, in words to show.
+        items:
+          type: array
+          items:
+            type: object
+            required: [item_id, kind, name]
+            properties:
+              item_id:
+                type: string
+              kind:
+                type: string
+                enum: [product, service]
+              name:
+                type: string
+              photo:
+                type: string
+                description: Its photo's URL, about 320 wide.
+              stars:
+                type: integer
+                description: The stars you gave it; none until rated.
+        business_stars:
+          type: integer
+          description: The stars you gave the business.
+        words:
+          type: string
+        rated_at:
+          type: string
+          format: date-time
+        change_until:
+          type: string
+          format: date-time
+          description: Until when your rating can be changed.
+    BusinessRating:
+      type: object
+      required: [id, stars, items, date]
+      description: A rating as its business sees it; the name only with words, never the order.
+      properties:
+        id:
+          type: string
+          format: uuid
+        stars:
+          type: integer
+          description: The business's stars, else its items' average.
+        business_stars:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, stars]
+            properties:
+              name:
+                type: string
+              stars:
+                type: integer
+        words:
+          type: string
+        name:
+          type: string
+          description: The first name and initial it shows with, only when it has words.
+        date:
+          type: string
+          format: date
+        review:
+          type: string
+          enum: [pending, kept, removed]
+          description: Reported and hidden while Taskiem looks (pending), then kept or removed.
     ChatAttachment:
       type: object
       additionalProperties: false
