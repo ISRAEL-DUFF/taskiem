@@ -859,6 +859,9 @@ pay_keys.last_used_at
 pay_keys.platform
 pay_keys.public_key
 pay_keys.user_id
+passkey_hold_waivers.tenant_id
+passkey_hold_waivers.until
+passkey_hold_waivers.user_id
 payments.amount_kobo
 payments.confirmed_at
 payments.confirmed_by
@@ -1569,8 +1572,9 @@ whatsapp_outbox.tenant_id
 whatsapp_pins.failed_since
 whatsapp_pins.failures
 whatsapp_pins.locked_until
+whatsapp_pins.off_at
 whatsapp_pins.pays_from
-whatsapp_pins.pin_hash
+whatsapp_pins.pin_mac
 whatsapp_pins.set_at
 whatsapp_pins.user_id
 whatsapp_run_watches.channel
