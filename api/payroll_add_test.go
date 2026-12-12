@@ -415,6 +415,10 @@ func TestPayrollAddTelegramMiniApp(t *testing.T) {
 	if via != 1 || kept != 0 {
 		t.Fatalf("audit: %d, the account in %d", via, kept)
 	}
+	// Adding oneself is not done on the Telegram account alone.
+	if st, out := page("POST", "/team", addBody("tg-self", map[string]any{"staff_user": personID(t, tunde)}), signed(tundeTG)); st != 403 || out["code"] != "own_pay" {
+		t.Fatalf("added himself from the Mini App: %d %v", st, out)
+	}
 	// Another business's path: not a member there.
 	other := w.tenant(t, "Other Foods", "bola@other.test")
 	if st, _ := (&client{t: t, base: w.base}).do("GET", "/v1/telegram/payroll/"+tenantID(t, other).String()+"/add", nil, "X-Telegram-Init-Data", signed(tundeTG)); st != 403 {
