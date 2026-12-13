@@ -69,6 +69,7 @@ import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
 import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
 import 'pay_collect.dart' show PayListBar;
+import 'sales.dart' show SalesWith, openSales, salesNote;
 
 
 /// The words for a failure, as the chats say them.
@@ -615,6 +616,8 @@ class MyChatData extends ChangeNotifier {
     try {
       final (out, parts) = await _page();
       if (_disposed) return;
+      // Opened at an older message: the newest page waits for Back to it.
+      if (detached && !first) return;
       final page = [for (final m in out.messages) MyLine(m, voice: parts[m.id])];
       // Older messages read before stay while the server has more before
       // the latest page; when it has none, the page is the whole chat.
@@ -691,6 +694,8 @@ class MyChatData extends ChangeNotifier {
   Future<void> send(String text, {PickedFile? file, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty && file == null) return;
+    // Away from the newest, writing takes the thread back there first.
+    if (detached) await toLatest();
     // The same words again after an answer that never came: the same id.
     final again = _unsure;
     final client = file == null && again != null && again.words == words ? again.client : '${now().millisecondsSinceEpoch}-${++_localN}-${uuid4().substring(0, 8)}';
@@ -831,7 +836,63 @@ class MyChatData extends ChangeNotifier {
     files.dispose();
     voices.dispose();
     theirRuns.dispose();
+    sales.dispose();
     super.dispose();
+  }
+
+  /// Opened at a message (a sale's See in chat): placed in the middle and
+  /// flashed; [epoch] bumped so the thread places itself afresh.
+  String? openedAt;
+  int epoch = 0;
+
+  /// Away from the newest page: the latest page waits for Back to it.
+  bool detached = false;
+
+  /// To a message, flashed: in the thread already, placed there; else the
+  /// page around it (`?around=`).
+  Future<void> jump(String message) async {
+    if (messages?.any((m) => m.id == message) ?? false) {
+      openedAt = message;
+      epoch++;
+      _changed();
+      return;
+    }
+    try {
+      final j = await auth.transport.send('GET', '$base/messages', query: {'around': message});
+      if (_disposed) return;
+      final out = ListMyChatMessagesResponse.fromJson(j as Map<String, dynamic>);
+      final parts = VoiceParts.ofPage(j);
+      messages = _merge(const [], [for (final m in out.messages) MyLine(m, voice: parts[m.id])]);
+      _olderLoaded = true;
+      _olderMore = out.more;
+      hasOlder = out.more;
+      detached = out.newer ?? false;
+      openedAt = out.messages.any((m) => m.id == message) ? message : null;
+      error = null;
+      epoch++;
+      _changed();
+    } on Object {
+      error = 'That message is no longer here.';
+      _changed();
+    }
+  }
+
+  /// Back to the newest page (the round button, away from it).
+  Future<void> toLatest() async {
+    detached = false;
+    openedAt = null;
+    _olderLoaded = false;
+    messages = null;
+    epoch++;
+    await _pull(first: true);
+  }
+
+  /// Your orders with them, for the menu: "3 · ₦18,500".
+  final sales = ValueNotifier<SaleTotals?>(null);
+
+  Future<void> readSales() async {
+    final t = await SalesWith.person(auth, id).summary();
+    if (!_disposed) sales.value = t;
   }
 
   /// Their tools' runs started here, their answers in the conversation.
@@ -923,6 +984,10 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       });
     }
     widget.notify?.show(d.tag, this);
+    // Your orders' count for the menu, once the chat has slid in.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) afterSlideIn(context, () => unawaited(d.readSales()));
+    });
     _text.addListener(() {
       if (_text.text.trim().isNotEmpty) d.typing();
       _saved.typed();
@@ -964,7 +1029,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     return showHeadMenu(
       context,
       at: at,
+      notes: {if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value)},
       items: [
+        ('Sales', _openSales),
         (c.muted ? 'Unmute notifications' : 'Mute notifications', () => _say(d.put(muted: !c.muted), c.muted ? 'Notifications on for ${c.name}' : 'Muted')),
         (
           c.archived ? 'Unarchive' : 'Archive',
@@ -982,6 +1049,19 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
         ('Share ${c.name} with someone', () => shareWithPeople(context, d.auth, SendPeopleMessageRequestCard(type: 'business', businessId: c.business), what: c.name)),
       ],
     );
+  }
+
+  /// Your orders with them; See in chat comes back here, at the message.
+  void _openSales() {
+    final here = ModalRoute.of(context);
+    unawaited(openSales(
+      context,
+      SalesWith.person(d.auth, d.id, business: d.chat?.business ?? ''),
+      onSeeInChat: (id) {
+        Navigator.of(context).popUntil((r) => r == here || r.isFirst);
+        unawaited(d.jump(id));
+      },
+    ));
   }
 
   Future<void> _stopOffers() => _say(d.put(offers: false), 'No more offers from ${d.name}. Messages about your orders still come.');
@@ -1491,6 +1571,11 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                     ),
                   Expanded(
                     child: SelectionScope(selection: _sel, child: ThreadView<MyLine>(selection: _sel, 
+                      // Opened afresh (at a message, or back at the newest): placed afresh.
+                      key: ValueKey(d.epoch),
+                      focus: d.openedAt,
+                      detached: d.detached,
+                      onLatest: d.toLatest,
                       items: list,
                       of: (id: (m) => m.id, at: (m) => m.m.createdAt, mine: (m) => m.m.mine),
                       now: now,

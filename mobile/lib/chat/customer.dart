@@ -36,7 +36,7 @@ import '../app/session.dart' show uuid4;
 import '../kit/icon.dart';
 import '../kit/keyboard.dart';
 import '../kit/kit.dart';
-import '../kit/mobile.dart' show TkChips;
+import '../kit/mobile.dart' show TkChips, afterSlideIn;
 import '../kit/modal.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -55,6 +55,7 @@ import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
 import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
 import 'pay_collect.dart' show MessageFrom, PayListBar;
+import 'sales.dart' show SalesWith, openSales, salesNote;
 
 // --- words (lib/customerchat.ts) ---
 
@@ -429,6 +430,59 @@ class CustomerData extends ChangeNotifier {
   /// The latest page read again (a recording deleted).
   Future<void> refreshMessages() => _pull(first: false);
 
+  /// Opened at a message (a sale's See in chat): it is placed in the
+  /// middle and flashed. Bumped each time, so the thread places itself
+  /// afresh.
+  String? openedAt;
+  int epoch = 0;
+
+  /// Away from the newest page (opened at an older message): the latest
+  /// page is not merged in until Back to the newest.
+  bool detached = false;
+
+  /// To a message, flashed: in the thread already, placed there; else the
+  /// page around it (`?around=`).
+  Future<void> jump(String id) async {
+    if (messages?.any((m) => m.id == id) ?? false) {
+      openedAt = id;
+      epoch++;
+      _changed();
+      return;
+    }
+    try {
+      final j = await chats.auth.transport.send('GET', '/v1/customer-chats/${Uri.encodeComponent(this.id)}/messages', query: {'around': id});
+      if (_disposed) return;
+      final out = ListCustomerMessagesResponse.fromJson(j as Map<String, dynamic>);
+      final parts = VoiceParts.ofPage(j);
+      messages = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
+      hasOlder = out.more;
+      detached = out.newer ?? false;
+      openedAt = out.messages.any((m) => m.id == id) ? id : null;
+      error = null;
+      epoch++;
+      _changed();
+    } on Object {
+      error = 'That message is no longer here.';
+      _changed();
+    }
+  }
+
+  /// Back to the newest page (the round button, away from it).
+  Future<void> toLatest() async {
+    detached = false;
+    openedAt = null;
+    epoch++;
+    await _pull(first: true);
+  }
+
+  /// The sales with this customer, for the menu: "14 · ₦486,500".
+  final sales = ValueNotifier<SaleTotals?>(null);
+
+  Future<void> readSales() async {
+    final t = await SalesWith.customer(chats.auth, id).summary();
+    if (!_disposed) sales.value = t;
+  }
+
   /// The latest page; the customer's messages read as they are shown.
   Future<void> _pull({required bool first}) async {
     // One read at a time: a slow answer never lands over a newer one.
@@ -437,6 +491,8 @@ class CustomerData extends ChangeNotifier {
     try {
       final (out, parts) = await _page();
       if (_disposed) return;
+      // Opened at an older message: the newest page waits for Back to it.
+      if (detached && !first) return;
       final page = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
       if (first) hasOlder = out.more;
       messages = first ? page : latestPage(messages ?? const [], page, out.more);
@@ -494,6 +550,8 @@ class CustomerData extends ChangeNotifier {
   Future<void> send(String text, {bool offer = false, String? line, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty || (offer && offerRefused() != null)) return;
+    // Away from the newest, writing takes the thread back there first.
+    if (detached) await toLatest();
     final on = !both ? null : (offer ? 'app' : line);
     await _reply(
       CustomerMessage(id: '', mine: true, kind: 'text', body: words, offer: offer ? true : null, line: on ?? (both ? chat?.replyLine : null), createdAt: chats.now()),
@@ -672,6 +730,7 @@ class CustomerData extends ChangeNotifier {
     files.dispose();
     voices.dispose();
     orderFilled.dispose();
+    sales.dispose();
     super.dispose();
   }
 }
@@ -730,6 +789,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
     super.initState();
     final d = widget.data;
     if (d.messages == null) d.open();
+    // Its sales' count for the menu, once the chat has slid in.
+    if (_salesAllowed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) afterSlideIn(context, () => unawaited(d.readSales()));
+      });
+    }
     // The words left unsent here, back in the box, and kept as they change.
     _draftKey = 'customer:${d.threadId}';
     _text.text = d.chats.draft(_draftKey);
@@ -782,6 +847,26 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
   /// One of our replies being edited (chat-previews-and-editing.md §3.2).
   EditDraft? _editing;
+
+  /// Whoever handles orders and reads invoices sees the customer's sales
+  /// (GET /v1/customer-chats/{id}/sales).
+  bool get _salesAllowed {
+    final a = widget.data.chats.auth;
+    return a.can('storefront.manage|order.handle') && a.can('invoice.read');
+  }
+
+  /// The customer's sales list; See in chat comes back here, at the message.
+  void _openSales() {
+    final here = ModalRoute.of(context);
+    unawaited(openSales(
+      context,
+      SalesWith.customer(widget.data.chats.auth, widget.data.id),
+      onSeeInChat: (id) {
+        Navigator.of(context).popUntil((r) => r == here || r.isFirst);
+        unawaited(widget.data.jump(id));
+      },
+    ));
+  }
 
   Future<void> _saveEdit(EditDraft e, String words) async {
     setState(() => _editing = null);
@@ -1027,7 +1112,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             : (at) => showHeadMenu(
                                 context,
                                 at: at,
+                                notes: {if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value)},
                                 items: [
+                                  if (_salesAllowed) ('Sales', _openSales),
                                   (
                                     c.archived ? 'Unarchive' : 'Archive',
                                     () async {
@@ -1093,6 +1180,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         children: [
                         Expanded(
                           child: SelectionScope(selection: _sel, child: ThreadView<CustomerLine>(selection: _sel, 
+                            // Opened afresh (at a message, or back at the newest): placed afresh.
+                            key: ValueKey(d.epoch),
+                            focus: d.openedAt,
+                            detached: d.detached,
+                            onLatest: d.toLatest,
                             items: d.messages,
                             of: (id: (m) => m.id, at: (m) => m.m.createdAt, mine: (m) => m.m.mine),
                             now: d.chats.now(),

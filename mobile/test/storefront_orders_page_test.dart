@@ -22,6 +22,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
 import 'looks.dart';
+import 'sales_fixture.dart';
 import 'saved_stub.dart' show savedThing;
 import 'support.dart';
 
@@ -976,6 +977,48 @@ void main() {
     expect(find.text('Something else went wrong here.'), findsOneWidget);
     expect(find.text('Save Ngozi for next time'), findsOneWidget);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an order of no invoice: the customer\'s sales from it, and Invoice this order in ⋯', (t) async {
+    final asked = <String>[];
+    http.Response ok(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+    final r = await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      also: (req) async {
+        // order:OR-5K2Q, its colon sent as %3A.
+        final p = Uri.decodeComponent(req.url.path);
+        if (p == '/v1/customer-sales/order:OR-5K2Q/sales') {
+          asked.add('list ${req.url.query}');
+          return ok(salesList(title: 'Sales to Ngozi', party: 'Ngozi', rows: [saleRow('o5', 'order', ['OR-5K2Q'], '2 × Jollof rice', '2026-11-12T10:00:00Z', 650000, 'to_pay')]));
+        }
+        if (p == '/v1/customer-sales/order:OR-5K2Q/sales/o5') {
+          asked.add('sale');
+          return ok({...saleToInvoice(), 'id': 'o5'});
+        }
+        if (req.method == 'POST' && p == '/v1/storefront/orders/OR-5K2Q/invoice') return ok({'error': 'OR-5K2Q is paid in full: there is nothing to invoice'}, 409);
+        return null;
+      },
+    );
+    expect(asked, ['list q=OR-5K2Q', 'sale']);
+    expect(find.text('Sales to Ngozi'), findsOneWidget);
+    expect(find.text('14 sales · ₦486,500'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Invoice this order'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send the invoice'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(r.sent.where((x) => x.startsWith('POST /v1/storefront/orders/OR-5K2Q/invoice')), hasLength(1));
+    expect(find.text('OR-5K2Q is paid in full: there is nothing to invoice'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('an order with nothing to invoice: no ⋯ for it, no sales row without sales', (t) async {
+    await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now));
+    expect(find.bySemanticsLabel('More about this order'), findsNothing);
+    expect(find.text('Sales to Ngozi'), findsNothing);
   });
 }
 

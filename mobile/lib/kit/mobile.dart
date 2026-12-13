@@ -816,7 +816,12 @@ class TkListRow extends StatelessWidget {
     this.subLead,
     this.under,
     this.foot,
+    this.amountStruck = false,
   });
+
+  /// The amount struck through and grey (a cancelled sale's): what it
+  /// came to, no longer owed.
+  final bool amountStruck;
 
   /// More under the line, whole (a rating's words and its items' stars),
   /// part of the row's one label.
@@ -952,7 +957,11 @@ class TkListRow extends StatelessWidget {
             : Text(tkInitials(letters ?? title), maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: 14, weight: 600, color: ink)),
       );
     }
-    final amountStyle = tkText(size: 16, weight: 600, color: amountColor ?? t.text).copyWith(fontFeatures: tkTabular);
+    final amountStyle = tkText(size: 16, weight: 600, color: amountStruck ? t.muted : (amountColor ?? t.text)).copyWith(
+      fontFeatures: tkTabular,
+      decoration: amountStruck ? TextDecoration.lineThrough : null,
+      decorationColor: t.muted,
+    );
     final whole = amountKobo == null ? amount : naira(amountKobo!);
     final shown = amountKobo != null && summary && (TkShortFigures.of(context) || !tkAmountFits(context, whole!, amountStyle))
         ? nairaShort(amountKobo!)

@@ -1310,7 +1310,11 @@ typedef TkStat = ({String label, Color ink, String value, String line});
 /// cut: too wide for its tile, it shrinks. At the largest text, one
 /// across.
 class TkStatTiles extends StatelessWidget {
-  const TkStatTiles(this.stats, {super.key, this.across, this.onTaps, this.semantics});
+  const TkStatTiles(this.stats, {super.key, this.across, this.onTaps, this.semantics, this.warn = const {}});
+
+  /// The tiles, by their place, whose figure is amber: owed, not failed (a
+  /// sales list's Still owed while anything is).
+  final Set<int> warn;
   final List<TkStat> stats;
 
   /// What each tile opens, by its place (null for none).
@@ -1354,7 +1358,7 @@ class TkStatTiles extends StatelessWidget {
                 s.value,
                 maxLines: 1,
                 softWrap: false,
-                style: tkText(size: narrow ? 18 : 20, weight: 700, lineHeight: 1.15, color: _isRed(context, s.ink) ? look.redInk : t.text).copyWith(fontFeatures: tkTabular),
+                style: tkText(size: narrow ? 18 : 20, weight: 700, lineHeight: 1.15, color: _isRed(context, s.ink) ? look.redInk : (warn.contains(i) ? look.orangeInk : t.text)).copyWith(fontFeatures: tkTabular),
               ),
             ),
             if (s.line.isNotEmpty) ...[

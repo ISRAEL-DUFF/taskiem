@@ -16,17 +16,22 @@ import '../theme/theme.dart';
 import 'attachments.dart';
 import 'chats.dart' show ChatAvatar;
 import 'conversation.dart' show ConversationData;
+import 'sales.dart' show salesNote;
 import 'search.dart' show sideRoute;
 import 'words.dart';
 
 /// Opens the conversation's contact info over it.
-Future<void> showContactInfo(BuildContext context, {required ConversationData data, required VoidCallback onSearch, required ValueChanged<String> onJump}) {
-  return Navigator.of(context).push<void>(sideRoute((context) => ContactInfoScreen(data: data, onSearch: onSearch, onJump: onJump), context));
+Future<void> showContactInfo(BuildContext context, {required ConversationData data, required VoidCallback onSearch, required ValueChanged<String> onJump, VoidCallback? onSales}) {
+  return Navigator.of(context).push<void>(sideRoute((context) => ContactInfoScreen(data: data, onSearch: onSearch, onJump: onJump, onSales: onSales), context));
 }
 
 class ContactInfoScreen extends StatefulWidget {
-  const ContactInfoScreen({super.key, required this.data, required this.onSearch, required this.onJump});
+  const ContactInfoScreen({super.key, required this.data, required this.onSearch, required this.onJump, this.onSales});
   final ConversationData data;
+
+  /// The sales with them (Sales to them, or Purchases from them); none for
+  /// whoever cannot read invoices.
+  final VoidCallback? onSales;
 
   /// Search this conversation (the screen has closed).
   final VoidCallback onSearch;
@@ -251,6 +256,17 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.onSales != null)
+                  ValueListenableBuilder(
+                    valueListenable: d.sales,
+                    // Once its sales have answered: a row that would only fail is not shown.
+                    builder: (context, totals, _) => totals == null ? const SizedBox.shrink() : _Row(
+                      icon: 'bag',
+                      label: 'Sales',
+                      trailing: [_Count(salesNote(totals)), TkIcon('chevron', size: 22, color: t.muted)],
+                      onTap: widget.onSales,
+                    ),
+                  ),
                 _Row(
                   icon: 'star',
                   label: 'Starred messages',

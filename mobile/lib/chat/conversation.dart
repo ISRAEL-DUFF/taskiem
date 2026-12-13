@@ -73,6 +73,7 @@ import 'words.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'pay_collect.dart' show PayListBar;
+import 'sales.dart' show SalesWith, openSales, salesNote;
 import '../school/results_sheets.dart' show uploadChatSheet;
 import '../school/results_words.dart' show ResultsCan, isSheetName;
 
@@ -478,6 +479,19 @@ class ConversationData extends ChangeNotifier {
 
   /// Back to the newest page (the round button, away from it).
   Future<void> toLatest() => openNewest();
+
+  /// The sales with this business (this side's: Sales to them, or
+  /// Purchases from them), for the menu and Contact info.
+  final sales = ValueNotifier<SaleTotals?>(null);
+
+  /// Whoever reads invoices sees them (GET /v1/link-chats/{link}/sales).
+  bool get salesAllowed => chats.auth.can('invoice.read');
+
+  Future<void> readSales() async {
+    if (!salesAllowed) return;
+    final t = await SalesWith.link(chats.auth, conv.link).summary();
+    if (!_disposed) sales.value = t;
+  }
 
   /// Opens at the newest page, the first unread marked (lib/thread.ts firstUnread).
   Future<void> openNewest() async {
@@ -905,6 +919,7 @@ class ConversationData extends ChangeNotifier {
     _readSoon?.cancel();
     _liveSub?.cancel();
     _live?.removeListener(_reschedule);
+    sales.dispose();
     super.dispose();
   }
 }
@@ -976,6 +991,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _extras() {
     if (!mounted) return;
     widget.data.openExtras();
+    unawaited(widget.data.readSales());
     if (widget.data.chats.chatTools) {
       linkServices(widget.data.chats.auth.transport, widget.data.conv.link).then((s) {
         if (mounted) setState(() => _services = s);
@@ -1528,7 +1544,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showChatSearch(context, name: d.conv.name, search: d.search, onJump: d.jump, firstOn: d.firstOn, now: d.chats.now);
   }
 
-  void _contact() => showContactInfo(context, data: widget.data, onSearch: _search, onJump: widget.data.jump);
+  void _contact() => showContactInfo(context, data: widget.data, onSearch: _search, onJump: widget.data.jump, onSales: widget.data.salesAllowed ? _openSales : null);
+
+  /// The sales with them; See in chat comes back here, at the message.
+  void _openSales() {
+    final here = ModalRoute.of(context);
+    unawaited(openSales(
+      context,
+      SalesWith.link(widget.data.chats.auth, widget.data.conv.link),
+      onSeeInChat: (id) {
+        Navigator.of(context).popUntil((r) => r == here || r.isFirst);
+        unawaited(widget.data.jump(id));
+      },
+    ));
+  }
 
   /// The head's ⋯ menu: Contact info; Pin, Mute and Archive for those who
   /// may trade in the chat.
@@ -1543,8 +1572,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showHeadMenu(
       context,
       at: at,
+      notes: {if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value)},
       items: [
         ('Contact info', _contact),
+        if (d.salesAllowed) ('Sales', _openSales),
         if (d.chats.auth.can('chat.trade')) ...[
           (c.pinned ? 'Unpin' : 'Pin', () => set({'pinned': !c.pinned}, c.pinned ? 'Unpinned' : 'Pinned')),
           (c.muted ? 'Unmute' : 'Mute', () => set({'muted': !c.muted}, c.muted ? 'Unmuted' : 'Muted')),
