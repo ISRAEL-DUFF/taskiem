@@ -2349,8 +2349,8 @@ class TaskiemApi {
   }
 
   /// One bill (`GET /v1/bills/{id}`)
-  Future<Bill> getBill({required String id}) async {
-    final j = await _t.send('GET', '/v1/bills/${Uri.encodeComponent(id)}');
+  Future<Bill> getBill({required String id, String? quote}) async {
+    final j = await _t.send('GET', '/v1/bills/${Uri.encodeComponent(id)}', query: {'quote': ?quote});
     return Bill.fromJson(j as Map<String, dynamic>);
   }
 
@@ -2535,9 +2535,9 @@ class TaskiemApi {
   }
 
   /// Invoice this order (`POST /v1/storefront/orders/{reference}/invoice`)
-  Future<InvoiceStorefrontOrderResponse> invoiceStorefrontOrder({required InvoiceStorefrontOrderRequest body, required String reference}) async {
+  Future<OrderInvoiced> invoiceStorefrontOrder({required InvoiceStorefrontOrderRequest body, required String reference}) async {
     final j = await _t.send('POST', '/v1/storefront/orders/${Uri.encodeComponent(reference)}/invoice', body: body.toJson());
-    return InvoiceStorefrontOrderResponse.fromJson(j as Map<String, dynamic>);
+    return OrderInvoiced.fromJson(j as Map<String, dynamic>);
   }
 
   /// Your tools (`GET /v1/tools`)
@@ -6918,12 +6918,13 @@ class PersonMessage {
 /// voided, read live) or a credit note (`credit`), both written by Taskiem for
 /// the business.
 class CustomerCard {
-  const CustomerCard({this.credit, this.delivery, this.dueKobo, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.waysToPay});
+  const CustomerCard({this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.waysToPay});
 
   final CreditNoteCard? credit;
   final DeliveryProgress? delivery;
   /// Live, on invoice, order and pay cards; what is still to pay on it now
   final int? dueKobo;
+  final OrderInvoice? invoice;
   final String? invoiceId;
   final String? itemId;
   /// An answer's button's words for url: Track it, Pay INV-12.
@@ -6975,6 +6976,7 @@ class CustomerCard {
         credit: j['credit'] == null ? null : CreditNoteCard.fromJson(j['credit'] as Map<String, dynamic>),
         delivery: j['delivery'] == null ? null : DeliveryProgress.fromJson(j['delivery'] as Map<String, dynamic>),
         dueKobo: j['due_kobo'] == null ? null : (j['due_kobo'] as num).toInt(),
+        invoice: j['invoice'] == null ? null : OrderInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
         invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
         label: j['label'] == null ? null : j['label'] as String,
@@ -7001,6 +7003,7 @@ class CustomerCard {
         'credit': ?credit?.toJson(),
         'delivery': ?delivery?.toJson(),
         'due_kobo': ?dueKobo,
+        'invoice': ?invoice?.toJson(),
         'invoice_id': ?invoiceId,
         'item_id': ?itemId,
         'label': ?label,
@@ -7021,6 +7024,29 @@ class CustomerCard {
         'type': type,
         'url': ?url,
         'ways_to_pay': ?waysToPay?.map((e) => e).toList(),
+      };
+}
+
+/// The invoice an order is paid through (sent, not voided; made from it or a
+/// linked order's).
+class OrderInvoice {
+  const OrderInvoice({required this.id, required this.number, required this.status});
+
+  final String id;
+  final String number;
+  /// sent, part_paid, overdue or paid.
+  final String status;
+
+  factory OrderInvoice.fromJson(Map<String, dynamic> j) => OrderInvoice(
+        id: j['id'] as String,
+        number: j['number'] as String,
+        status: j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'number': number,
+        'status': status,
       };
 }
 
@@ -22945,7 +22971,7 @@ class AskBillTransferRequest {
 }
 
 class Bill {
-  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, this.payNow, required this.payingKobo, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
+  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
 
   final bool allowPartPayments;
   final int amountKobo;
@@ -22974,6 +23000,12 @@ class Bill {
   final BillPayNow? payNow;
   /// A payment from Taskiem under way
   final int payingKobo;
+  /// GET /v1/bills/{id} only: the bill's payment from Taskiem under way.
+  /// approval: sent to `approvers` (first names) to approve, since `since`
+  /// ("Sent to Tunde to approve"); paying: approved, or paid at once, on its
+  /// way. While one is, `ways_to_pay` offers no taskiem, wallet_now or
+  /// wallet_approval.
+  final BillPending? pending;
   /// The supplier's invoice number
   final String reference;
   /// What the bank confirmed the business sent from Taskiem; the supplier's
@@ -23015,6 +23047,7 @@ class Bill {
         payLink: j['pay_link'] == null ? null : j['pay_link'] as String,
         payNow: j['pay_now'] == null ? null : BillPayNow.fromJson(j['pay_now'] as Map<String, dynamic>),
         payingKobo: (j['paying_kobo'] as num).toInt(),
+        pending: j['pending'] == null ? null : BillPending.fromJson(j['pending'] as Map<String, dynamic>),
         reference: j['reference'] as String,
         sentKobo: (j['sent_kobo'] as num).toInt(),
         status: j['status'] as String,
@@ -23043,6 +23076,7 @@ class Bill {
         'pay_link': ?payLink,
         'pay_now': ?payNow?.toJson(),
         'paying_kobo': payingKobo,
+        'pending': ?pending?.toJson(),
         'reference': reference,
         'sent_kobo': sentKobo,
         'status': status,
@@ -23095,6 +23129,36 @@ class BillPayNow {
         'route': route,
         'step_up': stepUp.map((e) => e).toList(),
         'why': ?why,
+      };
+}
+
+/// GET /v1/bills/{id} only: the bill's payment from Taskiem under way.
+/// approval: sent to `approvers` (first names) to approve, since `since` ("Sent
+/// to Tunde to approve"); paying: approved, or paid at once, on its way. While
+/// one is, `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.
+class BillPending {
+  const BillPending({required this.amountKobo, this.approvers, required this.paymentId, required this.since, required this.state});
+
+  final int amountKobo;
+  final List<String>? approvers;
+  final String paymentId;
+  final DateTime since;
+  final String state;
+
+  factory BillPending.fromJson(Map<String, dynamic> j) => BillPending(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        approvers: j['approvers'] == null ? null : (j['approvers'] as List).map((e) => e as String).toList(),
+        paymentId: j['payment_id'] as String,
+        since: DateTime.parse(j['since'] as String),
+        state: j['state'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'approvers': ?approvers?.map((e) => e).toList(),
+        'payment_id': paymentId,
+        'since': since.toUtc().toIso8601String(),
+        'state': state,
       };
 }
 
@@ -23157,7 +23221,7 @@ class BillTransfer {
 }
 
 class CustomerTransfer {
-  const CustomerTransfer({this.accountName, this.accountNumber, this.amountKobo, this.bankName, this.closedBy, required this.dueKobo, this.expiresAt, this.invoice, this.longer, this.order, this.paidAt, this.payFromWallet, required this.reference, required this.state});
+  const CustomerTransfer({this.accountName, this.accountNumber, this.amountKobo, this.bankName, this.closedBy, required this.dueKobo, this.expiresAt, this.invoice, this.invoicedAs, this.longer, this.order, this.paidAt, this.payFromWallet, required this.reference, required this.state});
 
   final String? accountName;
   final String? accountNumber;
@@ -23169,6 +23233,7 @@ class CustomerTransfer {
   final DateTime? expiresAt;
   /// The invoice's id (an invoice's number)
   final String? invoice;
+  final OrderInvoice? invoicedAs;
   /// The business's provider gives longer than the default ("I need longer" may
   /// be offered)
   final bool? longer;
@@ -23184,8 +23249,9 @@ class CustomerTransfer {
   final bool? payFromWallet;
   final String reference;
   /// closed: it was paid another way (from the wallet) while the number was
-  /// open: say not to send to it (`closed_by` wallet or paid). Money that still
-  /// arrives is kept as credit with a credit note.
+  /// open, or (an order's) the order was invoiced: say not to send to it
+  /// (`closed_by` wallet, paid or invoiced). Money that still arrives is kept
+  /// as credit with a credit note.
   final String state;
 
   factory CustomerTransfer.fromJson(Map<String, dynamic> j) => CustomerTransfer(
@@ -23197,6 +23263,7 @@ class CustomerTransfer {
         dueKobo: (j['due_kobo'] as num).toInt(),
         expiresAt: j['expires_at'] == null ? null : DateTime.parse(j['expires_at'] as String),
         invoice: j['invoice'] == null ? null : j['invoice'] as String,
+        invoicedAs: j['invoiced_as'] == null ? null : OrderInvoice.fromJson(j['invoiced_as'] as Map<String, dynamic>),
         longer: j['longer'] == null ? null : j['longer'] as bool,
         order: j['order'] == null ? null : j['order'] as String,
         paidAt: j['paid_at'] == null ? null : DateTime.parse(j['paid_at'] as String),
@@ -23214,6 +23281,7 @@ class CustomerTransfer {
         'due_kobo': dueKobo,
         'expires_at': ?expiresAt?.toUtc().toIso8601String(),
         'invoice': ?invoice,
+        'invoiced_as': ?invoicedAs?.toJson(),
         'longer': ?longer,
         'order': ?order,
         'paid_at': ?paidAt?.toUtc().toIso8601String(),
@@ -23622,8 +23690,10 @@ class SalePage {
   const SalePage({required this.actions, required this.amountKobo, required this.at, this.chat, required this.id, this.invoiceStatus, required this.invoiced, required this.kind, required this.leftKobo, this.orderStatus, required this.ordered, required this.paid, required this.paidKobo, required this.pdfPath, required this.receipts, required this.references, required this.side, required this.state, required this.steps, required this.title, required this.titleParty, required this.what});
 
   /// The foot's actions, when something is left to pay: the seller's remind
-  /// (send the invoice again) or invoice_order (Invoice this order), the
-  /// person's or the buyer's pay.
+  /// (send the invoice again), send (the order's invoice made and not sent yet)
+  /// or invoice_order (Invoice this order), the person's or the buyer's pay.
+  /// remind and send POST their path with an Idempotency-Key, so a double tap
+  /// sends once.
   final SalePageActions actions;
   final int amountKobo;
   final DateTime at;
@@ -23701,25 +23771,30 @@ class SalePage {
 }
 
 /// The foot's actions, when something is left to pay: the seller's remind (send
-/// the invoice again) or invoice_order (Invoice this order), the person's or
-/// the buyer's pay.
+/// the invoice again), send (the order's invoice made and not sent yet) or
+/// invoice_order (Invoice this order), the person's or the buyer's pay. remind
+/// and send POST their path with an Idempotency-Key, so a double tap sends
+/// once.
 class SalePageActions {
-  const SalePageActions({this.invoiceOrder, this.pay, this.remind});
+  const SalePageActions({this.invoiceOrder, this.pay, this.remind, this.send});
 
   final SalePageActionsInvoiceOrder? invoiceOrder;
   final SalePageActionsPay? pay;
   final SalePageActionsRemind? remind;
+  final SalePageActionsSend? send;
 
   factory SalePageActions.fromJson(Map<String, dynamic> j) => SalePageActions(
         invoiceOrder: j['invoice_order'] == null ? null : SalePageActionsInvoiceOrder.fromJson(j['invoice_order'] as Map<String, dynamic>),
         pay: j['pay'] == null ? null : SalePageActionsPay.fromJson(j['pay'] as Map<String, dynamic>),
         remind: j['remind'] == null ? null : SalePageActionsRemind.fromJson(j['remind'] as Map<String, dynamic>),
+        send: j['send'] == null ? null : SalePageActionsSend.fromJson(j['send'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
         'invoice_order': ?invoiceOrder?.toJson(),
         'pay': ?pay?.toJson(),
         'remind': ?remind?.toJson(),
+        'send': ?send?.toJson(),
       };
 }
 
@@ -23780,9 +23855,26 @@ class SalePageActionsRemind {
       };
 }
 
+class SalePageActionsSend {
+  const SalePageActionsSend({required this.invoiceId, required this.path});
+
+  final String invoiceId;
+  final String path;
+
+  factory SalePageActionsSend.fromJson(Map<String, dynamic> j) => SalePageActionsSend(
+        invoiceId: j['invoice_id'] as String,
+        path: j['path'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'invoice_id': invoiceId,
+        'path': path,
+      };
+}
+
 /// One step of what happened in a sale.
 class SaleStep {
-  const SaleStep({this.amountKobo, required this.at, this.doc, required this.kind, this.leftKobo, this.lines, this.messageId, this.method, this.progress, this.rows, required this.title, this.words});
+  const SaleStep({this.amountKobo, required this.at, this.doc, required this.kind, this.leftKobo, this.lines, this.messageId, this.method, this.progress, this.rows, this.state, required this.title, this.words});
 
   final int? amountKobo;
   final DateTime at;
@@ -23798,6 +23890,9 @@ class SaleStep {
   /// An order's statuses and when it took each (received is placed).
   final List<SaleStepProgressItem>? progress;
   final List<SaleStepRowsItem>? rows;
+  /// An invoice step's, when it is the order's invoice made and not sent yet
+  /// (the seller's Send sends it).
+  final String? state;
   final String title;
   final String? words;
 
@@ -23812,6 +23907,7 @@ class SaleStep {
         method: j['method'] == null ? null : j['method'] as String,
         progress: j['progress'] == null ? null : (j['progress'] as List).map((e) => SaleStepProgressItem.fromJson(e as Map<String, dynamic>)).toList(),
         rows: j['rows'] == null ? null : (j['rows'] as List).map((e) => SaleStepRowsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        state: j['state'] == null ? null : j['state'] as String,
         title: j['title'] as String,
         words: j['words'] == null ? null : j['words'] as String,
       );
@@ -23827,6 +23923,7 @@ class SaleStep {
         'method': ?method,
         'progress': ?progress?.map((e) => e.toJson()).toList(),
         'rows': ?rows?.map((e) => e.toJson()).toList(),
+        'state': ?state,
         'title': title,
         'words': ?words,
       };
@@ -23930,20 +24027,30 @@ class InvoiceStorefrontOrderRequest {
       };
 }
 
-class InvoiceStorefrontOrderResponse {
-  const InvoiceStorefrontOrderResponse({required this.invoice, required this.orderReference});
+/// An order's invoice ("Invoice this order").
+class OrderInvoiced {
+  const OrderInvoiced({required this.invoice, required this.orderReference, this.problem, required this.sent});
 
   final CustomerInvoice invoice;
   final String orderReference;
+  /// Why it was not sent, in words, when the send failed.
+  final String? problem;
+  /// The invoice went to the customer (false with send false, or a send that
+  /// failed).
+  final bool sent;
 
-  factory InvoiceStorefrontOrderResponse.fromJson(Map<String, dynamic> j) => InvoiceStorefrontOrderResponse(
+  factory OrderInvoiced.fromJson(Map<String, dynamic> j) => OrderInvoiced(
         invoice: CustomerInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
         orderReference: j['order_reference'] as String,
+        problem: j['problem'] == null ? null : j['problem'] as String,
+        sent: j['sent'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
         'invoice': invoice.toJson(),
         'order_reference': orderReference,
+        'problem': ?problem,
+        'sent': sent,
       };
 }
 
