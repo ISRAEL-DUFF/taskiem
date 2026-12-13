@@ -428,8 +428,8 @@ class TaskiemApi {
   }
 
   /// A customer's conversation's messages (`GET /v1/customer-chats/{id}/messages`)
-  Future<ListCustomerMessagesResponse> listCustomerMessages({required String id, String? before}) async {
-    final j = await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages', query: {'before': ?before});
+  Future<ListCustomerMessagesResponse> listCustomerMessages({required String id, String? before, String? around}) async {
+    final j = await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/messages', query: {'before': ?before, 'around': ?around});
     return ListCustomerMessagesResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -561,8 +561,8 @@ class TaskiemApi {
   }
 
   /// Your chat's messages (`GET /v1/me/chats/{id}/messages`)
-  Future<ListMyChatMessagesResponse> listMyChatMessages({required String id, String? before}) async {
-    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/messages', query: {'before': ?before});
+  Future<ListMyChatMessagesResponse> listMyChatMessages({required String id, String? before, String? around}) async {
+    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/messages', query: {'before': ?before, 'around': ?around});
     return ListMyChatMessagesResponse.fromJson(j as Map<String, dynamic>);
   }
 
@@ -2424,6 +2424,120 @@ class TaskiemApi {
   /// A linked supplier's credit note, as a PDF (`GET /v1/link-chats/{link}/credit-notes/{credit}/pdf`)
   Future<void> getLinkCreditNotePDF({required String link, required String credit}) async {
     await _t.send('GET', '/v1/link-chats/${Uri.encodeComponent(link)}/credit-notes/${Uri.encodeComponent(credit)}/pdf');
+  }
+
+  /// A customer''s sales (`GET /v1/customer-chats/{id}/sales`)
+  Future<SalesList> listCustomerChatSales({required String id, String? filter, String? q, String? cursor, String? limit, String? summary}) async {
+    final j = await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/sales', query: {'filter': ?filter, 'q': ?q, 'cursor': ?cursor, 'limit': ?limit, 'summary': ?summary});
+    return SalesList.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A sale (`GET /v1/customer-chats/{id}/sales/{sale}`)
+  Future<SalePage> getCustomerChatSale({required String id, required String sale}) async {
+    final j = await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/sales/${Uri.encodeComponent(sale)}');
+    return SalePage.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A sale''s documents, as one PDF (`GET /v1/customer-chats/{id}/sales/{sale}/pdf`)
+  Future<void> getCustomerChatSalePDF({required String id, required String sale}) async {
+    await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/sales/${Uri.encodeComponent(sale)}/pdf');
+  }
+
+  /// A sale''s order, as a PDF (`GET /v1/customer-chats/{id}/sales/{sale}/order/pdf`)
+  Future<void> getCustomerChatSaleOrderPDF({required String id, required String sale}) async {
+    await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/sales/${Uri.encodeComponent(sale)}/order/pdf');
+  }
+
+  /// An invoice of a sale, as a PDF (`GET /v1/customer-chats/{id}/sales/{sale}/invoices/{invoice}/pdf`)
+  Future<void> getCustomerChatSaleInvoicePDF({required String id, required String sale, required String invoice}) async {
+    await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/sales/${Uri.encodeComponent(sale)}/invoices/${Uri.encodeComponent(invoice)}/pdf');
+  }
+
+  /// A customer''s sales, by one of their documents (`GET /v1/customer-sales/{who}/sales`)
+  Future<SalesList> listCustomerDocSales({required String who, String? filter, String? q, String? cursor, String? limit, String? summary}) async {
+    final j = await _t.send('GET', '/v1/customer-sales/${Uri.encodeComponent(who)}/sales', query: {'filter': ?filter, 'q': ?q, 'cursor': ?cursor, 'limit': ?limit, 'summary': ?summary});
+    return SalesList.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A sale (`GET /v1/customer-sales/{who}/sales/{sale}`)
+  Future<SalePage> getCustomerDocSale({required String who, required String sale}) async {
+    final j = await _t.send('GET', '/v1/customer-sales/${Uri.encodeComponent(who)}/sales/${Uri.encodeComponent(sale)}');
+    return SalePage.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A sale''s documents, as one PDF (`GET /v1/customer-sales/{who}/sales/{sale}/pdf`)
+  Future<void> getCustomerDocSalePDF({required String who, required String sale}) async {
+    await _t.send('GET', '/v1/customer-sales/${Uri.encodeComponent(who)}/sales/${Uri.encodeComponent(sale)}/pdf');
+  }
+
+  /// A sale''s order, as a PDF (`GET /v1/customer-sales/{who}/sales/{sale}/order/pdf`)
+  Future<void> getCustomerDocSaleOrderPDF({required String who, required String sale}) async {
+    await _t.send('GET', '/v1/customer-sales/${Uri.encodeComponent(who)}/sales/${Uri.encodeComponent(sale)}/order/pdf');
+  }
+
+  /// An invoice of a sale, as a PDF (`GET /v1/customer-sales/{who}/sales/{sale}/invoices/{invoice}/pdf`)
+  Future<void> getCustomerDocSaleInvoicePDF({required String who, required String sale, required String invoice}) async {
+    await _t.send('GET', '/v1/customer-sales/${Uri.encodeComponent(who)}/sales/${Uri.encodeComponent(sale)}/invoices/${Uri.encodeComponent(invoice)}/pdf');
+  }
+
+  /// Sales with a linked business (`GET /v1/link-chats/{link}/sales`)
+  Future<SalesList> listLinkSales({required String link, String? side, String? filter, String? q, String? cursor, String? limit, String? summary}) async {
+    final j = await _t.send('GET', '/v1/link-chats/${Uri.encodeComponent(link)}/sales', query: {'side': ?side, 'filter': ?filter, 'q': ?q, 'cursor': ?cursor, 'limit': ?limit, 'summary': ?summary});
+    return SalesList.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A sale (`GET /v1/link-chats/{link}/sales/{sale}`)
+  Future<SalePage> getLinkSale({required String link, String? side, required String sale}) async {
+    final j = await _t.send('GET', '/v1/link-chats/${Uri.encodeComponent(link)}/sales/${Uri.encodeComponent(sale)}', query: {'side': ?side});
+    return SalePage.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A sale''s documents, as one PDF (`GET /v1/link-chats/{link}/sales/{sale}/pdf`)
+  Future<void> getLinkSalePDF({required String link, String? side, required String sale}) async {
+    await _t.send('GET', '/v1/link-chats/${Uri.encodeComponent(link)}/sales/${Uri.encodeComponent(sale)}/pdf', query: {'side': ?side});
+  }
+
+  /// A sale''s order, as a PDF (`GET /v1/link-chats/{link}/sales/{sale}/order/pdf`)
+  Future<void> getLinkSaleOrderPDF({required String link, String? side, required String sale}) async {
+    await _t.send('GET', '/v1/link-chats/${Uri.encodeComponent(link)}/sales/${Uri.encodeComponent(sale)}/order/pdf', query: {'side': ?side});
+  }
+
+  /// An invoice of a sale, as a PDF (`GET /v1/link-chats/{link}/sales/{sale}/invoices/{invoice}/pdf`)
+  Future<void> getLinkSaleInvoicePDF({required String link, String? side, required String sale, required String invoice}) async {
+    await _t.send('GET', '/v1/link-chats/${Uri.encodeComponent(link)}/sales/${Uri.encodeComponent(sale)}/invoices/${Uri.encodeComponent(invoice)}/pdf', query: {'side': ?side});
+  }
+
+  /// Your orders with a business (`GET /v1/me/chats/{id}/sales`)
+  Future<SalesList> listMySales({required String id, String? filter, String? q, String? cursor, String? limit, String? summary}) async {
+    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/sales', query: {'filter': ?filter, 'q': ?q, 'cursor': ?cursor, 'limit': ?limit, 'summary': ?summary});
+    return SalesList.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// One of your orders (`GET /v1/me/chats/{id}/sales/{sale}`)
+  Future<SalePage> getMySale({required String id, required String sale}) async {
+    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/sales/${Uri.encodeComponent(sale)}');
+    return SalePage.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A sale''s documents, as one PDF (`GET /v1/me/chats/{id}/sales/{sale}/pdf`)
+  Future<void> getMySalePDF({required String id, required String sale}) async {
+    await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/sales/${Uri.encodeComponent(sale)}/pdf');
+  }
+
+  /// A sale''s order, as a PDF (`GET /v1/me/chats/{id}/sales/{sale}/order/pdf`)
+  Future<void> getMySaleOrderPDF({required String id, required String sale}) async {
+    await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/sales/${Uri.encodeComponent(sale)}/order/pdf');
+  }
+
+  /// An invoice of a sale, as a PDF (`GET /v1/me/chats/{id}/sales/{sale}/invoices/{invoice}/pdf`)
+  Future<void> getMySaleInvoicePDF({required String id, required String sale, required String invoice}) async {
+    await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/sales/${Uri.encodeComponent(sale)}/invoices/${Uri.encodeComponent(invoice)}/pdf');
+  }
+
+  /// Invoice this order (`POST /v1/storefront/orders/{reference}/invoice`)
+  Future<InvoiceStorefrontOrderResponse> invoiceStorefrontOrder({required InvoiceStorefrontOrderRequest body, required String reference}) async {
+    final j = await _t.send('POST', '/v1/storefront/orders/${Uri.encodeComponent(reference)}/invoice', body: body.toJson());
+    return InvoiceStorefrontOrderResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// Your tools (`GET /v1/tools`)
@@ -8936,19 +9050,23 @@ class RunChatActionResponse {
 }
 
 class ListCustomerMessagesResponse {
-  const ListCustomerMessagesResponse({required this.messages, required this.more});
+  const ListCustomerMessagesResponse({required this.messages, required this.more, this.newer});
 
   final List<CustomerMessage> messages;
   final bool more;
+  /// With around only, newer messages past these.
+  final bool? newer;
 
   factory ListCustomerMessagesResponse.fromJson(Map<String, dynamic> j) => ListCustomerMessagesResponse(
         messages: (j['messages'] as List).map((e) => CustomerMessage.fromJson(e as Map<String, dynamic>)).toList(),
         more: j['more'] as bool,
+        newer: j['newer'] == null ? null : j['newer'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
         'messages': messages.map((e) => e.toJson()).toList(),
         'more': more,
+        'newer': ?newer,
       };
 }
 
@@ -9806,19 +9924,23 @@ class PutMyChatRequest {
 }
 
 class ListMyChatMessagesResponse {
-  const ListMyChatMessagesResponse({required this.messages, required this.more});
+  const ListMyChatMessagesResponse({required this.messages, required this.more, this.newer});
 
   final List<PersonMessage> messages;
   final bool more;
+  /// With around only, newer messages past these.
+  final bool? newer;
 
   factory ListMyChatMessagesResponse.fromJson(Map<String, dynamic> j) => ListMyChatMessagesResponse(
         messages: (j['messages'] as List).map((e) => PersonMessage.fromJson(e as Map<String, dynamic>)).toList(),
         more: j['more'] as bool,
+        newer: j['newer'] == null ? null : j['newer'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
         'messages': messages.map((e) => e.toJson()).toList(),
         'more': more,
+        'newer': ?newer,
       };
 }
 
@@ -23342,6 +23464,734 @@ class ListInvoiceReceiptsResponse {
   Map<String, dynamic> toJson() => {
         'credit_notes': creditNotes.map((e) => e.toJson()).toList(),
         'receipts': receipts.map((e) => e.toJson()).toList(),
+      };
+}
+
+class SalesList {
+  const SalesList({this.chat, required this.more, this.next, required this.sales, required this.side, this.since, required this.title, required this.titleParty, required this.totals});
+
+  final SaleChat? chat;
+  final bool more;
+  /// The cursor of the next page.
+  final String? next;
+  final List<Sale> sales;
+  final String side;
+  /// The first sale's time.
+  final DateTime? since;
+  /// Sales to Vedhub, Purchases from Kola Supplies, Your orders with Ada's
+  /// Kitchen.
+  final String title;
+  final String titleParty;
+  final SaleTotals totals;
+
+  factory SalesList.fromJson(Map<String, dynamic> j) => SalesList(
+        chat: j['chat'] == null ? null : SaleChat.fromJson(j['chat'] as Map<String, dynamic>),
+        more: j['more'] as bool,
+        next: j['next'] == null ? null : j['next'] as String,
+        sales: (j['sales'] as List).map((e) => Sale.fromJson(e as Map<String, dynamic>)).toList(),
+        side: j['side'] as String,
+        since: j['since'] == null ? null : DateTime.parse(j['since'] as String),
+        title: j['title'] as String,
+        titleParty: j['title_party'] as String,
+        totals: SaleTotals.fromJson(j['totals'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'chat': ?chat?.toJson(),
+        'more': more,
+        'next': ?next,
+        'sales': sales.map((e) => e.toJson()).toList(),
+        'side': side,
+        'since': ?since?.toUtc().toIso8601String(),
+        'title': title,
+        'title_party': titleParty,
+        'totals': totals.toJson(),
+      };
+}
+
+/// The chat See in chat opens: kind customer (GET
+/// /v1/customer-chats/{id}/messages), person (GET /v1/me/chats/{id}/messages)
+/// or link (GET /v1/link-chats/{id}/messages), each with
+/// `?around=<message_id>.` Empty for a customer with no thread.
+class SaleChat {
+  const SaleChat({this.id, this.kind});
+
+  final String? id;
+  final String? kind;
+
+  factory SaleChat.fromJson(Map<String, dynamic> j) => SaleChat(
+        id: j['id'] == null ? null : j['id'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': ?id,
+        'kind': ?kind,
+      };
+}
+
+/// A sale as the list shows it: an order (with its invoice when it has one) or
+/// an invoice of no order.
+class Sale {
+  const Sale({required this.amountKobo, required this.at, required this.id, required this.kind, required this.leftKobo, required this.paidKobo, required this.receipts, required this.references, required this.state, required this.what});
+
+  final int amountKobo;
+  /// When the order was placed, or the invoice sent (recorded).
+  final DateTime at;
+  /// The order's id (kind order) or the invoice's (kind invoice); a linked
+  /// buyer's purchase order's or bill's.
+  final String id;
+  final String kind;
+  final int leftKobo;
+  final int paidKobo;
+  final int receipts;
+  /// The order's reference, then its invoice's number.
+  final List<String> references;
+  final String state;
+  final String what;
+
+  factory Sale.fromJson(Map<String, dynamic> j) => Sale(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        at: DateTime.parse(j['at'] as String),
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        leftKobo: (j['left_kobo'] as num).toInt(),
+        paidKobo: (j['paid_kobo'] as num).toInt(),
+        receipts: (j['receipts'] as num).toInt(),
+        references: (j['references'] as List).map((e) => e as String).toList(),
+        state: j['state'] as String,
+        what: j['what'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'at': at.toUtc().toIso8601String(),
+        'id': id,
+        'kind': kind,
+        'left_kobo': leftKobo,
+        'paid_kobo': paidKobo,
+        'receipts': receipts,
+        'references': references.map((e) => e).toList(),
+        'state': state,
+        'what': what,
+      };
+}
+
+/// The four figures over a relationship's sales: sold (and how many sales),
+/// paid (and its receipts), still owed (and by how many sales), their credit
+/// (and its credit notes). Cancelled sales count in none.
+class SaleTotals {
+  const SaleTotals({required this.creditKobo, required this.creditNotes, required this.owedKobo, required this.owedSales, required this.paidKobo, required this.receipts, required this.sales, required this.soldKobo});
+
+  /// The customer's credit with the business now (a linked buyer's: its credit
+  /// notes less the credit it used).
+  final int creditKobo;
+  final int creditNotes;
+  final int owedKobo;
+  final int owedSales;
+  final int paidKobo;
+  final int receipts;
+  final int sales;
+  final int soldKobo;
+
+  factory SaleTotals.fromJson(Map<String, dynamic> j) => SaleTotals(
+        creditKobo: (j['credit_kobo'] as num).toInt(),
+        creditNotes: (j['credit_notes'] as num).toInt(),
+        owedKobo: (j['owed_kobo'] as num).toInt(),
+        owedSales: (j['owed_sales'] as num).toInt(),
+        paidKobo: (j['paid_kobo'] as num).toInt(),
+        receipts: (j['receipts'] as num).toInt(),
+        sales: (j['sales'] as num).toInt(),
+        soldKobo: (j['sold_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'credit_kobo': creditKobo,
+        'credit_notes': creditNotes,
+        'owed_kobo': owedKobo,
+        'owed_sales': owedSales,
+        'paid_kobo': paidKobo,
+        'receipts': receipts,
+        'sales': sales,
+        'sold_kobo': soldKobo,
+      };
+}
+
+/// A sale's page (docs/spec/invoices-and-money-log.md §6.8).
+class SalePage {
+  const SalePage({required this.actions, required this.amountKobo, required this.at, this.chat, required this.id, this.invoiceStatus, required this.invoiced, required this.kind, required this.leftKobo, this.orderStatus, required this.ordered, required this.paid, required this.paidKobo, required this.pdfPath, required this.receipts, required this.references, required this.side, required this.state, required this.steps, required this.title, required this.titleParty, required this.what});
+
+  /// The foot's actions, when something is left to pay: the seller's remind
+  /// (send the invoice again) or invoice_order (Invoice this order), the
+  /// person's or the buyer's pay.
+  final SalePageActions actions;
+  final int amountKobo;
+  final DateTime at;
+  final SaleChat? chat;
+  final String id;
+  final String? invoiceStatus;
+  final bool invoiced;
+  final String kind;
+  final int leftKobo;
+  final String? orderStatus;
+  final bool ordered;
+  final String paid;
+  final int paidKobo;
+  /// Download all.
+  final String pdfPath;
+  final int receipts;
+  final List<String> references;
+  final String side;
+  final String state;
+  final List<SaleStep> steps;
+  /// Order P-H2K9W1, Purchase order P-H2K9W1, Invoice INV-0007.
+  final String title;
+  final String titleParty;
+  final String what;
+
+  factory SalePage.fromJson(Map<String, dynamic> j) => SalePage(
+        actions: SalePageActions.fromJson(j['actions'] as Map<String, dynamic>),
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        at: DateTime.parse(j['at'] as String),
+        chat: j['chat'] == null ? null : SaleChat.fromJson(j['chat'] as Map<String, dynamic>),
+        id: j['id'] as String,
+        invoiceStatus: j['invoice_status'] == null ? null : j['invoice_status'] as String,
+        invoiced: j['invoiced'] as bool,
+        kind: j['kind'] as String,
+        leftKobo: (j['left_kobo'] as num).toInt(),
+        orderStatus: j['order_status'] == null ? null : j['order_status'] as String,
+        ordered: j['ordered'] as bool,
+        paid: j['paid'] as String,
+        paidKobo: (j['paid_kobo'] as num).toInt(),
+        pdfPath: j['pdf_path'] as String,
+        receipts: (j['receipts'] as num).toInt(),
+        references: (j['references'] as List).map((e) => e as String).toList(),
+        side: j['side'] as String,
+        state: j['state'] as String,
+        steps: (j['steps'] as List).map((e) => SaleStep.fromJson(e as Map<String, dynamic>)).toList(),
+        title: j['title'] as String,
+        titleParty: j['title_party'] as String,
+        what: j['what'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'actions': actions.toJson(),
+        'amount_kobo': amountKobo,
+        'at': at.toUtc().toIso8601String(),
+        'chat': ?chat?.toJson(),
+        'id': id,
+        'invoice_status': ?invoiceStatus,
+        'invoiced': invoiced,
+        'kind': kind,
+        'left_kobo': leftKobo,
+        'order_status': ?orderStatus,
+        'ordered': ordered,
+        'paid': paid,
+        'paid_kobo': paidKobo,
+        'pdf_path': pdfPath,
+        'receipts': receipts,
+        'references': references.map((e) => e).toList(),
+        'side': side,
+        'state': state,
+        'steps': steps.map((e) => e.toJson()).toList(),
+        'title': title,
+        'title_party': titleParty,
+        'what': what,
+      };
+}
+
+/// The foot's actions, when something is left to pay: the seller's remind (send
+/// the invoice again) or invoice_order (Invoice this order), the person's or
+/// the buyer's pay.
+class SalePageActions {
+  const SalePageActions({this.invoiceOrder, this.pay, this.remind});
+
+  final SalePageActionsInvoiceOrder? invoiceOrder;
+  final SalePageActionsPay? pay;
+  final SalePageActionsRemind? remind;
+
+  factory SalePageActions.fromJson(Map<String, dynamic> j) => SalePageActions(
+        invoiceOrder: j['invoice_order'] == null ? null : SalePageActionsInvoiceOrder.fromJson(j['invoice_order'] as Map<String, dynamic>),
+        pay: j['pay'] == null ? null : SalePageActionsPay.fromJson(j['pay'] as Map<String, dynamic>),
+        remind: j['remind'] == null ? null : SalePageActionsRemind.fromJson(j['remind'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'invoice_order': ?invoiceOrder?.toJson(),
+        'pay': ?pay?.toJson(),
+        'remind': ?remind?.toJson(),
+      };
+}
+
+class SalePageActionsInvoiceOrder {
+  const SalePageActionsInvoiceOrder({required this.orderReference, required this.path});
+
+  final String orderReference;
+  final String path;
+
+  factory SalePageActionsInvoiceOrder.fromJson(Map<String, dynamic> j) => SalePageActionsInvoiceOrder(
+        orderReference: j['order_reference'] as String,
+        path: j['path'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'order_reference': orderReference,
+        'path': path,
+      };
+}
+
+class SalePageActionsPay {
+  const SalePageActionsPay({required this.amountKobo, this.billId, this.invoiceId, this.orderReference});
+
+  final int amountKobo;
+  final String? billId;
+  final String? invoiceId;
+  final String? orderReference;
+
+  factory SalePageActionsPay.fromJson(Map<String, dynamic> j) => SalePageActionsPay(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        billId: j['bill_id'] == null ? null : j['bill_id'] as String,
+        invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
+        orderReference: j['order_reference'] == null ? null : j['order_reference'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'bill_id': ?billId,
+        'invoice_id': ?invoiceId,
+        'order_reference': ?orderReference,
+      };
+}
+
+class SalePageActionsRemind {
+  const SalePageActionsRemind({required this.invoiceId, required this.path});
+
+  final String invoiceId;
+  final String path;
+
+  factory SalePageActionsRemind.fromJson(Map<String, dynamic> j) => SalePageActionsRemind(
+        invoiceId: j['invoice_id'] as String,
+        path: j['path'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'invoice_id': invoiceId,
+        'path': path,
+      };
+}
+
+/// One step of what happened in a sale.
+class SaleStep {
+  const SaleStep({this.amountKobo, required this.at, this.doc, required this.kind, this.leftKobo, this.lines, this.messageId, this.method, this.progress, this.rows, required this.title, this.words});
+
+  final int? amountKobo;
+  final DateTime at;
+  final SaleStepDoc? doc;
+  final String kind;
+  /// A payment's still to pay after it.
+  final int? leftKobo;
+  final List<SaleLine>? lines;
+  /// The message the step's card (or words) came in, in this chat, when known
+  /// (an invoice sent on WhatsApp is not in the thread).
+  final String? messageId;
+  final String? method;
+  /// An order's statuses and when it took each (received is placed).
+  final List<SaleStepProgressItem>? progress;
+  final List<SaleStepRowsItem>? rows;
+  final String title;
+  final String? words;
+
+  factory SaleStep.fromJson(Map<String, dynamic> j) => SaleStep(
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        at: DateTime.parse(j['at'] as String),
+        doc: j['doc'] == null ? null : SaleStepDoc.fromJson(j['doc'] as Map<String, dynamic>),
+        kind: j['kind'] as String,
+        leftKobo: j['left_kobo'] == null ? null : (j['left_kobo'] as num).toInt(),
+        lines: j['lines'] == null ? null : (j['lines'] as List).map((e) => SaleLine.fromJson(e as Map<String, dynamic>)).toList(),
+        messageId: j['message_id'] == null ? null : j['message_id'] as String,
+        method: j['method'] == null ? null : j['method'] as String,
+        progress: j['progress'] == null ? null : (j['progress'] as List).map((e) => SaleStepProgressItem.fromJson(e as Map<String, dynamic>)).toList(),
+        rows: j['rows'] == null ? null : (j['rows'] as List).map((e) => SaleStepRowsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        title: j['title'] as String,
+        words: j['words'] == null ? null : j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': ?amountKobo,
+        'at': at.toUtc().toIso8601String(),
+        'doc': ?doc?.toJson(),
+        'kind': kind,
+        'left_kobo': ?leftKobo,
+        'lines': ?lines?.map((e) => e.toJson()).toList(),
+        'message_id': ?messageId,
+        'method': ?method,
+        'progress': ?progress?.map((e) => e.toJson()).toList(),
+        'rows': ?rows?.map((e) => e.toJson()).toList(),
+        'title': title,
+        'words': ?words,
+      };
+}
+
+class SaleStepDoc {
+  const SaleStepDoc({required this.id, required this.number, this.pdfPath, required this.type, this.voided});
+
+  final String id;
+  final String number;
+  final String? pdfPath;
+  final String type;
+  final bool? voided;
+
+  factory SaleStepDoc.fromJson(Map<String, dynamic> j) => SaleStepDoc(
+        id: j['id'] as String,
+        number: j['number'] as String,
+        pdfPath: j['pdf_path'] == null ? null : j['pdf_path'] as String,
+        type: j['type'] as String,
+        voided: j['voided'] == null ? null : j['voided'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'number': number,
+        'pdf_path': ?pdfPath,
+        'type': type,
+        'voided': ?voided,
+      };
+}
+
+class SaleLine {
+  const SaleLine({required this.amountKobo, required this.text});
+
+  final int amountKobo;
+  final String text;
+
+  factory SaleLine.fromJson(Map<String, dynamic> j) => SaleLine(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'text': text,
+      };
+}
+
+class SaleStepProgressItem {
+  const SaleStepProgressItem({required this.at, required this.status});
+
+  final DateTime at;
+  final String status;
+
+  factory SaleStepProgressItem.fromJson(Map<String, dynamic> j) => SaleStepProgressItem(
+        at: DateTime.parse(j['at'] as String),
+        status: j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'status': status,
+      };
+}
+
+class SaleStepRowsItem {
+  const SaleStepRowsItem({required this.amountKobo, required this.label});
+
+  final int amountKobo;
+  final String label;
+
+  factory SaleStepRowsItem.fromJson(Map<String, dynamic> j) => SaleStepRowsItem(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        label: j['label'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'label': label,
+      };
+}
+
+class InvoiceStorefrontOrderRequest {
+  const InvoiceStorefrontOrderRequest({this.dueOn, this.note, this.send});
+
+  final String? dueOn;
+  final String? note;
+  /// false keeps it a draft (default true, sent).
+  final bool? send;
+
+  factory InvoiceStorefrontOrderRequest.fromJson(Map<String, dynamic> j) => InvoiceStorefrontOrderRequest(
+        dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        note: j['note'] == null ? null : j['note'] as String,
+        send: j['send'] == null ? null : j['send'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'due_on': ?dueOn,
+        'note': ?note,
+        'send': ?send,
+      };
+}
+
+class InvoiceStorefrontOrderResponse {
+  const InvoiceStorefrontOrderResponse({required this.invoice, required this.orderReference});
+
+  final CustomerInvoice invoice;
+  final String orderReference;
+
+  factory InvoiceStorefrontOrderResponse.fromJson(Map<String, dynamic> j) => InvoiceStorefrontOrderResponse(
+        invoice: CustomerInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
+        orderReference: j['order_reference'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'invoice': invoice.toJson(),
+        'order_reference': orderReference,
+      };
+}
+
+/// An invoice the business sends a customer. Status and paid_kobo come only
+/// from the payments counted towards it.
+class CustomerInvoice {
+  const CustomerInvoice({required this.allowPartPayments, this.amendments, required this.connection, required this.createdAt, required this.createdBy, required this.currency, required this.customer, this.disputed, required this.dueKobo, this.dueOn, required this.feePaidBy, required this.id, this.kind, required this.lines, this.note, required this.number, this.paidAt, required this.paidKobo, this.payments, this.recordedAt, this.sentAt, required this.status, required this.totalKobo, this.voidReason, this.voidedAt});
+
+  final bool allowPartPayments;
+  final List<InvoiceAmendment>? amendments;
+  final String connection;
+  final DateTime createdAt;
+  final String createdBy;
+  final String currency;
+  final InvoiceCustomer customer;
+  /// A linked buyer queried it; oldest-first matching passes over it
+  /// (docs/spec/business-links.md)
+  final bool? disputed;
+  final int dueKobo;
+  final String? dueOn;
+  final String feePaidBy;
+  final String id;
+  /// credit is a notebook debt recorded in chat (Ada owes 5,000), never sent
+  /// unless the business sends it
+  final String? kind;
+  final List<InvoiceLine> lines;
+  final String? note;
+  final String number;
+  final Object? paidAt;
+  final int paidKobo;
+  final List<InvoicePayment>? payments;
+  final Object? recordedAt;
+  final Object? sentAt;
+  final String status;
+  final int totalKobo;
+  final String? voidReason;
+  final Object? voidedAt;
+
+  factory CustomerInvoice.fromJson(Map<String, dynamic> j) => CustomerInvoice(
+        allowPartPayments: j['allow_part_payments'] as bool,
+        amendments: j['amendments'] == null ? null : (j['amendments'] as List).map((e) => InvoiceAmendment.fromJson(e as Map<String, dynamic>)).toList(),
+        connection: j['connection'] as String,
+        createdAt: DateTime.parse(j['created_at'] as String),
+        createdBy: j['created_by'] as String,
+        currency: j['currency'] as String,
+        customer: InvoiceCustomer.fromJson(j['customer'] as Map<String, dynamic>),
+        disputed: j['disputed'] == null ? null : j['disputed'] as bool,
+        dueKobo: (j['due_kobo'] as num).toInt(),
+        dueOn: j['due_on'] == null ? null : j['due_on'] as String,
+        feePaidBy: j['fee_paid_by'] as String,
+        id: j['id'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+        lines: (j['lines'] as List).map((e) => InvoiceLine.fromJson(e as Map<String, dynamic>)).toList(),
+        note: j['note'] == null ? null : j['note'] as String,
+        number: j['number'] as String,
+        paidAt: j['paid_at'],
+        paidKobo: (j['paid_kobo'] as num).toInt(),
+        payments: j['payments'] == null ? null : (j['payments'] as List).map((e) => InvoicePayment.fromJson(e as Map<String, dynamic>)).toList(),
+        recordedAt: j['recorded_at'],
+        sentAt: j['sent_at'],
+        status: j['status'] as String,
+        totalKobo: (j['total_kobo'] as num).toInt(),
+        voidReason: j['void_reason'] == null ? null : j['void_reason'] as String,
+        voidedAt: j['voided_at'],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'allow_part_payments': allowPartPayments,
+        'amendments': ?amendments?.map((e) => e.toJson()).toList(),
+        'connection': connection,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'created_by': createdBy,
+        'currency': currency,
+        'customer': customer.toJson(),
+        'disputed': ?disputed,
+        'due_kobo': dueKobo,
+        'due_on': ?dueOn,
+        'fee_paid_by': feePaidBy,
+        'id': id,
+        'kind': ?kind,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'note': ?note,
+        'number': number,
+        'paid_at': ?paidAt,
+        'paid_kobo': paidKobo,
+        'payments': ?payments?.map((e) => e.toJson()).toList(),
+        'recorded_at': ?recordedAt,
+        'sent_at': ?sentAt,
+        'status': status,
+        'total_kobo': totalKobo,
+        'void_reason': ?voidReason,
+        'voided_at': ?voidedAt,
+      };
+}
+
+class InvoiceAmendment {
+  const InvoiceAmendment({required this.amountKobo, required this.by, required this.createdAt, required this.id, required this.kind, required this.line, required this.reason, this.removes});
+
+  /// What it changed the total by
+  final int amountKobo;
+  final String by;
+  final DateTime createdAt;
+  final String id;
+  final String kind;
+  final InvoiceLine line;
+  final String reason;
+  /// The line a removal took out
+  final int? removes;
+
+  factory InvoiceAmendment.fromJson(Map<String, dynamic> j) => InvoiceAmendment(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        by: j['by'] as String,
+        createdAt: DateTime.parse(j['created_at'] as String),
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        line: InvoiceLine.fromJson(j['line'] as Map<String, dynamic>),
+        reason: j['reason'] as String,
+        removes: j['removes'] == null ? null : (j['removes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'by': by,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'id': id,
+        'kind': kind,
+        'line': line.toJson(),
+        'reason': reason,
+        'removes': ?removes,
+      };
+}
+
+class InvoiceLine {
+  const InvoiceLine({this.amendment, required this.description, this.kind, this.passThroughFor, required this.quantity, this.reason, required this.unitKobo});
+
+  /// The amendment that added the line to a sent invoice
+  final String? amendment;
+  final String description;
+  /// Absent for an item
+  final String? kind;
+  /// Who the line is collected for (WAEC); money that is not the business's
+  /// income
+  final String? passThroughFor;
+  final int quantity;
+  final String? reason;
+  /// At least 1, but negative for a discount (quantity 1) and for an amendment
+  /// taking a line out
+  final int unitKobo;
+
+  factory InvoiceLine.fromJson(Map<String, dynamic> j) => InvoiceLine(
+        amendment: j['amendment'] == null ? null : j['amendment'] as String,
+        description: j['description'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+        passThroughFor: j['pass_through_for'] == null ? null : j['pass_through_for'] as String,
+        quantity: (j['quantity'] as num).toInt(),
+        reason: j['reason'] == null ? null : j['reason'] as String,
+        unitKobo: (j['unit_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amendment': ?amendment,
+        'description': description,
+        'kind': ?kind,
+        'pass_through_for': ?passThroughFor,
+        'quantity': quantity,
+        'reason': ?reason,
+        'unit_kobo': unitKobo,
+      };
+}
+
+class InvoiceCustomer {
+  const InvoiceCustomer({this.address, this.email, this.key, required this.name, this.phone});
+
+  /// Where the customer is, printed on the invoice and its PDF; sealed with the
+  /// rest of the customer. Filled from a saved person's or business's place
+  /// when the invoice is made with @name in the chat.
+  final String? address;
+  final String? email;
+  /// The business's own key for the customer, like student:42: invoices with
+  /// the same key are one customer's in matching (else the phone, else the
+  /// email, is)
+  final String? key;
+  final String name;
+  final String? phone;
+
+  factory InvoiceCustomer.fromJson(Map<String, dynamic> j) => InvoiceCustomer(
+        address: j['address'] == null ? null : j['address'] as String,
+        email: j['email'] == null ? null : j['email'] as String,
+        key: j['key'] == null ? null : j['key'] as String,
+        name: j['name'] as String,
+        phone: j['phone'] == null ? null : j['phone'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'email': ?email,
+        'key': ?key,
+        'name': name,
+        'phone': ?phone,
+      };
+}
+
+class InvoicePayment {
+  const InvoicePayment({required this.amountKobo, required this.by, this.connection, required this.createdAt, this.feeKobo, required this.how, required this.id, required this.paymentId, required this.reasons, this.undoes, this.undoneBy});
+
+  final int amountKobo;
+  final String by;
+  final String? connection;
+  final DateTime createdAt;
+  /// The rail's fee on the transfer this payment was, when the rail reported it
+  /// and the payment took the whole transfer; the business received amount_kobo
+  /// less it
+  final int? feeKobo;
+  final String how;
+  final String id;
+  final String paymentId;
+  final List<String> reasons;
+  /// Set on the row that undoes another
+  final String? undoes;
+  /// Set on a payment that was undone
+  final String? undoneBy;
+
+  factory InvoicePayment.fromJson(Map<String, dynamic> j) => InvoicePayment(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        by: j['by'] as String,
+        connection: j['connection'] == null ? null : j['connection'] as String,
+        createdAt: DateTime.parse(j['created_at'] as String),
+        feeKobo: j['fee_kobo'] == null ? null : (j['fee_kobo'] as num).toInt(),
+        how: j['how'] as String,
+        id: j['id'] as String,
+        paymentId: j['payment_id'] as String,
+        reasons: (j['reasons'] as List).map((e) => e as String).toList(),
+        undoes: j['undoes'] == null ? null : j['undoes'] as String,
+        undoneBy: j['undone_by'] == null ? null : j['undone_by'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'by': by,
+        'connection': ?connection,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'fee_kobo': ?feeKobo,
+        'how': how,
+        'id': id,
+        'payment_id': paymentId,
+        'reasons': reasons.map((e) => e).toList(),
+        'undoes': ?undoes,
+        'undone_by': ?undoneBy,
       };
 }
 

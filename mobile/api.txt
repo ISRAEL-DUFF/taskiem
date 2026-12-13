@@ -518,6 +518,29 @@ getCreditNote
 getCreditNotePDF
 getLinkReceiptPDF
 getLinkCreditNotePDF
+# Sales between two parties (docs/spec/invoices-and-money-log.md §6.8): each
+# chat's sales list, a sale's page, its PDFs, Invoice this order
+listCustomerChatSales
+getCustomerChatSale
+getCustomerChatSalePDF
+getCustomerChatSaleOrderPDF
+getCustomerChatSaleInvoicePDF
+listCustomerDocSales
+getCustomerDocSale
+getCustomerDocSalePDF
+getCustomerDocSaleOrderPDF
+getCustomerDocSaleInvoicePDF
+listLinkSales
+getLinkSale
+getLinkSalePDF
+getLinkSaleOrderPDF
+getLinkSaleInvoicePDF
+listMySales
+getMySale
+getMySalePDF
+getMySaleOrderPDF
+getMySaleInvoicePDF
+invoiceStorefrontOrder
 listTools
 readTool
 startTool
