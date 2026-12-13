@@ -1,3 +1,4 @@
+import type { CreditNoteCard, ReceiptCard } from "./linkchat";
 import type { LinkPreview } from "./linkchat";
 import type { VoiceParts } from "./customervoice";
 import type { FileFacts } from "./chatfiles";
@@ -27,7 +28,14 @@ export interface DeliveryProgress {
  * booking offer), a product, an invoice, a delivery. The same on both
  * sides. */
 export interface AppCard {
-  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer";
+  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer" | "receipt" | "credit";
+  /** A receipt Taskiem made for the business (§6.7); `status` paid or voided, live. */
+  receipt?: ReceiptCard;
+  /** A credit note: `line` says what happened to the money. */
+  credit?: CreditNoteCard;
+  /** Live on an invoice, order or pay card: what is paid, and still to pay. */
+  paid_kobo?: number;
+  due_kobo?: number;
   /** A saved thing shared (saved objects S1), as it was when sent. */
   saved?: SavedCard;
   /** An order's reference; an invoice's number. */
@@ -339,6 +347,10 @@ export function clientFor(kept: KeptSend | undefined, text: string, fresh: () =>
   return kept && kept.text === text ? kept.client : fresh();
 }
 
+/** A receipt's PDF, through the person's door. */
+export const personReceiptPDF = (chat: string, receipt: string) =>
+  `/v1/me/chats/${encodeURIComponent(chat)}/receipts/${encodeURIComponent(receipt)}/pdf`;
+
 /** The person's own copy of a message's file. */
 export const personFileURL = (chat: string, message: string) =>
   `/v1/me/chats/${encodeURIComponent(chat)}/files/${encodeURIComponent(message)}`;
@@ -427,6 +439,10 @@ export function cardKicker(c: AppCard): string {
       return c.reference ? "Booking" : "Book";
     case "invoice":
       return "Invoice";
+    case "receipt":
+      return "Receipt";
+    case "credit":
+      return "Credit note";
     case "delivery":
       return "Delivery";
     default:
@@ -480,6 +496,8 @@ export function invoiceWords(status: string | undefined): { label: string; tone:
 export function cardState(c: Pick<AppCard, "type" | "status">): { label: string; tone: Tone } {
   if (c.type === "delivery") return deliveryWords(c.status);
   if (c.type === "invoice") return invoiceWords(c.status);
+  if (c.type === "receipt") return c.status === "voided" ? { label: "Voided", tone: "plain" } : { label: "Paid", tone: "lime" };
+  if (c.type === "credit") return { label: "Credit", tone: "plain" };
   return stateWords(c.status);
 }
 

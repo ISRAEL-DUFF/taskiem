@@ -30,6 +30,7 @@ import {
   isTransferPaid,
   merge,
   previewLine,
+  receiptMethod,
   REACTIONS,
   reactionWords,
   toggleReaction,
@@ -42,6 +43,7 @@ import {
   logoSrc,
 } from "../lib/linkchat";
 import { Icon, TaskiemMark } from "../icons";
+import { naira } from "../lib/invoices";
 import { MentionText } from "./Mentions";
 import { ChatAvatar } from "./ChatAvatar";
 import { ContactInfo } from "./ContactInfo";
@@ -953,7 +955,9 @@ function Bubble({
           now={current}
           title={what}
         >
-          {onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
+          {card.doc === "receipt" || card.doc === "credit" ? (
+            <PaperLinks card={card} mine={m.mine} />
+          ) : onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
             <button
               type="button"
               className="button small view"
@@ -1032,6 +1036,47 @@ function Bubble({
         </>
       )}
     </BubbleShell>
+  );
+}
+
+/** A receipt's or credit note's card (invoices-and-money-log.md §6.7):
+ * what it was for and how it was paid, its check page, and on the
+ * seller's own copy its PDF. */
+function PaperLinks({ card, mine }: { card: DocCard; mine: boolean }) {
+  const r = card.receipt;
+  const c = card.credit;
+  const facts = r
+    ? [
+        [r.invoice_number, r.order_reference ? `order ${r.order_reference}` : ""].filter(Boolean).join(" · "),
+        `Paid by ${receiptMethod(r)}`,
+        `${naira(r.left_kobo)} still to pay`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : c
+      ? `For ${c.invoice_number}`
+      : "";
+  const link = r?.link ?? c?.link;
+  const pdf = mine && r ? `/v1/receipts/${encodeURIComponent(r.id)}/pdf` : mine && c ? `/v1/credit-notes/${encodeURIComponent(c.id)}/pdf` : "";
+  return (
+    <>
+      {facts && (
+        <span className="tk-chatcard-sub" data-testid="paper-facts">
+          {facts}
+        </span>
+      )}
+      {link && (
+        <a className="button small view" href={link} target="_blank" rel="noopener noreferrer">
+          {r ? "View receipt" : "View credit note"}
+          <span className="sr-only"> {card.reference}</span>
+        </a>
+      )}
+      {pdf && (
+        <a className="button small" href={pdf} target="_blank" rel="noopener noreferrer">
+          Download PDF<span className="sr-only"> {card.reference}</span>
+        </a>
+      )}
+    </>
   );
 }
 

@@ -91,6 +91,9 @@ export function cardStatus(card: DocCard, now = Date.now()): CardStatus {
         tone: "plain",
       }
     );
+  if (card.doc === "receipt")
+    return card.event === "voided" || card.receipt?.voided ? { word: "Voided", tone: "plain" } : { word: "Paid", tone: "lime" };
+  if (card.doc === "credit") return { word: "Credit", tone: "plain" };
   const order = card.doc === "order" || card.doc === "purchase";
   // A deal no one answered in time (phase 7): nothing more happens to it.
   if (
@@ -115,6 +118,8 @@ export function cardStatus(card: DocCard, now = Date.now()): CardStatus {
 
 /** The card's kicker: "ORDER · P-7QX4KD". */
 export function cardKicker(card: DocCard): string {
+  if (card.doc === "receipt") return `Receipt · ${card.reference}`;
+  if (card.doc === "credit") return `Credit note · ${card.reference}`;
   const word = isDelivery(card)
     ? "Delivery"
     : card.doc === "order" || card.doc === "purchase"
@@ -128,6 +133,8 @@ export function cardKicker(card: DocCard): string {
 export function isDiary(card: DocCard, mine: boolean): boolean {
   return (
     mine &&
+    card.doc !== "receipt" &&
+    card.doc !== "credit" &&
     card.event !== "ordered" &&
     card.event !== "offered" &&
     card.event !== "bill" &&

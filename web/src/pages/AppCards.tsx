@@ -24,6 +24,8 @@ const ICON: Record<AppCard["type"], string> = {
   delivery: "package",
   saved: "note",
   answer: "chat",
+  receipt: "invoices",
+  credit: "money",
 };
 
 /** A card in a conversation; `actions` are the side's own buttons. */

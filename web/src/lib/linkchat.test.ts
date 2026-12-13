@@ -88,3 +88,14 @@ describe("narrowing the chat list as the person types", () => {
     expect(matchChats(list, "   ")).toEqual([]);
   });
 });
+
+describe("a receipt's line and how it was paid (§6.7)", () => {
+  it("takes the server's note; says a voiding; words the method", async () => {
+    const { cardLine, receiptMethod } = await import("./linkchat");
+    expect(cardLine({ doc: "receipt", event: "issued", reference: "RCT-2026-0042", note: "Vedhub paid ₦1,400 by transfer" }, true, "Vedhub")).toBe("Vedhub paid ₦1,400 by transfer");
+    expect(cardLine({ doc: "receipt", event: "voided", reference: "RCT-2026-0042" }, false, "Kola")).toBe("Receipt RCT-2026-0042 was voided");
+    expect(cardLine({ doc: "credit", event: "issued", reference: "CRN-2026-0003", note: "Kept as credit.\nCredit note CRN-2026-0003" }, false, "Kola")).toBe("Kept as credit.");
+    expect(receiptMethod({ method: "transfer", method_detail: "Wema Bank" })).toBe("Transfer, Wema Bank");
+    expect(receiptMethod({ method: "wallet", method_detail: "x" })).toBe("Taskiem wallet");
+  });
+});

@@ -9,7 +9,48 @@ import type { DealCard } from "./deals";
 import type { Mention } from "./mentions";
 import type { FileFacts } from "./chatfiles";
 
-export type DocKind = "order" | "purchase" | "invoice" | "bill" | "delivery" | "dispatch";
+export type DocKind = "order" | "purchase" | "invoice" | "bill" | "delivery" | "dispatch" | "receipt" | "credit";
+
+/** A payment's receipt, RCT-YYYY-NNNN, made by Taskiem for the business
+ * (docs/spec/invoices-and-money-log.md §6.7). */
+export interface ReceiptCard {
+  id: string;
+  number: string;
+  invoice_id?: string;
+  invoice_number?: string;
+  order_reference?: string;
+  amount_kobo: number;
+  total_kobo: number;
+  left_kobo: number;
+  method: string;
+  method_detail?: string;
+  paid_at: string;
+  voided: boolean;
+  voided_at?: string;
+  void_reason?: string;
+  /** The public check page. */
+  link?: string;
+}
+
+/** Money kept as the customer's credit, CRN-YYYY-NNNN. */
+export interface CreditNoteCard {
+  id: string;
+  number: string;
+  invoice_id: string;
+  invoice_number: string;
+  amount_kobo: number;
+  reason: string;
+  method: string;
+  issued_at: string;
+  link?: string;
+}
+
+/** How a receipt was paid: "Transfer, Wema Bank", "Taskiem wallet". */
+export function receiptMethod(r: Pick<ReceiptCard, "method" | "method_detail">): string {
+  const word =
+    { transfer: "Transfer", wallet: "Taskiem wallet", card: "Card", cash: "Cash", credit: "Credit" }[r.method] ?? "Other";
+  return r.method_detail && r.method !== "wallet" ? `${word}, ${r.method_detail}` : word;
+}
 
 /** A document event in the conversation, naming our own document. */
 export interface DocCard {
@@ -23,6 +64,10 @@ export interface DocCard {
   /** A deal as it stood when the card was posted: steps, newest last. */
   deal?: DealCard;
   note?: string;
+  /** A receipt's card (doc receipt): the receipt. */
+  receipt?: ReceiptCard;
+  /** A credit note's card (doc credit). */
+  credit?: CreditNoteCard;
 }
 
 /** One emoji on a message: how many gave it, whether you did, and who (first names). */
@@ -281,6 +326,11 @@ export function cardLine(
   ctx: CardContext = {},
 ): string {
   const who = mine ? "You" : other;
+  // Receipts and credit notes Taskiem made: the line the server gave
+  // this side ("Vedhub paid ₦1,400 by transfer").
+  if (card.doc === "receipt")
+    return card.event === "voided" ? `Receipt ${card.reference} was voided` : card.note || `Receipt ${card.reference}`;
+  if (card.doc === "credit") return (card.note ?? "").split("\n")[0] || `Credit note ${card.reference}`;
   if (isDelivery(card)) {
     const verb = DELIVERY_VERB[card.event] ?? card.event.replaceAll("_", " ");
     return `${who} ${verb} ${card.reference}`;
