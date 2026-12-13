@@ -834,7 +834,7 @@ class PayButtons extends StatelessWidget {
             child: CardButton(label: 'Pay by transfer', icon: 'b-bank', lines: 2, busy: busy, semantics: 'Pay by transfer$tail', onTap: transferOff ? null : onTransfer),
           ),
         if (onTransfer != null && onWallet != null) const SizedBox(height: 6),
-        if (onWallet != null) CardButton(label: walletLabel, icon: 'b-money-out', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: onWallet),
+        if (onWallet != null) CardButton(label: walletLabel, icon: 'b-wallet', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: onWallet),
       ],
     );
   }

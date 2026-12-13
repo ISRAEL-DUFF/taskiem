@@ -325,7 +325,7 @@ class ReceiptPage extends StatelessWidget {
       foot: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: TkButtonRow([
-          if (pdfPath != null) TkSmallButton(label: 'Download PDF', icon: 'b-download', onPressed: () => openDocPdf(context, auth, pdfPath!, r.number, from: business)),
+          if (pdfPath != null) TkSmallButton(label: 'Download', icon: 'b-download', onPressed: () => openDocPdf(context, auth, pdfPath!, r.number, from: business)),
           TkSmallButton(
             label: 'Share',
             icon: 'b-share',
@@ -420,7 +420,7 @@ class CreditNotePage extends StatelessWidget {
       foot: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: TkButtonRow([
-          if (pdfPath != null) TkSmallButton(label: 'Download PDF', icon: 'b-download', onPressed: () => openDocPdf(context, auth, pdfPath!, c.number, from: business)),
+          if (pdfPath != null) TkSmallButton(label: 'Download', icon: 'b-download', onPressed: () => openDocPdf(context, auth, pdfPath!, c.number, from: business)),
           TkSmallButton(
             label: 'Share',
             icon: 'b-share',

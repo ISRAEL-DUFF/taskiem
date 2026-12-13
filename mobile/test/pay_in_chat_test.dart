@@ -385,7 +385,7 @@ void main() {
       expect(find.text('Receipt RCT-2026-0117'), findsOneWidget);
       expect(find.text('Paid in full'), findsOneWidget);
       await looks(t, 'receipt-page');
-      await _press(t, 'Download PDF');
+      await _press(t, 'Download');
       expect(api.sent('GET', '/v1/me/chats/c1/receipts/r-RCT-2026-0117/pdf'), hasLength(1));
       expect(find.byType(PdfViewerScreen), findsOneWidget);
       await _drain(t);
