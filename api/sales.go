@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -222,7 +223,11 @@ func businessPaths() sales.Paths {
 func (s *Server) withinCustomerDoc(r *http.Request, fn func(tx pgx.Tx, rel *saleRel) error) error {
 	p := principalFrom(r.Context())
 	ctx := r.Context()
-	who := chi.URLParam(r, "who")
+	// The app's client sends order%3AP-H2K9W1: chi gives the segment as sent.
+	who, err := url.PathUnescape(chi.URLParam(r, "who"))
+	if err != nil {
+		return fmt.Errorf("%w: who is order:<reference> or invoice:<id or number>", errBadRequest)
+	}
 	kind, ref, ok := strings.Cut(who, ":")
 	if !ok || ref == "" {
 		return fmt.Errorf("%w: who is order:<reference> or invoice:<id or number>", errBadRequest)

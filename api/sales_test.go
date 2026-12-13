@@ -345,6 +345,11 @@ func TestSalesBetweenABusinessAndAPerson(t *testing.T) {
 	if len(byDoc["sales"].([]any)) < 4 {
 		t.Fatalf("by an invoice: %v", byDoc)
 	}
+	// As the app's client sends it: the colon percent-encoded.
+	byOrder := w.owner.must(200, "GET", "/v1/customer-sales/invoice%3A"+inv1["number"].(string)+"/sales?summary=true", nil)
+	if byOrder["totals"] == nil {
+		t.Fatalf("by an invoice, encoded: %v", byOrder)
+	}
 	w.owner.must(400, "GET", "/v1/customer-sales/nonsense/sales", nil)
 	w.owner.must(404, "GET", "/v1/customer-sales/order:P-NOSUCH/sales", nil)
 }
