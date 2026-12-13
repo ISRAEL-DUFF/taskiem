@@ -243,3 +243,23 @@ Future<YouWithdrawRequestFingerprint> withdrawFingerprintProof(Auth auth, int am
   }
   return YouWithdrawRequestFingerprint(keyId: id, challenge: c.challenge, signature: sig);
 }
+
+/// Pay from wallet on a bill confirmed with this phone's fingerprint (the
+/// PIN sheet's fingerprint key; docs/spec/invoices-and-money-log.md §6.7):
+/// the server's words for that bill and amount signed after the
+/// fingerprint; the proof POST /v1/bills/{id}/pay-now takes. Throws as
+/// [payByFingerprint] does.
+Future<PayBillNowRequestFingerprint> billFingerprintProof(Auth auth, String bill, int amountKobo, {int? partKobo}) async {
+  final user = _userOf(auth);
+  final id = await payKeyHere(auth);
+  if (user == null || id == null) throw ApiError(403, {'code': 'no_fingerprint', 'error': 'Your fingerprint is not on for this phone.'});
+  final c = await auth.api.billPayNowFingerprint(id: bill, body: BillPayNowFingerprintRequest(keyId: id, amountKobo: partKobo));
+  final String sig;
+  try {
+    sig = await payKeys.sign(payKeyAlias(user), c.challenge, prompt: 'Pay ${_naira(amountKobo)}');
+  } on FingerprintGone {
+    await turnOffFingerprintHere(auth);
+    rethrow;
+  }
+  return PayBillNowRequestFingerprint(keyId: id, challenge: c.challenge, signature: sig);
+}

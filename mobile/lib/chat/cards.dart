@@ -17,12 +17,17 @@ import '../kit/motion.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'bill_pay_now.dart' show BillsLive;
 import 'deal.dart';
 import 'words.dart';
 
 /// `.tk-chatcard`: the frame, inside its bubble.
 class CardFrame extends StatelessWidget {
-  const CardFrame({super.key, required this.card, required this.title, required this.mine, required this.now, this.current, this.view, required this.actions, this.deal});
+  const CardFrame({super.key, required this.card, required this.title, required this.mine, required this.now, this.current, this.view, required this.actions, this.deal, this.pill});
+
+  /// The state as read live (a bill's: Paid once paid, whichever way),
+  /// over what the cards say.
+  final CardStatus? pill;
 
   final LinkDocCard card;
 
@@ -43,7 +48,7 @@ class CardFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final st = cardStatus(current ?? card, now);
+    final st = pill ?? cardStatus(current ?? card, now);
     final steps = stepsFor(card);
     final step = st.step;
     final amount = card.amountKobo;
@@ -265,7 +270,14 @@ class CardPill extends StatelessWidget {
 /// A card's button (`.tk-chatcard-actions button.small`): a 40 px pill,
 /// on the panel with a line round it, or the primary colour.
 class CardButton extends StatelessWidget {
-  const CardButton({super.key, required this.label, this.onTap, this.primary = false, this.busy = false, this.semantics});
+  const CardButton({super.key, required this.label, this.onTap, this.primary = false, this.busy = false, this.semantics, this.icon, this.lines = 1});
+
+  /// How many lines its words may take (a button alone on its row wraps
+  /// with large text rather than be cut).
+  final int lines;
+
+  /// A line icon before the words (Pay by transfer's bank).
+  final String? icon;
 
   final String label;
   final VoidCallback? onTap;
@@ -294,15 +306,32 @@ class CardButton extends StatelessWidget {
         onTap: busy ? null : onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: lines > 1 ? 6 : 0),
           alignment: Alignment.center,
           decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink),
-          ),
+          child: icon == null
+              ? Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TkIcon(icon!, size: 16, stroke: 1.9, color: ink),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: lines,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink),
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     ));
@@ -312,7 +341,21 @@ class CardButton extends StatelessWidget {
 /// What a card's buttons do: a step taken from the card, as the web's
 /// CardActions takes it, and the document opened.
 class CardActs {
-  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.said});
+  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.said, this.bills, this.onTransfer, this.onWallet});
+
+  /// The bills read live (bill_pay_now.dart): a bill's card shows Pay by
+  /// transfer and Pay from wallet when its bill says how it can be paid.
+  final BillsLive? bills;
+
+  /// Pay by transfer on a bill's card: its account number asked for; the
+  /// transfer card comes into the chat.
+  final void Function(LinkDocCard card)? onTransfer;
+
+  /// Pay from wallet (or Ask to pay from wallet) on a bill's card.
+  final void Function(LinkDocCard card)? onWallet;
+
+  /// The bills paid in full, by their number, as the chat's receipts say.
+  Set<String> paid = {};
 
   final Auth auth;
 
@@ -417,6 +460,32 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
       }
     case 'bill:bill':
       if (can('invoice.manage')) {
+        // Read live: Pay by transfer and Pay from wallet, as the bill says
+        // it can be paid now; nothing once paid; the old Pay where the
+        // bill cannot be read.
+        final b = acts.bills?.of(card.id ?? ref);
+        if (acts.paid.contains(ref) || b?.status == 'paid') return const [];
+        if (b != null) {
+          final ways = b.waysToPay ?? const <String>[];
+          final transfer = ways.contains('transfer');
+          final wallet = ways.contains('wallet_now') || ways.contains('wallet_approval');
+          if (b.dueKobo <= 0 || acts.bills!.paying(card.id ?? ref)) return const [];
+          if (transfer || wallet) {
+            return [
+              PayButtons(
+                reference: ref,
+                amountKobo: b.dueKobo,
+                busy: acts.busy,
+                transferOff: const ['asking', 'open', 'expired', 'part'].contains(b.transfer?.state),
+                onTransfer: transfer && acts.onTransfer != null ? () => acts.onTransfer!(card) : null,
+                onWallet: wallet && acts.onWallet != null ? () => acts.onWallet!(card) : null,
+                walletLabel: ways.contains('wallet_now') ? 'Pay from wallet' : 'Ask to pay from wallet',
+              ),
+            ];
+          }
+        } else if (acts.bills != null && !acts.bills!.failed(card.id ?? ref)) {
+          return const [];
+        }
         return [
           CardButton(
             label: 'Pay${card.amountKobo != null ? ' ${naira(card.amountKobo!)}' : ''}',
@@ -547,7 +616,11 @@ class TaskiemNote extends StatelessWidget {
 /// line, the words left-aligned, the time small and muted at the end;
 /// [more] (a fold's link, Try again) inside the box under the words.
 class DiaryLine extends StatelessWidget {
-  const DiaryLine({super.key, required this.words, this.sub, required this.when, this.time, this.more, this.onTap, this.semantics});
+  const DiaryLine({super.key, required this.words, this.sub, required this.when, this.time, this.more, this.onTap, this.semantics, this.icon = 'tick'});
+
+  /// The mark at the start: the tick; a clock for what waits (sent for
+  /// approval).
+  final String icon;
 
   final String words;
   final String? sub;
@@ -649,7 +722,7 @@ class DiaryLine extends StatelessWidget {
                           ),
                         ),
                         // Kept on the middle of the first line as the words grow.
-                        Positioned(left: 0, top: 1.5 + (MediaQuery.textScalerOf(context).scale(18.2) - 18.2) / 2, child: TkIcon('tick', size: 15, color: t.ok)),
+                        Positioned(left: 0, top: 1.5 + (MediaQuery.textScalerOf(context).scale(18.2) - 18.2) / 2, child: TkIcon(icon, size: 15, color: icon == 'tick' ? t.ok : t.muted)),
                       ],
                     ),
                   ),
@@ -723,6 +796,46 @@ class CardProgress extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The two ways to pay on an invoice's, bill's or order's card in a chat
+/// (docs/spec/mobile-app-look.md, "Paying in the chat"; the drawing "Pay
+/// in the chat"): "Pay by transfer" (soft, the bank's icon) over "Pay from
+/// wallet" (filled), stacked the card's whole width. Pay by transfer is off
+/// while a number is open for it (its card in the chat holds it); Pay from
+/// wallet stays. [walletLabel] is "Ask to pay from wallet" for staff whose
+/// payment goes for approval. Either may be left out.
+class PayButtons extends StatelessWidget {
+  const PayButtons({super.key, this.onTransfer, this.onWallet, this.walletLabel = 'Pay from wallet', this.transferOff = false, this.busy = false, this.reference = '', this.amountKobo});
+
+  final VoidCallback? onTransfer;
+  final VoidCallback? onWallet;
+  final String walletLabel;
+  final bool transferOff;
+  final bool busy;
+
+  /// The document's number and what is due, for a screen reader.
+  final String reference;
+  final int? amountKobo;
+
+  @override
+  Widget build(BuildContext context) {
+    final what = [if (amountKobo != null) naira(amountKobo!), if (reference.isNotEmpty) reference].join(', ');
+    final tail = what.isEmpty ? '' : ', $what';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (onTransfer != null)
+          Opacity(
+            opacity: transferOff ? 0.5 : 1,
+            child: CardButton(label: 'Pay by transfer', icon: 'b-bank', lines: 2, busy: busy, semantics: 'Pay by transfer$tail', onTap: transferOff ? null : onTransfer),
+          ),
+        if (onTransfer != null && onWallet != null) const SizedBox(height: 6),
+        if (onWallet != null) CardButton(label: walletLabel, icon: 'b-money-out', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: onWallet),
+      ],
     );
   }
 }

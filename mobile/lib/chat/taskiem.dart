@@ -27,6 +27,7 @@ import '../theme/theme.dart';
 import 'alerts.dart';
 import 'attachments.dart';
 import 'cards.dart';
+import 'receipts.dart' show openReceiptByNumber, receiptLineOf;
 import 'chat_link_page.dart' show showCustomersSheet;
 import 'chats.dart';
 import 'composer.dart';
@@ -1522,6 +1523,21 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           }
           if (m.kind == 'pay_ready') {
             return PayReadyCard(auth: d.chats.auth, text: m.text, payment: m.payment, status: m.paymentStatus, kind: m.paymentKind, onDone: d.pull);
+          }
+          // A customer's payment and its receipt (invoices-and-money-log.md
+          // §6.7): "Received ₦1,400 from Vedhub · RCT-2026-0042", a line
+          // that opens the receipt.
+          if (m.kind == 'customer_receipt') {
+            final words = m.text;
+            final opens = receiptLineOf(words) != null;
+            return DiaryLine(
+              key: ValueKey('receipt-${x.id}'),
+              words: words,
+              when: clock(m.createdAt),
+              time: clock(m.createdAt),
+              semantics: opens ? true : null,
+              onTap: opens ? () => unawaited(openReceiptByNumber(context, d.chats.auth, words)) : null,
+            );
           }
           if (m.kind == 'receipt' || m.kind == 'paid_you') return PayChatCard(auth: d.chats.auth, kind: m.kind, text: m.text, payment: m.payment, status: m.paymentStatus);
           // startsRun: a run is one side's.

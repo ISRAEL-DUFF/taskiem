@@ -19,6 +19,7 @@ import 'attachments.dart';
 import 'bookings_page.dart' show orderStatus;
 import 'link_preview.dart' show LinkPreviewCard, LinkedText;
 import 'rating.dart' show RateCard;
+import 'receipts.dart' show CreditCardView, ReceiptCardView;
 import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration;
 import 'chats.dart' show ChatAvatar;
 import 'saved_card.dart' show SavedCardView;
@@ -111,8 +112,13 @@ int deliveryStep(DeliveryProgress d) => switch (d.status) {
 /// act on it. As drawn: the kind small in capitals with its state as a
 /// pill, the amount large, a line of what it is, then its button.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet});
+  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay});
   final CustomerCard card;
+
+  /// Its two ways to pay (PayButtons: Pay by transfer, Pay from wallet),
+  /// where the server says `ways_to_pay`; its action is then the quiet
+  /// row under them (View invoice, View order).
+  final Widget? pay;
 
   /// Pay from my wallet, beside its Pay (the person's side, where the
   /// server offers it).
@@ -131,7 +137,8 @@ class DoorCard extends StatelessWidget {
     final kicker = [cardKind(c), if ((c.reference ?? '').isNotEmpty && !c.title.contains(c.reference!)) c.reference!].join(' · ');
     final due = c.type == 'pay' || (c.type == 'invoice' && (c.totalKobo ?? 0) > 0 && c.status != 'paid');
     final d = c.delivery;
-    final amount = c.totalKobo;
+    // What is due now, read live, on a card still due.
+    final amount = due && (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo;
     return Semantics(
       container: true,
       label: '${cardKind(c)}: ${c.title}',
@@ -173,11 +180,16 @@ class DoorCard extends StatelessWidget {
           // (View order ›, under a hairline); any other a button.
           // An order still waiting for its payment: from the wallet, over
           // its foot.
-          if (onWallet != null && c.type == 'order') ...[
+          if (pay != null) ...[const SizedBox(height: 10), pay!],
+          if (pay != null && action != null && onAction != null)
+            CardViewRow(label: action!, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
+          else if (onWallet != null && c.type == 'order') ...[
             const SizedBox(height: 10),
             CardButton(label: 'Pay from my wallet', semantics: 'Pay ${c.reference ?? ''} from my wallet', onTap: onWallet),
           ],
-          if (action != null && onAction != null && (c.type == 'order' || c.type == 'delivery'))
+          if (pay != null)
+            const SizedBox.shrink()
+          else if (action != null && onAction != null && (c.type == 'order' || c.type == 'delivery'))
             CardViewRow(label: action!, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
           else if (action != null && onAction != null) ...[
             const SizedBox(height: 10),
@@ -266,6 +278,8 @@ class DoorBubble extends StatelessWidget {
     this.cardAction,
     this.onCard,
     this.onWallet,
+    this.pay,
+    this.onPdf,
     this.under,
     this.local,
     this.warn = false,
@@ -310,6 +324,12 @@ class DoorBubble extends StatelessWidget {
   /// The card's Pay from my wallet (the person's side).
   final VoidCallback? onWallet;
 
+  /// The card's two ways to pay (DoorCard.pay).
+  final Widget? pay;
+
+  /// A receipt's Download PDF.
+  final VoidCallback? onPdf;
+
   /// Under the bubble: Stop offers from {business}.
   final Widget? under;
 
@@ -347,8 +367,18 @@ class DoorBubble extends StatelessWidget {
                   SavedCardView(card: c.saved!, mine: mine, onSave: onCard)
                 else if (c.type == 'rate' && onRate != null)
                   RateCard(card: c, rated: rated ?? c.rated, onRate: onRate, onChange: onRateChange)
+                else if (c.type == 'receipt' && c.receipt != null)
+                  ReceiptCardView(
+                    receipt: c.receipt!,
+                    voided: c.status == 'voided' ? true : null,
+                    who: mine ? '$other paid you · Taskiem sent this for you' : 'You paid $other',
+                    onView: onCard,
+                    onPdf: onPdf,
+                  )
+                else if (c.type == 'credit' && c.credit != null)
+                  CreditCardView(credit: c.credit!, words: c.line ?? '', business: mine ? '' : other, onView: onCard)
                 else
-                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet),
+                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],

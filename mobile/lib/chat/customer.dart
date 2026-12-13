@@ -19,6 +19,7 @@
 // line that cannot take a message is not offered and says why; on WhatsApp
 // the 24 hours and the template hold; cards, offers and files go in the app.
 
+import 'receipts.dart' show openCreditPage, openDocPdf, openReceiptPage;
 import 'pay_chip.dart' show PayChip, mayHoldAccount, mayPayFromMessages;
 import 'save_as.dart' show saveAsItems, saveNamed;
 import 'saved_card.dart' show askShare, saveSavedCard, sendSaved;
@@ -1142,7 +1143,15 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     sender: m.m.mine ? m.m.senderName : null,
                                     card: m.m.card,
                                     // A customer's saved thing: Save this, into the business's Saved.
-                                    onCard: !m.m.mine && m.m.card?.saved != null ? () => saveSavedCard(context, d.chats.auth, m.m.card!.saved!, mine: false) : null,
+                                    onCard: !m.m.mine && m.m.card?.saved != null
+                                        ? () => saveSavedCard(context, d.chats.auth, m.m.card!.saved!, mine: false)
+                                        // The receipt Taskiem made for the business: its page.
+                                        : m.m.card?.receipt != null
+                                        ? () => openReceiptPage(context, d.chats.auth, m.m.card!.receipt!, business: d.chats.auth.me?.tenantName ?? '', from: title, pdfPath: '/v1/receipts/${Uri.encodeComponent(m.m.card!.receipt!.id)}/pdf')
+                                        : m.m.card?.credit != null
+                                        ? () => openCreditPage(context, d.chats.auth, m.m.card!.credit!, business: d.chats.auth.me?.tenantName ?? '', words: m.m.card!.line ?? '', pdfPath: '/v1/credit-notes/${Uri.encodeComponent(m.m.card!.credit!.id)}/pdf')
+                                        : null,
+                                    onPdf: m.m.card?.receipt != null ? () => openDocPdf(context, d.chats.auth, '/v1/receipts/${Uri.encodeComponent(m.m.card!.receipt!.id)}/pdf', m.m.card!.receipt!.number) : null,
                                     attachment: m.m.attachment,
                                     offer: m.m.offer == true,
                                     local: m.file,
