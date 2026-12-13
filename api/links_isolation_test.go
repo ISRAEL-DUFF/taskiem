@@ -429,6 +429,15 @@ func TestLinkIsolationBills(t *testing.T) {
 	if _, err := w.srv.LinkReconcile(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// The buyer's copy of the receipt card: its PDF, through the door.
+	var rid string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id::text FROM customer_receipts WHERE tenant_id = $1 AND invoice_id = $2`, sellerID, x["id"]).Scan(&rid); err != nil {
+		t.Fatalf("the receipt: %v", err)
+	}
+	linkID := buyer.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
+	if st, _, body := buyer.rawGet(t, "/v1/link-chats/"+linkID+"/receipts/"+rid+"/pdf"); st != 200 || !strings.HasPrefix(body, "%PDF") {
+		t.Fatalf("the buyer's receipt PDF: %d %.200s", st, body)
+	}
 	w.srv.WaitBackground()
 
 	seen := log.take()

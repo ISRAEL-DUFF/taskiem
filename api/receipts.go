@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -774,6 +775,11 @@ func (s *Server) receiptRoutes(r chi.Router) {
 	r.With(read).Get("/receipts/{id}/pdf", s.getReceiptPDF)
 	r.With(read).Get("/credit-notes/{id}", s.getCreditNote)
 	r.With(read).Get("/credit-notes/{id}/pdf", s.getCreditNotePDF)
+	// The buyer's copy, in a linked business's chat: the seller's paper of
+	// a bill of this buyer's, through the link (reading a bill needs
+	// invoice.read).
+	r.With(read).Get("/link-chats/{link}/receipts/{receipt}/pdf", s.getLinkReceiptPDF)
+	r.With(read).Get("/link-chats/{link}/credit-notes/{credit}/pdf", s.getLinkCreditNotePDF)
 }
 
 // listInvoiceReceipts is GET /v1/invoices/{id}/receipts: the invoice's
@@ -999,6 +1005,108 @@ func writePDF(w http.ResponseWriter, name string, out []byte) {
 	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(out) //nolint:gosec // a PDF made here from the business's own record, sent as application/pdf with nosniff
+}
+
+// --- reading: the linked buyer ---
+
+// getLinkReceiptPDF is GET /v1/link-chats/{link}/receipts/{receipt}/pdf:
+// the PDF of a receipt the linked seller made for a bill of the caller's,
+// the same paper as the seller's own.
+func (s *Server) getLinkReceiptPDF(w http.ResponseWriter, r *http.Request) {
+	s.linkDocPDF(w, r, "receipt", chi.URLParam(r, "receipt"))
+}
+
+// getLinkCreditNotePDF is GET /v1/link-chats/{link}/credit-notes/{credit}/pdf.
+func (s *Server) getLinkCreditNotePDF(w http.ResponseWriter, r *http.Request) {
+	s.linkDocPDF(w, r, "credit", chi.URLParam(r, "credit"))
+}
+
+// linkDocPDF reads a receipt's (kind receipt) or credit note's PDF across
+// the link. In the buyer's scope it reads only its own bills of that link
+// (the invoices they mirror); then it goes through the door
+// (taskiem_link_enter, audited in both chains, the seller's Money on),
+// and in the seller's scope alone reads the paper by its id, answered only
+// when it is of one of those invoices, made out to this buyer. Anything
+// else is 404: another buyer's, an order's, a link that is not this one.
+func (s *Server) linkDocPDF(w http.ResponseWriter, r *http.Request, kind, id string) {
+	link, err := linkParam(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	doc, err := uuid.Parse(id)
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	p := principalFrom(r.Context())
+	ctx := r.Context()
+	var out []byte
+	var number string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if s.Invoices == nil {
+			return pgx.ErrNoRows
+		}
+		// The buyer's side: its own bills of this link.
+		rows, err := tx.Query(ctx, `SELECT source_id FROM bills WHERE tenant_id = $1 AND link_id = $2`, p.TenantID, link)
+		if err != nil {
+			return err
+		}
+		sources, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
+		if len(sources) == 0 {
+			return pgx.ErrNoRows
+		}
+		detail, _ := json.Marshal(map[string]any{kind: doc.String()})
+		seller, err := links.EnterTx(ctx, tx, link, "link.bill."+kind, detail, links.Actor{Type: p.ActorType(), ID: p.Actor()})
+		if err != nil {
+			return err
+		}
+		// From here the scope is the seller's alone.
+		var invoice *uuid.UUID
+		switch kind {
+		case "receipt":
+			rc, err := receipts.Get(ctx, tx, seller, doc.String())
+			if errors.Is(err, receipts.ErrNotFound) {
+				return pgx.ErrNoRows
+			}
+			if err != nil {
+				return err
+			}
+			invoice = rc.InvoiceID
+		default:
+			c, err := receipts.GetCredit(ctx, tx, seller, doc.String())
+			if errors.Is(err, receipts.ErrNotFound) {
+				return pgx.ErrNoRows
+			}
+			if err != nil {
+				return err
+			}
+			invoice = &c.InvoiceID
+		}
+		if invoice == nil || !slices.Contains(sources, *invoice) {
+			return pgx.ErrNoRows
+		}
+		x, err := s.Invoices.Get(ctx, tx, seller, invoice.String())
+		if err != nil {
+			return pgx.ErrNoRows
+		}
+		if buyer, ok := links.BuyerOf(x.Customer.Key); !ok || buyer != p.TenantID {
+			return pgx.ErrNoRows
+		}
+		if kind == "receipt" {
+			out, number, err = s.receiptPDFTx(ctx, tx, seller, doc.String())
+		} else {
+			out, number, err = s.creditPDFTx(ctx, tx, seller, doc.String())
+		}
+		return err
+	}); err != nil {
+		s.fail(w, r, linkErr(err))
+		return
+	}
+	writePDF(w, number, out)
 }
 
 // --- reading: the person ---

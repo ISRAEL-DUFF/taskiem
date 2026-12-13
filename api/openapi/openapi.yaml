@@ -12894,6 +12894,76 @@ paths:
                 format: binary
         default:
           $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/receipts/{receipt}/pdf:
+    get:
+      operationId: getLinkReceiptPDF
+      tags:
+      - Links
+      summary: A linked supplier's receipt, as a PDF
+      description: 'The buyer''s copy of a receipt card in a linked business''s chat: the supplier''s receipt PDF, the same paper as its own, read through the link (audited on both sides as `link.bill.receipt`). Only a receipt of an invoice mirrored as one of the caller''s bills on this link, made out to the caller; 404 for anything else (another buyer''s, an order''s, a link not the caller''s). 409 when the supplier has Money off.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/credit-notes/{credit}/pdf:
+    get:
+      operationId: getLinkCreditNotePDF
+      tags:
+      - Links
+      summary: A linked supplier's credit note, as a PDF
+      description: 'The buyer''s copy of a credit card in a linked business''s chat: the supplier''s credit note PDF, read through the link as a receipt''s is (`link.bill.credit`); 404 for one not of the caller''s bills on this link.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/receipts/{receipt}:
     get:
       operationId: getMyReceipt

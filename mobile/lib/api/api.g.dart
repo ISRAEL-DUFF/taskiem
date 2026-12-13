@@ -2416,6 +2416,16 @@ class TaskiemApi {
     await _t.send('GET', '/v1/credit-notes/${Uri.encodeComponent(id)}/pdf');
   }
 
+  /// A linked supplier's receipt, as a PDF (`GET /v1/link-chats/{link}/receipts/{receipt}/pdf`)
+  Future<void> getLinkReceiptPDF({required String link, required String receipt}) async {
+    await _t.send('GET', '/v1/link-chats/${Uri.encodeComponent(link)}/receipts/${Uri.encodeComponent(receipt)}/pdf');
+  }
+
+  /// A linked supplier's credit note, as a PDF (`GET /v1/link-chats/{link}/credit-notes/{credit}/pdf`)
+  Future<void> getLinkCreditNotePDF({required String link, required String credit}) async {
+    await _t.send('GET', '/v1/link-chats/${Uri.encodeComponent(link)}/credit-notes/${Uri.encodeComponent(credit)}/pdf');
+  }
+
   /// Your tools (`GET /v1/tools`)
   Future<ListToolsResponse> listTools({String? environment}) async {
     final j = await _t.send('GET', '/v1/tools', query: {'environment': ?environment});

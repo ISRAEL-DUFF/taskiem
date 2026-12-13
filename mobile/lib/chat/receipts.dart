@@ -297,7 +297,8 @@ class CreditCardView extends StatelessWidget {
 /// Paid in full (or what is still to pay, or Voided), whom from, when, how,
 /// the invoice and the order, the check link; Download PDF and Share at
 /// the foot. Built from the card's own copy: [pdfPath] is where its PDF is
-/// read (none for a receipt another business keeps: Share sends the link).
+/// read (a linked supplier's through the link; none where it cannot be
+/// read: Share sends the link).
 class ReceiptPage extends StatelessWidget {
   const ReceiptPage({super.key, required this.auth, required this.receipt, required this.business, required this.from, this.pdfPath});
 

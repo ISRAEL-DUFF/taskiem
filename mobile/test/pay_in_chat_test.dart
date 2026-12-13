@@ -314,6 +314,45 @@ void main() {
     await _drain(t);
   });
 
+  testWidgets('the buyer\'s side: Download PDF on the receipt card and page, and the credit note\'s, through the link', (t) async {
+    _phone(t, 2000);
+    final calls = <http.Request>[];
+    const base = '/v1/link-chats/$linkId';
+    final l = linkedChat(
+      extra: [billCard(), receiptCard(), creditCard()],
+      bill: () => billJson(due: 0),
+      calls: calls,
+      also: (req) async => req.url.path == '$base/receipts/r-RCT-2026-0042/pdf' || req.url.path == '$base/credit-notes/c-1/pdf'
+          ? http.Response.bytes(utf8.encode('%PDF-1.4'), 200, headers: {'content-type': 'application/pdf'})
+          : null,
+    );
+    final was = pdfPages;
+    pdfPages = (bytes, name, onPage) => const SizedBox();
+    addTearDown(() => pdfPages = was);
+    await _linked(t, l);
+    expect(find.text('You paid Mama Tunde\'s Market'), findsOneWidget);
+    await _press(t, 'Download PDF of RCT-2026-0042');
+    expect(calls.where((r) => r.url.path == '$base/receipts/r-RCT-2026-0042/pdf'), hasLength(1));
+    expect(calls.where((r) => r.url.path.startsWith('/v1/receipts/')), isEmpty, reason: 'the seller\'s own route is not the buyer\'s');
+    expect(find.byType(PdfViewerScreen), findsOneWidget);
+
+    await t.pumpWidget(const SizedBox());
+    await _linked(t, l);
+    await _press(t, 'View receipt RCT-2026-0042');
+    expect(find.text('Receipt RCT-2026-0042'), findsOneWidget);
+    await _press(t, 'Download');
+    expect(calls.where((r) => r.url.path == '$base/receipts/r-RCT-2026-0042/pdf'), hasLength(2));
+    expect(find.byType(PdfViewerScreen), findsOneWidget);
+
+    await t.pumpWidget(const SizedBox());
+    await _linked(t, l);
+    await _press(t, 'View credit note CRN-2026-0003');
+    await _press(t, 'Download');
+    expect(calls.where((r) => r.url.path == '$base/credit-notes/c-1/pdf'), hasLength(1));
+    expect(find.byType(PdfViewerScreen), findsOneWidget);
+    await _drain(t);
+  });
+
   testWidgets('a receipt voided: the line, and its card Voided', (t) async {
     _phone(t, 2000);
     await _linked(t, linkedChat(extra: [billCard(), receiptCard(), receiptCard(event: 'voided', id: 'rc-2', at: '2026-11-11T12:39:00Z')], bill: () => billJson()));

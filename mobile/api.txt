@@ -516,6 +516,8 @@ getReceipt
 getReceiptPDF
 getCreditNote
 getCreditNotePDF
+getLinkReceiptPDF
+getLinkCreditNotePDF
 listTools
 readTool
 startTool

@@ -1172,9 +1172,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final chats = widget.data.chats;
     final name = widget.data.conv.name;
     final r = card.receipt;
+    // Ours (the seller's copy) is read by its id; theirs, a bill's from
+    // this supplier, through the link: the same PDF.
+    final link = '/v1/link-chats/${Uri.encodeComponent(widget.data.conv.link)}';
     if (card.doc == 'receipt' && r != null) {
-      // Ours (the seller's copy) is read by its id; theirs only as sent.
-      final pdf = mine ? '/v1/receipts/${Uri.encodeComponent(r.id)}/pdf' : null;
+      final pdf = mine ? '/v1/receipts/${Uri.encodeComponent(r.id)}/pdf' : '$link/receipts/${Uri.encodeComponent(r.id)}/pdf';
       final business = mine ? (chats.auth.me?.tenantName ?? '') : name;
       final from = mine ? name : (chats.auth.me?.tenantName ?? 'You');
       return ReceiptCardView(
@@ -1182,12 +1184,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
         voided: voided ? true : null,
         who: mine ? '$name paid you · Taskiem sent this for you' : 'You paid $name',
         onView: () => openReceiptPage(context, chats.auth, r, business: business, from: from, pdfPath: pdf),
-        onPdf: pdf == null ? null : () => openDocPdf(context, chats.auth, pdf, r.number, from: business),
+        onPdf: () => openDocPdf(context, chats.auth, pdf, r.number, from: business),
       );
     }
     final c = card.credit;
     if (card.doc == 'credit' && c != null) {
-      final pdf = mine ? '/v1/credit-notes/${Uri.encodeComponent(c.id)}/pdf' : null;
+      final pdf = mine ? '/v1/credit-notes/${Uri.encodeComponent(c.id)}/pdf' : '$link/credit-notes/${Uri.encodeComponent(c.id)}/pdf';
       return CreditCardView(
         credit: c,
         words: card.note ?? '',
