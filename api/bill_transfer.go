@@ -61,6 +61,9 @@ type billWithWays struct {
 	links.Bill
 	Transfer  *billTransferView `json:"transfer"`
 	WaysToPay []string          `json:"ways_to_pay"`
+	// PayNow is how Pay from wallet goes (GET /v1/bills/{id} only):
+	// wallet to wallet or by bank, its fee, when it arrives, in words.
+	PayNow *billRoute `json:"pay_now,omitempty"`
 }
 
 // transferOf is the bill's account number in its state at now; nil when

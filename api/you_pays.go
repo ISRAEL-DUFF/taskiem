@@ -743,6 +743,9 @@ type youPaysRow struct {
 	// once the bank sent the payment back.
 	outcome string
 	undone  bool
+	// why is what the count says of it, when not a wallet on You's (a
+	// bill paid from a business's wallet, bill_wallet.go).
+	why string
 }
 
 const youPaysRowCols = `y.payment_id, y.person_id, y.kind, y.business_id, y.reference, y.chat_id, y.group_id, y.to_wallet, y.state, y.settled_at IS NOT NULL, p.payout_ref, y.amount_kobo,
@@ -1225,6 +1228,9 @@ func (s *Server) youPaysCountTx(ctx context.Context, tx pgx.Tx, business uuid.UU
 	defer func() { _ = sp.Rollback(ctx) }()
 	by := "system:" + runtime.WalletTransferChannel
 	reasons := []string{"paid from the customer's Taskiem wallet"}
+	if y.why != "" {
+		reasons = []string{y.why}
+	}
 	var after func(context.Context) error
 	refused := false
 	switch y.kind {

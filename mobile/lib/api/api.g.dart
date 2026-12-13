@@ -2348,10 +2348,22 @@ class TaskiemApi {
     return CustomerTransfer.fromJson(j as Map<String, dynamic>);
   }
 
+  /// One bill (`GET /v1/bills/{id}`)
+  Future<Bill> getBill({required String id}) async {
+    final j = await _t.send('GET', '/v1/bills/${Uri.encodeComponent(id)}');
+    return Bill.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Pay a bill from the wallet (`POST /v1/bills/{id}/pay-now`)
   Future<PayBillNowResponse> payBillNow({required PayBillNowRequest body, required String id, required String idempotencyKey}) async {
     final j = await _t.send('POST', '/v1/bills/${Uri.encodeComponent(id)}/pay-now', body: body.toJson(), headers: {'Idempotency-Key': idempotencyKey});
     return PayBillNowResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A fingerprint challenge for paying a bill (`POST /v1/bills/{id}/pay-now/fingerprint`)
+  Future<BillPayNowFingerprintResponse> billPayNowFingerprint({required BillPayNowFingerprintRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/bills/${Uri.encodeComponent(id)}/pay-now/fingerprint', body: body.toJson());
+    return BillPayNowFingerprintResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// A receipt of yours (`GET /v1/me/chats/{id}/receipts/{receipt}`)
@@ -22801,7 +22813,7 @@ class AskBillTransferRequest {
 }
 
 class Bill {
-  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, required this.payingKobo, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
+  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, this.payNow, required this.payingKobo, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
 
   final bool allowPartPayments;
   final int amountKobo;
@@ -22825,6 +22837,9 @@ class Bill {
   final String? payBankName;
   /// The supplier's invoice page, which takes a card or a transfer
   final String? payLink;
+  /// GET /v1/bills/{id} only, with wallet_now or wallet_approval: how Pay from
+  /// wallet goes, for the sheet to say before it asks to confirm
+  final BillPayNow? payNow;
   /// A payment from Taskiem under way
   final int payingKobo;
   /// The supplier's invoice number
@@ -22845,9 +22860,9 @@ class Bill {
   /// How the bill can be paid now, the default first; transfer (an account
   /// number for one payment), taskiem (from the business's payments account),
   /// checkout (the supplier's page); with taskiem, one of wallet_now (the
-  /// caller pays at once with their PIN: POST /v1/bills/{id}/pay-now) or
-  /// wallet_approval (the button reads "Ask to pay from wallet": the same route
-  /// sends it for approval)
+  /// caller pays at once, confirming in the sheet: POST /v1/bills/{id}/pay-now;
+  /// `pay_now` says how it goes) or wallet_approval (the button reads "Ask to
+  /// pay from wallet": the same route sends it for approval)
   final List<String>? waysToPay;
 
   factory Bill.fromJson(Map<String, dynamic> j) => Bill(
@@ -22866,6 +22881,7 @@ class Bill {
         payAccountNumber: j['pay_account_number'] == null ? null : j['pay_account_number'] as String,
         payBankName: j['pay_bank_name'] == null ? null : j['pay_bank_name'] as String,
         payLink: j['pay_link'] == null ? null : j['pay_link'] as String,
+        payNow: j['pay_now'] == null ? null : BillPayNow.fromJson(j['pay_now'] as Map<String, dynamic>),
         payingKobo: (j['paying_kobo'] as num).toInt(),
         reference: j['reference'] as String,
         sentKobo: (j['sent_kobo'] as num).toInt(),
@@ -22893,6 +22909,7 @@ class Bill {
         'pay_account_number': ?payAccountNumber,
         'pay_bank_name': ?payBankName,
         'pay_link': ?payLink,
+        'pay_now': ?payNow?.toJson(),
         'paying_kobo': payingKobo,
         'reference': reference,
         'sent_kobo': sentKobo,
@@ -22902,6 +22919,50 @@ class Bill {
         'transfer': ?transfer?.toJson(),
         'uncounted_kobo': uncountedKobo,
         'ways_to_pay': ?waysToPay?.map((e) => e).toList(),
+      };
+}
+
+/// GET /v1/bills/{id} only, with wallet_now or wallet_approval: how Pay from
+/// wallet goes, for the sheet to say before it asks to confirm
+class BillPayNow {
+  const BillPayNow({required this.arrives, this.feeKobo, required this.note, required this.route, required this.stepUp, this.why});
+
+  final String arrives;
+  /// 0 wallet to wallet; by bank, the fee the payments account quotes, absent
+  /// when it quotes none ("a small bank fee")
+  final int? feeKobo;
+  /// What the sheet says, in words: "Kola Supplies has no Taskiem wallet, so
+  /// this goes by bank transfer. Fee about ₦25 · arrives in a few minutes."
+  final String note;
+  /// wallet: to the supplier's Taskiem wallet, at once and free (both
+  /// businesses hold Taskiem wallets in the same mode, and bills are paid from
+  /// the wallet); bank: a transfer to the supplier's account, as Pay
+  final String route;
+  /// How the caller confirms paying what is due at once, weakest first (pin up
+  /// to ₦100,000, fingerprint up to ₦500,000, passkey); empty for one who
+  /// sends it for approval
+  final List<String> stepUp;
+  /// Why by bank: the supplier has no Taskiem wallet; bills are paid from
+  /// another payments account; the wallets cannot pay each other (another
+  /// mode); paying bills was set up before wallet to wallet (set it up again)
+  final String? why;
+
+  factory BillPayNow.fromJson(Map<String, dynamic> j) => BillPayNow(
+        arrives: j['arrives'] as String,
+        feeKobo: j['fee_kobo'] == null ? null : (j['fee_kobo'] as num).toInt(),
+        note: j['note'] as String,
+        route: j['route'] as String,
+        stepUp: (j['step_up'] as List).map((e) => e as String).toList(),
+        why: j['why'] == null ? null : j['why'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'arrives': arrives,
+        'fee_kobo': ?feeKobo,
+        'note': note,
+        'route': route,
+        'step_up': stepUp.map((e) => e).toList(),
+        'why': ?why,
       };
 }
 
@@ -23059,44 +23120,201 @@ class AskMyOrderTransferRequest {
 }
 
 class PayBillNowRequest {
-  const PayBillNowRequest({this.amountKobo, this.pin});
+  const PayBillNowRequest({this.amountKobo, this.fingerprint, this.passkey, this.pin, this.route});
 
   /// A part payment, where the supplier takes parts; empty pays what is left
   final int? amountKobo;
-  /// The payer's PIN, to pay at once (wallet_now)
+  /// The phone's signature of the bill's challenge, to pay at once up to
+  /// ₦500,000
+  final PayBillNowRequestFingerprint? fingerprint;
+  /// A passkey assertion for money.pay on bill:{id}, to pay at once any amount
+  final Map<String, dynamic>? passkey;
+  /// The payer's PIN, to pay at once up to ₦100,000
   final String? pin;
+  /// The route the sheet showed (`pay_now.route`); refused with 409
+  /// `route_changed` when it is not the route now
+  final String? route;
 
   factory PayBillNowRequest.fromJson(Map<String, dynamic> j) => PayBillNowRequest(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        fingerprint: j['fingerprint'] == null ? null : PayBillNowRequestFingerprint.fromJson(j['fingerprint'] as Map<String, dynamic>),
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
         pin: j['pin'] == null ? null : j['pin'] as String,
+        route: j['route'] == null ? null : j['route'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'fingerprint': ?fingerprint?.toJson(),
+        'passkey': ?passkey,
         'pin': ?pin,
+        'route': ?route,
+      };
+}
+
+/// The phone's signature of the bill's challenge, to pay at once up to
+/// ₦500,000
+class PayBillNowRequestFingerprint {
+  const PayBillNowRequestFingerprint({required this.challenge, required this.keyId, required this.signature});
+
+  final String challenge;
+  final String keyId;
+  final String signature;
+
+  factory PayBillNowRequestFingerprint.fromJson(Map<String, dynamic> j) => PayBillNowRequestFingerprint(
+        challenge: j['challenge'] as String,
+        keyId: j['key_id'] as String,
+        signature: j['signature'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'challenge': challenge,
+        'key_id': keyId,
+        'signature': signature,
       };
 }
 
 class PayBillNowResponse {
-  const PayBillNowResponse({this.approvers, required this.payment, required this.runId, required this.state});
+  const PayBillNowResponse({this.approvers, required this.payment, this.reason, required this.route, required this.runId, required this.state});
 
   final List<String>? approvers;
-  final Map<String, dynamic> payment;
+  final BillPayment payment;
+  /// Why it failed, in words (the wallet's limit, too little in it)
+  final String? reason;
+  final String route;
   final String runId;
+  /// paid: wallet to wallet, the supplier's wallet has it (their invoice counts
+  /// it as its line is written); paying: confirmed, by bank or a transfer not
+  /// made yet (the bill says how it ends); failed: wallet to wallet refused,
+  /// `reason` says why and nothing left the wallet (no bank after it);
+  /// approval: sent to `approvers`
   final String state;
 
   factory PayBillNowResponse.fromJson(Map<String, dynamic> j) => PayBillNowResponse(
         approvers: j['approvers'] == null ? null : (j['approvers'] as List).map((e) => e as String).toList(),
-        payment: j['payment'] as Map<String, dynamic>,
+        payment: BillPayment.fromJson(j['payment'] as Map<String, dynamic>),
+        reason: j['reason'] == null ? null : j['reason'] as String,
+        route: j['route'] as String,
         runId: j['run_id'] as String,
         state: j['state'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'approvers': ?approvers?.map((e) => e).toList(),
-        'payment': payment,
+        'payment': payment.toJson(),
+        'reason': ?reason,
+        'route': route,
         'run_id': runId,
         'state': state,
+      };
+}
+
+class BillPayment {
+  const BillPayment({this.accountName, required this.amountKobo, required this.bill, required this.connection, required this.createdAt, required this.createdBy, this.finishedAt, required this.id, this.pairedAt, this.reason, required this.reference, this.route, this.runId, this.sentAt, required this.status, this.supplierName, required this.token});
+
+  final String? accountName;
+  final int amountKobo;
+  final String bill;
+  final String connection;
+  final DateTime createdAt;
+  final String createdBy;
+  final Object? finishedAt;
+  final String id;
+  /// When the supplier's matching paired the payout with its credit, or the
+  /// business confirmed the pair
+  final Object? pairedAt;
+  /// Why it failed, in words, where known
+  final String? reason;
+  final String reference;
+  /// bank: a payout to the supplier's account, paired by its token; wallet: a
+  /// transfer to the supplier's Taskiem wallet, at once and free, counted
+  /// towards their invoice as it lands (paired_at then)
+  final String? route;
+  final Object? runId;
+  /// When the rail took the money
+  final Object? sentAt;
+  /// unknown: the money went and the workflow ended without saying how; the
+  /// bill stays paying until a person looks
+  final String status;
+  final String? supplierName;
+  /// What the payout's narration carries
+  final String token;
+
+  factory BillPayment.fromJson(Map<String, dynamic> j) => BillPayment(
+        accountName: j['account_name'] == null ? null : j['account_name'] as String,
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        bill: j['bill'] as String,
+        connection: j['connection'] as String,
+        createdAt: DateTime.parse(j['created_at'] as String),
+        createdBy: j['created_by'] as String,
+        finishedAt: j['finished_at'],
+        id: j['id'] as String,
+        pairedAt: j['paired_at'],
+        reason: j['reason'] == null ? null : j['reason'] as String,
+        reference: j['reference'] as String,
+        route: j['route'] == null ? null : j['route'] as String,
+        runId: j['run_id'],
+        sentAt: j['sent_at'],
+        status: j['status'] as String,
+        supplierName: j['supplier_name'] == null ? null : j['supplier_name'] as String,
+        token: j['token'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'account_name': ?accountName,
+        'amount_kobo': amountKobo,
+        'bill': bill,
+        'connection': connection,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'created_by': createdBy,
+        'finished_at': ?finishedAt,
+        'id': id,
+        'paired_at': ?pairedAt,
+        'reason': ?reason,
+        'reference': reference,
+        'route': ?route,
+        'run_id': ?runId,
+        'sent_at': ?sentAt,
+        'status': status,
+        'supplier_name': ?supplierName,
+        'token': token,
+      };
+}
+
+class BillPayNowFingerprintRequest {
+  const BillPayNowFingerprintRequest({this.amountKobo, required this.keyId});
+
+  final int? amountKobo;
+  final String keyId;
+
+  factory BillPayNowFingerprintRequest.fromJson(Map<String, dynamic> j) => BillPayNowFingerprintRequest(
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        keyId: j['key_id'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': ?amountKobo,
+        'key_id': keyId,
+      };
+}
+
+class BillPayNowFingerprintResponse {
+  const BillPayNowFingerprintResponse({required this.challenge, required this.expiresIn, required this.limitKobo});
+
+  final String challenge;
+  final int expiresIn;
+  final int limitKobo;
+
+  factory BillPayNowFingerprintResponse.fromJson(Map<String, dynamic> j) => BillPayNowFingerprintResponse(
+        challenge: j['challenge'] as String,
+        expiresIn: (j['expires_in'] as num).toInt(),
+        limitKobo: (j['limit_kobo'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'challenge': challenge,
+        'expires_in': expiresIn,
+        'limit_kobo': limitKobo,
       };
 }
 

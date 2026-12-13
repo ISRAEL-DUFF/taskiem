@@ -13104,7 +13104,7 @@ paths:
       tags:
       - Links
       summary: Pay a bill from the wallet
-      description: 'Pay from wallet on a linked supplier''s bill. The owner, or anyone with money.pay who holds the role that approves paying bills (`ways_to_pay` has wallet_now), pays at once with their PIN (up to ₦100,000; over it, the passkey in Approvals): the run is started and the payer''s vote is cast with the PIN when it reaches its sign-off. Anyone else (wallet_approval) sends it for approval: `state` approval, `approvers` named. Paying from the wallet closes an open transfer number for the bill. 403 `pin_wrong`, `pin_locked`, `no_pin`, `passkey`; 409 as Pay.'
+      description: 'Pay from wallet on a linked supplier''s bill. The owner, or anyone with money.pay who holds the role that approves paying bills (`ways_to_pay` has wallet_now), pays at once, confirming in the sheet: `pin` up to ₦100,000, `fingerprint` (the phone''s signature of POST /v1/bills/{id}/pay-now/fingerprint''s challenge) up to ₦500,000, `passkey` (an assertion for `money.pay` on `bill:{id}`) for any amount; never sent to Approvals. With no proof: 400 `pin` (what is due fits the PIN) or 403 `step_up`, both with `methods`, `operation` and `target`. Over the PIN''s limit with a PIN, 403 `pin_limit`; over the fingerprint''s, 403 `fingerprint_limit`; `fingerprint_expired`, `fingerprint_wrong`, `pin_wrong`, `pin_locked`, `no_pin`, `passkey` as payments refuse them. The way it goes is the bill''s `pay_now.route`: wallet to wallet (both businesses hold Taskiem wallets in the same mode, and bills are paid from the wallet: at once, free; the answer waits a moment for the transfer and says `paid`, or `failed` with `reason`, nothing going by bank after it), else by bank as Pay does (`paying`). `route`, given, is the route the sheet showed: when it is not the route now, 409 `route_changed` with `pay_now` to show again, and nothing is paid. Anyone else (wallet_approval) sends it for approval: `state` approval, `approvers` named. Paying from the wallet closes an open transfer number for the bill. A repeat with the same Idempotency-Key answers the payment it started, as it stands (200). 409 as Pay (one payment of a bill under way at a time).'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -13133,53 +13133,139 @@ paths:
               properties:
                 pin:
                   type: string
-                  description: The payer's PIN, to pay at once (wallet_now)
+                  description: The payer's PIN, to pay at once up to ₦100,000
+                fingerprint:
+                  type: object
+                  additionalProperties: false
+                  required: [key_id, challenge, signature]
+                  description: The phone's signature of the bill's challenge, to pay at once up to ₦500,000
+                  properties:
+                    key_id:
+                      type: string
+                      format: uuid
+                    challenge:
+                      type: string
+                    signature:
+                      type: string
+                passkey:
+                  type: object
+                  description: A passkey assertion for money.pay on bill:{id}, to pay at once any amount
                 amount_kobo:
                   type: integer
                   description: A part payment, where the supplier takes parts; empty pays what is left
+                route:
+                  type: string
+                  enum: [wallet, bank]
+                  description: The route the sheet showed (`pay_now.route`); refused with 409 `route_changed` when it is not the route now
       responses:
         '202':
-          description: Paying, or sent for approval
+          description: Paid, paying, failed (wallet to wallet), or sent for approval
           content:
             application/json:
               schema:
                 type: object
                 additionalProperties: false
-                required: [state, payment, run_id]
+                required: [state, payment, run_id, route]
                 properties:
                   state:
                     type: string
-                    enum: [paying, approval]
+                    enum: [paid, paying, failed, approval]
+                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`'
                   payment:
-                    type: object
+                    $ref: '#/components/schemas/BillPayment'
                   run_id:
                     type: string
                     format: uuid
+                  route:
+                    type: string
+                    enum: [wallet, bank]
+                  reason:
+                    type: string
+                    description: Why it failed, in words (the wallet's limit, too little in it)
                   approvers:
                     type: array
                     items:
                       type: string
         '200':
-          description: The same payment again (a repeat while it is under way)
+          description: The payment the same key started, as it stands
           content:
             application/json:
               schema:
                 type: object
                 additionalProperties: false
-                required: [state, payment, run_id]
+                required: [state, payment, run_id, route]
                 properties:
                   state:
                     type: string
-                    enum: [paying, approval]
+                    enum: [paid, paying, failed, approval]
+                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`'
                   payment:
-                    type: object
+                    $ref: '#/components/schemas/BillPayment'
                   run_id:
                     type: string
                     format: uuid
+                  route:
+                    type: string
+                    enum: [wallet, bank]
+                  reason:
+                    type: string
+                    description: Why it failed, in words (the wallet's limit, too little in it)
                   approvers:
                     type: array
                     items:
                       type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/{id}/pay-now/fingerprint:
+    post:
+      operationId: billPayNowFingerprint
+      tags:
+      - Links
+      summary: A fingerprint challenge for paying a bill
+      description: 'For one who pays the bill at once (wallet_now): the words for the phone''s key to sign, bound to this bill, the amount (what is left, or `amount_kobo`) and the key, good once for two minutes; the signature goes to POST /v1/bills/{id}/pay-now as `fingerprint`. 403 `fingerprint_limit` over ₦500,000 (use the passkey), `no_fingerprint` for a key that is not the person''s, `not_allowed` for one who sends it for approval.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id]
+              properties:
+                key_id:
+                  type: string
+                  format: uuid
+                amount_kobo:
+                  type: integer
+      responses:
+        '200':
+          description: The challenge
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [challenge, expires_in, limit_kobo]
+                properties:
+                  challenge:
+                    type: string
+                  expires_in:
+                    type: integer
+                  limit_kobo:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/{id}/pay:
@@ -72255,9 +72341,38 @@ components:
             next:
               type: string
               description: Paid, the same supplier's next bill still to pay
+        pay_now:
+          type: object
+          additionalProperties: false
+          required: [route, arrives, note, step_up]
+          description: 'GET /v1/bills/{id} only, with wallet_now or wallet_approval: how Pay from wallet goes, for the sheet to say before it asks to confirm'
+          properties:
+            route:
+              type: string
+              enum: [wallet, bank]
+              description: 'wallet: to the supplier''s Taskiem wallet, at once and free (both businesses hold Taskiem wallets in the same mode, and bills are paid from the wallet); bank: a transfer to the supplier''s account, as Pay'
+            why:
+              type: string
+              enum: [supplier_no_wallet, not_from_wallet, other_mode, not_ready]
+              description: 'Why by bank: the supplier has no Taskiem wallet; bills are paid from another payments account; the wallets cannot pay each other (another mode); paying bills was set up before wallet to wallet (set it up again)'
+            fee_kobo:
+              type: integer
+              description: 0 wallet to wallet; by bank, the fee the payments account quotes, absent when it quotes none ("a small bank fee")
+            arrives:
+              type: string
+              enum: [now, minutes]
+            note:
+              type: string
+              description: 'What the sheet says, in words: "Kola Supplies has no Taskiem wallet, so this goes by bank transfer. Fee about ₦25 · arrives in a few minutes."'
+            step_up:
+              type: array
+              description: How the caller confirms paying what is due at once, weakest first (pin up to ₦100,000, fingerprint up to ₦500,000, passkey); empty for one who sends it for approval
+              items:
+                type: string
+                enum: [pin, fingerprint, passkey]
         ways_to_pay:
           type: array
-          description: 'How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business''s payments account), checkout (the supplier''s page); with taskiem, one of wallet_now (the caller pays at once with their PIN: POST /v1/bills/{id}/pay-now) or wallet_approval (the button reads "Ask to pay from wallet": the same route sends it for approval)'
+          description: 'How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business''s payments account), checkout (the supplier''s page); with taskiem, one of wallet_now (the caller pays at once, confirming in the sheet: POST /v1/bills/{id}/pay-now; `pay_now` says how it goes) or wallet_approval (the button reads "Ask to pay from wallet": the same route sends it for approval)'
           items:
             type: string
             enum: [transfer, taskiem, checkout, wallet_now, wallet_approval]
@@ -72370,6 +72485,13 @@ components:
           format: date-time
         supplier_name:
           type: string
+        route:
+          type: string
+          enum: [bank, wallet]
+          description: 'bank: a payout to the supplier''s account, paired by its token; wallet: a transfer to the supplier''s Taskiem wallet, at once and free, counted towards their invoice as it lands (paired_at then)'
+        reason:
+          type: string
+          description: Why it failed, in words, where known
     LinkRequestResult:
       type: object
       additionalProperties: false
