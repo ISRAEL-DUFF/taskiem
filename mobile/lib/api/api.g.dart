@@ -648,6 +648,30 @@ class TaskiemApi {
     return ConfirmMyChatOrderResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Your rating of an order or a booking (`GET /v1/me/chats/{id}/ratings/{reference}`)
+  Future<PersonRating> getMyRating({required String id, required String reference}) async {
+    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/ratings/${Uri.encodeComponent(reference)}');
+    return PersonRating.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Rate an order or a booking (`POST /v1/me/chats/{id}/ratings/{reference}`)
+  Future<PersonRating> rateMyOrder({required RateMyOrderRequest body, required String id, required String reference}) async {
+    final j = await _t.send('POST', '/v1/me/chats/${Uri.encodeComponent(id)}/ratings/${Uri.encodeComponent(reference)}', body: body.toJson());
+    return PersonRating.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The business's ratings (`GET /v1/ratings`)
+  Future<ListRatingsResponse> listRatings() async {
+    final j = await _t.send('GET', '/v1/ratings');
+    return ListRatingsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Report a rating to Taskiem (`POST /v1/ratings/{id}/report`)
+  Future<ReportRatingResponse> reportRating({required ReportRatingRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/ratings/${Uri.encodeComponent(id)}/report', body: body.toJson());
+    return ReportRatingResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Their tools (`GET /v1/me/chats/{id}/tools`)
   Future<MyChatToolsResponse> myChatTools({required String id}) async {
     final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/tools');
@@ -700,6 +724,30 @@ class TaskiemApi {
   Future<DiscoverReportResponse> discoverReport({required DiscoverReportRequest body, required String business}) async {
     final j = await _t.send('POST', '/v1/discover/${Uri.encodeComponent(business)}/report', body: body.toJson());
     return DiscoverReportResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The market's items (`POST /v1/discover/items`)
+  Future<DiscoverItemsResponse> discoverItems({required DiscoverItemsRequest body}) async {
+    final j = await _t.send('POST', '/v1/discover/items', body: body.toJson());
+    return DiscoverItemsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The market's first screen (`POST /v1/discover/home`)
+  Future<DiscoverHome> discoverHome({required DiscoverHomeRequest body}) async {
+    final j = await _t.send('POST', '/v1/discover/home', body: body.toJson());
+    return DiscoverHome.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// An item's page in Discover (`GET /v1/discover/{business}/items/{item}`)
+  Future<DiscoverItemPage> discoverItem({required String business, required String item, String? kind}) async {
+    final j = await _t.send('GET', '/v1/discover/${Uri.encodeComponent(business)}/items/${Uri.encodeComponent(item)}', query: {'kind': ?kind});
+    return DiscoverItemPage.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Free times for a service in Discover (`GET /v1/discover/{business}/services/{service}/times`)
+  Future<DiscoverServiceTimesResponse> discoverServiceTimes({required String business, required String service, String? day}) async {
+    final j = await _t.send('GET', '/v1/discover/${Uri.encodeComponent(business)}/services/${Uri.encodeComponent(service)}/times', query: {'day': ?day});
+    return DiscoverServiceTimesResponse.fromJson(j as Map<String, dynamic>);
   }
 
   /// The business's listing in Discover (`GET /v1/settings/discover`)
@@ -816,15 +864,39 @@ class TaskiemApi {
   }
 
   /// Businesses to browse (`GET /v1/explore`)
-  Future<ExploreResult> explore({String? q, String? section, String? category, String? categories, String? ids, String? offset}) async {
-    final j = await _t.send('GET', '/v1/explore', query: {'q': ?q, 'section': ?section, 'category': ?category, 'categories': ?categories, 'ids': ?ids, 'offset': ?offset});
+  Future<ExploreResult> explore({String? q, String? section, String? category, String? categories, String? ids, String? offset, String? area, String? anywhere}) async {
+    final j = await _t.send('GET', '/v1/explore', query: {'q': ?q, 'section': ?section, 'category': ?category, 'categories': ?categories, 'ids': ?ids, 'offset': ?offset, 'area': ?area, 'anywhere': ?anywhere});
     return ExploreResult.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Areas to look in (`GET /v1/explore/areas`)
+  Future<ExploreAreas> exploreAreas() async {
+    final j = await _t.send('GET', '/v1/explore/areas');
+    return ExploreAreas.fromJson(j as Map<String, dynamic>);
   }
 
   /// One business's page in Find a business (`GET /v1/explore/{business}`)
   Future<ExploreProfile> exploreProfile({required String business}) async {
     final j = await _t.send('GET', '/v1/explore/${Uri.encodeComponent(business)}');
     return ExploreProfile.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// The market for a business (`POST /v1/explore/items`)
+  Future<ExploreItemsResponse> exploreItems({required ExploreItemsRequest body}) async {
+    final j = await _t.send('POST', '/v1/explore/items', body: body.toJson());
+    return ExploreItemsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Find a business's first rows (`POST /v1/explore/home`)
+  Future<DiscoverHome> exploreHome({required ExploreHomeRequest body}) async {
+    final j = await _t.send('POST', '/v1/explore/home', body: body.toJson());
+    return DiscoverHome.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// An item's page in Find a business (`GET /v1/explore/{business}/items/{item}`)
+  Future<DiscoverItemPage> exploreItem({required String business, required String item, String? kind}) async {
+    final j = await _t.send('GET', '/v1/explore/${Uri.encodeComponent(business)}/items/${Uri.encodeComponent(item)}', query: {'kind': ?kind});
+    return DiscoverItemPage.fromJson(j as Map<String, dynamic>);
   }
 
   /// Tasks for staff (`GET /v1/staff/tasks`)
@@ -6525,7 +6597,7 @@ class PersonMessage {
 /// pay page in `url` while something is due), or a delivery (the rider's
 /// progress in `delivery`, as it was when sent).
 class CustomerCard {
-  const CustomerCard({this.delivery, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.payFromWallet, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url});
+  const CustomerCard({this.delivery, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.payFromWallet, this.rated, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url});
 
   final DeliveryProgress? delivery;
   final String? invoiceId;
@@ -6545,6 +6617,13 @@ class CustomerCard {
   /// paid and not yet counted (phase 5 review fixes); on a card, read from what
   /// it is now, not from the card as sent.
   final bool? payFromWallet;
+  /// On the person's side only, on a rate card (type `rate`: "How was your
+  /// order?", sent once a day after an order was delivered or a booking took
+  /// place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as
+  /// messages are read: your rating of it, "You rated it" with its stars (the
+  /// business's, else the items' average), and whether Change is still offered
+  /// (30 days; never for one Taskiem removed).
+  final CustomerCardRated? rated;
   final String? reference;
   final SavedCard? saved;
   final String? serviceId;
@@ -6563,6 +6642,7 @@ class CustomerCard {
         lines: j['lines'] == null ? null : (j['lines'] as List).map((e) => e as String).toList(),
         minutes: j['minutes'] == null ? null : (j['minutes'] as num).toInt(),
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
+        rated: j['rated'] == null ? null : CustomerCardRated.fromJson(j['rated'] as Map<String, dynamic>),
         reference: j['reference'] == null ? null : j['reference'] as String,
         saved: j['saved'] == null ? null : SavedCard.fromJson(j['saved'] as Map<String, dynamic>),
         serviceId: j['service_id'] == null ? null : j['service_id'] as String,
@@ -6582,6 +6662,7 @@ class CustomerCard {
         'lines': ?lines?.map((e) => e).toList(),
         'minutes': ?minutes,
         'pay_from_wallet': ?payFromWallet,
+        'rated': ?rated?.toJson(),
         'reference': ?reference,
         'saved': ?saved?.toJson(),
         'service_id': ?serviceId,
@@ -6590,6 +6671,34 @@ class CustomerCard {
         'total_kobo': ?totalKobo,
         'type': type,
         'url': ?url,
+      };
+}
+
+/// On the person's side only, on a rate card (type `rate`: "How was your
+/// order?", sent once a day after an order was delivered or a booking took
+/// place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as messages
+/// are read: your rating of it, "You rated it" with its stars (the business's,
+/// else the items' average), and whether Change is still offered (30 days;
+/// never for one Taskiem removed).
+class CustomerCardRated {
+  const CustomerCardRated({required this.change, this.removed, required this.stars});
+
+  final bool change;
+  /// Taskiem removed this rating after the business reported it; it cannot be
+  /// changed.
+  final bool? removed;
+  final int stars;
+
+  factory CustomerCardRated.fromJson(Map<String, dynamic> j) => CustomerCardRated(
+        change: j['change'] as bool,
+        removed: j['removed'] == null ? null : j['removed'] as bool,
+        stars: (j['stars'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'change': change,
+        'removed': ?removed,
+        'stars': stars,
       };
 }
 
@@ -10030,6 +10139,235 @@ class ConfirmMyChatOrderResponse {
       };
 }
 
+/// Your rating of one of your orders or bookings, and what the rate sheet
+/// shows.
+class PersonRating {
+  const PersonRating({required this.booking, required this.business, this.businessStars, required this.canRate, this.changeUntil, this.closed, required this.items, this.ratedAt, required this.reference, this.removed, required this.shownAs, required this.words});
+
+  /// A booking (its business row reads "Their service").
+  final bool booking;
+  /// The business's name.
+  final String business;
+  /// The stars you gave the business.
+  final int? businessStars;
+  final bool canRate;
+  /// Until when your rating can be changed.
+  final DateTime? changeUntil;
+  /// Why it cannot be rated or changed now, in words to show.
+  final String? closed;
+  final List<PersonRatingItemsItem> items;
+  final DateTime? ratedAt;
+  final String reference;
+  /// Taskiem removed this rating after the business reported it; it cannot be
+  /// changed (`can_rate` false, `closed` says so).
+  final bool? removed;
+  /// The name your words show with ("Chidi O.").
+  final String shownAs;
+  final String words;
+
+  factory PersonRating.fromJson(Map<String, dynamic> j) => PersonRating(
+        booking: j['booking'] as bool,
+        business: j['business'] as String,
+        businessStars: j['business_stars'] == null ? null : (j['business_stars'] as num).toInt(),
+        canRate: j['can_rate'] as bool,
+        changeUntil: j['change_until'] == null ? null : DateTime.parse(j['change_until'] as String),
+        closed: j['closed'] == null ? null : j['closed'] as String,
+        items: (j['items'] as List).map((e) => PersonRatingItemsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        ratedAt: j['rated_at'] == null ? null : DateTime.parse(j['rated_at'] as String),
+        reference: j['reference'] as String,
+        removed: j['removed'] == null ? null : j['removed'] as bool,
+        shownAs: j['shown_as'] as String,
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'booking': booking,
+        'business': business,
+        'business_stars': ?businessStars,
+        'can_rate': canRate,
+        'change_until': ?changeUntil?.toUtc().toIso8601String(),
+        'closed': ?closed,
+        'items': items.map((e) => e.toJson()).toList(),
+        'rated_at': ?ratedAt?.toUtc().toIso8601String(),
+        'reference': reference,
+        'removed': ?removed,
+        'shown_as': shownAs,
+        'words': words,
+      };
+}
+
+class PersonRatingItemsItem {
+  const PersonRatingItemsItem({required this.itemId, required this.kind, required this.name, this.photo, this.stars});
+
+  final String itemId;
+  final String kind;
+  final String name;
+  /// Its photo's URL, about 320 wide.
+  final String? photo;
+  /// The stars you gave it; none until rated.
+  final int? stars;
+
+  factory PersonRatingItemsItem.fromJson(Map<String, dynamic> j) => PersonRatingItemsItem(
+        itemId: j['item_id'] as String,
+        kind: j['kind'] as String,
+        name: j['name'] as String,
+        photo: j['photo'] == null ? null : j['photo'] as String,
+        stars: j['stars'] == null ? null : (j['stars'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'item_id': itemId,
+        'kind': kind,
+        'name': name,
+        'photo': ?photo,
+        'stars': ?stars,
+      };
+}
+
+class RateMyOrderRequest {
+  const RateMyOrderRequest({this.businessStars, this.items, this.words});
+
+  final int? businessStars;
+  final List<RateMyOrderRequestItemsItem>? items;
+  final String? words;
+
+  factory RateMyOrderRequest.fromJson(Map<String, dynamic> j) => RateMyOrderRequest(
+        businessStars: j['business_stars'] == null ? null : (j['business_stars'] as num).toInt(),
+        items: j['items'] == null ? null : (j['items'] as List).map((e) => RateMyOrderRequestItemsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        words: j['words'] == null ? null : j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'business_stars': ?businessStars,
+        'items': ?items?.map((e) => e.toJson()).toList(),
+        'words': ?words,
+      };
+}
+
+class RateMyOrderRequestItemsItem {
+  const RateMyOrderRequestItemsItem({required this.itemId, required this.stars});
+
+  final String itemId;
+  final int stars;
+
+  factory RateMyOrderRequestItemsItem.fromJson(Map<String, dynamic> j) => RateMyOrderRequestItemsItem(
+        itemId: j['item_id'] as String,
+        stars: (j['stars'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'item_id': itemId,
+        'stars': stars,
+      };
+}
+
+class ListRatingsResponse {
+  const ListRatingsResponse({this.ratingAvg, required this.ratingCount, required this.ratings});
+
+  final double? ratingAvg;
+  final int ratingCount;
+  final List<BusinessRating> ratings;
+
+  factory ListRatingsResponse.fromJson(Map<String, dynamic> j) => ListRatingsResponse(
+        ratingAvg: j['rating_avg'] == null ? null : (j['rating_avg'] as num).toDouble(),
+        ratingCount: (j['rating_count'] as num).toInt(),
+        ratings: (j['ratings'] as List).map((e) => BusinessRating.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'rating_avg': ?ratingAvg,
+        'rating_count': ratingCount,
+        'ratings': ratings.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// A rating as its business sees it; the name only with words, never the order.
+class BusinessRating {
+  const BusinessRating({this.businessStars, required this.date, required this.id, required this.items, this.name, this.review, required this.stars, this.words});
+
+  final int? businessStars;
+  final String date;
+  final String id;
+  final List<BusinessRatingItemsItem> items;
+  /// The first name and initial it shows with, only when it has words.
+  final String? name;
+  /// Reported and hidden while Taskiem looks (pending), then kept or removed.
+  final String? review;
+  /// The business's stars, else its items' average.
+  final int stars;
+  final String? words;
+
+  factory BusinessRating.fromJson(Map<String, dynamic> j) => BusinessRating(
+        businessStars: j['business_stars'] == null ? null : (j['business_stars'] as num).toInt(),
+        date: j['date'] as String,
+        id: j['id'] as String,
+        items: (j['items'] as List).map((e) => BusinessRatingItemsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        name: j['name'] == null ? null : j['name'] as String,
+        review: j['review'] == null ? null : j['review'] as String,
+        stars: (j['stars'] as num).toInt(),
+        words: j['words'] == null ? null : j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'business_stars': ?businessStars,
+        'date': date,
+        'id': id,
+        'items': items.map((e) => e.toJson()).toList(),
+        'name': ?name,
+        'review': ?review,
+        'stars': stars,
+        'words': ?words,
+      };
+}
+
+class BusinessRatingItemsItem {
+  const BusinessRatingItemsItem({required this.name, required this.stars});
+
+  final String name;
+  final int stars;
+
+  factory BusinessRatingItemsItem.fromJson(Map<String, dynamic> j) => BusinessRatingItemsItem(
+        name: j['name'] as String,
+        stars: (j['stars'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'stars': stars,
+      };
+}
+
+class ReportRatingRequest {
+  const ReportRatingRequest({required this.reason});
+
+  final String reason;
+
+  factory ReportRatingRequest.fromJson(Map<String, dynamic> j) => ReportRatingRequest(
+        reason: j['reason'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'reason': reason,
+      };
+}
+
+class ReportRatingResponse {
+  const ReportRatingResponse({required this.review, required this.words});
+
+  final String review;
+  final String words;
+
+  factory ReportRatingResponse.fromJson(Map<String, dynamic> j) => ReportRatingResponse(
+        review: j['review'] as String,
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'review': review,
+        'words': words,
+      };
+}
+
 class MyChatToolsResponse {
   const MyChatToolsResponse({required this.tools});
 
@@ -10433,7 +10771,7 @@ class DiscoverSearchResponse {
 
 /// A business a search in Discover found.
 class DiscoverResult {
-  const DiscoverResult({required this.area, required this.business, required this.canChat, required this.category, required this.categoryName, this.km, required this.line, required this.name, required this.openNow, required this.photo});
+  const DiscoverResult({required this.area, required this.business, required this.canChat, required this.category, required this.categoryName, this.checked, this.km, required this.line, required this.name, required this.openNow, required this.photo, this.ratingAvg, this.ratingCount});
 
   final String area;
   final String business;
@@ -10441,6 +10779,9 @@ class DiscoverResult {
   final bool canChat;
   final String category;
   final String categoryName;
+  /// The business proved who it is beyond a phone (its business, or a field
+  /// agent's visit); show a shield.
+  final bool? checked;
   /// How far it is, when the search gave `near` and the business its place.
   final double? km;
   /// The line under its name ("Open now, closes at 18:00", "Closed now. Opens
@@ -10450,6 +10791,11 @@ class DiscoverResult {
   final bool openNow;
   /// Its photo's sizes, by width.
   final Map<String, dynamic> photo;
+  /// The business's average stars, from 3 ratings by people who ordered or
+  /// booked through Taskiem; none before.
+  final double? ratingAvg;
+  /// How many rated it, from 3; none before.
+  final int? ratingCount;
 
   factory DiscoverResult.fromJson(Map<String, dynamic> j) => DiscoverResult(
         area: j['area'] as String,
@@ -10457,11 +10803,14 @@ class DiscoverResult {
         canChat: j['can_chat'] as bool,
         category: j['category'] as String,
         categoryName: j['category_name'] as String,
+        checked: j['checked'] == null ? null : j['checked'] as bool,
         km: j['km'] == null ? null : (j['km'] as num).toDouble(),
         line: j['line'] as String,
         name: j['name'] as String,
         openNow: j['open_now'] as bool,
         photo: j['photo'] as Map<String, dynamic>,
+        ratingAvg: j['rating_avg'] == null ? null : (j['rating_avg'] as num).toDouble(),
+        ratingCount: j['rating_count'] == null ? null : (j['rating_count'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -10470,11 +10819,14 @@ class DiscoverResult {
         'can_chat': canChat,
         'category': category,
         'category_name': categoryName,
+        'checked': ?checked,
         'km': ?km,
         'line': line,
         'name': name,
         'open_now': openNow,
         'photo': photo,
+        'rating_avg': ?ratingAvg,
+        'rating_count': ?ratingCount,
       };
 }
 
@@ -10512,7 +10864,7 @@ class DiscoverCategoriesResponseCategoriesItem {
 /// A business's profile in Discover (its listing, with its hours' line and the
 /// person's own chat).
 class DiscoverProfile {
-  const DiscoverProfile({this.address, this.area, required this.business, required this.canChat, this.category, required this.categoryName, this.chat, required this.hasBook, required this.hasShop, required this.hours, required this.line, this.mapLink, required this.name, required this.openNow, this.photo, required this.photos, this.shop, this.tagline});
+  const DiscoverProfile({this.address, this.area, required this.business, required this.canChat, this.category, required this.categoryName, this.chat, this.checked, required this.hasBook, required this.hasShop, required this.hours, required this.line, this.mapLink, required this.name, required this.openNow, this.photo, required this.photos, this.ratingAvg, this.ratingCount, this.shop, this.tagline});
 
   final String? address;
   final String? area;
@@ -10523,6 +10875,9 @@ class DiscoverProfile {
   final String categoryName;
   /// The person's own conversation with the business, when they have one.
   final String? chat;
+  /// The business proved who it is beyond a phone (its business, or a field
+  /// agent's visit); show a shield.
+  final bool? checked;
   /// Book is offered, in the chat.
   final bool hasBook;
   /// Their shop is offered, in the chat.
@@ -10537,6 +10892,11 @@ class DiscoverProfile {
   final bool openNow;
   final DiscoverPhoto? photo;
   final List<DiscoverPhoto> photos;
+  /// The business's average stars, from 3 ratings by people who ordered or
+  /// booked through Taskiem; none before.
+  final double? ratingAvg;
+  /// How many rated it, from 3; none before.
+  final int? ratingCount;
   /// Its published storefront's address.
   final String? shop;
   final String? tagline;
@@ -10549,6 +10909,7 @@ class DiscoverProfile {
         category: j['category'] == null ? null : j['category'] as String,
         categoryName: j['category_name'] as String,
         chat: j['chat'] == null ? null : j['chat'] as String,
+        checked: j['checked'] == null ? null : j['checked'] as bool,
         hasBook: j['has_book'] as bool,
         hasShop: j['has_shop'] as bool,
         hours: j['hours'] as Map<String, dynamic>,
@@ -10558,6 +10919,8 @@ class DiscoverProfile {
         openNow: j['open_now'] as bool,
         photo: j['photo'] == null ? null : DiscoverPhoto.fromJson(j['photo'] as Map<String, dynamic>),
         photos: (j['photos'] as List).map((e) => DiscoverPhoto.fromJson(e as Map<String, dynamic>)).toList(),
+        ratingAvg: j['rating_avg'] == null ? null : (j['rating_avg'] as num).toDouble(),
+        ratingCount: j['rating_count'] == null ? null : (j['rating_count'] as num).toInt(),
         shop: j['shop'] == null ? null : j['shop'] as String,
         tagline: j['tagline'] == null ? null : j['tagline'] as String,
       );
@@ -10570,6 +10933,7 @@ class DiscoverProfile {
         'category': ?category,
         'category_name': categoryName,
         'chat': ?chat,
+        'checked': ?checked,
         'has_book': hasBook,
         'has_shop': hasShop,
         'hours': hours,
@@ -10579,6 +10943,8 @@ class DiscoverProfile {
         'open_now': openNow,
         'photo': ?photo?.toJson(),
         'photos': photos.map((e) => e.toJson()).toList(),
+        'rating_avg': ?ratingAvg,
+        'rating_count': ?ratingCount,
         'shop': ?shop,
         'tagline': ?tagline,
       };
@@ -10633,6 +10999,582 @@ class DiscoverReportResponse {
   Map<String, dynamic> toJson() => {
         'reported': reported,
         'words': words,
+      };
+}
+
+class DiscoverItemsRequest {
+  const DiscoverItemsRequest({this.area, this.category, this.deliversTo, this.kind, this.maxKobo, this.minKobo, this.near, this.offset, this.openNow, this.q, this.sort});
+
+  final String? area;
+  final String? category;
+  final String? deliversTo;
+  final String? kind;
+  final int? maxKobo;
+  final int? minKobo;
+  final DiscoverLocation? near;
+  final int? offset;
+  final bool? openNow;
+  final String? q;
+  final String? sort;
+
+  factory DiscoverItemsRequest.fromJson(Map<String, dynamic> j) => DiscoverItemsRequest(
+        area: j['area'] == null ? null : j['area'] as String,
+        category: j['category'] == null ? null : j['category'] as String,
+        deliversTo: j['delivers_to'] == null ? null : j['delivers_to'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+        maxKobo: j['max_kobo'] == null ? null : (j['max_kobo'] as num).toInt(),
+        minKobo: j['min_kobo'] == null ? null : (j['min_kobo'] as num).toInt(),
+        near: j['near'] == null ? null : DiscoverLocation.fromJson(j['near'] as Map<String, dynamic>),
+        offset: j['offset'] == null ? null : (j['offset'] as num).toInt(),
+        openNow: j['open_now'] == null ? null : j['open_now'] as bool,
+        q: j['q'] == null ? null : j['q'] as String,
+        sort: j['sort'] == null ? null : j['sort'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'category': ?category,
+        'delivers_to': ?deliversTo,
+        'kind': ?kind,
+        'max_kobo': ?maxKobo,
+        'min_kobo': ?minKobo,
+        'near': ?near?.toJson(),
+        'offset': ?offset,
+        'open_now': ?openNow,
+        'q': ?q,
+        'sort': ?sort,
+      };
+}
+
+/// A place on the map.
+class DiscoverLocation {
+  const DiscoverLocation({required this.lat, required this.lng});
+
+  final double lat;
+  final double lng;
+
+  factory DiscoverLocation.fromJson(Map<String, dynamic> j) => DiscoverLocation(
+        lat: (j['lat'] as num).toDouble(),
+        lng: (j['lng'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lat': lat,
+        'lng': lng,
+      };
+}
+
+class DiscoverItemsResponse {
+  const DiscoverItemsResponse({required this.items, required this.more});
+
+  final List<DiscoverMarketEntry> items;
+  final bool more;
+
+  factory DiscoverItemsResponse.fromJson(Map<String, dynamic> j) => DiscoverItemsResponse(
+        items: (j['items'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        more: j['more'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'items': items.map((e) => e.toJson()).toList(),
+        'more': more,
+      };
+}
+
+/// One tile of the market, a product or a service and its business.
+class DiscoverMarketEntry {
+  const DiscoverMarketEntry({required this.business, required this.item});
+
+  final DiscoverMarketEntryBusiness business;
+  final DiscoverMarketEntryItem item;
+
+  factory DiscoverMarketEntry.fromJson(Map<String, dynamic> j) => DiscoverMarketEntry(
+        business: DiscoverMarketEntryBusiness.fromJson(j['business'] as Map<String, dynamic>),
+        item: DiscoverMarketEntryItem.fromJson(j['item'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'business': business.toJson(),
+        'item': item.toJson(),
+      };
+}
+
+class DiscoverMarketEntryBusiness {
+  const DiscoverMarketEntryBusiness({required this.area, required this.checked, required this.id, this.km, required this.name, required this.openNow, required this.photo});
+
+  final String area;
+  /// The business proved who it is beyond a phone; show a shield.
+  final bool checked;
+  /// The business, as GET /v1/discover/{business} takes it.
+  final String id;
+  /// How far it is, when `near` was given and the business gave its place.
+  final double? km;
+  final String name;
+  final bool openNow;
+  /// Its photo's sizes, by width; `{}` without one (show its initials).
+  final Map<String, dynamic> photo;
+
+  factory DiscoverMarketEntryBusiness.fromJson(Map<String, dynamic> j) => DiscoverMarketEntryBusiness(
+        area: j['area'] as String,
+        checked: j['checked'] as bool,
+        id: j['id'] as String,
+        km: j['km'] == null ? null : (j['km'] as num).toDouble(),
+        name: j['name'] as String,
+        openNow: j['open_now'] as bool,
+        photo: j['photo'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': area,
+        'checked': checked,
+        'id': id,
+        'km': ?km,
+        'name': name,
+        'open_now': openNow,
+        'photo': photo,
+      };
+}
+
+class DiscoverMarketEntryItem {
+  const DiscoverMarketEntryItem({this.comesToYou, required this.fewLeft, required this.id, required this.kind, this.line, this.minutes, required this.name, this.nextFree, this.photo, this.priceKobo, this.ratingAvg, this.ratingCount});
+
+  /// A service the business does at the customer's place.
+  final bool? comesToYou;
+  /// 5 or fewer left.
+  final bool fewLeft;
+  final String id;
+  final String kind;
+  /// Its description's first line, at most 120 letters.
+  final String? line;
+  /// A service's length.
+  final int? minutes;
+  final String name;
+  /// A service's next free start, as of the last time the market was written.
+  final DateTime? nextFree;
+  final Map<String, dynamic>? photo;
+  final int? priceKobo;
+  /// Its average stars, from 3 ratings by people who ordered or booked through
+  /// Taskiem; none before.
+  final double? ratingAvg;
+  /// How many rated it, from 3; none before.
+  final int? ratingCount;
+
+  factory DiscoverMarketEntryItem.fromJson(Map<String, dynamic> j) => DiscoverMarketEntryItem(
+        comesToYou: j['comes_to_you'] == null ? null : j['comes_to_you'] as bool,
+        fewLeft: j['few_left'] as bool,
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        line: j['line'] == null ? null : j['line'] as String,
+        minutes: j['minutes'] == null ? null : (j['minutes'] as num).toInt(),
+        name: j['name'] as String,
+        nextFree: j['next_free'] == null ? null : DateTime.parse(j['next_free'] as String),
+        photo: j['photo'] == null ? null : j['photo'] as Map<String, dynamic>,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        ratingAvg: j['rating_avg'] == null ? null : (j['rating_avg'] as num).toDouble(),
+        ratingCount: j['rating_count'] == null ? null : (j['rating_count'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'comes_to_you': ?comesToYou,
+        'few_left': fewLeft,
+        'id': id,
+        'kind': kind,
+        'line': ?line,
+        'minutes': ?minutes,
+        'name': name,
+        'next_free': ?nextFree?.toUtc().toIso8601String(),
+        'photo': ?photo,
+        'price_kobo': ?priceKobo,
+        'rating_avg': ?ratingAvg,
+        'rating_count': ?ratingCount,
+      };
+}
+
+class DiscoverHomeRequest {
+  const DiscoverHomeRequest({this.area, this.near});
+
+  final String? area;
+  final DiscoverLocation? near;
+
+  factory DiscoverHomeRequest.fromJson(Map<String, dynamic> j) => DiscoverHomeRequest(
+        area: j['area'] == null ? null : j['area'] as String,
+        near: j['near'] == null ? null : DiscoverLocation.fromJson(j['near'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'near': ?near?.toJson(),
+      };
+}
+
+/// The market's first screen.
+class DiscoverHome {
+  const DiscoverHome({this.area, required this.book, required this.openNear, required this.rows, required this.scope});
+
+  /// The area looked in, with scope `area`.
+  final String? area;
+  /// Services with a free time, the soonest first.
+  final List<DiscoverMarketEntry> book;
+  /// Businesses open now, the nearest first.
+  final List<DiscoverResult> openNear;
+  /// A row for each category with 3 or more products, the fullest first.
+  final List<DiscoverHomeRowsItem> rows;
+  /// Where it looked, the area asked for, or anywhere (no area asked for, or
+  /// nothing in it).
+  final String scope;
+
+  factory DiscoverHome.fromJson(Map<String, dynamic> j) => DiscoverHome(
+        area: j['area'] == null ? null : j['area'] as String,
+        book: (j['book'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        openNear: (j['open_near'] as List).map((e) => DiscoverResult.fromJson(e as Map<String, dynamic>)).toList(),
+        rows: (j['rows'] as List).map((e) => DiscoverHomeRowsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        scope: j['scope'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'book': book.map((e) => e.toJson()).toList(),
+        'open_near': openNear.map((e) => e.toJson()).toList(),
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'scope': scope,
+      };
+}
+
+class DiscoverHomeRowsItem {
+  const DiscoverHomeRowsItem({required this.items, required this.key, required this.name});
+
+  final List<DiscoverMarketEntry> items;
+  final String key;
+  final String name;
+
+  factory DiscoverHomeRowsItem.fromJson(Map<String, dynamic> j) => DiscoverHomeRowsItem(
+        items: (j['items'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        key: j['key'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'items': items.map((e) => e.toJson()).toList(),
+        'key': key,
+        'name': name,
+      };
+}
+
+/// An item's page in Discover.
+class DiscoverItemPage {
+  const DiscoverItemPage({required this.business, this.connect, this.delivery, required this.item, required this.more});
+
+  final DiscoverItemPageBusiness business;
+  /// Find a business's page only (GET /v1/explore/{business}/items/{item}): our
+  /// link with the business, as an Explore card's `state` (none, requested,
+  /// active, asked_us, ended, not_accepted). Discover's page leaves it out.
+  final String? connect;
+  /// How a product is had.
+  final DiscoverItemPageDelivery? delivery;
+  final DiscoverItemPageItem item;
+  final List<DiscoverMarketEntry> more;
+
+  factory DiscoverItemPage.fromJson(Map<String, dynamic> j) => DiscoverItemPage(
+        business: DiscoverItemPageBusiness.fromJson(j['business'] as Map<String, dynamic>),
+        connect: j['connect'] == null ? null : j['connect'] as String,
+        delivery: j['delivery'] == null ? null : DiscoverItemPageDelivery.fromJson(j['delivery'] as Map<String, dynamic>),
+        item: DiscoverItemPageItem.fromJson(j['item'] as Map<String, dynamic>),
+        more: (j['more'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'business': business.toJson(),
+        'connect': ?connect,
+        'delivery': ?delivery?.toJson(),
+        'item': item.toJson(),
+        'more': more.map((e) => e.toJson()).toList(),
+      };
+}
+
+class DiscoverItemPageBusiness {
+  const DiscoverItemPageBusiness({required this.area, this.chat, required this.checked, required this.hasBook, required this.hasShop, required this.hours, required this.id, this.line, required this.name, required this.openNow, required this.photo, this.ratingAvg, this.ratingCount});
+
+  final String area;
+  /// The person's own conversation with the business, when they have one.
+  final String? chat;
+  /// The business proved who it is beyond a phone; show a shield.
+  final bool checked;
+  final bool hasBook;
+  final bool hasShop;
+  /// Opening hours, Monday first (as a storefront's).
+  final Map<String, dynamic> hours;
+  final String id;
+  /// The line under its name ("Open now, closes at 18:00").
+  final String? line;
+  final String name;
+  final bool openNow;
+  /// Its photo's sizes, by width; `{}` without one.
+  final Map<String, dynamic> photo;
+  /// The business's own average stars, from 3 ratings by people who ordered or
+  /// booked through Taskiem; none before.
+  final double? ratingAvg;
+  /// How many rated it, from 3; none before.
+  final int? ratingCount;
+
+  factory DiscoverItemPageBusiness.fromJson(Map<String, dynamic> j) => DiscoverItemPageBusiness(
+        area: j['area'] as String,
+        chat: j['chat'] == null ? null : j['chat'] as String,
+        checked: j['checked'] as bool,
+        hasBook: j['has_book'] as bool,
+        hasShop: j['has_shop'] as bool,
+        hours: j['hours'] as Map<String, dynamic>,
+        id: j['id'] as String,
+        line: j['line'] == null ? null : j['line'] as String,
+        name: j['name'] as String,
+        openNow: j['open_now'] as bool,
+        photo: j['photo'] as Map<String, dynamic>,
+        ratingAvg: j['rating_avg'] == null ? null : (j['rating_avg'] as num).toDouble(),
+        ratingCount: j['rating_count'] == null ? null : (j['rating_count'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': area,
+        'chat': ?chat,
+        'checked': checked,
+        'has_book': hasBook,
+        'has_shop': hasShop,
+        'hours': hours,
+        'id': id,
+        'line': ?line,
+        'name': name,
+        'open_now': openNow,
+        'photo': photo,
+        'rating_avg': ?ratingAvg,
+        'rating_count': ?ratingCount,
+      };
+}
+
+/// How a product is had.
+class DiscoverItemPageDelivery {
+  const DiscoverItemPageDelivery({required this.delivery, required this.payment, required this.pickup, this.pickupAddress, required this.zones});
+
+  final bool delivery;
+  /// When it is paid (at_order, after_accept, none).
+  final String payment;
+  final bool pickup;
+  final String? pickupAddress;
+  final List<DeliveryZone> zones;
+
+  factory DiscoverItemPageDelivery.fromJson(Map<String, dynamic> j) => DiscoverItemPageDelivery(
+        delivery: j['delivery'] as bool,
+        payment: j['payment'] as String,
+        pickup: j['pickup'] as bool,
+        pickupAddress: j['pickup_address'] == null ? null : j['pickup_address'] as String,
+        zones: (j['zones'] as List).map((e) => DeliveryZone.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'delivery': delivery,
+        'payment': payment,
+        'pickup': pickup,
+        'pickup_address': ?pickupAddress,
+        'zones': zones.map((e) => e.toJson()).toList(),
+      };
+}
+
+class DeliveryZone {
+  const DeliveryZone({required this.feeKobo, required this.name});
+
+  final int feeKobo;
+  final String name;
+
+  factory DeliveryZone.fromJson(Map<String, dynamic> j) => DeliveryZone(
+        feeKobo: (j['fee_kobo'] as num).toInt(),
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fee_kobo': feeKobo,
+        'name': name,
+      };
+}
+
+class DiscoverItemPageItem {
+  const DiscoverItemPageItem({required this.available, this.category, this.choices, this.closed, required this.comesToYou, this.description, this.fewLeft, required this.id, required this.kind, this.minutes, required this.name, this.nextFree, required this.open, required this.photos, this.priceKobo, this.ratingAvg, this.ratingCount, this.readyIn, this.reviews, this.sizes, this.travelsTo});
+
+  final bool available;
+  final String? category;
+  final List<VariantChoice>? choices;
+  /// Why it cannot, in words to show.
+  final String? closed;
+  /// A service the business does at the customer's place.
+  final bool comesToYou;
+  /// Its whole description.
+  final String? description;
+  /// How many are left, when 5 or fewer.
+  final int? fewLeft;
+  final String id;
+  final String kind;
+  /// A service's length.
+  final int? minutes;
+  final String name;
+  /// A service's next free start, as its chat's Book sheet has it; none while
+  /// bookings are closed.
+  final DateTime? nextFree;
+  /// It can be ordered or booked in the business's chat now.
+  final bool open;
+  /// Every photo, the main one first, each its URLs by width.
+  final List<Map<String, dynamic>> photos;
+  final int? priceKobo;
+  /// Its average stars, from 3 ratings by people who ordered or booked through
+  /// Taskiem; none before.
+  final double? ratingAvg;
+  /// How many rated it, from 3; none before.
+  final int? ratingCount;
+  /// Minutes a dish takes.
+  final int? readyIn;
+  /// With 3 ratings or more, the newest 5 with words, each with the first name
+  /// and initial it shows with, the item's stars and the day.
+  final List<DiscoverItemPageItemReviewsItem>? reviews;
+  /// A product's sizes and colours; an order's line names one by its id
+  /// (item_id).
+  final List<DiscoverItemPageItemSizesItem>? sizes;
+  /// The areas it travels to, for a service that comes to you.
+  final List<String>? travelsTo;
+
+  factory DiscoverItemPageItem.fromJson(Map<String, dynamic> j) => DiscoverItemPageItem(
+        available: j['available'] as bool,
+        category: j['category'] == null ? null : j['category'] as String,
+        choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => VariantChoice.fromJson(e as Map<String, dynamic>)).toList(),
+        closed: j['closed'] == null ? null : j['closed'] as String,
+        comesToYou: j['comes_to_you'] as bool,
+        description: j['description'] == null ? null : j['description'] as String,
+        fewLeft: j['few_left'] == null ? null : (j['few_left'] as num).toInt(),
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        minutes: j['minutes'] == null ? null : (j['minutes'] as num).toInt(),
+        name: j['name'] as String,
+        nextFree: j['next_free'] == null ? null : DateTime.parse(j['next_free'] as String),
+        open: j['open'] as bool,
+        photos: (j['photos'] as List).map((e) => e as Map<String, dynamic>).toList(),
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        ratingAvg: j['rating_avg'] == null ? null : (j['rating_avg'] as num).toDouble(),
+        ratingCount: j['rating_count'] == null ? null : (j['rating_count'] as num).toInt(),
+        readyIn: j['ready_in'] == null ? null : (j['ready_in'] as num).toInt(),
+        reviews: j['reviews'] == null ? null : (j['reviews'] as List).map((e) => DiscoverItemPageItemReviewsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        sizes: j['sizes'] == null ? null : (j['sizes'] as List).map((e) => DiscoverItemPageItemSizesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        travelsTo: j['travels_to'] == null ? null : (j['travels_to'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'available': available,
+        'category': ?category,
+        'choices': ?choices?.map((e) => e.toJson()).toList(),
+        'closed': ?closed,
+        'comes_to_you': comesToYou,
+        'description': ?description,
+        'few_left': ?fewLeft,
+        'id': id,
+        'kind': kind,
+        'minutes': ?minutes,
+        'name': name,
+        'next_free': ?nextFree?.toUtc().toIso8601String(),
+        'open': open,
+        'photos': photos.map((e) => e).toList(),
+        'price_kobo': ?priceKobo,
+        'rating_avg': ?ratingAvg,
+        'rating_count': ?ratingCount,
+        'ready_in': ?readyIn,
+        'reviews': ?reviews?.map((e) => e.toJson()).toList(),
+        'sizes': ?sizes?.map((e) => e.toJson()).toList(),
+        'travels_to': ?travelsTo?.map((e) => e).toList(),
+      };
+}
+
+class VariantChoice {
+  const VariantChoice({required this.name, required this.values});
+
+  final String name;
+  final List<String> values;
+
+  factory VariantChoice.fromJson(Map<String, dynamic> j) => VariantChoice(
+        name: j['name'] as String,
+        values: (j['values'] as List).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'values': values.map((e) => e).toList(),
+      };
+}
+
+class DiscoverItemPageItemReviewsItem {
+  const DiscoverItemPageItemReviewsItem({required this.date, required this.name, required this.stars, required this.words});
+
+  final String date;
+  final String name;
+  final int stars;
+  final String words;
+
+  factory DiscoverItemPageItemReviewsItem.fromJson(Map<String, dynamic> j) => DiscoverItemPageItemReviewsItem(
+        date: j['date'] as String,
+        name: j['name'] as String,
+        stars: (j['stars'] as num).toInt(),
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'name': name,
+        'stars': stars,
+        'words': words,
+      };
+}
+
+class DiscoverItemPageItemSizesItem {
+  const DiscoverItemPageItemSizesItem({required this.available, this.fewLeft, required this.id, this.photo, this.priceKobo, required this.variant});
+
+  final bool available;
+  final int? fewLeft;
+  final String id;
+  final Map<String, dynamic>? photo;
+  final int? priceKobo;
+  final Map<String, dynamic> variant;
+
+  factory DiscoverItemPageItemSizesItem.fromJson(Map<String, dynamic> j) => DiscoverItemPageItemSizesItem(
+        available: j['available'] as bool,
+        fewLeft: j['few_left'] == null ? null : (j['few_left'] as num).toInt(),
+        id: j['id'] as String,
+        photo: j['photo'] == null ? null : j['photo'] as Map<String, dynamic>,
+        priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
+        variant: j['variant'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'available': available,
+        'few_left': ?fewLeft,
+        'id': id,
+        'photo': ?photo,
+        'price_kobo': ?priceKobo,
+        'variant': variant,
+      };
+}
+
+class DiscoverServiceTimesResponse {
+  const DiscoverServiceTimesResponse({this.day, required this.days, required this.service, required this.times});
+
+  final String? day;
+  final List<String> days;
+  final LinkService service;
+  final List<DateTime> times;
+
+  factory DiscoverServiceTimesResponse.fromJson(Map<String, dynamic> j) => DiscoverServiceTimesResponse(
+        day: j['day'] == null ? null : j['day'] as String,
+        days: (j['days'] as List).map((e) => e as String).toList(),
+        service: LinkService.fromJson(j['service'] as Map<String, dynamic>),
+        times: (j['times'] as List).map((e) => DateTime.parse(e as String)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'day': ?day,
+        'days': days.map((e) => e).toList(),
+        'service': service.toJson(),
+        'times': times.map((e) => e.toUtc().toIso8601String()).toList(),
       };
 }
 
@@ -10707,13 +11649,16 @@ class DiscoverSettings {
 
 /// A business's listing in Discover.
 class DiscoverListing {
-  const DiscoverListing({this.address, this.area, required this.business, required this.canChat, this.category, required this.hasBook, required this.hasShop, required this.hours, this.location, this.mapLink, required this.name, this.photo, required this.photos, this.shop, this.tagline});
+  const DiscoverListing({this.address, this.area, required this.business, required this.canChat, this.category, this.checked, required this.hasBook, required this.hasShop, required this.hours, this.location, this.mapLink, required this.name, this.photo, required this.photos, this.shop, this.tagline});
 
   final String? address;
   final String? area;
   final String business;
   final bool canChat;
   final String? category;
+  /// The business proved who it is beyond a phone (its business, or a field
+  /// agent's visit); show a shield.
+  final bool? checked;
   final bool hasBook;
   final bool hasShop;
   /// Opening hours, Monday first (as a storefront's).
@@ -10733,6 +11678,7 @@ class DiscoverListing {
         business: j['business'] as String,
         canChat: j['can_chat'] as bool,
         category: j['category'] == null ? null : j['category'] as String,
+        checked: j['checked'] == null ? null : j['checked'] as bool,
         hasBook: j['has_book'] as bool,
         hasShop: j['has_shop'] as bool,
         hours: j['hours'] as Map<String, dynamic>,
@@ -10751,6 +11697,7 @@ class DiscoverListing {
         'business': business,
         'can_chat': canChat,
         'category': ?category,
+        'checked': ?checked,
         'has_book': hasBook,
         'has_shop': hasShop,
         'hours': hours,
@@ -10761,24 +11708,6 @@ class DiscoverListing {
         'photos': photos.map((e) => e.toJson()).toList(),
         'shop': ?shop,
         'tagline': ?tagline,
-      };
-}
-
-/// A place on the map.
-class DiscoverLocation {
-  const DiscoverLocation({required this.lat, required this.lng});
-
-  final double lat;
-  final double lng;
-
-  factory DiscoverLocation.fromJson(Map<String, dynamic> j) => DiscoverLocation(
-        lat: (j['lat'] as num).toDouble(),
-        lng: (j['lng'] as num).toDouble(),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'lat': lat,
-        'lng': lng,
       };
 }
 
@@ -11155,23 +12084,6 @@ class PriceItemBreaksItem {
       };
 }
 
-class VariantChoice {
-  const VariantChoice({required this.name, required this.values});
-
-  final String name;
-  final List<String> values;
-
-  factory VariantChoice.fromJson(Map<String, dynamic> j) => VariantChoice(
-        name: j['name'] as String,
-        values: (j['values'] as List).map((e) => e as String).toList(),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'name': name,
-        'values': values.map((e) => e).toList(),
-      };
-}
-
 class PriceItemSizesItem {
   const PriceItemSizesItem({required this.available, required this.itemId, this.left, required this.name, this.priceKobo, required this.variant});
 
@@ -11259,12 +12171,14 @@ class StorefrontAvailability {
 }
 
 class StorefrontItem {
-  const StorefrontItem({required this.available, this.bufferMinutes, this.capacity, this.category, this.description, this.durationMinutes, required this.id, required this.name, this.photo, this.priceKobo, this.stock});
+  const StorefrontItem({required this.available, this.bufferMinutes, this.capacity, this.category, this.comesToYou, this.description, this.durationMinutes, required this.id, required this.name, this.photo, this.priceKobo, this.stock, this.travelsTo});
 
   final bool available;
   final int? bufferMinutes;
   final int? capacity;
   final String? category;
+  /// A service the business does at the customer's place
+  final bool? comesToYou;
   final String? description;
   final int? durationMinutes;
   final String id;
@@ -11273,12 +12187,15 @@ class StorefrontItem {
   final int? priceKobo;
   /// How many are left, when the catalogue tracks stock
   final int? stock;
+  /// The areas it travels to
+  final List<String>? travelsTo;
 
   factory StorefrontItem.fromJson(Map<String, dynamic> j) => StorefrontItem(
         available: j['available'] as bool,
         bufferMinutes: j['buffer_minutes'] == null ? null : (j['buffer_minutes'] as num).toInt(),
         capacity: j['capacity'] == null ? null : (j['capacity'] as num).toInt(),
         category: j['category'] == null ? null : j['category'] as String,
+        comesToYou: j['comes_to_you'] == null ? null : j['comes_to_you'] as bool,
         description: j['description'] == null ? null : j['description'] as String,
         durationMinutes: j['duration_minutes'] == null ? null : (j['duration_minutes'] as num).toInt(),
         id: j['id'] as String,
@@ -11286,6 +12203,7 @@ class StorefrontItem {
         photo: j['photo'] == null ? null : j['photo'] as Map<String, dynamic>,
         priceKobo: j['price_kobo'] == null ? null : (j['price_kobo'] as num).toInt(),
         stock: j['stock'] == null ? null : (j['stock'] as num).toInt(),
+        travelsTo: j['travels_to'] == null ? null : (j['travels_to'] as List).map((e) => e as String).toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -11293,6 +12211,7 @@ class StorefrontItem {
         'buffer_minutes': ?bufferMinutes,
         'capacity': ?capacity,
         'category': ?category,
+        'comes_to_you': ?comesToYou,
         'description': ?description,
         'duration_minutes': ?durationMinutes,
         'id': id,
@@ -11300,6 +12219,7 @@ class StorefrontItem {
         'photo': ?photo,
         'price_kobo': ?priceKobo,
         'stock': ?stock,
+        'travels_to': ?travelsTo?.map((e) => e).toList(),
       };
 }
 
@@ -11336,7 +12256,7 @@ class GetStockResponse {
 }
 
 class StorefrontColumns {
-  const StorefrontColumns({this.available, this.buffer, this.capacity, this.category, this.choices, this.description, this.duration, this.name, this.photo, this.price, this.priceUnit, this.sort, this.variant, this.variantOf});
+  const StorefrontColumns({this.available, this.buffer, this.capacity, this.category, this.choices, this.comesToYou, this.description, this.duration, this.name, this.photo, this.price, this.priceUnit, this.sort, this.travelsTo, this.variant, this.variantOf});
 
   final String? available;
   /// Minutes kept free after each booking (default 0)
@@ -11346,6 +12266,9 @@ class StorefrontColumns {
   final String? category;
   /// A product's choices and their values, as JSON
   final String? choices;
+  /// A services table's yes/no column, whether the business comes to the
+  /// customer (Discover's market)
+  final String? comesToYou;
   final String? description;
   /// A services table's length in minutes (required there)
   final String? duration;
@@ -11354,6 +12277,9 @@ class StorefrontColumns {
   final String? price;
   final String? priceUnit;
   final String? sort;
+  /// A services table's text column, the areas it travels to, separated by
+  /// commas or new lines
+  final String? travelsTo;
   /// A size or colour's values, as JSON
   final String? variant;
   /// A size or colour's product row (sizes and colours)
@@ -11365,6 +12291,7 @@ class StorefrontColumns {
         capacity: j['capacity'] == null ? null : j['capacity'] as String,
         category: j['category'] == null ? null : j['category'] as String,
         choices: j['choices'] == null ? null : j['choices'] as String,
+        comesToYou: j['comes_to_you'] == null ? null : j['comes_to_you'] as String,
         description: j['description'] == null ? null : j['description'] as String,
         duration: j['duration'] == null ? null : j['duration'] as String,
         name: j['name'] == null ? null : j['name'] as String,
@@ -11372,6 +12299,7 @@ class StorefrontColumns {
         price: j['price'] == null ? null : j['price'] as String,
         priceUnit: j['price_unit'] == null ? null : j['price_unit'] as String,
         sort: j['sort'] == null ? null : j['sort'] as String,
+        travelsTo: j['travels_to'] == null ? null : j['travels_to'] as String,
         variant: j['variant'] == null ? null : j['variant'] as String,
         variantOf: j['variant_of'] == null ? null : j['variant_of'] as String,
       );
@@ -11382,6 +12310,7 @@ class StorefrontColumns {
         'capacity': ?capacity,
         'category': ?category,
         'choices': ?choices,
+        'comes_to_you': ?comesToYou,
         'description': ?description,
         'duration': ?duration,
         'name': ?name,
@@ -11389,6 +12318,7 @@ class StorefrontColumns {
         'price': ?price,
         'price_unit': ?priceUnit,
         'sort': ?sort,
+        'travels_to': ?travelsTo,
         'variant': ?variant,
         'variant_of': ?variantOf,
       };
@@ -11820,13 +12750,17 @@ class DeleteCountedByResponse {
 }
 
 class ExploreResult {
-  const ExploreResult({this.across, this.acrossMore, this.area, this.blind, this.categories, this.categoryMore, required this.delivery, required this.deliveryMore, this.featured, required this.fresh, this.inCategory, this.known, required this.more, required this.near, required this.nearMore, this.popular, this.popularMore, required this.results, this.trusted, this.trustedMore});
+  const ExploreResult({this.across, this.acrossMore, this.anywhere, this.area, this.blind, this.categories, this.categoryMore, required this.delivery, required this.deliveryMore, this.featured, required this.fresh, this.inCategory, this.known, required this.more, required this.near, required this.nearMore, this.ownArea, this.popular, this.popularMore, required this.results, this.trusted, this.trustedMore});
 
   /// Across Nigeria, in Near you's place when no business in our area can be
   /// shown or our area is not set (the fullest cards first)
   final List<ExploreCard>? across;
   final bool? acrossMore;
-  /// Our own area, as near you reads it (the first page only)
+  /// True when anywhere=true was asked (the first page only)
+  final bool? anywhere;
+  /// The area Near you and Delivery looked in, as near you reads it (the first
+  /// page only); the one asked for with area=, else our own; left out with
+  /// anywhere=true
   final String? area;
   final ExploreResultBlind? blind;
   final List<ExploreResultCategoriesItem>? categories;
@@ -11843,6 +12777,9 @@ class ExploreResult {
   final bool more;
   final List<ExploreCard> near;
   final bool nearMore;
+  /// Our own area, whatever area was looked in (the first page only); the
+  /// picker's Near my business
+  final String? ownArea;
   final List<ExploreCard>? popular;
   final bool? popularMore;
   final List<ExploreCard> results;
@@ -11852,6 +12789,7 @@ class ExploreResult {
   factory ExploreResult.fromJson(Map<String, dynamic> j) => ExploreResult(
         across: j['across'] == null ? null : (j['across'] as List).map((e) => ExploreCard.fromJson(e as Map<String, dynamic>)).toList(),
         acrossMore: j['across_more'] == null ? null : j['across_more'] as bool,
+        anywhere: j['anywhere'] == null ? null : j['anywhere'] as bool,
         area: j['area'] == null ? null : j['area'] as String,
         blind: j['blind'] == null ? null : ExploreResultBlind.fromJson(j['blind'] as Map<String, dynamic>),
         categories: j['categories'] == null ? null : (j['categories'] as List).map((e) => ExploreResultCategoriesItem.fromJson(e as Map<String, dynamic>)).toList(),
@@ -11865,6 +12803,7 @@ class ExploreResult {
         more: j['more'] as bool,
         near: (j['near'] as List).map((e) => ExploreCard.fromJson(e as Map<String, dynamic>)).toList(),
         nearMore: j['near_more'] as bool,
+        ownArea: j['own_area'] == null ? null : j['own_area'] as String,
         popular: j['popular'] == null ? null : (j['popular'] as List).map((e) => ExploreCard.fromJson(e as Map<String, dynamic>)).toList(),
         popularMore: j['popular_more'] == null ? null : j['popular_more'] as bool,
         results: (j['results'] as List).map((e) => ExploreCard.fromJson(e as Map<String, dynamic>)).toList(),
@@ -11875,6 +12814,7 @@ class ExploreResult {
   Map<String, dynamic> toJson() => {
         'across': ?across?.map((e) => e.toJson()).toList(),
         'across_more': ?acrossMore,
+        'anywhere': ?anywhere,
         'area': ?area,
         'blind': ?blind?.toJson(),
         'categories': ?categories?.map((e) => e.toJson()).toList(),
@@ -11888,6 +12828,7 @@ class ExploreResult {
         'more': more,
         'near': near.map((e) => e.toJson()).toList(),
         'near_more': nearMore,
+        'own_area': ?ownArea,
         'popular': ?popular?.map((e) => e.toJson()).toList(),
         'popular_more': ?popularMore,
         'results': results.map((e) => e.toJson()).toList(),
@@ -12007,6 +12948,38 @@ class ExploreResultCategoriesItem {
       };
 }
 
+class ExploreAreas {
+  const ExploreAreas({required this.areas});
+
+  final List<ExploreAreasAreasItem> areas;
+
+  factory ExploreAreas.fromJson(Map<String, dynamic> j) => ExploreAreas(
+        areas: (j['areas'] as List).map((e) => ExploreAreasAreasItem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'areas': areas.map((e) => e.toJson()).toList(),
+      };
+}
+
+class ExploreAreasAreasItem {
+  const ExploreAreasAreasItem({required this.area, required this.n});
+
+  final String area;
+  /// How many businesses to find there
+  final int n;
+
+  factory ExploreAreasAreasItem.fromJson(Map<String, dynamic> j) => ExploreAreasAreasItem(
+        area: j['area'] as String,
+        n: (j['n'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': area,
+        'n': n,
+      };
+}
+
 /// A business's page in Find a business (GET /v1/explore/{business}).
 class ExploreProfile {
   const ExploreProfile({this.address, required this.card, this.hasBook, this.hasShop, this.hours, this.line, this.listed, this.mapLink, this.openNow, this.shop});
@@ -12056,6 +13029,84 @@ class ExploreProfile {
         'map_link': ?mapLink,
         'open_now': ?openNow,
         'shop': ?shop,
+      };
+}
+
+class ExploreItemsRequest {
+  const ExploreItemsRequest({this.area, this.category, this.deliversTo, this.kind, this.maxKobo, this.minKobo, this.near, this.offset, this.openNow, this.q, this.sort});
+
+  final String? area;
+  final String? category;
+  final String? deliversTo;
+  final String? kind;
+  final int? maxKobo;
+  final int? minKobo;
+  final DiscoverLocation? near;
+  final int? offset;
+  final bool? openNow;
+  final String? q;
+  final String? sort;
+
+  factory ExploreItemsRequest.fromJson(Map<String, dynamic> j) => ExploreItemsRequest(
+        area: j['area'] == null ? null : j['area'] as String,
+        category: j['category'] == null ? null : j['category'] as String,
+        deliversTo: j['delivers_to'] == null ? null : j['delivers_to'] as String,
+        kind: j['kind'] == null ? null : j['kind'] as String,
+        maxKobo: j['max_kobo'] == null ? null : (j['max_kobo'] as num).toInt(),
+        minKobo: j['min_kobo'] == null ? null : (j['min_kobo'] as num).toInt(),
+        near: j['near'] == null ? null : DiscoverLocation.fromJson(j['near'] as Map<String, dynamic>),
+        offset: j['offset'] == null ? null : (j['offset'] as num).toInt(),
+        openNow: j['open_now'] == null ? null : j['open_now'] as bool,
+        q: j['q'] == null ? null : j['q'] as String,
+        sort: j['sort'] == null ? null : j['sort'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'category': ?category,
+        'delivers_to': ?deliversTo,
+        'kind': ?kind,
+        'max_kobo': ?maxKobo,
+        'min_kobo': ?minKobo,
+        'near': ?near?.toJson(),
+        'offset': ?offset,
+        'open_now': ?openNow,
+        'q': ?q,
+        'sort': ?sort,
+      };
+}
+
+class ExploreItemsResponse {
+  const ExploreItemsResponse({required this.items, required this.more});
+
+  final List<DiscoverMarketEntry> items;
+  final bool more;
+
+  factory ExploreItemsResponse.fromJson(Map<String, dynamic> j) => ExploreItemsResponse(
+        items: (j['items'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        more: j['more'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'items': items.map((e) => e.toJson()).toList(),
+        'more': more,
+      };
+}
+
+class ExploreHomeRequest {
+  const ExploreHomeRequest({this.area, this.near});
+
+  final String? area;
+  final DiscoverLocation? near;
+
+  factory ExploreHomeRequest.fromJson(Map<String, dynamic> j) => ExploreHomeRequest(
+        area: j['area'] == null ? null : j['area'] as String,
+        near: j['near'] == null ? null : DiscoverLocation.fromJson(j['near'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'area': ?area,
+        'near': ?near?.toJson(),
       };
 }
 

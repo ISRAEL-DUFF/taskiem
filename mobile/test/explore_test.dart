@@ -11,7 +11,8 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/app/openers.dart';
 import 'package:taskiem/chat/explore.dart';
-import 'package:taskiem/chat/find_look.dart' show FindCard;
+import 'package:taskiem/chat/find_look.dart' show FindAreaSheet, FindCard, FindEmpty;
+import 'package:taskiem/kit/mobile.dart' show TkListRow, TkTick;
 import 'package:taskiem/chat/shop.dart' show ShopScreen;
 import 'package:taskiem/app/links.dart' show openInBrowser;
 import 'package:taskiem/kit/hours.dart' show tkHoursNow;
@@ -118,7 +119,8 @@ void main() {
         f.auth(also: (req) async {
           final own = await also?.call(req);
           if (own != null) return own;
-          if (req.method == 'GET') return null;
+          // Reads (the market's rows are a read too) are not what was sent.
+          if (req.method == 'GET' || req.url.path == '/v1/explore/home') return null;
           sent.add((req.method, req.url.path, req.body.isEmpty ? null : jsonDecode(req.body)));
           return _answer(<String, Object>{});
         }),
@@ -517,7 +519,7 @@ void main() {
     final sent = <(String, Object?)>[];
     final chats = ChatsData(
       f.auth(also: (req) async {
-        if (req.method != 'GET') {
+        if (req.method != 'GET' && req.url.path != '/v1/explore/home') {
           sent.add((req.url.path, req.body.isEmpty ? null : jsonDecode(req.body)));
           return _answer(<String, Object>{});
         }
@@ -573,10 +575,14 @@ void main() {
     list.position.jumpTo(0);
     await t.pump();
 
-    // The area: a chip in the search box, opening Your business in Explore.
+    // The area: a chip in the search box saying where the page looks; Your
+    // business in Explore is under ⋯, never the chip.
     expect(find.bySemanticsLabel('Search businesses'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Area: Yaba, Lagos. Change it in Your business in Explore'));
-    await t.pump();
+    expect(find.bySemanticsLabel('Looking in Yaba, Lagos. Change where to look'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Your business in Explore'));
+    await t.pumpAndSettle();
     expect(profile, 1);
 
     // Connect from a card (the second, swiped into sight).
@@ -761,6 +767,151 @@ void main() {
         now: () => f.at,
       );
       await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: ChatsScreen(data: chats)), drive: _settle);
+    });
+  });
+
+  group('where to look (the area chip)', () {
+    setUpAll(loadFonts);
+    setUp(() {
+      RecentlyViewed.clear();
+      RecentAreas.clear();
+    });
+
+    Map<String, Object?> card(String id, String name, String area) =>
+        {'business': id, 'name': name, 'logo': false, 'photos': 0, 'captions': <Object>[], 'state': 'none', 'v': '1', 'tagline': 'Wholesale', 'area': area, 'categories': ['wholesale']};
+
+    /// Find a business opened on a server that answers each area's page,
+    /// noting what each start page asked.
+    Future<List<Map<String, String>>> open(WidgetTester t, {VoidCallback? onProfile}) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final was = Openers.businessProfile;
+      Openers.businessProfile = onProfile == null ? null : (_) => onProfile();
+      addTearDown(() => Openers.businessProfile = was);
+      final f = Fixture('explore');
+      final asked = <Map<String, String>>[];
+      final chats = ChatsData(
+        f.auth(also: (req) async {
+          if (req.method != 'GET') return _answer(<String, Object>{});
+          if (req.url.path == '/v1/explore/areas') {
+            return _answer({
+              'areas': [
+                {'area': 'Ikorodu', 'n': 12},
+                {'area': 'Ikeja', 'n': 8},
+                {'area': 'Lekki', 'n': 1},
+              ],
+            });
+          }
+          if (req.url.path != '/v1/explore') return null;
+          final q = req.url.queryParameters;
+          if (q.containsKey('section')) return null;
+          asked.add(q);
+          final base = {'results': <Object>[], 'near_more': false, 'fresh': [card('x1', 'Newcomer Ltd', 'Abuja')], 'more': false, 'delivery': <Object>[], 'delivery_more': false, 'own_area': 'Yaba'};
+          return _answer(switch ((q['area'], q['anywhere'])) {
+            (_, 'true') => {...base, 'anywhere': true, 'near': [card('a1', 'Onitsha Traders', 'Onitsha'), card('y1', 'Yaba Foods', 'Yaba')]},
+            ('Ikorodu', _) => {...base, 'area': 'Ikorodu', 'near': [card('b1', 'Bayo Rice Mills', 'Ikorodu')]},
+            ('Lekki', _) => {...base, 'area': 'Lekki', 'near': <Object>[]},
+            _ => {...base, 'area': 'Yaba', 'near': [card('y1', 'Yaba Foods', 'Yaba')]},
+          });
+        }),
+        now: () => f.at,
+      );
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatsScreen(data: chats, onOpen: (_) {})));
+      await _settle(t);
+      await t.tap(find.bySemanticsLabel('Find a business to link with'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      return asked;
+    }
+
+    Future<void> chip(WidgetTester t, String area) async {
+      await t.tap(find.bySemanticsLabel('Looking in $area. Change where to look'));
+      await t.pumpAndSettle();
+      await _settle(t);
+    }
+
+    testWidgets('an area picked: every section asked again for it, the chip says it, and it is remembered', (t) async {
+      final asked = await open(t);
+      expect(asked.single, isEmpty, reason: 'our own area, as before');
+      expect(find.text('Yaba Foods'), findsOneWidget);
+      await chip(t, 'Yaba');
+      expect(find.text('Find businesses in'), findsOneWidget);
+      expect(find.text('Near my business'), findsOneWidget);
+      expect(find.text('Anywhere in Nigeria'), findsOneWidget);
+      expect(find.text('Busy areas'), findsOneWidget);
+      expect(find.text('12 businesses'), findsOneWidget);
+      expect(find.text('Recent'), findsNothing);
+      expect(find.text('All of Lagos'), findsNothing, reason: 'the server knows no state of an area');
+      // The search narrows the areas.
+      await t.enterText(find.descendant(of: find.bySemanticsLabel('Search an area or town'), matching: find.byType(EditableText)), 'iko');
+      await t.pump();
+      expect(find.text('Ikeja'), findsNothing);
+      await t.tap(find.text('Ikorodu'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(asked.last, {'area': 'Ikorodu'});
+      expect(find.text('Bayo Rice Mills'), findsOneWidget);
+      expect(find.text('Yaba Foods'), findsNothing);
+      expect(find.text('In Ikorodu'), findsOneWidget);
+      expect(find.bySemanticsLabel('Looking in Ikorodu. Change where to look'), findsOneWidget);
+      expect(RecentAreas.read(), ['Ikorodu']);
+
+      // Opened again: Ikorodu ticked, and first under Recent (not again in
+      // Busy areas); Near my business takes the page back to our own.
+      await chip(t, 'Ikorodu');
+      expect(find.text('Recent'), findsOneWidget);
+      final inSheet = find.descendant(of: find.byType(FindAreaSheet), matching: find.text('Ikorodu'));
+      expect(inSheet, findsOneWidget);
+      expect(find.descendant(of: find.ancestor(of: inSheet, matching: find.byType(TkListRow)), matching: find.byWidgetPredicate((w) => w is TkTick && w.on)), findsOneWidget);
+      expect(find.descendant(of: find.ancestor(of: find.text('Near my business'), matching: find.byType(TkListRow)), matching: find.byWidgetPredicate((w) => w is TkTick && w.on)), findsNothing);
+      await t.tap(find.text('Near my business'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(asked.last, isEmpty);
+      expect(find.text('Yaba Foods'), findsOneWidget);
+    });
+
+    testWidgets('Anywhere in Nigeria: anywhere=true, the chip says Anywhere', (t) async {
+      final asked = await open(t);
+      await chip(t, 'Yaba');
+      await t.tap(find.text('Anywhere in Nigeria'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(asked.last, {'anywhere': 'true'});
+      expect(find.text('Onitsha Traders'), findsOneWidget);
+      expect(find.text('Across Nigeria'), findsOneWidget);
+      expect(find.bySemanticsLabel('Looking in Anywhere. Change where to look'), findsOneWidget);
+      expect(RecentAreas.read(), isEmpty, reason: 'only areas by name are recent');
+    });
+
+    testWidgets('an area with no one says so, and offers Anywhere', (t) async {
+      final asked = await open(t);
+      await chip(t, 'Yaba');
+      await t.tap(find.text('Lekki'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(asked.last, {'area': 'Lekki'});
+      expect(find.byType(FindEmpty), findsOneWidget);
+      expect(find.text('No business in Lekki can be found yet. Try Anywhere in Nigeria.'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Anywhere in Nigeria'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(asked.last, {'anywhere': 'true'});
+    });
+
+    testWidgets('the chip never opens Your business in Explore: ⋯ does', (t) async {
+      var profile = 0;
+      await open(t, onProfile: () => profile++);
+      await chip(t, 'Yaba');
+      expect(profile, 0);
+      Navigator.of(t.element(find.text('Find businesses in'))).pop(); // put away
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('More'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Your business in Explore'));
+      await t.pumpAndSettle();
+      expect(profile, 1);
     });
   });
 }

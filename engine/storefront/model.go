@@ -112,6 +112,11 @@ type Columns struct {
 	// An event's or a class's (fronts F6): when it starts, and where.
 	Starts string `json:"starts,omitempty"`
 	Venue  string `json:"venue,omitempty"`
+	// A service's (the market, taskiem-for-everyone §10.1): whether the
+	// business comes to the customer (boolean), and the areas it travels
+	// to (text: areas separated by commas or new lines).
+	ComesToYou string `json:"comes_to_you,omitempty"`
+	TravelsTo  string `json:"travels_to,omitempty"`
 }
 
 var hhmm = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
@@ -203,6 +208,7 @@ func (m *Columns) Check(known func(string) (typ string, ok bool)) error {
 		m.Duration: {"integer", "number"}, m.Capacity: {"integer", "number"}, m.Buffer: {"integer", "number"},
 		m.Starts: {"datetime", "date"}, m.Venue: {"text"},
 		m.VariantOf: {"text"}, m.Variant: {"text"}, m.Choices: {"text"},
+		m.ComesToYou: {"boolean"}, m.TravelsTo: {"text"},
 	}
 	for col, types := range want {
 		if col == "" {

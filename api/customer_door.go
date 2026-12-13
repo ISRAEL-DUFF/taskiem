@@ -69,6 +69,8 @@ func (s *Server) customerDoorRoutes(r chi.Router) {
 	r.Get("/me/chats/{id}/orders", s.doorOrders)
 	r.Post("/me/chats/{id}/orders", s.doorPlaceOrder)
 	r.Post("/me/chats/{id}/bookings", s.doorBook)
+	r.Get("/me/chats/{id}/ratings/{reference}", s.personRatingRoute)
+	r.Post("/me/chats/{id}/ratings/{reference}", s.personRatingRoute)
 	r.Get("/me/chats/{id}/orders/{reference}/pay", s.doorPay)
 	r.Post("/me/chats/{id}/orders/confirm", s.personConfirmOrder)
 	r.Get("/me/chats/{id}/invoices/{invoice}/transfer", s.getCustomerTransfer)
@@ -832,6 +834,8 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 	s.markCardsPayable(ctx, person, business, out)
 	// Confirm, under an order sent to them to confirm.
 	s.markToConfirm(ctx, business, out)
+	// You rated it, on a rate card.
+	s.markRated(ctx, person, business, out)
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
 }
 

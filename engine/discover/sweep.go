@@ -33,11 +33,16 @@ type Sweeper struct {
 // made while it was being written stays for the next sweep. A business
 // whose listing fails to write goes to the back of the queue (its mark's
 // time moves on), so it does not hold up the others. It also works out
-// again the listings whose reports leave the 30 days. It answers how many
-// were written.
+// again the listings whose reports leave the 30 days, and marks a few
+// businesses whose market went stale (a service's next free time passed,
+// or written over a day ago: how few are left, times taken), so they are
+// written again with the others. It answers how many were written.
 func (s *Sweeper) Sweep(ctx context.Context, limit int) (int, error) {
 	var errs []error
 	if _, err := s.Pool.Exec(ctx, `SELECT taskiem_discover_recount($1)`, limit); err != nil {
+		errs = append(errs, err)
+	}
+	if _, err := s.Pool.Exec(ctx, `SELECT taskiem_market_stale($1)`, max(1, limit/4)); err != nil {
 		errs = append(errs, err)
 	}
 	rows, err := s.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_discover_dirty($1)`, limit)

@@ -121,4 +121,7 @@ const tkLookIcons = <String, String>{
   'b-bookmark': 'M6 3h12v18l-6-4-6 4z',
   'b-tag': 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01',
   'b-gear': 'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1',
+  // A rating's star (12 December 2026): drawn filled, in the theme's
+  // star colour when given and soft when not.
+  'b-star': 'M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z',
 };

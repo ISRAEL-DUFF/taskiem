@@ -110,7 +110,10 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 	if err != nil {
 		return shop, err
 	}
-	shop.all = items
+	// Every item an order's line may name: the products, and each one's
+	// sizes and colours as items of their own (the copy keeps them on
+	// their product only).
+	shop.all = storefront.WithSizes(items)
 	for _, it := range items {
 		if it.VariantOf != "" || it.DurationMinutes > 0 {
 			continue
@@ -229,32 +232,12 @@ func (s *Server) doorServiceTimes(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		it, svc, ok := findLinkService(b.services, id)
-		if !ok {
-			return errDoorNone
+		got, ok, err := serviceTimesTx(r.Context(), tx, b, id, day, time.Now())
+		if err == nil && !ok {
+			err = errDoorNone
 		}
-		out.Service = serviceOut(it)
-		now := time.Now()
-		from, to := bookingWindow(b.avail, now)
-		busy, err := busyTx(r.Context(), tx, b.storefront, from, to)
-		if err != nil {
-			return err
-		}
-		for _, date := range b.avail.Dates(now) {
-			slots := b.avail.Slots(svc, date, now, busy)
-			if len(slots) == 0 {
-				continue
-			}
-			key := date.Format(time.DateOnly)
-			if key == day || (day == "" && len(out.Days) == 0) {
-				out.Day = key
-				for _, t := range slots {
-					out.Times = append(out.Times, t.UTC())
-				}
-			}
-			out.Days = append(out.Days, key)
-		}
-		return nil
+		out = got
+		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)

@@ -17787,6 +17787,85 @@ paths:
                 $ref: '#/components/schemas/CustomerChat'
         default:
           $ref: '#/components/responses/Error'
+  /v1/ratings:
+    get:
+      operationId: listRatings
+      tags:
+      - Customers
+      summary: The business's ratings
+      description: 'What people who ordered or booked through Taskiem said (taskiem-for-everyone §10.1, ratings), the newest 100: each rating''s stars (the business''s, else its items'' average), each item''s stars, the words and the day; the name it shows with only when it has words (stars alone name no one, the business included), and never the order. `review` is pending for one reported and hidden while Taskiem looks, kept or removed after. `rating_avg` (the business''s own stars) and `rating_count` count shown ratings only. A business cannot change, hide or delete a rating; it can report one.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      responses:
+        '200':
+          description: The ratings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rating_count, ratings]
+                properties:
+                  rating_avg:
+                    type: number
+                  rating_count:
+                    type: integer
+                  ratings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessRating'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/ratings/{id}/report:
+    post:
+      operationId: reportRating
+      tags:
+      - Customers
+      summary: Report a rating to Taskiem
+      description: 'Reports an abusive rating to Taskiem''s review queue (kind `ratings`), with a reason (at most 80 characters): hidden from the business''s averages and pages while Taskiem looks, then kept (shown again) or removed. A repeat while it waits is taken; 409 for one Taskiem kept or removed already. Audited as `rating.report`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 80
+      responses:
+        '200':
+          description: Reported
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review, words]
+                properties:
+                  review:
+                    type: string
+                  words:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/customer-chats/offers:
     post:
       operationId: broadcastOffer
@@ -19078,7 +19157,7 @@ paths:
       tags:
       - Links
       summary: Businesses to browse
-      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category), or with categories= the businesses in any of several (Filters; category and categories together count as one list; each must be one of categories, else 400). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it).
+      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category), or with categories= the businesses in any of several (Filters; category and categories together count as one list; each must be one of categories, else 400). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it). For where to look (Find a business's area chip), area= looks in that area in place of our own (Near you and Delivery's covering-first, with section=near and section=delivery paging the same; matched as our own area is, in any case; at most 80 characters, else 400), anywhere=true in none (Near you lists findable businesses from anywhere, by name; Delivery puts no area first); with either, across is not filled in. With q, an area asked for puts its businesses first among what the search finds. The other sections are not by area.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -19120,6 +19199,19 @@ paths:
           type: integer
           minimum: 0
           maximum: 1000
+      - name: area
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 80
+        description: The area to look in, by name (one of GET /v1/explore/areas, or any typed), in place of our own
+      - name: anywhere
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true to look in no area (businesses from anywhere); wins over area
       responses:
         '200':
           description: The businesses
@@ -19127,6 +19219,183 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExploreResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/areas:
+    get:
+      operationId: exploreAreas
+      tags:
+      - Links
+      summary: Areas to look in
+      description: The areas the businesses Explore may show us are listed in, each with how many, the busiest first, at most 50 (Find a business's Busy areas). Each area once, in any case, written as most of its businesses write it. Never counted ourselves, a business we are linked with, a suspended page or one reported and not yet looked at.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The areas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExploreAreas'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/items:
+    post:
+      operationId: exploreItems
+      tags:
+      - Links
+      summary: The market for a business
+      description: 'The market''s items (taskiem-for-everyone §10.1) for a business looking for suppliers (Find a
+        business): the same body, filters, sorts, pages and tiles as POST /v1/discover/items, with Explore''s rules in
+        place of a person''s reports: never ourselves, only an active business that is findable or linked with us, never
+        a suspended page or one reported and not yet looked at, and only listings Discover may show. Without `near`, the
+        business''s own place (its Discover listing''s location, when it gave one) gives `km` and `sort` nearest; the
+        order asked stays (none: the best matches). A business''s own session; read through the narrow definer, nothing
+        of a request kept. 30 a minute per business (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                kind:
+                  type: string
+                  enum: [product, service, '']
+                q:
+                  type: string
+                  maxLength: 100
+                category:
+                  type: string
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+                open_now:
+                  type: boolean
+                delivers_to:
+                  type: string
+                  maxLength: 80
+                min_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                max_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                sort:
+                  type: string
+                  enum: [nearest, price_up, price_down, '']
+                offset:
+                  type: integer
+                  minimum: 0
+                  maximum: 200
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoverMarketEntry'
+                  more:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/home:
+    post:
+      operationId: exploreHome
+      tags:
+      - Links
+      summary: Find a business's first rows
+      description: 'The market''s rows for a business, in `area` (none: anywhere), in POST /v1/discover/home''s shape:
+        `rows` holds Supplies (key `supplies`: up to 10 products of the wholesale and farm categories, at most 3 from one
+        business, the nearest first with `near` (without one, the business''s own place as its Discover listing gives it),
+        else those with a photo, then the newest), `book` Services for your
+        business (up to 10, the soonest free first, then those with no free time), `open_near` stays empty (Find a
+        business keeps its sections, GET /v1/explore). When the area has neither, anywhere (`scope`). Explore''s rules,
+        as POST /v1/explore/items. 30 a minute per business (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+      responses:
+        '200':
+          description: The first rows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverHome'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/{business}/items/{item}:
+    get:
+      operationId: exploreItem
+      tags:
+      - Links
+      summary: An item's page in Find a business
+      description: 'A product or a service of a business in the market, for a business: Discover''s item page (GET
+        /v1/discover/{business}/items/{item}, the same `kind`), with `connect`, our link with the business (an Explore
+        card''s `state`), and never a `chat`: ordering is in the link''s chat once linked (POST /v1/links asks). Only a
+        business Explore may show us (findable or linked with us; never ourselves, a suspended page or one reported),
+        else 404; read through the customer door as a look by the person signed in (an API key is refused, 403):
+        nothing is written. Shares the profile''s 60 a minute per person (429).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [product, service]
+      responses:
+        '200':
+          description: The item's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverItemPage'
         default:
           $ref: '#/components/responses/Error'
   /v1/explore/{business}:
@@ -32798,6 +33067,106 @@ paths:
                     $ref: '#/components/schemas/PersonMessage'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/ratings/{reference}:
+    get:
+      operationId: getMyRating
+      tags:
+      - You
+      summary: Your rating of an order or a booking
+      description: 'What the rate sheet shows for one of your orders or bookings with the business of the chat (taskiem-for-everyone §10.1, ratings): its items (each product once, a size counting for its product, or the booked service) with their photos, the stars you gave each and the business, your words, the name your words show with (`shown_as`, "Chidi O."), and whether you can rate it now (`can_rate`: once delivered, or once the booking took place, for 30 days; a rating given can be changed for 30 days) or why not (`closed`). Through the customer door (`customer.rate`, a read: not written to the business''s chain). 404 for an order that is not yours, or that is not a purchase (only an order of products or a booking is rated: never an enquiry, a callback, a quote, a trade, a hire, a space, tickets or a class).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 40
+      responses:
+        '200':
+          description: The rating
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: rateMyOrder
+      tags:
+      - You
+      summary: Rate an order or a booking
+      description: 'Gives (201) or changes (200) your rating of one of your orders or bookings with the business of the chat: stars 1 to 5 for each item you rate (`items`; 0 or left out: not rated), for the business (`business_stars`: their service, packing and delivery), and words if you want (`words`, at most 500 characters, shown with your first name and initial; stars without words show no name, the business included). At least one star. One rating per order: a second POST changes it, for 30 days after it was first given; a changed rating that Taskiem looked at and kept shows as a new one (and can be reported again), and one Taskiem removed cannot be changed (409). Only once it was delivered, or the booking took place, only an order of products or a booking, and only your own (404 otherwise). 409 with the words why when it cannot be rated now. Through the customer door (`customer.rate`): taken even when the business blocked you. 20 a minute.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 40
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [item_id, stars]
+                    properties:
+                      item_id:
+                        type: string
+                      stars:
+                        type: integer
+                        minimum: 0
+                        maximum: 5
+                business_stars:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+                words:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: The rating, changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
+        '201':
+          description: The rating, given
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/orders/{reference}/pay:
     get:
       operationId: payMyChatOrder
@@ -32958,6 +33327,123 @@ paths:
                           type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/discover/items:
+    post:
+      operationId: discoverItems
+      tags:
+      - You
+      summary: The market's items
+      description: 'The market (taskiem-for-everyone §10.1): products and services of every business shown in Discover,
+        products while its listing offers Their shop and services while it offers Book, as of the last time its listing
+        was written. `kind` (product or service; both), `q` (an item''s name, description and category, and its
+        business''s name, each word as Discover''s search reads it), `category` (a key of GET /v1/discover/categories),
+        `area` (as Discover''s), `near` (the person''s place: `km`, and the nearest first by default), `open_now`,
+        `delivers_to` (an area: a product whose shop delivers there, or a service that comes to you and travels there), `min_kobo` and `max_kobo`, `sort` (nearest, price_up, price_down;
+        without one, or nearest with no `near`, the best matches for `q`, then those with a photo, then the newest).
+        Never a hidden listing, nor a business the person reported. 20 a page (`offset`, 0 to 200; `more` while another
+        waits). A POST, as the search is, so the place travels in the body; an empty body asks for everything. Nothing
+        of a request is kept or logged. A personal session reaches it, and a business session for its person; API keys
+        are refused (403). Shares the search''s 30 a minute per person (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                kind:
+                  type: string
+                  enum: [product, service, '']
+                q:
+                  type: string
+                  maxLength: 100
+                category:
+                  type: string
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+                open_now:
+                  type: boolean
+                delivers_to:
+                  type: string
+                  maxLength: 80
+                min_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                max_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                sort:
+                  type: string
+                  enum: [nearest, price_up, price_down, '']
+                offset:
+                  type: integer
+                  minimum: 0
+                  maximum: 200
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoverMarketEntry'
+                  more:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/home:
+    post:
+      operationId: discoverHome
+      tags:
+      - You
+      summary: The market's first screen
+      description: 'The market''s first screen in one call, in `area` (none: anywhere): a row for each category with
+        products there (up to 10 each, at most 3 from one business; a category with fewer than 3 is left out), the
+        fullest first; `book`, up to 10 services with a free time, the soonest first; `open_near`, up to 10 businesses open
+        now, the nearest first with `near`. When the area has none of them, anywhere: `scope` says which (area or
+        anywhere). Never a hidden listing, nor a business the person reported. A POST so the place travels in the body
+        (an empty body: anywhere, no place); nothing of a request is kept or logged.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+      responses:
+        '200':
+          description: The first screen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverHome'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/discover/{business}:
     get:
       operationId: discoverProfile
@@ -33042,6 +33528,114 @@ paths:
                     type: boolean
                   words:
                     type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/{business}/items/{item}:
+    get:
+      operationId: discoverItem
+      tags:
+      - You
+      summary: An item's page in Discover
+      description: 'A product or a service of a business in the market (taskiem-for-everyone §10.1), without a chat:
+        `business` (as the market''s, with its hours'' line, `has_shop`, `has_book` and the person''s own `chat` when
+        they have one; no `km`, as the page takes no place: the tile it was opened from has it), `item` (its whole
+        description, every photo by width, how few are left, sizes and colours with the id an order names, a service''s
+        minutes, next free start, whether it comes to you and where; `open` says whether it can be ordered or booked in
+        the chat now, `closed` why not), `delivery` for a product (pickup and where, delivery and its areas'' fees, when
+        it is paid), and `more`, up to 3 other items of the business as the market shows them. `kind` says which the id
+        is, as the market''s tile does (without it a product, else a service). A product while the listing offers Their
+        shop, a service while it offers Book. Read through the customer door as a look: nothing is written. 404 for a
+        business that is not listed, whose listing is hidden or its page suspended, one the person reported, or an item
+        it does not show. To order or book, open the chat (POST /v1/me/chats `{business_id, from: "discover"}`, or
+        `chat`) and place it there (POST /v1/me/chats/{id}/orders, POST /v1/me/chats/{id}/bookings). Shares the
+        profile''s 60 a minute per person (429).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [product, service]
+      responses:
+        '200':
+          description: The item's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverItemPage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/{business}/services/{service}/times:
+    get:
+      operationId: discoverServiceTimes
+      tags:
+      - You
+      summary: Free times for a service in Discover
+      description: 'The days with a free time (as far ahead as the business takes bookings), and the free times of one
+        day (`day`, or the first with any), for one of its services, without a chat: exactly what its chat''s Book sheet
+        shows (GET /v1/me/chats/{id}/services/{service}/times). Only whether a time is free, never who booked. While the
+        listing offers Book; 404 as an item''s page. Read through the customer door as a look: nothing is written.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: service
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: day
+        in: query
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The days and times
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [service, days, times]
+                properties:
+                  service:
+                    $ref: '#/components/schemas/LinkService'
+                  days:
+                    type: array
+                    items:
+                      type: string
+                      format: date
+                  day:
+                    type: string
+                    format: date
+                  times:
+                    type: array
+                    items:
+                      type: string
+                      format: date-time
         default:
           $ref: '#/components/responses/Error'
   /v1/settings/discover:
@@ -61774,6 +62368,12 @@ components:
         buffer:
           type: string
           description: Minutes kept free after each booking (default 0)
+        comes_to_you:
+          type: string
+          description: A services table's yes/no column, whether the business comes to the customer (Discover's market)
+        travels_to:
+          type: string
+          description: A services table's text column, the areas it travels to, separated by commas or new lines
     StorefrontRequest:
       type: object
       required: [slug, draft]
@@ -62028,6 +62628,14 @@ components:
           type: integer
         buffer_minutes:
           type: integer
+        comes_to_you:
+          type: boolean
+          description: A service the business does at the customer's place
+        travels_to:
+          type: array
+          items:
+            type: string
+          description: The areas it travels to
     StorefrontCatalogue:
       type: object
       required: [items, synced_at, error]
@@ -62060,6 +62668,16 @@ components:
           maxLength: 60
         available:
           type: boolean
+        comes_to_you:
+          type: boolean
+          description: A service's, where the list maps a comes to you column
+        travels_to:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 80
+          description: The areas a service travels to, where the list maps a travels to column
     FrontItems:
       type: object
       required: [table_id, items, takes]
@@ -65310,9 +65928,307 @@ components:
         can_chat:
           type: boolean
           description: It takes chats (the Chat button).
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
         km:
           type: number
           description: How far it is, when the search gave `near` and the business its place.
+        rating_avg:
+          type: number
+          description: The business's average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+        rating_count:
+          type: integer
+          description: How many rated it, from 3; none before.
+    DiscoverItemPhoto:
+      type: object
+      description: An item's photo's URLs by width, "320" and "800" (as other photos, keyed by width).
+      additionalProperties:
+        type: string
+    DiscoverMarketEntry:
+      type: object
+      required: [business, item]
+      description: One tile of the market, a product or a service and its business.
+      properties:
+        business:
+          type: object
+          required: [id, name, area, open_now, checked, photo]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: The business, as GET /v1/discover/{business} takes it.
+            name:
+              type: string
+            area:
+              type: string
+            km:
+              type: number
+              description: How far it is, when `near` was given and the business gave its place.
+            open_now:
+              type: boolean
+            checked:
+              type: boolean
+              description: The business proved who it is beyond a phone; show a shield.
+            photo:
+              type: object
+              additionalProperties:
+                type: string
+              description: Its photo's sizes, by width; `{}` without one (show its initials).
+        item:
+          type: object
+          required: [id, kind, name, few_left]
+          properties:
+            id:
+              type: string
+            kind:
+              type: string
+              enum: [product, service]
+            name:
+              type: string
+            line:
+              type: string
+              description: Its description's first line, at most 120 letters.
+            price_kobo:
+              type: integer
+              format: int64
+            photo:
+              $ref: '#/components/schemas/DiscoverItemPhoto'
+            few_left:
+              type: boolean
+              description: 5 or fewer left.
+            minutes:
+              type: integer
+              description: A service's length.
+            next_free:
+              type: string
+              format: date-time
+              description: A service's next free start, as of the last time the market was written.
+            comes_to_you:
+              type: boolean
+              description: A service the business does at the customer's place.
+            rating_avg:
+              type: number
+              description: Its average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
+    DiscoverHome:
+      type: object
+      required: [scope, rows, book, open_near]
+      description: The market's first screen.
+      properties:
+        scope:
+          type: string
+          enum: [area, anywhere]
+          description: Where it looked, the area asked for, or anywhere (no area asked for, or nothing in it).
+        area:
+          type: string
+          description: The area looked in, with scope `area`.
+        rows:
+          type: array
+          description: A row for each category with 3 or more products, the fullest first.
+          items:
+            type: object
+            required: [key, name, items]
+            properties:
+              key:
+                type: string
+              name:
+                type: string
+              items:
+                type: array
+                maxItems: 10
+                items:
+                  $ref: '#/components/schemas/DiscoverMarketEntry'
+        book:
+          type: array
+          maxItems: 10
+          description: Services with a free time, the soonest first.
+          items:
+            $ref: '#/components/schemas/DiscoverMarketEntry'
+        open_near:
+          type: array
+          maxItems: 10
+          description: Businesses open now, the nearest first.
+          items:
+            $ref: '#/components/schemas/DiscoverResult'
+    DiscoverItemPage:
+      type: object
+      required: [business, item, more]
+      description: An item's page in Discover.
+      properties:
+        business:
+          type: object
+          required: [id, name, area, open_now, hours, checked, photo, has_shop, has_book]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            area:
+              type: string
+            open_now:
+              type: boolean
+            line:
+              type: string
+              description: The line under its name ("Open now, closes at 18:00").
+            hours:
+              type: object
+              additionalProperties: true
+              description: Opening hours, Monday first (as a storefront's).
+            checked:
+              type: boolean
+              description: The business proved who it is beyond a phone; show a shield.
+            photo:
+              type: object
+              additionalProperties:
+                type: string
+              description: Its photo's sizes, by width; `{}` without one.
+            has_shop:
+              type: boolean
+            has_book:
+              type: boolean
+            chat:
+              type: string
+              format: uuid
+              description: The person's own conversation with the business, when they have one.
+            rating_avg:
+              type: number
+              description: The business's own average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
+        item:
+          type: object
+          required: [id, kind, name, photos, available, comes_to_you, open]
+          properties:
+            id:
+              type: string
+            kind:
+              type: string
+              enum: [product, service]
+            name:
+              type: string
+            description:
+              type: string
+              description: Its whole description.
+            price_kobo:
+              type: integer
+              format: int64
+            photos:
+              type: array
+              description: Every photo, the main one first, each its URLs by width.
+              items:
+                $ref: '#/components/schemas/StorefrontImage'
+            available:
+              type: boolean
+            few_left:
+              type: integer
+              description: How many are left, when 5 or fewer.
+            category:
+              type: string
+            sizes:
+              type: array
+              description: A product's sizes and colours; an order's line names one by its id (item_id).
+              items:
+                type: object
+                required: [id, variant, available]
+                properties:
+                  id:
+                    type: string
+                  variant:
+                    type: object
+                    additionalProperties:
+                      type: string
+                  price_kobo:
+                    type: integer
+                  available:
+                    type: boolean
+                  few_left:
+                    type: integer
+                  photo:
+                    $ref: '#/components/schemas/StorefrontImage'
+            choices:
+              type: array
+              items:
+                $ref: '#/components/schemas/VariantChoice'
+            ready_in:
+              type: integer
+              description: Minutes a dish takes.
+            minutes:
+              type: integer
+              description: A service's length.
+            next_free:
+              type: string
+              format: date-time
+              description: A service's next free start, as its chat's Book sheet has it; none while bookings are closed.
+            comes_to_you:
+              type: boolean
+              description: A service the business does at the customer's place.
+            travels_to:
+              type: array
+              items:
+                type: string
+              description: The areas it travels to, for a service that comes to you.
+            open:
+              type: boolean
+              description: It can be ordered or booked in the business's chat now.
+            closed:
+              type: string
+              description: Why it cannot, in words to show.
+            rating_avg:
+              type: number
+              description: Its average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
+            reviews:
+              type: array
+              maxItems: 5
+              description: With 3 ratings or more, the newest 5 with words, each with the first name and initial it shows with, the item's stars and the day.
+              items:
+                type: object
+                required: [name, stars, words, date]
+                properties:
+                  name:
+                    type: string
+                  stars:
+                    type: integer
+                  words:
+                    type: string
+                  date:
+                    type: string
+                    format: date
+        delivery:
+          type: object
+          required: [pickup, delivery, zones, payment]
+          description: How a product is had.
+          properties:
+            pickup:
+              type: boolean
+            pickup_address:
+              type: string
+            delivery:
+              type: boolean
+            zones:
+              type: array
+              items:
+                $ref: '#/components/schemas/DeliveryZone'
+            payment:
+              type: string
+              description: When it is paid (at_order, after_accept, none).
+        more:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/DiscoverMarketEntry'
+        connect:
+          type: string
+          description: 'Find a business''s page only (GET /v1/explore/{business}/items/{item}): our link with the
+            business, as an Explore card''s `state` (none, requested, active, asked_us, ended, not_accepted). Discover''s
+            page leaves it out.'
     DiscoverListing:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book]
@@ -65354,6 +66270,9 @@ components:
           type: boolean
         has_book:
           type: boolean
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
     DiscoverProfile:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book, category_name, open_now, line]
@@ -65403,10 +66322,19 @@ components:
         has_book:
           type: boolean
           description: Book is offered, in the chat.
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
         chat:
           type: string
           format: uuid
           description: The person's own conversation with the business, when they have one.
+        rating_avg:
+          type: number
+          description: The business's average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+        rating_count:
+          type: integer
+          description: How many rated it, from 3; none before.
     DiscoverSettings:
       type: object
       required: [listed, chosen, default, missing, shown, listing]
@@ -65631,7 +66559,20 @@ components:
       properties:
         type:
           type: string
-          enum: [order, pay, booking, product, invoice, delivery, saved, answer]
+          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate]
+        rated:
+          type: object
+          additionalProperties: false
+          required: [stars, change]
+          description: 'On the person''s side only, on a rate card (type `rate`: "How was your order?", sent once a day after an order was delivered or a booking took place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as messages are read: your rating of it, "You rated it" with its stars (the business''s, else the items'' average), and whether Change is still offered (30 days; never for one Taskiem removed).'
+          properties:
+            stars:
+              type: integer
+            change:
+              type: boolean
+            removed:
+              type: boolean
+              description: Taskiem removed this rating after the business reported it; it cannot be changed.
         lines:
           type: array
           items:
@@ -65667,6 +66608,96 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'On the person''s side only, as messages are read: an order, pay link or invoice card the person''s own Taskiem wallet can pay (opened, not on hold or closed): offer "Pay from my wallet" where the card offers Pay, POST /v1/me/payments {order} or {invoice}. Never on the business''s side. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+    PersonRating:
+      type: object
+      required: [reference, business, booking, shown_as, can_rate, items, words]
+      description: Your rating of one of your orders or bookings, and what the rate sheet shows.
+      properties:
+        reference:
+          type: string
+        business:
+          type: string
+          description: The business's name.
+        booking:
+          type: boolean
+          description: A booking (its business row reads "Their service").
+        shown_as:
+          type: string
+          description: The name your words show with ("Chidi O.").
+        can_rate:
+          type: boolean
+        closed:
+          type: string
+          description: Why it cannot be rated or changed now, in words to show.
+        items:
+          type: array
+          items:
+            type: object
+            required: [item_id, kind, name]
+            properties:
+              item_id:
+                type: string
+              kind:
+                type: string
+                enum: [product, service]
+              name:
+                type: string
+              photo:
+                type: string
+                description: Its photo's URL, about 320 wide.
+              stars:
+                type: integer
+                description: The stars you gave it; none until rated.
+        business_stars:
+          type: integer
+          description: The stars you gave the business.
+        words:
+          type: string
+        rated_at:
+          type: string
+          format: date-time
+        change_until:
+          type: string
+          format: date-time
+          description: Until when your rating can be changed.
+        removed:
+          type: boolean
+          description: Taskiem removed this rating after the business reported it; it cannot be changed (`can_rate` false, `closed` says so).
+    BusinessRating:
+      type: object
+      required: [id, stars, items, date]
+      description: A rating as its business sees it; the name only with words, never the order.
+      properties:
+        id:
+          type: string
+          format: uuid
+        stars:
+          type: integer
+          description: The business's stars, else its items' average.
+        business_stars:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, stars]
+            properties:
+              name:
+                type: string
+              stars:
+                type: integer
+        words:
+          type: string
+        name:
+          type: string
+          description: The first name and initial it shows with, only when it has words.
+        date:
+          type: string
+          format: date
+        review:
+          type: string
+          enum: [pending, kept, removed]
+          description: Reported and hidden while Taskiem looks (pending), then kept or removed.
     ChatAttachment:
       type: object
       additionalProperties: false
@@ -70985,6 +72016,23 @@ components:
           type: string
         map_link:
           type: string
+    ExploreAreas:
+      type: object
+      additionalProperties: false
+      required: [areas]
+      properties:
+        areas:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [area, 'n']
+            properties:
+              area:
+                type: string
+              'n':
+                type: integer
+                description: How many businesses to find there
     ExploreResult:
       type: object
       additionalProperties: false
@@ -71064,7 +72112,13 @@ components:
           type: boolean
         area:
           type: string
-          description: Our own area, as near you reads it (the first page only)
+          description: The area Near you and Delivery looked in, as near you reads it (the first page only); the one asked for with area=, else our own; left out with anywhere=true
+        anywhere:
+          type: boolean
+          description: True when anywhere=true was asked (the first page only)
+        own_area:
+          type: string
+          description: Our own area, whatever area was looked in (the first page only); the picker's Near my business
         blind:
           type: object
           additionalProperties: false

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -158,6 +159,10 @@ type Item struct {
 	// when it starts.
 	Starts *time.Time `json:"starts,omitempty"`
 	Venue  string     `json:"venue,omitempty"`
+	// A service the business does at the customer's place (comes to
+	// you), and the areas it travels to.
+	ComesToYou bool     `json:"comes_to_you,omitempty"`
+	TravelsTo  []string `json:"travels_to,omitempty"`
 	// Sizes and colours: a variant's product (its row id) and its values;
 	// a product's number of variants on sale, its Stock then being theirs
 	// together.
@@ -665,6 +670,14 @@ func mapItems(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, rows []map[strin
 		if m.Venue != "" {
 			it.Venue = str(r[m.Venue])
 		}
+		if m.ComesToYou != "" {
+			if b, ok := r[m.ComesToYou].(bool); ok {
+				it.ComesToYou = b
+			}
+		}
+		if m.TravelsTo != "" && it.ComesToYou {
+			it.TravelsTo = TravelAreas(str(r[m.TravelsTo]))
+		}
 		if m.VariantOf != "" {
 			it.VariantOf = str(r[m.VariantOf])
 		}
@@ -923,6 +936,33 @@ func parseStarts(v any) *time.Time {
 		return &t
 	}
 	return nil
+}
+
+// Most areas a service travels to, and the longest one.
+const (
+	MaxTravelAreas = 20
+	maxTravelArea  = 80
+)
+
+// TravelAreas reads the areas a service travels to: separated by commas,
+// semicolons or new lines, each once (spaces made single), at most 20 of
+// up to 80 letters; one holding a link is left out.
+func TravelAreas(s string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == '\r' }) {
+		a = strings.Join(strings.Fields(a), " ")
+		k := strings.ToLower(a)
+		if a == "" || seen[k] || utf8.RuneCountInString(a) > maxTravelArea || hasLink(a) {
+			continue
+		}
+		if len(out) >= MaxTravelAreas {
+			break
+		}
+		seen[k] = true
+		out = append(out, a)
+	}
+	return out
 }
 
 func str(v any) string {

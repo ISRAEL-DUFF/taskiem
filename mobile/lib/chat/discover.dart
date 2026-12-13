@@ -13,8 +13,9 @@
 // map link, what it says of itself, **Their shop**, **Book** and **Chat**
 // (the person's chat, or one started with `from: "discover"`, then the
 // tool), and **Report this business**. Searching too fast (429) is said in
-// the server's words. Near me is not here yet: the app has no way to ask
-// for the phone's place.
+// the server's words. The market's rows and items carry where the phone is
+// (`MarketPlace`, market.dart) once the person opened Discover with no
+// area chosen or picked Nearest; the businesses' search does not yet.
 
 import 'dart:async';
 
@@ -37,6 +38,7 @@ import 'biz_page.dart';
 import 'door.dart' show BusinessFace, photoUrl;
 import 'explore.dart' show categoryLook;
 import 'find_look.dart';
+import 'market.dart';
 import 'my_chat.dart';
 import 'people_cards.dart' show shareWithPeople;
 
@@ -122,6 +124,31 @@ String discoverProblem(Object e, String what) {
   return sayFailure(e);
 }
 
+/// A result as the find pages draw it, with Chat at its end; a tap opens
+/// its profile.
+FindBiz discoverBiz(BuildContext context, Auth auth, OpenMyChat onOpenChat, DiscoverResult r) {
+  final url = photoUrl(r.photo, width: 160);
+  final hours = r.line.isEmpty ? '' : hoursAfterMark(r.line, r.openNow);
+  return FindBiz(
+    id: r.business,
+    name: r.name,
+    what: r.categoryName,
+    area: r.area,
+    category: r.category,
+    logo: url == null ? null : NetworkImage(url),
+    // No hours: nothing said of open or closed.
+    open: r.line.isEmpty ? null : r.openNow,
+    hours: hours == r.line ? '' : hours,
+    distance: kmWords(r.km),
+    trusted: r.checked ?? false,
+    // Chat in green words: the page's rows have no filled buttons.
+    action: r.canChat
+        ? TkTextButton(label: 'Chat', semantics: 'Chat with ${r.name}', onTap: () => chatWithBusiness(context, auth, onOpenChat, business: r.business, from: 'discover'))
+        : null,
+    onTap: () => tkPush<void>(context, DiscoverProfileScreen(auth: auth, business: r.business, name: r.name, onOpenChat: onOpenChat)),
+  );
+}
+
 /// The Discover tab on You.
 class DiscoverTab extends StatefulWidget {
   const DiscoverTab({super.key, required this.auth, required this.onOpenChat, this.back = false});
@@ -158,6 +185,14 @@ class _DiscoverTabState extends State<DiscoverTab> {
   /// The search the results are of: Show more pages through it, whatever
   /// has been typed since.
   DiscoverSearchRequest? _shown;
+
+  /// The market's first screen (§10.1) for the area looked in, and the
+  /// products for the words typed: the market leads when it has anything.
+  DiscoverHome? _home;
+  String? _homeArea;
+  List<DiscoverMarketEntry>? _found;
+  String _foundFor = '';
+  late final _market = PersonMarket(widget.auth, widget.onOpenChat);
 
   @override
   void initState() {
@@ -211,11 +246,43 @@ class _DiscoverTabState extends State<DiscoverTab> {
     return DiscoverSearchRequest(q: q.isEmpty ? null : q, area: area.isEmpty ? null : area, categories: cats.isEmpty ? null : cats);
   }
 
+  /// The market's first screen for [area]; nothing said when it cannot be
+  /// read (the businesses still show, as before the market).
+  Future<void> _loadHome(String area) async {
+    _homeArea = area;
+    try {
+      // No area chosen: where the person is (asked of the phone once, said
+      // nowhere when it cannot be read), for how far and the nearest.
+      if (area.isEmpty) await MarketPlace.find();
+      if (_homeArea != area) return;
+      final h = await _market.home(area);
+      if (mounted && _homeArea == area) setState(() => _home = h);
+    } on Object {
+      if (mounted && _homeArea == area) setState(() => _home = null);
+    }
+  }
+
+  /// The products for the words typed (a row over the businesses found).
+  Future<void> _loadFound(String q, String area) async {
+    final key = '$q|$area';
+    _foundFor = key;
+    if (q.isEmpty) return setState(() => _found = null);
+    try {
+      final r = await _market.items(MarketAsk(kind: '', q: q, area: area), 0);
+      if (mounted && _foundFor == key) setState(() => _found = r.items);
+    } on Object {
+      if (mounted && _foundFor == key) setState(() => _found = null);
+    }
+  }
+
   Future<void> _search() async {
     _wait?.cancel();
     _was = _shape;
     final n = ++_asked;
     final ask = _request();
+    final area = _area.text.trim(), q = _q.text.trim();
+    if (_homeArea != area) unawaited(_loadHome(area));
+    if (_foundFor != '$q|$area') unawaited(_loadFound(q, area));
     // A page of the search before is let go with it.
     setState(() => (_error = null, _loadingMore = false));
     try {
@@ -290,12 +357,6 @@ class _DiscoverTabState extends State<DiscoverTab> {
     _choose(const {});
   }
 
-  Future<void> _chat(DiscoverResult r) =>
-      chatWithBusiness(context, widget.auth, widget.onOpenChat, business: r.business, from: 'discover');
-
-  void _profile(DiscoverResult r) =>
-      tkPush<void>(context, DiscoverProfileScreen(auth: widget.auth, business: r.business, name: r.name, onOpenChat: widget.onOpenChat));
-
   /// The area: its box in a sheet, searched as it is typed.
   Future<void> _pickArea() => showTkSheet<void>(
     context,
@@ -320,78 +381,141 @@ class _DiscoverTabState extends State<DiscoverTab> {
     _choose(_cats.contains(key) ? ({..._cats}..remove(key)) : {..._cats, key});
   }
 
-  /// A result as the find pages draw it, with Chat at its end.
-  FindBiz _biz(DiscoverResult r) {
-    final url = photoUrl(r.photo, width: 160);
-    final hours = r.line.isEmpty ? '' : hoursAfterMark(r.line, r.openNow);
-    return FindBiz(
-      id: r.business,
-      name: r.name,
-      what: r.categoryName,
-      area: r.area,
-      category: r.category,
-      logo: url == null ? null : NetworkImage(url),
-      // No hours: nothing said of open or closed.
-      open: r.line.isEmpty ? null : r.openNow,
-      hours: hours == r.line ? '' : hours,
-      distance: kmWords(r.km),
-      // Chat in green words: the page's rows have no filled buttons.
-      action: r.canChat ? TkTextButton(label: 'Chat', semantics: 'Chat with ${r.name}', onTap: () => _chat(r)) : null,
-      onTap: () => _profile(r),
-    );
-  }
+  FindBiz _biz(DiscoverResult r) => discoverBiz(context, widget.auth, widget.onOpenChat, r);
+
+  /// A category's page (none: a search), in the area looked in.
+  void _openCategory(String? key, {String kind = 'product', String q = '', String? title}) => unawaited(
+    tkPush<void>(
+      context,
+      MarketCategoryScreen(reader: _market, category: key, q: q, area: _area.text.trim(), kind: kind, title: title, onArea: discoverAreaPicker),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final results = _results;
     final area = _area.text.trim();
-    final asked = _cats.isNotEmpty || _q.text.trim().isNotEmpty || area.isNotEmpty;
+    final words = _q.text.trim();
+    final asked = _cats.isNotEmpty || words.isNotEmpty || area.isNotEmpty;
     // The first few as cards (those with a distance, near the area, when
     // the server says how far), the rest as rows; each business once.
     final all = [for (final r in results ?? const <DiscoverResult>[]) _biz(r)];
     final near = all.where((b) => b.distance.isNotEmpty).toList();
     final cards = (near.isNotEmpty ? near : all).take(6).toList();
     final rows = findOnce([cards, all], (b) => b.id)[1];
-    return FindPage(
-      title: 'Discover',
-      back: widget.back,
-      backLabel: 'Back',
-      onRefresh: _search,
-      search: FindSearch(
-        controller: _q,
-        label: 'Search by name or what you want',
-        area: area,
-        onArea: _pickArea,
-      ),
-      children: [
-        FindChips(
-          categories: [for (final c in _categories) (c.key, c.name)],
-          on: _cats,
-          onPick: _pick,
-          onFilters: _categories.isEmpty ? null : _openFilters,
-          onClear: asked ? _clear : null,
+    final h = _home;
+    // The market leads (§10.1) when it has anything here and nothing but
+    // the area is asked: categories, rows of products, Book, open near
+    // you, then every business as rows.
+    final market = h != null && (h.rows.isNotEmpty || h.book.isNotEmpty || h.openNear.isNotEmpty) && _cats.isEmpty && words.isEmpty;
+    final found = _found ?? const <DiscoverMarketEntry>[];
+    final chips = FindChips(
+      categories: [for (final c in _categories) (c.key, c.name)],
+      on: _cats,
+      onPick: _pick,
+      onFilters: _categories.isEmpty ? null : _openFilters,
+      onClear: asked ? _clear : null,
+    );
+    final state = <Widget>[
+      if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Semantics(liveRegion: true, child: TkErrorBox(_error!))),
+      if (results == null && _error == null) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Finding businesses…')),
+      if (results != null && results.isEmpty && _error == null) FindEmpty(title: _nothing().$1, words: _nothing().$2),
+    ];
+    // The next page on a tap (its races handled in _next), drawn as the
+    // app's own (TkLoadMore's small button).
+    final more = <Widget>[
+      if (results != null && _more)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Center(child: TkTextButton(label: _loadingMore ? 'Loading…' : 'Show more businesses', onTap: _loadingMore ? null : _next)),
         ),
-        if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Semantics(liveRegion: true, child: TkErrorBox(_error!))),
-        if (results == null && _error == null) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Finding businesses…')),
-        if (results != null && results.isEmpty && _error == null) FindEmpty(title: _nothing().$1, words: _nothing().$2),
+      if (results != null) const FindFoot(),
+    ];
+    final List<Widget> children;
+    if (market) {
+      final cats = h.rows;
+      final open = [for (final r in h.openNear) _biz(r)];
+      children = [
+        marketTiles(context, first: personTiles, onPick: (k) => _openCategory(k)),
+        if (cats.isNotEmpty)
+          ...marketRow(
+            context,
+            _market,
+            title: marketRowTitle(marketCategoryWords[cats.first.key] ?? cats.first.name, h),
+            items: cats.first.items,
+            onSeeAll: () => _openCategory(cats.first.key),
+          ),
+        if (open.isNotEmpty) ...[
+          const FindSectionHead(title: 'Open near you'),
+          FindCarousel(label: 'Businesses open near you', items: open),
+        ],
+        if (h.book.isNotEmpty)
+          ...marketRow(context, _market, title: marketRowTitle('Book', h), items: h.book, service: true, onSeeAll: () => _openCategory(null, kind: 'service', title: 'Book')),
+        for (final r in cats.skip(1))
+          ...marketRow(context, _market, title: marketRowTitle(marketCategoryWords[r.key] ?? r.name, h), items: r.items, onSeeAll: () => _openCategory(r.key)),
+        const FindSectionHead(title: 'All businesses'),
+        chips,
+        ...state,
+        if (all.isNotEmpty) FindRows(items: all),
+        ...more,
+      ];
+    } else {
+      children = [
+        chips,
+        if (found.isNotEmpty)
+          ...marketRow(context, _market, title: 'Products for “$words”', items: found, onSeeAll: () => _openCategory(null, q: words)),
+        ...state,
         if (cards.isNotEmpty) ...[
           FindSectionHead(title: near.isNotEmpty ? 'Near you' : (area.isNotEmpty ? 'In $area' : 'On Taskiem')),
           FindCarousel(label: 'Businesses to look at first', items: cards),
         ],
         if (rows.isNotEmpty) ...[
-          const FindSectionHead(title: 'More businesses'),
+          FindSectionHead(title: found.isNotEmpty ? 'Businesses' : 'More businesses'),
           FindRows(items: rows),
         ],
-        // The next page on a tap (its races handled in _next), drawn as the
-        // app's own (TkLoadMore's small button).
-        if (results != null && _more)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Center(child: TkTextButton(label: _loadingMore ? 'Loading…' : 'Show more businesses', onTap: _loadingMore ? null : _next)),
-          ),
-        if (results != null) const FindFoot(),
-      ],
+        ...more,
+      ];
+    }
+    return FindPage(
+      title: 'Discover',
+      back: widget.back,
+      backLabel: 'Back',
+      onRefresh: () async {
+        unawaited(_loadHome(area));
+        await _search();
+      },
+      search: FindSearch(
+        controller: _q,
+        label: 'Search by name or what you want',
+        hint: 'Search food, clothes, phones',
+        area: area,
+        onArea: _pickArea,
+      ),
+      children: children,
     );
+  }
+}
+
+/// Where a market page looks (Discover's area chip on a category page):
+/// the area typed, '' for anywhere; null when put away.
+Future<String?> discoverAreaPicker(BuildContext context, String now) async {
+  final box = TextEditingController(text: now);
+  try {
+    return await showTkSheet<String>(
+      context,
+      (sheet) => TkAppLook(
+        child: TkFormSheet(
+          title: 'Area',
+          action: 'Show results',
+          onAction: () => Navigator.of(sheet).pop(box.text.trim()),
+          second: now.isEmpty ? null : 'Anywhere',
+          onSecond: () => Navigator.of(sheet).pop(''),
+          children: [TkSearchBox(controller: box, hint: 'Area (Yaba, Lekki…)', margin: EdgeInsets.zero)],
+        ),
+      ),
+    );
+  } finally {
+    box.dispose();
   }
 }
 

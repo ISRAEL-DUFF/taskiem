@@ -29,6 +29,7 @@ import (
 
 func (s *Server) exploreRoutes(r chi.Router) {
 	r.Get("/explore", s.explore)
+	r.Get("/explore/areas", s.exploreAreas)
 	r.Get("/explore/{business}", s.exploreProfile)
 	r.Get("/explore/{business}/logo", s.exploreLogo)
 	r.Get("/explore/{business}/photos/{photo}", s.explorePhoto)
@@ -71,14 +72,53 @@ type exploreOut struct {
 	InCategory   []links.ExploreCard `json:"in_category"`
 	CategoryMore bool                `json:"category_more"`
 	Blind        *blindOffer         `json:"blind,omitempty"`
-	// Area is our own, as "near you" reads it ("Near you · Yaba").
-	Area string `json:"area,omitempty"`
+	// Area is the area Near you and Delivery looked in ("Near you ·
+	// Yaba"): the one asked for (area=), else our own; "" with Anywhere
+	// (anywhere=true: Near you lists findable businesses from anywhere).
+	Area     string `json:"area,omitempty"`
+	Anywhere bool   `json:"anywhere,omitempty"`
+	// OwnArea is our own area, whatever was looked in: the picker's "Near
+	// my business".
+	OwnArea string `json:"own_area,omitempty"`
+}
+
+// maxAreaWords is the longest area name Explore looks in.
+const maxAreaWords = 80
+
+// exploreWhere is where the page looks: area=<name> or anywhere=true;
+// with neither, our own area.
+func exploreWhere(r *http.Request) (links.Where, error) {
+	if r.URL.Query().Get("anywhere") == "true" {
+		return links.Where{Anywhere: true}, nil
+	}
+	area := strings.TrimSpace(r.URL.Query().Get("area"))
+	if len([]rune(area)) > maxAreaWords {
+		return links.Where{}, fmt.Errorf("%w: area is too long", links.ErrInvalid)
+	}
+	return links.Where{Area: area}, nil
+}
+
+// exploreAreas is GET /v1/explore/areas: the areas findable businesses
+// are in, with how many each, the busiest first (the picker's Busy areas).
+func (s *Server) exploreAreas(w http.ResponseWriter, r *http.Request) {
+	var out struct {
+		Areas []links.AreaCount `json:"areas"`
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		out.Areas, err = links.ExploreAreasTx(r.Context(), tx)
+		return err
+	}); err != nil {
+		s.fail(w, r, linkErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // section lists one page of a browse section: one more than a page, to tell
 // whether there is another.
-func (s *Server) exploreSection(r *http.Request, tx pgx.Tx, section string, offset int) ([]links.ExploreCard, bool, error) {
-	cards, err := links.ExploreTx(r.Context(), tx, section, "", explorePage+1, offset)
+func (s *Server) exploreSection(r *http.Request, tx pgx.Tx, section string, where links.Where, offset int) ([]links.ExploreCard, bool, error) {
+	cards, err := links.ExploreTx(r.Context(), tx, section, "", where, explorePage+1, offset)
 	if err != nil {
 		return nil, false, err
 	}
@@ -138,17 +178,29 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 		offset = 0
 	}
 	section := r.URL.Query().Get("section")
+	where, werr := exploreWhere(r)
+	if werr != nil {
+		s.fail(w, r, linkErr(werr))
+		return
+	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		switch {
 		case q != "":
-			out.Results, err = links.ExploreTx(r.Context(), tx, links.SectionSearch, q, 20, 0)
+			// The search has no area of its own beyond putting ours
+			// first: an area asked for puts its businesses first.
+			out.Results, err = links.ExploreTx(r.Context(), tx, links.SectionSearch, q, where, 20, 0)
+			if where.Area != "" {
+				slices.SortStableFunc(out.Results, func(a, b links.ExploreCard) int {
+					return boolRank(strings.EqualFold(strings.TrimSpace(b.Area), where.Area)) - boolRank(strings.EqualFold(strings.TrimSpace(a.Area), where.Area))
+				})
+			}
 		case section == links.SectionNew:
-			out.Fresh, out.More, err = s.exploreSection(r, tx, links.SectionNew, offset)
+			out.Fresh, out.More, err = s.exploreSection(r, tx, links.SectionNew, where, offset)
 		case section == links.SectionNear:
-			out.Near, out.NearMore, err = s.exploreSection(r, tx, links.SectionNear, offset)
+			out.Near, out.NearMore, err = s.exploreSection(r, tx, links.SectionNear, where, offset)
 		case section == links.SectionDelivery:
-			out.Delivery, out.DeliveryMore, err = s.exploreSection(r, tx, links.SectionDelivery, offset)
+			out.Delivery, out.DeliveryMore, err = s.exploreSection(r, tx, links.SectionDelivery, where, offset)
 		case section == links.SectionKnown:
 			var ids []uuid.UUID
 			for _, raw := range strings.Split(r.URL.Query().Get("ids"), ",") {
@@ -172,19 +224,27 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 			}
 			out.InCategory, out.CategoryMore, err = s.moreSection(r, tx, links.SectionCategory, cats, offset)
 		default:
-			if out.Area, err = links.OwnAreaTx(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
+			if out.OwnArea, err = links.OwnAreaTx(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
 				return err
 			}
-			if out.Near, out.NearMore, err = s.exploreSection(r, tx, links.SectionNear, 0); err != nil {
+			out.Area, out.Anywhere = out.OwnArea, where.Anywhere
+			if where.Anywhere {
+				out.Area = ""
+			} else if where.Area != "" {
+				out.Area = where.Area
+			}
+			if out.Near, out.NearMore, err = s.exploreSection(r, tx, links.SectionNear, where, 0); err != nil {
 				return err
 			}
-			if out.Delivery, out.DeliveryMore, err = s.exploreSection(r, tx, links.SectionDelivery, 0); err != nil {
+			if out.Delivery, out.DeliveryMore, err = s.exploreSection(r, tx, links.SectionDelivery, where, 0); err != nil {
 				return err
 			}
-			if out.Fresh, out.More, err = s.exploreSection(r, tx, links.SectionNew, 0); err != nil {
+			if out.Fresh, out.More, err = s.exploreSection(r, tx, links.SectionNew, where, 0); err != nil {
 				return err
 			}
-			if len(out.Near) == 0 {
+			// Across Nigeria stands in for an empty Near you in our own
+			// area only: an area asked for that has none says so.
+			if len(out.Near) == 0 && where == (links.Where{}) {
 				if out.Across, out.AcrossMore, err = s.moreSection(r, tx, links.SectionAcross, nil, 0); err != nil {
 					return err
 				}
@@ -380,4 +440,12 @@ func (s *Server) runExploreScores(ctx context.Context) {
 		case <-tick.C:
 		}
 	}
+}
+
+// boolRank is 1 for true, for ordering.
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
