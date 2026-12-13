@@ -93,6 +93,10 @@ type BillTransfer struct {
 	// PaidAt: when the invoice was paid in full.
 	PaidAt    *time.Time `json:"paid_at,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
+	// ClosedAt: the invoice was paid another way while the number was
+	// open (ClosedBy wallet or paid): not to be paid into.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+	ClosedBy string     `json:"closed_by,omitempty"`
 }
 
 // Mirror is what a bill takes from its invoice.

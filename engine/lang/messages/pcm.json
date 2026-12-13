@@ -11555,6 +11555,136 @@
     "money.daily.explained": {
       "text": "{name} talk say {amount} na {what}.",
       "reviewed": false
+    },
+    "receipt.chat.paid": {
+      "text": "✓ E don pay. We don collect {amount} for {what} for {time}. Thank you!\nReceipt {number}",
+      "reviewed": false
+    },
+    "receipt.chat.part": {
+      "text": "We don collect {amount} for {what} for {time}. {left} still remain to pay. Thank you!\nReceipt {number}",
+      "reviewed": false
+    },
+    "receipt.chat.view": {
+      "text": "See receipt: {link}",
+      "reviewed": false
+    },
+    "receipt.button.view": {
+      "text": "See receipt",
+      "reviewed": false
+    },
+    "receipt.tpl.paid": {
+      "text": "Dem don pay am finish.",
+      "reviewed": false
+    },
+    "receipt.tpl.left": {
+      "text": "{left} still remain for am.",
+      "reviewed": false
+    },
+    "receipt.what.invoice": {
+      "text": "invoice {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.what.order": {
+      "text": "order {reference}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.a_customer": {
+      "text": "One customer",
+      "reviewed": false
+    },
+    "receipt.app_title": {
+      "text": "Receipt {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "credit.app_title": {
+      "text": "Credit note {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.voided": {
+      "text": "Receipt {number} don cancel: {reason}.",
+      "reviewed": false
+    },
+    "receipt.reason.undone": {
+      "text": "dem cancel the payment",
+      "reviewed": false
+    },
+    "receipt.reason.reversed": {
+      "text": "the money don go back to who pay am",
+      "reviewed": false
+    },
+    "receipt.business_line": {
+      "text": "You collect {amount} from {payer} · {number}",
+      "reviewed": false
+    },
+    "credit.business_line": {
+      "text": "{amount} from {payer} dey keep as their credit · {number}",
+      "reviewed": false
+    },
+    "receipt.email_subject": {
+      "text": "Receipt {number} from {business}",
+      "reviewed": false,
+      "same": true
+    },
+    "credit.email_subject": {
+      "text": "Credit note {number} from {business}",
+      "reviewed": false,
+      "same": true
+    },
+    "credit.paid_twice": {
+      "text": "Your transfer of {amount} still land, after dem don pay {what}. We keep am as your credit with {business}, e go pay your next bill from dem. If you want am back, ask dem for refund here.\nCredit note {number}",
+      "reviewed": false
+    },
+    "credit.wallet_after_paid": {
+      "text": "Your wallet payment of {amount} land after dem don pay {what}. We keep am as your credit with {business}, e go pay your next bill from dem. If you want am back, ask dem for refund here.\nCredit note {number}",
+      "reviewed": false
+    },
+    "credit.overpaid": {
+      "text": "You pay {amount} pass wetin you suppose pay for {what}. We keep am as your credit with {business}, e go pay your next bill from dem. If you want am back, ask dem for refund here.\nCredit note {number}",
+      "reviewed": false
+    },
+    "receipt.you_paid.transfer": {
+      "text": "You pay {amount} by transfer",
+      "reviewed": false
+    },
+    "receipt.you_paid.wallet": {
+      "text": "You pay {amount} from your wallet",
+      "reviewed": false
+    },
+    "receipt.you_paid.cash": {
+      "text": "You pay {amount} cash",
+      "reviewed": false
+    },
+    "receipt.you_paid.credit": {
+      "text": "{amount} from your credit pay am",
+      "reviewed": false
+    },
+    "receipt.you_paid.other": {
+      "text": "You pay {amount}",
+      "reviewed": false
+    },
+    "receipt.they_paid.transfer": {
+      "text": "{payer} pay {amount} by transfer",
+      "reviewed": false
+    },
+    "receipt.they_paid.wallet": {
+      "text": "{payer} pay {amount} from their wallet",
+      "reviewed": false
+    },
+    "receipt.they_paid.cash": {
+      "text": "{payer} pay {amount} cash",
+      "reviewed": false
+    },
+    "receipt.they_paid.credit": {
+      "text": "{amount} from {payer} credit pay am",
+      "reviewed": false
+    },
+    "receipt.they_paid.other": {
+      "text": "{payer} pay {amount}",
+      "reviewed": false
     }
   }
 }

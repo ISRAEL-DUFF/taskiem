@@ -33,6 +33,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/reach"
+	"github.com/israel-duff/taskiem/engine/receipts"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -1342,6 +1343,11 @@ func (s *Invoices) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 			return Counted{}, err
 		}
 	}
+	// Its receipt, whatever path counted it (receipts.go): a school's
+	// term invoice has the school's, from Counted.
+	if err := s.issueReceipt(ctx, tx, tenant, out, p); err != nil {
+		return Counted{}, err
+	}
 	// Workflows that start on a payment counted, and on an invoice being
 	// paid: queued here, in the payment's transaction, so the payment and
 	// its runs commit together (StartPayments and StartPaid start them).
@@ -1403,6 +1409,14 @@ func (s *Invoices) UndoPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 		if err := s.Undone(ctx, tx, tenant, x, p.ID, by); err != nil {
 			return Invoice{}, err
 		}
+	}
+	// Its receipt no longer stands; the chats are told (receipts.go).
+	reason := "the payment was undone"
+	if by == "system:reversal" {
+		reason = "the money went back to the payer"
+	}
+	if _, err := receipts.VoidParts(ctx, tx, tenant, []uuid.UUID{p.ID}, reason); err != nil {
+		return Invoice{}, err
 	}
 	return x, nil
 }
