@@ -28,7 +28,8 @@ func TestFigures(t *testing.T) {
 	at := time.Date(2026, 12, 10, 21, 2, 0, 0, time.UTC)
 	o := &Order{ID: uuid.New(), Reference: "P-F8N6E3", Status: "accepted", Lines: []Line{{Text: "1 × Phone case, black", AmountKobo: 120000}},
 		TotalKobo: 140000, PaidKobo: 40000, DeliveryKobo: 20000, CreatedAt: at}
-	inv := &Invoice{ID: uuid.New(), Number: "INV-0008", Status: "part_paid", TotalKobo: 100000, PaidKobo: 30000, CreatedAt: at.Add(time.Hour), OrderID: &o.ID}
+	inv := &Invoice{ID: uuid.New(), Number: "INV-0008", Status: "part_paid", TotalKobo: 100000, PaidKobo: 30000, CreatedAt: at.Add(time.Hour), OrderID: &o.ID,
+		PaidBefore: 40000}
 	gone := &Invoice{ID: uuid.New(), Number: "INV-0009", Status: "void", TotalKobo: 50000, CreatedAt: at.Add(2 * time.Hour)}
 	off := &Order{ID: uuid.New(), Reference: "P-Z1R4D6", Status: "cancelled", Cancelled: true, TotalKobo: 45000, CreatedAt: at.Add(-time.Hour), Lines: []Line{{Text: "Cables 1m × 100"}}}
 	voided := at
@@ -69,6 +70,38 @@ func TestFigures(t *testing.T) {
 	}
 	if _, _, err := Page(b.Sales, "x", 2); err == nil {
 		t.Error("a bad cursor")
+	}
+}
+
+// Money that reached an order after it was invoiced counts as paid once,
+// and never makes the sale more than it is; an order's invoice not sent
+// yet leaves the order's own figures.
+func TestFiguresAfterInvoicing(t *testing.T) {
+	at := time.Date(2026, 12, 10, 21, 2, 0, 0, time.UTC)
+	// ₦1,400, ₦400 paid on the order before its invoice (₦1,000), then
+	// ₦200 more into the order's old number, and ₦300 on the invoice.
+	o := &Order{ID: uuid.New(), Reference: "P-F8N6E3", Status: "accepted", TotalKobo: 140000, PaidKobo: 60000, CreatedAt: at}
+	inv := &Invoice{ID: uuid.New(), Number: "INV-0008", Status: "part_paid", TotalKobo: 100000, PaidKobo: 30000, CreatedAt: at.Add(time.Hour), OrderID: &o.ID,
+		PaidBefore: 40000}
+	b := assemble([]*Order{o}, []*Invoice{inv}, nil, nil, nil)
+	if s := b.Sales[0]; s.AmountKobo != 140000 || s.PaidKobo != 90000 || s.LeftKobo != 50000 || s.State != PartPaid {
+		t.Fatalf("paid after invoicing: %+v", s)
+	}
+	// Invoiced with nothing paid before; the whole invoice and more came
+	// (into the order too): paid, never more than it is.
+	o2 := &Order{ID: uuid.New(), Reference: "P-K2", Status: "accepted", TotalKobo: 50000, PaidKobo: 10000, CreatedAt: at}
+	inv2 := &Invoice{ID: uuid.New(), Number: "INV-0010", Status: "paid", TotalKobo: 50000, PaidKobo: 50000, CreatedAt: at.Add(time.Hour), OrderID: &o2.ID}
+	b = assemble([]*Order{o2}, []*Invoice{inv2}, nil, nil, nil)
+	if s := b.Sales[0]; s.AmountKobo != 50000 || s.LeftKobo != 0 || s.State != Paid {
+		t.Fatalf("paid twice: %+v", s)
+	}
+	// Made and not sent: the order's figures, the invoice its own.
+	o3 := &Order{ID: uuid.New(), Reference: "P-K3", Status: "accepted", TotalKobo: 50000, PaidKobo: 10000, CreatedAt: at}
+	draft := &Invoice{ID: uuid.New(), Number: "INV-0011", Status: "draft", Draft: true, TotalKobo: 40000, CreatedAt: at.Add(time.Hour), OrderID: &o3.ID,
+		PaidBefore: 10000}
+	b = assemble([]*Order{o3}, []*Invoice{draft}, nil, nil, nil)
+	if s := b.Sales[0]; s.Invoice == nil || !s.Invoice.Draft || s.AmountKobo != 50000 || s.PaidKobo != 10000 || s.LeftKobo != 40000 {
+		t.Fatalf("not sent: %+v", s)
 	}
 }
 

@@ -106,13 +106,21 @@ func billPayState(pay links.BillPayment) string {
 // bill. One who may pay it at once confirms it in the sheet (PIN up to
 // ₦100,000, fingerprint up to ₦500,000, passkey above), never sent to
 // Approvals; wallet to wallet the answer waits a moment for the transfer
-// (state paid). A repeat answers the payment it started.
+// (state paid). A repeat answers the payment it started: the key is held
+// from the first request's start until its payment is written (a repeat
+// at the same moment waits for it, and its PIN is not tried again).
 func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 	key, err := requiredKey(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	release, err := s.holdKey(r.Context(), "bill-pay-now:"+principalFrom(r.Context()).TenantID.String()+":"+key)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer release()
 	var in billPayNowIn
 	if r.ContentLength != 0 {
 		if err := decodeBody(r, &in); err != nil {
@@ -130,9 +138,6 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 	var b links.Bill
 	var again *billPayNowOut
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		if err := idemLockTx(ctx, tx, "bill-pay-now:"+p.TenantID.String()+":"+key); err != nil {
-			return err
-		}
 		var err error
 		if st, err = billPaySettingsTx(ctx, tx); err != nil {
 			return err
@@ -158,16 +163,13 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		if x == nil || x.RunID == nil {
+		if x == nil {
 			return nil
 		}
 		if err := billFailedWordsTx(ctx, tx, x); err != nil {
 			return err
 		}
-		again = &billPayNowOut{State: billPayState(*x), Payment: *x, RunID: *x.RunID, Route: x.Route, Reason: x.Reason}
-		if !mayPayBillNow(p, st) && x.Status == "pending" {
-			again.State = "approval"
-		}
+		again = billPayAgain(p, st, x)
 		return nil
 	}); err != nil {
 		s.fail(w, r, billErr(err))
@@ -205,7 +207,7 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 	if now {
 		state = "paying"
 	}
-	via := billPayVia{ConfirmedWith: method, Key: "bill-pay-now:" + key}
+	via := billPayVia{ConfirmedWith: method, Key: "bill-pay-now:" + key, CloseTransfer: true}
 	if route.Route == "wallet" {
 		via.Wallet = route.wallet
 	}
@@ -216,16 +218,30 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 			return auditTx(r, tx, "bill.pay_now", b.Reference, map[string]any{"amount_kobo": pay.AmountKobo, "payment": pay.ID, "state": state, "key": key,
 				"route": pay.Route, "step_up": method})
 		})
+	if errors.Is(err, links.ErrKeyUsed) {
+		// Started with this key already (by a server that lost its hold):
+		// that payment is the answer.
+		var x *links.BillPayment
+		if err := s.tx(r, func(tx pgx.Tx) error {
+			var err error
+			if x, err = links.PaymentByKeyTx(ctx, tx, "bill-pay-now:"+key); err != nil || x == nil {
+				return err
+			}
+			return billFailedWordsTx(ctx, tx, x)
+		}); err == nil && x != nil {
+			writeJSON(w, http.StatusOK, billPayAgain(p, st, x))
+			return
+		}
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	out := billPayNowOut{State: state, Payment: pay, RunID: *pay.RunID, Route: pay.Route}
 	if now {
-		// Paying from the wallet closes an account number open for the
-		// bill: its card says not to send to it (receipts.go). Money that
-		// still comes into it is kept as credit, with a credit note.
-		s.closeBillTransfer(ctx, p, bill)
+		// The bill's open account number is closed once this payment is
+		// paid, never before (closeBillTransfers): one that fails or is
+		// rejected leaves it open.
 		step := billPayNowStep
 		if pay.Route == "wallet" {
 			step = billWalletStep
@@ -243,6 +259,10 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 				out.Payment, out.State, out.Reason = x, billPayState(x), x.Reason
 			}
 			if out.State == "paid" {
+				// Paid: the account number open for the bill is closed now
+				// (its card says not to send to it); money that still comes
+				// into it is kept as credit, with a credit note.
+				s.closeBillTransfers(ctx, p.TenantID)
 				s.background(ctx, "bill paid wallet to wallet", func(ctx context.Context) {
 					if _, err := s.walletTransfersInOf(ctx, p.TenantID); err != nil {
 						s.warn("bills: the supplier's line, wallet to wallet; the sweep tries again", "bill", bill.Reference, "err", err)
@@ -255,6 +275,64 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 	}
 	s.diaryChange(ctx, p, buyerStepWords("pay", bill.Reference, bill.SupplierName, pay.AmountKobo))
 	writeJSON(w, http.StatusAccepted, out)
+}
+
+// billPayAgain is the answer to a repeat of a payment already started.
+func billPayAgain(p *Principal, st billPaySettings, x *links.BillPayment) *billPayNowOut {
+	out := &billPayNowOut{State: billPayState(*x), Payment: *x, Route: x.Route, Reason: x.Reason}
+	if x.RunID != nil {
+		out.RunID = *x.RunID
+	}
+	if !mayPayBillNow(p, st) && x.Status == "pending" {
+		out.State = "approval"
+	}
+	return out
+}
+
+// errKeyBusy: a request with the same Idempotency-Key is still being
+// answered, for longer than a repeat waits.
+var errKeyBusy = fmt.Errorf("%w: a request with this Idempotency-Key is still under way; try again in a moment", errConflict)
+
+// holdKey holds key (a session advisory lock, on a connection of its own)
+// until release is called: a second request with the same key waits for
+// the first to be answered, up to half a minute. The lock is let go
+// before the connection goes back to the pool, or the connection is
+// closed.
+func (s *Server) holdKey(ctx context.Context, key string) (func(), error) {
+	conn, err := s.Store.Pool.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var got bool
+		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 1))`, key).Scan(&got); err != nil {
+			conn.Release()
+			return nil, err
+		}
+		if got {
+			break
+		}
+		if time.Now().After(deadline) {
+			conn.Release()
+			return nil, errKeyBusy
+		}
+		select {
+		case <-ctx.Done():
+			conn.Release()
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return func() {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(c, `SELECT pg_advisory_unlock(hashtextextended($1, 1))`, key); err != nil {
+			// Never back to the pool holding it.
+			_ = conn.Conn().Close(c)
+		}
+		conn.Release()
+	}, nil
 }
 
 // billPayPin checks the payer's PIN for paying a bill at once, counted
@@ -306,9 +384,19 @@ func billPayerVote(ctx context.Context, tenant, run uuid.UUID, step string, user
 		}}
 }
 
+// voteRefused says whether an approval's rules refused a vote (another
+// person must approve, a step-up is missing, it was decided or closed):
+// left to them, never tried again.
+func voteRefused(err error) bool {
+	return errors.Is(err, runtime.ErrNotAllowed) || errors.Is(err, runtime.ErrAlreadyDecided) || errors.Is(err, runtime.ErrApprovalClosed) ||
+		errors.Is(err, runtime.ErrStepUpRequired)
+}
+
 // billVote casts the payer's approval at once, when the run's sign-off
 // is open already (wallet to wallet it is the run's first step): true
-// when it was cast, or refused by the approval's rules (left to them).
+// when it was cast, or refused by the approval's rules (left to them);
+// false when the sign-off is not open yet or the vote failed otherwise
+// (the caller tries again in the background: payNowVote).
 func (s *Server) billVote(ctx context.Context, tenant, run uuid.UUID, step string, user uuid.UUID, roles []string, method, reference string) bool {
 	ref := runtime.RunRef{ID: run, TenantID: tenant}
 	for try := 0; try < 2; try++ {
@@ -316,9 +404,12 @@ func (s *Server) billVote(ctx context.Context, tenant, run uuid.UUID, step strin
 		switch {
 		case err == nil:
 			return true
-		case !errors.Is(err, runtime.ErrNotFound):
+		case voteRefused(err):
 			s.Logger.Info("bills: paid now, but the approval's rules ask for another person", "tenant", tenant, "bill", reference, "err", err)
 			return true
+		case !errors.Is(err, runtime.ErrNotFound):
+			s.Logger.Warn("bills: casting the payer's approval failed; tried again in the background", "tenant", tenant, "bill", reference, "err", err)
+			return false
 		}
 		select {
 		case <-ctx.Done():
@@ -339,6 +430,7 @@ func (s *Server) payNowVote(ctx context.Context, tenant, run uuid.UUID, step str
 	}
 	deadline := time.Now().Add(wait)
 	ref := runtime.RunRef{ID: run, TenantID: tenant}
+	failures := 0
 	for {
 		var status string
 		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -346,15 +438,28 @@ func (s *Server) payNowVote(ctx context.Context, tenant, run uuid.UUID, step str
 		})
 		switch {
 		case err == nil && status == "open":
-			if _, err := s.Store.VoteApproval(ctx, ref, step, billPayerVote(ctx, tenant, run, step, user, roles, method, reference)); err != nil {
+			_, err = s.Store.VoteApproval(ctx, ref, step, billPayerVote(ctx, tenant, run, step, user, roles, method, reference))
+			switch {
+			case err == nil:
+				return
+			case voteRefused(err):
 				s.Logger.Info("bills: paid now, but the approval's rules ask for another person", "tenant", tenant, "bill", reference, "err", err)
+				return
 			}
-			return
 		case err == nil:
 			return // decided already
-		case !errors.Is(err, pgx.ErrNoRows):
-			s.Logger.Warn("bills: paying now", "tenant", tenant, "bill", reference, "err", err)
-			return
+		case errors.Is(err, pgx.ErrNoRows):
+			err = nil // not at its sign-off yet
+		}
+		if err != nil {
+			// Not the rules: tried again, a few times.
+			failures++
+			if failures >= payNowVoteTries {
+				s.Logger.Error("bills: paid now, but the payer's approval could not be cast; it waits in Approvals", "tenant", tenant, "bill", reference,
+					"tries", failures, "err", err)
+				return
+			}
+			s.Logger.Warn("bills: casting the payer's approval; trying again", "tenant", tenant, "bill", reference, "try", failures, "err", err)
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			s.Logger.Warn("bills: paid now, but the run did not reach its sign-off in time; it waits in Approvals", "tenant", tenant, "bill", reference)
@@ -367,6 +472,10 @@ func (s *Server) payNowVote(ctx context.Context, tenant, run uuid.UUID, step str
 		}
 	}
 }
+
+// payNowVoteTries is how often payNowVote tries to cast a vote that failed
+// for a reason other than the approval's rules.
+const payNowVoteTries = 5
 
 // billApprovers are the first names of those who approve paying bills.
 func (s *Server) billApprovers(ctx context.Context, tenant uuid.UUID, st billPaySettings) []string {
@@ -397,28 +506,52 @@ func (s *Server) billApprovers(ctx context.Context, tenant uuid.UUID, st billPay
 	return out
 }
 
-// closeBillTransfer closes the account numbers open for a bill's invoice,
-// on the seller's side (entered through the link), and mirrors the bill so
-// its transfer reads closed. A failure leaves the number open: money into
-// it is then kept as credit all the same.
-func (s *Server) closeBillTransfer(ctx context.Context, p *Principal, b links.Bill) {
-	var seller, source uuid.UUID
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT source_id FROM bills WHERE id = $1`, b.ID).Scan(&source); err != nil {
-			return err
-		}
-		detail, _ := json.Marshal(map[string]any{"bill": b.Reference})
+// closeBillTransfers closes, for the business's payments of bills paid
+// that asked for it (Pay from wallet), the account numbers open for each
+// bill's invoice, on the seller's side (entered through the link), and
+// mirrors the bill so its transfer reads closed: by wallet (wallet to
+// wallet) or paid (by bank, once the payout was confirmed). Only once a
+// payment is paid: one that failed or was rejected leaves the number
+// open. A failure leaves it open too, for the next tick (money into it is
+// kept as credit all the same once the bill is paid).
+func (s *Server) closeBillTransfers(ctx context.Context, tenant uuid.UUID) {
+	var due []links.BillPayment
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
-		if seller, err = links.EnterTx(ctx, tx, b.LinkID, "link.bill.transfer_closed", detail, links.Actor{Type: p.ActorType(), ID: p.Actor()}); err != nil {
-			return err
-		}
-		return invoicing.CloseAccounts(ctx, tx, seller, &source, nil, "wallet", "")
-	})
-	if err != nil {
-		s.Logger.Warn("bills: closing a bill's account number", "bill", b.Reference, "err", err)
+		due, err = links.TransferToCloseTx(ctx, tx)
+		return err
+	}); err != nil {
+		s.Logger.Warn("bills: the account numbers to close", "tenant", tenant, "err", err)
 		return
 	}
-	if _, err := s.mirrorInvoice(ctx, seller, source); err != nil {
-		s.Logger.Warn("bills: the bill after closing its number", "bill", b.Reference, "err", err)
+	for _, pay := range due {
+		by := "paid"
+		if pay.Route == "wallet" {
+			by = "wallet"
+		}
+		var seller, source uuid.UUID
+		var link uuid.UUID
+		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `SELECT source_id, link_id FROM bills WHERE id = $1`, pay.BillID).Scan(&source, &link); err != nil {
+				return err
+			}
+			// Marked first, in the buyer's scope: the seller's alone follows.
+			if err := links.MarkTransferClosedTx(ctx, tx, pay.ID); err != nil {
+				return err
+			}
+			detail, _ := json.Marshal(map[string]any{"bill": pay.Reference, "payment": pay.ID})
+			var err error
+			if seller, err = links.EnterTx(ctx, tx, link, "link.bill.transfer_closed", detail, links.Actor{Type: "system", ID: "bills"}); err != nil {
+				return err
+			}
+			return invoicing.CloseAccounts(ctx, tx, seller, &source, nil, by, "")
+		})
+		if err != nil {
+			s.Logger.Warn("bills: closing a bill's account number", "bill", pay.Reference, "err", err)
+			continue
+		}
+		if _, err := s.mirrorInvoice(ctx, seller, source); err != nil {
+			s.Logger.Warn("bills: the bill after closing its number", "bill", pay.Reference, "err", err)
+		}
 	}
 }

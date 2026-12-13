@@ -900,7 +900,7 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 			if n == 0 {
 				return errCustomerChatNone
 			}
-			q = `(` + q + ` AND (created_at, id) <= (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3) ORDER BY created_at DESC, id DESC LIMIT 26)
+			q = `(` + q + ` AND (created_at, id) <= (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3) ORDER BY created_at DESC, id DESC LIMIT 27)
 				UNION ALL (` + q + ` AND (created_at, id) > (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3) ORDER BY created_at, id LIMIT 26)`
 			args = append(args, around)
 		} else if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
@@ -933,7 +933,8 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if aroundErr == nil {
-			// 25 either side: more older ones, and newer ones past these.
+			// 25 either side: more older ones, and newer ones past these
+			// (each side reads one more than it shows, to know).
 			var older, newer int
 			cut := slices.IndexFunc(raws, func(x rawMsg) bool { return x.v.ID == around })
 			if cut >= 0 {

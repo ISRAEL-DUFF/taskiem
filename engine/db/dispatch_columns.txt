@@ -70,6 +70,8 @@ bill_payments.sent_at
 bill_payments.status
 bill_payments.tenant_id
 bill_payments.token
+bill_payments.close_transfer
+bill_payments.transfer_closed_at
 billing_invoice_counters.last
 billing_invoice_counters.year
 billing_payments.created_at
@@ -1917,6 +1919,9 @@ customer_credit_notes.number
 customer_credit_notes.tenant_id
 customer_credit_notes.token_hash
 customer_credit_notes.told_at
+customer_credit_notes.tell_tries
+customer_credit_notes.tell_after
+customer_credit_notes.tell_claimed_until
 customer_receipts.amount_kobo
 customer_receipts.invoice_id
 customer_receipts.left_kobo
@@ -1928,6 +1933,9 @@ customer_receipts.token_hash
 customer_receipts.told_at
 customer_receipts.void_told_at
 customer_receipts.voided_at
+customer_receipts.tell_tries
+customer_receipts.tell_after
+customer_receipts.tell_claimed_until
 customer_said.audio_path
 customer_said.audio_until
 customer_said.id
@@ -1985,4 +1993,5 @@ discover_index.rating_count
 customer_invoice_accounts.closed_at
 customer_invoice_accounts.closed_by
 receipt_backfill_due.tenant_id
+receipt_backfill_due.tries
 customer_invoices.order_id

@@ -14634,6 +14634,11 @@ paths:
         schema:
           type: string
         description: The bill's id, or its invoice's number
+      - name: quote
+        in: query
+        schema:
+          type: boolean
+        description: 'true asks the payments account for the bank''s fee now (the PIN sheet opening): `pay_now.fee_kobo`; otherwise a fee quoted in the last ten minutes is shown, or none.'
       responses:
         '200':
           description: The bill
@@ -21682,7 +21687,7 @@ paths:
       tags:
       - Invoices
       summary: Invoice this order
-      description: 'The order''s invoice, made of its lines (with its delivery and extras, and what was paid on it already taken off), to its customer, named as the order''s (one invoice not voided an order), and sent unless send is false; its sale then holds both. 409 for an order that is no sale yet (not accepted), cancelled, a linked business''s (raised from its chat), paid in full, or with an invoice already; or whose customer has no phone or email.'
+      description: 'The order''s invoice, made of its lines (with its delivery and extras, and what was paid on it already taken off), to its customer, named as the order''s (one invoice not voided an order), and sent unless send is false; its sale then holds both. Once sent, the order is paid through its invoice: its own account numbers are closed (closed_by invoiced) and it offers no way to pay of its own. An invoice of the order made and not sent yet (send false, or a send that failed) is sent now and answered (200), never a second made. A send that fails answers the invoice all the same, with sent false and problem (Send on the sale tries again). 409 for an order that is no sale yet (not accepted), cancelled, a linked business''s (raised from its chat), paid in full, or with a sent invoice already; or whose customer has no phone or email.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -21718,14 +21723,13 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [invoice, order_reference]
-                properties:
-                  invoice:
-                    $ref: '#/components/schemas/CustomerInvoice'
-                  order_reference:
-                    type: string
+                $ref: '#/components/schemas/OrderInvoiced'
+        '200':
+          description: The order's invoice made earlier and not sent, sent now (or as it is, with send false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderInvoiced'
         default:
           $ref: '#/components/responses/Error'
   /v1/storefront/orders/{reference}/refunded:
@@ -68063,6 +68067,8 @@ components:
           items:
             type: string
             enum: [transfer, wallet]
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
         rated:
           type: object
           additionalProperties: false
@@ -71835,6 +71841,36 @@ components:
         fee_kobo:
           type: integer
           description: The rail's fee on the transfer this payment was, when the rail reported it and the payment took the whole transfer; the business received amount_kobo less it
+    OrderInvoiced:
+      type: object
+      description: An order's invoice ("Invoice this order").
+      additionalProperties: false
+      required: [invoice, order_reference, sent]
+      properties:
+        invoice:
+          $ref: '#/components/schemas/CustomerInvoice'
+        order_reference:
+          type: string
+        sent:
+          type: boolean
+          description: The invoice went to the customer (false with send false, or a send that failed).
+        problem:
+          type: string
+          description: Why it was not sent, in words, when the send failed.
+    OrderInvoice:
+      type: object
+      description: The invoice an order is paid through (sent, not voided; made from it or a linked order's).
+      additionalProperties: false
+      required: [id, number, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        status:
+          type: string
+          description: sent, part_paid, overdue or paid.
     CustomerInvoice:
       type: object
       description: An invoice the business sends a customer. Status and paid_kobo come only from the payments counted towards it.
@@ -73356,6 +73392,10 @@ components:
           description: A payment's still to pay after it.
         method:
           type: string
+        state:
+          type: string
+          enum: [not_sent]
+          description: An invoice step's, when it is the order's invoice made and not sent yet (the seller's Send sends it).
     SalePage:
       type: object
       additionalProperties: false
@@ -73422,7 +73462,7 @@ components:
         actions:
           type: object
           additionalProperties: false
-          description: 'The foot''s actions, when something is left to pay: the seller''s remind (send the invoice again) or invoice_order (Invoice this order), the person''s or the buyer''s pay.'
+          description: 'The foot''s actions, when something is left to pay: the seller''s remind (send the invoice again), send (the order''s invoice made and not sent yet) or invoice_order (Invoice this order), the person''s or the buyer''s pay. remind and send POST their path with an Idempotency-Key, so a double tap sends once.'
           properties:
             pay:
               type: object
@@ -73441,6 +73481,16 @@ components:
                   type: string
                   format: uuid
             remind:
+              type: object
+              additionalProperties: false
+              required: [invoice_id, path]
+              properties:
+                invoice_id:
+                  type: string
+                  format: uuid
+                path:
+                  type: string
+            send:
               type: object
               additionalProperties: false
               required: [invoice_id, path]
@@ -73525,10 +73575,10 @@ components:
         state:
           type: string
           enum: [none, open, part, paid, expired, closed]
-          description: 'closed: it was paid another way (from the wallet) while the number was open: say not to send to it (`closed_by` wallet or paid). Money that still arrives is kept as credit with a credit note.'
+          description: 'closed: it was paid another way (from the wallet) while the number was open, or (an order''s) the order was invoiced: say not to send to it (`closed_by` wallet, paid or invoiced). Money that still arrives is kept as credit with a credit note.'
         closed_by:
           type: string
-          enum: [wallet, paid]
+          enum: [wallet, paid, invoiced]
         bank_name: {type: string}
         account_number: {type: string}
         account_name: {type: string}
@@ -73547,6 +73597,8 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'Something is due on it in naira, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared): offer "Pay from my wallet", POST /v1/me/payments {invoice: {chat_id, invoice_id}}. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+        invoiced_as:
+          $ref: '#/components/schemas/OrderInvoice'
     Bill:
       type: object
       additionalProperties: false
@@ -73590,6 +73642,28 @@ components:
             next:
               type: string
               description: Paid, the same supplier's next bill still to pay
+        pending:
+          type: object
+          additionalProperties: false
+          required: [state, payment_id, amount_kobo, since]
+          description: 'GET /v1/bills/{id} only: the bill''s payment from Taskiem under way. approval: sent to `approvers` (first names) to approve, since `since` ("Sent to Tunde to approve"); paying: approved, or paid at once, on its way. While one is, `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.'
+          properties:
+            state:
+              type: string
+              enum: [approval, paying]
+            payment_id:
+              type: string
+              format: uuid
+            amount_kobo:
+              type: integer
+              format: int64
+            approvers:
+              type: array
+              items:
+                type: string
+            since:
+              type: string
+              format: date-time
         pay_now:
           type: object
           additionalProperties: false

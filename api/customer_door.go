@@ -813,7 +813,7 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 				return errDoorNone
 			}
 			around = &a
-			q = `(` + q + ` AND (created_at, id) <= (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3) ORDER BY created_at DESC, id DESC LIMIT 26)
+			q = `(` + q + ` AND (created_at, id) <= (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3) ORDER BY created_at DESC, id DESC LIMIT 27)
 				UNION ALL (` + q + ` AND (created_at, id) > (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3) ORDER BY created_at, id LIMIT 26)`
 			args = append(args, a)
 			order = ` ORDER BY 10 DESC, 1 DESC`
@@ -842,7 +842,8 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if around != nil {
-			// 25 either side: more older ones, and newer ones past these.
+			// 25 either side: more older ones, and newer ones past these
+			// (each side reads one more than it shows, to know).
 			var older, newer int
 			cut := slices.IndexFunc(list, func(m personMessage) bool { return m.ID == *around })
 			if cut >= 0 {

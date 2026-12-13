@@ -100,6 +100,19 @@ type customerCard struct {
 	// wallet (POST /v1/me/payments; offered only with PayFromWallet).
 	// Never kept.
 	WaysToPay []string `json:"ways_to_pay,omitempty"`
+	// Invoice, live on an order or pay card (both sides): the order was
+	// invoiced (an invoice sent and not voided, made from it or a linked
+	// order's): it is paid through its invoice, so the card offers no way
+	// to pay of its own ("Invoiced as INV-0007"). Never kept.
+	Invoice *orderInvoice `json:"invoice,omitempty"`
+}
+
+// orderInvoice is the invoice an order is paid through: its id, number
+// and status (sent, part_paid, overdue, paid).
+type orderInvoice struct {
+	ID     string `json:"id"`
+	Number string `json:"number"`
+	Status string `json:"status"`
 }
 
 // chatAttachment is a photo, voice note or file of an app message, as

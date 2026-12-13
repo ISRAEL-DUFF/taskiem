@@ -167,6 +167,10 @@ type Server struct {
 	// tried for wallet to wallet (you_wallet.go), and when: a number the
 	// banks' list cannot place is not asked of it on every read.
 	walletKeptTried sync.Map
+	// billFees are bank fees quoted for paying a bill, by business, bill
+	// and amount, kept ten minutes (bill_wallet.go): a bill's page does not
+	// ask the provider on every read.
+	billFees sync.Map
 	// payrollNames are each business's Payrolla employee names, kept a
 	// few minutes for the chat (payroll_names.go).
 	payrollNames payrollNameCache

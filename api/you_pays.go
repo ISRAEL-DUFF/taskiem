@@ -285,8 +285,18 @@ func (s *Server) youPaysOrderOf(ctx context.Context, person uuid.UUID, in youPay
 		if err := s.enterOrderTx(ctx, tx, person, business, ref, "customer.pay"); err != nil {
 			return err
 		}
-		ord, err = s.Orders.GetOrder(ctx, tx, business, ref)
-		return err
+		if ord, err = s.Orders.GetOrder(ctx, tx, business, ref); err != nil {
+			return err
+		}
+		// Invoiced: paid through its invoice, never on its own.
+		inv, err := orderInvoiceTx(ctx, tx, business, ord.ID)
+		if err != nil {
+			return err
+		}
+		if inv != nil {
+			return refusePay(http.StatusConflict, "invoiced", "This order was invoiced as "+inv.Number+": pay the invoice instead.")
+		}
+		return nil
 	})
 	if err != nil {
 		return t, err
@@ -1887,7 +1897,8 @@ func (s *Server) markCardsPayable(ctx context.Context, person, business uuid.UUI
 		}
 		switch c.Type {
 		case "order", "pay":
-			c.PayFromWallet = payable["order:"+c.Reference]
+			// An invoiced order is paid through its invoice (liveCardsTx).
+			c.PayFromWallet = payable["order:"+c.Reference] && c.Invoice == nil
 		case "invoice":
 			c.PayFromWallet = payable["invoice:"+c.InvoiceID]
 		}

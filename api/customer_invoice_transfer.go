@@ -47,6 +47,9 @@ type customerTransfer struct {
 	// checked as it is prepared): POST /v1/me/payments {invoice: {chat_id,
 	// invoice_id}}.
 	PayFromWallet bool `json:"pay_from_wallet"`
+	// InvoicedAs, on an order's: the invoice the order is paid through
+	// now; no number is given for the order itself.
+	InvoicedAs *orderInvoice `json:"invoiced_as,omitempty"`
 }
 
 // closedBy says how a closed number was closed.

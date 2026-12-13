@@ -132,6 +132,10 @@ type In struct {
 	// Subject is the customer's personal-data subject the token is sealed
 	// under (erasing them ends the receipt's link); empty seals it alone.
 	Subject string
+
+	// past: a past payment's receipt numbered in its own series,
+	// RCT-YYYY-Pnnnn (Backfill).
+	past bool
 }
 
 // InvoicePartKey is the key of a receipt for an invoice's payment part.
@@ -161,6 +165,8 @@ func Link(base, token string) string {
 
 // nextNumber takes the next number of a series for the business, this
 // year (Lagos's), under the counter's row lock.
+// The series RCP is a past payment's receipt issued after the business's
+// live receipts began: RCT-YYYY-Pnnnn.
 func nextNumber(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, series string, at time.Time) (string, error) {
 	year := at.In(lagos()).Year()
 	var seq int
@@ -168,8 +174,14 @@ func nextNumber(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, series string,
 		ON CONFLICT (tenant_id, series, year) DO UPDATE SET next = customer_doc_counters.next + 1 RETURNING next - 1`, tenant, series, year).Scan(&seq); err != nil {
 		return "", err
 	}
+	if series == pastSeries {
+		return fmt.Sprintf("RCT-%04d-P%04d", year, seq), nil
+	}
 	return fmt.Sprintf("%s-%04d-%04d", series, year, seq), nil
 }
+
+// pastSeries numbers past payments' receipts issued after live ones.
+const pastSeries = "RCP"
 
 func lagos() *time.Location {
 	if l, err := time.LoadLocation("Africa/Lagos"); err == nil {
@@ -207,6 +219,11 @@ func Issue(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, in In) (R
 	if v == nil {
 		return Receipt{}, false, errors.New("receipts: no vault to seal the receipt's token")
 	}
+	if in.By != BackfillBy {
+		// The business's past payments first, while they are still due
+		// their receipts, so the numbers follow the order things were paid.
+		catchUp(ctx, tx, v, tenant)
+	}
 	// One at a time for a part: two counts at once write one receipt.
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem receipt ' || $1::text || ' ' || $2, 0))`, tenant, in.Key); err != nil {
 		return Receipt{}, false, err
@@ -224,7 +241,11 @@ func Issue(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, in In) (R
 	default:
 		in.Method = Other
 	}
-	number, err := nextNumber(ctx, tx, tenant, "RCT", in.PaidAt)
+	series := "RCT"
+	if in.past {
+		series = pastSeries
+	}
+	number, err := nextNumber(ctx, tx, tenant, series, in.PaidAt)
 	if err != nil {
 		return Receipt{}, false, err
 	}
@@ -372,10 +393,67 @@ func OfOrder(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) ([]Receipt
 	return list(ctx, tx, `SELECT `+receiptCols+` WHERE r.tenant_id = $1 AND r.order_id = $2 ORDER BY r.issued_at, r.number`, tenant, order)
 }
 
-// Untold lists receipts still to send, or whose voiding is, oldest first.
+// Telling the chats of a receipt or credit note: how long a server's
+// claim on one lasts (Untold), how often it is tried (TellMaxTries), and
+// how long it waits after a failure (TellBackoff).
+const (
+	TellLease    = 2 * time.Minute
+	TellMaxTries = 10
+)
+
+// TellBackoff is how long a receipt (credit note) waits to be told again
+// after its tries-th failure: a minute, doubling, at most six hours.
+func TellBackoff(tries int) time.Duration {
+	d := time.Minute
+	for i := 1; i < tries && d < 6*time.Hour; i++ {
+		d *= 2
+	}
+	return min(d, 6*time.Hour)
+}
+
+// Untold claims receipts still to send, or whose voiding is, oldest
+// first, for this server to tell: each is leased (tell_claimed_until, in
+// the claiming UPDATE, committed with the caller's transaction), so no
+// other server takes it until it is told (MarkTold), its telling failed
+// (MarkTellFailed) or the lease ran out. One backing off after a failure,
+// or given up on after TellMaxTries, is not claimed.
 func Untold(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]Receipt, error) {
-	return list(ctx, tx, `SELECT `+receiptCols+` WHERE r.tenant_id = $1 AND (r.told_at IS NULL OR r.voided_at IS NOT NULL AND r.void_told_at IS NULL)
-		ORDER BY r.issued_at, r.number LIMIT $2 FOR UPDATE OF r SKIP LOCKED`, tenant, limit)
+	rows, err := tx.Query(ctx, `UPDATE customer_receipts SET tell_claimed_until = now() + make_interval(secs => $3)
+		WHERE id IN (SELECT id FROM customer_receipts WHERE tenant_id = $1 AND (told_at IS NULL OR voided_at IS NOT NULL AND void_told_at IS NULL)
+		    AND tell_tries < $4 AND (tell_after IS NULL OR tell_after <= now()) AND (tell_claimed_until IS NULL OR tell_claimed_until <= now())
+		  ORDER BY issued_at, number LIMIT $2 FOR UPDATE SKIP LOCKED)
+		RETURNING id`, tenant, limit, TellLease.Seconds(), TellMaxTries)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	return list(ctx, tx, `SELECT `+receiptCols+` WHERE r.tenant_id = $1 AND r.id = ANY ($2) ORDER BY r.issued_at, r.number`, tenant, ids)
+}
+
+// MarkTellFailed records that telling a receipt failed: it is tried again
+// after TellBackoff, its lease let go. It answers the tries so far; at
+// TellMaxTries it is given up on (the caller says so).
+func MarkTellFailed(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (int, error) {
+	return markFailed(ctx, tx, "customer_receipts", tenant, id)
+}
+
+// MarkCreditTellFailed is MarkTellFailed for a credit note.
+func MarkCreditTellFailed(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (int, error) {
+	return markFailed(ctx, tx, "customer_credit_notes", tenant, id)
+}
+
+func markFailed(ctx context.Context, tx pgx.Tx, table string, tenant, id uuid.UUID) (int, error) {
+	var tries int
+	err := tx.QueryRow(ctx, `UPDATE `+table+` SET tell_tries = tell_tries + 1, tell_claimed_until = NULL WHERE tenant_id = $1 AND id = $2 RETURNING tell_tries`,
+		tenant, id).Scan(&tries)
+	if err != nil {
+		return 0, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE `+table+` SET tell_after = now() + make_interval(secs => $3) WHERE tenant_id = $1 AND id = $2`, tenant, id, TellBackoff(tries).Seconds())
+	return tries, err
 }
 
 func list(ctx context.Context, tx pgx.Tx, q string, args ...any) ([]Receipt, error) {
@@ -393,7 +471,8 @@ func list(ctx context.Context, tx pgx.Tx, q string, args ...any) ([]Receipt, err
 // MarkTold records that a receipt (its voiding, when voided) was sent.
 func MarkTold(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, voided bool) error {
 	_, err := tx.Exec(ctx, `UPDATE customer_receipts SET told_at = COALESCE(told_at, now()),
-		void_told_at = CASE WHEN $3 THEN COALESCE(void_told_at, now()) ELSE void_told_at END WHERE tenant_id = $1 AND id = $2`, tenant, id, voided)
+		void_told_at = CASE WHEN $3 THEN COALESCE(void_told_at, now()) ELSE void_told_at END,
+		tell_claimed_until = NULL, tell_tries = 0, tell_after = NULL WHERE tenant_id = $1 AND id = $2`, tenant, id, voided)
 	return err
 }
 
@@ -430,9 +509,22 @@ func CreditsOfInvoice(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID)
 	return out, err
 }
 
-// UntoldCredits lists credit notes still to send, oldest first.
+// UntoldCredits claims credit notes still to send, oldest first, as
+// Untold claims receipts.
 func UntoldCredits(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) ([]CreditNote, error) {
-	rows, err := tx.Query(ctx, `SELECT `+creditCols+` WHERE c.tenant_id = $1 AND c.told_at IS NULL ORDER BY c.issued_at, c.number LIMIT $2 FOR UPDATE OF c SKIP LOCKED`, tenant, limit)
+	idRows, err := tx.Query(ctx, `UPDATE customer_credit_notes SET tell_claimed_until = now() + make_interval(secs => $3)
+		WHERE id IN (SELECT id FROM customer_credit_notes WHERE tenant_id = $1 AND told_at IS NULL
+		    AND tell_tries < $4 AND (tell_after IS NULL OR tell_after <= now()) AND (tell_claimed_until IS NULL OR tell_claimed_until <= now())
+		  ORDER BY issued_at, number LIMIT $2 FOR UPDATE SKIP LOCKED)
+		RETURNING id`, tenant, limit, TellLease.Seconds(), TellMaxTries)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(idRows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT `+creditCols+` WHERE c.tenant_id = $1 AND c.id = ANY ($2) ORDER BY c.issued_at, c.number`, tenant, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +537,8 @@ func UntoldCredits(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, limit int) 
 
 // MarkCreditTold records that a credit note was sent.
 func MarkCreditTold(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) error {
-	_, err := tx.Exec(ctx, `UPDATE customer_credit_notes SET told_at = now() WHERE tenant_id = $1 AND id = $2 AND told_at IS NULL`, tenant, id)
+	_, err := tx.Exec(ctx, `UPDATE customer_credit_notes SET told_at = COALESCE(told_at, now()), tell_claimed_until = NULL, tell_tries = 0, tell_after = NULL
+		WHERE tenant_id = $1 AND id = $2`, tenant, id)
 	return err
 }
 

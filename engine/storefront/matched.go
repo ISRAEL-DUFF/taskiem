@@ -524,5 +524,14 @@ func (o *Orders) UndoPayment(ctx context.Context, tx pgx.Tx, tenant, payment uui
 		}
 	}
 	ord, err = o.GetOrder(ctx, tx, tenant, ord.Reference)
+	if err != nil || !undone || ord.BalanceKobo() <= 0 {
+		return ord, entry, err
+	}
+	// Due again: an account number closed as the order was paid takes
+	// money again while it has not expired (invoicing.ReopenAccounts). One
+	// closed because the order was invoiced stays closed.
+	_, err = tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = NULL, closed_by = NULL, updated_at = now()
+		WHERE tenant_id = $1 AND order_id = $2 AND kind = 'transfer' AND status IN ('requested', 'open') AND closed_at IS NOT NULL
+		  AND closed_by IN ('paid', 'wallet') AND (expires_at IS NULL OR expires_at > now())`, tenant, ord.ID)
 	return ord, entry, err
 }

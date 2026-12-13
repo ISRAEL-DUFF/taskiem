@@ -91,12 +91,42 @@ func accountState(a invoicing.Account, paidInFull bool, now time.Time) string {
 }
 
 // orderPayable says whether an order takes a payment from its chat now:
-// something due, in a state that takes money.
-func orderPayable(ord storefront.Order) bool {
-	if ord.BalanceKobo() < 100 {
+// something due, in a state that takes money, and not invoiced (inv: its
+// invoice, orderInvoiceTx; it is paid through that instead).
+func orderPayable(ord storefront.Order, inv *orderInvoice) bool {
+	if ord.BalanceKobo() < 100 || inv != nil {
 		return false
 	}
 	return ord.Matchable() || ord.PayableNow()
+}
+
+// invoicedSQL finds the invoice an order (o, a storefront_orders row) is
+// paid through: one sent (or recorded as owed) and not voided, made from
+// it (customer_invoices.order_id) or a linked order's
+// (link_orders.invoice_id).
+const invoicedSQL = `SELECT i.id::text, i.number, i.status FROM customer_invoices i
+	WHERE i.tenant_id = o.tenant_id AND i.voided_at IS NULL AND i.status NOT IN ('draft', 'void')
+	  AND (i.order_id = o.id OR i.id = (SELECT lo.invoice_id FROM link_orders lo WHERE lo.tenant_id = o.tenant_id AND lo.order_id = o.id))
+	ORDER BY i.created_at DESC LIMIT 1`
+
+// orderInvoiceTx is the invoice order is paid through (invoicedSQL), in
+// the business's scope; nil when it is paid on its own.
+func orderInvoiceTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) (*orderInvoice, error) {
+	var v orderInvoice
+	err := tx.QueryRow(ctx, `SELECT x.* FROM storefront_orders o, LATERAL (`+invoicedSQL+`) x WHERE o.tenant_id = $1 AND o.id = $2`, tenant, order).
+		Scan(&v.ID, &v.Number, &v.Status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// errOrderInvoiced refuses paying an invoiced order on its own.
+func errOrderInvoiced(inv *orderInvoice) error {
+	return customerSendErr{http.StatusConflict, "This order was invoiced as " + inv.Number + ": pay the invoice instead."}
 }
 
 // getOrderTransfer is GET /v1/me/chats/{id}/orders/{ref}/transfer.
@@ -118,7 +148,10 @@ func (s *Server) getOrderTransfer(w http.ResponseWriter, r *http.Request) {
 		if out, err = orderTransferOf(r.Context(), tx, ord); err != nil {
 			return err
 		}
-		if orderPayable(ord) {
+		if out.InvoicedAs, err = orderInvoiceTx(r.Context(), tx, c.Business, ord.ID); err != nil {
+			return err
+		}
+		if orderPayable(ord, out.InvoicedAs) {
 			key = youOrderKey(c.Business, ord.Reference, ord.BalanceKobo())
 		}
 		return nil
@@ -165,7 +198,14 @@ func (s *Server) askOrderTransfer(w http.ResponseWriter, r *http.Request) {
 		if ord, err = s.customerOrderTx(ctx, tx, c, person, chi.URLParam(r, "ref")); err != nil {
 			return err
 		}
-		if !orderPayable(ord) {
+		inv, err := orderInvoiceTx(ctx, tx, c.Business, ord.ID)
+		if err != nil {
+			return err
+		}
+		if inv != nil {
+			return errOrderInvoiced(inv)
+		}
+		if !orderPayable(ord, nil) {
 			return customerSendErr{http.StatusConflict, "Nothing is left to pay on this order."}
 		}
 		return nil
@@ -211,7 +251,10 @@ func (s *Server) askOrderTransfer(w http.ResponseWriter, r *http.Request) {
 		if out, err = orderTransferOf(ctx, tx, o); err != nil {
 			return err
 		}
-		if orderPayable(o) {
+		if out.InvoicedAs, err = orderInvoiceTx(ctx, tx, c.Business, o.ID); err != nil {
+			return err
+		}
+		if orderPayable(o, out.InvoicedAs) {
 			key = youOrderKey(c.Business, o.Reference, o.BalanceKobo())
 		}
 		return nil

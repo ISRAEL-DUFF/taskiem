@@ -133,7 +133,8 @@ func TestReceiptsInALinkedChatAndPayNow(t *testing.T) {
 	if e := buyer.must(403, "POST", path, map[string]any{"pin": "000000"[:len(fpPin)]}, "Idempotency-Key", "pn-0"); e["code"] != "pin_wrong" {
 		t.Fatalf("a wrong PIN: %v", e)
 	}
-	// An account number open for the bill is closed by paying from the wallet.
+	// An account number open for the bill is closed once paying from the
+	// wallet has paid it, never before.
 	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO customer_invoice_accounts (id, tenant_id, invoice_id, seq, kind, connector, connection, payment_id, amount_kobo, status, account_number, bank_name, expires_at)
 		VALUES ($1, $2, $3, 1, 'transfer', 'paystack', 'main', 'tsk_open', 140000, 'open', '9900112233', 'Wema Bank', now() + interval '30 minutes')`,
 		uuid.New(), sellerID, x["id"]); err != nil {
@@ -143,11 +144,28 @@ func TestReceiptsInALinkedChatAndPayNow(t *testing.T) {
 	if out["state"] != "paying" || out["run_id"] == nil || out["payment"].(map[string]any)["amount_kobo"] != float64(140000) {
 		t.Fatalf("paid now: %v", out)
 	}
-	var closedBy string
-	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT COALESCE(closed_by, '') FROM customer_invoice_accounts WHERE invoice_id = $1`, x["id"]).Scan(&closedBy); err != nil || closedBy != "wallet" {
-		t.Fatalf("the open number: %q %v", closedBy, err)
+	closedBy := func() string {
+		t.Helper()
+		var by string
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT COALESCE(closed_by, '') FROM customer_invoice_accounts WHERE invoice_id = $1`, x["id"]).Scan(&by); err != nil {
+			t.Fatal(err)
+		}
+		return by
 	}
-	if tr := buyer.must(200, "GET", "/v1/bills/"+bill["id"].(string)+"/transfer", nil)["transfer"].(map[string]any); tr["state"] != "closed" || tr["closed_by"] != "wallet" {
+	if by := closedBy(); by != "" {
+		t.Fatalf("the open number closed while the payment is under way: %q", by)
+	}
+	// The bank confirms the payout: the tick closes it, as paid (by bank).
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE bill_payments SET status = 'paid', sent_at = now(), finished_at = now() WHERE id = $1`, out["payment"].(map[string]any)["id"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.srv.BillPaymentsTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if by := closedBy(); by != "paid" {
+		t.Fatalf("the open number once paid: %q", by)
+	}
+	if tr := buyer.must(200, "GET", "/v1/bills/"+bill["id"].(string)+"/transfer", nil)["transfer"].(map[string]any); tr["state"] != "closed" || tr["closed_by"] != "paid" {
 		t.Fatalf("the bill's number: %v", tr)
 	}
 	if again := buyer.must(200, "POST", path, map[string]any{"pin": fpPin}, "Idempotency-Key", "pn-1"); again["payment"].(map[string]any)["id"] != out["payment"].(map[string]any)["id"] {

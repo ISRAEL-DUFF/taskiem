@@ -284,6 +284,17 @@ func (s *Invoices) IssueForOrder(ctx context.Context, tenant, order uuid.UUID, t
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('order-accounts:' || $1::text))`, order); err != nil {
 			return err
 		}
+		// Invoiced (an invoice sent from it, or a linked order's): it is
+		// paid through its invoice, never on its own.
+		var number string
+		err := tx.QueryRow(ctx, `SELECT i.number FROM customer_invoices i WHERE i.tenant_id = $1 AND i.voided_at IS NULL AND i.status NOT IN ('draft', 'void')
+			AND (i.order_id = $2 OR i.id = (SELECT lo.invoice_id FROM link_orders lo WHERE lo.tenant_id = $1 AND lo.order_id = $2)) LIMIT 1`, tenant, order).Scan(&number)
+		switch {
+		case err == nil:
+			return fmt.Errorf("%w: the order was invoiced as %s: its invoice is paid instead", ErrState, number)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
 		rows, err := tx.Query(ctx, `SELECT `+accountCols+` FROM customer_invoice_accounts WHERE order_id = $1 AND kind = 'transfer' ORDER BY seq DESC`, order)
 		if err != nil {
 			return err

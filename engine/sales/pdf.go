@@ -59,7 +59,8 @@ func StatusWords(s string) string {
 	if s == "" {
 		return ""
 	}
-	return strings.ToUpper(s[:1]) + strings.ReplaceAll(s[1:], "_", " ")
+	r := []rune(s)
+	return strings.ToUpper(string(r[:1])) + strings.ReplaceAll(string(r[1:]), "_", " ")
 }
 
 // DrawOrder draws an order on d's page.

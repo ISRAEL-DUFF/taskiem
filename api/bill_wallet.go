@@ -186,6 +186,8 @@ func (s *Server) billRouteOf(ctx context.Context, tenant uuid.UUID, b links.Bill
 	}
 	if fee {
 		out.FeeKobo = s.billBankFee(ctx, tenant, b, st)
+	} else {
+		out.FeeKobo = s.billFeeKept(tenant, b)
 	}
 	if out.FeeKobo != nil {
 		out.Note += " Fee about " + invoicing.Naira(*out.FeeKobo) + " · arrives in a few minutes."
@@ -252,9 +254,50 @@ func (s *Server) billWalletWhy(ctx context.Context, tenant uuid.UUID, b links.Bi
 	return "", theirs.id
 }
 
+// billFeeFor is how long a bill's bank fee quote is kept.
+const billFeeFor = 10 * time.Minute
+
+type billFeeQuote struct {
+	kobo int64
+	at   time.Time
+}
+
+func billFeeKey(tenant uuid.UUID, b links.Bill) string {
+	return tenant.String() + "/" + b.ID.String() + "/" + strconv.FormatInt(b.DueKobo, 10)
+}
+
+// billFeeKept is the fee quoted for paying b by bank in the last ten
+// minutes, for what is due on it now; nil when none was.
+func (s *Server) billFeeKept(tenant uuid.UUID, b links.Bill) *int64 {
+	v, ok := s.billFees.Load(billFeeKey(tenant, b))
+	if !ok {
+		return nil
+	}
+	q := v.(billFeeQuote)
+	if time.Since(q.at) > billFeeFor {
+		s.billFees.Delete(billFeeKey(tenant, b))
+		return nil
+	}
+	k := q.kobo
+	return &k
+}
+
 // billBankFee is the fee the business's payments account quotes for
-// paying b by bank; nil when it quotes none, or not just now.
+// paying b by bank (one quoted in the last ten minutes for the same
+// amount, else asked now and kept); nil when it quotes none, or not just
+// now.
 func (s *Server) billBankFee(ctx context.Context, tenant uuid.UUID, b links.Bill, st billPaySettings) *int64 {
+	if kept := s.billFeeKept(tenant, b); kept != nil {
+		return kept
+	}
+	fee := s.billBankFeeNow(ctx, tenant, b, st)
+	if fee != nil {
+		s.billFees.Store(billFeeKey(tenant, b), billFeeQuote{kobo: *fee, at: time.Now()})
+	}
+	return fee
+}
+
+func (s *Server) billBankFeeNow(ctx context.Context, tenant uuid.UUID, b links.Bill, st billPaySettings) *int64 {
 	rails := s.accountRails()
 	if rails == nil || b.PayBankName == "" || st.WorkflowID == nil {
 		return nil

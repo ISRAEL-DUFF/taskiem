@@ -89,6 +89,7 @@ func (s *Server) listBills(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
 	var b billWithWays
 	var st billPaySettings
+	var approval *time.Time
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		x, err := links.GetBillTx(r.Context(), tx, chi.URLParam(r, "id"))
 		if err != nil {
@@ -97,17 +98,25 @@ func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
 		if st, err = billPaySettingsTx(r.Context(), tx); err != nil {
 			return err
 		}
-		b, err = s.billView(r.Context(), tx, principalFrom(r.Context()), x)
+		if b, err = s.billView(r.Context(), tx, principalFrom(r.Context()), x); err != nil {
+			return err
+		}
+		b.Pending, approval, err = billPendingTx(r.Context(), tx, x)
 		return err
 	}); err != nil {
 		s.fail(w, r, billErr(err))
 		return
 	}
+	if b.Pending != nil && approval != nil {
+		b.Pending.Approvers = s.billApprovers(r.Context(), principalFrom(r.Context()).TenantID, st)
+	}
 	// Pay from wallet: how it goes, told before the sheet asks to confirm
-	// (bill_wallet.go).
+	// (bill_wallet.go). The bank's fee is asked of the provider only with
+	// ?quote=true (the PIN sheet opening); otherwise one quoted in the last
+	// ten minutes is shown, or none.
 	if slices.Contains(b.WaysToPay, "wallet_now") || slices.Contains(b.WaysToPay, "wallet_approval") {
 		p := principalFrom(r.Context())
-		route := s.billRouteOf(r.Context(), p.TenantID, b.Bill, st, true)
+		route := s.billRouteOf(r.Context(), p.TenantID, b.Bill, st, r.URL.Query().Get("quote") == "true")
 		route.StepUp = []string{}
 		if mayPayBillNow(p, st) {
 			route.StepUp = billStepUps(b.DueKobo)
@@ -238,6 +247,8 @@ func (s *Server) BillPaymentsTick(ctx context.Context) (int, error) {
 			s.Logger.Warn("links: settling a business's bill payments", "tenant", tenant, "err", err)
 			continue
 		}
+		// Pay from wallet paid: the bill's account number is closed now.
+		s.closeBillTransfers(ctx, tenant)
 		for _, p := range unknown {
 			s.tellHoldersWith(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "bill-payment:"+p.ID.String(), "/bills/"+p.BillID.String(),
 				func(l lang.Tag) (string, string) {
@@ -970,6 +981,9 @@ type billPayVia struct {
 	ConfirmedWith string
 	// Key is the Idempotency-Key that started it (bill-pay-now:<key>).
 	Key string
+	// CloseTransfer: once paid, the account number open for the bill is
+	// closed (Pay from wallet; closeBillTransfers).
+	CloseTransfer bool
 }
 
 // startBillPayVia is startBillPay, wallet to wallet when via names the
@@ -1022,7 +1036,7 @@ func (s *Server) startBillPayVia(ctx context.Context, tenant uuid.UUID, bill str
 	}
 	var pay links.BillPayment
 	in := links.PayIn{Bill: b.ID, AmountKobo: amount, Connection: st.Connection, BankCode: code, AccountNumber: b.PayAccountNumber, By: by,
-		Route: route, ConfirmedWith: via.ConfirmedWith, Key: via.Key}
+		Route: route, ConfirmedWith: via.ConfirmedWith, Key: via.Key, CloseTransfer: via.CloseTransfer}
 	if route == "wallet" {
 		in.AccountNumber = ""
 	}

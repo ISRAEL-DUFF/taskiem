@@ -133,7 +133,8 @@ func (s *Invoices) issueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 }
 
 // CloseAccounts closes the open account numbers of an invoice or an order
-// paid another way (by: wallet or paid): they are not offered again, and
+// paid another way (by: wallet or paid), or of an order invoiced (by:
+// invoiced: its invoice is paid instead): they are not offered again, and
 // their cards say not to send to them. Money that still comes into one is
 // kept as the customer's credit, with a credit note. except is the
 // payment id of the number that paid it, if one did: that one is paid,
@@ -142,6 +143,19 @@ func CloseAccounts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, invoice, or
 	_, err := tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = now(), closed_by = $4, updated_at = now()
 		WHERE tenant_id = $1 AND ($2::uuid IS NOT NULL AND invoice_id = $2 OR $3::uuid IS NOT NULL AND order_id = $3)
 		  AND kind = 'transfer' AND status IN ('requested', 'open') AND closed_at IS NULL AND payment_id <> $5`, tenant, invoice, order, by, except)
+	return err
+}
+
+// ReopenAccounts opens again the account numbers of an invoice or an
+// order closed because it was paid (by paid or wallet), once a payment of
+// it was undone or its money went back and something is due on it again:
+// those not yet expired take money again. One closed because the order
+// was invoiced stays closed.
+func ReopenAccounts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, invoice, order *uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = NULL, closed_by = NULL, updated_at = now()
+		WHERE tenant_id = $1 AND ($2::uuid IS NOT NULL AND invoice_id = $2 OR $3::uuid IS NOT NULL AND order_id = $3)
+		  AND kind = 'transfer' AND status IN ('requested', 'open') AND closed_at IS NOT NULL AND closed_by IN ('paid', 'wallet')
+		  AND (expires_at IS NULL OR expires_at > now())`, tenant, invoice, order)
 	return err
 }
 

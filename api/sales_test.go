@@ -461,6 +461,23 @@ func TestSalesBetweenLinkedBusinesses(t *testing.T) {
 	if a := sp["actions"].(map[string]any); a["remind"] == nil || a["invoice_order"] != nil {
 		t.Fatalf("the seller's actions: %v", a)
 	}
+	// Ready, picked up, arrived and delivered, as they are set: the order's
+	// steps, once each (set again, no second).
+	for _, q := range []string{`UPDATE link_orders SET ready_at = now() + interval '1 minute' WHERE tenant_id = $1 AND order_id = $2`,
+		`UPDATE link_orders SET picked_up_at = now() + interval '2 minutes', ready_at = now() + interval '3 minutes' WHERE tenant_id = $1 AND order_id = $2`,
+		`UPDATE link_orders SET arrived_at = now() + interval '4 minutes' WHERE tenant_id = $1 AND order_id = $2`,
+		`UPDATE link_orders SET delivered_at = now() + interval '5 minutes' WHERE tenant_id = $1 AND order_id = $2`} {
+		if _, err := w.env.DB.Admin.Exec(ctx, q, sellerT, so["id"]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var progress []string
+	for _, p := range stepsOf(seller.must(200, "GET", sbase+"/"+so["id"].(string), nil), "order")[0]["progress"].([]any) {
+		progress = append(progress, p.(map[string]any)["status"].(string))
+	}
+	if got := strings.Join(progress, ","); !strings.HasSuffix(got, "ready,on_the_way,arrived,delivered") || strings.Count(got, "ready") != 1 {
+		t.Fatalf("the linked order's steps: %s", got)
+	}
 	if st, _, body := seller.rawGet(t, sbase+"/"+so["id"].(string)+"/pdf"); st != 200 || pdfPages(body) != 3 {
 		t.Fatalf("the seller's Download all: %d %d", st, pdfPages(body))
 	}
@@ -603,11 +620,14 @@ func TestReceiptsBackfill(t *testing.T) {
 		got[k] = r
 	}
 	rows.Close()
+	// This year's live receipt was numbered before the backfill ran: this
+	// year's past ones take their own series after it, never interleaved;
+	// last year's had none, and keep the year's own.
 	want := map[string]rc{
 		p1.String():  {number: fmt.Sprintf("RCT-%d-0001", last), method: "other", amount: 30000, left: 70000, told: true},
-		p2.String():  {number: fmt.Sprintf("RCT-%d-0002", year), method: "other", amount: 20000, left: 70000, told: true, voided: true, voidTold: true},
-		"order-part": {number: fmt.Sprintf("RCT-%d-0003", year), method: "other", amount: 100000, left: 350000, told: true, order: true},
-		"order":      {number: fmt.Sprintf("RCT-%d-0004", year), method: "card", amount: 450000, left: 0, told: true, order: true},
+		p2.String():  {number: fmt.Sprintf("RCT-%d-P0001", year), method: "other", amount: 20000, left: 70000, told: true, voided: true, voidTold: true},
+		"order-part": {number: fmt.Sprintf("RCT-%d-P0002", year), method: "other", amount: 100000, left: 350000, told: true, order: true},
+		"order":      {number: fmt.Sprintf("RCT-%d-P0003", year), method: "card", amount: 450000, left: 0, told: true, order: true},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("backfilled receipts: %+v", got)

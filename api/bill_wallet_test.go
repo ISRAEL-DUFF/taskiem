@@ -288,6 +288,21 @@ func TestBillPaidWalletToWallet(t *testing.T) {
 	if e := buyer.must(409, "POST", "/v1/bills/"+yb["id"].(string)+"/pay-now", map[string]any{"pin": fpPin}, "Idempotency-Key", "bw-4"); !strings.Contains(e["error"].(string), "already under way") {
 		t.Fatalf("a second payment: %v", e)
 	}
+	// Reopened, the bill says who it was sent to, and since when; no way to
+	// pay from the wallet is offered again meanwhile.
+	for _, c := range []*client{op, buyer} {
+		yb = c.must(200, "GET", "/v1/bills/"+y["number"].(string), nil)
+		pend, _ := yb["pending"].(map[string]any)
+		if pend == nil || pend["state"] != "approval" || pend["since"] == nil || len(pend["approvers"].([]any)) == 0 ||
+			pend["payment_id"] != sent["payment"].(map[string]any)["id"] || yb["pay_now"] != nil {
+			t.Fatalf("the bill sent for approval, reopened: %v", yb)
+		}
+		for _, way := range yb["ways_to_pay"].([]any) {
+			if way == "wallet_approval" || way == "wallet_now" || way == "taskiem" {
+				t.Fatalf("offered again while one is pending: %v", yb["ways_to_pay"])
+			}
+		}
+	}
 
 	// Paid twice: the invoice paid in cash before the wallet's money
 	// landed; the wallet's money is the buyer's credit, with a credit note.
@@ -318,6 +333,11 @@ func TestBillPaidWalletToWallet(t *testing.T) {
 	// The wallet's limit: in words, nothing by bank.
 	l := invoice(40000)
 	lb := billOf(l)
+	// An account number open for it: a payment that fails leaves it open.
+	lacc := uuid.New()
+	admin(`INSERT INTO customer_invoice_accounts (id, tenant_id, invoice_id, seq, kind, connector, connection, payment_id, amount_kobo, status, account_number, bank_name, expires_at)
+		VALUES ($1, $2, $3, 1, 'transfer', 'iswallet', 'taskiem', 'tsk_open_l', 40000, 'open', '9900112234', 'Wema Bank', now() + interval '30 minutes')`,
+		lacc, sellerID, l["id"])
 	sv.RefuseNextPayout("LIMIT_EXCEEDED")
 	lpath := "/v1/bills/" + lb["id"].(string) + "/pay-now"
 	out = buyer.must(202, "POST", lpath, map[string]any{"pin": fpPin}, "Idempotency-Key", "bw-6")
@@ -334,6 +354,53 @@ func TestBillPaidWalletToWallet(t *testing.T) {
 	if lb = billOf(l); lb["status"] == "paid" || lb["paying_kobo"] != float64(0) {
 		t.Fatalf("the bill after the limit: %v", lb)
 	}
+	if _, err := w.srv.BillPaymentsTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM customer_invoice_accounts WHERE id = $1 AND closed_at IS NULL`, lacc); n != 1 {
+		t.Fatal("a payment that failed closed the bill's number")
+	}
+	// Paid by bank, once the bank confirmed it: the tick closes the number,
+	// as paid (not by the wallet).
+	admin(`UPDATE bill_payments SET status = 'paid', route = 'bank', sent_at = now(), finished_at = now() WHERE id = $1`, out["payment"].(map[string]any)["id"])
+	if _, err := w.srv.BillPaymentsTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM customer_invoice_accounts WHERE id = $1 AND closed_by = 'paid'`, lacc); n != 1 {
+		t.Fatal("a payment paid by bank did not close the bill's number as paid")
+	}
+	if n := count(`SELECT count(*) FROM bill_payments WHERE id = $1 AND transfer_closed_at IS NOT NULL`, out["payment"].(map[string]any)["id"]); n != 1 {
+		t.Fatal("the closing not kept")
+	}
+
+	// Two taps at once, the same key: one payment, the same answer, the
+	// PIN tried once.
+	d := invoice(700000)
+	db2 := billOf(d)
+	type answer struct {
+		st  int
+		out map[string]any
+	}
+	answers := make(chan answer, 2)
+	for range 2 {
+		go func() {
+			st, out := buyer.do("POST", "/v1/bills/"+db2["id"].(string)+"/pay-now", map[string]any{"pin": fpPin}, "Idempotency-Key", "bw-twice")
+			answers <- answer{st, out}
+		}()
+	}
+	a1, a2 := <-answers, <-answers
+	id1, _ := a1.out["payment"].(map[string]any)
+	id2, _ := a2.out["payment"].(map[string]any)
+	if id1 == nil || id2 == nil || id1["id"] != id2["id"] || a1.st+a2.st != 202+200 {
+		t.Fatalf("two taps: %d %v / %d %v", a1.st, a1.out, a2.st, a2.out)
+	}
+	if n := count(`SELECT count(*) FROM bill_payments WHERE tenant_id = $1 AND pay_key = 'bill-pay-now:bw-twice'`, buyerID); n != 1 {
+		t.Fatalf("payments of two taps: %d", n)
+	}
+	if n := count(`SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'bill.pay_now' AND detail->>'key' = 'bw-twice'`, buyerID); n != 1 {
+		t.Fatalf("two taps paid %d times", n)
+	}
+	settle(id1["id"].(string))
 }
 
 // billIDOf is the bill a payment pays.

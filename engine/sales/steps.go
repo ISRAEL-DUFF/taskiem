@@ -56,6 +56,9 @@ type Step struct {
 	// LeftKobo is a payment's still to pay after it.
 	LeftKobo *int64 `json:"left_kobo,omitempty"`
 	Method   string `json:"method,omitempty"`
+	// State, on an invoice step: not_sent, an order's invoice made and not
+	// sent yet (the seller's Send sends it).
+	State string `json:"state,omitempty"`
 }
 
 // Detail is a sale's page.
@@ -96,7 +99,7 @@ type Paths struct {
 
 // Build builds a sale's page.
 func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p Paths) (Detail, error) {
-	d := Detail{Sale: s, Ordered: s.Order != nil, Invoiced: s.Invoice != nil, PaidBar: "none", Steps: []Step{}}
+	d := Detail{Sale: s, Ordered: s.Order != nil, Invoiced: s.Invoice != nil && !s.Invoice.Draft, PaidBar: "none", Steps: []Step{}}
 	switch {
 	case s.State == Paid:
 		d.PaidBar = "full"
@@ -154,6 +157,8 @@ func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p 
 			st.Rows = append(st.Rows, Row{Label: "Paid", AmountKobo: x.PaidKobo}, Row{Label: "Due", AmountKobo: max(x.TotalKobo-x.PaidKobo, 0)})
 		}
 		switch {
+		case x.Draft:
+			st.Words, st.State = "Not sent yet", "not_sent"
 		case x.SentAt == nil:
 			st.Words = "Recorded as owed"
 		case w.Buyer:
@@ -362,9 +367,10 @@ func cardMatch(doc string, args *[]any, id, number string) string {
 	switch doc {
 	case "order":
 		ref := p(number)
-		return `(card->>'type' IN ('order', 'pay') AND card->>'reference' = ` + ref + ` OR client_id = 'order:' || ` + ref + `)`
+		// card IS NOT NULL: the card indexes' predicate (01500).
+		return `(card IS NOT NULL AND card->>'reference' = ` + ref + ` AND card->>'type' IN ('order', 'pay') OR client_id = 'order:' || ` + ref + `)`
 	case "invoice":
-		return `card->>'type' = 'invoice' AND card->>'invoice_id' = ` + p(id)
+		return `card IS NOT NULL AND card->>'invoice_id' = ` + p(id) + ` AND card->>'type' = 'invoice'`
 	case "receipt":
 		return `client_id = ` + p("rct:"+id)
 	case "credit":

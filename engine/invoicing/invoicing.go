@@ -842,8 +842,22 @@ func (s *Invoices) Send(ctx context.Context, tenant uuid.UUID, idOrNumber, by, k
 			return err
 		}
 		if cur.SentAt == nil {
-			if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET sent_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, cur.ID); err != nil {
+			var order *uuid.UUID
+			if err := tx.QueryRow(ctx, `UPDATE customer_invoices SET sent_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2 RETURNING order_id`,
+				tenant, cur.ID).Scan(&order); err != nil {
 				return err
+			}
+			// An order's invoice, sent: the order is paid through it now,
+			// so an account number open for the order is closed.
+			if order != nil {
+				// Under the order's accounts' lock (IssueForOrder): a number
+				// asked for at the same moment is closed, or refused.
+				if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('order-accounts:' || $1::text))`, *order); err != nil {
+					return err
+				}
+				if err := CloseAccounts(ctx, tx, tenant, nil, order, "invoiced", ""); err != nil {
+					return err
+				}
 			}
 			if cur, err = s.Get(ctx, tx, tenant, cur.ID.String()); err != nil {
 				return err
@@ -1420,6 +1434,12 @@ func (s *Invoices) UndoPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	}
 	if _, err := receipts.VoidParts(ctx, tx, tenant, []uuid.UUID{p.ID}, reason); err != nil {
 		return Invoice{}, err
+	}
+	// Due again: an account number closed as it was paid takes money again.
+	if x.Status != "paid" && x.Status != "void" && x.DueKobo > 0 {
+		if err := ReopenAccounts(ctx, tx, tenant, &x.ID, nil); err != nil {
+			return Invoice{}, err
+		}
 	}
 	return x, nil
 }

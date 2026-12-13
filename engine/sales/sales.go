@@ -100,6 +100,13 @@ type Invoice struct {
 	CreatedAt time.Time
 	VoidedAt  *time.Time
 	OrderID   *uuid.UUID
+	// Draft: an order's invoice made and not sent yet ("Invoice this
+	// order" that could not send it): the order's sale shows it as not
+	// sent, and the seller is offered Send.
+	Draft bool
+	// PaidBefore is what was paid on its order before it was made (its
+	// "Paid already on order …" line takes it off the invoice).
+	PaidBefore int64
 }
 
 // At is when the invoice was sent (recorded, made).
@@ -211,6 +218,9 @@ type Party struct {
 	PhoneSince *time.Time
 	// SentOnly: invoices once sent only (a person sees what was sent them).
 	SentOnly bool
+	// Summary: the totals only (the chat's menu): the orders' and
+	// invoices' lines are not read, nor payments with no receipt.
+	Summary bool
 }
 
 func (p Party) customers() []string {
@@ -242,7 +252,11 @@ func Seller(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p Party) (Book, er
 	if persons == nil {
 		persons = []uuid.UUID{}
 	}
-	rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.kind, o.status, o.basket, o.total_kobo + o.extra_kobo, o.paid_kobo, COALESCE(o.delivery_kobo, 0),
+	basketCol, linesCol := "o.basket", "i.lines"
+	if p.Summary {
+		basketCol, linesCol = "NULL::jsonb", "NULL::jsonb"
+	}
+	rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.kind, o.status, `+basketCol+`, o.total_kobo + o.extra_kobo, o.paid_kobo, COALESCE(o.delivery_kobo, 0),
 			COALESCE(o.service_name, ''), o.created_at, COALESCE(o.changed_at, o.updated_at), lo.link_id, lo.invoice_id
 		FROM storefront_orders o LEFT JOIN link_orders lo ON lo.order_id = o.id AND lo.tenant_id = o.tenant_id
 		WHERE o.tenant_id = $1
@@ -275,10 +289,14 @@ func Seller(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p Party) (Book, er
 		}
 	}
 	customers := p.customers()
-	rows, err = tx.Query(ctx, `SELECT i.id, i.number, i.status, i.kind, i.lines, i.total_kobo, i.paid_kobo, COALESCE(to_char(i.due_on, 'YYYY-MM-DD'), ''), COALESCE(i.note, ''),
-			COALESCE(i.sent_at, i.recorded_at), i.created_at, i.voided_at, i.order_id
+	// An order's invoice not sent yet is read too (the seller's side
+	// only), as the order's; any other draft is no sale.
+	rows, err = tx.Query(ctx, `SELECT i.id, i.number, i.status, i.kind, `+linesCol+`, i.total_kobo, i.paid_kobo, COALESCE(to_char(i.due_on, 'YYYY-MM-DD'), ''), COALESCE(i.note, ''),
+			COALESCE(i.sent_at, i.recorded_at), i.created_at, i.voided_at, i.order_id,
+			COALESCE((SELECT -sum((l->>'quantity')::bigint * (l->>'unit_kobo')::bigint) FROM jsonb_array_elements(i.lines) l
+			  WHERE l->>'kind' = 'discount' AND l->>'description' LIKE 'Paid already on order %'), 0)::bigint
 		FROM customer_invoices i
-		WHERE i.tenant_id = $1 AND i.status <> 'draft' AND (NOT $5 OR i.sent_at IS NOT NULL)
+		WHERE i.tenant_id = $1 AND (i.status <> 'draft' OR NOT $5 AND i.order_id = ANY ($3) AND i.voided_at IS NULL) AND (NOT $5 OR i.sent_at IS NOT NULL)
 		  AND (i.customer_id = ANY ($2) AND ($6::timestamptz IS NULL OR NOT (i.customer_id = ANY ($7)) OR COALESCE(i.sent_at, i.created_at) >= $6)
 		       OR i.order_id = ANY ($3) OR i.id = ANY ($4))
 		ORDER BY i.created_at DESC LIMIT `+strconv.Itoa(most), tenant, customers, orderIDs, linkInvoices, p.SentOnly, p.PhoneSince, subjectsOr(p.Subjects))
@@ -288,11 +306,13 @@ func Seller(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p Party) (Book, er
 	invoices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Invoice, error) {
 		x := &Invoice{}
 		var lines []byte
-		if err := r.Scan(&x.ID, &x.Number, &x.Status, &x.Kind, &lines, &x.TotalKobo, &x.PaidKobo, &x.DueOn, &x.Note, &x.SentAt, &x.CreatedAt, &x.VoidedAt, &x.OrderID); err != nil {
+		if err := r.Scan(&x.ID, &x.Number, &x.Status, &x.Kind, &lines, &x.TotalKobo, &x.PaidKobo, &x.DueOn, &x.Note, &x.SentAt, &x.CreatedAt, &x.VoidedAt, &x.OrderID,
+			&x.PaidBefore); err != nil {
 			return nil, err
 		}
 		x.Lines = invoiceLines(lines)
 		x.Source = x.ID
+		x.Draft = x.Status == "draft"
 		return x, nil
 	})
 	if err != nil {
@@ -311,15 +331,24 @@ func Seller(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p Party) (Book, er
 	if err != nil {
 		return Book{}, err
 	}
-	parts, err := unissued(ctx, tx, tenant, invoiceIDs, orderIDs)
-	if err != nil {
-		return Book{}, err
+	var parts map[uuid.UUID][]Part
+	if !p.Summary {
+		if parts, err = unissued(ctx, tx, tenant, invoiceIDs, orderIDs); err != nil {
+			return Book{}, err
+		}
 	}
 	b := assemble(orders, invoices, rcts, credits, parts)
-	for _, c := range customers {
+	// Their credit, in one read: what is left of the money kept as theirs.
+	// Found by their phone (a person's own view), only money that came
+	// since their phone was theirs: a number used before by someone else
+	// never shows that person's credit.
+	if len(customers) > 0 {
 		var n int64
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(GREATEST(COALESCE(taskiem_money_entry_left(c.entry_id), 0), 0)), 0)::bigint FROM money_entry_customers c
-			WHERE c.tenant_id = $1 AND c.customer_id = $2`, tenant, c).Scan(&n); err != nil {
+			WHERE c.tenant_id = $1 AND c.customer_id = ANY ($2)
+			  AND ($3::timestamptz IS NULL OR NOT (c.customer_id = ANY ($4))
+			       OR EXISTS (SELECT 1 FROM money_entries e WHERE e.id = c.entry_id AND COALESCE(e.occurred_at, e.recorded_at) >= $3))`,
+			tenant, customers, p.PhoneSince, subjectsOr(p.Subjects)).Scan(&n); err != nil {
 			return Book{}, err
 		}
 		b.Totals.CreditKobo += n
@@ -422,13 +451,16 @@ func assemble(orders []*Order, invoices []*Invoice, rcts []Receipt, credits []Cr
 func (s *Sale) figure() {
 	o, x := s.Order, s.Invoice
 	switch {
-	case x != nil:
+	case x != nil && !x.Draft:
 		// An order invoiced after part of it was paid: its invoice takes
-		// that part off (a line "Paid already"), so the sale is both.
+		// that part off (a line "Paid already"), so the sale is both: the
+		// invoice and what was paid before it. Money that reached the order
+		// after it was invoiced counts as paid, once, and never makes the
+		// sale more than it is.
 		s.AmountKobo = x.TotalKobo
 		s.PaidKobo = x.PaidKobo
 		if o != nil {
-			s.AmountKobo += o.PaidKobo
+			s.AmountKobo += min(max(x.PaidBefore, 0), o.PaidKobo)
 			s.PaidKobo += o.PaidKobo
 		}
 	case o != nil:

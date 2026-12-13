@@ -41,15 +41,64 @@ type pastPart struct {
 	refunded       bool
 }
 
+// ErrTooMany: a business has more past payments than a live receipt
+// waits for (catchUp); the sweep issues them.
+var ErrTooMany = errors.New("receipts: too many past payments to issue their receipts now")
+
+// CatchUpMost is the most past payments a business's first live receipt
+// issues the receipts of first (catchUp); more are left to the sweep.
+const CatchUpMost = 500
+
+// catchUp issues the business's past payments' receipts, while it is
+// still due them (receipt_backfill_due), before its live receipt is
+// numbered: in a savepoint, never failing the payment being counted. Not
+// when the sweep is at it (its lock taken: the live number waits for the
+// sweep's on the counter's row, so it follows them all the same), nor for
+// more than CatchUpMost: those the sweep issues in their own series
+// (RCT-YYYY-Pnnnn), so past and live numbers never interleave.
+func catchUp(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return
+	}
+	var before time.Time
+	if err := sp.QueryRow(ctx, `SELECT before FROM receipt_backfill_due WHERE tenant_id = $1`, tenant).Scan(&before); err != nil {
+		_ = sp.Rollback(ctx) // none due (or not to be read: left to the sweep)
+		return
+	}
+	var got bool
+	if err := sp.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('taskiem receipt backfill ' || $1::text, 0))`, tenant).Scan(&got); err != nil || !got {
+		_ = sp.Rollback(ctx)
+		return
+	}
+	if _, err := backfill(ctx, sp, v, tenant, before, CatchUpMost); err != nil {
+		_ = sp.Rollback(ctx)
+		return
+	}
+	if _, err := sp.Exec(ctx, `DELETE FROM receipt_backfill_due WHERE tenant_id = $1`, tenant); err != nil {
+		_ = sp.Rollback(ctx)
+		return
+	}
+	_ = sp.Commit(ctx)
+}
+
 // Backfill issues the receipts of a business's payments counted before
-// before (the time the backfill was set to run) that have none.
+// before (the time the backfill was set to run) that have none. Where a
+// live receipt of the business was numbered already, they are numbered
+// in their own series, RCT-YYYY-Pnnnn, after it.
 func Backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before time.Time) (Backfilled, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem receipt backfill ' || $1::text, 0))`, tenant); err != nil {
+		return Backfilled{}, err
+	}
+	return backfill(ctx, tx, v, tenant, before, 0)
+}
+
+// backfill is Backfill under its lock; most (when not 0) refuses more
+// past payments than that (ErrTooMany), issuing none.
+func backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before time.Time, most int) (Backfilled, error) {
 	var out Backfilled
 	if v == nil {
 		return out, errors.New("receipts: no vault to seal the receipts' tokens")
-	}
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem receipt backfill ' || $1::text, 0))`, tenant); err != nil {
-		return out, err
 	}
 	var parts []pastPart
 	// An invoice's parts: still to pay after each, of the parts counted
@@ -183,6 +232,25 @@ func Backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 		return out, err
 	}
 	parts = append(parts, paid...)
+	if most > 0 && len(parts) > most {
+		return out, ErrTooMany
+	}
+	// The years a live receipt was numbered in already: past payments of
+	// those years take their own series.
+	live := map[int]bool{}
+	if len(parts) > 0 {
+		rows, err := tx.Query(ctx, `SELECT DISTINCT substring(number from 5 for 4)::int FROM customer_receipts WHERE tenant_id = $1 AND issued_by <> $2`, tenant, BackfillBy)
+		if err != nil {
+			return out, err
+		}
+		years, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil {
+			return out, err
+		}
+		for _, y := range years {
+			live[y] = true
+		}
+	}
 	// In the order they were paid: their numbers follow it, year by year.
 	slices.SortStableFunc(parts, func(a, b pastPart) int { return a.paidAt.Compare(b.paidAt) })
 	for _, p := range parts {
@@ -190,7 +258,7 @@ func Backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 			continue
 		}
 		r, fresh, err := Issue(ctx, tx, v, tenant, In{Invoice: p.invoice, Order: p.order, Key: p.key, Part: p.part, AmountKobo: p.amount, TotalKobo: p.total,
-			LeftKobo: p.left, Method: p.method, Detail: p.detail, PaidAt: p.paidAt, By: BackfillBy, Subject: p.subject})
+			LeftKobo: p.left, Method: p.method, Detail: p.detail, PaidAt: p.paidAt, By: BackfillBy, Subject: p.subject, past: live[p.paidAt.In(lagos()).Year()]})
 		if err != nil {
 			return out, err
 		}

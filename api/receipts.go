@@ -116,7 +116,12 @@ func (s *Server) TellReceipts(ctx context.Context) (int, error) {
 	return n, errors.Join(errs...)
 }
 
-// tellReceiptsOf tells one business's untold receipts and credit notes.
+// tellReceiptsOf tells one business's untold receipts and credit notes,
+// those this server claimed (receipts.Untold: leased, so no other server
+// tells them at the same time). One that cannot be told is let go to be
+// tried again later, backing off (receipts.MarkTellFailed), and the rest
+// are told all the same; after receipts.TellMaxTries it is given up on,
+// with an error logged for a person to look at.
 func (s *Server) tellReceiptsOf(ctx context.Context, tenant uuid.UUID) (int, error) {
 	var rs []receipts.Receipt
 	var cs []receipts.CreditNote
@@ -131,33 +136,59 @@ func (s *Server) tellReceiptsOf(ctx context.Context, tenant uuid.UUID) (int, err
 		return 0, err
 	}
 	n := 0
-	for _, r := range rs {
-		voiding := r.Told && r.Voided
-		if err := s.tellReceipt(ctx, tenant, r, voiding); err != nil {
-			return n, err
+	failed := func(kind string, id uuid.UUID, number string, err error, mark func(tx pgx.Tx) (int, error)) {
+		if ctx.Err() != nil {
+			return
 		}
+		var tries int
+		if merr := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var err error
+			tries, err = mark(tx)
+			return err
+		}); merr != nil {
+			s.Logger.Warn("receipts: keeping a failed telling", "tenant", tenant, kind, number, "err", merr)
+		}
+		if tries >= receipts.TellMaxTries {
+			s.Logger.Error("receipts: given up telling the chats; a person should look", "tenant", tenant, kind, number, "id", id, "tries", tries, "err", err)
+			return
+		}
+		s.Logger.Warn("receipts: telling the chats failed; tried again later", "tenant", tenant, kind, number, "tries", tries,
+			"again_in", receipts.TellBackoff(tries).String(), "err", err)
+	}
+	for _, r := range rs {
+		if ctx.Err() != nil {
+			return n, ctx.Err()
+		}
+		err := s.tellReceipt(ctx, tenant, r, r.Told && r.Voided)
 		// Issued and voided before it was ever told: the voiding is all
 		// there is to say, and both are told.
-		if !r.Told && r.Voided {
-			if err := s.tellReceipt(ctx, tenant, r, true); err != nil {
-				return n, err
-			}
+		if err == nil && !r.Told && r.Voided {
+			err = s.tellReceipt(ctx, tenant, r, true)
 		}
-		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-			return receipts.MarkTold(ctx, tx, tenant, r.ID, r.Voided)
-		}); err != nil {
-			return n, err
+		if err == nil {
+			err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+				return receipts.MarkTold(ctx, tx, tenant, r.ID, r.Voided)
+			})
+		}
+		if err != nil {
+			failed("receipt", r.ID, r.Number, err, func(tx pgx.Tx) (int, error) { return receipts.MarkTellFailed(ctx, tx, tenant, r.ID) })
+			continue
 		}
 		n++
 	}
 	for _, c := range cs {
-		if err := s.tellCredit(ctx, tenant, c); err != nil {
-			return n, err
+		if ctx.Err() != nil {
+			return n, ctx.Err()
 		}
-		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-			return receipts.MarkCreditTold(ctx, tx, tenant, c.ID)
-		}); err != nil {
-			return n, err
+		err := s.tellCredit(ctx, tenant, c)
+		if err == nil {
+			err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+				return receipts.MarkCreditTold(ctx, tx, tenant, c.ID)
+			})
+		}
+		if err != nil {
+			failed("credit_note", c.ID, c.Number, err, func(tx pgx.Tx) (int, error) { return receipts.MarkCreditTellFailed(ctx, tx, tenant, c.ID) })
+			continue
 		}
 		n++
 	}
@@ -676,20 +707,26 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 		status, payment string
 		paid, due       int64
 		paidAt          *time.Time
+		invoice         *orderInvoice
 	}
 	ord := map[string]liveOrd{}
 	if len(orders) > 0 {
-		rows, err := tx.Query(ctx, `SELECT reference, status, COALESCE(payment, ''), COALESCE(paid_kobo, 0), GREATEST(total_kobo + COALESCE(extra_kobo, 0) - COALESCE(paid_kobo, 0), 0), paid_at
-			FROM storefront_orders WHERE tenant_id = $1 AND reference = ANY ($2)`, tenant, orders)
+		rows, err := tx.Query(ctx, `SELECT o.reference, o.status, COALESCE(o.payment, ''), COALESCE(o.paid_kobo, 0),
+				GREATEST(o.total_kobo + COALESCE(o.extra_kobo, 0) - COALESCE(o.paid_kobo, 0), 0), o.paid_at, x.id, x.number, x.status
+			FROM storefront_orders o LEFT JOIN LATERAL (`+invoicedSQL+`) x ON true WHERE o.tenant_id = $1 AND o.reference = ANY ($2)`, tenant, orders)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
 			var ref string
 			var v liveOrd
-			if err := rows.Scan(&ref, &v.status, &v.payment, &v.paid, &v.due, &v.paidAt); err != nil {
+			var invID, invNumber, invStatus *string
+			if err := rows.Scan(&ref, &v.status, &v.payment, &v.paid, &v.due, &v.paidAt, &invID, &invNumber, &invStatus); err != nil {
 				rows.Close()
 				return err
+			}
+			if invID != nil {
+				v.invoice = &orderInvoice{ID: *invID, Number: deref(invNumber), Status: deref(invStatus)}
 			}
 			ord[ref] = v
 		}
@@ -746,8 +783,9 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 				continue
 			}
 			paid, due := v.paid, v.due
-			c.Status, c.PaidKobo, c.DueKobo, c.PaidAt = v.status, &paid, &due, v.paidAt
-			if person && due > 0 && (storefront.PayableNow(v.status, v.payment, due) || v.status == "awaiting_payment") {
+			c.Status, c.PaidKobo, c.DueKobo, c.PaidAt, c.Invoice = v.status, &paid, &due, v.paidAt, v.invoice
+			// Invoiced: paid through its invoice, never on its own.
+			if person && due > 0 && v.invoice == nil && (storefront.PayableNow(v.status, v.payment, due) || v.status == "awaiting_payment") {
 				c.WaysToPay = []string{}
 				if transfer {
 					c.WaysToPay = append(c.WaysToPay, "transfer")

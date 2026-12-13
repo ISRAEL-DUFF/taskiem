@@ -182,6 +182,13 @@ func (s *Server) linkSalesFail(w http.ResponseWriter, r *http.Request, err error
 
 // --- the relationships ---
 
+// salesSummary says whether r asks for the list's totals only
+// (…/sales?summary=true, the chat's menu): read cheaply (sales.Party's
+// Summary), and on the person's side not written to the chain.
+func salesSummary(r *http.Request) bool {
+	return chi.URLParam(r, "sale") == "" && r.URL.Query().Get("summary") == "true"
+}
+
 // withinCustomerChat: a business and its customer's thread (both lines).
 func (s *Server) withinCustomerChat(r *http.Request, fn func(tx pgx.Tx, rel *saleRel) error) error {
 	p := principalFrom(r.Context())
@@ -195,7 +202,7 @@ func (s *Server) withinCustomerChat(r *http.Request, fn func(tx pgx.Tx, rel *sal
 		if err != nil {
 			return err
 		}
-		party := sales.Party{Subjects: subjects}
+		party := sales.Party{Subjects: subjects, Summary: salesSummary(r)}
 		if t.app != nil && t.app.view.person != nil {
 			party.Persons = []uuid.UUID{*t.app.view.person}
 		}
@@ -233,7 +240,7 @@ func (s *Server) withinCustomerDoc(r *http.Request, fn func(tx pgx.Tx, rel *sale
 		return fmt.Errorf("%w: who is order:<reference> or invoice:<id or number>", errBadRequest)
 	}
 	return s.tx(r, func(tx pgx.Tx) error {
-		var party sales.Party
+		party := sales.Party{Summary: salesSummary(r)}
 		name := ""
 		switch kind {
 		case "order":
@@ -322,7 +329,8 @@ func (s *Server) withinLink(r *http.Request, fn func(tx pgx.Tx, rel *saleRel) er
 			rel.book, err = sales.Buyer(ctx, tx, p.TenantID, link)
 		} else {
 			rel.paths = businessPaths()
-			rel.book, err = sales.Seller(ctx, tx, p.TenantID, sales.Party{Customers: []string{"key:" + links.KeyPrefix + l.Business.String()}, Link: &link})
+			rel.book, err = sales.Seller(ctx, tx, p.TenantID, sales.Party{Customers: []string{"key:" + links.KeyPrefix + l.Business.String()}, Link: &link,
+				Summary: salesSummary(r)})
 		}
 		if err != nil {
 			return err
@@ -333,7 +341,11 @@ func (s *Server) withinLink(r *http.Request, fn func(tx pgx.Tx, rel *saleRel) er
 
 // withinPerson: a person and a business, through the customer door: the
 // person's orders (theirs in the app, or found by their phone now and made
-// since it was verified) and the invoices sent to that phone since then.
+// since it was verified) and the invoices sent to that phone since then;
+// a phone not verified finds nothing. Their credit is only what came since
+// then too (a number someone else had before never shows theirs). The
+// list's summary is not written to the chain; the list, a sale and its
+// papers are.
 func (s *Server) withinPerson(r *http.Request, fn func(tx pgx.Tx, rel *saleRel) error) error {
 	person, err := personOf(r)
 	if err != nil {
@@ -345,25 +357,27 @@ func (s *Server) withinPerson(r *http.Request, fn func(tx pgx.Tx, rel *saleRel) 
 	if sale := chi.URLParam(r, "sale"); sale != "" {
 		detail["sale"] = sale
 	}
+	summary := salesSummary(r)
+	if summary {
+		detail["summary"] = "true"
+	}
 	return s.doorOnce(ctx, person, chatID, "customer.sales", detail, func(tx pgx.Tx, c personChat) error {
-		party := sales.Party{Persons: []uuid.UUID{person}, SentOnly: true}
+		party := sales.Party{Persons: []uuid.UUID{person}, SentOnly: true, Summary: summary}
 		var number string
 		var verified *time.Time
 		err := tx.QueryRow(ctx, `SELECT number, verified_at FROM taskiem_customer_link_phone($1, $2)`, c.Business, person).Scan(&number, &verified)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if number != "" {
+		// Found by their phone only once it is verified, and only since.
+		if number != "" && verified != nil {
 			subject, err := s.appOwnSubjectTx(ctx, tx, c.Business, &person)
 			if err != nil {
 				return err
 			}
 			if subject != "" {
 				party.Subjects = []string{subject}
-				since := time.Now()
-				if verified != nil {
-					since = *verified
-				}
+				since := *verified
 				party.PhoneSince = &since
 			}
 		}
@@ -434,8 +448,12 @@ func (s *Server) listSales(w http.ResponseWriter, r *http.Request, within saleWi
 type saleActions struct {
 	// Pay: the person's or the buyer's way to pay what is left.
 	Pay *salePay `json:"pay,omitempty"`
-	// Remind: the seller sends the invoice again (POST /v1/invoices/{id}/send).
+	// Remind: the seller sends the invoice again (POST /v1/invoices/{id}/send,
+	// with an Idempotency-Key so a second tap sends nothing more).
 	Remind *saleRemind `json:"remind,omitempty"`
+	// Send: the seller sends the order's invoice made and not sent yet
+	// (POST /v1/invoices/{id}/send, with an Idempotency-Key).
+	Send *saleRemind `json:"send,omitempty"`
 	// InvoiceOrder: the seller makes the order's invoice
 	// (POST /v1/storefront/orders/{reference}/invoice).
 	InvoiceOrder *saleInvoiceOrder `json:"invoice_order,omitempty"`
@@ -507,9 +525,10 @@ func saleTitle(rel *saleRel, s sales.Sale) string {
 }
 
 // actionsOf are the foot's actions: the seller's Remind them (an invoice
-// with something left) or Invoice this order (an order with no invoice,
-// of the business's own, not a linked business's, with something left);
-// the person's or the buyer's Pay.
+// sent with something left), Send (the order's invoice made and not sent
+// yet) or Invoice this order (an order with no invoice, of the business's
+// own, not a linked business's, with something left); the person's or the
+// buyer's Pay.
 func actionsOf(rel *saleRel, s sales.Sale) saleActions {
 	var a saleActions
 	if s.State == sales.Cancelled || s.LeftKobo <= 0 {
@@ -520,7 +539,10 @@ func actionsOf(rel *saleRel, s sales.Sale) saleActions {
 		if !rel.manage {
 			return a
 		}
-		if s.Invoice != nil && s.Invoice.SentAt != nil {
+		switch {
+		case s.Invoice != nil && s.Invoice.Draft:
+			a.Send = &saleRemind{InvoiceID: s.Invoice.ID.String(), Path: "/v1/invoices/" + s.Invoice.ID.String() + "/send"}
+		case s.Invoice != nil && s.Invoice.SentAt != nil:
 			a.Remind = &saleRemind{InvoiceID: s.Invoice.ID.String(), Path: "/v1/invoices/" + s.Invoice.ID.String() + "/send"}
 		}
 		if s.Invoice == nil && s.Order != nil && s.Order.Link == nil {
@@ -839,11 +861,16 @@ func (s *Server) buyerPapers(ctx context.Context, tx pgx.Tx, rel *saleRel, doc *
 // {due_on?, note?, send?}: the order's invoice ("Invoice this order"),
 // made of its lines (with its delivery and extras, and what was paid on
 // it already taken off), to its customer, named as the order's
-// (customer_invoices.order_id), and sent unless send is false. Refused
-// for an order that is not the business's sale (an enquiry, a quote, one
-// not yet accepted, declined or cancelled), a linked business's (its
-// invoice is raised from its chat), one paid in full, and one that has
-// an invoice not voided already.
+// (customer_invoices.order_id), and sent unless send is false. Sending
+// it closes the order's own account numbers (closed_by invoiced): the
+// order is paid through its invoice from then on. Refused for an order
+// that is not the business's sale (an enquiry, a quote, one not yet
+// accepted, declined or cancelled), a linked business's (its invoice is
+// raised from its chat), one paid in full, and one that has a sent
+// invoice not voided already. One made and not sent yet (a send that
+// failed, or send false) is sent now and answered, never made twice. A
+// send that fails answers the invoice all the same, with sent false and
+// why (problem): Send on the sale tries again.
 func (s *Server) invoiceOrder(w http.ResponseWriter, r *http.Request) {
 	if !s.invoicesOn(w, r) {
 		return
@@ -867,6 +894,7 @@ func (s *Server) invoiceOrder(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ref := chi.URLParam(r, "reference")
 	var x invoicing.Invoice
+	made := false
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		o, err := s.Orders.GetOrder(ctx, tx, p.TenantID, ref)
 		if errors.Is(err, storefront.ErrNoOrder) || errors.Is(err, pgx.ErrNoRows) {
@@ -892,9 +920,15 @@ func (s *Server) invoiceOrder(w http.ResponseWriter, r *http.Request) {
 		case o.Status == "cancelled" || o.Status == "refund_due" || o.Status == "refunded":
 			return fmt.Errorf("%w: %s was cancelled", errConflict, o.Reference)
 		}
-		var live string
-		err = tx.QueryRow(ctx, `SELECT number FROM customer_invoices WHERE tenant_id = $1 AND order_id = $2 AND voided_at IS NULL`, p.TenantID, o.ID).Scan(&live)
+		var live, status string
+		var liveID uuid.UUID
+		err = tx.QueryRow(ctx, `SELECT id, number, status FROM customer_invoices WHERE tenant_id = $1 AND order_id = $2 AND voided_at IS NULL`, p.TenantID, o.ID).
+			Scan(&liveID, &live, &status)
 		switch {
+		case err == nil && status == "draft":
+			// Made and not sent yet: that one is sent now.
+			x, err = s.Invoices.Get(ctx, tx, p.TenantID, liveID.String())
+			return err
 		case err == nil:
 			return fmt.Errorf("%w: %s has its invoice already, %s", errConflict, o.Reference, live)
 		case !errors.Is(err, pgx.ErrNoRows):
@@ -915,9 +949,7 @@ func (s *Server) invoiceOrder(w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(name) == "" {
 			name = "Customer"
 		}
-		if len([]rune(name)) > 120 {
-			name = string([]rune(name)[:120])
-		}
+		name = clipRunes(name, 120)
 		note := strings.TrimSpace(in.Note)
 		if note == "" {
 			note = "For order " + o.Reference + "."
@@ -929,25 +961,42 @@ func (s *Server) invoiceOrder(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return invoiceErr(err)
 		}
+		made = true
 		return auditTx(r, tx, "invoice.from_order", x.Number, map[string]any{"order": o.Reference})
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	out := map[string]any{"order_reference": ref, "sent": x.SentAt != nil}
 	if in.Send == nil || *in.Send {
+		// Made: the send is the order's invoice's own (one key), so a
+		// second Invoice this order sends nothing more.
 		if _, err := s.Invoices.Send(ctx, p.TenantID, x.ID.String(), p.Actor(), "order-invoice:"+x.ID.String()); err != nil {
-			s.fail(w, r, invoiceErr(err))
-			return
+			s.warn("sales: sending an order's invoice", "tenant", p.TenantID, "invoice", x.Number, "err", err)
+			out["problem"] = "Invoice " + x.Number + " could not be sent just now: send it from the sale."
+		} else {
+			out["sent"] = true
 		}
 		_ = s.tx(r, func(tx pgx.Tx) error {
-			var err error
-			x, err = s.Invoices.Get(ctx, tx, p.TenantID, x.ID.String())
+			got, err := s.Invoices.Get(ctx, tx, p.TenantID, x.ID.String())
+			if err == nil {
+				x = got
+			}
 			return err
 		})
 	}
-	s.diaryChange(ctx, p, "Made invoice "+x.Number+" for order "+ref+", "+naira(x.TotalKobo))
+	if made {
+		s.diaryChange(ctx, p, "Made invoice "+x.Number+" for order "+ref+", "+naira(x.TotalKobo))
+	} else if out["sent"] == true {
+		s.diaryChange(ctx, p, "Sent invoice "+x.Number+" for order "+ref)
+	}
 	maskInvoice(&x)
-	writeJSON(w, http.StatusCreated, map[string]any{"invoice": x, "order_reference": ref})
+	out["invoice"] = x
+	status := http.StatusOK
+	if made {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, out)
 }
 
 // orderInvoiceLines are an order's lines as an invoice's: its basket, its
@@ -969,9 +1018,7 @@ func orderInvoiceLines(o storefront.Order) []invoicing.Line {
 		if len(ch) > 0 {
 			desc += " (" + strings.Join(ch, ", ") + ")"
 		}
-		if len(desc) > 200 {
-			desc = desc[:200]
-		}
+		desc = clipRunes(desc, 200)
 		q := int64(b.Quantity)
 		if q >= 1 && b.LineKobo%q == 0 {
 			lines = append(lines, invoicing.Line{Description: desc, Quantity: q, UnitKobo: b.LineKobo / q})

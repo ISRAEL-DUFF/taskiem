@@ -410,6 +410,10 @@ func PaymentsOfBillTx(ctx context.Context, tx pgx.Tx, bill uuid.UUID) ([]BillPay
 	return out, err
 }
 
+// ErrKeyUsed: a payment of a bill was started with this Idempotency-Key
+// already (PaymentByKeyTx answers it).
+var ErrKeyUsed = errors.New("links: a payment was started with this key already")
+
 // PayIn is a payment of a bill being started.
 type PayIn struct {
 	Bill          uuid.UUID
@@ -425,6 +429,9 @@ type PayIn struct {
 	ConfirmedWith string
 	// Key is the Idempotency-Key it was started with, if any.
 	Key string
+	// CloseTransfer: once paid, the account number open for the bill's
+	// invoice is closed (Pay from wallet: TransferToCloseTx).
+	CloseTransfer bool
 }
 
 // StartBillPaymentTx records a payment of a bill under way and marks the
@@ -478,9 +485,11 @@ func StartBillPaymentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Pay
 		if err != nil {
 			return BillPayment{}, err
 		}
-		err = sp.QueryRow(ctx, `INSERT INTO bill_payments (id, tenant_id, bill_id, amount_kobo, token, connection, bank_code, account_number, created_by, route, confirmed_with, pay_key)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, '')) RETURNING created_at`,
-			p.ID, tenant, p.BillID, p.AmountKobo, p.Token, p.Connection, in.BankCode, in.AccountNumber, p.CreatedBy, route, in.ConfirmedWith, in.Key).Scan(&p.CreatedAt)
+		err = sp.QueryRow(ctx, `INSERT INTO bill_payments (id, tenant_id, bill_id, amount_kobo, token, connection, bank_code, account_number, created_by, route, confirmed_with, pay_key,
+				close_transfer)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, ''), $13) RETURNING created_at`,
+			p.ID, tenant, p.BillID, p.AmountKobo, p.Token, p.Connection, in.BankCode, in.AccountNumber, p.CreatedBy, route, in.ConfirmedWith, in.Key,
+			in.CloseTransfer).Scan(&p.CreatedAt)
 		if err == nil {
 			if err := sp.Commit(ctx); err != nil {
 				return BillPayment{}, err
@@ -489,12 +498,36 @@ func StartBillPaymentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Pay
 		}
 		_ = sp.Rollback(ctx)
 		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "bill_payments_pay_key" {
+			return BillPayment{}, ErrKeyUsed
+		}
 		if !errors.As(err, &pe) || pe.Code != "23505" || try >= 5 {
 			return BillPayment{}, err
 		}
 	}
 	_, err = tx.Exec(ctx, `UPDATE bills SET paying_kobo = paying_kobo + $2 WHERE id = $1`, in.Bill, in.AmountKobo)
 	return p, err
+}
+
+// TransferToCloseTx are the business in scope's payments paid that asked
+// for their bill's account number to be closed once paid (Pay from
+// wallet), not closed yet, paid in the last week: the bill and how it
+// went (wallet or bank).
+func TransferToCloseTx(ctx context.Context, tx pgx.Tx) ([]BillPayment, error) {
+	rows, err := tx.Query(ctx, `SELECT `+paymentCols+` FROM bill_payments p JOIN bills b ON b.id = p.bill_id
+		WHERE p.status = 'paid' AND p.close_transfer AND p.transfer_closed_at IS NULL AND p.sent_at > now() - interval '7 days'
+		ORDER BY p.finished_at LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (BillPayment, error) { return scanPayment(r) })
+}
+
+// MarkTransferClosedTx records that a payment's bill's account number was
+// closed (or needed no closing).
+func MarkTransferClosedTx(ctx context.Context, tx pgx.Tx, payment uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE bill_payments SET transfer_closed_at = COALESCE(transfer_closed_at, now()) WHERE id = $1`, payment)
+	return err
 }
 
 // SetPaymentRunTx records the run paying a payment.
