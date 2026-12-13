@@ -12746,6 +12746,442 @@ paths:
                 $ref: '#/components/schemas/Bill'
         default:
           $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/receipts:
+    get:
+      operationId: listInvoiceReceipts
+      tags:
+      - Invoices
+      summary: An invoice's receipts and credit notes
+      description: 'Every payment of the invoice has a receipt (RCT-YYYY-NNNN), whatever path paid it; money kept as the customer''s credit has a credit note (CRN-YYYY-NNNN). Oldest first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Its receipts and credit notes
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [receipts, credit_notes]
+                properties:
+                  receipts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReceiptCard'
+                  credit_notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/receipts/{id}:
+    get:
+      operationId: getReceipt
+      tags:
+      - Invoices
+      summary: A receipt
+      description: 'One of the business''s receipts, by its id or number.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/receipts/{id}/pdf:
+    get:
+      operationId: getReceiptPDF
+      tags:
+      - Invoices
+      summary: A receipt's PDF
+      description: 'The receipt as a PDF (A5): the business, the number, Paid in full or still to pay, whom from, when, how, the invoice and order, the lines and the check link.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/credit-notes/{id}:
+    get:
+      operationId: getCreditNote
+      tags:
+      - Invoices
+      summary: A credit note
+      description: 'One of the business''s credit notes, by its id or number.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The credit note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/credit-notes/{id}/pdf:
+    get:
+      operationId: getCreditNotePDF
+      tags:
+      - Invoices
+      summary: A credit note's PDF
+      description: 'The credit note as a PDF.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/receipts/{receipt}:
+    get:
+      operationId: getMyReceipt
+      tags:
+      - You
+      summary: A receipt of yours
+      description: 'Through the door (`customer.pay`): a receipt for a payment of one of the person''s own invoices or orders from this business. 404 for one not theirs.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/receipts/{receipt}/pdf:
+    get:
+      operationId: getMyReceiptPDF
+      tags:
+      - You
+      summary: A receipt of yours, as a PDF
+      description: 'Through the door (`customer.pay`): Download PDF.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/credit-notes/{credit}:
+    get:
+      operationId: getMyCreditNote
+      tags:
+      - You
+      summary: A credit note of yours
+      description: 'Through the door (`customer.pay`): money of the person''s kept as their credit with this business, from one of their invoices.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The credit note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/credit-notes/{credit}/pdf:
+    get:
+      operationId: getMyCreditNotePDF
+      tags:
+      - You
+      summary: A credit note of yours, as a PDF
+      description: 'Through the door (`customer.pay`).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/orders/{ref}/transfer:
+    get:
+      operationId: getMyOrderTransfer
+      tags:
+      - You
+      summary: An order's account number to pay by transfer
+      description: 'Through the door (`customer.pay`): the newest account number given for one of the person''s own orders at this business, in its state. 404 for an order not theirs.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order''s account number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: askMyOrderTransfer
+      tags:
+      - You
+      summary: Pay an order by transfer
+      description: 'Through the door (`customer.pay`): an account number for what is due on one of the person''s own orders, issued by the business''s provider; the open one again rather than a second. The card stays in the chat. 404 for an order not theirs; 409 when nothing is due or no number can be had; 429 when asked for too often.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                longer:
+                  type: boolean
+      responses:
+        '200':
+          description: The order''s account number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/{id}/pay-now:
+    post:
+      operationId: payBillNow
+      tags:
+      - Links
+      summary: Pay a bill from the wallet
+      description: 'Pay from wallet on a linked supplier''s bill. The owner, or anyone with money.pay who holds the role that approves paying bills (`ways_to_pay` has wallet_now), pays at once with their PIN (up to ₦100,000; over it, the passkey in Approvals): the run is started and the payer''s vote is cast with the PIN when it reaches its sign-off. Anyone else (wallet_approval) sends it for approval: `state` approval, `approvers` named. Paying from the wallet closes an open transfer number for the bill. 403 `pin_wrong`, `pin_locked`, `no_pin`, `passkey`; 409 as Pay.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pin:
+                  type: string
+                  description: The payer's PIN, to pay at once (wallet_now)
+                amount_kobo:
+                  type: integer
+                  description: A part payment, where the supplier takes parts; empty pays what is left
+      responses:
+        '202':
+          description: Paying, or sent for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state, payment, run_id]
+                properties:
+                  state:
+                    type: string
+                    enum: [paying, approval]
+                  payment:
+                    type: object
+                  run_id:
+                    type: string
+                    format: uuid
+                  approvers:
+                    type: array
+                    items:
+                      type: string
+        '200':
+          description: The same payment again (a repeat while it is under way)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state, payment, run_id]
+                properties:
+                  state:
+                    type: string
+                    enum: [paying, approval]
+                  payment:
+                    type: object
+                  run_id:
+                    type: string
+                    format: uuid
+                  approvers:
+                    type: array
+                    items:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/bills/{id}/pay:
     post:
       operationId: payBill
@@ -64327,8 +64763,8 @@ components:
       properties:
         doc:
           type: string
-          enum: [order, purchase, invoice, bill, delivery, dispatch]
-          description: Our own document it names (delivery, a rider's order for a delivery; dispatch, the business's delivery)
+          enum: [order, purchase, invoice, bill, delivery, dispatch, receipt, credit]
+          description: Our own document it names (delivery, a rider's order for a delivery; dispatch, the business's delivery; receipt, a payment's receipt, event issued or voided; credit, a credit note, event issued)
         event:
           type: string
           description: What happened to it (ordered, accept, delivered, bill, queried, resolved, …)
@@ -64344,6 +64780,11 @@ components:
           description: A deal's prices are against this (the seller's own), when more than amount_kobo
         note:
           type: string
+          description: 'On a receipt card, the line above it: "Vedhub paid ₦1,400 by transfer" (the seller''s side), "You paid ₦1,400 by transfer" (the buyer''s); on a credit card, what happened to the money.'
+        receipt:
+          $ref: '#/components/schemas/ReceiptCard'
+        credit:
+          $ref: '#/components/schemas/CreditNoteCard'
         deal:
           type: object
           additionalProperties: false
@@ -66555,11 +66996,31 @@ components:
       type: object
       additionalProperties: false
       required: [type, title]
-      description: 'A card in an app conversation: an order (what, total, its state), a pay link (`url`), a booking (or a booking offer, by service), a product, an invoice (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its pay page in `url` while something is due), or a delivery (the rider''s progress in `delivery`, as it was when sent).'
+      description: 'A card in an app conversation: an order (what, total, its state), a pay link (`url`), a booking (or a booking offer, by service), a product, an invoice (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its pay page in `url` while something is due), a delivery (the rider''s progress in `delivery`, as it was when sent), a receipt (`receipt`; `status` paid or voided, read live) or a credit note (`credit`), both written by Taskiem for the business.'
       properties:
         type:
           type: string
-          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate]
+          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate, receipt, credit]
+        receipt:
+          $ref: '#/components/schemas/ReceiptCard'
+        credit:
+          $ref: '#/components/schemas/CreditNoteCard'
+        paid_kobo:
+          type: integer
+          description: 'Live, on invoice, order and pay cards (both sides), as messages are read: what is paid on it now. `status` is then its state now too (an invoice: sent, part_paid, overdue, paid, void), never as sent.'
+        due_kobo:
+          type: integer
+          description: Live, on invoice, order and pay cards; what is still to pay on it now
+        paid_at:
+          type: string
+          format: date-time
+          description: Live, on invoice, order and pay cards; when it was paid in full
+        ways_to_pay:
+          type: array
+          description: 'On the person''s side only, as messages are read, on an invoice or order card still due: the buttons to show. `transfer` (POST /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer: the account card goes into the chat) and `wallet` (Pay from wallet, POST /v1/me/payments; shown only with `pay_from_wallet`). Both stay while a transfer number is open.'
+          items:
+            type: string
+            enum: [transfer, wallet]
         rated:
           type: object
           additionalProperties: false
@@ -71663,17 +72124,76 @@ components:
         state:
           type: string
           enum: [none, active, ended, requested, not_accepted, asked_us, blocked]
+    ReceiptCard:
+      type: object
+      additionalProperties: false
+      required: [id, number, amount_kobo, total_kobo, left_kobo, method, paid_at, voided]
+      description: 'A payment''s receipt, numbered RCT-YYYY-NNNN by the business; Taskiem made it for them (docs/spec/invoices-and-money-log.md §6.7).'
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        invoice_id: {type: string}
+        invoice_number: {type: string}
+        order_reference: {type: string}
+        amount_kobo:
+          type: integer
+          description: What this payment paid
+        total_kobo: {type: integer}
+        left_kobo:
+          type: integer
+          description: Still to pay after this payment; 0 is paid in full
+        method:
+          type: string
+          enum: [transfer, wallet, card, cash, credit, other]
+        method_detail:
+          type: string
+          description: The bank of a transfer, where known
+        paid_at: {type: string, format: date-time}
+        voided: {type: boolean}
+        voided_at: {type: string, format: date-time}
+        void_reason: {type: string}
+        link:
+          type: string
+          description: The public check page (/r/<token>)
+    CreditNoteCard:
+      type: object
+      additionalProperties: false
+      required: [id, number, invoice_id, invoice_number, amount_kobo, reason, method, issued_at]
+      description: 'Money of the customer''s kept as their credit with the business (CRN-YYYY-NNNN): a transfer that came after the invoice was paid (paid_twice), a wallet payment that came after it (wallet_after_paid), or more than was due (overpaid). It pays their next invoice; a refund is asked of the business in the chat.'
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        invoice_id: {type: string}
+        invoice_number: {type: string}
+        amount_kobo: {type: integer}
+        reason:
+          type: string
+          enum: [paid_twice, wallet_after_paid, overpaid]
+        method:
+          type: string
+          enum: [transfer, wallet, card, cash, credit, other]
+        issued_at: {type: string, format: date-time}
+        link: {type: string}
     CustomerTransfer:
       type: object
       additionalProperties: false
-      required: [invoice, reference, due_kobo, state]
+      required: [reference, due_kobo, state]
       properties:
-        invoice: {type: string}
+        invoice:
+          type: string
+          description: The invoice's id (an invoice's number)
+        order:
+          type: string
+          description: The order's reference (an order's number)
         reference: {type: string}
         due_kobo: {type: integer}
         state:
           type: string
-          enum: [none, open, part, paid, expired]
+          enum: [none, open, part, paid, expired, closed]
+          description: 'closed: it was paid another way (from the wallet) while the number was open: say not to send to it (`closed_by` wallet or paid). Money that still arrives is kept as credit with a credit note.'
+        closed_by:
+          type: string
+          enum: [wallet, paid]
         bank_name: {type: string}
         account_number: {type: string}
         account_name: {type: string}
@@ -71705,7 +72225,11 @@ components:
           properties:
             state:
               type: string
-              enum: [asking, open, paid, part, expired, failed]
+              enum: [asking, open, paid, part, expired, failed, closed]
+              description: 'closed: the bill was paid another way (from the wallet) while the number was open: not to be sent to (`closed_by`)'
+            closed_by:
+              type: string
+              enum: [wallet, paid]
             bank_name: {type: string}
             account_number: {type: string}
             account_name: {type: string}
@@ -71733,10 +72257,10 @@ components:
               description: Paid, the same supplier's next bill still to pay
         ways_to_pay:
           type: array
-          description: How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business's payments account), checkout (the supplier's page)
+          description: 'How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business''s payments account), checkout (the supplier''s page); with taskiem, one of wallet_now (the caller pays at once with their PIN: POST /v1/bills/{id}/pay-now) or wallet_approval (the button reads "Ask to pay from wallet": the same route sends it for approval)'
           items:
             type: string
-            enum: [transfer, taskiem, checkout]
+            enum: [transfer, taskiem, checkout, wallet_now, wallet_approval]
         id:
           type: string
           format: uuid

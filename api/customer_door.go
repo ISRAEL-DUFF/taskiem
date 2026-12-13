@@ -75,6 +75,9 @@ func (s *Server) customerDoorRoutes(r chi.Router) {
 	r.Post("/me/chats/{id}/orders/confirm", s.personConfirmOrder)
 	r.Get("/me/chats/{id}/invoices/{invoice}/transfer", s.getCustomerTransfer)
 	r.Post("/me/chats/{id}/invoices/{invoice}/transfer", s.askCustomerTransfer)
+	// Receipts, credit notes and an order's transfer (receipts.go,
+	// customer_order_transfer.go).
+	s.personReceiptRoutes(r)
 }
 
 // The door's refusals, in plain words.
@@ -830,6 +833,9 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	// What each invoice, order and receipt card stands at now, and the
+	// ways the person may pay one still due (receipts.go).
+	s.markCardsLive(ctx, business, out)
 	// Pay from my wallet, where the card is the person's to pay now.
 	s.markCardsPayable(ctx, person, business, out)
 	// Confirm, under an order sent to them to confirm.

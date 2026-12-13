@@ -84,6 +84,22 @@ type customerCard struct {
 	// rating of the order, "You rated it", and whether Change is still
 	// offered. Never kept: set as the messages are read.
 	Rated *cardRated `json:"rated,omitempty"`
+	// Receipt is a receipt card's receipt (type receipt; Status paid or
+	// voided), Credit a credit note card's (type credit): receipts.go.
+	Receipt *receiptCardView `json:"receipt,omitempty"`
+	Credit  *creditCardView  `json:"credit,omitempty"`
+	// Live, on invoice, order and pay cards (both sides): Status, what is
+	// paid and still due, and when it was paid, as they are now, never as
+	// sent (liveCardsTx). Never kept.
+	PaidKobo *int64     `json:"paid_kobo,omitempty"`
+	DueKobo  *int64     `json:"due_kobo,omitempty"`
+	PaidAt   *time.Time `json:"paid_at,omitempty"`
+	// WaysToPay, on the person's side only, on an invoice or order card
+	// still due: transfer (POST …/invoices/{invoice}/transfer or
+	// …/orders/{ref}/transfer puts the account card in the chat) and
+	// wallet (POST /v1/me/payments; offered only with PayFromWallet).
+	// Never kept.
+	WaysToPay []string `json:"ways_to_pay,omitempty"`
 }
 
 // chatAttachment is a photo, voice note or file of an app message, as

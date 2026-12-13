@@ -35,8 +35,11 @@ const askingFor = 3 * time.Minute
 // billTransferView is a bill's account number as the buyer sees it.
 type billTransferView struct {
 	// State: asking, open, paid, part (less than the number's amount
-	// arrived), expired, or failed.
+	// arrived), expired, failed, or closed (the bill was paid another way,
+	// from the wallet, while the number was open: not to be sent to;
+	// ClosedBy wallet or paid).
 	State         string     `json:"state"`
+	ClosedBy      string     `json:"closed_by,omitempty"`
 	BankName      string     `json:"bank_name,omitempty"`
 	AccountNumber string     `json:"account_number,omitempty"`
 	AccountName   string     `json:"account_name,omitempty"`
@@ -80,6 +83,11 @@ func transferOf(b links.Bill, now time.Time) *billTransferView {
 		return nil
 	}
 	v := &billTransferView{BankName: t.BankName, AccountNumber: t.AccountNumber, AccountName: t.AccountName, AmountKobo: t.AmountKobo, ExpiresAt: t.ExpiresAt, PaidAt: t.PaidAt}
+	if t.ClosedAt != nil && t.Status != "paid" {
+		// Paid another way while it was open: its card says not to send.
+		v.State, v.ClosedBy = "closed", t.ClosedBy
+		return v
+	}
 	status := t.Status
 	if b.Status == "paid" {
 		// Paid in full, by this number or otherwise: nothing more to send.
@@ -119,6 +127,13 @@ func (s *Server) billView(ctx context.Context, tx pgx.Tx, p *Principal, b links.
 		}
 		if st.WorkflowID != nil {
 			out.WaysToPay = append(out.WaysToPay, "taskiem")
+			// Pay from wallet: at once with the PIN, or sent for approval
+			// (bill_pay_now.go).
+			if mayPayBillNow(p, st) {
+				out.WaysToPay = append(out.WaysToPay, "wallet_now")
+			} else {
+				out.WaysToPay = append(out.WaysToPay, "wallet_approval")
+			}
 		}
 		if b.PayLink != "" {
 			out.WaysToPay = append(out.WaysToPay, "checkout")

@@ -930,6 +930,14 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 			x.v.Card = maskCustomerCard(x.v.Mine, x.v.Card)
 			out = append(out, x.v)
 		}
+		// Invoice, order and receipt cards as they stand now (receipts.go).
+		cards := make([]*customerCard, len(out))
+		for i := range out {
+			cards[i] = out[i].Card
+		}
+		if err := s.liveCardsTx(r.Context(), tx, p.TenantID, cards, false); err != nil {
+			return err
+		}
 		return s.customerSaidTx(r.Context(), tx, p.TenantID, out)
 	})
 	if err != nil {

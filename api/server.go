@@ -243,6 +243,10 @@ type Server struct {
 	// to the public catalogue; nil refuses submissions (browsing and
 	// installing still work).
 	Catalogue *catalogue.Checker
+	// BillPayNowWait is how long a bill paid at once with the PIN waits
+	// for its run to reach its sign-off before the payer's vote is left to
+	// Approvals (bill_pay_now.go); 0 is two minutes.
+	BillPayNowWait time.Duration
 	// PublicURL is where people reach the web app (TASKIEM_PUBLIC_URL);
 	// single sign-on and OAuth connection callbacks are built from it.
 	// BillBanks lists the banks a payments connection pays, for paying a

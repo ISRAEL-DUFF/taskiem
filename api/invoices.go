@@ -47,6 +47,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
 	s.matchingRoutes(r)
+	s.receiptRoutes(r) // receipts and credit notes (receipts.go)
 	s.moneyExplainRoutes(r)
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
@@ -488,6 +489,12 @@ func (s *Server) runInvoicePayments(ctx context.Context) {
 	go every(ctx, 10*time.Second, func() {
 		if err := s.matcher().Tick(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: matching", "err", err)
+		}
+	})
+	go every(ctx, 3*time.Second, func() {
+		// Receipts and credit notes into the chats (receipts.go).
+		if _, err := s.TellReceipts(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: receipts", "err", err)
 		}
 	})
 	go every(ctx, 15*time.Minute, func() {

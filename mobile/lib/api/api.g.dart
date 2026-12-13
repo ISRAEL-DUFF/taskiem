@@ -2336,6 +2336,74 @@ class TaskiemApi {
     return CustomerTransfer.fromJson(j as Map<String, dynamic>);
   }
 
+  /// An order's account number to pay by transfer (`GET /v1/me/chats/{id}/orders/{ref}/transfer`)
+  Future<CustomerTransfer> getMyOrderTransfer({required String id, required String ref}) async {
+    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/orders/${Uri.encodeComponent(ref)}/transfer');
+    return CustomerTransfer.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Pay an order by transfer (`POST /v1/me/chats/{id}/orders/{ref}/transfer`)
+  Future<CustomerTransfer> askMyOrderTransfer({required AskMyOrderTransferRequest body, required String id, required String ref}) async {
+    final j = await _t.send('POST', '/v1/me/chats/${Uri.encodeComponent(id)}/orders/${Uri.encodeComponent(ref)}/transfer', body: body.toJson());
+    return CustomerTransfer.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Pay a bill from the wallet (`POST /v1/bills/{id}/pay-now`)
+  Future<PayBillNowResponse> payBillNow({required PayBillNowRequest body, required String id, required String idempotencyKey}) async {
+    final j = await _t.send('POST', '/v1/bills/${Uri.encodeComponent(id)}/pay-now', body: body.toJson(), headers: {'Idempotency-Key': idempotencyKey});
+    return PayBillNowResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A receipt of yours (`GET /v1/me/chats/{id}/receipts/{receipt}`)
+  Future<ReceiptCard> getMyReceipt({required String id, required String receipt}) async {
+    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/receipts/${Uri.encodeComponent(receipt)}');
+    return ReceiptCard.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A receipt of yours, as a PDF (`GET /v1/me/chats/{id}/receipts/{receipt}/pdf`)
+  Future<void> getMyReceiptPDF({required String id, required String receipt}) async {
+    await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/receipts/${Uri.encodeComponent(receipt)}/pdf');
+  }
+
+  /// A credit note of yours (`GET /v1/me/chats/{id}/credit-notes/{credit}`)
+  Future<CreditNoteCard> getMyCreditNote({required String id, required String credit}) async {
+    final j = await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/credit-notes/${Uri.encodeComponent(credit)}');
+    return CreditNoteCard.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A credit note of yours, as a PDF (`GET /v1/me/chats/{id}/credit-notes/{credit}/pdf`)
+  Future<void> getMyCreditNotePDF({required String id, required String credit}) async {
+    await _t.send('GET', '/v1/me/chats/${Uri.encodeComponent(id)}/credit-notes/${Uri.encodeComponent(credit)}/pdf');
+  }
+
+  /// An invoice's receipts and credit notes (`GET /v1/invoices/{id}/receipts`)
+  Future<ListInvoiceReceiptsResponse> listInvoiceReceipts({required String id}) async {
+    final j = await _t.send('GET', '/v1/invoices/${Uri.encodeComponent(id)}/receipts');
+    return ListInvoiceReceiptsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A receipt (`GET /v1/receipts/{id}`)
+  Future<ReceiptCard> getReceipt({required String id}) async {
+    final j = await _t.send('GET', '/v1/receipts/${Uri.encodeComponent(id)}');
+    return ReceiptCard.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A receipt's PDF (`GET /v1/receipts/{id}/pdf`)
+  Future<void> getReceiptPDF({required String id}) async {
+    await _t.send('GET', '/v1/receipts/${Uri.encodeComponent(id)}/pdf');
+  }
+
+  /// A credit note (`GET /v1/credit-notes/{id}`)
+  Future<CreditNoteCard> getCreditNote({required String id}) async {
+    final j = await _t.send('GET', '/v1/credit-notes/${Uri.encodeComponent(id)}');
+    return CreditNoteCard.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A credit note's PDF (`GET /v1/credit-notes/{id}/pdf`)
+  Future<void> getCreditNotePDF({required String id}) async {
+    await _t.send('GET', '/v1/credit-notes/${Uri.encodeComponent(id)}/pdf');
+  }
+
   /// Your tools (`GET /v1/tools`)
   Future<ListToolsResponse> listTools({String? environment}) async {
     final j = await _t.send('GET', '/v1/tools', query: {'environment': ?environment});
@@ -4632,20 +4700,26 @@ class LinkMessageAttachment {
 }
 
 class LinkDocCard {
-  const LinkDocCard({this.amountKobo, this.deal, required this.doc, required this.event, this.id, this.note, required this.reference, this.wasKobo});
+  const LinkDocCard({this.amountKobo, this.credit, this.deal, required this.doc, required this.event, this.id, this.note, this.receipt, required this.reference, this.wasKobo});
 
   final int? amountKobo;
+  final CreditNoteCard? credit;
   /// A deal as it stood when the card was posted (chat tools phase 7)
   final LinkDocCardDeal? deal;
   /// Our own document it names (delivery, a rider's order for a delivery;
-  /// dispatch, the business's delivery)
+  /// dispatch, the business's delivery; receipt, a payment's receipt, event
+  /// issued or voided; credit, a credit note, event issued)
   final String doc;
   /// What happened to it (ordered, accept, delivered, bill, queried, resolved,
   /// …)
   final String event;
   /// Our document's id or number, to open it
   final String? id;
+  /// On a receipt card, the line above it: "Vedhub paid ₦1,400 by transfer"
+  /// (the seller's side), "You paid ₦1,400 by transfer" (the buyer's); on a
+  /// credit card, what happened to the money.
   final String? note;
+  final ReceiptCard? receipt;
   final String reference;
   /// A deal's prices are against this (the seller's own), when more than
   /// amount_kobo
@@ -4653,24 +4727,71 @@ class LinkDocCard {
 
   factory LinkDocCard.fromJson(Map<String, dynamic> j) => LinkDocCard(
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        credit: j['credit'] == null ? null : CreditNoteCard.fromJson(j['credit'] as Map<String, dynamic>),
         deal: j['deal'] == null ? null : LinkDocCardDeal.fromJson(j['deal'] as Map<String, dynamic>),
         doc: j['doc'] as String,
         event: j['event'] as String,
         id: j['id'] == null ? null : j['id'] as String,
         note: j['note'] == null ? null : j['note'] as String,
+        receipt: j['receipt'] == null ? null : ReceiptCard.fromJson(j['receipt'] as Map<String, dynamic>),
         reference: j['reference'] as String,
         wasKobo: j['was_kobo'] == null ? null : (j['was_kobo'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': ?amountKobo,
+        'credit': ?credit?.toJson(),
         'deal': ?deal?.toJson(),
         'doc': doc,
         'event': event,
         'id': ?id,
         'note': ?note,
+        'receipt': ?receipt?.toJson(),
         'reference': reference,
         'was_kobo': ?wasKobo,
+      };
+}
+
+/// Money of the customer's kept as their credit with the business
+/// (CRN-YYYY-NNNN): a transfer that came after the invoice was paid
+/// (paid_twice), a wallet payment that came after it (wallet_after_paid), or
+/// more than was due (overpaid). It pays their next invoice; a refund is asked
+/// of the business in the chat.
+class CreditNoteCard {
+  const CreditNoteCard({required this.amountKobo, required this.id, required this.invoiceId, required this.invoiceNumber, required this.issuedAt, this.link, required this.method, required this.number, required this.reason});
+
+  final int amountKobo;
+  final String id;
+  final String invoiceId;
+  final String invoiceNumber;
+  final DateTime issuedAt;
+  final String? link;
+  final String method;
+  final String number;
+  final String reason;
+
+  factory CreditNoteCard.fromJson(Map<String, dynamic> j) => CreditNoteCard(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        id: j['id'] as String,
+        invoiceId: j['invoice_id'] as String,
+        invoiceNumber: j['invoice_number'] as String,
+        issuedAt: DateTime.parse(j['issued_at'] as String),
+        link: j['link'] == null ? null : j['link'] as String,
+        method: j['method'] as String,
+        number: j['number'] as String,
+        reason: j['reason'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'id': id,
+        'invoice_id': invoiceId,
+        'invoice_number': invoiceNumber,
+        'issued_at': issuedAt.toUtc().toIso8601String(),
+        'link': ?link,
+        'method': method,
+        'number': number,
+        'reason': reason,
       };
 }
 
@@ -4715,6 +4836,68 @@ class LinkDocCardDealStepsItem {
         'by': by,
         'total_kobo': totalKobo,
         'who': ?who,
+      };
+}
+
+/// A payment's receipt, numbered RCT-YYYY-NNNN by the business; Taskiem made it
+/// for them (docs/spec/invoices-and-money-log.md §6.7).
+class ReceiptCard {
+  const ReceiptCard({required this.amountKobo, required this.id, this.invoiceId, this.invoiceNumber, required this.leftKobo, this.link, required this.method, this.methodDetail, required this.number, this.orderReference, required this.paidAt, required this.totalKobo, this.voidReason, required this.voided, this.voidedAt});
+
+  /// What this payment paid
+  final int amountKobo;
+  final String id;
+  final String? invoiceId;
+  final String? invoiceNumber;
+  /// Still to pay after this payment; 0 is paid in full
+  final int leftKobo;
+  /// The public check page `(/r/<token>)`
+  final String? link;
+  final String method;
+  /// The bank of a transfer, where known
+  final String? methodDetail;
+  final String number;
+  final String? orderReference;
+  final DateTime paidAt;
+  final int totalKobo;
+  final String? voidReason;
+  final bool voided;
+  final DateTime? voidedAt;
+
+  factory ReceiptCard.fromJson(Map<String, dynamic> j) => ReceiptCard(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        id: j['id'] as String,
+        invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
+        invoiceNumber: j['invoice_number'] == null ? null : j['invoice_number'] as String,
+        leftKobo: (j['left_kobo'] as num).toInt(),
+        link: j['link'] == null ? null : j['link'] as String,
+        method: j['method'] as String,
+        methodDetail: j['method_detail'] == null ? null : j['method_detail'] as String,
+        number: j['number'] as String,
+        orderReference: j['order_reference'] == null ? null : j['order_reference'] as String,
+        paidAt: DateTime.parse(j['paid_at'] as String),
+        totalKobo: (j['total_kobo'] as num).toInt(),
+        voidReason: j['void_reason'] == null ? null : j['void_reason'] as String,
+        voided: j['voided'] as bool,
+        voidedAt: j['voided_at'] == null ? null : DateTime.parse(j['voided_at'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'id': id,
+        'invoice_id': ?invoiceId,
+        'invoice_number': ?invoiceNumber,
+        'left_kobo': leftKobo,
+        'link': ?link,
+        'method': method,
+        'method_detail': ?methodDetail,
+        'number': number,
+        'order_reference': ?orderReference,
+        'paid_at': paidAt.toUtc().toIso8601String(),
+        'total_kobo': totalKobo,
+        'void_reason': ?voidReason,
+        'voided': voided,
+        'voided_at': ?voidedAt?.toUtc().toIso8601String(),
       };
 }
 
@@ -6594,12 +6777,17 @@ class PersonMessage {
 /// A card in an app conversation: an order (what, total, its state), a pay link
 /// (`url`), a booking (or a booking offer, by service), a product, an invoice
 /// (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its
-/// pay page in `url` while something is due), or a delivery (the rider's
-/// progress in `delivery`, as it was when sent).
+/// pay page in `url` while something is due), a delivery (the rider's progress
+/// in `delivery`, as it was when sent), a receipt (`receipt`; `status` paid or
+/// voided, read live) or a credit note (`credit`), both written by Taskiem for
+/// the business.
 class CustomerCard {
-  const CustomerCard({this.delivery, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.payFromWallet, this.rated, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url});
+  const CustomerCard({this.credit, this.delivery, this.dueKobo, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.waysToPay});
 
+  final CreditNoteCard? credit;
   final DeliveryProgress? delivery;
+  /// Live, on invoice, order and pay cards; what is still to pay on it now
+  final int? dueKobo;
   final String? invoiceId;
   final String? itemId;
   /// An answer's button's words for url: Track it, Pay INV-12.
@@ -6609,6 +6797,12 @@ class CustomerCard {
   /// docs/spec/voice.md §36).
   final List<String>? lines;
   final int? minutes;
+  /// Live, on invoice, order and pay cards; when it was paid in full
+  final DateTime? paidAt;
+  /// Live, on invoice, order and pay cards (both sides), as messages are read:
+  /// what is paid on it now. `status` is then its state now too (an invoice:
+  /// sent, part_paid, overdue, paid, void), never as sent.
+  final int? paidKobo;
   /// On the person's side only, as messages are read: an order, pay link or
   /// invoice card the person's own Taskiem wallet can pay (opened, not on hold
   /// or closed): offer "Pay from my wallet" where the card offers Pay, POST
@@ -6624,6 +6818,7 @@ class CustomerCard {
   /// business's, else the items' average), and whether Change is still offered
   /// (30 days; never for one Taskiem removed).
   final CustomerCardRated? rated;
+  final ReceiptCard? receipt;
   final String? reference;
   final SavedCard? saved;
   final String? serviceId;
@@ -6632,17 +6827,29 @@ class CustomerCard {
   final int? totalKobo;
   final String type;
   final String? url;
+  /// On the person's side only, as messages are read, on an invoice or order
+  /// card still due: the buttons to show. `transfer` (POST
+  /// /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer:
+  /// the account card goes into the chat) and `wallet` (Pay from wallet, POST
+  /// /v1/me/payments; shown only with `pay_from_wallet`). Both stay while a
+  /// transfer number is open.
+  final List<String>? waysToPay;
 
   factory CustomerCard.fromJson(Map<String, dynamic> j) => CustomerCard(
+        credit: j['credit'] == null ? null : CreditNoteCard.fromJson(j['credit'] as Map<String, dynamic>),
         delivery: j['delivery'] == null ? null : DeliveryProgress.fromJson(j['delivery'] as Map<String, dynamic>),
+        dueKobo: j['due_kobo'] == null ? null : (j['due_kobo'] as num).toInt(),
         invoiceId: j['invoice_id'] == null ? null : j['invoice_id'] as String,
         itemId: j['item_id'] == null ? null : j['item_id'] as String,
         label: j['label'] == null ? null : j['label'] as String,
         line: j['line'] == null ? null : j['line'] as String,
         lines: j['lines'] == null ? null : (j['lines'] as List).map((e) => e as String).toList(),
         minutes: j['minutes'] == null ? null : (j['minutes'] as num).toInt(),
+        paidAt: j['paid_at'] == null ? null : DateTime.parse(j['paid_at'] as String),
+        paidKobo: j['paid_kobo'] == null ? null : (j['paid_kobo'] as num).toInt(),
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
         rated: j['rated'] == null ? null : CustomerCardRated.fromJson(j['rated'] as Map<String, dynamic>),
+        receipt: j['receipt'] == null ? null : ReceiptCard.fromJson(j['receipt'] as Map<String, dynamic>),
         reference: j['reference'] == null ? null : j['reference'] as String,
         saved: j['saved'] == null ? null : SavedCard.fromJson(j['saved'] as Map<String, dynamic>),
         serviceId: j['service_id'] == null ? null : j['service_id'] as String,
@@ -6651,18 +6858,24 @@ class CustomerCard {
         totalKobo: j['total_kobo'] == null ? null : (j['total_kobo'] as num).toInt(),
         type: j['type'] as String,
         url: j['url'] == null ? null : j['url'] as String,
+        waysToPay: j['ways_to_pay'] == null ? null : (j['ways_to_pay'] as List).map((e) => e as String).toList(),
       );
 
   Map<String, dynamic> toJson() => {
+        'credit': ?credit?.toJson(),
         'delivery': ?delivery?.toJson(),
+        'due_kobo': ?dueKobo,
         'invoice_id': ?invoiceId,
         'item_id': ?itemId,
         'label': ?label,
         'line': ?line,
         'lines': ?lines?.map((e) => e).toList(),
         'minutes': ?minutes,
+        'paid_at': ?paidAt?.toUtc().toIso8601String(),
+        'paid_kobo': ?paidKobo,
         'pay_from_wallet': ?payFromWallet,
         'rated': ?rated?.toJson(),
+        'receipt': ?receipt?.toJson(),
         'reference': ?reference,
         'saved': ?saved?.toJson(),
         'service_id': ?serviceId,
@@ -6671,6 +6884,7 @@ class CustomerCard {
         'total_kobo': ?totalKobo,
         'type': type,
         'url': ?url,
+        'ways_to_pay': ?waysToPay?.map((e) => e).toList(),
       };
 }
 
@@ -22630,7 +22844,10 @@ class Bill {
   final int uncountedKobo;
   /// How the bill can be paid now, the default first; transfer (an account
   /// number for one payment), taskiem (from the business's payments account),
-  /// checkout (the supplier's page)
+  /// checkout (the supplier's page); with taskiem, one of wallet_now (the
+  /// caller pays at once with their PIN: POST /v1/bills/{id}/pay-now) or
+  /// wallet_approval (the button reads "Ask to pay from wallet": the same route
+  /// sends it for approval)
   final List<String>? waysToPay;
 
   factory Bill.fromJson(Map<String, dynamic> j) => Bill(
@@ -22691,13 +22908,14 @@ class Bill {
 /// The account number to pay this bill by transfer, for those who may pay bills
 /// (invoice.manage); null when none was asked for.
 class BillTransfer {
-  const BillTransfer({this.accountName, this.accountNumber, this.amountKobo, this.bankName, this.expiresAt, this.longer, this.next, this.paidAt, this.problem, this.receivedKobo, required this.state});
+  const BillTransfer({this.accountName, this.accountNumber, this.amountKobo, this.bankName, this.closedBy, this.expiresAt, this.longer, this.next, this.paidAt, this.problem, this.receivedKobo, required this.state});
 
   final String? accountName;
   final String? accountNumber;
   /// Send exactly this
   final int? amountKobo;
   final String? bankName;
+  final String? closedBy;
   final DateTime? expiresAt;
   /// The supplier's provider gives longer than the default ("I need longer" may
   /// be offered)
@@ -22710,6 +22928,8 @@ class BillTransfer {
   final String? problem;
   /// Part paid, what arrived
   final int? receivedKobo;
+  /// closed: the bill was paid another way (from the wallet) while the number
+  /// was open: not to be sent to (`closed_by`)
   final String state;
 
   factory BillTransfer.fromJson(Map<String, dynamic> j) => BillTransfer(
@@ -22717,6 +22937,7 @@ class BillTransfer {
         accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        closedBy: j['closed_by'] == null ? null : j['closed_by'] as String,
         expiresAt: j['expires_at'] == null ? null : DateTime.parse(j['expires_at'] as String),
         longer: j['longer'] == null ? null : j['longer'] as bool,
         next: j['next'] == null ? null : j['next'] as String,
@@ -22731,6 +22952,7 @@ class BillTransfer {
         'account_number': ?accountNumber,
         'amount_kobo': ?amountKobo,
         'bank_name': ?bankName,
+        'closed_by': ?closedBy,
         'expires_at': ?expiresAt?.toUtc().toIso8601String(),
         'longer': ?longer,
         'next': ?next,
@@ -22742,19 +22964,23 @@ class BillTransfer {
 }
 
 class CustomerTransfer {
-  const CustomerTransfer({this.accountName, this.accountNumber, this.amountKobo, this.bankName, required this.dueKobo, this.expiresAt, required this.invoice, this.longer, this.paidAt, this.payFromWallet, required this.reference, required this.state});
+  const CustomerTransfer({this.accountName, this.accountNumber, this.amountKobo, this.bankName, this.closedBy, required this.dueKobo, this.expiresAt, this.invoice, this.longer, this.order, this.paidAt, this.payFromWallet, required this.reference, required this.state});
 
   final String? accountName;
   final String? accountNumber;
   /// Send exactly this
   final int? amountKobo;
   final String? bankName;
+  final String? closedBy;
   final int dueKobo;
   final DateTime? expiresAt;
-  final String invoice;
+  /// The invoice's id (an invoice's number)
+  final String? invoice;
   /// The business's provider gives longer than the default ("I need longer" may
   /// be offered)
   final bool? longer;
+  /// The order's reference (an order's number)
+  final String? order;
   final DateTime? paidAt;
   /// Something is due on it in naira, and the person's own Taskiem wallet can
   /// pay it (opened, not on hold or closed; its limits are checked as it is
@@ -22764,6 +22990,9 @@ class CustomerTransfer {
   /// fixes); on a card, read from what it is now, not from the card as sent.
   final bool? payFromWallet;
   final String reference;
+  /// closed: it was paid another way (from the wallet) while the number was
+  /// open: say not to send to it (`closed_by` wallet or paid). Money that still
+  /// arrives is kept as credit with a credit note.
   final String state;
 
   factory CustomerTransfer.fromJson(Map<String, dynamic> j) => CustomerTransfer(
@@ -22771,10 +23000,12 @@ class CustomerTransfer {
         accountNumber: j['account_number'] == null ? null : j['account_number'] as String,
         amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        closedBy: j['closed_by'] == null ? null : j['closed_by'] as String,
         dueKobo: (j['due_kobo'] as num).toInt(),
         expiresAt: j['expires_at'] == null ? null : DateTime.parse(j['expires_at'] as String),
-        invoice: j['invoice'] as String,
+        invoice: j['invoice'] == null ? null : j['invoice'] as String,
         longer: j['longer'] == null ? null : j['longer'] as bool,
+        order: j['order'] == null ? null : j['order'] as String,
         paidAt: j['paid_at'] == null ? null : DateTime.parse(j['paid_at'] as String),
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
         reference: j['reference'] as String,
@@ -22786,10 +23017,12 @@ class CustomerTransfer {
         'account_number': ?accountNumber,
         'amount_kobo': ?amountKobo,
         'bank_name': ?bankName,
+        'closed_by': ?closedBy,
         'due_kobo': dueKobo,
         'expires_at': ?expiresAt?.toUtc().toIso8601String(),
-        'invoice': invoice,
+        'invoice': ?invoice,
         'longer': ?longer,
+        'order': ?order,
         'paid_at': ?paidAt?.toUtc().toIso8601String(),
         'pay_from_wallet': ?payFromWallet,
         'reference': reference,
@@ -22808,6 +23041,79 @@ class AskMyInvoiceTransferRequest {
 
   Map<String, dynamic> toJson() => {
         'longer': ?longer,
+      };
+}
+
+class AskMyOrderTransferRequest {
+  const AskMyOrderTransferRequest({this.longer});
+
+  final bool? longer;
+
+  factory AskMyOrderTransferRequest.fromJson(Map<String, dynamic> j) => AskMyOrderTransferRequest(
+        longer: j['longer'] == null ? null : j['longer'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'longer': ?longer,
+      };
+}
+
+class PayBillNowRequest {
+  const PayBillNowRequest({this.amountKobo, this.pin});
+
+  /// A part payment, where the supplier takes parts; empty pays what is left
+  final int? amountKobo;
+  /// The payer's PIN, to pay at once (wallet_now)
+  final String? pin;
+
+  factory PayBillNowRequest.fromJson(Map<String, dynamic> j) => PayBillNowRequest(
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
+        pin: j['pin'] == null ? null : j['pin'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': ?amountKobo,
+        'pin': ?pin,
+      };
+}
+
+class PayBillNowResponse {
+  const PayBillNowResponse({this.approvers, required this.payment, required this.runId, required this.state});
+
+  final List<String>? approvers;
+  final Map<String, dynamic> payment;
+  final String runId;
+  final String state;
+
+  factory PayBillNowResponse.fromJson(Map<String, dynamic> j) => PayBillNowResponse(
+        approvers: j['approvers'] == null ? null : (j['approvers'] as List).map((e) => e as String).toList(),
+        payment: j['payment'] as Map<String, dynamic>,
+        runId: j['run_id'] as String,
+        state: j['state'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'approvers': ?approvers?.map((e) => e).toList(),
+        'payment': payment,
+        'run_id': runId,
+        'state': state,
+      };
+}
+
+class ListInvoiceReceiptsResponse {
+  const ListInvoiceReceiptsResponse({required this.creditNotes, required this.receipts});
+
+  final List<CreditNoteCard> creditNotes;
+  final List<ReceiptCard> receipts;
+
+  factory ListInvoiceReceiptsResponse.fromJson(Map<String, dynamic> j) => ListInvoiceReceiptsResponse(
+        creditNotes: (j['credit_notes'] as List).map((e) => CreditNoteCard.fromJson(e as Map<String, dynamic>)).toList(),
+        receipts: (j['receipts'] as List).map((e) => ReceiptCard.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'credit_notes': creditNotes.map((e) => e.toJson()).toList(),
+        'receipts': receipts.map((e) => e.toJson()).toList(),
       };
 }
 

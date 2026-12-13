@@ -500,6 +500,20 @@ askBillTransfer
 getBillTransfer
 getMyInvoiceTransfer
 askMyInvoiceTransfer
+# Pay in the chat, then a receipt (docs/spec/invoices-and-money-log.md §6.6):
+# an order's transfer, Pay from wallet on a bill, receipts and credit notes
+getMyOrderTransfer
+askMyOrderTransfer
+payBillNow
+getMyReceipt
+getMyReceiptPDF
+getMyCreditNote
+getMyCreditNotePDF
+listInvoiceReceipts
+getReceipt
+getReceiptPDF
+getCreditNote
+getCreditNotePDF
 listTools
 readTool
 startTool

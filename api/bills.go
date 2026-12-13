@@ -44,6 +44,7 @@ func (s *Server) billRoutes(r chi.Router) {
 	r.With(read).Get("/bills/{id}", s.getBill)
 	r.With(read).Get("/bills/{id}/payments", s.listBillPayments)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/pay", s.payBill)
+	r.With(manage, s.tenantWide).Post("/bills/{id}/pay-now", s.payBillNow) // Pay from wallet (bill_pay_now.go)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/transfer", s.askBillTransfer)
 	r.With(manage).Get("/bills/{id}/transfer", s.getBillTransfer)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/payments/{payment}/confirm-pair", s.confirmBillPair)
@@ -425,7 +426,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			// is not the buyer's to see).
 			if a.Kind == "transfer" && a.AccountNumber != "" && (a.Status == "open" || a.Status == "paid") {
 				bill.Transfer = &links.BillTransfer{Seq: a.Seq, BankName: a.BankName, AccountNumber: a.AccountNumber, AccountName: a.AccountName,
-					AmountKobo: a.AmountKobo, Status: a.Status, ExpiresAt: a.ExpiresAt, PaidAt: x.PaidAt, CreatedAt: a.CreatedAt}
+					AmountKobo: a.AmountKobo, Status: a.Status, ExpiresAt: a.ExpiresAt, PaidAt: x.PaidAt, CreatedAt: a.CreatedAt, ClosedAt: a.ClosedAt, ClosedBy: a.ClosedBy}
 				break
 			}
 		}
