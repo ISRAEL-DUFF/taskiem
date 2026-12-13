@@ -408,6 +408,15 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		}
 		bill = links.Mirror{Link: link, Supplier: seller, SupplierName: name, Source: x.ID, Reference: x.Number, Lines: lines,
 			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
+		// The buyer's purchase order it was raised for, when it was (sales).
+		var purchase uuid.UUID
+		switch err := tx.QueryRow(ctx, `SELECT source_id FROM link_orders WHERE tenant_id = $1 AND link_id = $2
+			AND (invoice_id = $3 OR order_id = (SELECT order_id FROM customer_invoices WHERE tenant_id = $1 AND id = $3)) LIMIT 1`, seller, link, x.ID).Scan(&purchase); {
+		case err == nil:
+			bill.Purchase = &purchase
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
 		// The way to pay: the account number issued to this buyer (the
 		// first, when there are several), and the invoice's page.
 		accounts, err := s.Invoices.AccountsOf(ctx, tx, seller, x.CustomerID())

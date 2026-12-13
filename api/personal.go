@@ -36,6 +36,8 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	// Receipts, credit notes and an order's transfer in the chat (receipts.go).
 	`GET /v1/me/chats/[^/]+/(receipts|credit-notes)/[^/]+(/pdf)?|(GET|POST) /v1/me/chats/[^/]+/orders/[^/]+/transfer|` +
 	`(GET|POST) /v1/me/chats/[^/]+/ratings/[^/]+|` +
+	// Sales with the business (sales.go).
+	`GET /v1/me/chats/[^/]+/sales(/[^/]+(/pdf|/order/pdf|/invoices/[^/]+/pdf)?)?|` +
 	// The composer's link previews (link_preview_chats.go).
 	`POST /v1/link-preview|GET /v1/link-preview/[^/]+/image|` +
 	// The person's own devices for pushes on You (push.go, 00460).

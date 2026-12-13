@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -869,11 +870,13 @@ func (s *Server) getCustomerChat(w http.ResponseWriter, r *http.Request) {
 }
 
 // customerMessages is a page of a thread, the latest last: 50 before
-// ?before (a message's id), or the latest 50.
+// ?before (a message's id), or the latest 50; or ?around (a message's id):
+// it and 25 either side, more saying there are older ones and newer
+// that there are newer.
 func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	out := []customerMessageView{}
-	more := false
+	more, newerMore := false, false
 	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
 		// Both lines' messages, in time order, each marked with its line.
 		t, err := s.customerThreadIn(r.Context(), tx, p.TenantID, chi.URLParam(r, "id"))
@@ -885,11 +888,30 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 			CASE WHEN mine THEN COALESCE(sender_id, '') ELSE '' END FROM customer_messages
 			WHERE tenant_id = $1 AND conversation_id = ANY ($2)`
 		args := []any{p.TenantID, t.ids()}
-		if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
+		// ?around=<message>: that message and those either side of it
+		// (a sale's step: See in chat).
+		around, aroundErr := uuid.Parse(r.URL.Query().Get("around"))
+		if aroundErr == nil {
+			var n int
+			if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM customer_messages WHERE tenant_id = $1 AND conversation_id = ANY ($2) AND id = $3`,
+				p.TenantID, t.ids(), around).Scan(&n); err != nil {
+				return err
+			}
+			if n == 0 {
+				return errCustomerChatNone
+			}
+			q = `(` + q + ` AND (created_at, id) <= (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3) ORDER BY created_at DESC, id DESC LIMIT 26)
+				UNION ALL (` + q + ` AND (created_at, id) > (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3) ORDER BY created_at, id LIMIT 26)`
+			args = append(args, around)
+		} else if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
 			q += ` AND (created_at, id) < (SELECT created_at, id FROM customer_messages WHERE tenant_id = $1 AND id = $3)`
 			args = append(args, b)
 		}
-		rows, err := tx.Query(r.Context(), q+` ORDER BY created_at DESC, id DESC LIMIT 51`, args...)
+		order := ` ORDER BY created_at DESC, id DESC LIMIT 51`
+		if aroundErr == nil {
+			order = ` ORDER BY 10 DESC, 1 DESC`
+		}
+		rows, err := tx.Query(r.Context(), q+order, args...)
 		if err != nil {
 			return err
 		}
@@ -910,7 +932,21 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if len(raws) > 50 {
+		if aroundErr == nil {
+			// 25 either side: more older ones, and newer ones past these.
+			var older, newer int
+			cut := slices.IndexFunc(raws, func(x rawMsg) bool { return x.v.ID == around })
+			if cut >= 0 {
+				newer, older = cut, len(raws)-cut-1
+			}
+			if newer > 25 {
+				raws, newerMore = raws[newer-25:], true
+				cut = 25
+			}
+			if older > 25 {
+				raws, more = raws[:cut+26], true
+			}
+		} else if len(raws) > 50 {
 			more, raws = true, raws[:50]
 		}
 		for i := len(raws) - 1; i >= 0; i-- {
@@ -944,7 +980,11 @@ func (s *Server) customerMessages(w http.ResponseWriter, r *http.Request) {
 		s.customerChatFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
+	res := map[string]any{"messages": out, "more": more}
+	if r.URL.Query().Get("around") != "" {
+		res["newer"] = newerMore
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // readCustomerChat marks the customer's messages read.

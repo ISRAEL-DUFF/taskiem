@@ -12929,6 +12929,230 @@ paths:
                 format: binary
         default:
           $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales:
+    get:
+      operationId: listLinkSales
+      tags:
+      - Links
+      summary: Sales with a linked business
+      description: 'The seller''s side (Sales to X): its orders from the linked business and its invoices to it. The buyer''s side (Purchases from X), from its own rows only: its purchase orders the seller accepted, its bills, and the receipt and credit note cards the seller sent into the chat; the seller''s papers are read through the link (audited on both sides as link.bill.sale). Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}:
+    get:
+      operationId: getLinkSale
+      tags:
+      - Links
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/pdf:
+    get:
+      operationId: getLinkSalePDF
+      tags:
+      - Links
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/order/pdf:
+    get:
+      operationId: getLinkSaleOrderPDF
+      tags:
+      - Links
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getLinkSaleInvoicePDF
+      tags:
+      - Links
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/link-chats/{link}/credit-notes/{credit}/pdf:
     get:
       operationId: getLinkCreditNotePDF
@@ -13019,6 +13243,200 @@ paths:
         required: true
         schema:
           type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales:
+    get:
+      operationId: listMySales
+      tags:
+      - You
+      summary: Your orders with a business
+      description: 'Through the door (customer.sales, audited, taken even from a person the business blocked): the person''s orders with the business (made in the app, or found by their phone now and made since it was verified on their account) and the invoices sent to that phone since. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}:
+    get:
+      operationId: getMySale
+      tags:
+      - You
+      summary: One of your orders
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/pdf:
+    get:
+      operationId: getMySalePDF
+      tags:
+      - You
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/order/pdf:
+    get:
+      operationId: getMySaleOrderPDF
+      tags:
+      - You
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getMySaleInvoicePDF
+      tags:
+      - You
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: The PDF
@@ -19119,7 +19537,7 @@ paths:
       tags:
       - Customers
       summary: A customer's conversation's messages
-      description: The latest 50, oldest first; before (a message's id) for the 50 before it.
+      description: The latest 50, oldest first; before (a message's id) for the 50 before it; around (a message's id) for it and the 25 either side.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -19134,6 +19552,12 @@ paths:
           format: uuid
       - name: before
         in: query
+        schema:
+          type: string
+          format: uuid
+      - name: around
+        in: query
+        description: 'A message''s id: it and the 25 messages either side of it (a sale''s step, See in chat); more says there are older ones, newer that there are newer. 404 for a message not of this chat.'
         schema:
           type: string
           format: uuid
@@ -19153,6 +19577,9 @@ paths:
                       $ref: '#/components/schemas/CustomerMessage'
                   more:
                     type: boolean
+                  newer:
+                    type: boolean
+                    description: With around only, newer messages past these.
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -19229,6 +19656,404 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CustomerMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales:
+    get:
+      operationId: listCustomerChatSales
+      tags:
+      - Customers
+      summary: A customer''s sales
+      description: 'The business''s sales to the customer of this thread (both its lines, WhatsApp and the app): their orders (by their number and, in the app, as the person) and the invoices to them. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}:
+    get:
+      operationId: getCustomerChatSale
+      tags:
+      - Customers
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/pdf:
+    get:
+      operationId: getCustomerChatSalePDF
+      tags:
+      - Customers
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/order/pdf:
+    get:
+      operationId: getCustomerChatSaleOrderPDF
+      tags:
+      - Customers
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getCustomerChatSaleInvoicePDF
+      tags:
+      - Customers
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales:
+    get:
+      operationId: listCustomerDocSales
+      tags:
+      - Customers
+      summary: A customer''s sales, by one of their documents
+      description: 'For a customer with no thread (one on Telegram): the business''s sales to the customer of an order (order:<reference>) or an invoice (invoice:<id or number>). 400 for any other who. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}:
+    get:
+      operationId: getCustomerDocSale
+      tags:
+      - Customers
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/pdf:
+    get:
+      operationId: getCustomerDocSalePDF
+      tags:
+      - Customers
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/order/pdf:
+    get:
+      operationId: getCustomerDocSaleOrderPDF
+      tags:
+      - Customers
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getCustomerDocSaleInvoicePDF
+      tags:
+      - Customers
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/customer-chats/{id}/messages/{message}:
@@ -20849,6 +21674,58 @@ paths:
                 properties:
                   order:
                     $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/orders/{reference}/invoice:
+    post:
+      operationId: invoiceStorefrontOrder
+      tags:
+      - Invoices
+      summary: Invoice this order
+      description: 'The order''s invoice, made of its lines (with its delivery and extras, and what was paid on it already taken off), to its customer, named as the order''s (one invoice not voided an order), and sent unless send is false; its sale then holds both. 409 for an order that is no sale yet (not accepted), cancelled, a linked business''s (raised from its chat), paid in full, or with an invoice already; or whose customer has no phone or email.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.manage,storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                due_on:
+                  type: string
+                  format: date
+                note:
+                  type: string
+                  maxLength: 500
+                send:
+                  type: boolean
+                  description: false keeps it a draft (default true, sent).
+      responses:
+        '201':
+          description: The invoice made
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [invoice, order_reference]
+                properties:
+                  invoice:
+                    $ref: '#/components/schemas/CustomerInvoice'
+                  order_reference:
+                    type: string
         default:
           $ref: '#/components/responses/Error'
   /v1/storefront/orders/{reference}/refunded:
@@ -32375,6 +33252,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: around
+        in: query
+        description: 'A message''s id: it and the 25 messages either side of it (a sale''s step, See in chat); more says there are older ones, newer that there are newer. 404 for a message not of this chat.'
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: A page of messages
@@ -32391,6 +33274,9 @@ paths:
                       $ref: '#/components/schemas/PersonMessage'
                   more:
                     type: boolean
+                  newer:
+                    type: boolean
+                    description: With around only, newer messages past these.
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -72280,6 +73166,299 @@ components:
         state:
           type: string
           enum: [none, active, ended, requested, not_accepted, asked_us, blocked]
+    SaleTotals:
+      type: object
+      additionalProperties: false
+      required: [sales, sold_kobo, paid_kobo, receipts, owed_kobo, owed_sales, credit_kobo, credit_notes]
+      description: 'The four figures over a relationship''s sales: sold (and how many sales), paid (and its receipts), still owed (and by how many sales), their credit (and its credit notes). Cancelled sales count in none.'
+      properties:
+        sales:
+          type: integer
+        sold_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        receipts:
+          type: integer
+        owed_kobo:
+          type: integer
+          format: int64
+        owed_sales:
+          type: integer
+        credit_kobo:
+          type: integer
+          format: int64
+          description: 'The customer''s credit with the business now (a linked buyer''s: its credit notes less the credit it used).'
+        credit_notes:
+          type: integer
+    Sale:
+      type: object
+      additionalProperties: false
+      required: [id, kind, references, what, at, amount_kobo, paid_kobo, left_kobo, state, receipts]
+      description: 'A sale as the list shows it: an order (with its invoice when it has one) or an invoice of no order.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The order's id (kind order) or the invoice's (kind invoice); a linked buyer's purchase order's or bill's.
+        kind:
+          type: string
+          enum: [order, invoice]
+        references:
+          type: array
+          items:
+            type: string
+          description: The order's reference, then its invoice's number.
+        what:
+          type: string
+        at:
+          type: string
+          format: date-time
+          description: When the order was placed, or the invoice sent (recorded).
+        amount_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [to_pay, part_paid, paid, cancelled]
+        receipts:
+          type: integer
+    SalesList:
+      type: object
+      additionalProperties: false
+      required: [side, title, title_party, totals, sales, more]
+      properties:
+        side:
+          type: string
+          enum: [seller, buyer, person]
+        title:
+          type: string
+          description: Sales to Vedhub, Purchases from Kola Supplies, Your orders with Ada's Kitchen.
+        title_party:
+          type: string
+        since:
+          type: string
+          format: date-time
+          description: The first sale's time.
+        totals:
+          $ref: '#/components/schemas/SaleTotals'
+        sales:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sale'
+        more:
+          type: boolean
+        next:
+          type: string
+          description: The cursor of the next page.
+        chat:
+          $ref: '#/components/schemas/SaleChat'
+    SaleChat:
+      type: object
+      additionalProperties: false
+      description: 'The chat See in chat opens: kind customer (GET /v1/customer-chats/{id}/messages), person (GET /v1/me/chats/{id}/messages) or link (GET /v1/link-chats/{id}/messages), each with ?around=<message_id>. Empty for a customer with no thread.'
+      properties:
+        kind:
+          type: string
+          enum: [customer, person, link]
+        id:
+          type: string
+          format: uuid
+    SaleLine:
+      type: object
+      additionalProperties: false
+      required: [text, amount_kobo]
+      properties:
+        text:
+          type: string
+        amount_kobo:
+          type: integer
+          format: int64
+    SaleStep:
+      type: object
+      additionalProperties: false
+      required: [kind, at, title]
+      description: 'One step of what happened in a sale.'
+      properties:
+        kind:
+          type: string
+          enum: [order, invoice, payment, credit, cancel]
+        at:
+          type: string
+          format: date-time
+        title:
+          type: string
+        words:
+          type: string
+        message_id:
+          type: string
+          format: uuid
+          description: The message the step's card (or words) came in, in this chat, when known (an invoice sent on WhatsApp is not in the thread).
+        doc:
+          type: object
+          additionalProperties: false
+          required: [type, id, number]
+          properties:
+            type:
+              type: string
+              enum: [order, purchase, invoice, bill, receipt, credit]
+            id:
+              type: string
+            number:
+              type: string
+            pdf_path:
+              type: string
+            voided:
+              type: boolean
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleLine'
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, amount_kobo]
+            properties:
+              label:
+                type: string
+              amount_kobo:
+                type: integer
+                format: int64
+        progress:
+          type: array
+          description: An order's statuses and when it took each (received is placed).
+          items:
+            type: object
+            additionalProperties: false
+            required: [status, at]
+            properties:
+              status:
+                type: string
+              at:
+                type: string
+                format: date-time
+        amount_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+          description: A payment's still to pay after it.
+        method:
+          type: string
+    SalePage:
+      type: object
+      additionalProperties: false
+      required: [id, kind, references, what, at, amount_kobo, paid_kobo, left_kobo, state, receipts, ordered, invoiced, paid, steps, side, title, title_party, pdf_path, actions]
+      description: 'A sale''s page (docs/spec/invoices-and-money-log.md §6.8).'
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [order, invoice]
+        references:
+          type: array
+          items:
+            type: string
+        what:
+          type: string
+        at:
+          type: string
+          format: date-time
+        amount_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [to_pay, part_paid, paid, cancelled]
+        receipts:
+          type: integer
+        ordered:
+          type: boolean
+        invoiced:
+          type: boolean
+        paid:
+          type: string
+          enum: [none, part, full]
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleStep'
+        order_status:
+          type: string
+        invoice_status:
+          type: string
+        side:
+          type: string
+          enum: [seller, buyer, person]
+        title:
+          type: string
+          description: Order P-H2K9W1, Purchase order P-H2K9W1, Invoice INV-0007.
+        title_party:
+          type: string
+        chat:
+          $ref: '#/components/schemas/SaleChat'
+        pdf_path:
+          type: string
+          description: Download all.
+        actions:
+          type: object
+          additionalProperties: false
+          description: 'The foot''s actions, when something is left to pay: the seller''s remind (send the invoice again) or invoice_order (Invoice this order), the person''s or the buyer''s pay.'
+          properties:
+            pay:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo]
+              properties:
+                amount_kobo:
+                  type: integer
+                  format: int64
+                invoice_id:
+                  type: string
+                  format: uuid
+                order_reference:
+                  type: string
+                bill_id:
+                  type: string
+                  format: uuid
+            remind:
+              type: object
+              additionalProperties: false
+              required: [invoice_id, path]
+              properties:
+                invoice_id:
+                  type: string
+                  format: uuid
+                path:
+                  type: string
+            invoice_order:
+              type: object
+              additionalProperties: false
+              required: [order_reference, path]
+              properties:
+                order_reference:
+                  type: string
+                path:
+                  type: string
     ReceiptCard:
       type: object
       additionalProperties: false

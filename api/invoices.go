@@ -48,6 +48,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
 	s.matchingRoutes(r)
 	s.receiptRoutes(r) // receipts and credit notes (receipts.go)
+	s.salesRoutes(r)   // sales between two parties (sales.go)
 	s.moneyExplainRoutes(r)
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
@@ -497,6 +498,8 @@ func (s *Server) runInvoicePayments(ctx context.Context) {
 			s.Logger.Error("invoices: receipts", "err", err)
 		}
 	})
+	// Receipts for payments counted before receipts were issued (sales_backfill.go).
+	go s.runReceiptBackfill(ctx)
 	go every(ctx, 15*time.Minute, func() {
 		if err := detector.Tick(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: leaks", "err", err)
