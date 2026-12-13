@@ -118,6 +118,9 @@ type Draft struct {
 	Connection        string   `json:"connection,omitempty"`
 	FeePaidBy         string   `json:"fee_paid_by,omitempty"`
 	AllowPartPayments *bool    `json:"allow_part_payments,omitempty"`
+	// Order is the order the invoice is made from ("Invoice this order",
+	// api/sales.go): set by the caller, never from a request's body.
+	Order *uuid.UUID `json:"-"`
 }
 
 // Invoice is an invoice as the business sees it, the customer opened.
@@ -721,8 +724,8 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	linesRaw, _ := json.Marshal(lines)
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on, note,
-		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15)`,
-		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(d.Customer.Key)); err != nil {
+		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16)`,
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(d.Customer.Key), d.Order); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.created", number, map[string]any{"total_kobo": total}); err != nil {

@@ -123,6 +123,9 @@ type Mirror struct {
 	// not known just now).
 	TransferLonger *bool
 	Transfer       *BillTransfer
+	// Purchase is the buyer's purchase order the invoice was raised for
+	// (the seller's link_orders.source_id), when it was (nil: none known).
+	Purchase *uuid.UUID
 }
 
 // MirrorBillTx writes a bill from its invoice into the business in scope
@@ -147,16 +150,16 @@ func MirrorBillTx(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, m Mirror) (bo
 	}
 	var inserted bool
 	err := tx.QueryRow(ctx, `INSERT INTO bills (id, tenant_id, link_id, supplier_tenant, supplier_name, source_id, reference, lines, amount_kobo, paid_kobo,
-			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false))
+			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer, purchase_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false), $20)
 		ON CONFLICT (tenant_id, link_id, source_id) DO UPDATE SET supplier_name = EXCLUDED.supplier_name, reference = EXCLUDED.reference,
 			lines = EXCLUDED.lines, amount_kobo = EXCLUDED.amount_kobo, paid_kobo = EXCLUDED.paid_kobo, due_on = EXCLUDED.due_on,
 			voided = EXCLUDED.voided, allow_part_payments = EXCLUDED.allow_part_payments, pay_account_number = EXCLUDED.pay_account_number,
 			pay_bank_name = EXCLUDED.pay_bank_name, pay_link = EXCLUDED.pay_link, pay_by_transfer = COALESCE($17, bills.pay_by_transfer), transfer_longer = COALESCE($19, bills.transfer_longer),
-			transfer = COALESCE(EXCLUDED.transfer, bills.transfer), mirrored_at = now()
+			transfer = COALESCE(EXCLUDED.transfer, bills.transfer), purchase_id = COALESCE(EXCLUDED.purchase_id, bills.purchase_id), mirrored_at = now()
 		RETURNING xmax = 0`,
 		uuid.Must(uuid.NewV7()), buyer, m.Link, m.Supplier, m.SupplierName, m.Source, m.Reference, m.Lines, m.AmountKobo, m.PaidKobo,
-		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger).Scan(&inserted)
+		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger, m.Purchase).Scan(&inserted)
 	if err != nil || m.Voided {
 		return inserted, err
 	}

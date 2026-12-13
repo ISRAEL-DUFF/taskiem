@@ -1984,3 +1984,5 @@ discover_index.rating_avg
 discover_index.rating_count
 customer_invoice_accounts.closed_at
 customer_invoice_accounts.closed_by
+receipt_backfill_due.tenant_id
+customer_invoices.order_id

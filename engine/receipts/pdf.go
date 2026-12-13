@@ -63,6 +63,12 @@ func PDF(r Receipt, p Paper) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	Draw(d, r, p)
+	return d.Bytes()
+}
+
+// Draw draws a receipt on d's page (A5).
+func Draw(d *pdf.Doc, r Receipt, p Paper) {
 	const left, right = 36.0, pdf.A5Width - 36.0
 	width := right - left
 	l := lagos()
@@ -116,7 +122,6 @@ func PDF(r Receipt, p Paper) ([]byte, error) {
 		d.Text(left, y, 9, why+".", true)
 	}
 	foot(d, r.Link, "receipt", "Receipt "+r.Number, p.Now)
-	return d.Bytes()
 }
 
 // CreditPDF draws a credit note.
@@ -125,6 +130,12 @@ func CreditPDF(c CreditNote, p Paper) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	DrawCredit(d, c, p)
+	return d.Bytes()
+}
+
+// DrawCredit draws a credit note on d's page (A5).
+func DrawCredit(d *pdf.Doc, c CreditNote, p Paper) {
 	const left, right = 36.0, pdf.A5Width - 36.0
 	width := right - left
 	l := lagos()
@@ -151,7 +162,6 @@ func CreditPDF(c CreditNote, p Paper) ([]byte, error) {
 	d.Text(left, y, 12, "Credit", true)
 	d.TextRight(right, y, 12, Naira(c.AmountKobo), true)
 	foot(d, c.Link, "credit note", "Credit note "+c.Number, p.Now)
-	return d.Bytes()
 }
 
 // head draws the business, its address, the document's kind, number and
