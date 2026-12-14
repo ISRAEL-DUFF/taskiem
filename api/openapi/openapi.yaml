@@ -69407,12 +69407,14 @@ components:
           format: date-time
         pay:
           type: boolean
-          description: Something is due now; its pay link is GET /v1/me/chats/{id}/orders/{reference}/pay.
+          description: 'Something is due now; its pay link is GET /v1/me/chats/{id}/orders/{reference}/pay. False for an order invoiced (`invoice`): it is paid through its invoice, and its pay link is refused (409).'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
         delivery:
           $ref: '#/components/schemas/DeliveryProgress'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
         created_at:
           type: string
           format: date-time
@@ -69584,6 +69586,8 @@ components:
           format: date-time
         delivery:
           $ref: '#/components/schemas/DeliveryProgress'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
     MyPhoto:
       type: object
       additionalProperties: false

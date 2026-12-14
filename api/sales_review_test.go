@@ -125,6 +125,27 @@ func TestInvoicedOrderIsPaidThroughItsInvoice(t *testing.T) {
 	if st, e := tolu.do("POST", "/v1/me/payments", w.orderBody(ref)); st != 409 || e["code"] != "invoiced" {
 		t.Fatalf("paying an invoiced order from the wallet: %d %v", st, e)
 	}
+	// "Your orders with" and the order's own page on You: no Pay, its
+	// invoice named; neither pay link handed out.
+	var listed map[string]any
+	for _, o := range tolu.must(200, "GET", "/v1/me/chats/"+chat+"/orders", nil)["orders"].([]any) {
+		if o.(map[string]any)["reference"] == ref {
+			listed = o.(map[string]any)
+		}
+	}
+	if listed == nil || listed["pay"] != false || listed["pay_from_wallet"] == true || listed["invoice"].(map[string]any)["number"] != inv["number"] {
+		t.Fatalf("the order in Your orders with: %v", listed)
+	}
+	if e := tolu.must(409, "GET", "/v1/me/chats/"+chat+"/orders/"+ref+"/pay", nil); !strings.Contains(e["error"].(string), inv["number"].(string)) {
+		t.Fatalf("a pay link for an invoiced order, in the chat: %v", e)
+	}
+	mine := "/v1/me/orders/" + w.biz.String() + "/" + ref
+	if d := tolu.must(200, "GET", mine, nil); d["pay"] != false || d["pay_from_wallet"] == true || d["invoice"].(map[string]any)["id"] != inv["id"] {
+		t.Fatalf("the order's page on You: %v", d)
+	}
+	if e := tolu.must(409, "GET", mine+"/pay", nil); !strings.Contains(e["error"].(string), inv["number"].(string)) {
+		t.Fatalf("a pay link for an invoiced order, on You: %v", e)
+	}
 	// Any way a number is asked for: refused by the engine too.
 	var orderID uuid.UUID
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id FROM storefront_orders WHERE reference = $1`, ref).Scan(&orderID); err != nil {

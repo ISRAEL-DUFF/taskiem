@@ -105,6 +105,10 @@ type personOrderDetail struct {
 	EndsAt       *time.Time          `json:"ends_at,omitempty"`
 	// Delivery: the rider's progress, once a rider holds it.
 	Delivery *deliveryProgress `json:"delivery,omitempty"`
+	// Invoice: the order was invoiced (orderInvoiceTx); it is paid through
+	// its invoice, so Pay and PayFromWallet are false ("Invoiced as
+	// INV-0007").
+	Invoice *orderInvoice `json:"invoice,omitempty"`
 }
 
 // personOrderRoutes are the person's routes (personalRoutes lists them).
@@ -354,6 +358,13 @@ func (s *Server) myOrder(w http.ResponseWriter, r *http.Request) {
 			if out.Delivery, err = deliveryProgressTx(ctx, tx, business, o.ID); err != nil {
 				return err
 			}
+		}
+		// Invoiced: paid through its invoice, never on its own.
+		if out.Invoice, err = orderInvoiceTx(ctx, tx, business, o.ID); err != nil {
+			return err
+		}
+		if out.Invoice != nil {
+			out.Pay = false
 		}
 		return nil
 	})

@@ -10255,14 +10255,17 @@ class MyChatOrdersResponse {
 
 /// One of a person's orders or bookings with a business.
 class DoorOrder {
-  const DoorOrder({required this.createdAt, this.delivery, required this.dueKobo, required this.kind, required this.pay, this.payFromWallet, required this.reference, this.serviceName, this.startsAt, required this.status, required this.summary, required this.totalKobo});
+  const DoorOrder({required this.createdAt, this.delivery, required this.dueKobo, this.invoice, required this.kind, required this.pay, this.payFromWallet, required this.reference, this.serviceName, this.startsAt, required this.status, required this.summary, required this.totalKobo});
 
   final DateTime createdAt;
   final DeliveryProgress? delivery;
   final int dueKobo;
+  final OrderInvoice? invoice;
   final String kind;
   /// Something is due now; its pay link is GET
-  /// /v1/me/chats/{id}/orders/{reference}/pay.
+  /// /v1/me/chats/{id}/orders/{reference}/pay. False for an order invoiced
+  /// (`invoice`): it is paid through its invoice, and its pay link is refused
+  /// (409).
   final bool pay;
   /// Pay, and the person's own Taskiem wallet can pay it (opened, not on hold
   /// or closed; its limits are checked as it is prepared and confirmed, not
@@ -10285,6 +10288,7 @@ class DoorOrder {
         createdAt: DateTime.parse(j['created_at'] as String),
         delivery: j['delivery'] == null ? null : DeliveryProgress.fromJson(j['delivery'] as Map<String, dynamic>),
         dueKobo: (j['due_kobo'] as num).toInt(),
+        invoice: j['invoice'] == null ? null : OrderInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
         kind: j['kind'] as String,
         pay: j['pay'] as bool,
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
@@ -10300,6 +10304,7 @@ class DoorOrder {
         'created_at': createdAt.toUtc().toIso8601String(),
         'delivery': ?delivery?.toJson(),
         'due_kobo': dueKobo,
+        'invoice': ?invoice?.toJson(),
         'kind': kind,
         'pay': pay,
         'pay_from_wallet': ?payFromWallet,
@@ -14999,7 +15004,7 @@ class OrderPhoto {
 /// One of the person's orders, with what it holds. An earlier order (`earlier`)
 /// is its row alone, with no lines.
 class PersonOrderDetail {
-  const PersonOrderDetail({this.address, this.bookingType, required this.business, required this.businessId, this.chatId, this.delivery, this.deliveryKobo, required this.dueKobo, this.earlier, this.endsAt, this.fulfilment, required this.kind, required this.lines, required this.madeAt, required this.paidKobo, required this.pay, this.payFromWallet, this.photo, required this.reference, this.serviceName, this.startsAt, required this.state, required this.summary, required this.totalKobo, this.zone});
+  const PersonOrderDetail({this.address, this.bookingType, required this.business, required this.businessId, this.chatId, this.delivery, this.deliveryKobo, required this.dueKobo, this.earlier, this.endsAt, this.fulfilment, this.invoice, required this.kind, required this.lines, required this.madeAt, required this.paidKobo, required this.pay, this.payFromWallet, this.photo, required this.reference, this.serviceName, this.startsAt, required this.state, required this.summary, required this.totalKobo, this.zone});
 
   /// The address on the order, as it was copied there when it was placed.
   final PersonOrderDetailAddress? address;
@@ -15013,6 +15018,7 @@ class PersonOrderDetail {
   final bool? earlier;
   final DateTime? endsAt;
   final String? fulfilment;
+  final OrderInvoice? invoice;
   final String kind;
   final List<PersonOrderDetailLinesItem> lines;
   final DateTime madeAt;
@@ -15048,6 +15054,7 @@ class PersonOrderDetail {
         earlier: j['earlier'] == null ? null : j['earlier'] as bool,
         endsAt: j['ends_at'] == null ? null : DateTime.parse(j['ends_at'] as String),
         fulfilment: j['fulfilment'] == null ? null : j['fulfilment'] as String,
+        invoice: j['invoice'] == null ? null : OrderInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
         kind: j['kind'] as String,
         lines: (j['lines'] as List).map((e) => PersonOrderDetailLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
         madeAt: DateTime.parse(j['made_at'] as String),
@@ -15076,6 +15083,7 @@ class PersonOrderDetail {
         'earlier': ?earlier,
         'ends_at': ?endsAt?.toUtc().toIso8601String(),
         'fulfilment': ?fulfilment,
+        'invoice': ?invoice?.toJson(),
         'kind': kind,
         'lines': lines.map((e) => e.toJson()).toList(),
         'made_at': madeAt.toUtc().toIso8601String(),
