@@ -44,7 +44,6 @@ import {
   logoSrc,
 } from "../lib/linkchat";
 import { Icon, TaskiemMark } from "../icons";
-import { naira } from "../lib/invoices";
 import { MentionText } from "./Mentions";
 import { ChatAvatar } from "./ChatAvatar";
 import { ContactInfo } from "./ContactInfo";

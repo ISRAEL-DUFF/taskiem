@@ -57,6 +57,22 @@ func NewToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
+// TokenShape reports whether token has the shape NewToken gives: 27
+// characters of unpadded base64url (20 random bytes).
+func TokenShape(token string) bool {
+	if len(token) != 27 {
+		return false
+	}
+	for _, c := range token {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // TokenHash is what finds a link from its token.
 func TokenHash(token string) []byte {
 	h := sha256.Sum256([]byte("taskiem orders link " + token))

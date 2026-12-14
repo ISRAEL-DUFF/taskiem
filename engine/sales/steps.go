@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -379,12 +380,7 @@ func cardMatch(doc string, args *[]any, id, number string) string {
 	return "false"
 }
 
-func itoa(n int) string {
-	if n < 10 {
-		return string(rune('0' + n))
-	}
-	return itoa(n/10) + string(rune('0'+n%10))
-}
+func itoa(n int) string { return strconv.Itoa(n) }
 
 func lagos() *time.Location {
 	if l, err := time.LoadLocation("Africa/Lagos"); err == nil {

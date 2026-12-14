@@ -35,3 +35,18 @@ func TestTokensNamesAndHints(t *testing.T) {
 		t.Fatal("WhatRe")
 	}
 }
+
+func TestTokenShape(t *testing.T) {
+	tok, err := NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !TokenShape(tok) {
+		t.Fatalf("a new token %q is not of its own shape", tok)
+	}
+	for _, bad := range []string{"", tok[:26], tok + "a", "/evil.example.com/aaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaa%2", `aaaaaaaaaaaaaaaaaaaaaaaaa\a`} {
+		if TokenShape(bad) {
+			t.Errorf("%q passed as a token", bad)
+		}
+	}
+}

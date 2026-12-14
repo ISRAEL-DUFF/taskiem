@@ -164,7 +164,7 @@ func (s *Server) ordersCookieMAC(tokenHash []byte, link uuid.UUID, exp int64) []
 	m.Write(tokenHash)
 	m.Write(link[:])
 	var b [8]byte
-	binary.BigEndian.PutUint64(b[:], uint64(exp))
+	binary.BigEndian.PutUint64(b[:], uint64(exp)) //nolint:gosec // G115: exp is a Unix time now or later, never negative
 	m.Write(b[:])
 	return m.Sum(nil)
 }
@@ -180,7 +180,7 @@ func (s *Server) ordersBrowser(r *http.Request, tokenHash []byte, link uuid.UUID
 		if err != nil || len(raw) != 40 {
 			continue
 		}
-		exp := int64(binary.BigEndian.Uint64(raw[:8]))
+		exp := int64(binary.BigEndian.Uint64(raw[:8])) //nolint:gosec // G115: a huge value wraps negative and fails the window check below
 		now := s.now().Unix()
 		if exp <= now || exp > now+int64(orderslink.BrowserFor/time.Second)+60 {
 			continue
@@ -197,7 +197,7 @@ func (s *Server) ordersBrowser(r *http.Request, tokenHash []byte, link uuid.UUID
 func (s *Server) rememberBrowser(w http.ResponseWriter, token string, tokenHash []byte, link uuid.UUID) {
 	exp := s.now().Add(orderslink.BrowserFor).Unix()
 	raw := make([]byte, 8, 40)
-	binary.BigEndian.PutUint64(raw, uint64(exp))
+	binary.BigEndian.PutUint64(raw, uint64(exp)) //nolint:gosec // G115: exp is a Unix time 30 days ahead, never negative
 	raw = append(raw, s.ordersCookieMAC(tokenHash, link, exp)...)
 	http.SetCookie(w, &http.Cookie{Name: ordersCookie, Value: base64.RawURLEncoding.EncodeToString(raw), Path: "/s/" + token,
 		MaxAge: int(orderslink.BrowserFor / time.Second), HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
@@ -207,6 +207,10 @@ func (s *Server) rememberBrowser(w http.ResponseWriter, token string, tokenHash 
 func (s *Server) serveOrdersLink(w http.ResponseWriter, r *http.Request, token, sub string) {
 	w.Header().Set("X-Robots-Tag", "noindex")
 	if s.OrdersLinks == nil || s.FormKeys == nil {
+		s.ordersNote(w, r, http.StatusNotFound, "", "This link does not work", "Ask the business for your orders on WhatsApp.")
+		return
+	}
+	if !orderslink.TokenShape(token) {
 		s.ordersNote(w, r, http.StatusNotFound, "", "This link does not work", "Ask the business for your orders on WhatsApp.")
 		return
 	}
@@ -259,7 +263,7 @@ func (s *Server) serveOrdersLink(w http.ResponseWriter, r *http.Request, token, 
 		}
 		if !s.ordersBrowser(r, hash, l.ID) {
 			// Another browser, or a forwarded link: the code first.
-			http.Redirect(w, r, base, http.StatusSeeOther)
+			http.Redirect(w, r, base, http.StatusSeeOther) //nolint:gosec // G710: base is "/s/" and a token of the checked shape found in the database
 			return
 		}
 		rest := strings.TrimPrefix(sub, "sales/")
@@ -385,7 +389,7 @@ func pluralWord(n int, word string) string {
 // ordersSendCode is POST /s/{token}/code: a new code to the link's chat.
 func (s *Server) ordersSendCode(w http.ResponseWriter, r *http.Request, hash []byte, base string, l OrdersLink, face orderslink.Face) {
 	if crossSite(r) {
-		http.Redirect(w, r, base, http.StatusSeeOther)
+		http.Redirect(w, r, base, http.StatusSeeOther) //nolint:gosec // G710: base is "/s/" and a token of the checked shape found in the database
 		return
 	}
 	ipKey := s.ipKey(r)
@@ -412,11 +416,11 @@ func (s *Server) ordersSendCode(w http.ResponseWriter, r *http.Request, hash []b
 	}
 	switch out {
 	case ordersCodeOK:
-		http.Redirect(w, r, base+"?sent=1", http.StatusSeeOther)
+		http.Redirect(w, r, base+"?sent=1", http.StatusSeeOther) //nolint:gosec // G710: base is "/s/" and a token of the checked shape found in the database
 		return
 	case ordersCodeWait:
 		// A code went less than a minute ago: the page counts down.
-		http.Redirect(w, r, base, http.StatusSeeOther)
+		http.Redirect(w, r, base, http.StatusSeeOther) //nolint:gosec // G710: base is "/s/" and a token of the checked shape found in the database
 		return
 	case ordersCodeLocked:
 		now := s.now().Add(orderslink.LockFor)
@@ -457,7 +461,7 @@ func (s *Server) ordersChecks() *formguard.Limiter {
 // browser is remembered and sees the orders.
 func (s *Server) ordersVerify(w http.ResponseWriter, r *http.Request, token string, hash []byte, base string, l OrdersLink, face orderslink.Face) {
 	if crossSite(r) {
-		http.Redirect(w, r, base, http.StatusSeeOther)
+		http.Redirect(w, r, base, http.StatusSeeOther) //nolint:gosec // G710: base is "/s/" and a token of the checked shape found in the database
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -487,7 +491,7 @@ func (s *Server) ordersVerify(w http.ResponseWriter, r *http.Request, token stri
 	switch out {
 	case ordersCodeOK:
 		s.rememberBrowser(w, token, hash, l.ID)
-		http.Redirect(w, r, base, http.StatusSeeOther)
+		http.Redirect(w, r, base, http.StatusSeeOther) //nolint:gosec // G710: base is "/s/" and a token of the checked shape found in the database
 	case ordersCodeWrong:
 		left := orderslink.MaxTries - l.FailedTries - 1
 		msg := "That code is not right. Please check it and try again."

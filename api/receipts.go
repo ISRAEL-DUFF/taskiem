@@ -703,7 +703,6 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 	type liveInv struct {
 		status      string
 		paid, due   int64
-		transferOK  bool
 		paidAt      *time.Time
 		currencyNGN bool
 	}

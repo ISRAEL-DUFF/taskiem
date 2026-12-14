@@ -945,7 +945,7 @@ func (s *Server) ordersLinkPDF(ctx context.Context, tx pgx.Tx, tenant, link uuid
 	}
 	if sale.Invoice != nil && sale.Invoice.Draft {
 		// An order's invoice not sent yet is not the customer's.
-		d.Sale.Invoice, sale.Invoice = nil, nil
+		d.Invoice, sale.Invoice = nil, nil
 	}
 	rel := &saleRel{side: "seller", tenant: tenant}
 	var invoice *uuid.UUID

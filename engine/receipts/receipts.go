@@ -476,6 +476,7 @@ func MarkTold(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, voided bool)
 	return err
 }
 
+//nolint:gosec // G101: SQL column names (c.token is the credit note's check-link token column), not a credential
 const creditCols = `c.id, c.number, c.invoice_id, i.number, c.entry_id, c.amount_kobo, c.reason, c.method, c.issued_at, c.token, c.told_at IS NOT NULL
 	FROM customer_credit_notes c JOIN customer_invoices i ON i.id = c.invoice_id`
 
