@@ -8,13 +8,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 // OrderLines lowers the stock for an accepted order: one movement per
 // product counted by a stock item (its lines' quantities together), under
 // keys of the order and the row, in one transaction. It answers the items
-// there were not enough of. Products not counted move nothing.
+// there were not enough of. Products not counted move nothing, and a
+// business with Stock turned off keeps no counts: nothing moves
+// (docs/spec/business-areas.md).
 func (s *Stock) OrderLines(ctx context.Context, tenant, order uuid.UUID, reference string, lines []storefront.Line) ([]string, error) {
 	short := []string{}
 	type row struct {
@@ -37,6 +40,9 @@ func (s *Stock) OrderLines(ctx context.Context, tenant, order uuid.UUID, referen
 	}
 	err := s.inTx(ctx, tenant, func(tx pgx.Tx) error {
 		short = short[:0]
+		if on, err := areas.Enabled(ctx, tx, tenant, areas.Stock); err != nil || !on {
+			return err
+		}
 		for _, r := range rows {
 			d := -r.qty
 			m, err := RecordTx(ctx, tx, tenant, Move{ItemID: r.id, Item: r.name, Reason: Order, Delta: &d, Reference: reference,

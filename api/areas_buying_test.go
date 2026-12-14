@@ -202,4 +202,19 @@ func TestSellingToALinkedBuyerWithStockOff(t *testing.T) {
 	if o := seller.must(200, "GET", "/v1/trade-orders/"+ref, nil)["order"].(map[string]any); o["invoice_id"] == nil {
 		t.Errorf("not invoiced: %v", o)
 	}
+
+	// Accepting with Stock off left the seller's count alone; with Stock
+	// back on, accepting lowers it again.
+	seller.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"stock": true}})
+	if items := itemsByName(t, seller.must(200, "GET", "/v1/stock", nil)); items["Rice 50kg"]["stock"] != float64(40) {
+		t.Errorf("the seller's stock lowered while Stock was off: %v", items["Rice 50kg"])
+	}
+	po2 := buyer.must(201, "POST", "/v1/supplier-prices/"+link+"/order",
+		map[string]any{"lines": []any{map[string]any{"seller_item_id": sRice, "quantity": 3, "treatment": "record"}}}, "Idempotency-Key", "o2")["purchase"].(map[string]any)["id"].(string)
+	ref2 := buyer.must(200, "POST", "/v1/stock/purchases/"+po2+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
+	drainLinked(t, w.world)
+	seller.must(200, "POST", "/v1/trade-orders/"+ref2+"/accept", nil)
+	if items := itemsByName(t, seller.must(200, "GET", "/v1/stock", nil)); items["Rice 50kg"]["stock"] != float64(37) {
+		t.Errorf("the seller's stock with Stock on: %v", items["Rice 50kg"])
+	}
 }
