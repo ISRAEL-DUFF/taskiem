@@ -98,4 +98,21 @@ describe("a receipt's line and how it was paid (§6.7)", () => {
     expect(receiptMethod({ method: "transfer", method_detail: "Wema Bank" })).toBe("Transfer, Wema Bank");
     expect(receiptMethod({ method: "wallet", method_detail: "x" })).toBe("Taskiem wallet");
   });
+  it("says Paid in full when nothing is left, else what is still to pay", async () => {
+    const { receiptFacts } = await import("./linkchat");
+    const r = { invoice_number: "INV-0008", order_reference: "P-F8N6E3", method: "transfer", method_detail: "Wema Bank", left_kobo: 0 };
+    expect(receiptFacts(r)).toBe("INV-0008 · order P-F8N6E3 · Paid by Transfer, Wema Bank · Paid in full");
+    expect(receiptFacts({ ...r, order_reference: undefined, left_kobo: 60000 })).toBe("INV-0008 · Paid by Transfer, Wema Bank · ₦600 still to pay");
+  });
+  it("gives the PDF to both sides: the seller's own, the buyer's through the link", async () => {
+    const { paperPDF } = await import("./linkchat");
+    const receipt = { receipt: { id: "r 1" } as never };
+    const credit = { credit: { id: "c1" } as never };
+    expect(paperPDF(receipt, true, "L1")).toBe("/v1/receipts/r%201/pdf");
+    expect(paperPDF(credit, true, "L1")).toBe("/v1/credit-notes/c1/pdf");
+    expect(paperPDF(receipt, false, "L 1")).toBe("/v1/link-chats/L%201/receipts/r%201/pdf");
+    expect(paperPDF(credit, false, "L1")).toBe("/v1/link-chats/L1/credit-notes/c1/pdf");
+    expect(paperPDF({}, false, "L1")).toBe("");
+    expect(paperPDF(receipt, false, "")).toBe("");
+  });
 });

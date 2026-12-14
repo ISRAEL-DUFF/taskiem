@@ -351,6 +351,10 @@ export function clientFor(kept: KeptSend | undefined, text: string, fresh: () =>
 export const personReceiptPDF = (chat: string, receipt: string) =>
   `/v1/me/chats/${encodeURIComponent(chat)}/receipts/${encodeURIComponent(receipt)}/pdf`;
 
+/** A credit note's PDF, through the person's door. */
+export const personCreditPDF = (chat: string, credit: string) =>
+  `/v1/me/chats/${encodeURIComponent(chat)}/credit-notes/${encodeURIComponent(credit)}/pdf`;
+
 /** The person's own copy of a message's file. */
 export const personFileURL = (chat: string, message: string) =>
   `/v1/me/chats/${encodeURIComponent(chat)}/files/${encodeURIComponent(message)}`;

@@ -29,8 +29,9 @@ import {
   fileURL,
   isTransferPaid,
   merge,
+  paperPDF,
   previewLine,
-  receiptMethod,
+  receiptFacts,
   REACTIONS,
   reactionWords,
   toggleReaction,
@@ -956,7 +957,7 @@ function Bubble({
           title={what}
         >
           {card.doc === "receipt" || card.doc === "credit" ? (
-            <PaperLinks card={card} mine={m.mine} />
+            <PaperLinks card={card} mine={m.mine} chat={m.link} />
           ) : onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
             <button
               type="button"
@@ -1040,24 +1041,14 @@ function Bubble({
 }
 
 /** A receipt's or credit note's card (invoices-and-money-log.md §6.7):
- * what it was for and how it was paid, its check page, and on the
- * seller's own copy its PDF. */
-function PaperLinks({ card, mine }: { card: DocCard; mine: boolean }) {
+ * what it was for and how it was paid, its check page, and its PDF: the
+ * seller's own, or the buyer's copy through the link. */
+function PaperLinks({ card, mine, chat }: { card: DocCard; mine: boolean; chat: string }) {
   const r = card.receipt;
   const c = card.credit;
-  const facts = r
-    ? [
-        [r.invoice_number, r.order_reference ? `order ${r.order_reference}` : ""].filter(Boolean).join(" · "),
-        `Paid by ${receiptMethod(r)}`,
-        `${naira(r.left_kobo)} still to pay`,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : c
-      ? `For ${c.invoice_number}`
-      : "";
+  const facts = r ? receiptFacts(r) : c ? `For ${c.invoice_number}` : "";
   const link = r?.link ?? c?.link;
-  const pdf = mine && r ? `/v1/receipts/${encodeURIComponent(r.id)}/pdf` : mine && c ? `/v1/credit-notes/${encodeURIComponent(c.id)}/pdf` : "";
+  const pdf = paperPDF(card, mine, chat);
   return (
     <>
       {facts && (

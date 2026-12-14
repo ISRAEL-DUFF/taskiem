@@ -52,6 +52,36 @@ export function receiptMethod(r: Pick<ReceiptCard, "method" | "method_detail">):
   return r.method_detail && r.method !== "wallet" ? `${word}, ${r.method_detail}` : word;
 }
 
+/** A receipt's facts on its card: what it was for, how it was paid, and
+ * Paid in full or what is still to pay after it. */
+export function receiptFacts(r: Pick<ReceiptCard, "invoice_number" | "order_reference" | "method" | "method_detail" | "left_kobo">): string {
+  return [
+    [r.invoice_number, r.order_reference ? `order ${r.order_reference}` : ""].filter(Boolean).join(" · "),
+    `Paid by ${receiptMethod(r)}`,
+    r.left_kobo > 0 ? `${naira(r.left_kobo)} still to pay` : "Paid in full",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** A receipt's or credit note's PDF from its card in a linked chat: the
+ * seller's own (mine), or the buyer's copy read through the link
+ * (§6.7, "The paper and the check page"); "" for neither. */
+export function paperPDF(card: Pick<DocCard, "receipt" | "credit">, mine: boolean, link: string): string {
+  const r = card.receipt;
+  const c = card.credit;
+  if (mine) {
+    if (r) return `/v1/receipts/${encodeURIComponent(r.id)}/pdf`;
+    if (c) return `/v1/credit-notes/${encodeURIComponent(c.id)}/pdf`;
+    return "";
+  }
+  if (!link) return "";
+  const base = `/v1/link-chats/${encodeURIComponent(link)}`;
+  if (r) return `${base}/receipts/${encodeURIComponent(r.id)}/pdf`;
+  if (c) return `${base}/credit-notes/${encodeURIComponent(c.id)}/pdf`;
+  return "";
+}
+
 /** A document event in the conversation, naming our own document. */
 export interface DocCard {
   doc: DocKind;

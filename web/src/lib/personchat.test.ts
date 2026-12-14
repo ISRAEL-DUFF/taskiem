@@ -329,5 +329,7 @@ describe("a receipt and a credit note in a person's chat (§6.7)", () => {
     expect(cardState({ type: "receipt", status: "voided" }).label).toBe("Voided");
     expect(cardState({ type: "credit", status: "credit" }).label).toBe("Credit");
     expect(personReceiptPDF("c 1", "r1")).toBe("/v1/me/chats/c%201/receipts/r1/pdf");
+    const { personCreditPDF } = await import("./personchat");
+    expect(personCreditPDF("c 1", "cr1")).toBe("/v1/me/chats/c%201/credit-notes/cr1/pdf");
   });
 });

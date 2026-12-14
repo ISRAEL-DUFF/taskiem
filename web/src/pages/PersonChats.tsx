@@ -25,6 +25,7 @@ import {
   mergeMessages,
   offersQuestion,
   personFileURL,
+  personCreditPDF,
   personReceiptPDF,
   photoURL,
   REPORT_REASONS,
@@ -930,10 +931,18 @@ export function PersonChatPage() {
                           Download PDF<span className="sr-only"> {card.reference}</span>
                         </a>
                       </>
-                    ) : card.type === "credit" && card.credit?.link ? (
-                      <a className="tk-btn" href={card.credit.link} target="_blank" rel="noopener noreferrer">
-                        View credit note<span className="sr-only"> {card.reference}</span>
-                      </a>
+                    ) : card.type === "credit" && card.credit ? (
+                      // A credit note Taskiem made for the business: its check page and PDF.
+                      <>
+                        {card.credit.link && (
+                          <a className="tk-btn" href={card.credit.link} target="_blank" rel="noopener noreferrer">
+                            View credit note<span className="sr-only"> {card.reference}</span>
+                          </a>
+                        )}
+                        <a className="tk-btn" href={personCreditPDF(id, card.credit.id)} target="_blank" rel="noopener noreferrer">
+                          Download PDF<span className="sr-only"> {card.reference}</span>
+                        </a>
+                      </>
                     ) : card.type === "order" && ord?.pay ? (
                       <PayButton chat={id} order={ord} businessId={c?.business} inline={false} onPaid={paidAgain} />
                     ) : card.type === "booking" && !card.reference && card.service_id ? (
