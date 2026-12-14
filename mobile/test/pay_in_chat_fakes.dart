@@ -129,7 +129,7 @@ Map<String, Object?> bankRoute() => {
 };
 
 /// The bill, as GET /v1/bills/{id} (and …/transfer) answer it.
-Map<String, Object?> billJson({List<String> ways = const ['transfer', 'taskiem', 'wallet_now'], Map<String, Object?>? transfer, int due = 140000, Map<String, Object?>? payNow, int paying = 0}) => {
+Map<String, Object?> billJson({List<String> ways = const ['transfer', 'taskiem', 'wallet_now'], Map<String, Object?>? transfer, int due = 140000, Map<String, Object?>? payNow, int paying = 0, Map<String, Object?>? pending}) => {
   'id': 'B1',
   'link': 'L1',
   'supplier': 'S1',
@@ -153,6 +153,16 @@ Map<String, Object?> billJson({List<String> ways = const ['transfer', 'taskiem',
   'transfer': transfer,
   'ways_to_pay': due == 0 ? <String>[] : ways,
   'pay_now': ?(due == 0 ? null : (payNow ?? (ways.contains('wallet_now') || ways.contains('wallet_approval') ? walletRoute(stepUp: ways.contains('wallet_now') ? const ['pin', 'fingerprint', 'passkey'] : const []) : null))),
+  'pending': ?pending,
+};
+
+/// A payment from Taskiem under way, as GET /v1/bills/{id} says it.
+Map<String, Object?> billPending({String state = 'approval', List<String>? approvers = const ['Tunde'], String since = '2026-11-11T12:35:00Z'}) => {
+  'state': state,
+  'payment_id': 'p1',
+  'amount_kobo': 140000,
+  'approvers': ?(state == 'approval' ? approvers : null),
+  'since': since,
 };
 
 /// What POST /v1/bills/{id}/pay-now answers.

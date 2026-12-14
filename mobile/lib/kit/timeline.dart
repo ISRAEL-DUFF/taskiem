@@ -107,13 +107,16 @@ class TkTimeline extends StatelessWidget {
 
 /// A step's words under its title: 13.5, grey, whole.
 class TkStepWords extends StatelessWidget {
-  const TkStepWords(this.words, {super.key});
+  const TkStepWords(this.words, {super.key, this.color});
   final String words;
+
+  /// A state with something to do (Not sent yet): its colour; else grey.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 2),
-    child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
+    child: Text(words, style: tkText(size: 13.5, weight: color == null ? 400 : 600, lineHeight: 1.4, color: color ?? TkTheme.tokens(context).muted)),
   );
 }
 

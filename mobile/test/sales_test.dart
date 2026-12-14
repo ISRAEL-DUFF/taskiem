@@ -21,7 +21,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
 import 'looks.dart';
-import 'my_chats_test.dart' show conversation, openChat;
+import 'my_chats_test.dart' show conversation, messages, openChat;
 import 'sales_fixture.dart';
 import 'support.dart';
 
@@ -57,6 +57,7 @@ Future<http.Response?> Function(http.Request) _sales(List<http.Request> asks, {M
           's2' => salePaidWithCredit(),
           's3' => salePartPaid(),
           's6' => saleCancelled(),
+          's9' => saleNotSent(),
           _ => saleToInvoice(),
         };
     return _ok(s);
@@ -117,7 +118,82 @@ void main() {
       await t.pumpAndSettle();
       await _settle(t);
       expect(find.text('Your orders with Mama’s Kitchen'), findsOneWidget);
-      expect(find.text('Bought'), findsOneWidget, reason: 'the person bought, the business sold');
+      expect(find.text('Ordered'), findsOneWidget, reason: 'the person ordered, the business sold');
+      expect(find.text('Bought'), findsNothing);
+    });
+
+    testWidgets('the menu\'s note read again as a receipt comes in, and after the Sales pages', (t) async {
+      _phone(t, 1400);
+      final api = conversation();
+      var sold = 14;
+      api.routes['GET /v1/me/chats/c1/sales'] = (_) => {
+        ...salesList(side: 'person', title: 'Your orders with Mama’s Kitchen', party: 'Mama’s Kitchen', chat: {'kind': 'person', 'id': 'c1'}),
+        'totals': {...salesTotals, 'sales': sold},
+      };
+      final d = await openChat(t, api);
+      int summaries() => api.sent('GET', '/v1/me/chats/c1/sales').where((r) => r.url.queryParameters['summary'] == 'true').length;
+      expect(summaries(), 1);
+      // A plain message: nothing read again.
+      api.routes['GET /v1/me/chats/c1/messages'] = (_) => {
+        'messages': [
+          ...messages,
+          {'id': 'n1', 'mine': false, 'kind': 'text', 'body': 'Thanks!', 'read_at': null, 'created_at': '2026-11-16T10:40:00Z'},
+        ],
+        'more': false,
+      };
+      await t.runAsync(d.refresh);
+      await _settle(t);
+      expect(summaries(), 1);
+      // A receipt: read again.
+      sold = 15;
+      api.routes['GET /v1/me/chats/c1/messages'] = (_) => {
+        'messages': [
+          ...messages,
+          {'id': 'n1', 'mine': false, 'kind': 'text', 'body': 'Thanks!', 'read_at': null, 'created_at': '2026-11-16T10:40:00Z'},
+          {
+            'id': 'n2',
+            'mine': false,
+            'kind': 'card',
+            'body': 'Receipt RCT-2026-0117',
+            'card': {'type': 'receipt', 'reference': 'RCT-2026-0117', 'title': 'Receipt RCT-2026-0117', 'status': 'paid', 'total_kobo': 140000},
+            'read_at': null,
+            'created_at': '2026-11-16T10:41:00Z',
+          },
+        ],
+        'more': false,
+      };
+      await t.runAsync(d.refresh);
+      await _settle(t);
+      expect(summaries(), 2);
+      expect(d.sales.value?.sales, 15);
+      // Back from the Sales pages: read again.
+      await t.tap(find.bySemanticsLabel('More about this conversation'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Sales'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      await t.tap(find.bySemanticsLabel('Back to the chat'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(summaries(), 3);
+    });
+
+    testWidgets('the list: a refresh that fails keeps the list and says so', (t) async {
+      _phone(t);
+      var down = false;
+      final f = Fixture('chats');
+      final serve = _sales(<http.Request>[]);
+      final rel = SalesWith.customer(f.auth(also: (r) async => down && r.url.path.endsWith('/sales') ? _ok({'error': 'The sales could not be read'}, 500) : serve(r)), 'c1');
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SalesListPage(rel: rel)));
+      await _settle(t);
+      expect(find.text('20 × Phone case, black'), findsOneWidget);
+      down = true;
+      await t.tap(find.bySemanticsLabel('To pay'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(find.text('20 × Phone case, black'), findsOneWidget, reason: 'the list as it was');
+      expect(find.text('The sales could not be read'), findsOneWidget);
+      await t.pump(const Duration(seconds: 7));
     });
 
     testWidgets('a linked business\'s chat: Sales in the menu and in Contact info', (t) async {
@@ -301,14 +377,125 @@ void main() {
       await t.pump(const Duration(seconds: 7));
     });
 
-    testWidgets('owed, the seller: Remind them sends the invoice again', (t) async {
+    testWidgets('owed, the seller: Remind them asks first, then sends the invoice again with its key', (t) async {
       final (asks, _) = await open(t, 's1');
       expect(find.text('Pay ₦24,000'), findsNothing);
       await t.tap(find.bySemanticsLabel('Remind them'));
+      await t.pumpAndSettle();
+      expect(find.text('Send INV-0011 to Vedhub again?'), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(asks.where((r) => r.method == 'POST'), isEmpty, reason: 'nothing sent without the yes');
+      await t.tap(find.bySemanticsLabel('Remind them'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Send again'));
+      await t.pumpAndSettle();
       await _settle(t);
-      expect((asks.last.method, asks.last.url.path), ('POST', '/v1/invoices/i11/send'));
+      final sent = asks.where((r) => r.method == 'POST').toList();
+      expect(sent.map((r) => r.url.path), ['/v1/invoices/i11/send']);
+      expect(sent.single.headers['Idempotency-Key'], startsWith('send-'));
       expect(find.text('Sent again to Vedhub'), findsOneWidget);
       await t.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a remind with no answer, tried again: the same key, so it is sent once', (t) async {
+      var n = 0;
+      final (asks, _) = await open(
+        t,
+        's1',
+        more: (r) async => r.method == 'POST' && r.url.path == '/v1/invoices/i11/send' ? (n++ == 0 ? _ok({'error': 'Something went wrong'}, 502) : _ok({'ok': true})) : null,
+      );
+      for (var i = 0; i < 2; i++) {
+        await t.tap(find.bySemanticsLabel('Remind them'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Send again'));
+        await t.pumpAndSettle();
+        await _settle(t);
+        await t.pump(const Duration(seconds: 7));
+      }
+      final sent = asks.where((r) => r.method == 'POST').toList();
+      expect(sent, hasLength(2));
+      expect(sent[0].headers['Idempotency-Key'], sent[1].headers['Idempotency-Key']);
+    });
+
+    testWidgets('an invoice made and not sent: Not sent yet; Send invoice, asked first, with its key; read again', (t) async {
+      final (asks, _) = await open(t, 's9');
+      expect(find.text('Not sent yet'), findsOneWidget);
+      expect(find.text('Not invoiced'), findsOneWidget, reason: 'a draft does not invoice the order');
+      expect(find.text('Invoice this order'), findsNothing);
+      await t.tap(find.bySemanticsLabel('Send invoice'));
+      await t.pumpAndSettle();
+      expect(find.text('Send INV-0012 to Vedhub?'), findsOneWidget);
+      final reads = asks.where((r) => r.url.path.endsWith('/sales/s9')).length;
+      await t.tap(find.text('Send invoice').last);
+      await t.pumpAndSettle();
+      await _settle(t);
+      final sent = asks.where((r) => r.method == 'POST').toList();
+      expect(sent.map((r) => r.url.path), ['/v1/invoices/i12/send']);
+      expect(sent.single.headers['Idempotency-Key'], startsWith('send-'));
+      expect(find.text('INV-0012 sent to Vedhub'), findsOneWidget);
+      expect(asks.where((r) => r.url.path.endsWith('/sales/s9')).length, greaterThan(reads), reason: 'the page read again');
+      await t.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('Invoice this order, the send failed: its words; the page read again offers Send', (t) async {
+      var made = false;
+      final (asks, _) = await open(
+        t,
+        's8',
+        more: (r) async {
+          if (r.method == 'POST' && r.url.path.endsWith('/invoice')) {
+            made = true;
+            return _ok({
+              'invoice': {
+                'id': 'i12',
+                'number': 'INV-0012',
+                'status': 'draft',
+                'total_kobo': 4800000,
+                'paid_kobo': 0,
+                'due_kobo': 4800000,
+                'allow_part_payments': false,
+                'connection': 'paystack/main',
+                'created_at': '2026-12-13T09:00:00Z',
+                'created_by': 'u1',
+                'currency': 'NGN',
+                'customer': {'name': 'Vedhub'},
+                'fee_paid_by': 'business',
+                'lines': <Object>[],
+              },
+              'order_reference': 'P-M4X7T2',
+              'sent': false,
+              'problem': 'Vedhub has no phone number we can reach',
+            }, 201);
+          }
+          if (made && r.url.path.endsWith('/sales/s8')) return _ok(saleNotSent());
+          return null;
+        },
+      );
+      await t.tap(find.bySemanticsLabel('Invoice this order'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Send the invoice'));
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(asks.where((r) => r.method == 'POST'), hasLength(1));
+      expect(find.text('Invoice INV-0012 made but not sent: Vedhub has no phone number we can reach. Send it from the sale.'), findsOneWidget);
+      expect(find.bySemanticsLabel('Send invoice'), findsOneWidget);
+      expect(find.text('Not sent yet'), findsOneWidget);
+      await t.pump(const Duration(seconds: 7));
+    });
+
+    testWidgets('a refresh that fails: the page kept, the failure said', (t) async {
+      var down = false;
+      await open(t, 's2', more: (r) async => down && r.url.path.endsWith('/sales/s2') ? _ok({'error': 'The sales could not be read'}, 500) : null);
+      expect(find.text('Paid in full'), findsOneWidget);
+      down = true;
+      // Pulled down: read again.
+      await t.fling(find.text('What happened'), const Offset(0, 400), 1000);
+      await t.pumpAndSettle();
+      await _settle(t);
+      expect(find.text('Paid in full'), findsOneWidget, reason: 'the page as it was');
+      expect(find.text('The sales could not be read'), findsOneWidget, reason: 'said in a toast');
+      await t.pump(const Duration(seconds: 7));
     });
 
     testWidgets('an order with no invoice: Invoice this order, asked first; refused in the server\'s words', (t) async {

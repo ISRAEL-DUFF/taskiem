@@ -55,7 +55,8 @@ import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
 import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
 import 'pay_collect.dart' show MessageFrom, PayListBar;
-import 'sales.dart' show SalesWith, openSales, salesNote;
+import 'invoices_page.dart' show openInvoice;
+import 'sales.dart' show SalesWith, movesSales, openSales, salesNote;
 
 // --- words (lib/customerchat.ts) ---
 
@@ -480,7 +481,8 @@ class CustomerData extends ChangeNotifier {
 
   Future<void> readSales() async {
     final t = await SalesWith.customer(chats.auth, id).summary();
-    if (!_disposed) sales.value = t;
+    // Not read (offline): the note as it was.
+    if (!_disposed && t != null) sales.value = t;
   }
 
   /// The latest page; the customer's messages read as they are shown.
@@ -494,6 +496,10 @@ class CustomerData extends ChangeNotifier {
       // Opened at an older message: the newest page waits for Back to it.
       if (detached && !first) return;
       final page = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
+      // A payment, receipt or order that came in: the menu's Sales note
+      // read again.
+      final had = messages == null || first ? null : {for (final m in messages!) m.id};
+      if (had != null && page.any((x) => !had.contains(x.id) && movesSales(x.m.card?.type))) unawaited(readSales());
       if (first) hasOlder = out.more;
       messages = first ? page : latestPage(messages ?? const [], page, out.more);
       offline = false;
@@ -565,12 +571,16 @@ class CustomerData extends ChangeNotifier {
   /// A card to an app customer: an order, a pay link, an invoice, a
   /// delivery, a booking offer or a product, made by the server from the
   /// business's own records.
-  Future<void> sendCard(ReplyCustomerRequestCard card) => _reply(
-    CustomerMessage(id: '', mine: true, kind: 'card', body: '', line: both ? 'app' : null, createdAt: chats.now()),
-    (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(card: card, clientId: client)),
-    line: both ? 'app' : null,
-    same: 'card:${card.type}:${card.reference ?? ''}:${card.invoiceId ?? ''}:${card.serviceId ?? ''}:${card.itemId ?? ''}',
-  );
+  Future<void> sendCard(ReplyCustomerRequestCard card) async {
+    // Away from the newest, sending takes the thread back there first.
+    if (detached) await toLatest();
+    await _reply(
+      CustomerMessage(id: '', mine: true, kind: 'card', body: '', line: both ? 'app' : null, createdAt: chats.now()),
+      (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(card: card, clientId: client)),
+      line: both ? 'app' : null,
+      same: 'card:${card.type}:${card.reference ?? ''}:${card.invoiceId ?? ''}:${card.serviceId ?? ''}:${card.itemId ?? ''}',
+    );
+  }
 
   /// A saved thing (the business's, or the member's own: [owner]) shared
   /// with the customer (saved objects S1): a card in the app, its lines on
@@ -621,7 +631,13 @@ class CustomerData extends ChangeNotifier {
   }
 
   /// A photo, voice note or PDF to an app customer.
-  Future<void> sendFile(PickedFile f) => _reply(
+  Future<void> sendFile(PickedFile f) async {
+    // Away from the newest, sending takes the thread back there first.
+    if (detached) await toLatest();
+    await _sendFile(f);
+  }
+
+  Future<void> _sendFile(PickedFile f) => _reply(
     CustomerMessage(
       id: '',
       mine: true,
@@ -865,7 +881,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
         Navigator.of(context).popUntil((r) => r == here || r.isFirst);
         unawaited(widget.data.jump(id));
       },
-    ));
+      // Paid, invoiced or reminded there: the menu's note read again.
+    ).then((_) => widget.data.readSales()));
   }
 
   Future<void> _saveEdit(EditDraft e, String words) async {
@@ -1244,6 +1261,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                         ? () => openCreditPage(context, d.chats.auth, m.m.card!.credit!, business: d.chats.auth.me?.tenantName ?? '', words: m.m.card!.line ?? '', pdfPath: '/v1/credit-notes/${Uri.encodeComponent(m.m.card!.credit!.id)}/pdf')
                                         : null,
                                     onPdf: m.m.card?.receipt != null ? () => openDocPdf(context, d.chats.auth, '/v1/receipts/${Uri.encodeComponent(m.m.card!.receipt!.id)}/pdf', m.m.card!.receipt!.number) : null,
+                                    // An invoiced order's card: its invoice.
+                                    onInvoice: m.m.card?.invoice != null && d.chats.auth.can('invoice.read')
+                                        ? () => unawaited(openInvoice(context, d.chats.auth, m.m.card!.invoice!.id).then((_) => d.readSales()))
+                                        : null,
                                     attachment: m.m.attachment,
                                     offer: m.m.offer == true,
                                     local: m.file,

@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkSearchBox, TkSoftButton;
@@ -89,6 +90,17 @@ class SalesWith {
   }
 }
 
+/// A card that changes a chat's sales (an order, a pay link, an invoice
+/// or bill, a payment's receipt, a credit note, by its type or doc): the
+/// menu's note is read again as one comes in.
+bool movesSales(String? kind) => const {'order', 'pay', 'invoice', 'bill', 'purchase', 'receipt', 'credit'}.contains(kind);
+
+/// What Invoice this order answered, in words: sent, or made and not
+/// sent with why (the sale then offers Send).
+String invoicedWords(OrderInvoiced r) => r.sent
+    ? 'Invoice ${r.invoice.number} sent'
+    : 'Invoice ${r.invoice.number} made but not sent${(r.problem ?? '').isEmpty ? '' : ': ${r.problem}'}. Send it from the sale.';
+
 /// The note after "Sales" in a chat's menu: "14 · ₦486,500"; none before
 /// the first sale.
 String salesNote(SaleTotals? t) => t == null || t.sales == 0 ? '' : '${t.sales} · ${naira(t.soldKobo)}';
@@ -96,6 +108,21 @@ String salesNote(SaleTotals? t) => t == null || t.sales == 0 ? '' : '${t.sales} 
 /// Opens a chat's sales list. [onSeeInChat]: back to the chat, at a message.
 Future<void> openSales(BuildContext context, SalesWith rel, {ValueChanged<String>? onSeeInChat, String backLabel = 'Back to the chat'}) =>
     tkPush<void>(context, SalesListPage(rel: rel, onSeeInChat: onSeeInChat, backLabel: backLabel));
+
+/// The sale holding [number] (an order's reference, an invoice's number),
+/// opened at its page: "Invoiced as INV-0007" on an order's card, where
+/// this side has no page of the invoice's own. Not found, said.
+Future<void> openSaleOf(BuildContext context, SalesWith rel, String number, {ValueChanged<String>? onSeeInChat, String backLabel = 'Back to the chat'}) async {
+  try {
+    final r = await rel.list(q: number);
+    final s = r.sales.where((x) => x.references.contains(number)).firstOrNull;
+    if (!context.mounted) return;
+    if (s == null) return showTkToast(context, '$number isn’t among the sales here yet.', error: true);
+    await tkPush<void>(context, SaleDetailPage(rel: rel, sale: s.id, onSeeInChat: onSeeInChat, backLabel: backLabel));
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, errorWords(e), error: true);
+  }
+}
 
 // --- words ---
 
@@ -210,6 +237,8 @@ class _SalesListPageState extends State<SalesListPage> {
       setState(() => (_head = r, _sales = r.sales, _next = r.next, _more = r.more, _error = null, _loading = false));
     } on Object catch (e) {
       if (!mounted || asked != _asked) return;
+      // A page shown: kept as it was, the failure said.
+      if (_head != null) showTkToast(context, errorWords(e), error: true);
       setState(() => (_error = errorWords(e), _loading = false));
     }
   }
@@ -262,7 +291,7 @@ class _SalesListPageState extends State<SalesListPage> {
         if (tt != null)
           TkStatTiles(
             [
-              (label: seller ? 'Sold' : 'Bought', ink: t.text, value: naira(tt.soldKobo), line: _things(side, tt.sales)),
+              (label: seller ? 'Sold' : (side == 'person' ? 'Ordered' : 'Bought'), ink: t.text, value: naira(tt.soldKobo), line: _things(side, tt.sales)),
               (label: 'Paid', ink: t.text, value: naira(tt.paidKobo), line: _n(tt.receipts, 'receipt')),
               (label: seller ? 'Still owed' : 'Still to pay', ink: t.text, value: naira(tt.owedKobo), line: _things(side, tt.owedSales)),
               (label: seller ? 'Their credit with you' : 'Your credit with them', ink: t.text, value: naira(tt.creditKobo), line: _n(tt.creditNotes, 'credit note')),
@@ -362,7 +391,10 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
       final p = await widget.rel.sale(widget.sale);
       if (mounted) setState(() => (_page = p, _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (!mounted) return;
+      // A page shown: kept as it was, the failure said.
+      if (_page != null) showTkToast(context, errorWords(e), error: true);
+      setState(() => _error = errorWords(e));
     }
   }
 
@@ -388,11 +420,39 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     if (mounted) setState(() => _busy = false);
   }
 
-  /// Remind them: the invoice sent again.
-  Future<void> _remind(SalePageActionsRemind r) => _run(() async {
-    await _auth.transport.send('POST', r.path, body: const {});
-    if (mounted) showTkToast(context, 'Sent again to ${_page?.titleParty ?? 'them'}');
+  /// One key a send: a second tap while the first is answered (or a
+  /// retry of one that got no answer) sends once (POST /v1/invoices/{id}/send).
+  final _sendKey = RequestKey(prefix: 'send');
+
+  Future<void> _sendInvoice(String path, String invoice, String done) => _run(() async {
+    await _auth.transport.send('POST', path, body: const {}, headers: {'Idempotency-Key': _sendKey.of({'invoice': invoice, 'path': path})});
+    _sendKey.done();
+    if (mounted) showTkToast(context, done);
+    await _load();
   });
+
+  /// The invoice's number, from the sale's steps.
+  String _numberOf(String invoice) => _page?.steps.where((s) => s.doc?.type == 'invoice' && s.doc?.id == invoice).lastOrNull?.doc?.number ?? 'the invoice';
+
+  /// Remind them: asked first, then the invoice sent again.
+  Future<void> _remind(SalePageActionsRemind r) async {
+    if (_busy) return;
+    final who = _page?.titleParty ?? 'them';
+    final number = _numberOf(r.invoiceId);
+    final yes = await askSure(context, title: 'Send $number to $who again?', ok: 'Send again');
+    if (!yes || !mounted) return;
+    await _sendInvoice(r.path, r.invoiceId, 'Sent again to $who');
+  }
+
+  /// Send invoice: the order's invoice made and not sent yet, asked first.
+  Future<void> _send(SalePageActionsSend a) async {
+    if (_busy) return;
+    final who = _page?.titleParty ?? 'them';
+    final number = _numberOf(a.invoiceId);
+    final yes = await askSure(context, title: 'Send $number to $who?', ok: 'Send invoice');
+    if (!yes || !mounted) return;
+    await _sendInvoice(a.path, a.invoiceId, '$number sent to $who');
+  }
 
   /// Invoice this order: asked first, made and sent, the page read again.
   Future<void> _invoiceOrder(SalePageActionsInvoiceOrder o) async {
@@ -406,7 +466,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     if (!yes || !mounted) return;
     await _run(() async {
       final r = await _auth.api.invoiceStorefrontOrder(body: const InvoiceStorefrontOrderRequest(), reference: o.orderReference);
-      if (mounted) showTkToast(context, 'Invoice ${r.invoice.number} sent');
+      if (mounted) showTkToast(context, invoicedWords(r), error: !r.sent);
       await _load();
     });
   }
@@ -498,12 +558,14 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     final message = _message;
     final Widget primary = a.pay != null
         ? TkCta(label: 'Pay ${naira(a.pay!.amountKobo)}', icon: 'b-wallet', waits: false, onTap: _busy ? null : () => unawaited(_pay(a.pay!)))
+        : a.send != null
+        ? TkCta(label: 'Send invoice', icon: 'b-send', waits: false, onTap: _busy ? null : () => unawaited(_send(a.send!)))
         : a.remind != null
         ? TkCta(label: 'Remind them', icon: 'b-bell', waits: false, onTap: _busy ? null : () => unawaited(_remind(a.remind!)))
         : a.invoiceOrder != null
         ? TkCta(label: 'Invoice this order', icon: 'b-file', waits: false, onTap: _busy ? null : () => unawaited(_invoiceOrder(a.invoiceOrder!)))
         : TkCta(label: 'Download all', icon: 'b-download', waits: false, onTap: _download);
-    final downloadInMenu = a.pay != null || a.remind != null || a.invoiceOrder != null;
+    final downloadInMenu = a.pay != null || a.send != null || a.remind != null || a.invoiceOrder != null;
     final foot = seeInChat
         ? TkButtonRow([
             // Off (dimmed) when no step of it came in a message.
@@ -604,7 +666,9 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
       'credit' => 'b-card',
       _ => 'b-x',
     };
-    final done = !voided && (s.kind == 'order' || s.kind == 'invoice' || s.kind == 'payment');
+    // The order's invoice made and not sent yet: not done, said so.
+    final notSent = s.kind == 'invoice' && s.state == 'not_sent';
+    final done = !voided && !notSent && (s.kind == 'order' || s.kind == 'invoice' || s.kind == 'payment');
     final rows = <({String label, int amountKobo})>[
       if (s.kind == 'order' || (s.kind == 'invoice' && !p.ordered)) for (final l in s.lines ?? const <SaleLine>[]) (label: l.text, amountKobo: l.amountKobo),
       // A total under its lines says it twice: the lines are enough.
@@ -628,6 +692,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
       title: s.title,
       time: saleWhen(s.at),
       body: [
+        if (notSent) TkStepWords('Not sent yet', color: TkLook.of(context).orangeInk),
         if ((s.words ?? '').isNotEmpty) TkStepWords(s.words!),
         if ((s.progress ?? const []).isNotEmpty) TkProgressChips(chips: [for (final (i, x) in s.progress!.indexed) (words: _progressWords(x, first: i == 0), on: !const {'cancelled', 'refund_due', 'refunded', 'declined'}.contains(x.status))]),
         if (d != null || rows.isNotEmpty)

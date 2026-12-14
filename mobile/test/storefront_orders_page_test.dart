@@ -1015,6 +1015,59 @@ void main() {
     await t.pump(const Duration(seconds: 7));
   });
 
+  testWidgets('Invoice this order, the send failed: its words; ⋯ then offers Send invoice, which sends the same invoice', (t) async {
+    var made = false;
+    http.Response ok(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+    Map<String, Object?> invoiced({required bool sent}) => {
+      'invoice': {
+        'id': 'i12', 'number': 'INV-0012', 'status': sent ? 'sent' : 'draft', 'total_kobo': 650000, 'paid_kobo': 0, 'due_kobo': 650000,
+        'allow_part_payments': false, 'connection': 'paystack/main', 'created_at': '2026-11-12T10:00:00Z', 'created_by': 'u1', 'currency': 'NGN',
+        'customer': {'name': 'Ngozi'}, 'fee_paid_by': 'business', 'lines': <Object>[],
+      },
+      'order_reference': 'OR-5K2Q',
+      'sent': sent,
+      if (!sent) 'problem': 'Ngozi has no phone number we can reach',
+    };
+    final r = await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      also: (req) async {
+        final p = Uri.decodeComponent(req.url.path);
+        if (p == '/v1/customer-sales/order:OR-5K2Q/sales') {
+          return ok(salesList(title: 'Sales to Ngozi', party: 'Ngozi', rows: [saleRow('o5', 'order', ['OR-5K2Q'], '2 × Jollof rice', '2026-11-12T10:00:00Z', 650000, 'to_pay')]));
+        }
+        if (p == '/v1/customer-sales/order:OR-5K2Q/sales/o5') return ok({...(made ? saleNotSent() : saleToInvoice()), 'id': 'o5'});
+        if (req.method == 'POST' && p == '/v1/storefront/orders/OR-5K2Q/invoice') {
+          final first = !made;
+          made = true;
+          return ok(invoiced(sent: !first), first ? 201 : 200);
+        }
+        return null;
+      },
+    );
+    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Invoice this order'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send the invoice'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(find.text('Invoice INV-0012 made but not sent: Ngozi has no phone number we can reach. Send it from the sale.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+    await t.tap(find.bySemanticsLabel('More about this order'));
+    await t.pumpAndSettle();
+    expect(find.text('Invoice this order'), findsNothing);
+    await t.tap(find.text('Send invoice'));
+    await t.pumpAndSettle();
+    expect(find.text('Send the invoice of order OR-5K2Q?'), findsOneWidget);
+    await t.tap(find.text('Send invoice').last);
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(r.sent.where((x) => x.startsWith('POST /v1/storefront/orders/OR-5K2Q/invoice')), hasLength(2));
+    expect(find.text('Invoice INV-0012 sent'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+  });
+
   testWidgets('an order with nothing to invoice: no ⋯ for it, no sales row without sales', (t) async {
     await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now));
     expect(find.bySemanticsLabel('More about this order'), findsNothing);

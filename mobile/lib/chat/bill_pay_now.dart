@@ -26,6 +26,7 @@ import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -47,8 +48,17 @@ String sentToApprove(List<String> names) => 'Sent to ${approversWords(names)} to
 /// Wallet to wallet, as the sheet says it.
 const walletToWallet = 'Taskiem wallet to Taskiem wallet · Free · Arrives at once';
 
-/// Said when a transfer number is open for the bill.
-const transferOpenWarning = 'You asked for a transfer number. Haven’t sent it? Paying from your wallet closes that number. Already sent it? Wait a minute: a transfer can take that long to show here.';
+/// Said when a transfer number is open for the bill: its title, and the
+/// rest under it.
+const transferOpenTitle = 'You asked for a transfer number';
+const transferOpenWords = 'Haven’t sent it? Paying from your wallet closes that number. Already sent it? Wait a minute: a transfer can take that long to show here.';
+
+/// Said first when how it goes changed since the sheet showed it.
+const routeChangedTitle = 'How this payment goes has changed';
+const routeChangedWords = 'Check it, then confirm again.';
+
+/// The bank's note's title (its words, the server's, under it).
+const byBankTitle = 'By bank transfer';
 
 /// What the PIN sheet says over the pad: how it goes (wallet to wallet,
 /// or the bank's words with its fee), the wallet now and after, and the
@@ -71,10 +81,13 @@ class BillPayHead extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final wallet = route.route == 'wallet';
-    Widget box(String words, {required Color bg, required Color ink}) => Container(
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-      child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: ink)),
+    // The notes in the kit's own (TkCallout): a title, the words under it
+    // whole.
+    Widget note(String icon, Color color, String title, String words) => Semantics(
+      container: true,
+      label: '$title. $words',
+      excludeSemantics: true,
+      child: TkCallout(leading: TkSquare(icon, color: color), title: title, sub: words, subLines: 6, color: color),
     );
     Widget row(String label, int kobo) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -88,13 +101,12 @@ class BillPayHead extends StatelessWidget {
       ),
     );
     final fee = wallet ? 0 : (route.feeKobo ?? 0);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (changed) ...[
-          box('How this payment goes has changed. Check it, then confirm again.', bg: look.orange.withValues(alpha: 0.16), ink: dark ? t.text : look.orangeInk),
+          note('b-alert', look.orange, routeChangedTitle, routeChangedWords),
           const SizedBox(height: 8),
         ],
         if (wallet)
@@ -110,7 +122,7 @@ class BillPayHead extends StatelessWidget {
             ),
           )
         else
-          box(route.note, bg: look.soft, ink: t.text),
+          note('b-bank', look.teal, byBankTitle, route.note),
         if (balanceKobo != null) ...[
           const SizedBox(height: 10),
           row('Wallet now', balanceKobo!),
@@ -118,7 +130,7 @@ class BillPayHead extends StatelessWidget {
         ],
         if (transferOpen) ...[
           const SizedBox(height: 10),
-          box(transferOpenWarning, bg: look.orange.withValues(alpha: 0.16), ink: dark ? t.text : look.orangeInk),
+          note('b-clock', look.orange, transferOpenTitle, transferOpenWords),
         ],
       ],
     );
@@ -175,7 +187,9 @@ Future<PayBillNowResponse?> payBillFromWallet(
 }) async {
   final Bill b;
   try {
-    b = await auth.api.getBill(id: bill);
+    // The sheet opens: the bank's fee asked for now (?quote=true), never
+    // on the card's live reads.
+    b = await auth.api.getBill(id: bill, quote: 'true');
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, errorWords(e), error: true);
     return null;
@@ -356,18 +370,41 @@ class BillsLive extends ChangeNotifier {
   /// It could not be read (an older server): the card keeps its old Pay.
   bool failed(String id) => _failed.contains(id);
 
-  /// Paid from the wallet and still on its way (paying).
-  bool paying(String id) => _paying.contains(id) && _bills[id]?.status != 'paid';
+  /// Paid from the wallet and still on its way (paying): as the bill says
+  /// (`pending` paying), or as pay-now answered until it is read.
+  bool paying(String id) => (_paying.contains(id) || _bills[id]?.pending?.state == 'paying') && _bills[id]?.status != 'paid';
 
-  /// "Sent to Tunde to approve", once staff asked.
-  String? sentTo(String id) => _sentTo[id];
+  /// "Sent to Tunde to approve": as the bill says (`pending` approval), so
+  /// it is there when the chat is opened again; what pay-now answered only
+  /// until the bill is read.
+  String? sentTo(String id) {
+    final p = _bills[id]?.pending;
+    if (p != null && p.state == 'approval') return sentToApprove(p.approvers ?? const []);
+    return _sentTo[id];
+  }
+
+  /// The line under the bill's card while a payment from Taskiem is under
+  /// way: "Sent to Tunde to approve", or "Paying…"; and since when, when
+  /// the bill says.
+  ({String words, DateTime? since})? pendingLine(String id) {
+    final sent = sentTo(id);
+    final p = _bills[id]?.pending;
+    if (sent != null) return (words: sent, since: p?.state == 'approval' ? p!.since : null);
+    if (p != null && p.state == 'paying' && _bills[id]?.status != 'paid') return (words: 'Paying…', since: p.since);
+    return null;
+  }
 
   Future<void> reload(String id) async {
     try {
       final b = await auth.api.getBill(id: id);
       _bills[id] = b;
       _failed.remove(id);
-      if (b.status == 'paid' || (b.payingKobo == 0 && b.dueKobo == 0)) _paying.remove(id);
+      // The bill is the truth now: the optimistic words give way to it.
+      _sentTo.remove(id);
+      // Ended (paid, or failed: nothing under way any more).
+      if (b.status == 'paid' || (b.payingKobo == 0 && (b.dueKobo == 0 || b.pending == null))) _paying.remove(id);
+      // A payment under way when the chat opened: followed until it ends.
+      if (b.pending?.state == 'paying' && b.status != 'paid' && _paying.add(id)) _follow(id);
     } on Object {
       if (!_bills.containsKey(id)) _failed.add(id);
     }
@@ -394,7 +431,7 @@ class BillsLive extends ChangeNotifier {
     if (n > 40) return;
     _timers[id] = Timer(every, () async {
       await reload(id);
-      if (!_gone && _paying.contains(id) && _bills[id]?.status != 'paid') _follow(id, n + 1);
+      if (!_gone && paying(id)) _follow(id, n + 1);
     });
   }
 

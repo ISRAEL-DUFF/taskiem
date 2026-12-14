@@ -468,7 +468,9 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
         if (b != null) {
           final ways = b.waysToPay ?? const <String>[];
           final transfer = ways.contains('transfer');
-          final wallet = ways.contains('wallet_now') || ways.contains('wallet_approval');
+          // None while a payment from Taskiem is under way (sent for
+          // approval, or paying): the line under the card says which.
+          final wallet = b.pending == null && (ways.contains('wallet_now') || ways.contains('wallet_approval'));
           if (b.dueKobo <= 0 || acts.bills!.paying(card.id ?? ref)) return const [];
           if (transfer || wallet) {
             return [

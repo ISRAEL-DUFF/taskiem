@@ -37,7 +37,7 @@ import '../kit/mobile.dart';
 import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
 import 'groups.dart' show askSure;
-import 'sales.dart' show SalesWith, openSales;
+import 'sales.dart' show SalesWith, invoicedWords, openSales;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -612,6 +612,10 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
   SalesList? _sales;
   bool _invoiceable = false;
 
+  /// Its invoice made and not sent yet (a send that failed): the same ⋯
+  /// row sends it (Send invoice).
+  bool _unsent = false;
+
   SalesWith get _salesWith => SalesWith.doc(_auth, 'order:${widget.reference}');
 
   Future<void> _readSales() async {
@@ -619,28 +623,35 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     try {
       final list = await _salesWith.list(q: widget.reference);
       final sale = list.sales.where((s) => s.kind == 'order' && s.references.firstOrNull == widget.reference).firstOrNull;
-      var may = false;
+      var may = false, unsent = false;
       // An order of no invoice, not cancelled, with something left: the
       // sale's page says whether it may be invoiced (not a linked
-      // business's), for whoever manages invoices.
+      // business's), or its invoice made and not sent yet sent, for
+      // whoever manages invoices.
       if (sale != null && sale.references.length == 1 && sale.state != 'cancelled' && sale.leftKobo > 0 && _auth.can('invoice.manage')) {
-        may = (await _salesWith.sale(sale.id)).actions.invoiceOrder != null;
+        final a = (await _salesWith.sale(sale.id)).actions;
+        unsent = a.send != null && a.invoiceOrder == null;
+        may = a.invoiceOrder != null || unsent;
       }
-      if (mounted) setState(() => (_sales = list, _invoiceable = may));
+      if (mounted) setState(() => (_sales = list, _invoiceable = may, _unsent = unsent));
     } on Object {
       // No sales row: the page is the same without it.
     }
   }
 
-  /// Invoice this order: asked first, made and sent (409 said as it is).
+  /// Invoice this order: asked first, made and sent (409 said as it is);
+  /// one made and not sent yet is sent (the same call). Not sent, the
+  /// server's words, and the ⋯ row stays as Send invoice.
   Future<void> _invoice() async {
-    final yes = await askSure(context, title: 'Invoice order ${widget.reference}?', body: 'An invoice of what is left to pay, sent to the customer.', ok: 'Send the invoice');
+    final yes = _unsent
+        ? await askSure(context, title: 'Send the invoice of order ${widget.reference}?', body: 'It was made but not sent to the customer.', ok: 'Send invoice')
+        : await askSure(context, title: 'Invoice order ${widget.reference}?', body: 'An invoice of what is left to pay, sent to the customer.', ok: 'Send the invoice');
     if (!yes || !mounted) return;
     setState(() => (_busy = true, _actError = null));
     try {
       final r = await _auth.api.invoiceStorefrontOrder(body: const InvoiceStorefrontOrderRequest(), reference: widget.reference);
-      if (mounted) showTkToast(context, 'Invoice ${r.invoice.number} sent');
-      if (mounted) setState(() => _invoiceable = false);
+      if (mounted) showTkToast(context, invoicedWords(r), error: !r.sent);
+      if (mounted) setState(() => (_invoiceable = !r.sent, _unsent = !r.sent));
       unawaited(_readSales());
     } on ApiError catch (e) {
       if (mounted) showTkToast(context, e.message, error: true);
@@ -719,7 +730,7 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
       context,
       title: 'Order ${widget.reference}',
       choices: [
-        if (_invoiceable) ('invoice', 'Invoice this order'),
+        if (_invoiceable) ('invoice', _unsent ? 'Send invoice' : 'Invoice this order'),
         if (rider != null) ('back', 'Take it back from $rider'),
       ],
     );

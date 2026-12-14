@@ -22,8 +22,11 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/file_card.dart' show PdfViewerScreen, pdfPages;
 import 'package:taskiem/chat/my_chat.dart';
+import 'package:taskiem/chat/pay_from_wallet.dart' show youPaysTitle;
+import 'package:taskiem/chat/sales.dart' show SaleDetailPage;
 import 'package:taskiem/chat/receipts.dart';
 import 'package:taskiem/chat/taskiem.dart';
+import 'package:taskiem/kit/look.dart' show TkCallout;
 import 'package:taskiem/kit/page.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -31,6 +34,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'guidelines.dart';
 import 'looks.dart';
 import 'pay_in_chat_fakes.dart';
+import 'sales_fixture.dart' show salePartPaid, saleRow, salesList;
 import 'passkey_test.dart' show FakePasskeys;
 import 'support.dart';
 
@@ -92,6 +96,7 @@ void main() {
     expect(approversWords(['Tunde']), 'Tunde');
     expect(approversWords(['Tunde', 'Ada', 'Bola']), 'Tunde, Ada and Bola');
     expect(sentToApprove(['Tunde']), 'Sent to Tunde to approve');
+    expect(youPaysTitle('invoiced'), 'Pay the invoice instead');
     final l = receiptLineOf('Received ₦1,400 from Vedhub · RCT-2026-0042')!;
     expect((l.number, l.from, l.credit), ('RCT-2026-0042', 'Vedhub', false));
     expect(receiptLineOf('₦1,400 from Vedhub kept as their credit · CRN-2026-0003')!.credit, isTrue);
@@ -153,9 +158,9 @@ void main() {
   });
 
   group('Pay from wallet on a bill', () {
-    Future<List<http.Request>> pay(WidgetTester t, Object Function(int n) answer, {Map<String, Object?> Function()? bill, String pin = '1234'}) async {
+    Future<List<http.Request>> pay(WidgetTester t, Object Function(int n) answer, {Map<String, Object?> Function()? bill, String pin = '1234', List<http.Request>? seen}) async {
       _phone(t);
-      final calls = <http.Request>[];
+      final calls = seen ?? <http.Request>[];
       var n = 0;
       await _linked(
         t,
@@ -178,8 +183,12 @@ void main() {
       return calls.where((r) => r.method == 'POST' && r.url.path == '/v1/bills/B1/pay-now').toList();
     }
 
-    testWidgets('paid: the PIN, the route and its key sent; the toast', (t) async {
-      final sent = await pay(t, (_) => payNowAnswer('paid'));
+    testWidgets('paid: the PIN, the route and its key sent; the toast; the fee asked for only as the sheet opened', (t) async {
+      final calls = <http.Request>[];
+      final sent = await pay(t, (_) => payNowAnswer('paid'), seen: calls);
+      final reads = calls.where((r) => r.method == 'GET' && r.url.path == '/v1/bills/B1').toList();
+      expect(reads.where((r) => r.url.queryParameters['quote'] == 'true'), hasLength(1), reason: 'the PIN sheet opened once');
+      expect(reads.where((r) => !r.url.queryParameters.containsKey('quote')), isNotEmpty, reason: 'the card\'s live reads ask no quote');
       expect(sent, hasLength(1));
       expect(jsonDecode(sent.single.body), {'pin': '1234', 'route': 'wallet'});
       expect(sent.single.headers['Idempotency-Key'], startsWith('bill-'));
@@ -219,7 +228,10 @@ void main() {
       expect(find.text('Wrong PIN. 2 tries left.'), findsOneWidget);
       await _pin(t, '1234');
       expect(find.textContaining('has no Taskiem wallet, so this goes by bank transfer'), findsOneWidget);
-      expect(find.text('How this payment goes has changed. Check it, then confirm again.'), findsOneWidget);
+      expect(find.text(byBankTitle), findsOneWidget);
+      expect(find.text(routeChangedTitle), findsOneWidget);
+      expect(find.text(routeChangedWords), findsOneWidget);
+      expect(find.byType(TkCallout), findsNWidgets(2), reason: 'the kit\'s notes, not boxes drawn by hand');
       await _pin(t, '1234');
       expect(find.textContaining('Paying Mama Tunde\'s Market'), findsOneWidget);
       await _drain(t);
@@ -228,13 +240,19 @@ void main() {
     testWidgets('staff: Ask to pay from wallet sends it; the chat says who approves', (t) async {
       _phone(t);
       final calls = <http.Request>[];
+      var asked = false;
       await _linked(
         t,
         linkedChat(
           extra: [billCard()],
-          bill: () => billJson(ways: const ['transfer', 'taskiem', 'wallet_approval']),
+          // Once asked, the bill says so (pending), and offers no wallet way.
+          bill: () => asked ? billJson(ways: const ['transfer'], pending: billPending()) : billJson(ways: const ['transfer', 'taskiem', 'wallet_approval']),
           calls: calls,
-          also: (req) async => req.method == 'POST' && req.url.path == '/v1/bills/B1/pay-now' ? okJson(payNowAnswer('approval', approvers: ['Tunde']), 202) : null,
+          also: (req) async {
+            if (req.method != 'POST' || req.url.path != '/v1/bills/B1/pay-now') return null;
+            asked = true;
+            return okJson(payNowAnswer('approval', approvers: ['Tunde']), 202);
+          },
         ),
       );
       expect(_label('Pay from wallet'), findsNothing);
@@ -243,6 +261,34 @@ void main() {
       expect(sent, hasLength(1));
       expect(jsonDecode(sent.single.body), {'route': 'wallet'}, reason: 'no PIN: it goes for approval');
       expect(find.text('Sent to Tunde to approve'), findsNWidgets(2), reason: 'the line under the bill and the toast');
+      expect(_label('Ask to pay from wallet'), findsNothing, reason: 'not while it waits');
+      await _drain(t);
+      // Opened again: the bill still says so.
+      await _linked(t, linkedChat(extra: [billCard()], bill: () => billJson(ways: const ['transfer'], pending: billPending())));
+      expect(find.text('Sent to Tunde to approve'), findsOneWidget, reason: 'read from the bill, not kept in the phone');
+      expect(_label('Ask to pay from wallet'), findsNothing);
+      expect(_label('Pay from wallet'), findsNothing);
+      await _drain(t);
+    });
+
+    testWidgets('opened again while a payment is on its way: Paying…, no wallet way, until the bill reads paid', (t) async {
+      _phone(t);
+      var paid = false;
+      await _linked(
+        t,
+        linkedChat(
+          extra: [billCard()],
+          bill: () => paid ? billJson(due: 0) : billJson(ways: const ['transfer'], paying: 140000, pending: billPending(state: 'paying')),
+        ),
+      );
+      expect(find.text('Paying…'), findsOneWidget);
+      expect(find.text('Paying'), findsOneWidget, reason: 'its state');
+      expect(_label('Pay from wallet'), findsNothing);
+      paid = true;
+      await t.pump(const Duration(seconds: 3));
+      await _settle(t);
+      expect(find.text('Paid'), findsOneWidget);
+      expect(find.text('Paying…'), findsNothing);
       await _drain(t);
     });
 
@@ -284,7 +330,9 @@ void main() {
       _phone(t, 900);
       await _linked(t, linkedChat(extra: [billCard(), transferCard()], bill: () => billJson(transfer: openTransfer())));
       await _press(t, 'Pay from wallet');
-      expect(find.text(transferOpenWarning), findsOneWidget);
+      expect(find.text(transferOpenTitle), findsOneWidget);
+      expect(find.text(transferOpenWords), findsOneWidget);
+      expect(find.byType(TkCallout), findsOneWidget);
       await looks(t, 'pay-pin-sheet');
       await _drain(t);
     });
@@ -427,6 +475,74 @@ void main() {
       await _press(t, 'Download');
       expect(api.sent('GET', '/v1/me/chats/c1/receipts/r-RCT-2026-0117/pdf'), hasLength(1));
       expect(find.byType(PdfViewerScreen), findsOneWidget);
+      await _drain(t);
+    });
+
+    testWidgets('an invoiced order: Invoiced as INV-0032, no way to pay of its own; its number closed; the sale opens', (t) async {
+      Map<String, Object?> order() => {
+        'id': 'm-ord',
+        'mine': false,
+        'kind': 'card',
+        'body': 'Order P-H2K9W1',
+        'card': {
+          'type': 'pay',
+          'reference': 'P-H2K9W1',
+          'title': 'Order P-H2K9W1',
+          'status': 'accepted',
+          'total_kobo': 2400000,
+          'due_kobo': 2400000,
+          'url': 'https://pay.taskiem.test/o/P-H2K9W1',
+          'invoice': {'id': 'i32', 'number': 'INV-0032', 'status': 'part_paid'},
+        },
+        'read_at': null,
+        'created_at': '2026-11-16T12:01:00Z',
+      };
+      _phone(t);
+      final api = personChatApi(() => [order()]);
+      api.routes['GET /v1/me/chats/c1/orders/P-H2K9W1/transfer'] = (_) => {
+        'order': 'P-H2K9W1',
+        'reference': 'P-H2K9W1',
+        'due_kobo': 0,
+        'state': 'closed',
+        'closed_by': 'invoiced',
+        'invoiced_as': {'id': 'i32', 'number': 'INV-0032', 'status': 'part_paid'},
+        'bank_name': 'Wema Bank',
+        'account_number': '7821004963',
+        'account_name': 'Taskiem / Ada’s Kitchen',
+        'amount_kobo': 2400000,
+        'expires_at': personAt.add(const Duration(minutes: 20)).toIso8601String(),
+      };
+      api.routes['GET /v1/me/chats/c1/sales'] = (r) => salesList(
+        side: 'person',
+        title: 'Your orders with Ada’s Kitchen',
+        party: 'Ada’s Kitchen',
+        rows: [saleRow('s32', 'order', ['P-H2K9W1', 'INV-0032'], 'Party tray', '2026-11-16T12:01:00Z', 2400000, 'part_paid', paid: 1200000, receipts: 1)],
+      );
+      api.routes['GET /v1/me/chats/c1/sales/s32'] = (_) => salePartPaid(side: 'person', party: 'Ada’s Kitchen');
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyChatScreen(data: MyChatData(api.auth(), 'c1', follow: false, now: () => personAt))));
+      await _settle(t);
+      expect(find.text('Invoiced as INV-0032'), findsOneWidget);
+      expect(find.text('Part-paid'), findsOneWidget, reason: 'the invoice\'s state');
+      expect(find.byType(PayButtons), findsNothing);
+      expect(_label('Pay from my wallet'), findsNothing);
+      expect(find.text('Pay'), findsNothing, reason: 'its pay link is not offered: it is paid through the invoice');
+      expect(find.text('Closed: this order was invoiced as INV-0032. Pay the invoice instead.'), findsOneWidget);
+      await _press(t, 'Invoiced as INV-0032');
+      expect(api.sent('GET', '/v1/me/chats/c1/sales').where((r) => r.url.queryParameters['q'] == 'INV-0032'), hasLength(1));
+      await t.pumpAndSettle();
+      expect(find.byType(SaleDetailPage), findsOneWidget);
+      expect(api.sent('GET', '/v1/me/chats/c1/sales/s32'), hasLength(1));
+      await _drain(t);
+    });
+
+    testWidgets('a receipt voided, in other words: its line, by its state', (t) async {
+      await open(t, () => [
+        invoiceMessage(),
+        personReceiptMessage(voided: true),
+        personReceiptMessage(voided: true, id: 'm-void', line: 'Reçu RCT-2026-0117 annulé.', at: '2026-11-16T12:09:00Z'),
+      ]);
+      expect(find.textContaining('annulé.', findRichText: true), findsOneWidget);
+      expect(find.text('Voided'), findsOneWidget, reason: 'the receipt\'s own card, once');
       await _drain(t);
     });
 

@@ -231,6 +231,28 @@ Map<String, Object?> saleToInvoice() => {
   ],
 };
 
+/// An order whose invoice was made and not sent yet, the seller's (Send
+/// invoice): the order's own figures, not invoiced.
+Map<String, Object?> saleNotSent() => {
+  ...saleToInvoice(),
+  'actions': {
+    'send': {'invoice_id': 'i12', 'path': '/v1/invoices/i12/send'},
+  },
+  'steps': [
+    ...(saleToInvoice()['steps'] as List),
+    {
+      'kind': 'invoice',
+      'at': '2026-12-13T09:00:00Z',
+      'title': 'Invoice INV-0012',
+      'state': 'not_sent',
+      'rows': [
+        {'label': 'Total', 'amount_kobo': 4800000},
+      ],
+      'doc': {'type': 'invoice', 'id': 'i12', 'number': 'INV-0012', 'pdf_path': '/v1/customer-chats/c1/sales/s9/invoices/i12/pdf'},
+    },
+  ],
+};
+
 /// P-Z1R4D6: cancelled after it was accepted.
 Map<String, Object?> saleCancelled() => {
   ..._base(salesRows[5], side: 'seller', title: 'Order P-Z1R4D6', invoiced: false),

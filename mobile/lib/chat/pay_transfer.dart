@@ -54,10 +54,15 @@ class TransferNow {
     this.longer = false,
     this.wallet = false,
     this.closedBy = '',
+    this.invoicedAs = '',
   });
 
-  /// Closed: what paid it instead (wallet, paid), so not to send to it.
+  /// Closed: what paid it instead (wallet, paid), or (an order's) that it
+  /// was invoiced, so not to send to it.
   final String closedBy;
+
+  /// An order's, invoiced: the invoice it is paid through (INV-0007).
+  final String invoicedAs;
 
   /// The person's own wallet can pay it (a customer's invoice:
   /// `pay_from_wallet`): Pay from my wallet beside the number.
@@ -129,6 +134,7 @@ class TransferNow {
       longer: c.longer ?? false,
       wallet: c.payFromWallet == true && c.state != 'paid' && c.state != 'closed',
       closedBy: c.closedBy ?? '',
+      invoicedAs: c.invoicedAs?.number ?? '',
     );
   }
 
@@ -151,8 +157,17 @@ class TransferNow {
     longer: longer,
     wallet: false,
     closedBy: closedBy,
+    invoicedAs: invoicedAs,
   );
 }
+
+/// A closed number's words: what paid it instead, or the invoice an
+/// order is paid through now.
+String transferClosedWords(TransferNow s) => switch (s.closedBy) {
+  'invoiced' => 'Closed: this order was invoiced${s.invoicedAs.isEmpty ? '' : ' as ${s.invoicedAs}'}. Pay the invoice instead.',
+  'wallet' || '' => 'Closed: paid from your wallet. Don’t send to this number.',
+  _ => 'Closed: it was paid. Don’t send to this number.',
+};
 
 /// A time left as a clock: "29:12", "4:05", "1:59:30".
 String clockLeft(Duration left) {
@@ -328,7 +343,7 @@ class TransferCard extends StatelessWidget {
           _Struck(kobo: s.amountKobo),
           Semantics(
             liveRegion: true,
-            child: line(s.closedBy == 'wallet' || s.closedBy.isEmpty ? 'Closed: paid from your wallet. Don’t send to this number.' : 'Closed: it was paid. Don’t send to this number.', size: 15, weight: 600, color: t.text),
+            child: line(transferClosedWords(s), size: 15, weight: 600, color: t.text),
           ),
         ],
         _ => [

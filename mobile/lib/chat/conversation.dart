@@ -73,7 +73,7 @@ import 'words.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'pay_collect.dart' show PayListBar;
-import 'sales.dart' show SalesWith, openSales, salesNote;
+import 'sales.dart' show SalesWith, movesSales, openSales, salesNote;
 import '../school/results_sheets.dart' show uploadChatSheet;
 import '../school/results_words.dart' show ResultsCan, isSheetName;
 
@@ -490,7 +490,8 @@ class ConversationData extends ChangeNotifier {
   Future<void> readSales() async {
     if (!salesAllowed) return;
     final t = await SalesWith.link(chats.auth, conv.link).summary();
-    if (!_disposed) sales.value = t;
+    // Not read (offline): the note as it was.
+    if (!_disposed && t != null) sales.value = t;
   }
 
   /// Opens at the newest page, the first unread marked (lib/thread.ts firstUnread).
@@ -616,6 +617,9 @@ class ConversationData extends ChangeNotifier {
     }
     _merge(out.messages);
     _changed();
+    // A payment, receipt or order that came in: the menu's Sales note
+    // read again.
+    if (out.messages.any((m) => movesSales(m.card?.doc))) unawaited(readSales());
     await _markRead(out.messages);
     if (out.messages.length >= _page) await pull();
   }
@@ -1556,7 +1560,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
         Navigator.of(context).popUntil((r) => r == here || r.isFirst);
         unawaited(widget.data.jump(id));
       },
-    ));
+      // Paid or invoiced there: the menu's note read again.
+    ).then((_) => widget.data.readSales()));
   }
 
   /// The head's ⋯ menu: Contact info; Pin, Mute and Archive for those who
@@ -2148,14 +2153,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
         // ₦1,400 by transfer"); under a bill staff sent for approval, to
         // whom.
         final note = card?.doc == 'receipt' && (card!.note ?? '').isNotEmpty ? card.note! : null;
-        final sent = head ? _bills.sentTo(billId) : null;
+        // Read from the bill (`pending`), so it is there when the chat is
+        // opened again.
+        final sent = head ? _bills.pendingLine(billId) : null;
         if (note != null || sent != null) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (note != null) DiaryLine(words: note, when: clock(m.m.createdAt), time: clock(m.m.createdAt)),
               bubble,
-              if (sent != null) DiaryLine(words: sent, when: 'Now', icon: 'clock'),
+              if (sent != null) DiaryLine(words: sent.words, when: sent.since == null ? 'Now' : clock(sent.since!), time: sent.since == null ? null : clock(sent.since!), icon: 'clock'),
             ],
           );
         }

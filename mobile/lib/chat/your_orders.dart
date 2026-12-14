@@ -31,6 +31,7 @@ import 'door.dart';
 import 'my_chat.dart';
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet, payFromWalletWords;
 import 'people_cards.dart' show shareWithPeople;
+import 'sales.dart' show SalesWith, openSaleOf;
 import 'words.dart';
 
 /// The words asking about orders made with the phone before it was on the
@@ -436,6 +437,13 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
     }
   }
 
+  /// "Invoiced as INV-0007": the sale holding it, in the chat with the
+  /// business; read again after.
+  Future<void> _openInvoiced(OrderInvoice inv, String chat) async {
+    await openSaleOf(context, SalesWith.person(widget.auth, chat, business: widget.business), inv.number, backLabel: 'Back to the order');
+    if (mounted) await _load();
+  }
+
   Future<void> _pay() async {
     if (await payMyOrder(context, widget.auth, business: widget.business, reference: widget.reference)) _paying = true;
   }
@@ -514,6 +522,13 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                   ].join(' · '),
                   style: tkText(size: 13, color: t.muted),
                 ),
+                // Invoiced: paid through its invoice (no Pay of its own),
+                // the sale holding it opened from here.
+                if (d?.invoice != null && !earlier)
+                  CardInvoicedRow(
+                    invoice: d!.invoice!,
+                    onTap: o.chatId is! String ? null : () => unawaited(_openInvoiced(d.invoice!, o.chatId! as String)),
+                  ),
                 if (earlier) ...[
                   const SizedBox(height: 10),
                   Semantics(
