@@ -709,6 +709,31 @@ class CustomerData extends ChangeNotifier {
     }
   }
 
+  /// The customer's own "Your orders" link (docs/spec/invoices-and-money-log.md
+  /// §6.9): whether they have one and whether it is on; never the link.
+  final ordersLink = ValueNotifier<OrdersLink?>(null);
+
+  Future<void> readOrdersLink() async {
+    try {
+      final l = await api.getCustomerChatOrdersLink(id: id);
+      if (!_disposed) ordersLink.value = l;
+    } on Object {
+      // Not read (offline, or not allowed): the menu leaves it out.
+    }
+  }
+
+  /// Turns the link off, or on again (a new link); false if it could not be.
+  Future<bool> setOrdersLink(bool on) async {
+    try {
+      final l = await api.putCustomerChatOrdersLink(id: id, body: PutCustomerChatOrdersLinkRequest(on: on));
+      if (!_disposed) ordersLink.value = l;
+      return true;
+    } on Object catch (e) {
+      _fail(e);
+      return false;
+    }
+  }
+
   /// Mute (its messages tell nobody: no notification, no bell), or not.
   Future<bool> setMuted(bool muted) async {
     try {
@@ -747,6 +772,7 @@ class CustomerData extends ChangeNotifier {
     voices.dispose();
     orderFilled.dispose();
     sales.dispose();
+    ordersLink.dispose();
     super.dispose();
   }
 }
@@ -811,6 +837,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
         if (mounted) afterSlideIn(context, () => unawaited(d.readSales()));
       });
     }
+    // Whether the customer's orders link is on, for the menu.
+    if (_ordersLinkAllowed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) afterSlideIn(context, () => unawaited(d.readOrdersLink()));
+      });
+    }
     // The words left unsent here, back in the box, and kept as they change.
     _draftKey = 'customer:${d.threadId}';
     _text.text = d.chats.draft(_draftKey);
@@ -869,6 +901,27 @@ class _CustomerScreenState extends State<CustomerScreen> {
   bool get _salesAllowed {
     final a = widget.data.chats.auth;
     return a.can('storefront.manage|order.handle') && a.can('invoice.read');
+  }
+
+  /// Whoever manages invoices turns a customer's orders link off and on
+  /// (PUT /v1/customer-chats/{id}/orders-link).
+  bool get _ordersLinkAllowed => widget.data.chats.auth.can('invoice.manage');
+
+  /// The menu's Orders link: off asks first; on again is a new link.
+  Future<void> _switchOrdersLink(String title) async {
+    final d = widget.data;
+    final on = d.ordersLink.value?.on != true;
+    if (!on &&
+        !await showTkConfirm(
+          context,
+          title: 'Turn off $title’s orders link?',
+          body: 'Their page of orders, invoices and receipts stops opening. Turning it on again makes a new link.',
+          ok: 'Turn off',
+        )) {
+      return;
+    }
+    final ok = await d.setOrdersLink(on);
+    if (ok && mounted) showTkToast(context, on ? 'Orders link on: a new link' : 'Orders link off');
   }
 
   /// The customer's sales list; See in chat comes back here, at the message.
@@ -1129,9 +1182,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             : (at) => showHeadMenu(
                                 context,
                                 at: at,
-                                notes: {if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value)},
+                                notes: {
+                                  if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value),
+                                  if (d.ordersLink.value?.available == true) 'Orders link': d.ordersLink.value!.on ? 'On' : 'Off',
+                                },
                                 items: [
                                   if (_salesAllowed) ('Sales', _openSales),
+                                  if (_ordersLinkAllowed && d.ordersLink.value?.available == true) ('Orders link', () => unawaited(_switchOrdersLink(title))),
                                   (
                                     c.archived ? 'Unarchive' : 'Archive',
                                     () async {

@@ -446,6 +446,18 @@ export function CustomerPane({
   const inApp = both ? " in the app" : "";
   const filePick = useRef<HTMLInputElement>(null);
   const sure = useConfirm();
+  // The customer's own "Your orders" link (docs/spec/invoices-and-money-log.md
+  // §6.9): on or off, never the link; left out of the menu when there is none.
+  const [ordersLink, setOrdersLink] = useState<{ available: boolean; on: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    get<{ available: boolean; on: boolean }>(`/v1/customer-chats/${id}/orders-link`)
+      .then((l) => live && setOrdersLink(l))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id]);
   const lastTyped = useRef(0);
   // Saved texts by @name (saved objects S1): "@bank-details" puts the
   // business's words in the box, to change before sending.
@@ -674,6 +686,33 @@ export function CustomerPane({
                   >
                     {c.muted ? "Unmute notifications" : "Mute notifications"}
                   </button>
+                  {ordersLink?.available && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="customer-orders-link"
+                      onClick={async () => {
+                        close();
+                        const on = !ordersLink.on;
+                        if (!on) {
+                          const yes = await sure.confirm({
+                            title: `Turn off ${customerTitle(c)}’s orders link?`,
+                            body: "Their page of orders, invoices and receipts stops opening. Turning it on again makes a new link.",
+                            ok: "Turn off",
+                          });
+                          if (!yes) return;
+                        }
+                        void act.run(
+                          async () => {
+                            setOrdersLink(await put<{ available: boolean; on: boolean }>(`/v1/customer-chats/${id}/orders-link`, { on }));
+                          },
+                          on ? "Orders link on: a new link" : "Orders link off",
+                        );
+                      }}
+                    >
+                      Orders link: {ordersLink.on ? "On" : "Off"}
+                    </button>
+                  )}
                   {appLine && (
                     <button
                       type="button"
