@@ -19,7 +19,8 @@ describe("areaOfPage", () => {
     expect(areaOfPage("/storefront/orders")).toBe("orders");
     expect(areaOfPage("/storefront/orders/ref123")).toBe("orders");
     expect(areaOfPage("/storefront/stock")).toBe("stock");
-    expect(areaOfPage("/storefront/suppliers/abc/prices")).toBe("stock");
+    expect(areaOfPage("/storefront/suppliers/abc/prices")).toBe("links");
+    expect(areaOfPage("/storefront/suppliers")).toBe("stock");
     expect(areaOfPage("/trade-orders/1")).toBe("orders");
     expect(areaOfPage("/purchases/1")).toBe("stock");
     expect(areaOfPage("/invoices/new")).toBe("money");
@@ -43,6 +44,12 @@ describe("areaOffFor", () => {
     expect(areaOffFor("/storefront/stock", { storefront: false })).toBeUndefined();
     expect(areaOffFor("/storefront/orders", { storefront: false, orders: true })).toBeUndefined();
     expect(areaOffFor("/home", { stock: false, money: false })).toBeUndefined();
+    // Buying from a linked supplier is Linked businesses', with Stock off.
+    expect(areaOffFor("/storefront/suppliers/abc/prices", { stock: false })).toBeUndefined();
+    expect(areaOffFor("/storefront/suppliers/abc/prices", { links: false })).toBe("links");
+    expect(areaOffFor("/purchases/1", { stock: false })).toBeUndefined();
+    expect(areaOffFor("/purchases/1", { stock: false, links: false })).toBe("stock");
+    expect(areaOffFor("/storefront/suppliers", { stock: false })).toBe("stock");
   });
 });
 
