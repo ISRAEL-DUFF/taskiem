@@ -261,8 +261,16 @@ func TestOrdersLinkPages(t *testing.T) {
 	}
 
 	// A forged cookie, one expired, one for another link: the code page.
+	// The forged one flips every bit of a byte of the MAC, so it never
+	// spells the same cookie (changing the last characters to "AA" did,
+	// when the MAC's last byte was 0).
 	forged := *cookie
-	forged.Value = cookie.Value[:len(cookie.Value)-2] + "AA"
+	raw, err := base64.RawURLEncoding.DecodeString(cookie.Value)
+	if err != nil || len(raw) != 40 {
+		t.Fatalf("the cookie: %v %d", err, len(raw))
+	}
+	raw[20] ^= 0xff
+	forged.Value = base64.RawURLEncoding.EncodeToString(raw)
 	other := *cookie
 	exp := time.Now().Add(time.Hour).Unix()
 	other.Value = cookieValue(exp, s.ordersCookieMAC(orderslink.TokenHash("x"), f.link.ID, exp))
