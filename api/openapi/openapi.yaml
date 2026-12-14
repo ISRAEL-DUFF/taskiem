@@ -12622,6 +12622,8 @@ paths:
                     type: string
                   waiting:
                     type: boolean
+                  'off':
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/pay/setup:
@@ -12673,6 +12675,69 @@ paths:
                     type: string
                   waiting:
                     type: boolean
+                  'off':
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/pay/settings:
+    get:
+      operationId: getBillPaySettings
+      tags:
+      - Links
+      summary: Paying bills from the wallet, as Money › Bills shows it
+      description: 'Whether paying bills from Taskiem is on (on for everyone with a Taskiem wallet, set up or not: the first Pay from wallet sets it up), the account bills are paid from, who approves, the choices for each, and a change waiting for a second person to approve publishing it (four eyes).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillPaySettings'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putBillPaySettings
+      tags:
+      - Links
+      summary: Change paying bills from the wallet
+      description: 'One who may pay money (money.pay; the owner) turns paying bills from Taskiem on or off, or changes the account they are paid from or the role that approves. Turned off, bills offer transfer only and Pay from wallet is refused; turned on or changed, the managed workflow is made ready as the first payment would, under the business''s governance (with four eyes, it waits for a second person: `waiting`).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                'on':
+                  type: boolean
+                account:
+                  type: string
+                  description: The connection bills are paid from; taskiem is the Taskiem wallet
+                funding_account:
+                  type: string
+                approver_role:
+                  type: string
+                  description: One of `roles`
+      responses:
+        '200':
+          description: The settings after
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillPaySettings'
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/{id}/transfer:
@@ -13653,12 +13718,12 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [state, payment, run_id, route]
+                required: [state, route]
                 properties:
                   state:
                     type: string
-                    enum: [paid, paying, failed, approval]
-                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`'
+                    enum: [paid, paying, failed, approval, setup_approval]
+                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`; setup_approval: this first payment set paying bills up and publishing it waits for one of `approvers` to approve (four eyes): nothing paid, no `payment`'
                   payment:
                     $ref: '#/components/schemas/BillPayment'
                   run_id:
@@ -13674,6 +13739,13 @@ paths:
                     type: array
                     items:
                       type: string
+                  turned_on:
+                    type: boolean
+                    description: This first payment turned paying bills from the wallet on (set it up with the usual choices, or upgraded an older setup to wallet to wallet); "Change it in Money › Bills"
+                  since:
+                    type: string
+                    format: date-time
+                    description: 'setup_approval: when the second person was asked'
         '200':
           description: The payment the same key started, as it stands
           content:
@@ -13681,12 +13753,12 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [state, payment, run_id, route]
+                required: [state, route]
                 properties:
                   state:
                     type: string
-                    enum: [paid, paying, failed, approval]
-                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`'
+                    enum: [paid, paying, failed, approval, setup_approval]
+                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`; setup_approval: this first payment set paying bills up and publishing it waits for one of `approvers` to approve (four eyes): nothing paid, no `payment`'
                   payment:
                     $ref: '#/components/schemas/BillPayment'
                   run_id:
@@ -13702,6 +13774,13 @@ paths:
                     type: array
                     items:
                       type: string
+                  turned_on:
+                    type: boolean
+                    description: This first payment turned paying bills from the wallet on (set it up with the usual choices, or upgraded an older setup to wallet to wallet); "Change it in Money › Bills"
+                  since:
+                    type: string
+                    format: date-time
+                    description: 'setup_approval: when the second person was asked'
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/{id}/pay-now/fingerprint:
@@ -73757,6 +73836,58 @@ components:
           description: 'Something is due on it in naira, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared): offer "Pay from my wallet", POST /v1/me/payments {invoice: {chat_id, invoice_id}}. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
         invoiced_as:
           $ref: '#/components/schemas/OrderInvoice'
+    BillPaySettings:
+      type: object
+      additionalProperties: false
+      required: ['on', account, approver_role, roles, accounts, shape, set_up]
+      properties:
+        'on':
+          type: boolean
+        account:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/BillPayAccount'
+        approver_role:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillPayAccount'
+        shape:
+          type: integer
+          description: 2 pays Taskiem wallets wallet to wallet
+        set_up:
+          type: boolean
+          description: Used or changed once (a workflow made); never set up is on all the same
+        waiting:
+          type: object
+          additionalProperties: false
+          required: [approvers, since]
+          description: A change waiting for a second person to approve publishing it
+          properties:
+            approvers:
+              type: array
+              items:
+                type: string
+            since:
+              type: string
+              format: date-time
+    BillPayAccount:
+      type: object
+      additionalProperties: false
+      required: [connection, name, wallet]
+      properties:
+        connection:
+          type: string
+        name:
+          type: string
+        wallet:
+          type: boolean
+          description: The business's own Taskiem wallet
     Bill:
       type: object
       additionalProperties: false
@@ -73803,12 +73934,12 @@ components:
         pending:
           type: object
           additionalProperties: false
-          required: [state, payment_id, amount_kobo, since]
-          description: 'GET /v1/bills/{id} only: the bill''s payment from Taskiem under way. approval: sent to `approvers` (first names) to approve, since `since` ("Sent to Tunde to approve"); paying: approved, or paid at once, on its way. While one is, `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.'
+          required: [state, since]
+          description: 'GET /v1/bills/{id} only: the bill''s payment from Taskiem under way. approval: sent to `approvers` (first names) to approve, since `since` ("Sent to Tunde to approve"); paying: approved, or paid at once, on its way; setup_approval: no payment yet, paying bills from the wallet waits for one of `approvers` to approve publishing it (four eyes), since `since` ("Waiting for Tunde to approve paying bills from your wallet"). While one is, `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.'
           properties:
             state:
               type: string
-              enum: [approval, paying]
+              enum: [approval, paying, setup_approval]
             payment_id:
               type: string
               format: uuid

@@ -248,7 +248,7 @@ func (s *Server) billWalletWhy(ctx context.Context, tenant uuid.UUID, b links.Bi
 	if mine.mode != theirs.mode || mine.id == theirs.id {
 		return "other_mode", ""
 	}
-	if st.Shape < billWalletShape {
+	if st.Shape < billWalletShape || st.Waiting || st.rejected {
 		return "not_ready", ""
 	}
 	return "", theirs.id

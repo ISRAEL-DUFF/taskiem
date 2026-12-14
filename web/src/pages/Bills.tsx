@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
 import { useAuth } from "../auth";
-import { billHero, billPath, billsDue, billStatus, canPay, sentLine, type Bill, type BillPaySettings } from "../lib/bills";
+import { approverLine, billHero, billPath, billsDue, billStatus, namesWords, payFromLine, roleWords, sentLine, type Bill, type BillPayOn } from "../lib/bills";
 import { dateLabel, naira, toKobo } from "../lib/invoices";
 import { useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
@@ -24,6 +24,7 @@ export function BillsPage() {
   const open = useLoad(() => get<{ bills: Bill[] }>("/v1/bills"), []);
   const done = useLoad(() => get<{ bills: Bill[] }>("/v1/bills?status=paid"), []);
   const list = open.data?.bills;
+  const { can } = useAuth();
   return (
     <>
       <PageHeader title="Bills" description="Invoices from linked suppliers on Taskiem. What they say is the supplier's own, kept up to date." />
@@ -42,6 +43,7 @@ export function BillsPage() {
             <div className="hero-amount">{naira(billsDue(list))}</div>
             <p className="hero-sub">To linked suppliers on Taskiem</p>
           </section>
+          {can("invoice.manage") && <PayingBills />}
           {list.length === 0 ? (
             <EmptyState icon="invoices" action={<Link className="button" to="/chat">Linked businesses</Link>}>
               No bills to pay. An invoice a linked supplier sends you arrives here.
@@ -135,7 +137,6 @@ export function BillPage() {
           )}
           {sentLine(b) && <p className="hint">{sentLine(b)}</p>}
           {can("invoice.manage") && <BillPay bill={b} onDone={reload} />}
-          {can("invoice.manage") && canPay(b) && <PayFromTaskiem bill={b} onDone={reload} />}
           {b.disputed && (
             <div className="warning" role="note" data-testid="bill-queried">
               You queried this bill. It is not paid from Taskiem until {b.supplier_name} settles the query.
@@ -253,41 +254,44 @@ function BillPay({ bill, onDone }: { bill: Bill; onDone: () => void }) {
   );
 }
 
-/** Paying a bill from the business's own Taskiem wallet, after its
- * approval: set up once, then Pay. */
-function PayFromTaskiem({ bill, onDone }: { bill: Bill; onDone: () => void }) {
-  const settings = useLoad(() => get<BillPaySettings>("/v1/bills/pay"), []);
+/** Paying bills (Money › Bills, at the top): on for everyone with a
+ * Taskiem wallet, set up by the first Pay from wallet; turned off, bills
+ * offer transfer only. The account they are paid from, and who approves. */
+function PayingBills() {
+  const settings = useLoad(() => get<BillPayOn>("/v1/bills/pay/settings"), []);
   const act = useAction();
-  if (!settings.data) return <ErrorBox error={settings.error} />;
-  const ready = !!settings.data.workflow_id;
-  // Once set up, Pay from Taskiem is one of the ways to pay (BillPay).
-  if (ready && bill.ways_to_pay) return null;
+  const s = settings.data;
+  if (!s) return settings.error ? <ErrorBox error={settings.error} /> : null;
+  const change = (body: Record<string, unknown>, done: string) =>
+    void act.run(async () => (await put("/v1/bills/pay/settings", body), settings.reload()), done);
   return (
-    <section className="card" aria-labelledby="bill-pay-taskiem" data-testid="bill-pay-taskiem">
-      <h2 id="bill-pay-taskiem">Pay from Taskiem</h2>
+    <section className="card" aria-labelledby="paying-bills" data-testid="paying-bills">
+      <h2 id="paying-bills">Paying bills</h2>
       <ErrorBox error={act.error} />
-      {ready ? (
-        <>
-          <p className="hint">
-            It is paid from your Taskiem wallet once someone with the {settings.data.approver_role} role approves it, and {bill.supplier_name}'s Taskiem counts it towards {bill.reference} by itself.
-          </p>
-          <button
-            type="button"
-            className="primary"
-            disabled={act.busy}
-            onClick={() => void act.run(async () => (await post(`${billPath(bill.id)}/pay`), onDone()), "Sent for approval")}
-          >
-            Pay {naira(bill.due_kobo)}
-          </button>
-        </>
-      ) : (
-        <>
-          <p className="hint">Pay bills from linked suppliers from your Taskiem wallet, each after one approval.</p>
-          <button type="button" disabled={act.busy} onClick={() => void act.run(async () => (await put("/v1/bills/pay/setup", {}), settings.reload()), "Paying bills is set up")}>
-            Set up paying bills
-          </button>
-        </>
-      )}
+      <label className="switch-line">
+        <input type="checkbox" checked={s.on} disabled={act.busy} onChange={(e) => change({ on: e.target.checked }, e.target.checked ? "Paying bills from your wallet is on" : "Paying bills from your wallet is off")} />{" "}
+        Pay bills from Taskiem
+      </label>
+      <p className="hint">{s.on ? "Pay suppliers' bills from their chat, at once" : "Bills offer Pay by transfer only"}</p>
+      {s.waiting && <p className="hint">Waiting for {namesWords(s.waiting.approvers)} to approve paying bills from your wallet</p>}
+      <Field label="Pay from" hint={payFromLine(s.account)}>
+        <select value={s.account?.connection ?? ""} disabled={act.busy || s.accounts.length === 0} onChange={(e) => change({ account: e.target.value }, "Saved")}>
+          {s.accounts.map((a) => (
+            <option key={a.connection} value={a.connection}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Who approves" hint={approverLine(s.approver_role)}>
+        <select value={s.approver_role} disabled={act.busy} onChange={(e) => change({ approver_role: e.target.value }, "Saved")}>
+          {s.roles.map((r) => (
+            <option key={r} value={r}>
+              {roleWords(r)}
+            </option>
+          ))}
+        </select>
+      </Field>
     </section>
   );
 }
