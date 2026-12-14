@@ -90,8 +90,8 @@ class YouTransport extends Transport {
   String _to(String path, {Object? body}) => youPath(path, body: body) ?? (throw notOnYou());
 
   @override
-  Future<Object?> send(String method, String path, {Object? body, Map<String, String>? query, Map<String, String>? headers}) async =>
-      inner.send(method, _to(path, body: body), body: body, query: query, headers: headers);
+  Future<Object?> send(String method, String path, {Object? body, Map<String, String>? query, Map<String, String>? headers, bool endsSession = true}) async =>
+      inner.send(method, _to(path, body: body), body: body, query: query, headers: headers, endsSession: endsSession);
 
   @override
   Future<List<int>> bytes(String path) async => inner.bytes(_to(path));

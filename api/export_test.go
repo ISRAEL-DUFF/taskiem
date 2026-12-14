@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/stock"
 
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -129,3 +130,6 @@ func (s *Server) VoiceFinish(ctx context.Context, tenant, user, id, claim uuid.U
 func (s *Server) VoiceCloseNames(ctx context.Context, tenant, user uuid.UUID, name string) []VoiceChoice {
 	return s.voiceCloseNames(ctx, voiceJob{tenant: tenant, user: user}, name)
 }
+
+// SalesDailyLine is the morning summary's sales line.
+func SalesDailyLine(l lang.Tag, d stock.Day) string { return salesDailyLine(l, d) }

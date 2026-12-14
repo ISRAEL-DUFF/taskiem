@@ -115,6 +115,8 @@ class Transport {
     RegExp(r'^/v1/(storefront/orders|trade-orders|stock/purchases|storefront/bookings|storefront/fronts|deliveries)$'),
     // The tools' lists.
     RegExp(r'^/v1/(stock|price-lists|riders|storefront/services)$'),
+    // What the counter sells, so it sells with no connection (counter §8).
+    RegExp(r'^/v1/counter$'),
     RegExp(r'^/v1/links/[^/]+/statement$'),
     // Explore's start page (no section, no search).
     RegExp(r'^/v1/explore$'),
@@ -158,12 +160,12 @@ class Transport {
   /// Sends one request and answers its JSON (null for 204). A read the
   /// phone kept is asked again with its ETag; unchanged, or with no
   /// connection, the kept answer is the answer.
-  Future<Object?> send(String method, String path, {Object? body, Map<String, String>? query, Map<String, String>? headers}) async {
+  Future<Object?> send(String method, String path, {Object? body, Map<String, String>? query, Map<String, String>? headers, bool endsSession = true}) async {
     // A write may change any page: none is "just brought up to date" now.
     if (method != 'GET') _justFresh.clear();
     final keep = method == 'GET' && body == null ? pages : null;
     if (keep != null && keeps(path, query)) return _sendKept(keep, path, query, headers);
-    return _send(method, path, body: body, query: query, headers: headers);
+    return _send(method, path, body: body, query: query, headers: headers, endsSession: endsSession);
   }
 
   Future<Object?> _sendKept(PageKeep keep, String path, Map<String, String>? query, Map<String, String>? headers) async {
@@ -256,7 +258,7 @@ class Transport {
     return refreshing ? latest : out;
   }
 
-  Future<Object?> _send(String method, String path, {Object? body, Map<String, String>? query, Map<String, String>? headers}) async {
+  Future<Object?> _send(String method, String path, {Object? body, Map<String, String>? query, Map<String, String>? headers, bool endsSession = true}) async {
     final req = http.Request(method, _uri(path, query))..headers['Accept'] = 'application/json';
     // An Idempotency-Key, where one press must be one action however often it is sent.
     if (headers != null) req.headers.addAll(headers);
@@ -275,7 +277,7 @@ class Transport {
     }
     // Reached: whatever was said about being offline is over.
     if (offline.value) offline.value = false;
-    return _answer(res.statusCode, utf8.decode(res.bodyBytes), t);
+    return _answer(res.statusCode, utf8.decode(res.bodyBytes), endsSession ? t : null);
   }
 
   /// Sends a file as the body itself, its type the Content-Type (api.ts

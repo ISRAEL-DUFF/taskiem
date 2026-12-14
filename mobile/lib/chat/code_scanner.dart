@@ -119,6 +119,12 @@ class DeviceCodeScanner extends CodeScanner {
 /// The scanner the app uses (a test gives its own).
 CodeScanner codeScanner = const DeviceCodeScanner();
 
+/// The camera set into a screen of its own, open across scans: the
+/// counter's (chat/counter.dart), which keeps the sale under it. It calls
+/// with every code it sees; the screen decides when one counts again. A
+/// test gives its own.
+ScanCamera sellCamera = (context, formats, onCode) => _deviceCamera(context, formats, onCode, typed: false);
+
 /// The words when the camera could not be used.
 String cameraProblemWords(ms.MobileScannerErrorCode code, {required bool typed}) {
   final instead = typed ? ' Type the code instead.' : '';

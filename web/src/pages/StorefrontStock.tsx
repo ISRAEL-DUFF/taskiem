@@ -600,6 +600,8 @@ function SaleModal({
   );
   const [key] = useState(() => crypto.randomUUID());
   const act = useAction();
+  // A price other than the listed one is for those who may (sale.price).
+  const mayPrice = useAuth().can("sale.price");
   const set = (p: Partial<SaleForm>) => setF((x) => ({ ...x, ...p }));
   const setLine = (i: number, p: Partial<SaleForm["lines"][number]>) =>
     setF((x) => ({
@@ -721,7 +723,9 @@ function SaleModal({
               label="Amount taken (₦)"
               hint={
                 total !== null
-                  ? `Leave it empty for ${formatPrice(total)}, the items' prices.`
+                  ? `Leave it empty for ${formatPrice(total)}, the items' prices.${
+                      mayPrice ? "" : " Only a manager can sell for another amount or price."
+                    }`
                   : "Needed when an item has no price."
               }
             >

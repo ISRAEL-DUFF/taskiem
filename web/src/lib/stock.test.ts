@@ -400,6 +400,10 @@ describe("sales", () => {
       "Terminal · waiting for the terminal's report · S-7QX4KD · more Indomie sold than counted",
     );
     expect(saleSub({ ...s, status: "matched" })).toContain("money came in");
+    expect(saleSub({ ...s, offline: true })).toContain("· sold offline · more Indomie");
+    expect(
+      saleSub({ ...s, offline: true, lines: s.lines.map((l) => ({ ...l, listed_kobo: 1 })) }),
+    ).toContain("sold offline, at a price that has changed since");
   });
   it("prices a sale from its items, or needs the amount", () => {
     const f = {

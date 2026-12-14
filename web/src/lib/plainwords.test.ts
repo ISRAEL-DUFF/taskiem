@@ -62,6 +62,10 @@ const OWNER_FILES = [
   "lib/toolanswer.ts",
   "pages/UseFromChat.tsx",
   "lib/toolbuild.ts",
+  // The counter (docs/spec/counter.md).
+  "pages/Sell.tsx",
+  "lib/counter.ts",
+  "lib/receipt.ts",
   "pages/SearchEverywhere.tsx",
   "pages/Saved.tsx",
   "pages/SavedSmart.tsx",

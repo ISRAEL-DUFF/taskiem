@@ -30,7 +30,8 @@ import 'groups.dart' show pickOneOf;
 import 'order_pickers.dart' show BookingsDo, BookingsPickPage, OrdersDo, OrdersPickPage;
 import 'price_lists_page.dart' show PriceListsPage;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
-import 'sell_sheet.dart' show showHandoverSheet, showSellSheet;
+import 'counter.dart' show openSell;
+import 'sell_sheet.dart' show showHandoverSheet;
 import 'taskiem.dart' show openAppPage;
 import 'product_form.dart' show ProductAdd, ProductForm, listLabel;
 import 'tags.dart' show quantity;
@@ -79,7 +80,7 @@ bool openActionInApp(BuildContext context, Auth auth, ChatAction a, {Map<String,
       unawaited(addProduct(context, auth));
       return true;
     case 'sales.sell' when values.isEmpty:
-      unawaited(showSellSheet(context, auth: auth));
+      unawaited(openSell(context, auth: auth, backLabel: backLabel));
       return true;
     case 'sales.handover':
       unawaited(showHandoverSheet(context, auth: auth));

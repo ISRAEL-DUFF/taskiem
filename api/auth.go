@@ -85,6 +85,8 @@ const (
 	// PermPageEdit and PermPagePublish are the business's pages (pages.go).
 	PermPageEdit    = access.PageEdit
 	PermPagePublish = access.PagePublish
+	// PermSalePrice sells at a price other than the listed one (stock_sales.go).
+	PermSalePrice = access.SalePrice
 )
 
 // allPermissions are every permission, in the role editor's order.

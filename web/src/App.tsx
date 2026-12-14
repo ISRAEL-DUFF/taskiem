@@ -14,6 +14,7 @@ import { safeNext } from "./lib/safePath";
 import { useOpenFromPush } from "./lib/pushOpen";
 import { PushNotices } from "./pages/PushNotices";
 import { Login } from "./pages/Login";
+import { SellPage } from "./pages/Sell";
 import { Workflows } from "./pages/Workflows";
 import { NewWorkflow } from "./pages/NewWorkflow";
 import { Editor } from "./pages/Editor";
@@ -561,6 +562,8 @@ function SignedIn() {
       !!onboarding?.self_serve && !onboarding.complete && !onboarding.dismissed,
     ],
     ["/home", "Home", "home", true],
+    // The counter: selling one buyer after another (pages/Sell.tsx).
+    ["/sell", "Sell", "bag", can("table.edit") && areaOn(me.areas, "stock")],
     ["/workflows", "Workflows", "workflows", can("workflow.read")],
     [
       "/storefront/orders",
@@ -727,6 +730,14 @@ function SignedIn() {
     [
       ["/home", "Home", "home", true],
       ["/chat", "Chat", "chat", true],
+      // Those who sell and do not manage the shop (a cashier) get the
+      // counter here; an owner's four stay as they were.
+      [
+        "/sell",
+        "Sell",
+        "bag",
+        can("table.edit") && !can("storefront.manage") && areaOn(me.areas, "stock"),
+      ],
       [
         "/money",
         "Money",
@@ -1024,6 +1035,7 @@ function SignedIn() {
                       path="/storefront/stock"
                       element={<StorefrontStock />}
                     />
+                    <Route path="/sell" element={<SellPage />} />
                     <Route path="/chat" element={<ChatPage />} />
                     <Route
                       path="/settings/links"

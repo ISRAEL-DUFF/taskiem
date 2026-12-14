@@ -45,7 +45,19 @@ type SaleLine struct {
 	// CostKobo is the item's cost price when sold, kept on its movement
 	// (K4).
 	CostKobo *int64 `json:"cost_kobo,omitempty"`
+	// ListedKobo is the catalogue's price when the line was sold at
+	// another (the counter §5.4): absent when sold at the listed price.
+	ListedKobo *int64 `json:"listed_kobo,omitempty"`
 }
+
+// Where a sale was made (the counter §5.3).
+const (
+	ViaCounter  = "counter"
+	ViaChat     = "chat"
+	ViaVoice    = "voice"
+	ViaWeb      = "web"
+	ViaWorkflow = "workflow"
+)
 
 // SaleIn is a sale to record. AmountKobo nil prices it from its lines.
 // Entry names a terminal's sale the owner gives its items to (POS only).
@@ -58,6 +70,15 @@ type SaleIn struct {
 	Key        string
 	SoldAt     time.Time
 	Entry      *uuid.UUID
+	// Via is where the sale was made: one of the Via words, or "" for a
+	// sale that says none.
+	Via string
+	// TenderedKobo is what the buyer gave for a cash sale, the amount or
+	// more: the change is the difference.
+	TenderedKobo *int64
+	// Offline: made on a phone with no connection and sent later (the
+	// counter §8). SoldAt is then when it was made.
+	Offline bool
 	// OnCredit records what the customer owes for a sale on credit, in
 	// the sale's transaction, and answers its invoice: required with
 	// PaidHow credit, which writes no money.
@@ -73,6 +94,15 @@ type CounterSale struct {
 	Lines      []SaleLine `json:"lines"`
 	AmountKobo int64      `json:"amount_kobo"`
 	PaidHow    string     `json:"paid_how"`
+	// Via is where it was made (counter, chat, voice, web, workflow); ""
+	// for a sale recorded before sales said.
+	Via string `json:"via,omitempty"`
+	// TenderedKobo is what the buyer gave for a cash sale, when the seller
+	// said: the change is this less the amount.
+	TenderedKobo *int64 `json:"tendered_kobo,omitempty"`
+	// Offline: made on a phone with no connection and sent later, at the
+	// prices the phone showed.
+	Offline bool `json:"offline,omitempty"`
 	// Status is recorded (cash), waiting (its money not yet seen),
 	// matched, credit, or explained: recorded from money in explained as
 	// a sale with no invoice (EntryID is that money; the explanation
@@ -149,6 +179,19 @@ func (in *SaleIn) check() error {
 	if *in.AmountKobo == 0 {
 		return fmt.Errorf("%w: a sale has an amount; something given away is an adjustment", ErrSaleInvalid)
 	}
+	switch in.Via {
+	case "", ViaCounter, ViaChat, ViaVoice, ViaWeb, ViaWorkflow:
+	default:
+		return fmt.Errorf("%w: via is counter, chat, voice, web or workflow", ErrSaleInvalid)
+	}
+	if in.TenderedKobo != nil {
+		if in.PaidHow != Cash {
+			return fmt.Errorf("%w: only a cash sale says what the buyer gave", ErrSaleInvalid)
+		}
+		if *in.TenderedKobo < *in.AmountKobo || *in.TenderedKobo > 1e11 {
+			return fmt.Errorf("%w: what the buyer gave is the amount or more", ErrSaleInvalid)
+		}
+	}
 	in.Note = strings.TrimSpace(in.Note)
 	if len([]rune(in.Note)) > 200 {
 		return fmt.Errorf("%w: the note is up to 200 characters", ErrSaleInvalid)
@@ -167,13 +210,13 @@ func (in *SaleIn) check() error {
 // explanation's (money_entry_reasons.sale_id).
 const saleCols = `id, reference, lines, amount_kobo, paid_how, status,
 	COALESCE(entry_id, (SELECT r.entry_id FROM money_entry_reasons r WHERE r.sale_id = stock_sales.id)), COALESCE(matched_how, ''), COALESCE(note, ''),
-	actor, sold_at, invoice_id, undone_at, COALESCE(undone_by, '')`
+	actor, sold_at, invoice_id, undone_at, COALESCE(undone_by, ''), COALESCE(via, ''), tendered_kobo, offline`
 
 func scanSale(r pgx.Row) (CounterSale, error) {
 	var x CounterSale
 	var lines []byte
 	err := r.Scan(&x.ID, &x.Reference, &lines, &x.AmountKobo, &x.PaidHow, &x.Status, &x.EntryID, &x.MatchedHow, &x.Note, &x.Actor, &x.SoldAt, &x.InvoiceID,
-		&x.UndoneAt, &x.UndoneBy)
+		&x.UndoneAt, &x.UndoneBy, &x.Via, &x.TenderedKobo, &x.Offline)
 	if err == nil {
 		err = json.Unmarshal(lines, &x.Lines)
 	}
@@ -300,10 +343,10 @@ func writeSaleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in *SaleIn, s
 		}
 		ref := saleReference()
 		x, err = scanSale(sp.QueryRow(ctx, `INSERT INTO stock_sales (id, tenant_id, reference, lines, amount_kobo, paid_how, status, entry_id, matched_how, matched_at,
-					note, actor, key, sold_at, invoice_id)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), CASE WHEN $9 = '' THEN NULL ELSE now() END, NULLIF($10, ''), $11, $12, $13, $14)
+					note, actor, key, sold_at, invoice_id, via, tendered_kobo, offline)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), CASE WHEN $9 = '' THEN NULL ELSE now() END, NULLIF($10, ''), $11, $12, $13, $14, NULLIF($15, ''), $16, $17)
 				RETURNING `+saleCols, uuid.Must(uuid.NewV7()), tenant, ref, lines, *in.AmountKobo, in.PaidHow, status, entry, matchedHow, in.Note, in.Actor,
-			in.Key, in.SoldAt, invoice))
+			in.Key, in.SoldAt, invoice, in.Via, in.TenderedKobo, in.Offline))
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" && strings.Contains(pe.ConstraintName, "reference") && attempt < 5 {
 			_ = sp.Rollback(ctx)
@@ -366,6 +409,27 @@ func (s *Stock) GetSale(ctx context.Context, tenant, id uuid.UUID) (CounterSale,
 		return err
 	})
 	return x, err
+}
+
+// SaleByKey reads the sale recorded under a key, when there is one: a
+// request sent again is answered with it before anything about today's
+// items or prices is asked.
+func (s *Stock) SaleByKey(ctx context.Context, tenant uuid.UUID, key string) (CounterSale, bool, error) {
+	var x CounterSale
+	err := s.inTx(ctx, tenant, func(tx pgx.Tx) error {
+		var err error
+		x, err = scanSale(tx.QueryRow(ctx, `SELECT `+saleCols+` FROM stock_sales WHERE tenant_id = $1 AND key = $2`, tenant, key))
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return x, false, nil
+	}
+	if err != nil {
+		return x, false, err
+	}
+	x.Replayed = true
+	x, err = s.withShort(ctx, tenant, x)
+	return x, err == nil, err
 }
 
 // SalesTx lists a business's sales between from and to, newest first;
@@ -553,7 +617,15 @@ type Day struct {
 	Day       string           `json:"day"`
 	TotalKobo int64            `json:"total_kobo"`
 	ByHow     map[string]int64 `json:"by_how"`
-	Count     int              `json:"count"`
+	// ByVia is the total by where the sales were made (counter, chat,
+	// voice, web, workflow); sales that say none are left out.
+	ByVia map[string]int64 `json:"by_via"`
+	// OfflinePriced is the sales made offline that the phone sent on this
+	// day at a price that was no longer the listed one, and what they came to:
+	// for the owner to look at (the counter §8).
+	OfflinePriced     int   `json:"offline_priced"`
+	OfflinePricedKobo int64 `json:"offline_priced_kobo"`
+	Count             int   `json:"count"`
 	// Waiting is the sales by transfer or on the terminal whose money is
 	// not yet seen.
 	Waiting int           `json:"waiting"`
@@ -581,9 +653,18 @@ type LowSince struct {
 func DayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time) (Day, error) {
 	from := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, storefront.Lagos)
 	to := from.AddDate(0, 0, 1)
-	d := Day{Day: from.Format("2006-01-02"), ByHow: map[string]int64{Cash: 0, Transfer: 0, POS: 0}, Top: []TopItem{}}
+	d := Day{Day: from.Format("2006-01-02"), ByHow: map[string]int64{Cash: 0, Transfer: 0, POS: 0}, ByVia: map[string]int64{}, Top: []TopItem{}}
 	var err error
 	if d.Sales, err = SalesTx(ctx, tx, tenant, from, to); err != nil {
+		return d, err
+	}
+	// Sales made offline are counted on the day the phone sent them, not
+	// the day they were made: one sent days late is still told to the
+	// owner, the morning after it came.
+	if err = tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(amount_kobo), 0) FROM stock_sales s
+		WHERE s.tenant_id = $1 AND s.offline AND s.created_at >= $2 AND s.created_at < $3 AND s.undone_at IS NULL
+		  AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.lines) l WHERE l ? 'listed_kobo')`,
+		tenant, from, to).Scan(&d.OfflinePriced, &d.OfflinePricedKobo); err != nil {
 		return d, err
 	}
 	top := map[string]*TopItem{}
@@ -591,6 +672,9 @@ func DayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time) (Day
 	for _, x := range d.Sales {
 		d.TotalKobo += x.AmountKobo
 		d.ByHow[x.PaidHow] += x.AmountKobo
+		if x.Via != "" {
+			d.ByVia[x.Via] += x.AmountKobo
+		}
 		d.Count++
 		if x.Status == "waiting" {
 			d.Waiting++

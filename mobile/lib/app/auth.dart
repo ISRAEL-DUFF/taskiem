@@ -116,6 +116,15 @@ class Auth extends ChangeNotifier {
     return (local?.voiceCount() ?? 0) + voiceKept.length + others;
   }
 
+  /// Counter sales made offline and kept where the phone has no store (a
+  /// test): forgotten on signing out, as the stores are.
+  final salesKept = <SaleWaiting>[];
+
+  /// Every counter sale on the phone not sent yet, of every business
+  /// (after [voiceUnsentAll] counted the other stores): signing out wipes
+  /// them, so it asks.
+  int get salesUnsentAll => (local?.saleCount() ?? salesKept.length) + LocalStore.salesElsewhere;
+
   /// Told just before this session's token goes (another business, signed
   /// out): what sends for the session stops first, so nothing of one
   /// business goes with another's token.
@@ -448,6 +457,7 @@ class Auth extends ChangeNotifier {
     offerPin = false;
     _leave();
     voiceKept.clear();
+    salesKept.clear();
     transport.token = null;
     me = null;
     _keptPersonal = false;

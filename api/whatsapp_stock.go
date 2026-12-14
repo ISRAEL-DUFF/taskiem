@@ -1405,7 +1405,10 @@ func unlistedMoney(lines []stock.SaleLine, amount, listed int64) {
 func (s *Server) waStockSaleApply(ctx context.Context, c *chat) error {
 	sh := c.data.Shop
 	sale := sh.StockChat.Sale
-	in := stock.SaleIn{Lines: sale.Lines, AmountKobo: sale.AmountKobo, PaidHow: sale.PaidHow, Actor: c.p.Actor(), Key: "wa-" + sh.Nonce}
+	in := stock.SaleIn{Lines: sale.Lines, AmountKobo: sale.AmountKobo, PaidHow: sale.PaidHow, Actor: c.p.Actor(), Key: "wa-" + sh.Nonce, Via: stock.ViaChat}
+	if c.made != nil {
+		in.Via = stock.ViaVoice
+	}
 	var credit invoicing.Invoice
 	if sale.PaidHow == stock.Credit {
 		in.OnCredit = func(ctx context.Context, tx pgx.Tx, lines []stock.SaleLine, amount int64) (uuid.UUID, error) {
@@ -1515,6 +1518,12 @@ func (s *Server) creditSale(ctx context.Context, tx pgx.Tx, c *chat, sale *saleC
 	if err != nil {
 		return invoicing.Invoice{}, err
 	}
+	return s.Invoices.RecordCredit(ctx, tx, c.tenant.ID, key, cust, creditDraft(lines, amount), c.p.Actor())
+}
+
+// creditDraft is what a customer owes for a sale on credit: a line an
+// item, or one line of the amount when it was sold for one price for all.
+func creditDraft(lines []stock.SaleLine, amount int64) invoicing.CreditDraft {
 	d := invoicing.CreditDraft{}
 	var sum int64
 	for _, l := range lines {
@@ -1526,10 +1535,9 @@ func (s *Server) creditSale(ctx context.Context, tx pgx.Tx, c *chat, sale *saleC
 		sum += l.PriceKobo * l.Quantity
 	}
 	if sum != amount {
-		// Sold for one price for all: one line of that amount.
 		d.Lines, d.AmountKobo, d.Description = nil, amount, stock.SaleWords(lines)
 	}
-	return s.Invoices.RecordCredit(ctx, tx, c.tenant.ID, key, cust, d, c.p.Actor())
+	return d
 }
 
 // stockAddChosen goes on with goods in once their item is chosen: against

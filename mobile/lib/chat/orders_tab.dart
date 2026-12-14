@@ -32,7 +32,7 @@ import 'book_sheet.dart' show lagosTime;
 import 'bookings_page.dart' show BookingsPage, orderStatus;
 import 'money_page.dart' show hourWords;
 import 'new_order.dart';
-import 'sell_sheet.dart' show showSellSheet;
+import 'counter.dart' show openSell;
 import 'stock_page.dart' show StockPage;
 import 'purchases_page.dart' show SuppliesPage, openPurchase, purchaseStatus, sellerLine;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, orderTotal, orderWhat, relativeAge;
@@ -194,7 +194,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   List<TkArcItem> _plusItems() => [
     if (_auth.can('storefront.manage|order.handle') && _area('orders')) TkArcItem(label: 'New order', icon: 'b-cart', onTap: () => unawaited(_newOrder())),
     if (_auth.can('table.edit') && _area('stock'))
-      TkArcItem(label: 'Record a sale', icon: 'b-receipt', onTap: () => unawaited(showSellSheet(context, auth: _auth, onSold: () => unawaited(_load())))),
+      TkArcItem(label: 'Record a sale', icon: 'b-receipt', onTap: () => unawaited(openSell(context, auth: _auth, backLabel: 'Back to Orders', onSold: () => unawaited(_load())))),
     if (_auth.can('table.edit') && _area('stock')) TkArcItem(label: 'Stock in', icon: 'b-box', onTap: () => unawaited(_go(StockPage(auth: _auth, backLabel: 'Back to Orders')))),
     if (_auth.can('storefront.manage') && _area('storefront')) TkArcItem(label: 'Booking', icon: 'b-calendar', onTap: () => unawaited(_go(BookingsPage(auth: _auth)))),
   ];

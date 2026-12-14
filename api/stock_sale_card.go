@@ -205,7 +205,10 @@ type saleReceipt struct {
 	Lines     []saleReceiptLine
 	Total     string
 	PaidHow   string
-	PDF       string
+	// Given and Change: what the buyer gave for a cash sale and the change,
+	// when the seller said (the counter, docs/spec/counter.md §7); "" else.
+	Given, Change string
+	PDF           string
 }
 
 type saleReceiptLine struct{ What, Price, Money string }
@@ -241,6 +244,9 @@ func (s *Server) publicSaleReceipt(r *http.Request) (saleReceipt, error) {
 	}
 	rc := saleReceipt{Reference: x.Reference, When: x.SoldAt.In(lagosTZ).Format("2 Jan 2006, 15:04"), Total: invoicing.Naira(x.AmountKobo),
 		PaidHow: paidHowWords(x.PaidHow), PDF: chi.URLParam(r, "token") + "/pdf"} // relative to the page
+	if x.TenderedKobo != nil {
+		rc.Given, rc.Change = invoicing.Naira(*x.TenderedKobo), invoicing.Naira(*x.TenderedKobo-x.AmountKobo)
+	}
 	for _, l := range x.Lines {
 		rc.Lines = append(rc.Lines, saleReceiptLine{What: (stock.Item{Unit: l.Unit}).Quantity(l.Quantity) + " " + l.Item, Price: invoicing.Naira(l.PriceKobo) + " each",
 			Money: invoicing.Naira(l.LineKobo)})
@@ -343,7 +349,7 @@ func renderSaleReceipt(rc saleReceipt) ([]byte, error) {
 	}
 	// The total, how it was paid and the closing line take about 100pt:
 	// start a page for them rather than run off this one.
-	if y > pdf.A5Height-110 {
+	if y > pdf.A5Height-142 {
 		d.NewPage()
 		y = 54
 	}
@@ -354,6 +360,13 @@ func renderSaleReceipt(rc saleReceipt) ([]byte, error) {
 	y += 22
 	d.Text(left, y, 10, "Paid", false)
 	d.TextRight(right, y, 10, rc.PaidHow, true)
+	if rc.Given != "" {
+		for _, row := range [][2]string{{"Given", rc.Given}, {"Change", rc.Change}} {
+			y += 16
+			d.Text(left, y, 10, row[0], false)
+			d.TextRight(right, y, 10, row[1], false)
+		}
+	}
 	y += 26
 	d.Line(left, y, right, y, 0.4)
 	y += 18
@@ -384,6 +397,8 @@ a{color:var(--accent);font-weight:600}
 <table>{{range .Lines}}<tr><td>{{.What}}<small>{{.Price}}</small></td><td class="money">{{.Money}}</td></tr>{{end}}</table>
 <div class="total"><span>Total</span><b>{{.Total}}</b></div>
 <div class="paid"><span class="muted">Paid</span><span>{{.PaidHow}}</span></div>
+{{if .Given}}<div class="paid"><span class="muted">Given</span><span>{{.Given}}</span></div>
+<div class="paid"><span class="muted">Change</span><span>{{.Change}}</span></div>{{end}}
 <p class="foot">Sent with Taskiem by {{.Business}}. <a class="noprint" href="{{.PDF}}">Save as PDF</a></p>
 </div></main></body></html>`
 

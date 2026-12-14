@@ -5259,6 +5259,10 @@
       "text": "Sayarwar da ka rubuta: {total} daga sayarwa {count} ({by}).",
       "reviewed": false
     },
+    "money.daily.offline_prices": {
+      "text": "An sayar ba tare da intanet ba a farashin da ya canza daga baya: {count}, jimilla {total}. Duba su a shafin Stock.",
+      "reviewed": false
+    },
     "money.daily.low": {
       "text": "Kayan da suka yi kaɗan: {list}.",
       "reviewed": false

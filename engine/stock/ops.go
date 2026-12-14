@@ -141,7 +141,7 @@ func (s *Stock) Sell(ctx context.Context, tenant uuid.UUID, lines []SellLine, am
 	for _, it := range items {
 		byID[it.ID] = it
 	}
-	in := SaleIn{AmountKobo: amount, PaidHow: paidHow, Note: note, Actor: actor, Key: key}
+	in := SaleIn{AmountKobo: amount, PaidHow: paidHow, Note: note, Actor: actor, Key: key, Via: ViaWorkflow}
 	for _, l := range lines {
 		it, ok := byID[l.ItemID]
 		if !ok || it.Material {

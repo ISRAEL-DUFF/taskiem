@@ -114,6 +114,11 @@ const (
 	// the page's roles say who may.
 	PageEdit    = "page.edit"
 	PagePublish = "page.publish"
+	// SalePrice sells at a price other than the listed one: a line's price
+	// changed, or the sale's amount (the counter §5.4; decision 0076).
+	// Without it a sale is at the catalogue's prices. Each change is
+	// audited with the listed and the sold price.
+	SalePrice = "sale.price"
 )
 
 // All are every permission, in the order the role editor lists them.
@@ -121,7 +126,7 @@ var All = []string{WorkflowRead, WorkflowEdit, WorkflowPublish, RunRead, RunStar
 	RunResolve, ApprovalDecide, PIIReveal, PIIErase, SecretManage, ConnectionManage, MemberManage, AuditRead, GitManage, PolicyManage, ConnectorManage, RoleManage, SCIM, AlertManage,
 	TableRead, TableEdit, StorefrontManage, FormLinks,
 	BillingManage, InvoiceRead, InvoiceManage, KeyManage, PartnerRead, PartnerManage,
-	SchoolRead, SchoolManage, SchoolApprove, SchoolGate, SchoolResultsManage, SchoolResultsApprove, LinkManage, ChatTrade, OrderHandle, SavedManage, MoneyPay, PayrollRead, PayrollPrepare, PayrollApprove, PageEdit, PagePublish}
+	SchoolRead, SchoolManage, SchoolApprove, SchoolGate, SchoolResultsManage, SchoolResultsApprove, LinkManage, ChatTrade, OrderHandle, SavedManage, MoneyPay, PayrollRead, PayrollPrepare, PayrollApprove, PageEdit, PagePublish, SalePrice}
 
 // Descriptions say what each permission lets a person do, for the role
 // editor.
@@ -169,6 +174,7 @@ var Descriptions = map[string]string{
 	PayrollApprove:       "Approve and pay the payroll in Taskiem as their own Payrolla account, linked once with a code Payrolla sends them",
 	PageEdit:             "Make and change the business's pages as drafts, and pin them to the menu",
 	PagePublish:          "Publish pages: show a page to the people allowed to open it",
+	SalePrice:            "Sell at a price other than the listed one: change a line's price or the sale's amount (each change is audited)",
 }
 
 // Gate is the built-in role of the person at the school gate: the gate
@@ -181,12 +187,12 @@ var Roles = map[string][]string{
 	"owner": All,
 	"admin": {WorkflowRead, WorkflowEdit, WorkflowPublish, RunRead, RunStart, RunCancel, RunResolve, SecretManage, ConnectionManage, MemberManage, AuditRead, GitManage, PolicyManage,
 		ConnectorManage, RoleManage, SCIM, AlertManage, TableRead, TableEdit, StorefrontManage, FormLinks, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage, SchoolResultsManage, LinkManage, ChatTrade,
-		OrderHandle, SavedManage, PageEdit, PagePublish},
+		OrderHandle, SavedManage, PageEdit, PagePublish, SalePrice},
 	// Staff who work from chat (chat tools phase 5): a cashier sells, keeps
 	// the stock and works the orders; a shift manager also takes payments,
 	// writes to linked businesses and hands the shift over.
 	"cashier":       {TableRead, TableEdit, OrderHandle, InvoiceRead},
-	"shift_manager": {RunRead, TableRead, TableEdit, OrderHandle, InvoiceRead, InvoiceManage, ChatTrade},
+	"shift_manager": {RunRead, TableRead, TableEdit, OrderHandle, InvoiceRead, InvoiceManage, ChatTrade, SalePrice},
 	"builder":       {WorkflowRead, WorkflowEdit, RunRead, RunStart, TableRead, TableEdit},
 	"operator":      {WorkflowRead, RunRead, RunStart, RunCancel, RunResolve, TableRead, InvoiceRead, InvoiceManage, SchoolRead, SchoolManage, SchoolResultsManage, ChatTrade},
 	"approver":      {WorkflowRead, RunRead, ApprovalDecide},

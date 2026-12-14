@@ -279,6 +279,12 @@ func (s *Server) putStockSettings(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		for k, v := range in {
+			if k == "cashier_credit" {
+				if err := json.Unmarshal(v, &out.CashierCredit); err != nil {
+					return fmt.Errorf("%w: cashier_credit is true or false", errBadRequest)
+				}
+				continue
+			}
 			var to **int64
 			switch k {
 			case "purchase_limit_kobo":
