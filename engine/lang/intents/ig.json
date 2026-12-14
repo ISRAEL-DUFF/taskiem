@@ -377,5 +377,6 @@
   },
   "money_in_lead": ["ọ bụ", "nke ahụ bụ"],
   "order_yes": ["ee", "ọ dị mma", "mee ya", "ekwere m"],
-  "order_yes_also": ["biko", "daalụ"]
+  "order_yes_also": ["biko", "daalụ"],
+  "my_orders": ["ihe m zụrụ", "ọda m", "akwụkwọ nnata m", "akwụkwọ ụgwọ m"]
 }

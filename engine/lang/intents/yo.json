@@ -389,5 +389,6 @@
   },
   "money_in_lead": ["ó jẹ́", "ìyẹn jẹ́", "ìyẹn ni"],
   "order_yes": ["bẹ́ẹ̀ni", "bẹ́ẹ̀ ni", "ó dáa", "ó dára", "mo gbà", "ó tọ́"],
-  "order_yes_also": ["ẹ jọ̀ọ́", "jọ̀wọ́", "ẹ ṣé"]
+  "order_yes_also": ["ẹ jọ̀ọ́", "jọ̀wọ́", "ẹ ṣé"],
+  "my_orders": ["àwọn ọjà mi", "ọjà mi", "ìwé ẹ̀rí mi", "àwọn ìwé ẹ̀rí mi", "àwọn ìwé owó mi"]
 }

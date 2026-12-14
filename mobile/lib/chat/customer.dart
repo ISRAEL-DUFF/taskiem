@@ -19,6 +19,7 @@
 // line that cannot take a message is not offered and says why; on WhatsApp
 // the 24 hours and the template hold; cards, offers and files go in the app.
 
+import 'receipts.dart' show openCreditPage, openDocPdf, openReceiptPage;
 import 'pay_chip.dart' show PayChip, mayHoldAccount, mayPayFromMessages;
 import 'save_as.dart' show saveAsItems, saveNamed;
 import 'saved_card.dart' show askShare, saveSavedCard, sendSaved;
@@ -35,7 +36,7 @@ import '../app/session.dart' show uuid4;
 import '../kit/icon.dart';
 import '../kit/keyboard.dart';
 import '../kit/kit.dart';
-import '../kit/mobile.dart' show TkChips;
+import '../kit/mobile.dart' show TkChips, afterSlideIn;
 import '../kit/modal.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -54,6 +55,8 @@ import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
 import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
 import 'pay_collect.dart' show MessageFrom, PayListBar;
+import 'invoices_page.dart' show openInvoice;
+import 'sales.dart' show SalesWith, movesSales, openSales, salesNote;
 
 // --- words (lib/customerchat.ts) ---
 
@@ -428,6 +431,60 @@ class CustomerData extends ChangeNotifier {
   /// The latest page read again (a recording deleted).
   Future<void> refreshMessages() => _pull(first: false);
 
+  /// Opened at a message (a sale's See in chat): it is placed in the
+  /// middle and flashed. Bumped each time, so the thread places itself
+  /// afresh.
+  String? openedAt;
+  int epoch = 0;
+
+  /// Away from the newest page (opened at an older message): the latest
+  /// page is not merged in until Back to the newest.
+  bool detached = false;
+
+  /// To a message, flashed: in the thread already, placed there; else the
+  /// page around it (`?around=`).
+  Future<void> jump(String id) async {
+    if (messages?.any((m) => m.id == id) ?? false) {
+      openedAt = id;
+      epoch++;
+      _changed();
+      return;
+    }
+    try {
+      final j = await chats.auth.transport.send('GET', '/v1/customer-chats/${Uri.encodeComponent(this.id)}/messages', query: {'around': id});
+      if (_disposed) return;
+      final out = ListCustomerMessagesResponse.fromJson(j as Map<String, dynamic>);
+      final parts = VoiceParts.ofPage(j);
+      messages = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
+      hasOlder = out.more;
+      detached = out.newer ?? false;
+      openedAt = out.messages.any((m) => m.id == id) ? id : null;
+      error = null;
+      epoch++;
+      _changed();
+    } on Object {
+      error = 'That message is no longer here.';
+      _changed();
+    }
+  }
+
+  /// Back to the newest page (the round button, away from it).
+  Future<void> toLatest() async {
+    detached = false;
+    openedAt = null;
+    epoch++;
+    await _pull(first: true);
+  }
+
+  /// The sales with this customer, for the menu: "14 · ₦486,500".
+  final sales = ValueNotifier<SaleTotals?>(null);
+
+  Future<void> readSales() async {
+    final t = await SalesWith.customer(chats.auth, id).summary();
+    // Not read (offline): the note as it was.
+    if (!_disposed && t != null) sales.value = t;
+  }
+
   /// The latest page; the customer's messages read as they are shown.
   Future<void> _pull({required bool first}) async {
     // One read at a time: a slow answer never lands over a newer one.
@@ -436,7 +493,13 @@ class CustomerData extends ChangeNotifier {
     try {
       final (out, parts) = await _page();
       if (_disposed) return;
+      // Opened at an older message: the newest page waits for Back to it.
+      if (detached && !first) return;
       final page = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
+      // A payment, receipt or order that came in: the menu's Sales note
+      // read again.
+      final had = messages == null || first ? null : {for (final m in messages!) m.id};
+      if (had != null && page.any((x) => !had.contains(x.id) && movesSales(x.m.card?.type))) unawaited(readSales());
       if (first) hasOlder = out.more;
       messages = first ? page : latestPage(messages ?? const [], page, out.more);
       offline = false;
@@ -493,6 +556,8 @@ class CustomerData extends ChangeNotifier {
   Future<void> send(String text, {bool offer = false, String? line, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty || (offer && offerRefused() != null)) return;
+    // Away from the newest, writing takes the thread back there first.
+    if (detached) await toLatest();
     final on = !both ? null : (offer ? 'app' : line);
     await _reply(
       CustomerMessage(id: '', mine: true, kind: 'text', body: words, offer: offer ? true : null, line: on ?? (both ? chat?.replyLine : null), createdAt: chats.now()),
@@ -506,12 +571,16 @@ class CustomerData extends ChangeNotifier {
   /// A card to an app customer: an order, a pay link, an invoice, a
   /// delivery, a booking offer or a product, made by the server from the
   /// business's own records.
-  Future<void> sendCard(ReplyCustomerRequestCard card) => _reply(
-    CustomerMessage(id: '', mine: true, kind: 'card', body: '', line: both ? 'app' : null, createdAt: chats.now()),
-    (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(card: card, clientId: client)),
-    line: both ? 'app' : null,
-    same: 'card:${card.type}:${card.reference ?? ''}:${card.invoiceId ?? ''}:${card.serviceId ?? ''}:${card.itemId ?? ''}',
-  );
+  Future<void> sendCard(ReplyCustomerRequestCard card) async {
+    // Away from the newest, sending takes the thread back there first.
+    if (detached) await toLatest();
+    await _reply(
+      CustomerMessage(id: '', mine: true, kind: 'card', body: '', line: both ? 'app' : null, createdAt: chats.now()),
+      (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(card: card, clientId: client)),
+      line: both ? 'app' : null,
+      same: 'card:${card.type}:${card.reference ?? ''}:${card.invoiceId ?? ''}:${card.serviceId ?? ''}:${card.itemId ?? ''}',
+    );
+  }
 
   /// A saved thing (the business's, or the member's own: [owner]) shared
   /// with the customer (saved objects S1): a card in the app, its lines on
@@ -562,7 +631,13 @@ class CustomerData extends ChangeNotifier {
   }
 
   /// A photo, voice note or PDF to an app customer.
-  Future<void> sendFile(PickedFile f) => _reply(
+  Future<void> sendFile(PickedFile f) async {
+    // Away from the newest, sending takes the thread back there first.
+    if (detached) await toLatest();
+    await _sendFile(f);
+  }
+
+  Future<void> _sendFile(PickedFile f) => _reply(
     CustomerMessage(
       id: '',
       mine: true,
@@ -634,6 +709,31 @@ class CustomerData extends ChangeNotifier {
     }
   }
 
+  /// The customer's own "Your orders" link (docs/spec/invoices-and-money-log.md
+  /// §6.9): whether they have one and whether it is on; never the link.
+  final ordersLink = ValueNotifier<OrdersLink?>(null);
+
+  Future<void> readOrdersLink() async {
+    try {
+      final l = await api.getCustomerChatOrdersLink(id: id);
+      if (!_disposed) ordersLink.value = l;
+    } on Object {
+      // Not read (offline, or not allowed): the menu leaves it out.
+    }
+  }
+
+  /// Turns the link off, or on again (a new link); false if it could not be.
+  Future<bool> setOrdersLink(bool on) async {
+    try {
+      final l = await api.putCustomerChatOrdersLink(id: id, body: PutCustomerChatOrdersLinkRequest(on: on));
+      if (!_disposed) ordersLink.value = l;
+      return true;
+    } on Object catch (e) {
+      _fail(e);
+      return false;
+    }
+  }
+
   /// Mute (its messages tell nobody: no notification, no bell), or not.
   Future<bool> setMuted(bool muted) async {
     try {
@@ -671,6 +771,8 @@ class CustomerData extends ChangeNotifier {
     files.dispose();
     voices.dispose();
     orderFilled.dispose();
+    sales.dispose();
+    ordersLink.dispose();
     super.dispose();
   }
 }
@@ -729,6 +831,18 @@ class _CustomerScreenState extends State<CustomerScreen> {
     super.initState();
     final d = widget.data;
     if (d.messages == null) d.open();
+    // Its sales' count for the menu, once the chat has slid in.
+    if (_salesAllowed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) afterSlideIn(context, () => unawaited(d.readSales()));
+      });
+    }
+    // Whether the customer's orders link is on, for the menu.
+    if (_ordersLinkAllowed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) afterSlideIn(context, () => unawaited(d.readOrdersLink()));
+      });
+    }
     // The words left unsent here, back in the box, and kept as they change.
     _draftKey = 'customer:${d.threadId}';
     _text.text = d.chats.draft(_draftKey);
@@ -781,6 +895,48 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
   /// One of our replies being edited (chat-previews-and-editing.md §3.2).
   EditDraft? _editing;
+
+  /// Whoever handles orders and reads invoices sees the customer's sales
+  /// (GET /v1/customer-chats/{id}/sales).
+  bool get _salesAllowed {
+    final a = widget.data.chats.auth;
+    return a.can('storefront.manage|order.handle') && a.can('invoice.read');
+  }
+
+  /// Whoever manages invoices turns a customer's orders link off and on
+  /// (PUT /v1/customer-chats/{id}/orders-link).
+  bool get _ordersLinkAllowed => widget.data.chats.auth.can('invoice.manage');
+
+  /// The menu's Orders link: off asks first; on again is a new link.
+  Future<void> _switchOrdersLink(String title) async {
+    final d = widget.data;
+    final on = d.ordersLink.value?.on != true;
+    if (!on &&
+        !await showTkConfirm(
+          context,
+          title: 'Turn off $title’s orders link?',
+          body: 'Their page of orders, invoices and receipts stops opening. Turning it on again makes a new link.',
+          ok: 'Turn off',
+        )) {
+      return;
+    }
+    final ok = await d.setOrdersLink(on);
+    if (ok && mounted) showTkToast(context, on ? 'Orders link on: a new link' : 'Orders link off');
+  }
+
+  /// The customer's sales list; See in chat comes back here, at the message.
+  void _openSales() {
+    final here = ModalRoute.of(context);
+    unawaited(openSales(
+      context,
+      SalesWith.customer(widget.data.chats.auth, widget.data.id),
+      onSeeInChat: (id) {
+        Navigator.of(context).popUntil((r) => r == here || r.isFirst);
+        unawaited(widget.data.jump(id));
+      },
+      // Paid, invoiced or reminded there: the menu's note read again.
+    ).then((_) => widget.data.readSales()));
+  }
 
   Future<void> _saveEdit(EditDraft e, String words) async {
     setState(() => _editing = null);
@@ -1026,7 +1182,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
                             : (at) => showHeadMenu(
                                 context,
                                 at: at,
+                                notes: {
+                                  if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value),
+                                  if (d.ordersLink.value?.available == true) 'Orders link': d.ordersLink.value!.on ? 'On' : 'Off',
+                                },
                                 items: [
+                                  if (_salesAllowed) ('Sales', _openSales),
+                                  if (_ordersLinkAllowed && d.ordersLink.value?.available == true) ('Orders link', () => unawaited(_switchOrdersLink(title))),
                                   (
                                     c.archived ? 'Unarchive' : 'Archive',
                                     () async {
@@ -1092,6 +1254,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         children: [
                         Expanded(
                           child: SelectionScope(selection: _sel, child: ThreadView<CustomerLine>(selection: _sel, 
+                            // Opened afresh (at a message, or back at the newest): placed afresh.
+                            key: ValueKey(d.epoch),
+                            focus: d.openedAt,
+                            detached: d.detached,
+                            onLatest: d.toLatest,
                             items: d.messages,
                             of: (id: (m) => m.id, at: (m) => m.m.createdAt, mine: (m) => m.m.mine),
                             now: d.chats.now(),
@@ -1142,7 +1309,19 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     sender: m.m.mine ? m.m.senderName : null,
                                     card: m.m.card,
                                     // A customer's saved thing: Save this, into the business's Saved.
-                                    onCard: !m.m.mine && m.m.card?.saved != null ? () => saveSavedCard(context, d.chats.auth, m.m.card!.saved!, mine: false) : null,
+                                    onCard: !m.m.mine && m.m.card?.saved != null
+                                        ? () => saveSavedCard(context, d.chats.auth, m.m.card!.saved!, mine: false)
+                                        // The receipt Taskiem made for the business: its page.
+                                        : m.m.card?.receipt != null
+                                        ? () => openReceiptPage(context, d.chats.auth, m.m.card!.receipt!, business: d.chats.auth.me?.tenantName ?? '', from: title, pdfPath: '/v1/receipts/${Uri.encodeComponent(m.m.card!.receipt!.id)}/pdf')
+                                        : m.m.card?.credit != null
+                                        ? () => openCreditPage(context, d.chats.auth, m.m.card!.credit!, business: d.chats.auth.me?.tenantName ?? '', words: m.m.card!.line ?? '', pdfPath: '/v1/credit-notes/${Uri.encodeComponent(m.m.card!.credit!.id)}/pdf')
+                                        : null,
+                                    onPdf: m.m.card?.receipt != null ? () => openDocPdf(context, d.chats.auth, '/v1/receipts/${Uri.encodeComponent(m.m.card!.receipt!.id)}/pdf', m.m.card!.receipt!.number) : null,
+                                    // An invoiced order's card: its invoice.
+                                    onInvoice: m.m.card?.invoice != null && d.chats.auth.can('invoice.read')
+                                        ? () => unawaited(openInvoice(context, d.chats.auth, m.m.card!.invoice!.id).then((_) => d.readSales()))
+                                        : null,
                                     attachment: m.m.attachment,
                                     offer: m.m.offer == true,
                                     local: m.file,

@@ -35,8 +35,11 @@ const askingFor = 3 * time.Minute
 // billTransferView is a bill's account number as the buyer sees it.
 type billTransferView struct {
 	// State: asking, open, paid, part (less than the number's amount
-	// arrived), expired, or failed.
+	// arrived), expired, failed, or closed (the bill was paid another way,
+	// from the wallet, while the number was open: not to be sent to;
+	// ClosedBy wallet or paid).
 	State         string     `json:"state"`
+	ClosedBy      string     `json:"closed_by,omitempty"`
 	BankName      string     `json:"bank_name,omitempty"`
 	AccountNumber string     `json:"account_number,omitempty"`
 	AccountName   string     `json:"account_name,omitempty"`
@@ -58,6 +61,55 @@ type billWithWays struct {
 	links.Bill
 	Transfer  *billTransferView `json:"transfer"`
 	WaysToPay []string          `json:"ways_to_pay"`
+	// PayNow is how Pay from wallet goes (GET /v1/bills/{id} only):
+	// wallet to wallet or by bank, its fee, when it arrives, in words.
+	PayNow *billRoute `json:"pay_now,omitempty"`
+	// Pending (GET /v1/bills/{id} only): the bill's payment from Taskiem
+	// under way: state approval (sent to Approvers to approve, since
+	// Since: "Sent to Tunde to approve") or paying. While one is, no way to
+	// pay from the wallet is offered again.
+	Pending *billPending `json:"pending,omitempty"`
+}
+
+// billPending is a bill's payment from Taskiem under way.
+type billPending struct {
+	State      string    `json:"state"`
+	PaymentID  uuid.UUID `json:"payment_id"`
+	AmountKobo int64     `json:"amount_kobo"`
+	Approvers  []string  `json:"approvers,omitempty"`
+	Since      time.Time `json:"since"`
+}
+
+// billPendingTx is b's payment from Taskiem under way, if any, and when
+// its approval was asked (nil while none is open: paying).
+func billPendingTx(ctx context.Context, tx pgx.Tx, b links.Bill) (*billPending, *time.Time, error) {
+	if b.PayingKobo <= 0 {
+		return nil, nil, nil
+	}
+	list, err := links.PaymentsOfBillTx(ctx, tx, b.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, p := range list {
+		if p.Status != "pending" {
+			continue
+		}
+		out := &billPending{State: "paying", PaymentID: p.ID, AmountKobo: p.AmountKobo, Since: p.CreatedAt}
+		if p.RunID == nil {
+			return out, nil, nil
+		}
+		var at time.Time
+		err := tx.QueryRow(ctx, `SELECT requested_at FROM approvals WHERE run_id = $1 AND status = 'open' ORDER BY requested_at LIMIT 1`, *p.RunID).Scan(&at)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return out, nil, nil
+		case err != nil:
+			return nil, nil, err
+		}
+		out.State, out.Since = "approval", at
+		return out, &at, nil
+	}
+	return nil, nil, nil
 }
 
 // transferOf is the bill's account number in its state at now; nil when
@@ -80,6 +132,11 @@ func transferOf(b links.Bill, now time.Time) *billTransferView {
 		return nil
 	}
 	v := &billTransferView{BankName: t.BankName, AccountNumber: t.AccountNumber, AccountName: t.AccountName, AmountKobo: t.AmountKobo, ExpiresAt: t.ExpiresAt, PaidAt: t.PaidAt}
+	if t.ClosedAt != nil && t.Status != "paid" {
+		// Paid another way while it was open: its card says not to send.
+		v.State, v.ClosedBy = "closed", t.ClosedBy
+		return v
+	}
 	status := t.Status
 	if b.Status == "paid" {
 		// Paid in full, by this number or otherwise: nothing more to send.
@@ -117,8 +174,17 @@ func (s *Server) billView(ctx context.Context, tx pgx.Tx, p *Principal, b links.
 		if err != nil {
 			return out, err
 		}
-		if st.WorkflowID != nil {
+		// A payment from Taskiem under way (sent for approval, or paying):
+		// none is offered again until it is settled.
+		if st.WorkflowID != nil && b.PayingKobo <= 0 {
 			out.WaysToPay = append(out.WaysToPay, "taskiem")
+			// Pay from wallet: at once with the PIN, or sent for approval
+			// (bill_pay_now.go).
+			if mayPayBillNow(p, st) {
+				out.WaysToPay = append(out.WaysToPay, "wallet_now")
+			} else {
+				out.WaysToPay = append(out.WaysToPay, "wallet_approval")
+			}
 		}
 		if b.PayLink != "" {
 			out.WaysToPay = append(out.WaysToPay, "checkout")

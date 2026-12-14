@@ -336,6 +336,9 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 		if done, err := s.chatSignupMessage(ctx, sc, in.Text, payload); done || err != nil {
 			return err
 		}
+		if done, err := s.ordersLinkReach(ctx, tg, reach.Telegram, addr, in.Text); done || err != nil {
+			return err
+		}
 		if done, err := s.reachAbout(ctx, tg, reach.Telegram, addr); done || err != nil {
 			return err
 		}

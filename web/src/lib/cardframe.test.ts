@@ -55,3 +55,14 @@ describe("the card frame", () => {
     expect(isDiary({ doc: "delivery", event: "accepted", reference: "AK-1" }, true)).toBe(true);
   });
 });
+
+describe("receipts and credit notes in a linked chat (§6.7)", () => {
+  const receipt = { id: "r1", number: "RCT-2026-0042", invoice_number: "INV-0008", amount_kobo: 140000, total_kobo: 140000, left_kobo: 0, method: "transfer", method_detail: "Wema Bank", paid_at: "2026-11-11T12:36:00Z", voided: false };
+  it("says Paid, then Voided; never a diary line", () => {
+    expect(cardKicker({ doc: "receipt", event: "issued", reference: "RCT-2026-0042" })).toBe("Receipt · RCT-2026-0042");
+    expect(cardStatus({ doc: "receipt", event: "issued", reference: "RCT-2026-0042", receipt })).toEqual({ word: "Paid", tone: "lime" });
+    expect(cardStatus({ doc: "receipt", event: "voided", reference: "RCT-2026-0042", receipt }).word).toBe("Voided");
+    expect(cardStatus({ doc: "credit", event: "issued", reference: "CRN-2026-0003" }).word).toBe("Credit");
+    expect(isDiary({ doc: "receipt", event: "issued", reference: "RCT-2026-0042" }, true)).toBe(false);
+  });
+});

@@ -537,3 +537,30 @@ func TestMatchOrderYes(t *testing.T) {
 		t.Error("Yoruba's yes in Yoruba only")
 	}
 }
+
+// TestMatchMyOrders: a customer's "my orders" (docs/spec/invoices-and-
+// money-log.md §6.9) in every language's list, in any case, with or
+// without its accents, a question mark or a polite word; anything more is
+// not it, and each language has its words.
+func TestMatchMyOrders(t *testing.T) {
+	ws, err := lang.LoadWords()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []lang.Tag{lang.EN, lang.PCM, lang.YO, lang.IG, lang.HA} {
+		if w := ws[tag]; w == nil || len(w.MyOrders) == 0 {
+			t.Errorf("%s has no my_orders words", tag)
+		}
+	}
+	for _, yes := range []string{"my orders", "My Orders", "orders", "Receipts?", "receipts.", "abeg my orders", "please show me my orders", "my order dem",
+		"àwọn ọjà mi", "awon oja mi", "ihe m zụrụ", "ihe m zuru", "odar ta", "rasit ɗina", "my invoices!"} {
+		if !lang.MatchMyOrders(yes) {
+			t.Errorf("%q asks for their orders", yes)
+		}
+	}
+	for _, no := range []string{"", "order", "my orders are late", "orders for tomorrow", "send receipt for INV-0001", "stop", "menu", "hi"} {
+		if lang.MatchMyOrders(no) {
+			t.Errorf("%q does not ask for their orders", no)
+		}
+	}
+}

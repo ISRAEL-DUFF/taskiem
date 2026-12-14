@@ -1,0 +1,94 @@
+{{/* A customer's "Your orders" page (orderslink.go): the code, the list,
+a sale, and its notes (off, not found, waiting). The same in every theme:
+Taskiem's own calm look, not the business's. */}}
+{{define "ordershead"}}<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}}</title>
+<link rel="stylesheet" href="{{asset "orders.css"}}">
+{{end}}
+
+{{define "oicon"}}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{if eq . "bag"}}<path d="M6 8h12l-1 12H7zM9 8V6.5a3 3 0 016 0V8"/>{{else if eq . "doc"}}<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>{{else if eq . "rcpt"}}<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>{{else if eq . "search"}}<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>{{else if eq . "back"}}<path d="M15 5l-7 7 7 7"/>{{else if eq . "chev"}}<path d="M9 6l6 6-6 6"/>{{else if eq . "chat"}}<path d="M4 18.5l1.3-3.6A7.5 7.5 0 1112 19.5a7.6 7.6 0 01-3.6-.9z"/>{{else if eq . "bank"}}<path d="M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"/>{{else if eq . "down"}}<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>{{else}}<circle cx="12" cy="12" r="8"/><path d="M8 8l8 8"/>{{end}}</svg>{{end}}
+
+{{define "ordersbrand"}}<header class="brand"><span class="face {{.Tint}}" aria-hidden="true">{{.Initials}}</span><div><b>{{.Business}}</b>{{if .Customer}}<small>Your orders · {{.Customer}}</small>{{else}}<small>Your orders</small>{{end}}</div></header>{{end}}
+
+{{define "orderscode.html"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>{{template "ordershead" .}}<script src="{{asset "orders.js"}}" defer></script>
+</head>
+<body><div class="wrap"><main>
+{{template "ordersbrand" .}}
+<div class="center"><h1>{{.Heading}}</h1><p>{{.Lead}}</p></div>
+{{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{with .Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
+{{if and .CanSend (not .Locked)}}{{if .Sent}}<form class="code" method="post" action="{{.Base}}/verify">
+<label class="sr" for="code">The 6-digit code</label>
+<input class="codebox" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+<button class="btn p" type="submit">See my orders</button>
+</form>
+<form class="again" method="post" action="{{.Base}}/code"><span>Didn't get it?</span> <button class="textbtn" id="again" type="submit"{{if .Wait}} disabled{{end}}>Send again</button>{{if .Wait}} <span data-wait="{{.Wait}}" aria-live="off">in {{.WaitText}}</span>{{end}}</form>
+{{else}}<form class="code" method="post" action="{{.Base}}/code"><button class="btn p" type="submit"{{if .Wait}} disabled id="again"{{end}}>Send me a code</button>{{if .Wait}}<span class="sm" data-wait="{{.Wait}}">in {{.WaitText}}</span>{{end}}</form>
+{{end}}<div class="center"><p>This phone will be remembered for 30 days.</p></div>{{end}}
+</main>
+<footer class="powered">Kept for you by Taskiem</footer>
+</div></body>
+</html>{{end}}
+
+{{define "ordersnote.html"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>{{template "ordershead" .}}{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
+</head>
+<body><div class="wrap"><main class="note">
+{{if .Business}}<span class="face {{.Tint}}" aria-hidden="true">{{.Initials}}</span>{{end}}
+<h1>{{.Heading}}</h1>
+<p{{if .Refresh}} role="status"{{end}}>{{.Message}}</p>
+{{with .Back}}<a class="btn s" href="{{.}}">Back to the sale</a>{{end}}
+</main>
+<footer class="powered">Kept for you by Taskiem</footer>
+</div></body>
+</html>{{end}}
+
+{{define "orderslist.html"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>{{template "ordershead" .}}</head>
+<body><div class="wrap"><main>
+{{template "ordersbrand" .}}
+<h1 class="sr">Your orders with {{.Business}}</h1>
+<section class="tiles" aria-label="Totals">{{range .Tiles}}<div class="tile{{if .Warn}} warn{{end}}"><small>{{.Label}}</small><b>{{.Value}}</b><span>{{.Line}}</span></div>{{end}}</section>
+<form class="search" method="get" action="{{.Base}}" role="search">{{if .Filter}}<input type="hidden" name="f" value="{{.Filter}}">{{end}}
+<label class="sr" for="q">Search a reference or item</label>{{template "oicon" "search"}}
+<input id="q" name="q" type="search" value="{{.Q}}" placeholder="Search a reference or item" autocomplete="off" maxlength="80">
+</form>
+<nav class="chips" aria-label="Show">{{range .Chips}}<a class="chip{{if .On}} on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+{{range .Months}}<h2 class="month">{{.Name}}</h2>
+<ul class="rows">{{range .Rows}}<li><a class="row" href="{{.Href}}"><span class="ic">{{template "oicon" .Icon}}</span><span class="t"><span class="w"><span>{{.What}}</span><small>{{.Sub}}</small></span><span class="amt"><b{{if .Struck}} class="struck"{{end}}>{{.Amount}}</b><span class="st {{.StateClass}}">{{.State}}</span></span></span></a></li>{{end}}</ul>
+{{end}}{{with .Empty}}<p class="empty">{{.}}</p>{{end}}
+{{with .More}}<div class="more"><a class="btn s" href="{{.}}">Show more</a></div>{{end}}
+{{if and .Older (not .More)}}<p class="empty">Your most recent sales are shown here.</p>{{end}}
+</main>
+<footer class="powered">Kept for you by Taskiem · <a href="{{.AppURL}}" rel="noopener">Get the Taskiem app</a></footer>
+</div></body>
+</html>{{end}}
+
+{{define "orderssale.html"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>{{template "ordershead" .}}</head>
+<body><div class="wrap"><main>
+<a class="back" href="{{.Base}}">{{template "oicon" "back"}}Your orders</a>
+<section class="top"><div class="ref">{{.Ref}}</div>{{with .What}}<div class="what">{{.}}</div>{{end}}
+<h1>{{.Amount}}</h1>{{with .Pill}}<span class="pill {{$.PillClass}}">{{.}}</span>{{end}}
+<ol class="bar3" aria-label="Where it stands">{{range .Bar}}<li class="{{.Class}}"><i></i><span>{{.Label}}</span></li>{{end}}</ol>
+</section>
+<h2 class="lab">What happened</h2>
+<ol class="tl">{{range .Steps}}<li class="step"><div class="rail"><span class="dot{{if .OK}} ok{{end}}">{{template "oicon" .Icon}}</span><span class="ln"></span></div>
+<div class="body"><div class="hd"><b>{{.Title}}</b><span>{{.When}}</span></div>{{with .Words}}<div class="sm">{{.}}</div>{{end}}
+{{if or .Rows .DocHref}}<div class="doc">{{range .Rows}}<div class="r"><span>{{.Label}}</span><b>{{.Value}}</b></div>{{end}}{{if .DocHref}}<a href="{{.DocHref}}">{{.DocLabel}} {{template "oicon" "chev"}}</a>{{end}}</div>{{end}}
+</div></li>{{end}}</ol>
+{{with .Left}}<div class="owe"><span>Still to pay</span><b>{{.}}</b></div>{{end}}
+<div class="all"><a href="{{.DownloadAll}}">{{template "oicon" "down"}}Download all</a></div>
+</main>
+{{if or .WhatsApp .Pay}}<nav class="foot" aria-label="Actions">{{with .WhatsApp}}<a class="btn s" href="{{.}}" rel="noopener noreferrer">{{template "oicon" "chat"}}WhatsApp</a>{{end}}{{with .Pay}}<a class="btn p" href="{{.}}" rel="noopener">{{template "oicon" "bank"}}{{$.PayLabel}}</a>{{end}}</nav>{{end}}
+<footer class="powered">Kept for you by Taskiem · <a href="{{.AppURL}}" rel="noopener">Get the Taskiem app</a></footer>
+</div></body>
+</html>{{end}}

@@ -13,12 +13,14 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../kit/icon.dart';
 import '../kit/look.dart' show tkTabular;
+import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'bookings_page.dart' show orderStatus;
 import 'link_preview.dart' show LinkPreviewCard, LinkedText;
 import 'rating.dart' show RateCard;
+import 'receipts.dart' show CreditCardView, ReceiptCardView;
 import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration;
 import 'chats.dart' show ChatAvatar;
 import 'saved_card.dart' show SavedCardView;
@@ -111,8 +113,18 @@ int deliveryStep(DeliveryProgress d) => switch (d.status) {
 /// act on it. As drawn: the kind small in capitals with its state as a
 /// pill, the amount large, a line of what it is, then its button.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet});
+  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice});
   final CustomerCard card;
+
+  /// An order or pay card of an order invoiced (`invoice`): its invoice
+  /// opened from "Invoiced as INV-0007". The card then offers no way to
+  /// pay of its own.
+  final VoidCallback? onInvoice;
+
+  /// Its two ways to pay (PayButtons: Pay by transfer, Pay from wallet),
+  /// where the server says `ways_to_pay`; its action is then the quiet
+  /// row under them (View invoice, View order).
+  final Widget? pay;
 
   /// Pay from my wallet, beside its Pay (the person's side, where the
   /// server offers it).
@@ -129,9 +141,15 @@ class DoorCard extends StatelessWidget {
     final minutes = c.minutes == null || c.minutes == 0 ? null : (c.minutes! >= 60 ? '${c.minutes! ~/ 60} h${c.minutes! % 60 == 0 ? '' : ' ${c.minutes! % 60} min'}' : '${c.minutes} min');
     final line = [if ((c.line ?? '').isNotEmpty && c.type != 'delivery') c.line!, ?minutes].join(' · ');
     final kicker = [cardKind(c), if ((c.reference ?? '').isNotEmpty && !c.title.contains(c.reference!)) c.reference!].join(' · ');
-    final due = c.type == 'pay' || (c.type == 'invoice' && (c.totalKobo ?? 0) > 0 && c.status != 'paid');
+    // Invoiced: paid through its invoice, never on its own.
+    final inv = c.type == 'order' || c.type == 'pay' ? c.invoice : null;
+    final pay = inv == null ? this.pay : null;
+    final onWallet = inv == null ? this.onWallet : null;
+    final action = inv != null && c.type == 'pay' ? null : this.action;
+    final due = inv == null && (c.type == 'pay' || (c.type == 'invoice' && (c.totalKobo ?? 0) > 0 && c.status != 'paid'));
     final d = c.delivery;
-    final amount = c.totalKobo;
+    // What is due now, read live, on a card still due.
+    final amount = due && (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo;
     return Semantics(
       container: true,
       label: '${cardKind(c)}: ${c.title}',
@@ -169,30 +187,76 @@ class DoorCard extends StatelessWidget {
             const SizedBox(height: 8),
             CardProgress(steps: deliverySteps, step: deliveryStep(d)),
           ],
+          if (inv != null) CardInvoicedRow(invoice: inv, onTap: onInvoice),
           // An order's or a delivery's way to it is the app's card foot
           // (View order ›, under a hairline); any other a button.
           // An order still waiting for its payment: from the wallet, over
           // its foot.
-          if (onWallet != null && c.type == 'order') ...[
+          if (pay != null) ...[const SizedBox(height: 10), pay],
+          if (pay != null && action != null && onAction != null)
+            CardViewRow(label: action, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
+          else if (onWallet != null && c.type == 'order') ...[
             const SizedBox(height: 10),
             CardButton(label: 'Pay from my wallet', semantics: 'Pay ${c.reference ?? ''} from my wallet', onTap: onWallet),
           ],
-          if (action != null && onAction != null && (c.type == 'order' || c.type == 'delivery'))
-            CardViewRow(label: action!, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
+          if (pay != null)
+            const SizedBox.shrink()
+          else if (action != null && onAction != null && (c.type == 'order' || c.type == 'delivery'))
+            CardViewRow(label: action, semantics: '$action ${c.reference ?? ''}'.trim(), onTap: onAction)
           else if (action != null && onAction != null) ...[
             const SizedBox(height: 10),
             if (onWallet != null)
               // Its Pay and, beside it, from the wallet.
               CardActionRows(
                 children: [
-                  CardButton(label: action!, primary: true, onTap: onAction),
+                  CardButton(label: action, primary: true, onTap: onAction),
                   CardButton(label: 'Pay from my wallet', semantics: 'Pay ${amount == null ? '' : '${naira(amount)} '}from my wallet', onTap: onWallet),
                 ],
               )
             else
-              CardButton(label: action!, primary: c.type == 'pay' || c.type == 'invoice' || c.type == 'booking', onTap: onAction),
+              CardButton(label: action, primary: c.type == 'pay' || c.type == 'invoice' || c.type == 'booking', onTap: onAction),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// An invoiced order's card foot: "Invoiced as INV-0007" in the accent
+/// with the invoice's state, under a hairline; a tap opens the invoice.
+class CardInvoicedRow extends StatelessWidget {
+  const CardInvoicedRow({super.key, required this.invoice, this.onTap});
+  final OrderInvoice invoice;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final state = invoiceWords(invoice.status);
+    return TapArea(
+      child: Semantics(
+        button: onTap != null,
+        label: 'Invoiced as ${invoice.number}, $state',
+        onTap: onTap,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: look.line))),
+            child: Row(
+              children: [
+                Expanded(child: Text('Invoiced as ${invoice.number}', style: tkText(size: 14, weight: 600, lineHeight: 1.3, color: onTap == null ? t.text : look.accent))),
+                const SizedBox(width: 8),
+                CardPill(state, doorTone(invoice.status)),
+                if (onTap != null) ...[const SizedBox(width: 4), TkIcon('chevron', size: 16, color: t.muted)],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -266,6 +330,9 @@ class DoorBubble extends StatelessWidget {
     this.cardAction,
     this.onCard,
     this.onWallet,
+    this.pay,
+    this.onInvoice,
+    this.onPdf,
     this.under,
     this.local,
     this.warn = false,
@@ -310,6 +377,15 @@ class DoorBubble extends StatelessWidget {
   /// The card's Pay from my wallet (the person's side).
   final VoidCallback? onWallet;
 
+  /// The card's two ways to pay (DoorCard.pay).
+  final Widget? pay;
+
+  /// An invoiced order's "Invoiced as INV-0007" (DoorCard.onInvoice).
+  final VoidCallback? onInvoice;
+
+  /// A receipt's Download PDF.
+  final VoidCallback? onPdf;
+
   /// Under the bubble: Stop offers from {business}.
   final Widget? under;
 
@@ -347,8 +423,18 @@ class DoorBubble extends StatelessWidget {
                   SavedCardView(card: c.saved!, mine: mine, onSave: onCard)
                 else if (c.type == 'rate' && onRate != null)
                   RateCard(card: c, rated: rated ?? c.rated, onRate: onRate, onChange: onRateChange)
+                else if (c.type == 'receipt' && c.receipt != null)
+                  ReceiptCardView(
+                    receipt: c.receipt!,
+                    voided: c.status == 'voided' ? true : null,
+                    who: mine ? '$other paid you · Taskiem sent this for you' : 'You paid $other',
+                    onView: onCard,
+                    onPdf: onPdf,
+                  )
+                else if (c.type == 'credit' && c.credit != null)
+                  CreditCardView(credit: c.credit!, words: c.line ?? '', business: mine ? '' : other, onView: onCard)
                 else
-                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet),
+                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],
@@ -373,7 +459,7 @@ class DoorBubble extends StatelessWidget {
               // The first link's card, at the top as on WhatsApp.
               if (preview != null && local == null) LinkPreviewCard(preview: preview!, transport: files.transport, path: previewPath),
               if (a != null) AttachmentView(m: doorFileMessage(id: id, mine: mine, a: a, at: at), files: files, other: other, room: room, local: local),
-              if (c != null) Padding(padding: const EdgeInsets.only(top: 4), child: DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet)),
+              if (c != null) Padding(padding: const EdgeInsets.only(top: 4), child: DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, onInvoice: onInvoice)),
               if (words.isNotEmpty) LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink)),
             ],
           );

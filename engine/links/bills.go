@@ -93,6 +93,10 @@ type BillTransfer struct {
 	// PaidAt: when the invoice was paid in full.
 	PaidAt    *time.Time `json:"paid_at,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
+	// ClosedAt: the invoice was paid another way while the number was
+	// open (ClosedBy wallet or paid): not to be paid into.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+	ClosedBy string     `json:"closed_by,omitempty"`
 }
 
 // Mirror is what a bill takes from its invoice.
@@ -119,6 +123,9 @@ type Mirror struct {
 	// not known just now).
 	TransferLonger *bool
 	Transfer       *BillTransfer
+	// Purchase is the buyer's purchase order the invoice was raised for
+	// (the seller's link_orders.source_id), when it was (nil: none known).
+	Purchase *uuid.UUID
 }
 
 // MirrorBillTx writes a bill from its invoice into the business in scope
@@ -143,16 +150,16 @@ func MirrorBillTx(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, m Mirror) (bo
 	}
 	var inserted bool
 	err := tx.QueryRow(ctx, `INSERT INTO bills (id, tenant_id, link_id, supplier_tenant, supplier_name, source_id, reference, lines, amount_kobo, paid_kobo,
-			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false))
+			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer, purchase_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false), $20)
 		ON CONFLICT (tenant_id, link_id, source_id) DO UPDATE SET supplier_name = EXCLUDED.supplier_name, reference = EXCLUDED.reference,
 			lines = EXCLUDED.lines, amount_kobo = EXCLUDED.amount_kobo, paid_kobo = EXCLUDED.paid_kobo, due_on = EXCLUDED.due_on,
 			voided = EXCLUDED.voided, allow_part_payments = EXCLUDED.allow_part_payments, pay_account_number = EXCLUDED.pay_account_number,
 			pay_bank_name = EXCLUDED.pay_bank_name, pay_link = EXCLUDED.pay_link, pay_by_transfer = COALESCE($17, bills.pay_by_transfer), transfer_longer = COALESCE($19, bills.transfer_longer),
-			transfer = COALESCE(EXCLUDED.transfer, bills.transfer), mirrored_at = now()
+			transfer = COALESCE(EXCLUDED.transfer, bills.transfer), purchase_id = COALESCE(EXCLUDED.purchase_id, bills.purchase_id), mirrored_at = now()
 		RETURNING xmax = 0`,
 		uuid.Must(uuid.NewV7()), buyer, m.Link, m.Supplier, m.SupplierName, m.Source, m.Reference, m.Lines, m.AmountKobo, m.PaidKobo,
-		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger).Scan(&inserted)
+		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger, m.Purchase).Scan(&inserted)
 	if err != nil || m.Voided {
 		return inserted, err
 	}
@@ -307,16 +314,87 @@ type BillPayment struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	// SupplierName is the bill's supplier.
 	SupplierName string `json:"supplier_name,omitempty"`
+	// Route is how it goes: bank (a payout to the supplier's account,
+	// paired by its token) or wallet (a transfer to the supplier's Taskiem
+	// wallet, at once and free, counted towards their invoice as it lands).
+	Route string `json:"route"`
+	// Reason is why it failed, in the payer's words, where known.
+	Reason string `json:"reason,omitempty"`
 }
 
 const paymentCols = `p.id, p.bill_id, b.reference, b.supplier_name, p.amount_kobo, p.token, p.connection, COALESCE(p.account_name, ''), p.run_id, p.status,
-	p.created_by, p.created_at, p.sent_at, p.paired_at, p.finished_at`
+	p.created_by, p.created_at, p.sent_at, p.paired_at, p.finished_at, p.route, COALESCE(p.reason, '')`
 
-func scanPayment(r pgx.Row) (BillPayment, error) {
+func scanPayment(r pgx.Row, more ...any) (BillPayment, error) {
 	var p BillPayment
-	err := r.Scan(&p.ID, &p.BillID, &p.Reference, &p.SupplierName, &p.AmountKobo, &p.Token, &p.Connection, &p.AccountName, &p.RunID, &p.Status,
-		&p.CreatedBy, &p.CreatedAt, &p.SentAt, &p.PairedAt, &p.FinishedAt)
+	err := r.Scan(append([]any{&p.ID, &p.BillID, &p.Reference, &p.SupplierName, &p.AmountKobo, &p.Token, &p.Connection, &p.AccountName, &p.RunID, &p.Status,
+		&p.CreatedBy, &p.CreatedAt, &p.SentAt, &p.PairedAt, &p.FinishedAt, &p.Route, &p.Reason}, more...)...)
 	return p, err
+}
+
+// GetPaymentTx is one of the business in scope's payments of bills.
+func GetPaymentTx(ctx context.Context, tx pgx.Tx, payment uuid.UUID) (BillPayment, error) {
+	p, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM bill_payments p JOIN bills b ON b.id = p.bill_id WHERE p.id = $1`, payment))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+// WalletPayment is a payment of a bill wallet to wallet, as its
+// transfer's line is written in the supplier's money log: the supplier,
+// and the invoice (its id on the supplier's side) the bill mirrors.
+type WalletPayment struct {
+	Payment  BillPayment
+	Supplier uuid.UUID
+	Invoice  uuid.UUID
+}
+
+// WalletPaymentByTransferTx is the business in scope's payment of a bill
+// that a wallet to wallet transfer (its id at the wallet, the payout's
+// reference) paid; nil when the transfer paid no bill.
+func WalletPaymentByTransferTx(ctx context.Context, tx pgx.Tx, transfer string) (*WalletPayment, error) {
+	if transfer == "" {
+		return nil, nil
+	}
+	var w WalletPayment
+	var source *uuid.UUID
+	p, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+`, b.supplier_tenant, b.source_id FROM bill_payments p JOIN bills b ON b.id = p.bill_id
+		WHERE p.route = 'wallet' AND p.payout_ref = $1 AND p.status IN ('pending', 'paid', 'unknown') ORDER BY p.created_at DESC LIMIT 1`, transfer),
+		&w.Supplier, &source)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil || source == nil {
+		return nil, err
+	}
+	w.Payment, w.Invoice = p, *source
+	return &w, nil
+}
+
+// PaymentByKeyTx is the business in scope's payment of a bill started
+// with an Idempotency-Key; nil when none was.
+func PaymentByKeyTx(ctx context.Context, tx pgx.Tx, key string) (*BillPayment, error) {
+	p, err := scanPayment(tx.QueryRow(ctx, `SELECT `+paymentCols+` FROM bill_payments p JOIN bills b ON b.id = p.bill_id WHERE p.pay_key = $1`, key))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &p, err
+}
+
+// SetPaymentReasonTx keeps why a payment failed, in the payer's words,
+// once.
+func SetPaymentReasonTx(ctx context.Context, tx pgx.Tx, payment uuid.UUID, reason string) error {
+	_, err := tx.Exec(ctx, `UPDATE bill_payments SET reason = $2 WHERE id = $1 AND reason IS NULL`, payment, reason)
+	return err
+}
+
+// MarkPairedTx records that the supplier counted a payment (a wallet to
+// wallet one, counted as its line was written): it is no longer
+// uncounted on the bill.
+func MarkPairedTx(ctx context.Context, tx pgx.Tx, payment uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE bill_payments SET paired_at = COALESCE(paired_at, now()) WHERE id = $1`, payment)
+	return err
 }
 
 // PaymentsOfBillTx are a bill's payments from Taskiem, newest first.
@@ -332,6 +410,10 @@ func PaymentsOfBillTx(ctx context.Context, tx pgx.Tx, bill uuid.UUID) ([]BillPay
 	return out, err
 }
 
+// ErrKeyUsed: a payment of a bill was started with this Idempotency-Key
+// already (PaymentByKeyTx answers it).
+var ErrKeyUsed = errors.New("links: a payment was started with this key already")
+
 // PayIn is a payment of a bill being started.
 type PayIn struct {
 	Bill          uuid.UUID
@@ -340,6 +422,16 @@ type PayIn struct {
 	BankCode      string
 	AccountNumber string
 	By            string
+	// Route is bank (the default) or wallet: to the supplier's Taskiem
+	// wallet, with no bank account.
+	Route string
+	// ConfirmedWith is the step-up the payer paid it at once with.
+	ConfirmedWith string
+	// Key is the Idempotency-Key it was started with, if any.
+	Key string
+	// CloseTransfer: once paid, the account number open for the bill's
+	// invoice is closed (Pay from wallet: TransferToCloseTx).
+	CloseTransfer bool
 }
 
 // StartBillPaymentTx records a payment of a bill under way and marks the
@@ -379,8 +471,12 @@ func StartBillPaymentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Pay
 	case in.AmountKobo < left && !b.parts:
 		return BillPayment{}, fmt.Errorf("%w: the supplier takes this bill paid in full", ErrInvalid)
 	}
+	route := in.Route
+	if route == "" {
+		route = "bank"
+	}
 	p := BillPayment{ID: uuid.Must(uuid.NewV7()), BillID: in.Bill, Reference: b.ref, AmountKobo: in.AmountKobo, Connection: in.Connection,
-		Status: "pending", CreatedBy: in.By}
+		Status: "pending", CreatedBy: in.By, Route: route}
 	// The code is short, so a token may clash with an earlier payment's:
 	// another is drawn, a few times.
 	for try := 0; ; try++ {
@@ -389,9 +485,11 @@ func StartBillPaymentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Pay
 		if err != nil {
 			return BillPayment{}, err
 		}
-		err = sp.QueryRow(ctx, `INSERT INTO bill_payments (id, tenant_id, bill_id, amount_kobo, token, connection, bank_code, account_number, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING created_at`,
-			p.ID, tenant, p.BillID, p.AmountKobo, p.Token, p.Connection, in.BankCode, in.AccountNumber, p.CreatedBy).Scan(&p.CreatedAt)
+		err = sp.QueryRow(ctx, `INSERT INTO bill_payments (id, tenant_id, bill_id, amount_kobo, token, connection, bank_code, account_number, created_by, route, confirmed_with, pay_key,
+				close_transfer)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, ''), $13) RETURNING created_at`,
+			p.ID, tenant, p.BillID, p.AmountKobo, p.Token, p.Connection, in.BankCode, in.AccountNumber, p.CreatedBy, route, in.ConfirmedWith, in.Key,
+			in.CloseTransfer).Scan(&p.CreatedAt)
 		if err == nil {
 			if err := sp.Commit(ctx); err != nil {
 				return BillPayment{}, err
@@ -400,12 +498,36 @@ func StartBillPaymentTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in Pay
 		}
 		_ = sp.Rollback(ctx)
 		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "bill_payments_pay_key" {
+			return BillPayment{}, ErrKeyUsed
+		}
 		if !errors.As(err, &pe) || pe.Code != "23505" || try >= 5 {
 			return BillPayment{}, err
 		}
 	}
 	_, err = tx.Exec(ctx, `UPDATE bills SET paying_kobo = paying_kobo + $2 WHERE id = $1`, in.Bill, in.AmountKobo)
 	return p, err
+}
+
+// TransferToCloseTx are the business in scope's payments paid that asked
+// for their bill's account number to be closed once paid (Pay from
+// wallet), not closed yet, paid in the last week: the bill and how it
+// went (wallet or bank).
+func TransferToCloseTx(ctx context.Context, tx pgx.Tx) ([]BillPayment, error) {
+	rows, err := tx.Query(ctx, `SELECT `+paymentCols+` FROM bill_payments p JOIN bills b ON b.id = p.bill_id
+		WHERE p.status = 'paid' AND p.close_transfer AND p.transfer_closed_at IS NULL AND p.sent_at > now() - interval '7 days'
+		ORDER BY p.finished_at LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (BillPayment, error) { return scanPayment(r) })
+}
+
+// MarkTransferClosedTx records that a payment's bill's account number was
+// closed (or needed no closing).
+func MarkTransferClosedTx(ctx context.Context, tx pgx.Tx, payment uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE bill_payments SET transfer_closed_at = COALESCE(transfer_closed_at, now()) WHERE id = $1`, payment)
+	return err
 }
 
 // SetPaymentRunTx records the run paying a payment.

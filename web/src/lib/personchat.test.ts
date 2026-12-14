@@ -320,3 +320,16 @@ describe("Confirm under an order sent to confirm", () => {
     expect(confirmedWords({ status: "held" }, "Mama's Kitchen")).toBe("Mama's Kitchen changed the order. They'll get back to you");
   });
 });
+
+describe("a receipt and a credit note in a person's chat (§6.7)", () => {
+  it("names them and says their state", async () => {
+    const { cardKicker, cardState, personReceiptPDF } = await import("./personchat");
+    expect(cardKicker({ type: "receipt", title: "Receipt RCT-1" })).toBe("Receipt");
+    expect(cardState({ type: "receipt", status: "paid" })).toEqual({ label: "Paid", tone: "lime" });
+    expect(cardState({ type: "receipt", status: "voided" }).label).toBe("Voided");
+    expect(cardState({ type: "credit", status: "credit" }).label).toBe("Credit");
+    expect(personReceiptPDF("c 1", "r1")).toBe("/v1/me/chats/c%201/receipts/r1/pdf");
+    const { personCreditPDF } = await import("./personchat");
+    expect(personCreditPDF("c 1", "cr1")).toBe("/v1/me/chats/c%201/credit-notes/cr1/pdf");
+  });
+});

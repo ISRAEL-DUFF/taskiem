@@ -263,8 +263,11 @@ type doorOrder struct {
 	// prepared): POST /v1/me/payments {order}.
 	PayFromWallet bool `json:"pay_from_wallet"`
 	// Delivery: the rider's progress, once a rider has taken it.
-	Delivery  *deliveryProgress `json:"delivery,omitempty"`
-	CreatedAt time.Time         `json:"created_at"`
+	Delivery *deliveryProgress `json:"delivery,omitempty"`
+	// Invoice: the order was invoiced (orderInvoiceTx); it is paid through
+	// its invoice, so Pay and PayFromWallet are false.
+	Invoice   *orderInvoice `json:"invoice,omitempty"`
+	CreatedAt time.Time     `json:"created_at"`
 }
 
 // deliveryProgress is a delivery as its customer follows it: the rider's
@@ -353,6 +356,13 @@ func (s *Server) doorOrders(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
+			// Invoiced: paid through its invoice, never on its own.
+			if x.Invoice, err = orderInvoiceTx(r.Context(), tx, c.Business, o.ID); err != nil {
+				return err
+			}
+			if x.Invoice != nil {
+				x.Pay = false
+			}
 			out = append(out, x)
 		}
 		return nil
@@ -429,6 +439,12 @@ func (s *Server) payLinkTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, r
 	// The one rule Orders on You's Pay follows (storefront.PayableNow,
 	// taskiem_order_payable_now): a closed order is handed no link, and
 	// each other refusal says why.
+	// Invoiced: paid through its invoice, never by a link of its own.
+	if inv, err := orderInvoiceTx(ctx, tx, business, o.ID); err != nil {
+		return "", 0, err
+	} else if inv != nil {
+		return "", 0, errOrderInvoiced(inv)
+	}
 	due := o.BalanceKobo()
 	switch {
 	case o.PaidInShares && slices.Contains(storefront.PayableStatuses, o.Status):

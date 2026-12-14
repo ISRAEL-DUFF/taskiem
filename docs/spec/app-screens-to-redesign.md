@@ -64,7 +64,7 @@ Kit notes that explain most tags:
 | Their shop and the check step | `chat/my_chat_tools.dart` `ShopSheet` | Tools › Their shop | Items, bag, how you get it, zones, address, pay | [done 18 Nov] pick up or delivery as TkChips, areas as chips, saved addresses as ticked rows; Sold out a CardPill |
 | Your orders with this business | `chat/my_chat_tools.dart` `MyOrdersSheet` | Tools › Your orders | Orders and bookings | [fine] |
 | Book | `chat/book_sheet.dart` (changes) | Tools › Book | Services, times | [fine] |
-| Cards in a chat (order, pay, booking, product, invoice, delivery) | `chat/door.dart` `DoorCard`, `DoorBubble`, `OfferMark`, `TransferWarning`, `DoorTicks`, `BusinessFace`, `LineMark` | Inside every chat on You | Live cards, ticks, offers, the transfer warning | [done 18 Nov] View order › / View delivery › as the card's foot under a hairline; declined, cancelled, no-show red; Offer a CardPill |
+| Cards in a chat (order, pay, booking, product, invoice, delivery) | `chat/door.dart` `DoorCard`, `DoorBubble`, `OfferMark`, `TransferWarning`, `DoorTicks`, `BusinessFace`, `LineMark` | Inside every chat on You | Live cards, ticks, offers, the transfer warning | [done 18 Nov] View order › / View delivery › as the card's foot under a hairline; declined, cancelled, no-show red; Offer a CardPill; [done 13 Dec] paying in the chat (`PayButtons`, the transfer card in the thread, a linked bill's PIN sheet, `chat/bill_pay_now.dart`) and receipts and credit notes with their pages (`chat/receipts.dart`; pictures `pay-in-chat-buyer`, `pay-pin-sheet`, `receipt-card`, `receipt-page`) |
 | Your own bubble (shared) | `chat/thread.dart` `BubbleFrame`, `ownWords` | Every chat on You and every people chat | Your own pine bubble | [done 18 Nov] thread.dart's ownWords has main's pine fix (tkSoft, tkLookOnPine) |
 | Send sheet and card picker | `chat/customer_app.dart` `_CardPicker`, `_RichMenu` | Business side: sending a card to a customer | Cards to send | [fine] |
 | Chat link (opened) | `screens/chat_link.dart` `ChatLinkScreen`, `ChatLinkCardView` | A `/m/{code}` link | The business, Chat on Taskiem or WhatsApp | [done 18 Nov] Add your phone a row |
@@ -358,3 +358,12 @@ From the website's chat demos, picked by the founder; built calm, light and dark
 | An order from the page | `chat/page_order_card.dart`, `chat/order_pickers.dart` (rider rows) | An order placed on the business's page | Who and what, how it is paid, its state, Decline and Accept, Assign rider, the rider's steps and rating | [done 10 Dec] pictures `page-order-new`, `page-order-accepted`, `page-order-riders`, `page-order-rider`, `pick-rider` |
 | An account sent alone | `chat/account_card.dart` | Account details typed or pasted in the chat | The name checked with the bank, Pay, Save as (sheet), Saved | [done 10 Dec] pictures `account-card`, `account-card-saved`, `account-save-sheet` |
 | A voice note and "Heard:" | `chat/voice_note_card.dart` | A voice note sent to the Taskiem chat | Its bars and length, play while kept, Delete the recording; the reply's Heard: quote | [done 10 Dec] pictures `taskiem-voice-note`, `taskiem-voice-note-deleted` |
+
+## 5l. Sales between two parties (13 December 2026)
+
+| Screen | File | Reached from | Holds | Look today |
+| --- | --- | --- | --- | --- |
+| The chat's ⋯ menu: Sales with its count | `chat/thread.dart` `showHeadMenu(notes:)`; `chat/customer.dart`, `chat/my_chat.dart`, `chat/conversation.dart`, `chat/contact.dart` | A customer's chat, the person's chat with a business, a linked chat and its Contact info | "Sales · 14 · ₦486,500" | [done 13 Dec] picture `sales-menu` |
+| The sales list | `chat/sales.dart` `SalesListPage` | The Sales row; the order page's "Sales to Ngozi" row (a customer with no thread) | Four tiles, search, filters, rows by month, Show more | [done 13 Dec] picture `sales-list` |
+| A sale | `chat/sales.dart` `SaleDetailPage` | A row of the list | The figure, pill and stages bar, What happened (`TkTimeline`, `TkDocBox`), See in chat, Pay / Remind them / Invoice this order / Download all | [done 13 Dec] picture `sale-page` |
+| An order's ⋯: Invoice this order | `chat/storefront_orders_page.dart` `StorefrontOrderPage` | An order of no invoice | Asked first, then made and sent | [done 13 Dec] |

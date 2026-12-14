@@ -18,6 +18,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
@@ -608,6 +609,21 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, ac
 	if pays != nil && (pays.business == nil || *pays.business != *to) {
 		pays = nil
 	}
+	// A linked supplier's bill paid from a business's wallet: counted
+	// towards the supplier's invoice the same way (bill_wallet.go).
+	var bill *links.WalletPayment
+	if pays == nil {
+		if bill, err = s.billPaysOnLine(ctx, payer, id); err != nil {
+			return "", err
+		}
+		if bill != nil && bill.Supplier != *to {
+			bill = nil
+		}
+		if bill != nil {
+			row := billPaysRow(*bill)
+			pays = &row
+		}
+	}
 	var after func(context.Context) error
 	counted := ""
 	err = s.tenantTx(ctx, *to, func(tx pgx.Tx) error {
@@ -634,7 +650,11 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, ac
 			s.warn("you: an order or invoice paid from a wallet, after", "business", *to, "err", err)
 		}
 	}
-	if counted != "" {
+	if counted != "" && bill != nil {
+		if counted != "not_counted" {
+			s.billPaysSettled(ctx, payer, *bill)
+		}
+	} else if counted != "" {
 		if err := youPaysSettled(ctx, s, payer, pays.payment, counted); err != nil {
 			s.warn("you: marking what a wallet paid settled", "payment", pays.payment, "err", err)
 		}

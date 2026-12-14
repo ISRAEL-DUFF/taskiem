@@ -29,7 +29,9 @@ import {
   fileURL,
   isTransferPaid,
   merge,
+  paperPDF,
   previewLine,
+  receiptFacts,
   REACTIONS,
   reactionWords,
   toggleReaction,
@@ -953,7 +955,9 @@ function Bubble({
           now={current}
           title={what}
         >
-          {onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
+          {card.doc === "receipt" || card.doc === "credit" ? (
+            <PaperLinks card={card} mine={m.mine} chat={m.link} />
+          ) : onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
             <button
               type="button"
               className="button small view"
@@ -1032,6 +1036,37 @@ function Bubble({
         </>
       )}
     </BubbleShell>
+  );
+}
+
+/** A receipt's or credit note's card (invoices-and-money-log.md §6.7):
+ * what it was for and how it was paid, its check page, and its PDF: the
+ * seller's own, or the buyer's copy through the link. */
+function PaperLinks({ card, mine, chat }: { card: DocCard; mine: boolean; chat: string }) {
+  const r = card.receipt;
+  const c = card.credit;
+  const facts = r ? receiptFacts(r) : c ? `For ${c.invoice_number}` : "";
+  const link = r?.link ?? c?.link;
+  const pdf = paperPDF(card, mine, chat);
+  return (
+    <>
+      {facts && (
+        <span className="tk-chatcard-sub" data-testid="paper-facts">
+          {facts}
+        </span>
+      )}
+      {link && (
+        <a className="button small view" href={link} target="_blank" rel="noopener noreferrer">
+          {r ? "View receipt" : "View credit note"}
+          <span className="sr-only"> {card.reference}</span>
+        </a>
+      )}
+      {pdf && (
+        <a className="button small" href={pdf} target="_blank" rel="noopener noreferrer">
+          Download PDF<span className="sr-only"> {card.reference}</span>
+        </a>
+      )}
+    </>
   );
 }
 

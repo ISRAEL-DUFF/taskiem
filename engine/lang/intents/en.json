@@ -86,5 +86,6 @@
   },
   "money_in_lead": ["that was", "this was", "it was", "it's", "it is", "its", "that's", "thats", "that is", "this is", "was"],
   "order_yes": ["yes", "y", "yes please", "yeah", "yep", "yup", "ok", "okay", "confirm", "confirmed", "i confirm", "yes confirm", "yes i confirm", "yes confirmed", "go ahead", "yes go ahead", "that's fine", "that is fine", "fine", "correct", "that's correct", "that is correct", "yes correct", "sure", "alright", "all right", "👍", "👌", "✅"],
-  "order_yes_also": ["please", "pls", "plz", "thanks", "thank you", "thankyou", "sir", "ma", "madam", "boss"]
+  "order_yes_also": ["please", "pls", "plz", "thanks", "thank you", "thankyou", "sir", "ma", "madam", "boss"],
+  "my_orders": ["my orders", "orders", "my order", "receipts", "my receipts", "invoices", "my invoices", "show my orders", "show me my orders"]
 }

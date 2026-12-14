@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -75,6 +76,10 @@ func (s *Server) customerDoorRoutes(r chi.Router) {
 	r.Post("/me/chats/{id}/orders/confirm", s.personConfirmOrder)
 	r.Get("/me/chats/{id}/invoices/{invoice}/transfer", s.getCustomerTransfer)
 	r.Post("/me/chats/{id}/invoices/{invoice}/transfer", s.askCustomerTransfer)
+	// Receipts, credit notes and an order's transfer (receipts.go,
+	// customer_order_transfer.go).
+	s.personReceiptRoutes(r)
+	s.personSaleRoutes(r) // sales with the business (sales.go)
 }
 
 // The door's refusals, in plain words.
@@ -775,7 +780,8 @@ func (s *Server) recordOffersTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 
 // personMessages is GET /v1/me/chats/{id}/messages: a page of the
 // person's copy, the latest last: 50 before ?before (a message), or the
-// latest 50. Their own copy only: nothing of the business is read.
+// latest 50; or ?around (a message): it and 25 either side, more saying
+// there are older ones and newer that there are newer. Their own copy only: nothing of the business is read.
 func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person, err := personOf(r)
@@ -784,7 +790,8 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []personMessage{}
-	more := false
+	more, newerMore := false, false
+	var around *uuid.UUID
 	var business uuid.UUID
 	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		c, err := personChatTx(ctx, tx, person, chi.URLParam(r, "id"))
@@ -794,11 +801,27 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		business = c.Business
 		q := `SELECT id, mine, kind, body, sender_name, card, attachment, offer, read_at, created_at, line, preview, edited_at, edits, voice FROM person_messages WHERE person_id = $1 AND conversation_id = $2`
 		args := []any{person, c.ID}
-		if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
+		order := ` ORDER BY created_at DESC, id DESC LIMIT 51`
+		if a, err := uuid.Parse(r.URL.Query().Get("around")); err == nil {
+			// That message and those either side of it (a sale's step:
+			// See in chat).
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM person_messages WHERE person_id = $1 AND conversation_id = $2 AND id = $3`, person, c.ID, a).Scan(&n); err != nil {
+				return err
+			}
+			if n == 0 {
+				return errDoorNone
+			}
+			around = &a
+			q = `(` + q + ` AND (created_at, id) <= (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3) ORDER BY created_at DESC, id DESC LIMIT 27)
+				UNION ALL (` + q + ` AND (created_at, id) > (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3) ORDER BY created_at, id LIMIT 26)`
+			args = append(args, a)
+			order = ` ORDER BY 10 DESC, 1 DESC`
+		} else if b, err := uuid.Parse(r.URL.Query().Get("before")); err == nil {
 			q += ` AND (created_at, id) < (SELECT created_at, id FROM person_messages WHERE person_id = $1 AND id = $3)`
 			args = append(args, b)
 		}
-		rows, err := tx.Query(ctx, q+` ORDER BY created_at DESC, id DESC LIMIT 51`, args...)
+		rows, err := tx.Query(ctx, q+order, args...)
 		if err != nil {
 			return err
 		}
@@ -818,7 +841,22 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if len(list) > 50 {
+		if around != nil {
+			// 25 either side: more older ones, and newer ones past these
+			// (each side reads one more than it shows, to know).
+			var older, newer int
+			cut := slices.IndexFunc(list, func(m personMessage) bool { return m.ID == *around })
+			if cut >= 0 {
+				newer, older = cut, len(list)-cut-1
+			}
+			if newer > 25 {
+				list, newerMore = list[newer-25:], true
+				cut = 25
+			}
+			if older > 25 {
+				list, more = list[:cut+26], true
+			}
+		} else if len(list) > 50 {
 			more, list = true, list[:50]
 		}
 		for i := len(list) - 1; i >= 0; i-- {
@@ -830,13 +868,20 @@ func (s *Server) personMessages(w http.ResponseWriter, r *http.Request) {
 		s.personFail(w, r, err)
 		return
 	}
+	// What each invoice, order and receipt card stands at now, and the
+	// ways the person may pay one still due (receipts.go).
+	s.markCardsLive(ctx, business, out)
 	// Pay from my wallet, where the card is the person's to pay now.
 	s.markCardsPayable(ctx, person, business, out)
 	// Confirm, under an order sent to them to confirm.
 	s.markToConfirm(ctx, business, out)
 	// You rated it, on a rate card.
 	s.markRated(ctx, person, business, out)
-	writeJSON(w, http.StatusOK, map[string]any{"messages": out, "more": more})
+	res := map[string]any{"messages": out, "more": more}
+	if around != nil {
+		res["newer"] = newerMore
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // sendPersonMessage is POST /v1/me/chats/{id}/messages {text, client_id}

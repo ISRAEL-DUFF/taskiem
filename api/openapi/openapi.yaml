@@ -12746,6 +12746,1016 @@ paths:
                 $ref: '#/components/schemas/Bill'
         default:
           $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/receipts:
+    get:
+      operationId: listInvoiceReceipts
+      tags:
+      - Invoices
+      summary: An invoice's receipts and credit notes
+      description: 'Every payment of the invoice has a receipt (RCT-YYYY-NNNN), whatever path paid it; money kept as the customer''s credit has a credit note (CRN-YYYY-NNNN). Oldest first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Its receipts and credit notes
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [receipts, credit_notes]
+                properties:
+                  receipts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReceiptCard'
+                  credit_notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/receipts/{id}:
+    get:
+      operationId: getReceipt
+      tags:
+      - Invoices
+      summary: A receipt
+      description: 'One of the business''s receipts, by its id or number.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/receipts/{id}/pdf:
+    get:
+      operationId: getReceiptPDF
+      tags:
+      - Invoices
+      summary: A receipt's PDF
+      description: 'The receipt as a PDF (A5): the business, the number, Paid in full or still to pay, whom from, when, how, the invoice and order, the lines and the check link.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/credit-notes/{id}:
+    get:
+      operationId: getCreditNote
+      tags:
+      - Invoices
+      summary: A credit note
+      description: 'One of the business''s credit notes, by its id or number.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The credit note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/credit-notes/{id}/pdf:
+    get:
+      operationId: getCreditNotePDF
+      tags:
+      - Invoices
+      summary: A credit note's PDF
+      description: 'The credit note as a PDF.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/receipts/{receipt}/pdf:
+    get:
+      operationId: getLinkReceiptPDF
+      tags:
+      - Links
+      summary: A linked supplier's receipt, as a PDF
+      description: 'The buyer''s copy of a receipt card in a linked business''s chat: the supplier''s receipt PDF, the same paper as its own, read through the link (audited on both sides as `link.bill.receipt`). Only a receipt of an invoice mirrored as one of the caller''s bills on this link, made out to the caller; 404 for anything else (another buyer''s, an order''s, a link not the caller''s). 409 when the supplier has Money off.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales:
+    get:
+      operationId: listLinkSales
+      tags:
+      - Links
+      summary: Sales with a linked business
+      description: 'The seller''s side (Sales to X): its orders from the linked business and its invoices to it. The buyer''s side (Purchases from X), from its own rows only: its purchase orders the seller accepted, its bills, and the receipt and credit note cards the seller sent into the chat; the seller''s papers are read through the link (audited on both sides as link.bill.sale). Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}:
+    get:
+      operationId: getLinkSale
+      tags:
+      - Links
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/pdf:
+    get:
+      operationId: getLinkSalePDF
+      tags:
+      - Links
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/order/pdf:
+    get:
+      operationId: getLinkSaleOrderPDF
+      tags:
+      - Links
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getLinkSaleInvoicePDF
+      tags:
+      - Links
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/credit-notes/{credit}/pdf:
+    get:
+      operationId: getLinkCreditNotePDF
+      tags:
+      - Links
+      summary: A linked supplier's credit note, as a PDF
+      description: 'The buyer''s copy of a credit card in a linked business''s chat: the supplier''s credit note PDF, read through the link as a receipt''s is (`link.bill.credit`); 404 for one not of the caller''s bills on this link.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/receipts/{receipt}:
+    get:
+      operationId: getMyReceipt
+      tags:
+      - You
+      summary: A receipt of yours
+      description: 'Through the door (`customer.pay`): a receipt for a payment of one of the person''s own invoices or orders from this business. 404 for one not theirs.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/receipts/{receipt}/pdf:
+    get:
+      operationId: getMyReceiptPDF
+      tags:
+      - You
+      summary: A receipt of yours, as a PDF
+      description: 'Through the door (`customer.pay`): Download PDF.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales:
+    get:
+      operationId: listMySales
+      tags:
+      - You
+      summary: Your orders with a business
+      description: 'Through the door (customer.sales, audited, taken even from a person the business blocked): the person''s orders with the business (made in the app, or found by their phone now and made since it was verified on their account) and the invoices sent to that phone since. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}:
+    get:
+      operationId: getMySale
+      tags:
+      - You
+      summary: One of your orders
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/pdf:
+    get:
+      operationId: getMySalePDF
+      tags:
+      - You
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/order/pdf:
+    get:
+      operationId: getMySaleOrderPDF
+      tags:
+      - You
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getMySaleInvoicePDF
+      tags:
+      - You
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/credit-notes/{credit}:
+    get:
+      operationId: getMyCreditNote
+      tags:
+      - You
+      summary: A credit note of yours
+      description: 'Through the door (`customer.pay`): money of the person''s kept as their credit with this business, from one of their invoices.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The credit note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/credit-notes/{credit}/pdf:
+    get:
+      operationId: getMyCreditNotePDF
+      tags:
+      - You
+      summary: A credit note of yours, as a PDF
+      description: 'Through the door (`customer.pay`).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/orders/{ref}/transfer:
+    get:
+      operationId: getMyOrderTransfer
+      tags:
+      - You
+      summary: An order's account number to pay by transfer
+      description: 'Through the door (`customer.pay`): the newest account number given for one of the person''s own orders at this business, in its state. 404 for an order not theirs.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order''s account number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: askMyOrderTransfer
+      tags:
+      - You
+      summary: Pay an order by transfer
+      description: 'Through the door (`customer.pay`): an account number for what is due on one of the person''s own orders, issued by the business''s provider; the open one again rather than a second. The card stays in the chat. 404 for an order not theirs; 409 when nothing is due or no number can be had; 429 when asked for too often.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                longer:
+                  type: boolean
+      responses:
+        '200':
+          description: The order''s account number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/{id}/pay-now:
+    post:
+      operationId: payBillNow
+      tags:
+      - Links
+      summary: Pay a bill from the wallet
+      description: 'Pay from wallet on a linked supplier''s bill. The owner, or anyone with money.pay who holds the role that approves paying bills (`ways_to_pay` has wallet_now), pays at once, confirming in the sheet: `pin` up to ₦100,000, `fingerprint` (the phone''s signature of POST /v1/bills/{id}/pay-now/fingerprint''s challenge) up to ₦500,000, `passkey` (an assertion for `money.pay` on `bill:{id}`) for any amount; never sent to Approvals. With no proof: 400 `pin` (what is due fits the PIN) or 403 `step_up`, both with `methods`, `operation` and `target`. Over the PIN''s limit with a PIN, 403 `pin_limit`; over the fingerprint''s, 403 `fingerprint_limit`; `fingerprint_expired`, `fingerprint_wrong`, `pin_wrong`, `pin_locked`, `no_pin`, `passkey` as payments refuse them. The way it goes is the bill''s `pay_now.route`: wallet to wallet (both businesses hold Taskiem wallets in the same mode, and bills are paid from the wallet: at once, free; the answer waits a moment for the transfer and says `paid`, or `failed` with `reason`, nothing going by bank after it), else by bank as Pay does (`paying`). `route`, given, is the route the sheet showed: when it is not the route now, 409 `route_changed` with `pay_now` to show again, and nothing is paid. Anyone else (wallet_approval) sends it for approval: `state` approval, `approvers` named. Paying from the wallet closes an open transfer number for the bill. A repeat with the same Idempotency-Key answers the payment it started, as it stands (200). 409 as Pay (one payment of a bill under way at a time).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pin:
+                  type: string
+                  description: The payer's PIN, to pay at once up to ₦100,000
+                fingerprint:
+                  type: object
+                  additionalProperties: false
+                  required: [key_id, challenge, signature]
+                  description: The phone's signature of the bill's challenge, to pay at once up to ₦500,000
+                  properties:
+                    key_id:
+                      type: string
+                      format: uuid
+                    challenge:
+                      type: string
+                    signature:
+                      type: string
+                passkey:
+                  type: object
+                  description: A passkey assertion for money.pay on bill:{id}, to pay at once any amount
+                amount_kobo:
+                  type: integer
+                  description: A part payment, where the supplier takes parts; empty pays what is left
+                route:
+                  type: string
+                  enum: [wallet, bank]
+                  description: The route the sheet showed (`pay_now.route`); refused with 409 `route_changed` when it is not the route now
+      responses:
+        '202':
+          description: Paid, paying, failed (wallet to wallet), or sent for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state, payment, run_id, route]
+                properties:
+                  state:
+                    type: string
+                    enum: [paid, paying, failed, approval]
+                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`'
+                  payment:
+                    $ref: '#/components/schemas/BillPayment'
+                  run_id:
+                    type: string
+                    format: uuid
+                  route:
+                    type: string
+                    enum: [wallet, bank]
+                  reason:
+                    type: string
+                    description: Why it failed, in words (the wallet's limit, too little in it)
+                  approvers:
+                    type: array
+                    items:
+                      type: string
+        '200':
+          description: The payment the same key started, as it stands
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state, payment, run_id, route]
+                properties:
+                  state:
+                    type: string
+                    enum: [paid, paying, failed, approval]
+                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`'
+                  payment:
+                    $ref: '#/components/schemas/BillPayment'
+                  run_id:
+                    type: string
+                    format: uuid
+                  route:
+                    type: string
+                    enum: [wallet, bank]
+                  reason:
+                    type: string
+                    description: Why it failed, in words (the wallet's limit, too little in it)
+                  approvers:
+                    type: array
+                    items:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/{id}/pay-now/fingerprint:
+    post:
+      operationId: billPayNowFingerprint
+      tags:
+      - Links
+      summary: A fingerprint challenge for paying a bill
+      description: 'For one who pays the bill at once (wallet_now): the words for the phone''s key to sign, bound to this bill, the amount (what is left, or `amount_kobo`) and the key, good once for two minutes; the signature goes to POST /v1/bills/{id}/pay-now as `fingerprint`. 403 `fingerprint_limit` over ₦500,000 (use the passkey), `no_fingerprint` for a key that is not the person''s, `not_allowed` for one who sends it for approval.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id]
+              properties:
+                key_id:
+                  type: string
+                  format: uuid
+                amount_kobo:
+                  type: integer
+      responses:
+        '200':
+          description: The challenge
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [challenge, expires_in, limit_kobo]
+                properties:
+                  challenge:
+                    type: string
+                  expires_in:
+                    type: integer
+                  limit_kobo:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
   /v1/bills/{id}/pay:
     post:
       operationId: payBill
@@ -13624,6 +14634,11 @@ paths:
         schema:
           type: string
         description: The bill's id, or its invoice's number
+      - name: quote
+        in: query
+        schema:
+          type: boolean
+        description: 'true asks the payments account for the bank''s fee now (the PIN sheet opening): `pay_now.fee_kobo`; otherwise a fee quoted in the last ten minutes is shown, or none.'
       responses:
         '200':
           description: The bill
@@ -18527,7 +19542,7 @@ paths:
       tags:
       - Customers
       summary: A customer's conversation's messages
-      description: The latest 50, oldest first; before (a message's id) for the 50 before it.
+      description: The latest 50, oldest first; before (a message's id) for the 50 before it; around (a message's id) for it and the 25 either side.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -18542,6 +19557,12 @@ paths:
           format: uuid
       - name: before
         in: query
+        schema:
+          type: string
+          format: uuid
+      - name: around
+        in: query
+        description: 'A message''s id: it and the 25 messages either side of it (a sale''s step, See in chat); more says there are older ones, newer that there are newer. 404 for a message not of this chat.'
         schema:
           type: string
           format: uuid
@@ -18561,6 +19582,9 @@ paths:
                       $ref: '#/components/schemas/CustomerMessage'
                   more:
                     type: boolean
+                  newer:
+                    type: boolean
+                    description: With around only, newer messages past these.
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -18637,6 +19661,540 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CustomerMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/orders-link:
+    get:
+      operationId: getCustomerChatOrdersLink
+      tags:
+      - Customers
+      summary: 'A customer''s orders link, on or off'
+      description: 'The customer''s "Your orders" link (docs/spec/invoices-and-money-log.md §6.9): whether they have one, whether it is on, and whether it was given to them; never the link itself, which only the customer gets. available is false for a customer only in the app, or on a server that serves no pages.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: 'The customer chat'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCustomerChatOrdersLink
+      tags:
+      - Customers
+      summary: 'Turn a customer''s orders link off or on'
+      description: 'Turns the customer''s "Your orders" link off (its page says it is off, its codes stop, no message carries it, "my orders" is not answered with it) or on again (a new link: the old one and the browsers it remembered never open it again). Audited (orders_link.off, orders_link.on). 409 for a customer with no link to have.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: 'The customer chat'
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+                  description: 'false turns the link off; true turns it on again with a new link (the old one never works again)'
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales:
+    get:
+      operationId: listCustomerChatSales
+      tags:
+      - Customers
+      summary: A customer''s sales
+      description: 'The business''s sales to the customer of this thread (both its lines, WhatsApp and the app): their orders (by their number and, in the app, as the person) and the invoices to them. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}:
+    get:
+      operationId: getCustomerChatSale
+      tags:
+      - Customers
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/pdf:
+    get:
+      operationId: getCustomerChatSalePDF
+      tags:
+      - Customers
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/order/pdf:
+    get:
+      operationId: getCustomerChatSaleOrderPDF
+      tags:
+      - Customers
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getCustomerChatSaleInvoicePDF
+      tags:
+      - Customers
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/orders-link:
+    get:
+      operationId: getCustomerDocOrdersLink
+      tags:
+      - Customers
+      summary: 'A customer''s orders link, on or off, by one of their documents'
+      description: 'The customer''s "Your orders" link (docs/spec/invoices-and-money-log.md §6.9): whether they have one, whether it is on, and whether it was given to them; never the link itself, which only the customer gets. available is false for a customer only in the app, or on a server that serves no pages.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCustomerDocOrdersLink
+      tags:
+      - Customers
+      summary: 'Turn a customer''s orders link off or on, by one of their documents'
+      description: 'Turns the customer''s "Your orders" link off (its page says it is off, its codes stop, no message carries it, "my orders" is not answered with it) or on again (a new link: the old one and the browsers it remembered never open it again). Audited (orders_link.off, orders_link.on). 409 for a customer with no link to have.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+                  description: 'false turns the link off; true turns it on again with a new link (the old one never works again)'
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales:
+    get:
+      operationId: listCustomerDocSales
+      tags:
+      - Customers
+      summary: A customer''s sales, by one of their documents
+      description: 'For a customer with no thread (one on Telegram): the business''s sales to the customer of an order (order:<reference>) or an invoice (invoice:<id or number>). 400 for any other who. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}:
+    get:
+      operationId: getCustomerDocSale
+      tags:
+      - Customers
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/pdf:
+    get:
+      operationId: getCustomerDocSalePDF
+      tags:
+      - Customers
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/order/pdf:
+    get:
+      operationId: getCustomerDocSaleOrderPDF
+      tags:
+      - Customers
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getCustomerDocSaleInvoicePDF
+      tags:
+      - Customers
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/customer-chats/{id}/messages/{message}:
@@ -20257,6 +21815,57 @@ paths:
                 properties:
                   order:
                     $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/orders/{reference}/invoice:
+    post:
+      operationId: invoiceStorefrontOrder
+      tags:
+      - Invoices
+      summary: Invoice this order
+      description: 'The order''s invoice, made of its lines (with its delivery and extras, and what was paid on it already taken off), to its customer, named as the order''s (one invoice not voided an order), and sent unless send is false; its sale then holds both. Once sent, the order is paid through its invoice: its own account numbers are closed (closed_by invoiced) and it offers no way to pay of its own. An invoice of the order made and not sent yet (send false, or a send that failed) is sent now and answered (200), never a second made. A send that fails answers the invoice all the same, with sent false and problem (Send on the sale tries again). 409 for an order that is no sale yet (not accepted), cancelled, a linked business''s (raised from its chat), paid in full, or with a sent invoice already; or whose customer has no phone or email.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.manage,storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                due_on:
+                  type: string
+                  format: date
+                note:
+                  type: string
+                  maxLength: 500
+                send:
+                  type: boolean
+                  description: false keeps it a draft (default true, sent).
+      responses:
+        '201':
+          description: The invoice made
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderInvoiced'
+        '200':
+          description: The order's invoice made earlier and not sent, sent now (or as it is, with send false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderInvoiced'
         default:
           $ref: '#/components/responses/Error'
   /v1/storefront/orders/{reference}/refunded:
@@ -31783,6 +33392,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: around
+        in: query
+        description: 'A message''s id: it and the 25 messages either side of it (a sale''s step, See in chat); more says there are older ones, newer that there are newer. 404 for a message not of this chat.'
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: A page of messages
@@ -31799,6 +33414,9 @@ paths:
                       $ref: '#/components/schemas/PersonMessage'
                   more:
                     type: boolean
+                  newer:
+                    type: boolean
+                    description: With around only, newer messages past these.
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -64327,8 +65945,8 @@ components:
       properties:
         doc:
           type: string
-          enum: [order, purchase, invoice, bill, delivery, dispatch]
-          description: Our own document it names (delivery, a rider's order for a delivery; dispatch, the business's delivery)
+          enum: [order, purchase, invoice, bill, delivery, dispatch, receipt, credit]
+          description: Our own document it names (delivery, a rider's order for a delivery; dispatch, the business's delivery; receipt, a payment's receipt, event issued or voided; credit, a credit note, event issued)
         event:
           type: string
           description: What happened to it (ordered, accept, delivered, bill, queried, resolved, …)
@@ -64344,6 +65962,11 @@ components:
           description: A deal's prices are against this (the seller's own), when more than amount_kobo
         note:
           type: string
+          description: 'On a receipt card, the line above it: "Vedhub paid ₦1,400 by transfer" (the seller''s side), "You paid ₦1,400 by transfer" (the buyer''s); on a credit card, what happened to the money.'
+        receipt:
+          $ref: '#/components/schemas/ReceiptCard'
+        credit:
+          $ref: '#/components/schemas/CreditNoteCard'
         deal:
           type: object
           additionalProperties: false
@@ -66555,11 +68178,33 @@ components:
       type: object
       additionalProperties: false
       required: [type, title]
-      description: 'A card in an app conversation: an order (what, total, its state), a pay link (`url`), a booking (or a booking offer, by service), a product, an invoice (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its pay page in `url` while something is due), or a delivery (the rider''s progress in `delivery`, as it was when sent).'
+      description: 'A card in an app conversation: an order (what, total, its state), a pay link (`url`), a booking (or a booking offer, by service), a product, an invoice (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its pay page in `url` while something is due), a delivery (the rider''s progress in `delivery`, as it was when sent), a receipt (`receipt`; `status` paid or voided, read live) or a credit note (`credit`), both written by Taskiem for the business.'
       properties:
         type:
           type: string
-          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate]
+          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate, receipt, credit]
+        receipt:
+          $ref: '#/components/schemas/ReceiptCard'
+        credit:
+          $ref: '#/components/schemas/CreditNoteCard'
+        paid_kobo:
+          type: integer
+          description: 'Live, on invoice, order and pay cards (both sides), as messages are read: what is paid on it now. `status` is then its state now too (an invoice: sent, part_paid, overdue, paid, void), never as sent.'
+        due_kobo:
+          type: integer
+          description: Live, on invoice, order and pay cards; what is still to pay on it now
+        paid_at:
+          type: string
+          format: date-time
+          description: Live, on invoice, order and pay cards; when it was paid in full
+        ways_to_pay:
+          type: array
+          description: 'On the person''s side only, as messages are read, on an invoice or order card still due: the buttons to show. `transfer` (POST /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer: the account card goes into the chat) and `wallet` (Pay from wallet, POST /v1/me/payments; shown only with `pay_from_wallet`). Both stay while a transfer number is open.'
+          items:
+            type: string
+            enum: [transfer, wallet]
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
         rated:
           type: object
           additionalProperties: false
@@ -67898,12 +69543,14 @@ components:
           format: date-time
         pay:
           type: boolean
-          description: Something is due now; its pay link is GET /v1/me/chats/{id}/orders/{reference}/pay.
+          description: 'Something is due now; its pay link is GET /v1/me/chats/{id}/orders/{reference}/pay. False for an order invoiced (`invoice`): it is paid through its invoice, and its pay link is refused (409).'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
         delivery:
           $ref: '#/components/schemas/DeliveryProgress'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
         created_at:
           type: string
           format: date-time
@@ -67965,7 +69612,7 @@ components:
           type: integer
         pay:
           type: boolean
-          description: Something is due now and can be paid in the app (one rule, storefront.PayableNow and taskiem_order_payable_now; never a cancelled, declined, expired, completed or refunded order); GET /v1/me/orders/{business_id}/{reference}/pay is its link. Never while the business blocked the person or turned Orders off, and never for an earlier order.
+          description: 'Something is due now and can be paid in the app (one rule, storefront.PayableNow and taskiem_order_payable_now; never a cancelled, declined, expired, completed or refunded order); GET /v1/me/orders/{business_id}/{reference}/pay is its link. Never while the business blocked the person or turned Orders off, never for an earlier order, and never for an order invoiced (`invoice`): it is paid through its invoice, and its pay link is refused (409).'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
@@ -67979,6 +69626,8 @@ components:
           type: [string, 'null']
           format: uuid
           description: 'The person''s chat with the business, for "Chat about this"; null when there is none (POST /v1/me/chats {business_id, from: "order"} starts it).'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
     OrderPhoto:
       type: object
       additionalProperties: false
@@ -68075,6 +69724,8 @@ components:
           format: date-time
         delivery:
           $ref: '#/components/schemas/DeliveryProgress'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
     MyPhoto:
       type: object
       additionalProperties: false
@@ -70332,6 +71983,36 @@ components:
         fee_kobo:
           type: integer
           description: The rail's fee on the transfer this payment was, when the rail reported it and the payment took the whole transfer; the business received amount_kobo less it
+    OrderInvoiced:
+      type: object
+      description: An order's invoice ("Invoice this order").
+      additionalProperties: false
+      required: [invoice, order_reference, sent]
+      properties:
+        invoice:
+          $ref: '#/components/schemas/CustomerInvoice'
+        order_reference:
+          type: string
+        sent:
+          type: boolean
+          description: The invoice went to the customer (false with send false, or a send that failed).
+        problem:
+          type: string
+          description: Why it was not sent, in words, when the send failed.
+    OrderInvoice:
+      type: object
+      description: The invoice an order is paid through (sent, not voided; made from it or a linked order's).
+      additionalProperties: false
+      required: [id, number, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        status:
+          type: string
+          description: sent, part_paid, overdue or paid.
     CustomerInvoice:
       type: object
       description: An invoice the business sends a customer. Status and paid_kobo come only from the payments counted towards it.
@@ -71663,17 +73344,399 @@ components:
         state:
           type: string
           enum: [none, active, ended, requested, not_accepted, asked_us, blocked]
+    SaleTotals:
+      type: object
+      additionalProperties: false
+      required: [sales, sold_kobo, paid_kobo, receipts, owed_kobo, owed_sales, credit_kobo, credit_notes]
+      description: 'The four figures over a relationship''s sales: sold (and how many sales), paid (and its receipts), still owed (and by how many sales), their credit (and its credit notes). Cancelled sales count in none.'
+      properties:
+        sales:
+          type: integer
+        sold_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        receipts:
+          type: integer
+        owed_kobo:
+          type: integer
+          format: int64
+        owed_sales:
+          type: integer
+        credit_kobo:
+          type: integer
+          format: int64
+          description: 'The customer''s credit with the business now (a linked buyer''s: its credit notes less the credit it used).'
+        credit_notes:
+          type: integer
+    Sale:
+      type: object
+      additionalProperties: false
+      required: [id, kind, references, what, at, amount_kobo, paid_kobo, left_kobo, state, receipts]
+      description: 'A sale as the list shows it: an order (with its invoice when it has one) or an invoice of no order.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The order's id (kind order) or the invoice's (kind invoice); a linked buyer's purchase order's or bill's.
+        kind:
+          type: string
+          enum: [order, invoice]
+        references:
+          type: array
+          items:
+            type: string
+          description: The order's reference, then its invoice's number.
+        what:
+          type: string
+        at:
+          type: string
+          format: date-time
+          description: When the order was placed, or the invoice sent (recorded).
+        amount_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [to_pay, part_paid, paid, cancelled]
+        receipts:
+          type: integer
+    OrdersLink:
+      type: object
+      description: 'A customer''s "Your orders" link as the business sees it (never the link)'
+      required:
+      - available
+      - 'on'
+      - made
+      properties:
+        available:
+          type: boolean
+          description: 'false: the customer has no phone (only in the app), or this server serves no pages'
+        'on':
+          type: boolean
+        made:
+          type: boolean
+          description: 'The link was given to the customer at least once'
+    SalesList:
+      type: object
+      additionalProperties: false
+      required: [side, title, title_party, totals, sales, more]
+      properties:
+        side:
+          type: string
+          enum: [seller, buyer, person]
+        title:
+          type: string
+          description: Sales to Vedhub, Purchases from Kola Supplies, Your orders with Ada's Kitchen.
+        title_party:
+          type: string
+        since:
+          type: string
+          format: date-time
+          description: The first sale's time.
+        totals:
+          $ref: '#/components/schemas/SaleTotals'
+        sales:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sale'
+        more:
+          type: boolean
+        next:
+          type: string
+          description: The cursor of the next page.
+        chat:
+          $ref: '#/components/schemas/SaleChat'
+    SaleChat:
+      type: object
+      additionalProperties: false
+      description: 'The chat See in chat opens: kind customer (GET /v1/customer-chats/{id}/messages), person (GET /v1/me/chats/{id}/messages) or link (GET /v1/link-chats/{id}/messages), each with ?around=<message_id>. Empty for a customer with no thread.'
+      properties:
+        kind:
+          type: string
+          enum: [customer, person, link]
+        id:
+          type: string
+          format: uuid
+    SaleLine:
+      type: object
+      additionalProperties: false
+      required: [text, amount_kobo]
+      properties:
+        text:
+          type: string
+        amount_kobo:
+          type: integer
+          format: int64
+    SaleStep:
+      type: object
+      additionalProperties: false
+      required: [kind, at, title]
+      description: 'One step of what happened in a sale.'
+      properties:
+        kind:
+          type: string
+          enum: [order, invoice, payment, credit, cancel]
+        at:
+          type: string
+          format: date-time
+        title:
+          type: string
+        words:
+          type: string
+        message_id:
+          type: string
+          format: uuid
+          description: The message the step's card (or words) came in, in this chat, when known (an invoice sent on WhatsApp is not in the thread).
+        doc:
+          type: object
+          additionalProperties: false
+          required: [type, id, number]
+          properties:
+            type:
+              type: string
+              enum: [order, purchase, invoice, bill, receipt, credit]
+            id:
+              type: string
+            number:
+              type: string
+            pdf_path:
+              type: string
+            voided:
+              type: boolean
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleLine'
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, amount_kobo]
+            properties:
+              label:
+                type: string
+              amount_kobo:
+                type: integer
+                format: int64
+        progress:
+          type: array
+          description: An order's statuses and when it took each (received is placed).
+          items:
+            type: object
+            additionalProperties: false
+            required: [status, at]
+            properties:
+              status:
+                type: string
+              at:
+                type: string
+                format: date-time
+        amount_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+          description: A payment's still to pay after it.
+        method:
+          type: string
+        state:
+          type: string
+          enum: [not_sent]
+          description: An invoice step's, when it is the order's invoice made and not sent yet (the seller's Send sends it).
+    SalePage:
+      type: object
+      additionalProperties: false
+      required: [id, kind, references, what, at, amount_kobo, paid_kobo, left_kobo, state, receipts, ordered, invoiced, paid, steps, side, title, title_party, pdf_path, actions]
+      description: 'A sale''s page (docs/spec/invoices-and-money-log.md §6.8).'
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [order, invoice]
+        references:
+          type: array
+          items:
+            type: string
+        what:
+          type: string
+        at:
+          type: string
+          format: date-time
+        amount_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [to_pay, part_paid, paid, cancelled]
+        receipts:
+          type: integer
+        ordered:
+          type: boolean
+        invoiced:
+          type: boolean
+        paid:
+          type: string
+          enum: [none, part, full]
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleStep'
+        order_status:
+          type: string
+        invoice_status:
+          type: string
+        side:
+          type: string
+          enum: [seller, buyer, person]
+        title:
+          type: string
+          description: Order P-H2K9W1, Purchase order P-H2K9W1, Invoice INV-0007.
+        title_party:
+          type: string
+        chat:
+          $ref: '#/components/schemas/SaleChat'
+        pdf_path:
+          type: string
+          description: Download all.
+        actions:
+          type: object
+          additionalProperties: false
+          description: 'The foot''s actions, when something is left to pay: the seller''s remind (send the invoice again), send (the order''s invoice made and not sent yet) or invoice_order (Invoice this order), the person''s or the buyer''s pay. remind and send POST their path with an Idempotency-Key, so a double tap sends once.'
+          properties:
+            pay:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo]
+              properties:
+                amount_kobo:
+                  type: integer
+                  format: int64
+                invoice_id:
+                  type: string
+                  format: uuid
+                order_reference:
+                  type: string
+                bill_id:
+                  type: string
+                  format: uuid
+            remind:
+              type: object
+              additionalProperties: false
+              required: [invoice_id, path]
+              properties:
+                invoice_id:
+                  type: string
+                  format: uuid
+                path:
+                  type: string
+            send:
+              type: object
+              additionalProperties: false
+              required: [invoice_id, path]
+              properties:
+                invoice_id:
+                  type: string
+                  format: uuid
+                path:
+                  type: string
+            invoice_order:
+              type: object
+              additionalProperties: false
+              required: [order_reference, path]
+              properties:
+                order_reference:
+                  type: string
+                path:
+                  type: string
+    ReceiptCard:
+      type: object
+      additionalProperties: false
+      required: [id, number, amount_kobo, total_kobo, left_kobo, method, paid_at, voided]
+      description: 'A payment''s receipt, numbered RCT-YYYY-NNNN by the business; Taskiem made it for them (docs/spec/invoices-and-money-log.md §6.7).'
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        invoice_id: {type: string}
+        invoice_number: {type: string}
+        order_reference: {type: string}
+        amount_kobo:
+          type: integer
+          description: What this payment paid
+        total_kobo: {type: integer}
+        left_kobo:
+          type: integer
+          description: Still to pay after this payment; 0 is paid in full
+        method:
+          type: string
+          enum: [transfer, wallet, card, cash, credit, other]
+        method_detail:
+          type: string
+          description: The bank of a transfer, where known
+        paid_at: {type: string, format: date-time}
+        voided: {type: boolean}
+        voided_at: {type: string, format: date-time}
+        void_reason: {type: string}
+        link:
+          type: string
+          description: The public check page (/r/<token>)
+    CreditNoteCard:
+      type: object
+      additionalProperties: false
+      required: [id, number, invoice_id, invoice_number, amount_kobo, reason, method, issued_at]
+      description: 'Money of the customer''s kept as their credit with the business (CRN-YYYY-NNNN): a transfer that came after the invoice was paid (paid_twice), a wallet payment that came after it (wallet_after_paid), or more than was due (overpaid). It pays their next invoice; a refund is asked of the business in the chat.'
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        invoice_id: {type: string}
+        invoice_number: {type: string}
+        amount_kobo: {type: integer}
+        reason:
+          type: string
+          enum: [paid_twice, wallet_after_paid, overpaid]
+        method:
+          type: string
+          enum: [transfer, wallet, card, cash, credit, other]
+        issued_at: {type: string, format: date-time}
+        link: {type: string}
     CustomerTransfer:
       type: object
       additionalProperties: false
-      required: [invoice, reference, due_kobo, state]
+      required: [reference, due_kobo, state]
       properties:
-        invoice: {type: string}
+        invoice:
+          type: string
+          description: The invoice's id (an invoice's number)
+        order:
+          type: string
+          description: The order's reference (an order's number)
         reference: {type: string}
         due_kobo: {type: integer}
         state:
           type: string
-          enum: [none, open, part, paid, expired]
+          enum: [none, open, part, paid, expired, closed]
+          description: 'closed: it was paid another way (from the wallet) while the number was open, or (an order''s) the order was invoiced: say not to send to it (`closed_by` wallet, paid or invoiced). Money that still arrives is kept as credit with a credit note.'
+        closed_by:
+          type: string
+          enum: [wallet, paid, invoiced]
         bank_name: {type: string}
         account_number: {type: string}
         account_name: {type: string}
@@ -71692,6 +73755,8 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'Something is due on it in naira, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared): offer "Pay from my wallet", POST /v1/me/payments {invoice: {chat_id, invoice_id}}. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+        invoiced_as:
+          $ref: '#/components/schemas/OrderInvoice'
     Bill:
       type: object
       additionalProperties: false
@@ -71705,7 +73770,11 @@ components:
           properties:
             state:
               type: string
-              enum: [asking, open, paid, part, expired, failed]
+              enum: [asking, open, paid, part, expired, failed, closed]
+              description: 'closed: the bill was paid another way (from the wallet) while the number was open: not to be sent to (`closed_by`)'
+            closed_by:
+              type: string
+              enum: [wallet, paid]
             bank_name: {type: string}
             account_number: {type: string}
             account_name: {type: string}
@@ -71731,12 +73800,63 @@ components:
             next:
               type: string
               description: Paid, the same supplier's next bill still to pay
+        pending:
+          type: object
+          additionalProperties: false
+          required: [state, payment_id, amount_kobo, since]
+          description: 'GET /v1/bills/{id} only: the bill''s payment from Taskiem under way. approval: sent to `approvers` (first names) to approve, since `since` ("Sent to Tunde to approve"); paying: approved, or paid at once, on its way. While one is, `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.'
+          properties:
+            state:
+              type: string
+              enum: [approval, paying]
+            payment_id:
+              type: string
+              format: uuid
+            amount_kobo:
+              type: integer
+              format: int64
+            approvers:
+              type: array
+              items:
+                type: string
+            since:
+              type: string
+              format: date-time
+        pay_now:
+          type: object
+          additionalProperties: false
+          required: [route, arrives, note, step_up]
+          description: 'GET /v1/bills/{id} only, with wallet_now or wallet_approval: how Pay from wallet goes, for the sheet to say before it asks to confirm'
+          properties:
+            route:
+              type: string
+              enum: [wallet, bank]
+              description: 'wallet: to the supplier''s Taskiem wallet, at once and free (both businesses hold Taskiem wallets in the same mode, and bills are paid from the wallet); bank: a transfer to the supplier''s account, as Pay'
+            why:
+              type: string
+              enum: [supplier_no_wallet, not_from_wallet, other_mode, not_ready]
+              description: 'Why by bank: the supplier has no Taskiem wallet; bills are paid from another payments account; the wallets cannot pay each other (another mode); paying bills was set up before wallet to wallet (set it up again)'
+            fee_kobo:
+              type: integer
+              description: 0 wallet to wallet; by bank, the fee the payments account quotes, absent when it quotes none ("a small bank fee")
+            arrives:
+              type: string
+              enum: [now, minutes]
+            note:
+              type: string
+              description: 'What the sheet says, in words: "Kola Supplies has no Taskiem wallet, so this goes by bank transfer. Fee about ₦25 · arrives in a few minutes."'
+            step_up:
+              type: array
+              description: How the caller confirms paying what is due at once, weakest first (pin up to ₦100,000, fingerprint up to ₦500,000, passkey); empty for one who sends it for approval
+              items:
+                type: string
+                enum: [pin, fingerprint, passkey]
         ways_to_pay:
           type: array
-          description: How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business's payments account), checkout (the supplier's page)
+          description: 'How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business''s payments account), checkout (the supplier''s page); with taskiem, one of wallet_now (the caller pays at once, confirming in the sheet: POST /v1/bills/{id}/pay-now; `pay_now` says how it goes) or wallet_approval (the button reads "Ask to pay from wallet": the same route sends it for approval)'
           items:
             type: string
-            enum: [transfer, taskiem, checkout]
+            enum: [transfer, taskiem, checkout, wallet_now, wallet_approval]
         id:
           type: string
           format: uuid
@@ -71846,6 +73966,13 @@ components:
           format: date-time
         supplier_name:
           type: string
+        route:
+          type: string
+          enum: [bank, wallet]
+          description: 'bank: a payout to the supplier''s account, paired by its token; wallet: a transfer to the supplier''s Taskiem wallet, at once and free, counted towards their invoice as it lands (paired_at then)'
+        reason:
+          type: string
+          description: Why it failed, in words, where known
     LinkRequestResult:
       type: object
       additionalProperties: false

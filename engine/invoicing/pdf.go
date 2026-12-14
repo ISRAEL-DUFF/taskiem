@@ -22,6 +22,13 @@ func PDF(business string, x Invoice, now time.Time) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	Draw(d, business, x, now)
+	return d.Bytes()
+}
+
+// Draw draws invoice x of business on d's page (A5): a sale's documents
+// in one PDF (engine/sales) start a page for each.
+func Draw(d *pdf.Doc, business string, x Invoice, now time.Time) {
 	const left, right = 36.0, pdf.A5Width - 36.0
 	width := right - left
 	lagos, _ := time.LoadLocation("Africa/Lagos")
@@ -134,7 +141,6 @@ func PDF(business string, x Invoice, now time.Time) ([]byte, error) {
 	d.Gray(0.4)
 	d.Text(left, pdf.A5Height-30, 7.5, "Invoice "+x.Number+" · made "+now.In(lagos).Format("2 Jan 2006 15:04")+" · Taskiem", false)
 	d.Gray(0)
-	return d.Bytes()
 }
 
 // pdfState is an invoice's state as the PDF prints it, or nothing.

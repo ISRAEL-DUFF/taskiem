@@ -801,11 +801,22 @@ func (s *Server) waUnbound(ctx context.Context, wa *whatsapp.Platform, number st
 				return err
 			}
 		}
+		// "my orders": the customer's own orders link (orders_link.go);
+		// the words stay in their thread.
+		if err := s.ordersLinkOwn(ctx, wa, number, in); err != nil {
+			s.Logger.Warn("customer chat: the orders link", "err", err)
+		}
 		if done, err := s.customerInbound(ctx, wa, number, in); done || err != nil {
 			return err
 		}
 	} else if s.WhatsAppPublic != nil {
 		if done, err := s.WhatsAppPublic(ctx, number, in); done || err != nil {
+			return err
+		}
+	}
+	// "my orders" from someone businesses reach here (orders_link.go).
+	if !wa.Own() {
+		if done, err := s.ordersLinkReach(ctx, wa, reach.WhatsApp, number, text); done || err != nil {
 			return err
 		}
 	}

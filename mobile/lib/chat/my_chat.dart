@@ -42,7 +42,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
-import 'cards.dart' show CardButton;
+import 'cards.dart' show CardButton, DiaryLine, PayButtons, cardDecoration;
 import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
 import 'composer.dart';
 import 'edits.dart';
@@ -52,7 +52,8 @@ import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerPreview;
 import 'rating.dart' show openRateSheet;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
-import 'pay_transfer.dart' show payMyInvoice;
+import 'pay_transfer.dart' show InvoiceTransferSource, OrderTransferSource, TransferLive, TransferNow, TransferSource, payMyInvoice;
+import 'receipts.dart' show openCreditPage, openDocPdf, openReceiptPage, receiptVoidWords, youPaidWords;
 import 'made_tools.dart' show MadeRun;
 import 'my_chat_their_tools.dart' show TheirAnswer, TheirRuns;
 import 'shop.dart' show openShop;
@@ -68,6 +69,7 @@ import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
 import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
 import 'pay_collect.dart' show PayListBar;
+import 'sales.dart' show SalesWith, movesSales, openSaleOf, openSales, salesNote;
 
 
 /// The words for a failure, as the chats say them.
@@ -614,7 +616,13 @@ class MyChatData extends ChangeNotifier {
     try {
       final (out, parts) = await _page();
       if (_disposed) return;
+      // Opened at an older message: the newest page waits for Back to it.
+      if (detached && !first) return;
       final page = [for (final m in out.messages) MyLine(m, voice: parts[m.id])];
+      // A payment, receipt or order that came in: the menu's Sales note
+      // read again.
+      final had = messages == null || first ? null : {for (final m in messages!) m.id};
+      if (had != null && page.any((x) => !had.contains(x.id) && movesSales(x.m.card?.type))) unawaited(readSales());
       // Older messages read before stay while the server has more before
       // the latest page; when it has none, the page is the whole chat.
       final from = page.isEmpty ? null : page.first.m.createdAt;
@@ -690,6 +698,8 @@ class MyChatData extends ChangeNotifier {
   Future<void> send(String text, {PickedFile? file, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty && file == null) return;
+    // Away from the newest, writing takes the thread back there first.
+    if (detached) await toLatest();
     // The same words again after an answer that never came: the same id.
     final again = _unsure;
     final client = file == null && again != null && again.words == words ? again.client : '${now().millisecondsSinceEpoch}-${++_localN}-${uuid4().substring(0, 8)}';
@@ -830,7 +840,64 @@ class MyChatData extends ChangeNotifier {
     files.dispose();
     voices.dispose();
     theirRuns.dispose();
+    sales.dispose();
     super.dispose();
+  }
+
+  /// Opened at a message (a sale's See in chat): placed in the middle and
+  /// flashed; [epoch] bumped so the thread places itself afresh.
+  String? openedAt;
+  int epoch = 0;
+
+  /// Away from the newest page: the latest page waits for Back to it.
+  bool detached = false;
+
+  /// To a message, flashed: in the thread already, placed there; else the
+  /// page around it (`?around=`).
+  Future<void> jump(String message) async {
+    if (messages?.any((m) => m.id == message) ?? false) {
+      openedAt = message;
+      epoch++;
+      _changed();
+      return;
+    }
+    try {
+      final j = await auth.transport.send('GET', '$base/messages', query: {'around': message});
+      if (_disposed) return;
+      final out = ListMyChatMessagesResponse.fromJson(j as Map<String, dynamic>);
+      final parts = VoiceParts.ofPage(j);
+      messages = _merge(const [], [for (final m in out.messages) MyLine(m, voice: parts[m.id])]);
+      _olderLoaded = true;
+      _olderMore = out.more;
+      hasOlder = out.more;
+      detached = out.newer ?? false;
+      openedAt = out.messages.any((m) => m.id == message) ? message : null;
+      error = null;
+      epoch++;
+      _changed();
+    } on Object {
+      error = 'That message is no longer here.';
+      _changed();
+    }
+  }
+
+  /// Back to the newest page (the round button, away from it).
+  Future<void> toLatest() async {
+    detached = false;
+    openedAt = null;
+    _olderLoaded = false;
+    messages = null;
+    epoch++;
+    await _pull(first: true);
+  }
+
+  /// Your orders with them, for the menu: "3 · ₦18,500".
+  final sales = ValueNotifier<SaleTotals?>(null);
+
+  Future<void> readSales() async {
+    final t = await SalesWith.person(auth, id).summary();
+    // Not read (offline): the note as it was.
+    if (!_disposed && t != null) sales.value = t;
   }
 
   /// Their tools' runs started here, their answers in the conversation.
@@ -922,6 +989,10 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       });
     }
     widget.notify?.show(d.tag, this);
+    // Your orders' count for the menu, once the chat has slid in.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) afterSlideIn(context, () => unawaited(d.readSales()));
+    });
     _text.addListener(() {
       if (_text.text.trim().isNotEmpty) d.typing();
       _saved.typed();
@@ -963,7 +1034,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     return showHeadMenu(
       context,
       at: at,
+      notes: {if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value)},
       items: [
+        ('Sales', _openSales),
         (c.muted ? 'Unmute notifications' : 'Mute notifications', () => _say(d.put(muted: !c.muted), c.muted ? 'Notifications on for ${c.name}' : 'Muted')),
         (
           c.archived ? 'Unarchive' : 'Archive',
@@ -982,6 +1055,31 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       ],
     );
   }
+
+  /// Your orders with them; See in chat comes back here, at the message.
+  void _openSales() {
+    unawaited(openSales(
+      context,
+      SalesWith.person(d.auth, d.id, business: d.chat?.business ?? ''),
+      onSeeInChat: _seeInChat(),
+      // Paid there: the menu's note read again.
+    ).then((_) => d.readSales()));
+  }
+
+  /// See in chat from a sale's page: back here, at the message.
+  ValueChanged<String> _seeInChat() {
+    final here = ModalRoute.of(context);
+    return (id) {
+      Navigator.of(context).popUntil((r) => r == here || r.isFirst);
+      unawaited(d.jump(id));
+    };
+  }
+
+  /// "Invoiced as INV-0007" on an order's card: the sale holding it,
+  /// with the invoice in its steps.
+  void _openInvoiced(OrderInvoice inv) => unawaited(
+    openSaleOf(context, SalesWith.person(d.auth, d.id, business: d.chat?.business ?? ''), inv.number, onSeeInChat: _seeInChat()).then((_) => d.readSales()),
+  );
 
   Future<void> _stopOffers() => _say(d.put(offers: false), 'No more offers from ${d.name}. Messages about your orders still come.');
 
@@ -1087,6 +1185,109 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   // One press, one payment page: pressed again while it is read, nothing.
   bool _walletBusy = false;
 
+  // --- paying in the chat (the drawing "Pay in the chat", phone 4) ---
+
+  /// Pay by transfer pressed: the number is asked for by its card, drawn
+  /// in the thread under the invoice's or order's card (never a sheet).
+  final _askNow = <String>{};
+  final _askCount = <String, int>{};
+
+  /// A number open (or once shown) for a card: its card stays in the
+  /// thread (closed, paid), and Pay by transfer is off while it is open.
+  final _shown = <String>{};
+  final _open = <String>{};
+
+  /// Bumped after paying from the wallet: the transfer cards read again
+  /// at once (a number closed).
+  int _liveEpoch = 0;
+
+  /// What a card is paid as: `invoice:<id>` or `order:<ref>`.
+  String? _payKey(CustomerCard c) {
+    if (c.type == 'invoice' && (c.invoiceId ?? '').isNotEmpty) return 'invoice:${c.invoiceId}';
+    if ((c.type == 'order' || c.type == 'pay') && (c.reference ?? '').isNotEmpty) return 'order:${c.reference}';
+    return null;
+  }
+
+  TransferSource _sourceOf(String key, CustomerCard c) => key.startsWith('invoice:')
+      ? InvoiceTransferSource(d.auth, chat: d.id, invoice: c.invoiceId!, number: c.reference ?? '')
+      : OrderTransferSource(d.auth, chat: d.id, order: c.reference!);
+
+  /// The card's two buttons, as its `ways_to_pay` says (the server's,
+  /// read with the messages): Pay by transfer and Pay from wallet.
+  Widget? _payButtons(CustomerCard c) {
+    // Invoiced: paid through its invoice, never on its own.
+    if (c.invoice != null) return null;
+    final ways = c.waysToPay;
+    final key = _payKey(c);
+    if (ways == null || ways.isEmpty || key == null) return null;
+    final transfer = ways.contains('transfer');
+    final wallet = ways.contains('wallet') ? _walletAction(c) ?? _walletOf(c) : null;
+    if (!transfer && wallet == null) return null;
+    return PayButtons(
+      reference: c.reference ?? '',
+      amountKobo: (c.dueKobo ?? 0) > 0 ? c.dueKobo : c.totalKobo,
+      transferOff: _open.contains(key) || (_askNow.contains(key) && !_shown.contains(key)),
+      onTransfer: transfer
+          ? () => setState(() {
+              _askNow.add(key);
+              _askCount[key] = (_askCount[key] ?? 0) + 1;
+            })
+          : null,
+      onWallet: wallet,
+    );
+  }
+
+  /// Pay from wallet where `ways_to_pay` offers it, whatever older words
+  /// the card kept.
+  VoidCallback? _walletOf(CustomerCard c) {
+    final business = d.chat?.business ?? '';
+    if (c.type == 'invoice' && (c.invoiceId ?? '').isNotEmpty) return () => unawaited(_payInvoice(c.invoiceId!, c.title));
+    if ((c.reference ?? '').isNotEmpty && business.isNotEmpty) return () => unawaited(_payOrder(business, c.reference!));
+    return null;
+  }
+
+  /// The transfer card in the thread under [c]'s card: asked for when Pay
+  /// by transfer was pressed, else read (nothing drawn with no number).
+  Widget _transferUnder(String key, CustomerCard c) {
+    final ask = _askNow.contains(key);
+    return TransferLive(
+      key: ValueKey('transfer-$key-${_askCount[key] ?? 0}-$_liveEpoch'),
+      source: _sourceOf(key, c),
+      ask: ask,
+      hideNone: !ask,
+      now: d.now,
+      onState: (s) => _transferState(key, s),
+      wrap: (context, card) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: LayoutBuilder(
+          builder: (context, box) => Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: cardDecoration(context, mine: true, first: true),
+              child: card,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _transferState(String key, TransferNow s) {
+    final open = const ['asking', 'open', 'part'].contains(s.state) && !(s.expiresAt != null && !s.expiresAt!.isAfter(d.now()));
+    final shown = s.state != 'none';
+    if (open == _open.contains(key) && shown == _shown.contains(key) && !(_askNow.contains(key) && s.state != 'asking')) return;
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      setState(() {
+        open ? _open.add(key) : _open.remove(key);
+        if (shown) _shown.add(key);
+        if (s.state != 'asking') _askNow.remove(key);
+      });
+    });
+  }
+
   /// Pay from my wallet on a card (personal-money.md §10.1): a pay link's
   /// order, an invoice with something due, an order waiting for its
   /// payment; only where the server offers it (`pay_from_wallet`, read
@@ -1094,7 +1295,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// The amount is what is due now, read again as it is pressed.
   VoidCallback? _walletAction(CustomerCard c) {
     final business = d.chat?.business ?? '';
-    if (c.payFromWallet != true) return null;
+    if (c.payFromWallet != true || c.invoice != null) return null;
     final ref = c.reference ?? '';
     final invoice = c.invoiceId ?? '';
     final orderNow = _ordersNow[ref], invoiceNow = _invoicesNow[invoice];
@@ -1193,7 +1394,8 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
       if (what.invoice case final i?)
         d.auth.api.getMyInvoiceTransfer(id: d.id, invoice: i.invoiceId).then<void>((t) => _invoicesNow[i.invoiceId] = t, onError: (Object _) {}),
     ]);
-    if (mounted) setState(() {});
+    // A number open for it is closed now: its card reads again.
+    if (mounted) setState(() => _liveEpoch++);
   }
 
   /// Ratings sent from this chat's rate cards, by the order's reference,
@@ -1212,9 +1414,19 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   }
 
   (String, VoidCallback)? _cardAction(CustomerCard c) => switch (c.type) {
-    'pay' when (c.url ?? '').isNotEmpty => ('Pay', () => _openUrl(c.url!, 'The pay page didn’t open. Try again.')),
+    'pay' when (c.url ?? '').isNotEmpty && c.invoice == null => ('Pay', () => _openUrl(c.url!, 'The pay page didn’t open. Try again.')),
     // Paying it by transfer, in the chat (the payments flow, part 1,
     // settled 4): an account number for it, or the invoice's page.
+    // Its two buttons are on the card: the invoice's page under them.
+    'invoice' when (c.waysToPay ?? const []).isNotEmpty => (c.url ?? '').isEmpty ? null : ('View invoice', () => _openUrl(c.url!, 'The invoice didn’t open. Try again.')),
+    'receipt' when c.receipt != null => (
+      'View receipt',
+      () => openReceiptPage(context, d.auth, c.receipt!, business: d.name, from: 'You', pdfPath: _receiptPdf(c)),
+    ),
+    'credit' when c.credit != null => (
+      'View credit note',
+      () => openCreditPage(context, d.auth, c.credit!, business: d.name, words: c.line ?? '', pdfPath: '${d.base}/credit-notes/${Uri.encodeComponent(c.credit!.id)}/pdf'),
+    ),
     'invoice' when (c.invoiceId ?? '').isNotEmpty && (c.totalKobo ?? 0) > 0 && c.status != 'paid' => (
       'Pay',
       () => payMyInvoice(
@@ -1241,6 +1453,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     'saved' when c.saved != null => ('Save this', () => saveSavedCard(context, d.auth, c.saved!)),
     _ => null,
   };
+
+  /// A receipt's PDF, through the door (GET /v1/me/chats/{id}/receipts/{receipt}/pdf).
+  String _receiptPdf(CustomerCard c) => '${d.base}/receipts/${Uri.encodeComponent(c.receipt!.id)}/pdf';
 
   /// Your voice note (§35 drawings 1 and 2): Play, its words, and when it
   /// went to the business, the quiet line that they answer it themselves;
@@ -1317,6 +1532,19 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
           final now = d.now();
           // The message after each: the last of a run has the tucked corner.
           final nextOf = <String, MyLine>{for (var i = 0; list != null && i + 1 < list.length; i++) list[i].id: list[i + 1]};
+          // The last card of each invoice or order: its transfer card is
+          // drawn under it.
+          final lastCardOf = <String, String>{
+            for (final x in list ?? const <MyLine>[])
+              if (x.m.card != null && !x.m.mine && _payKey(x.m.card!) != null) _payKey(x.m.card!)!: x.id,
+          };
+          // Each receipt's first card (the receipt itself); a later card
+          // of a receipt voided is its voiding, drawn as a line.
+          final receiptCards = <String, String>{};
+          for (final x in list ?? const <MyLine>[]) {
+            final r = x.m.card?.type == 'receipt' ? x.m.card!.receipt : null;
+            if (r != null) receiptCards.putIfAbsent(r.id, () => x.id);
+          }
           return Semantics(
             label: 'Conversation with $name',
             container: true,
@@ -1369,6 +1597,11 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                     ),
                   Expanded(
                     child: SelectionScope(selection: _sel, child: ThreadView<MyLine>(selection: _sel, 
+                      // Opened afresh (at a message, or back at the newest): placed afresh.
+                      key: ValueKey(d.epoch),
+                      focus: d.openedAt,
+                      detached: d.detached,
+                      onLatest: d.toLatest,
                       items: list,
                       of: (id: (m) => m.id, at: (m) => m.m.createdAt, mine: (m) => m.m.mine),
                       now: now,
@@ -1399,7 +1632,29 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                           return Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: _voiced(x, v, first: first, last: last, meta: meta));
                         }
                         final act = m.card == null ? null : _cardAction(m.card!);
-                        return Padding(
+                        final card = m.card;
+                        // A receipt voided: its voiding a line (its own card
+                        // turns Voided), by its state, not its words.
+                        if (card != null && card.type == 'receipt' && (card.status == 'voided' || card.receipt?.voided == true) && card.receipt != null && receiptCards[card.receipt!.id] != x.id) {
+                          return Padding(
+                            key: ValueKey(x.id),
+                            padding: const EdgeInsets.only(top: 4),
+                            child: DiaryLine(words: (card.line ?? '').isNotEmpty ? card.line! : receiptVoidWords(card.receipt!), when: clock(m.createdAt), time: clock(m.createdAt)),
+                          );
+                        }
+                        final pay = card == null || m.mine || x.local ? null : _payButtons(card);
+                        final payKey = card == null || m.mine || x.local ? null : _payKey(card);
+                        final transfer = payKey != null &&
+                                lastCardOf[payKey] == x.id &&
+                                // An invoiced order's number, if one was given, says it is closed.
+                                ((card!.waysToPay ?? const []).contains('transfer') || card.invoice != null || _shown.contains(payKey) || _askNow.contains(payKey))
+                            ? _transferUnder(payKey, card)
+                            : null;
+                        // Over the person's receipt: how they paid.
+                        final paidLine = card != null && card.type == 'receipt' && card.receipt != null && !m.mine && card.status != 'voided'
+                            ? DiaryLine(words: youPaidWords(card.receipt!.method, card.receipt!.amountKobo), when: clock(m.createdAt), time: clock(m.createdAt))
+                            : null;
+                        final shownBubble = Padding(
                           padding: EdgeInsets.only(top: first ? 6 : 0),
                           child: BubbleHold(
                             label: m.mine ? 'Your message' : 'Message from ${d.name}',
@@ -1422,7 +1677,10 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             warn: !m.mine && m.warnTransfer == true,
                             cardAction: act?.$1,
                             onCard: act?.$2,
-                            onWallet: m.card == null || m.mine ? null : _walletAction(m.card!),
+                            onWallet: m.card == null || m.mine || pay != null ? null : _walletAction(m.card!),
+                            pay: pay,
+                            onInvoice: card?.invoice == null || x.local ? null : () => _openInvoiced(card!.invoice!),
+                            onPdf: card != null && card.type == 'receipt' && card.receipt != null ? () => openDocPdf(context, d.auth, _receiptPdf(card), card.receipt!.number, from: d.name) : null,
                             onRate: m.card?.type == 'rate' && !m.mine && !x.local ? (n) => unawaited(_rate(m.card!, stars: n)) : null,
                             onRateChange: m.card?.type == 'rate' ? () => unawaited(_rate(m.card!)) : null,
                             rated: m.card?.type == 'rate' ? _rated[m.card!.reference] : null,
@@ -1445,6 +1703,11 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                               ],
                             ),
                           )),
+                        );
+                        if (transfer == null && paidLine == null) return shownBubble;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [?paidLine, shownBubble, ?transfer],
                         );
                       },
                     )),

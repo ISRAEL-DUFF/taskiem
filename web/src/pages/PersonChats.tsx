@@ -25,6 +25,8 @@ import {
   mergeMessages,
   offersQuestion,
   personFileURL,
+  personCreditPDF,
+  personReceiptPDF,
   photoURL,
   REPORT_REASONS,
   startProblem,
@@ -916,6 +918,30 @@ export function PersonChatPage() {
                             onChanged={paidAgain}
                           />
                         )}
+                      </>
+                    ) : card.type === "receipt" && card.receipt ? (
+                      // A receipt Taskiem made for the business (§6.7): its check page and PDF.
+                      <>
+                        {card.receipt.link && (
+                          <a className="tk-btn" href={card.receipt.link} target="_blank" rel="noopener noreferrer">
+                            View receipt<span className="sr-only"> {card.reference}</span>
+                          </a>
+                        )}
+                        <a className="tk-btn" href={personReceiptPDF(id, card.receipt.id)} target="_blank" rel="noopener noreferrer">
+                          Download PDF<span className="sr-only"> {card.reference}</span>
+                        </a>
+                      </>
+                    ) : card.type === "credit" && card.credit ? (
+                      // A credit note Taskiem made for the business: its check page and PDF.
+                      <>
+                        {card.credit.link && (
+                          <a className="tk-btn" href={card.credit.link} target="_blank" rel="noopener noreferrer">
+                            View credit note<span className="sr-only"> {card.reference}</span>
+                          </a>
+                        )}
+                        <a className="tk-btn" href={personCreditPDF(id, card.credit.id)} target="_blank" rel="noopener noreferrer">
+                          Download PDF<span className="sr-only"> {card.reference}</span>
+                        </a>
                       </>
                     ) : card.type === "order" && ord?.pay ? (
                       <PayButton chat={id} order={ord} businessId={c?.business} inline={false} onPaid={paidAgain} />

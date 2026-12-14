@@ -391,6 +391,8 @@ func (s *Server) waSendOutbox(ctx context.Context, tenant uuid.UUID, items []wha
 			sendErr = s.sendInvoiceItem(ctx, it)
 		case invoicing.OutboxBalance:
 			sendErr = s.sendBalanceItem(ctx, it)
+		case outboxReceipt:
+			sendErr = s.sendReceiptItem(ctx, it)
 		case dispatch.OutboxRider:
 			sendErr = s.sendRiderItem(ctx, it)
 		case matching.OutboxMatch:

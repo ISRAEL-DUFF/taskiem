@@ -165,6 +165,12 @@ type Words struct {
 	// nothing ("please", "thank you").
 	OrderYes     []string `json:"order_yes,omitempty"`
 	OrderYesAlso []string `json:"order_yes_also,omitempty"`
+	// MyOrders are the whole messages a customer sends a business to see
+	// their own orders, invoices and receipts with it ("my orders",
+	// "receipts"): answered with their "Your orders" link
+	// (docs/spec/invoices-and-money-log.md §6.9). Kept apart from Phrases'
+	// orders, which is a member's command.
+	MyOrders []string `json:"my_orders,omitempty"`
 }
 
 // YouIntent is what a person asks about their own wallet on You.
@@ -272,6 +278,7 @@ func LoadWords() (map[Tag]*Words, error) {
 			w.MoneyInLead = foldAll(w.MoneyInLead)
 			w.OrderYes = foldAll(w.OrderYes)
 			w.OrderYesAlso = foldAll(w.OrderYesAlso)
+			w.MyOrders = foldAll(w.MyOrders)
 			for t, ps := range w.Topics {
 				w.Topics[t] = foldAll(ps)
 			}
@@ -687,6 +694,35 @@ func MatchMoneyIn(text string, tags []Tag) (MoneyInAnswer, string, bool) {
 		return "", "", false
 	}
 	return best, strings.Trim(after(text, bestLen), " ,;:-"), true
+}
+
+// MatchMyOrders reports whether a customer's whole message asks for their
+// own orders with a business ("my orders", "receipts"), in any language's
+// list (a customer writes in theirs, whatever the business's is): without
+// case, accents or tone marks, and with a full stop, a question or an
+// exclamation mark, or a polite word in front ("please", "abeg").
+func MatchMyOrders(text string) bool {
+	ws := mustWords()
+	f := Fold(strings.NewReplacer("?", " ", "!", " ", ".", " ", ",", " ").Replace(text))
+	if f == "" {
+		return false
+	}
+	forms := []string{f}
+	for _, w := range ws {
+		for _, fl := range w.Fillers {
+			if rest, ok := strings.CutPrefix(f, fl+" "); ok {
+				forms = append(forms, rest)
+			}
+		}
+	}
+	for _, w := range ws {
+		for _, x := range forms {
+			if slices.Contains(w.MyOrders, x) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // MatchOrderYes reports whether a customer's whole message says yes to an

@@ -167,6 +167,10 @@ type Server struct {
 	// tried for wallet to wallet (you_wallet.go), and when: a number the
 	// banks' list cannot place is not asked of it on every read.
 	walletKeptTried sync.Map
+	// billFees are bank fees quoted for paying a bill, by business, bill
+	// and amount, kept ten minutes (bill_wallet.go): a bill's page does not
+	// ask the provider on every read.
+	billFees sync.Map
 	// payrollNames are each business's Payrolla employee names, kept a
 	// few minutes for the chat (payroll_names.go).
 	payrollNames payrollNameCache
@@ -243,6 +247,14 @@ type Server struct {
 	// to the public catalogue; nil refuses submissions (browsing and
 	// installing still work).
 	Catalogue *catalogue.Checker
+	// BillPayNowWait is how long a bill paid at once with the PIN waits
+	// for its run to reach its sign-off before the payer's vote is left to
+	// Approvals (bill_pay_now.go); 0 is two minutes.
+	BillPayNowWait time.Duration
+	// BillPayNowSync is how long Pay from wallet waits, wallet to wallet,
+	// for the transfer to be made before answering paying instead of paid
+	// (bill_wallet.go); 0 is six seconds.
+	BillPayNowSync time.Duration
 	// PublicURL is where people reach the web app (TASKIEM_PUBLIC_URL);
 	// single sign-on and OAuth connection callbacks are built from it.
 	// BillBanks lists the banks a payments connection pays, for paying a

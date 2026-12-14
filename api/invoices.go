@@ -47,6 +47,9 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/invoice-settings", s.putInvoiceSettings)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
 	s.matchingRoutes(r)
+	s.receiptRoutes(r)    // receipts and credit notes (receipts.go)
+	s.salesRoutes(r)      // sales between two parties (sales.go)
+	s.ordersLinkRoutes(r) // a customer's "Your orders" link, on or off (orders_link.go)
 	s.moneyExplainRoutes(r)
 	s.moneyRoutes(r)
 	s.moneyReportRoutes(r)
@@ -264,15 +267,32 @@ func (s *Server) updateInvoice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, x)
 }
 
-// sendInvoice sends (or sends again) an invoice by SMS and email. An
-// Idempotency-Key makes a repeated request send nothing more.
+// sendInvoice sends (or sends again: Remind on a sale, Send on an order's
+// invoice not sent yet) an invoice by SMS and email. An Idempotency-Key
+// makes a repeated request send nothing more: the key is held while the
+// first is answered (a double tap's second waits for it), the messages
+// are keyed by it, and a repeat that queued nothing is not written to
+// the diary again.
 func (s *Server) sendInvoice(w http.ResponseWriter, r *http.Request) {
 	if !s.invoicesOn(w, r) {
 		return
 	}
 	p := principalFrom(r.Context())
-	key := r.Header.Get("Idempotency-Key")
-	if key == "" {
+	// Any key the clients send (theirs carry a colon), within reason.
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if len(key) > 255 {
+		s.fail(w, r, fmt.Errorf("%w: Idempotency-Key is at most 255 characters", errBadRequest))
+		return
+	}
+	given := key != ""
+	if given {
+		release, err := s.holdKey(r.Context(), "invoice-send:"+p.TenantID.String()+":"+chi.URLParam(r, "id")+":"+key)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer release()
+	} else {
 		key = "api:" + uuid.NewString()
 	}
 	// Sent before: this send is a reminder (the diary says which).
@@ -287,9 +307,12 @@ func (s *Server) sendInvoice(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, invoiceErr(err))
 		return
 	}
-	if again {
+	switch {
+	case again && given && len(out.Queued) == 0:
+		// The same key again: nothing more went.
+	case again:
 		s.diaryChange(r.Context(), p, "Sent a reminder for invoice "+out.Invoice.Number)
-	} else {
+	default:
 		s.diaryChange(r.Context(), p, "Sent invoice "+out.Invoice.Number)
 	}
 	maskInvoice(&out.Invoice)
@@ -490,6 +513,14 @@ func (s *Server) runInvoicePayments(ctx context.Context) {
 			s.Logger.Error("invoices: matching", "err", err)
 		}
 	})
+	go every(ctx, 3*time.Second, func() {
+		// Receipts and credit notes into the chats (receipts.go).
+		if _, err := s.TellReceipts(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: receipts", "err", err)
+		}
+	})
+	// Receipts for payments counted before receipts were issued (sales_backfill.go).
+	go s.runReceiptBackfill(ctx)
 	go every(ctx, 15*time.Minute, func() {
 		if err := detector.Tick(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: leaks", "err", err)

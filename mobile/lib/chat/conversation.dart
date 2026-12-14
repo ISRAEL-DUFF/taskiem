@@ -14,6 +14,7 @@ import '../app/auth.dart';
 import '../app/sound.dart';
 import '../api/transport.dart';
 import '../app/session.dart' show uuid4;
+import '../kit/forms.dart' show errorWords;
 import '../kit/motion.dart';
 import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
 import '../kit/icon.dart';
@@ -38,7 +39,9 @@ import 'bills_page.dart' show openBill;
 import 'diary_fold.dart';
 import 'pay_diary.dart' show PayDiaryLine;
 import 'pay_chip.dart' show PayChip, mayHoldAccount, mayPayFromMessages;
+import 'bill_pay_now.dart' show BillsLive, payBillFromWallet;
 import 'pay_transfer.dart' show BillTransferSource, TransferLive, payBill;
+import 'receipts.dart' show CreditCardView, ReceiptCardView, openCreditPage, openDocPdf, openReceiptPage, receiptVoidWords;
 import 'invoices_page.dart' show openInvoice;
 import 'purchases_page.dart' show openPurchase;
 import 'statement_page.dart' show openStatement;
@@ -70,6 +73,7 @@ import 'words.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
 import 'saved_files.dart' show attachSavedFile;
 import 'pay_collect.dart' show PayListBar;
+import 'sales.dart' show SalesWith, movesSales, openSales, salesNote;
 import '../school/results_sheets.dart' show uploadChatSheet;
 import '../school/results_words.dart' show ResultsCan, isSheetName;
 
@@ -476,6 +480,20 @@ class ConversationData extends ChangeNotifier {
   /// Back to the newest page (the round button, away from it).
   Future<void> toLatest() => openNewest();
 
+  /// The sales with this business (this side's: Sales to them, or
+  /// Purchases from them), for the menu and Contact info.
+  final sales = ValueNotifier<SaleTotals?>(null);
+
+  /// Whoever reads invoices sees them (GET /v1/link-chats/{link}/sales).
+  bool get salesAllowed => chats.auth.can('invoice.read');
+
+  Future<void> readSales() async {
+    if (!salesAllowed) return;
+    final t = await SalesWith.link(chats.auth, conv.link).summary();
+    // Not read (offline): the note as it was.
+    if (!_disposed && t != null) sales.value = t;
+  }
+
   /// Opens at the newest page, the first unread marked (lib/thread.ts firstUnread).
   Future<void> openNewest() async {
     try {
@@ -599,6 +617,9 @@ class ConversationData extends ChangeNotifier {
     }
     _merge(out.messages);
     _changed();
+    // A payment, receipt or order that came in: the menu's Sales note
+    // read again.
+    if (out.messages.any((m) => movesSales(m.card?.doc))) unawaited(readSales());
     await _markRead(out.messages);
     if (out.messages.length >= _page) await pull();
   }
@@ -902,6 +923,7 @@ class ConversationData extends ChangeNotifier {
     _readSoon?.cancel();
     _liveSub?.cancel();
     _live?.removeListener(_reschedule);
+    sales.dispose();
     super.dispose();
   }
 }
@@ -943,6 +965,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // Pay on a bill's card: the ways to pay it, over the chat (a host
     // that opens documents itself opens it there).
     onPay: widget.onOpenDoc == null ? (card) => _pay(card.id ?? card.reference) : null,
+    // The bill's two buttons (the drawing "Pay in the chat"): by transfer,
+    // its card into the chat; from the wallet, the PIN sheet.
+    bills: _bills,
+    onTransfer: widget.onOpenDoc == null ? (card) => unawaited(_askTransfer(card.id ?? card.reference)) : null,
+    onWallet: widget.onOpenDoc == null ? (card) => unawaited(_payWallet(card.id ?? card.reference)) : null,
     ask: (title, ok) => showTkConfirm(context, title: title, ok: ok, danger: true),
     said: (words) {
       if (mounted) showTkToast(context, words);
@@ -968,6 +995,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _extras() {
     if (!mounted) return;
     widget.data.openExtras();
+    unawaited(widget.data.readSales());
     if (widget.data.chats.chatTools) {
       linkServices(widget.data.chats.auth.transport, widget.data.conv.link).then((s) {
         if (mounted) setState(() => _services = s);
@@ -978,8 +1006,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
   /// Their services, once read: Book shows only when they offer some.
   Map<String, dynamic>? _services;
 
+  /// The bills this chat shows, read live (bill_pay_now.dart).
+  late final BillsLive _bills = BillsLive(widget.data.chats.auth)..addListener(_billsChanged);
+
+  void _billsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Bumped after paying from the wallet: the transfer cards read again
+  /// at once (a number closed).
+  int _transferEpoch = 0;
+
   @override
   void dispose() {
+    _bills.dispose();
     _tags.dispose();
     _tools.dispose();
     _text.dispose();
@@ -1119,6 +1159,67 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  /// Pay by transfer on a bill's card: its account number asked for; its
+  /// card comes into the chat as the number does.
+  Future<void> _askTransfer(String bill) async {
+    final chats = widget.data.chats;
+    try {
+      await chats.auth.api.askBillTransfer(id: bill, body: const AskBillTransferRequest());
+      if (mounted) showTkToast(context, 'Getting an account number…');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    await _bills.reload(bill);
+    unawaited(widget.data.pull().catchError((Object _) {}));
+  }
+
+  /// Pay from wallet (or Ask to pay from wallet) on a bill's card: the PIN
+  /// sheet, then the card as the server answered (paid, paying, sent for
+  /// approval).
+  Future<void> _payWallet(String bill) async {
+    final chats = widget.data.chats;
+    final r = await payBillFromWallet(context, auth: chats.auth, bill: bill);
+    if (r == null || !mounted) return;
+    _bills.took(bill, r);
+    setState(() => _transferEpoch++);
+    unawaited(widget.data.pull().catchError((Object _) {}));
+  }
+
+  /// A receipt's or a credit note's card (invoices-and-money-log.md §6.7):
+  /// drawn whole, any of them, not only the newest; [voided] when its
+  /// newest card says so.
+  Widget? _docCard(LinkDocCard card, bool mine, {bool voided = false}) {
+    final chats = widget.data.chats;
+    final name = widget.data.conv.name;
+    final r = card.receipt;
+    // Ours (the seller's copy) is read by its id; theirs, a bill's from
+    // this supplier, through the link: the same PDF.
+    final link = '/v1/link-chats/${Uri.encodeComponent(widget.data.conv.link)}';
+    if (card.doc == 'receipt' && r != null) {
+      final pdf = mine ? '/v1/receipts/${Uri.encodeComponent(r.id)}/pdf' : '$link/receipts/${Uri.encodeComponent(r.id)}/pdf';
+      final business = mine ? (chats.auth.me?.tenantName ?? '') : name;
+      final from = mine ? name : (chats.auth.me?.tenantName ?? 'You');
+      return ReceiptCardView(
+        receipt: r,
+        voided: voided ? true : null,
+        who: mine ? '$name paid you · Taskiem sent this for you' : 'You paid $name',
+        onView: () => openReceiptPage(context, chats.auth, r, business: business, from: from, pdfPath: pdf),
+        onPdf: () => openDocPdf(context, chats.auth, pdf, r.number, from: business),
+      );
+    }
+    final c = card.credit;
+    if (card.doc == 'credit' && c != null) {
+      final pdf = mine ? '/v1/credit-notes/${Uri.encodeComponent(c.id)}/pdf' : '$link/credit-notes/${Uri.encodeComponent(c.id)}/pdf';
+      return CreditCardView(
+        credit: c,
+        words: card.note ?? '',
+        business: mine ? '' : name,
+        onView: () => openCreditPage(context, chats.auth, c, business: mine ? (chats.auth.me?.tenantName ?? '') : name, words: card.note ?? '', pdfPath: pdf),
+      );
+    }
+    return null;
+  }
+
   /// The newest transfer card of a bill, kept up to date: the account
   /// number, the countdown, then Paid (only for those who may pay bills).
   Widget? _transfer(LinkDocCard card) {
@@ -1126,7 +1227,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (card.doc != 'bill' || card.event != 'transfer' || !chats.auth.can('invoice.manage')) return null;
     final id = card.id ?? card.reference;
     return TransferLive(
-      key: ValueKey('transfer $id'),
+      key: ValueKey('transfer $id $_transferEpoch'),
       source: BillTransferSource(chats.auth, id, number: card.reference),
       now: chats.now,
       sound: chats.soundOn,
@@ -1447,7 +1548,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showChatSearch(context, name: d.conv.name, search: d.search, onJump: d.jump, firstOn: d.firstOn, now: d.chats.now);
   }
 
-  void _contact() => showContactInfo(context, data: widget.data, onSearch: _search, onJump: widget.data.jump);
+  void _contact() => showContactInfo(context, data: widget.data, onSearch: _search, onJump: widget.data.jump, onSales: widget.data.salesAllowed ? _openSales : null);
+
+  /// The sales with them; See in chat comes back here, at the message.
+  void _openSales() {
+    final here = ModalRoute.of(context);
+    unawaited(openSales(
+      context,
+      SalesWith.link(widget.data.chats.auth, widget.data.conv.link),
+      onSeeInChat: (id) {
+        Navigator.of(context).popUntil((r) => r == here || r.isFirst);
+        unawaited(widget.data.jump(id));
+      },
+      // Paid or invoiced there: the menu's note read again.
+    ).then((_) => widget.data.readSales()));
+  }
 
   /// The head's ⋯ menu: Contact info; Pin, Mute and Archive for those who
   /// may trade in the chat.
@@ -1462,8 +1577,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showHeadMenu(
       context,
       at: at,
+      notes: {if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value)},
       items: [
         ('Contact info', _contact),
+        if (d.salesAllowed) ('Sales', _openSales),
         if (d.chats.auth.can('chat.trade')) ...[
           (c.pinned ? 'Unpin' : 'Pin', () => set({'pinned': !c.pinned}, c.pinned ? 'Unpinned' : 'Pinned')),
           (c.muted ? 'Unmute' : 'Mute', () => set({'muted': !c.muted}, c.muted ? 'Unmuted' : 'Muted')),
@@ -1900,6 +2017,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
       current[key] = card;
       newest.add(x.id);
     }
+    // A bill's own card keeps its two buttons while a transfer card is
+    // newer (Pay from wallet stays while a number is open); the bills paid
+    // in full, by the receipts in the chat (a receipt voided since, not).
+    final billHeads = <String>{};
+    final seenBill = <String>{};
+    final paidRefs = <String>{};
+    for (final x in (items ?? const <ThreadMessage>[]).reversed) {
+      final card = x.m.card;
+      if (x.m.kind != 'card' || card == null) continue;
+      if (card.doc == 'bill' && card.event == 'bill' && seenBill.add(card.reference)) billHeads.add(x.id);
+      final r = card.receipt;
+      if (card.doc == 'receipt' && card.event == 'issued' && r != null && !r.voided && r.leftKobo == 0 && current['receipt:${card.reference}']?.event != 'voided') {
+        if ((r.invoiceNumber ?? '').isNotEmpty) paidRefs.add(r.invoiceNumber!);
+        if ((r.orderReference ?? '').isNotEmpty) paidRefs.add(r.orderReference!);
+      }
+    }
+    _acts.paid = paidRefs;
     // The message after each: the last of a run has the tucked corner.
     final nextOf = <String, ThreadMessage>{};
     final list = items ?? const <ThreadMessage>[];
@@ -1953,6 +2087,36 @@ class _ConversationScreenState extends State<ConversationScreen> {
         }
         final first = prev == null || _startsRun(prev.m, m.m);
         final card = m.m.kind == 'card' ? m.m.card : null;
+        // A receipt voided: the chat says so in a line (its card turns
+        // Voided).
+        if (card != null && card.doc == 'receipt' && card.event == 'voided') {
+          return DiaryLine(
+            key: ValueKey('void-${m.id}'),
+            words: card.receipt == null ? 'Receipt ${card.reference} was voided' : receiptVoidWords(card.receipt!),
+            when: clock(m.m.createdAt),
+            time: clock(m.m.createdAt),
+          );
+        }
+        final doc = card == null ? null : _docCard(card, m.m.mine, voided: current['${card.doc}:${card.reference}']?.event == 'voided');
+        final billId = card == null ? '' : card.id ?? card.reference;
+        // A bill's own card reads its bill (its buttons, its state), even
+        // while a transfer card is newer.
+        final billNow = card == null || card.doc != 'bill'
+            ? null
+            : billHeads.contains(m.id) && d.chats.auth.can('invoice.manage')
+            ? _bills.of(billId)
+            : _bills.known(billId);
+        final head = billHeads.contains(m.id) && billNow != null;
+        // The bill's state read live over what its cards say.
+        final CardStatus? pill = card == null || card.doc != 'bill' || card.event == 'transfer'
+            ? null
+            : paidRefs.contains(card.reference) || billNow?.status == 'paid'
+            ? (word: 'Paid', tone: CardTone.lime, step: null)
+            : _bills.paying(billId)
+            ? (word: 'Paying', tone: CardTone.plain, step: null)
+            : head && billNow.dueKobo > 0
+            ? (billNow.paidKobo > 0 ? (word: 'Part paid', tone: CardTone.warn, step: null) : (word: 'To pay', tone: CardTone.lime, step: null))
+            : null;
         // Account details in the words: Pay this account under it (phase 2).
         final pay = card == null && m.out == null && mayHoldAccount(m.m.body) && mayPayFromMessages(d.chats.auth);
         final bubble = Padding(
@@ -1963,10 +2127,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
             first: first,
             last: next == null || diary(next.m) || _startsRun(m.m, next.m) || dayLabel(m.m.createdAt, now) != dayLabel(next.m.createdAt, now),
             now: now,
-            latest: newest.contains(m.id),
+            latest: newest.contains(m.id) || head,
             current: card == null ? null : paidAfter[m.id] ?? current['${card.doc}:${card.reference}'],
             paid: paidAfter[m.id],
-            transfer: card != null && newest.contains(m.id) ? _transfer(card) : null,
+            pill: pill,
+            transfer: doc ?? (card != null && newest.contains(m.id) ? _transfer(card) : null),
             acts: _acts,
             changed: () => setState(() {}),
             files: d.chats.files,
@@ -1984,6 +2149,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
             onMore: () => setState(() => _taps[m.id] = (_taps[m.id] ?? 0) + 1),
           ),
         );
+        // Over a receipt, the line the server gave this side ("You paid
+        // ₦1,400 by transfer"); under a bill staff sent for approval, to
+        // whom.
+        final note = card?.doc == 'receipt' && (card!.note ?? '').isNotEmpty ? card.note! : null;
+        // Read from the bill (`pending`), so it is there when the chat is
+        // opened again.
+        final sent = head ? _bills.pendingLine(billId) : null;
+        if (note != null || sent != null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (note != null) DiaryLine(words: note, when: clock(m.m.createdAt), time: clock(m.m.createdAt)),
+              bubble,
+              if (sent != null) DiaryLine(words: sent.words, when: sent.since == null ? 'Now' : clock(sent.since!), time: sent.since == null ? null : clock(sent.since!), icon: 'clock'),
+            ],
+          );
+        }
         if (!pay) return bubble;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2053,6 +2235,7 @@ class _Bubble extends StatelessWidget {
     this.latest = false,
     this.current,
     this.paid,
+    this.pill,
     this.transfer,
     this.onRetry,
     this.onDiscard,
@@ -2115,6 +2298,9 @@ class _Bubble extends StatelessWidget {
 
   /// A transfer card's number paid into: the paid or part paid card after it.
   final LinkDocCard? paid;
+
+  /// The state read live (a bill paid, paying), over what the cards say.
+  final CardStatus? pill;
 
   /// A bill's newest transfer card, kept up to date, in place of the
   /// card's frame.
@@ -2289,6 +2475,7 @@ class _Bubble extends StatelessWidget {
                                 CardFrame(
                                   card: card,
                                   current: current,
+                                  pill: pill,
                                   mine: mine,
                                   now: now,
                                   title: cardLine(card, mine, other, paid: paid, now: now),
