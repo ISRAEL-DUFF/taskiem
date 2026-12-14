@@ -65,6 +65,20 @@ func TestInvoicedOrderIsPaidThroughItsInvoice(t *testing.T) {
 	if c := orderCard(t, tolu.must(200, "GET", "/v1/me/chats/"+chat+"/messages", nil), ref); c["invoice"] != nil || c["ways_to_pay"] == nil {
 		t.Fatalf("a draft invoices the order: %v", c)
 	}
+	// Orders on You: a draft does not invoice the order either.
+	onYou := func() map[string]any {
+		t.Helper()
+		for _, o := range tolu.must(200, "GET", "/v1/me/orders", nil)["orders"].([]any) {
+			if o.(map[string]any)["reference"] == ref {
+				return o.(map[string]any)
+			}
+		}
+		t.Fatalf("%s not on Orders on You", ref)
+		return nil
+	}
+	if o := onYou(); o["invoice"] != nil || o["pay"] != true {
+		t.Fatalf("a draft invoices the order on Orders on You: %v", o)
+	}
 	sale := saleRow(t, w.owner.must(200, "GET", base, nil), ref)
 	page := w.owner.must(200, "GET", base+"/"+sale["id"].(string), nil)
 	is := stepsOf(page, "invoice")
@@ -146,6 +160,11 @@ func TestInvoicedOrderIsPaidThroughItsInvoice(t *testing.T) {
 	if e := tolu.must(409, "GET", mine+"/pay", nil); !strings.Contains(e["error"].(string), inv["number"].(string)) {
 		t.Fatalf("a pay link for an invoiced order, on You: %v", e)
 	}
+	// Orders on You: its invoice named, no Pay of its own.
+	if o := onYou(); o["pay"] != false || o["pay_from_wallet"] == true || o["invoice"].(map[string]any)["number"] != inv["number"] ||
+		o["invoice"].(map[string]any)["id"] != inv["id"] || o["invoice"].(map[string]any)["status"] != "sent" {
+		t.Fatalf("the order on Orders on You: %v", o)
+	}
 	// Any way a number is asked for: refused by the engine too.
 	var orderID uuid.UUID
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id FROM storefront_orders WHERE reference = $1`, ref).Scan(&orderID); err != nil {
@@ -159,6 +178,9 @@ func TestInvoicedOrderIsPaidThroughItsInvoice(t *testing.T) {
 	w.owner.must(200, "POST", "/v1/invoices/"+inv["id"].(string)+"/void", map[string]any{"reason": "made in error"})
 	if c := orderCard(t, tolu.must(200, "GET", "/v1/me/chats/"+chat+"/messages", nil), ref); c["invoice"] != nil || c["ways_to_pay"] == nil {
 		t.Fatalf("the order once its invoice was voided: %v", c)
+	}
+	if o := onYou(); o["invoice"] != nil || o["pay"] != true {
+		t.Fatalf("the order on Orders on You once its invoice was voided: %v", o)
 	}
 }
 

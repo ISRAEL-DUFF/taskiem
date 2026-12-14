@@ -69476,7 +69476,7 @@ components:
           type: integer
         pay:
           type: boolean
-          description: Something is due now and can be paid in the app (one rule, storefront.PayableNow and taskiem_order_payable_now; never a cancelled, declined, expired, completed or refunded order); GET /v1/me/orders/{business_id}/{reference}/pay is its link. Never while the business blocked the person or turned Orders off, and never for an earlier order.
+          description: 'Something is due now and can be paid in the app (one rule, storefront.PayableNow and taskiem_order_payable_now; never a cancelled, declined, expired, completed or refunded order); GET /v1/me/orders/{business_id}/{reference}/pay is its link. Never while the business blocked the person or turned Orders off, never for an earlier order, and never for an order invoiced (`invoice`): it is paid through its invoice, and its pay link is refused (409).'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
@@ -69490,6 +69490,8 @@ components:
           type: [string, 'null']
           format: uuid
           description: 'The person''s chat with the business, for "Chat about this"; null when there is none (POST /v1/me/chats {business_id, from: "order"} starts it).'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
     OrderPhoto:
       type: object
       additionalProperties: false

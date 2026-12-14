@@ -56,7 +56,8 @@ type personOrder struct {
 	TotalKobo int64  `json:"total_kobo"`
 	DueKobo   int64  `json:"due_kobo"`
 	// Pay: something is due now and can be paid in the app;
-	// GET /v1/me/orders/{business_id}/{reference}/pay is its link.
+	// GET /v1/me/orders/{business_id}/{reference}/pay is its link. False
+	// for an invoiced order (Invoice).
 	Pay bool `json:"pay"`
 	// PayFromWallet: Pay, and the person's Taskiem wallet can pay it
 	// (opened, not on hold or closed; its limits are checked as it is
@@ -74,6 +75,11 @@ type personOrder struct {
 	// one ("Chat about this"); else POST /v1/me/chats {business_id,
 	// from: "order"} starts it.
 	ChatID *uuid.UUID `json:"chat_id"`
+	// Invoice: the order was invoiced (a live, sent invoice made from it
+	// or its linked order, as orderInvoiceTx finds it); it is paid
+	// through its invoice, so Pay and PayFromWallet are false ("Invoiced
+	// as INV-0007"). Never on an earlier order's row.
+	Invoice *orderInvoice `json:"invoice,omitempty"`
 }
 
 // personOrderLine is a line of one order, as its customer sees it.
@@ -105,10 +111,6 @@ type personOrderDetail struct {
 	EndsAt       *time.Time          `json:"ends_at,omitempty"`
 	// Delivery: the rider's progress, once a rider holds it.
 	Delivery *deliveryProgress `json:"delivery,omitempty"`
-	// Invoice: the order was invoiced (orderInvoiceTx); it is paid through
-	// its invoice, so Pay and PayFromWallet are false ("Invoiced as
-	// INV-0007").
-	Invoice *orderInvoice `json:"invoice,omitempty"`
 }
 
 // personOrderRoutes are the person's routes (personalRoutes lists them).
@@ -142,7 +144,8 @@ func readOrderCursor(c string) (*time.Time, *string, error) {
 // personOrdersTx reads the person's orders (one business's, one order,
 // after a cursor) through taskiem_person_orders.
 func (s *Server) personOrdersTx(ctx context.Context, tx pgx.Tx, person uuid.UUID, business *uuid.UUID, ref *string, beforeAt *time.Time, beforeRef *string, limit int) ([]personOrder, error) {
-	rows, err := tx.Query(ctx, `SELECT business_id, business, photo, reference, kind, booking_type, state, summary, total_kobo, due_kobo, pay, made_at, earlier
+	rows, err := tx.Query(ctx, `SELECT business_id, business, photo, reference, kind, booking_type, state, summary, total_kobo, due_kobo, pay, made_at, earlier,
+		invoice_id, invoice_number, invoice_status
 		FROM taskiem_person_orders($1, $2, $3, $4, $5, $6, $7)`, person, s.PhoneIndex.IndexKey(), business, ref, beforeAt, beforeRef, limit)
 	if err != nil {
 		return nil, err
@@ -150,8 +153,15 @@ func (s *Server) personOrdersTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (personOrder, error) {
 		var o personOrder
 		var photo map[string]string
-		var bt *string
-		err := r.Scan(&o.BusinessID, &o.Business, &photo, &o.Reference, &o.Kind, &bt, &o.State, &o.Summary, &o.TotalKobo, &o.DueKobo, &o.Pay, &o.MadeAt, &o.Earlier)
+		var bt, invNumber, invStatus *string
+		var invID *uuid.UUID
+		err := r.Scan(&o.BusinessID, &o.Business, &photo, &o.Reference, &o.Kind, &bt, &o.State, &o.Summary, &o.TotalKobo, &o.DueKobo, &o.Pay, &o.MadeAt, &o.Earlier,
+			&invID, &invNumber, &invStatus)
+		if invID != nil && invNumber != nil && invStatus != nil {
+			// Paid through its invoice (the function says pay false too).
+			o.Invoice = &orderInvoice{ID: invID.String(), Number: *invNumber, Status: *invStatus}
+			o.Pay = false
+		}
 		if bt != nil {
 			o.BookingType = *bt
 		}

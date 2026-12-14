@@ -14904,7 +14904,7 @@ class MyOrdersResponse {
 
 /// One row of Orders on You.
 class PersonOrder {
-  const PersonOrder({this.bookingType, required this.business, required this.businessId, this.chatId, required this.dueKobo, this.earlier, required this.kind, required this.madeAt, required this.pay, this.payFromWallet, this.photo, required this.reference, required this.state, required this.summary, required this.totalKobo});
+  const PersonOrder({this.bookingType, required this.business, required this.businessId, this.chatId, required this.dueKobo, this.earlier, this.invoice, required this.kind, required this.madeAt, required this.pay, this.payFromWallet, this.photo, required this.reference, required this.state, required this.summary, required this.totalKobo});
 
   /// What kind of booking (bookings only).
   final String? bookingType;
@@ -14921,14 +14921,16 @@ class PersonOrder {
   /// pay link is refused (409 `earlier`); "Chat about this" is the way to ask
   /// about it. Absent otherwise.
   final bool? earlier;
+  final OrderInvoice? invoice;
   final String kind;
   final DateTime madeAt;
   /// Something is due now and can be paid in the app (one rule,
   /// storefront.PayableNow and taskiem_order_payable_now; never a cancelled,
   /// declined, expired, completed or refunded order); GET
   /// /v1/me/orders/{business_id}/{reference}/pay is its link. Never while the
-  /// business blocked the person or turned Orders off, and never for an earlier
-  /// order.
+  /// business blocked the person or turned Orders off, never for an earlier
+  /// order, and never for an order invoiced (`invoice`): it is paid through its
+  /// invoice, and its pay link is refused (409).
   final bool pay;
   /// Pay, and the person's own Taskiem wallet can pay it (opened, not on hold
   /// or closed; its limits are checked as it is prepared and confirmed, not
@@ -14956,6 +14958,7 @@ class PersonOrder {
         chatId: j['chat_id'],
         dueKobo: (j['due_kobo'] as num).toInt(),
         earlier: j['earlier'] == null ? null : j['earlier'] as bool,
+        invoice: j['invoice'] == null ? null : OrderInvoice.fromJson(j['invoice'] as Map<String, dynamic>),
         kind: j['kind'] as String,
         madeAt: DateTime.parse(j['made_at'] as String),
         pay: j['pay'] as bool,
@@ -14974,6 +14977,7 @@ class PersonOrder {
         'chat_id': ?chatId,
         'due_kobo': dueKobo,
         'earlier': ?earlier,
+        'invoice': ?invoice?.toJson(),
         'kind': kind,
         'made_at': madeAt.toUtc().toIso8601String(),
         'pay': pay,

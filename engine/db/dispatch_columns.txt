@@ -1995,3 +1995,6 @@ customer_invoice_accounts.closed_by
 receipt_backfill_due.tenant_id
 receipt_backfill_due.tries
 customer_invoices.order_id
+link_orders.tenant_id
+link_orders.order_id
+link_orders.invoice_id
