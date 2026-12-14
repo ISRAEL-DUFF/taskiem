@@ -345,8 +345,13 @@ func (s *Server) tellReceipt(ctx context.Context, tenant uuid.UUID, r receipts.R
 		if queued || len(p.threads) > 0 {
 			return nil
 		}
-		// Reached by neither the app nor a chat app: SMS and email.
-		text := receiptWords(p.l, r, p.what(p.l), voiding) + linkLine(p.l, r.Link)
+		// Reached by neither the app nor a chat app: SMS and email, with
+		// the customer's own orders link (orders_link.go).
+		words := receiptWords(p.l, r, p.what(p.l), voiding)
+		text := words + linkLine(p.l, r.Link)
+		if !voiding {
+			text = s.withOrdersLinkSMS(ctx, tx, tenant, p, words, linkLine(p.l, r.Link))
+		}
 		_, err = s.Invoices.Deliver(ctx, tx, tenant, *p.invoice, p.business, "["+p.business+"] "+text, tr(p.l, "receipt.email_subject", "number", r.Number, "business", p.business), ref)
 		return err
 	})
@@ -388,9 +393,13 @@ func (s *Server) tellReceipt(ctx context.Context, tenant uuid.UUID, r receipts.R
 			s.Logger.Warn("receipts: a card in the app", "tenant", tenant, "receipt", r.Number, "err", err)
 		}
 	}
-	// An order made on WhatsApp: the words in its thread.
+	// An order made on WhatsApp: the words in its thread, with the
+	// customer's own orders link.
 	if p.waThread != uuid.Nil && s.WhatsApp != nil {
 		text := receiptWords(p.l, r, p.what(p.l), voiding) + linkLine(p.l, r.Link)
+		if !voiding {
+			text += ordersLinkLine(p.l, p.business, s.ordersLinkOfThread(ctx, tenant, p.waThread, p.payer))
+		}
 		if _, _, err := s.sendCustomer(ctx, tenant, p.waThread.String(), customerSend{Text: text, ClientID: ref, SenderID: "system:receipts"}); err != nil {
 			s.Logger.Warn("receipts: an order's WhatsApp thread", "tenant", tenant, "receipt", r.Number, "err", err)
 		}
@@ -551,7 +560,7 @@ func (s *Server) sendReceiptItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if err != nil {
 		return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
 	}
-	var business, addr string
+	var business, addr, orders string
 	var x invoicing.Invoice
 	var r receipts.Receipt
 	var c receipts.CreditNote
@@ -577,7 +586,17 @@ func (s *Server) sendReceiptItem(ctx context.Context, it whatsapp.OutboxItem) er
 		if err != nil {
 			return err
 		}
-		addr, err = s.Reach.AddressTx(ctx, tx, it.Tenant, reach.Target{Channel: it.Channel, Contact: *it.Contact})
+		if addr, err = s.Reach.AddressTx(ctx, tx, it.Tenant, reach.Target{Channel: it.Channel, Contact: *it.Contact}); err != nil || kind == "void" {
+			return err
+		}
+		// The customer's own orders link (orders_link.go), under it.
+		orders, err = s.ordersLinkSafeTx(ctx, tx, it.Tenant, func(tx pgx.Tx) (string, error) {
+			subject, err := reachSubjectTx(ctx, tx, it.Tenant, *it.Contact)
+			if err != nil {
+				return "", err
+			}
+			return s.ordersLinkTx(ctx, tx, it.Tenant, ordersLinkWho{subject: subject, channel: it.Channel, addr: addr, name: x.Customer.Name}, "system:receipts")
+		})
 		return err
 	})
 	if err != nil {
@@ -610,6 +629,12 @@ func (s *Server) sendReceiptItem(ctx context.Context, it whatsapp.OutboxItem) er
 		} else {
 			m.Text += linkLine(l, link)
 		}
+	}
+	// Inside the window only: the template's words and buttons are fixed.
+	if b := ordersLinkButton(l, business, orders); b != nil && it.Channel == "telegram" {
+		m.MoreLinks = append(m.MoreLinks, *b)
+	} else {
+		m.Text += ordersLinkLine(l, business, orders)
 	}
 	m.Text = ch.Prefix(business) + m.Text
 	_, err = ch.Send(ctx, addr, m)

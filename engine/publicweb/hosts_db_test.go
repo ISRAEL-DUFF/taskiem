@@ -203,6 +203,10 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// A customer's page (decision 0060, R5): their open lines with nothing personal, and paying towards the total.
 		"taskiem_public_customer_link(bytea)": true, "taskiem_public_customer_link_request(bytea,text,bigint)": true,
 		"taskiem_public_customer_link_payment(bytea)": true, "taskiem_public_customer_link_own_account(bytea)": true,
+		// A customer's "Your orders" page (orderslink.go, 01502).
+		"taskiem_public_orders_link(bytea)": true, "taskiem_public_orders_link_code_ask(bytea,bytea,bytea,bytea)": true,
+		"taskiem_public_orders_link_code_check(bytea,bytea)": true, "taskiem_public_orders_link_refresh(bytea)": true,
+		"taskiem_public_orders_link_pdf(bytea,text)": true,
 		// Forms that sell (L0, L3 and its review): a keep only for an order form that follows up and was not sent, which of a
 		// published storefront's forms follow up, and a restore link of the site's business: claimed once by its hash (the
 		// choice only), its page before it is used (the form it restores), and its Stop (nothing read back).

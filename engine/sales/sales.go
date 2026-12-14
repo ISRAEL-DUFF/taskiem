@@ -922,19 +922,33 @@ func Find(sales []Sale, filter, q string) ([]Sale, error) {
 	default:
 		return nil, ErrFilter
 	}
-	q = strings.ToLower(strings.TrimSpace(q))
-	amount, isAmount := amountOf(q)
 	out := []Sale{}
 	for _, s := range sales {
 		if filter != "" && filter != FilterAll && s.State != filter {
 			continue
 		}
-		if q != "" && !strings.Contains(s.search, q) && !(isAmount && (s.AmountKobo == amount || s.LeftKobo == amount && s.LeftKobo > 0 || s.PaidKobo == amount && amount > 0)) {
+		if !Matches(s.search, s.AmountKobo, s.LeftKobo, s.PaidKobo, q) {
 			continue
 		}
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// SearchText is what a search finds a sale by: its references, its
+// receipts' and credit notes' numbers and its lines, in lower case.
+func (s Sale) SearchText() string { return s.search }
+
+// Matches reports whether q finds a sale of this search text and these
+// amounts, as Find does: words in its text, or an amount in naira that is
+// what it came to, what is left on it or what was paid.
+func Matches(search string, amountKobo, leftKobo, paidKobo int64, q string) bool {
+	q = strings.ToLower(strings.TrimSpace(q))
+	if q == "" || strings.Contains(search, q) {
+		return true
+	}
+	amount, isAmount := amountOf(q)
+	return isAmount && (amountKobo == amount || leftKobo == amount && leftKobo > 0 || paidKobo == amount && amount > 0)
 }
 
 // amountOf reads an amount in naira ("₦24,000", "24000.50") as kobo.

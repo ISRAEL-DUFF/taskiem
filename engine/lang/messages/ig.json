@@ -11336,6 +11336,22 @@
       "text": "Lee nnata ego: {link}",
       "reviewed": false
     },
+    "orders_link.button": {
+      "text": "Ihe ị zụrụ n'aka {business}",
+      "reviewed": false
+    },
+    "orders_link.line": {
+      "text": "Ihe ị zụrụ n'aka {business}: {link}",
+      "reviewed": false
+    },
+    "orders_link.reply": {
+      "text": "Lee ihe niile ị zụrụ, akwụkwọ ụgwọ na akwụkwọ nnata gị n'aka {business}. Ọ bụ naanị gị ka njikọ a dịịrị.",
+      "reviewed": false
+    },
+    "orders_link.code": {
+      "text": "{code} bụ koodu gị iji hụ ihe ị zụrụ n'aka {business}. Ọ na-arụ ọrụ maka nkeji iri. Egosila ya onye ọ bụla.",
+      "reviewed": false
+    },
     "receipt.button.view": {
       "text": "Lee nnata ego",
       "reviewed": false

@@ -13064,6 +13064,26 @@
       "reviewed": true,
       "context": "The receipt's check page, on its own line"
     },
+    "orders_link.button": {
+      "text": "Your orders with {business}",
+      "reviewed": true,
+      "context": "The button (Telegram) under a receipt or an invoice, and under the answer to \"my orders\", that opens the customer's own orders with the business"
+    },
+    "orders_link.line": {
+      "text": "Your orders with {business}: {link}",
+      "reviewed": true,
+      "context": "The customer's own orders link on a line of its own, under a receipt or an invoice on WhatsApp or by SMS"
+    },
+    "orders_link.reply": {
+      "text": "Here are all your orders, invoices and receipts with {business}. The link is for you only.",
+      "reviewed": true,
+      "context": "The answer to a customer who wrote \"my orders\" or \"receipts\" to a business, with their own orders link"
+    },
+    "orders_link.code": {
+      "text": "{code} is your code to see your orders with {business}. It works for 10 minutes. Never share it with anyone.",
+      "reviewed": true,
+      "context": "The code that opens a customer's own orders page, sent to their Telegram"
+    },
     "receipt.button.view": {
       "text": "View receipt",
       "reviewed": true,

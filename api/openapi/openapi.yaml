@@ -19663,6 +19663,74 @@ paths:
                 $ref: '#/components/schemas/CustomerMessage'
         default:
           $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/orders-link:
+    get:
+      operationId: getCustomerChatOrdersLink
+      tags:
+      - Customers
+      summary: 'A customer''s orders link, on or off'
+      description: 'The customer''s "Your orders" link (docs/spec/invoices-and-money-log.md §6.9): whether they have one, whether it is on, and whether it was given to them; never the link itself, which only the customer gets. available is false for a customer only in the app, or on a server that serves no pages.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: 'The customer chat'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCustomerChatOrdersLink
+      tags:
+      - Customers
+      summary: 'Turn a customer''s orders link off or on'
+      description: 'Turns the customer''s "Your orders" link off (its page says it is off, its codes stop, no message carries it, "my orders" is not answered with it) or on again (a new link: the old one and the browsers it remembered never open it again). Audited (orders_link.off, orders_link.on). 409 for a customer with no link to have.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: 'The customer chat'
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+                  description: 'false turns the link off; true turns it on again with a new link (the old one never works again)'
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/customer-chats/{id}/sales:
     get:
       operationId: listCustomerChatSales
@@ -19860,6 +19928,74 @@ paths:
               schema:
                 type: string
                 format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/orders-link:
+    get:
+      operationId: getCustomerDocOrdersLink
+      tags:
+      - Customers
+      summary: 'A customer''s orders link, on or off, by one of their documents'
+      description: 'The customer''s "Your orders" link (docs/spec/invoices-and-money-log.md §6.9): whether they have one, whether it is on, and whether it was given to them; never the link itself, which only the customer gets. available is false for a customer only in the app, or on a server that serves no pages.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCustomerDocOrdersLink
+      tags:
+      - Customers
+      summary: 'Turn a customer''s orders link off or on, by one of their documents'
+      description: 'Turns the customer''s "Your orders" link off (its page says it is off, its codes stop, no message carries it, "my orders" is not answered with it) or on again (a new link: the old one and the browsers it remembered never open it again). Audited (orders_link.off, orders_link.on). 409 for a customer with no link to have.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+                  description: 'false turns the link off; true turns it on again with a new link (the old one never works again)'
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
         default:
           $ref: '#/components/responses/Error'
   /v1/customer-sales/{who}/sales:
@@ -73273,6 +73409,22 @@ components:
           enum: [to_pay, part_paid, paid, cancelled]
         receipts:
           type: integer
+    OrdersLink:
+      type: object
+      description: 'A customer''s "Your orders" link as the business sees it (never the link)'
+      required:
+      - available
+      - 'on'
+      - made
+      properties:
+        available:
+          type: boolean
+          description: 'false: the customer has no phone (only in the app), or this server serves no pages'
+        'on':
+          type: boolean
+        made:
+          type: boolean
+          description: 'The link was given to the customer at least once'
     SalesList:
       type: object
       additionalProperties: false

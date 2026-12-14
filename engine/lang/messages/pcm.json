@@ -11568,6 +11568,22 @@
       "text": "See receipt: {link}",
       "reviewed": false
     },
+    "orders_link.button": {
+      "text": "Your orders wit {business}",
+      "reviewed": false
+    },
+    "orders_link.line": {
+      "text": "Your orders wit {business}: {link}",
+      "reviewed": false
+    },
+    "orders_link.reply": {
+      "text": "Na all your orders, invoices and receipts wit {business} be dis. Na only you dis link dey for.",
+      "reviewed": false
+    },
+    "orders_link.code": {
+      "text": "{code} na your code to see your orders wit {business}. E go work for 10 minutes. No share am wit anybody.",
+      "reviewed": false
+    },
     "receipt.button.view": {
       "text": "See receipt",
       "reviewed": false

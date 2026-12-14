@@ -11337,6 +11337,22 @@
       "text": "Duba rasit: {link}",
       "reviewed": false
     },
+    "orders_link.button": {
+      "text": "Odarinka a wurin {business}",
+      "reviewed": false
+    },
+    "orders_link.line": {
+      "text": "Odarinka a wurin {business}: {link}",
+      "reviewed": false
+    },
+    "orders_link.reply": {
+      "text": "Ga dukkan odarinka, takardun kuɗi da rasit ɗinka a wurin {business}. Wannan hanyar taka ce kai kaɗai.",
+      "reviewed": false
+    },
+    "orders_link.code": {
+      "text": "{code} ita ce lambarka don ganin odarinka a wurin {business}. Tana aiki na mintuna 10. Kada ka nuna wa kowa.",
+      "reviewed": false
+    },
     "receipt.button.view": {
       "text": "Duba rasit",
       "reviewed": false

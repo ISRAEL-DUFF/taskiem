@@ -2459,6 +2459,30 @@ class TaskiemApi {
     return SalesList.fromJson(j as Map<String, dynamic>);
   }
 
+  /// A customer's orders link, on or off (`GET /v1/customer-chats/{id}/orders-link`)
+  Future<OrdersLink> getCustomerChatOrdersLink({required String id}) async {
+    final j = await _t.send('GET', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders-link');
+    return OrdersLink.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Turn a customer's orders link off or on (`PUT /v1/customer-chats/{id}/orders-link`)
+  Future<OrdersLink> putCustomerChatOrdersLink({required PutCustomerChatOrdersLinkRequest body, required String id}) async {
+    final j = await _t.send('PUT', '/v1/customer-chats/${Uri.encodeComponent(id)}/orders-link', body: body.toJson());
+    return OrdersLink.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A customer's orders link, on or off, by one of their documents (`GET /v1/customer-sales/{who}/orders-link`)
+  Future<OrdersLink> getCustomerDocOrdersLink({required String who}) async {
+    final j = await _t.send('GET', '/v1/customer-sales/${Uri.encodeComponent(who)}/orders-link');
+    return OrdersLink.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Turn a customer's orders link off or on, by one of their documents (`PUT /v1/customer-sales/{who}/orders-link`)
+  Future<OrdersLink> putCustomerDocOrdersLink({required PutCustomerDocOrdersLinkRequest body, required String who}) async {
+    final j = await _t.send('PUT', '/v1/customer-sales/${Uri.encodeComponent(who)}/orders-link', body: body.toJson());
+    return OrdersLink.fromJson(j as Map<String, dynamic>);
+  }
+
   /// A sale (`GET /v1/customer-sales/{who}/sales/{sale}`)
   Future<SalePage> getCustomerDocSale({required String who, required String sale}) async {
     final j = await _t.send('GET', '/v1/customer-sales/${Uri.encodeComponent(who)}/sales/${Uri.encodeComponent(sale)}');
@@ -24015,6 +24039,62 @@ class SaleStepRowsItem {
   Map<String, dynamic> toJson() => {
         'amount_kobo': amountKobo,
         'label': label,
+      };
+}
+
+/// A customer's "Your orders" link as the business sees it (never the link)
+class OrdersLink {
+  const OrdersLink({required this.available, required this.made, required this.on});
+
+  /// false: the customer has no phone (only in the app), or this server serves
+  /// no pages
+  final bool available;
+  /// The link was given to the customer at least once
+  final bool made;
+  final bool on;
+
+  factory OrdersLink.fromJson(Map<String, dynamic> j) => OrdersLink(
+        available: j['available'] as bool,
+        made: j['made'] as bool,
+        on: j['on'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'available': available,
+        'made': made,
+        'on': on,
+      };
+}
+
+class PutCustomerChatOrdersLinkRequest {
+  const PutCustomerChatOrdersLinkRequest({required this.on});
+
+  /// false turns the link off; true turns it on again with a new link (the old
+  /// one never works again)
+  final bool on;
+
+  factory PutCustomerChatOrdersLinkRequest.fromJson(Map<String, dynamic> j) => PutCustomerChatOrdersLinkRequest(
+        on: j['on'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'on': on,
+      };
+}
+
+class PutCustomerDocOrdersLinkRequest {
+  const PutCustomerDocOrdersLinkRequest({required this.on});
+
+  /// false turns the link off; true turns it on again with a new link (the old
+  /// one never works again)
+  final bool on;
+
+  factory PutCustomerDocOrdersLinkRequest.fromJson(Map<String, dynamic> j) => PutCustomerDocOrdersLinkRequest(
+        on: j['on'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'on': on,
       };
 }
 

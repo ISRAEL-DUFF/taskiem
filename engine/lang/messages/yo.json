@@ -11338,6 +11338,22 @@
       "text": "Wo ìwé ẹ̀rí: {link}",
       "reviewed": false
     },
+    "orders_link.button": {
+      "text": "Àwọn ọjà rẹ lọ́dọ̀ {business}",
+      "reviewed": false
+    },
+    "orders_link.line": {
+      "text": "Àwọn ọjà rẹ lọ́dọ̀ {business}: {link}",
+      "reviewed": false
+    },
+    "orders_link.reply": {
+      "text": "Gbogbo àwọn ọjà, ìwé owó àti ìwé ẹ̀rí rẹ lọ́dọ̀ {business} rèé. Ìwọ nìkan ni ìjápọ̀ yìí wà fún.",
+      "reviewed": false
+    },
+    "orders_link.code": {
+      "text": "{code} ni kóòdù rẹ láti wo àwọn ọjà rẹ lọ́dọ̀ {business}. Ó ń ṣiṣẹ́ fún ìṣẹ́jú mẹ́wàá. Má ṣe fi han ẹnikẹ́ni.",
+      "reviewed": false
+    },
     "receipt.button.view": {
       "text": "Wo ìwé ẹ̀rí",
       "reviewed": false

@@ -526,6 +526,10 @@ getCustomerChatSalePDF
 getCustomerChatSaleOrderPDF
 getCustomerChatSaleInvoicePDF
 listCustomerDocSales
+getCustomerChatOrdersLink
+putCustomerChatOrdersLink
+getCustomerDocOrdersLink
+putCustomerDocOrdersLink
 getCustomerDocSale
 getCustomerDocSalePDF
 getCustomerDocSaleOrderPDF
