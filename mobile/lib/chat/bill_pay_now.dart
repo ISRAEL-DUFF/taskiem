@@ -31,6 +31,7 @@ import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'bills_page.dart' show openBills;
 import 'pin_pad.dart';
 import 'words.dart' show naira;
 
@@ -44,6 +45,17 @@ String approversWords(List<String> names) {
 
 /// The line the chat keeps after staff asked: "Sent to Tunde to approve".
 String sentToApprove(List<String> names) => 'Sent to ${approversWords(names)} to approve';
+
+/// The line under a bill while paying bills from the wallet waits for a
+/// second person to approve it (four eyes): "Waiting for Tunde to approve
+/// paying bills from your wallet".
+String waitingToTurnOn(List<String> names) =>
+    'Waiting for ${names.where((x) => x.trim().isNotEmpty).isEmpty ? 'a second person' : approversWords(names)} to approve paying bills from your wallet';
+
+/// Said once, after the first payment turned paying bills from the wallet
+/// on; its action opens Money › Bills.
+const turnedOnWords = 'Paying bills from your wallet is now on.';
+const turnedOnAction = 'Change it in Money › Bills';
 
 /// Wallet to wallet, as the sheet says it.
 const walletToWallet = 'Taskiem wallet to Taskiem wallet · Free · Arrives at once';
@@ -226,7 +238,7 @@ Future<PayBillNowResponse?> payBillFromWallet(
   if (approval || route.stepUp.isEmpty) {
     try {
       final r = await send();
-      if (context.mounted) _said(context, r, b);
+      if (context.mounted) _said(context, r, b, auth);
       return r;
     } on Object catch (e) {
       if (context.mounted) showTkToast(context, errorWords(e), error: true);
@@ -314,7 +326,7 @@ Future<PayBillNowResponse?> payBillFromWallet(
     if (!context.mounted) return null;
     if (answer != null) {
       requestKey.done();
-      _said(context, answer!, b);
+      _said(context, answer!, b, auth);
       return answer;
     }
     if (again) {
@@ -327,17 +339,22 @@ Future<PayBillNowResponse?> payBillFromWallet(
   return null;
 }
 
-/// The toast after the server answered.
-void _said(BuildContext context, PayBillNowResponse r, Bill b) {
+/// The toast after the server answered. The first payment, that turned
+/// paying bills from the wallet on, says so, and where to change it.
+void _said(BuildContext context, PayBillNowResponse r, Bill b, Auth auth) {
+  void on(String words) => showTkToast(context, '$words $turnedOnWords', action: turnedOnAction, onAction: () => openBills(context, auth));
+  final first = r.turnedOn == true;
   switch (r.state) {
     case 'paid':
-      showTkToast(context, 'Paid ${naira(r.payment.amountKobo)} to ${b.supplierName}');
+      first ? on('Paid.') : showTkToast(context, 'Paid ${naira(r.payment?.amountKobo ?? b.dueKobo)} to ${b.supplierName}');
     case 'paying':
-      showTkToast(context, 'Paying ${b.supplierName}. The bill turns Paid when it lands.');
+      first ? on('Paying ${b.supplierName}.') : showTkToast(context, 'Paying ${b.supplierName}. The bill turns Paid when it lands.');
     case 'failed':
-      showTkToast(context, r.reason ?? r.payment.reason ?? 'Not paid. Nothing left your wallet.', error: true);
+      showTkToast(context, r.reason ?? r.payment?.reason ?? 'Not paid. Nothing left your wallet.', error: true);
     case 'approval':
-      showTkToast(context, sentToApprove(r.approvers ?? const []));
+      first ? on('${sentToApprove(r.approvers ?? const [])}.') : showTkToast(context, sentToApprove(r.approvers ?? const []));
+    case 'setup_approval':
+      showTkToast(context, waitingToTurnOn(r.approvers ?? const []));
   }
 }
 
@@ -376,10 +393,12 @@ class BillsLive extends ChangeNotifier {
 
   /// "Sent to Tunde to approve": as the bill says (`pending` approval), so
   /// it is there when the chat is opened again; what pay-now answered only
-  /// until the bill is read.
+  /// until the bill is read. "Waiting for Tunde to approve paying bills
+  /// from your wallet" (`pending` setup_approval) the same way.
   String? sentTo(String id) {
     final p = _bills[id]?.pending;
     if (p != null && p.state == 'approval') return sentToApprove(p.approvers ?? const []);
+    if (p != null && p.state == 'setup_approval') return waitingToTurnOn(p.approvers ?? const []);
     return _sentTo[id];
   }
 
@@ -389,7 +408,7 @@ class BillsLive extends ChangeNotifier {
   ({String words, DateTime? since})? pendingLine(String id) {
     final sent = sentTo(id);
     final p = _bills[id]?.pending;
-    if (sent != null) return (words: sent, since: p?.state == 'approval' ? p!.since : null);
+    if (sent != null) return (words: sent, since: p?.state == 'approval' || p?.state == 'setup_approval' ? p!.since : null);
     if (p != null && p.state == 'paying' && _bills[id]?.status != 'paid') return (words: 'Paying…', since: p.since);
     return null;
   }
@@ -419,6 +438,8 @@ class BillsLive extends ChangeNotifier {
         _follow(id);
       case 'approval':
         _sentTo[id] = sentToApprove(r.approvers ?? const []);
+      case 'setup_approval':
+        _sentTo[id] = waitingToTurnOn(r.approvers ?? const []);
       case 'paid':
         _paying.remove(id);
     }

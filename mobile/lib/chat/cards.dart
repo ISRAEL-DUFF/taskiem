@@ -471,8 +471,12 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
           // None while a payment from Taskiem is under way (sent for
           // approval, or paying): the line under the card says which.
           final wallet = b.pending == null && (ways.contains('wallet_now') || ways.contains('wallet_approval'));
+          // Paying bills from the wallet waits for a second person to
+          // approve it (four eyes): Pay from wallet shown, and off; the
+          // line under the card says whom it waits for.
+          final waits = b.pending?.state == 'setup_approval';
           if (b.dueKobo <= 0 || acts.bills!.paying(card.id ?? ref)) return const [];
-          if (transfer || wallet) {
+          if (transfer || wallet || waits) {
             return [
               PayButtons(
                 reference: ref,
@@ -480,8 +484,9 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
                 busy: acts.busy,
                 transferOff: const ['asking', 'open', 'expired', 'part'].contains(b.transfer?.state),
                 onTransfer: transfer && acts.onTransfer != null ? () => acts.onTransfer!(card) : null,
-                onWallet: wallet && acts.onWallet != null ? () => acts.onWallet!(card) : null,
-                walletLabel: ways.contains('wallet_now') ? 'Pay from wallet' : 'Ask to pay from wallet',
+                onWallet: (wallet || waits) && acts.onWallet != null ? () => acts.onWallet!(card) : null,
+                walletOff: waits,
+                walletLabel: ways.contains('wallet_approval') ? 'Ask to pay from wallet' : 'Pay from wallet',
               ),
             ];
           }
@@ -810,12 +815,26 @@ class CardProgress extends StatelessWidget {
 /// wallet stays. [walletLabel] is "Ask to pay from wallet" for staff whose
 /// payment goes for approval. Either may be left out.
 class PayButtons extends StatelessWidget {
-  const PayButtons({super.key, this.onTransfer, this.onWallet, this.walletLabel = 'Pay from wallet', this.transferOff = false, this.busy = false, this.reference = '', this.amountKobo});
+  const PayButtons({
+    super.key,
+    this.onTransfer,
+    this.onWallet,
+    this.walletLabel = 'Pay from wallet',
+    this.transferOff = false,
+    this.walletOff = false,
+    this.busy = false,
+    this.reference = '',
+    this.amountKobo,
+  });
 
   final VoidCallback? onTransfer;
   final VoidCallback? onWallet;
   final String walletLabel;
   final bool transferOff;
+
+  /// Pay from wallet shown and off: paying bills from the wallet waits for
+  /// a second person to approve it.
+  final bool walletOff;
   final bool busy;
 
   /// The document's number and what is due, for a screen reader.
@@ -836,7 +855,11 @@ class PayButtons extends StatelessWidget {
             child: CardButton(label: 'Pay by transfer', icon: 'b-bank', lines: 2, busy: busy, semantics: 'Pay by transfer$tail', onTap: transferOff ? null : onTransfer),
           ),
         if (onTransfer != null && onWallet != null) const SizedBox(height: 6),
-        if (onWallet != null) CardButton(label: walletLabel, icon: 'b-wallet', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: onWallet),
+        if (onWallet != null)
+          Opacity(
+            opacity: walletOff ? 0.5 : 1,
+            child: CardButton(label: walletLabel, icon: 'b-wallet', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: walletOff ? null : onWallet),
+          ),
       ],
     );
   }

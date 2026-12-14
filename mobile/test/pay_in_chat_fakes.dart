@@ -161,14 +161,15 @@ Map<String, Object?> billPending({String state = 'approval', List<String>? appro
   'state': state,
   'payment_id': 'p1',
   'amount_kobo': 140000,
-  'approvers': ?(state == 'approval' ? approvers : null),
+  'approvers': ?(state == 'approval' || state == 'setup_approval' ? approvers : null),
   'since': since,
 };
 
 /// What POST /v1/bills/{id}/pay-now answers.
-Map<String, Object?> payNowAnswer(String state, {String route = 'wallet', String? reason, List<String>? approvers}) => {
+Map<String, Object?> payNowAnswer(String state, {String route = 'wallet', String? reason, List<String>? approvers, bool turnedOn = false}) => {
   'state': state,
   'route': route,
+  'turned_on': ?(turnedOn ? true : null),
   'run_id': 'run-1',
   'reason': ?reason,
   'approvers': ?approvers,

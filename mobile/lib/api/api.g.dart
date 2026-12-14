@@ -23039,8 +23039,10 @@ class Bill {
   /// GET /v1/bills/{id} only: the bill's payment from Taskiem under way.
   /// approval: sent to `approvers` (first names) to approve, since `since`
   /// ("Sent to Tunde to approve"); paying: approved, or paid at once, on its
-  /// way. While one is, `ways_to_pay` offers no taskiem, wallet_now or
-  /// wallet_approval.
+  /// way; setup_approval: no payment yet, paying bills from the wallet waits
+  /// for one of `approvers` to approve publishing it (four eyes), since `since`
+  /// ("Waiting for Tunde to approve paying bills from your wallet"). While one
+  /// is, `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.
   final BillPending? pending;
   /// The supplier's invoice number
   final String reference;
@@ -23170,29 +23172,32 @@ class BillPayNow {
 
 /// GET /v1/bills/{id} only: the bill's payment from Taskiem under way.
 /// approval: sent to `approvers` (first names) to approve, since `since` ("Sent
-/// to Tunde to approve"); paying: approved, or paid at once, on its way. While
-/// one is, `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.
+/// to Tunde to approve"); paying: approved, or paid at once, on its way;
+/// setup_approval: no payment yet, paying bills from the wallet waits for one
+/// of `approvers` to approve publishing it (four eyes), since `since` ("Waiting
+/// for Tunde to approve paying bills from your wallet"). While one is,
+/// `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.
 class BillPending {
-  const BillPending({required this.amountKobo, this.approvers, required this.paymentId, required this.since, required this.state});
+  const BillPending({this.amountKobo, this.approvers, this.paymentId, required this.since, required this.state});
 
-  final int amountKobo;
+  final int? amountKobo;
   final List<String>? approvers;
-  final String paymentId;
+  final String? paymentId;
   final DateTime since;
   final String state;
 
   factory BillPending.fromJson(Map<String, dynamic> j) => BillPending(
-        amountKobo: (j['amount_kobo'] as num).toInt(),
+        amountKobo: j['amount_kobo'] == null ? null : (j['amount_kobo'] as num).toInt(),
         approvers: j['approvers'] == null ? null : (j['approvers'] as List).map((e) => e as String).toList(),
-        paymentId: j['payment_id'] as String,
+        paymentId: j['payment_id'] == null ? null : j['payment_id'] as String,
         since: DateTime.parse(j['since'] as String),
         state: j['state'] as String,
       );
 
   Map<String, dynamic> toJson() => {
-        'amount_kobo': amountKobo,
+        'amount_kobo': ?amountKobo,
         'approvers': ?approvers?.map((e) => e).toList(),
-        'payment_id': paymentId,
+        'payment_id': ?paymentId,
         'since': since.toUtc().toIso8601String(),
         'state': state,
       };
@@ -23411,37 +23416,49 @@ class PayBillNowRequestFingerprint {
 }
 
 class PayBillNowResponse {
-  const PayBillNowResponse({this.approvers, required this.payment, this.reason, required this.route, required this.runId, required this.state});
+  const PayBillNowResponse({this.approvers, this.payment, this.reason, required this.route, this.runId, this.since, required this.state, this.turnedOn});
 
   final List<String>? approvers;
-  final BillPayment payment;
+  final BillPayment? payment;
   /// Why it failed, in words (the wallet's limit, too little in it)
   final String? reason;
   final String route;
-  final String runId;
+  final String? runId;
+  /// setup_approval: when the second person was asked
+  final DateTime? since;
   /// paid: wallet to wallet, the supplier's wallet has it (their invoice counts
   /// it as its line is written); paying: confirmed, by bank or a transfer not
   /// made yet (the bill says how it ends); failed: wallet to wallet refused,
   /// `reason` says why and nothing left the wallet (no bank after it);
-  /// approval: sent to `approvers`
+  /// approval: sent to `approvers`; setup_approval: this first payment set
+  /// paying bills up and publishing it waits for one of `approvers` to approve
+  /// (four eyes): nothing paid, no `payment`
   final String state;
+  /// This first payment turned paying bills from the wallet on (set it up with
+  /// the usual choices, or upgraded an older setup to wallet to wallet);
+  /// "Change it in Money › Bills"
+  final bool? turnedOn;
 
   factory PayBillNowResponse.fromJson(Map<String, dynamic> j) => PayBillNowResponse(
         approvers: j['approvers'] == null ? null : (j['approvers'] as List).map((e) => e as String).toList(),
-        payment: BillPayment.fromJson(j['payment'] as Map<String, dynamic>),
+        payment: j['payment'] == null ? null : BillPayment.fromJson(j['payment'] as Map<String, dynamic>),
         reason: j['reason'] == null ? null : j['reason'] as String,
         route: j['route'] as String,
-        runId: j['run_id'] as String,
+        runId: j['run_id'] == null ? null : j['run_id'] as String,
+        since: j['since'] == null ? null : DateTime.parse(j['since'] as String),
         state: j['state'] as String,
+        turnedOn: j['turned_on'] == null ? null : j['turned_on'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
         'approvers': ?approvers?.map((e) => e).toList(),
-        'payment': payment.toJson(),
+        'payment': ?payment?.toJson(),
         'reason': ?reason,
         'route': route,
-        'run_id': runId,
+        'run_id': ?runId,
+        'since': ?since?.toUtc().toIso8601String(),
         'state': state,
+        'turned_on': ?turnedOn,
       };
 }
 

@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/passkey.dart' show passkeys;
 import 'package:taskiem/chat/bill_pay_now.dart';
+import 'package:taskiem/chat/bills_page.dart' show BillsPage;
 import 'package:taskiem/chat/cards.dart' show PayButtons;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
@@ -268,6 +269,44 @@ void main() {
       expect(find.text('Sent to Tunde to approve'), findsOneWidget, reason: 'read from the bill, not kept in the phone');
       expect(_label('Ask to pay from wallet'), findsNothing);
       expect(_label('Pay from wallet'), findsNothing);
+      await _drain(t);
+    });
+
+    testWidgets('the first payment turns paying bills on: the toast says so, its action opens Money › Bills', (t) async {
+      await pay(t, (_) => payNowAnswer('paid', turnedOn: true));
+      expect(find.text('Paid. $turnedOnWords'), findsOneWidget);
+      expect(find.text(turnedOnAction), findsOneWidget, reason: 'the bold words at its end');
+      expect(find.text('Paid ₦1,400 to Mama Tunde\'s Market'), findsNothing, reason: 'one toast');
+      await t.tap(find.text(turnedOnAction));
+      await _settle(t);
+      expect(find.byType(BillsPage), findsOneWidget);
+      await _drain(t);
+    });
+
+    testWidgets('four eyes: the first payment waits for a second person; Pay from wallet off, Pay by transfer on, the line says whom', (t) async {
+      var asked = false;
+      final sent = await pay(
+        t,
+        (_) {
+          asked = true;
+          return {'state': 'setup_approval', 'route': 'wallet', 'approvers': ['Tunde'], 'since': '2026-11-11T12:35:00Z'};
+        },
+        bill: () => asked ? billJson(ways: const ['transfer'], pending: billPending(state: 'setup_approval')) : billJson(),
+      );
+      expect(sent, hasLength(1));
+      const waits = 'Waiting for Tunde to approve paying bills from your wallet';
+      expect(waitingToTurnOn(['Tunde']), waits);
+      expect(find.text(waits), findsNWidgets(2), reason: 'the line under the bill and the toast');
+      await _drain(t);
+      // Opened again: read from the bill; the wallet's button there, and off.
+      _phone(t);
+      await _linked(t, linkedChat(extra: [billCard()], bill: () => billJson(ways: const ['transfer'], pending: billPending(state: 'setup_approval'))));
+      expect(find.text(waits), findsOneWidget);
+      final wallet = _label('Pay from wallet');
+      expect(wallet, findsOneWidget);
+      expect(t.getSemantics(wallet).flagsCollection.isEnabled.toString(), 'Tristate.isFalse');
+      final transfer = _label('Pay by transfer');
+      expect(t.getSemantics(transfer).flagsCollection.isEnabled.toString(), 'Tristate.isTrue');
       await _drain(t);
     });
 
