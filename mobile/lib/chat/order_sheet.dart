@@ -30,6 +30,7 @@ import 'approve.dart' show TkTextBox;
 import 'buyer.dart';
 import 'chats.dart';
 import 'deal.dart' show dealKobo, offWords;
+import 'shop.dart' show AreaOffNote, areaOffWords;
 import 'tools.dart' show categoryTag;
 import 'treat_line.dart';
 import 'words.dart' show naira;
@@ -102,6 +103,10 @@ class _OrderSheetState extends State<OrderSheet> {
 
   // What the sheet reads.
   _Load<Map<String, dynamic>?> _prices = (data: null, error: null);
+
+  /// Their prices were refused as a part of Taskiem turned off: said as a
+  /// note, not a failure.
+  bool _off = false;
   bool _pricesRead = false;
   List<Map<String, dynamic>>? _links;
   List<Map<String, dynamic>>? _suppliers;
@@ -214,8 +219,10 @@ class _OrderSheetState extends State<OrderSheet> {
       final r = await _t.send('GET', '/v1/supplier-prices', query: {'link': widget.link}) as Map<String, dynamic>;
       _prices = (data: _maps(r['suppliers']).firstOrNull, error: null);
       _pricesRead = true;
+      _off = false;
     } on ApiError catch (e) {
       _prices = (data: null, error: e.message);
+      _off = areaOffWords(e) != null;
     } on Offline {
       _prices = (data: null, error: 'You’re offline. Try again when you’re back online.');
     }
@@ -527,7 +534,10 @@ class _OrderSheetState extends State<OrderSheet> {
       return ListView(
         children: [
           if (_prices.error != null)
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TkErrorBox(_prices.error.toString()))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: _off ? AreaOffNote(_prices.error.toString()) : TkErrorBox(_prices.error.toString()),
+            )
           else if (!_pricesRead)
             const TkLoading(label: 'Loading their prices…')
           else

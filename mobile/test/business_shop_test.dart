@@ -18,6 +18,8 @@ import 'package:taskiem/chat/business_shop.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/shop.dart';
+import 'package:taskiem/kit/kit.dart' show TkErrorBox;
+import 'package:taskiem/kit/look.dart' show TkCallout;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -346,6 +348,29 @@ void main() {
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: ShopScreen(source: source(chats))), drive: settle);
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: ShopScreen(source: source(chats), item: 'rice')), drive: settle);
     await expectLargeText(t, TaskiemApp(mode: TkMode.dark, home: ShopScreen(source: source(chats), item: 'shoe')), drive: settle);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a part of Taskiem turned off is said as a quiet note, not a red error', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    const words = 'Linked businesses is not turned on for this business. An owner turns it on in Settings.';
+    final f = Fixture('chats');
+    final chats = ChatsData(
+      f.auth(
+        also: (req) async => req.url.path == '/v1/supplier-prices'
+            ? http.Response(jsonEncode({'error': words, 'area_off': 'links'}), 404, headers: {'content-type': 'application/json'})
+            : null,
+      ),
+      now: () => f.at,
+    )..load();
+    await t.pumpWidget(TaskiemApp(home: ShopScreen(source: source(chats))));
+    await settle(t);
+    expect(find.byType(TkCallout), findsOneWidget);
+    expect(find.text('Linked businesses is not turned on for this business.'), findsOneWidget);
+    expect(find.text('An owner turns it on in Settings.'), findsOneWidget);
+    expect(find.byType(TkErrorBox), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 }

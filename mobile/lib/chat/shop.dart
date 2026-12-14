@@ -17,14 +17,14 @@
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
-import '../api/transport.dart' show Transport;
+import '../api/transport.dart' show ApiError, Transport;
 import '../app/prefs.dart';
 import '../app/session.dart' show MemoryKeyStore;
 import '../kit/api_image.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/look.dart' show tkTabular;
+import '../kit/look.dart' show TkCallout, TkSquare, tkTabular;
 import '../kit/mobile.dart' show TkChips, TkRoute;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/sheet.dart';
@@ -302,9 +302,37 @@ class ShopScreen extends StatefulWidget {
   State<ShopScreen> createState() => _ShopScreenState();
 }
 
+/// The words of a refusal for a part of Taskiem the business turned off
+/// (404 with `area_off`, docs/spec/business-areas.md), else null.
+String? areaOffWords(Object e) => e is ApiError && e.status == 404 && e.body['area_off'] is String ? e.message : null;
+
+/// A part of Taskiem turned off, said as a quiet note (its sentence, then
+/// who turns it on), not as a failure: nothing went wrong.
+class AreaOffNote extends StatelessWidget {
+  const AreaOffNote(this.words, {super.key});
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final at = words.indexOf('. ');
+    return TkCallout(
+      leading: TkSquare('b-lock', color: look.icon),
+      title: at < 0 ? words : words.substring(0, at + 1),
+      sub: at < 0 ? null : words.substring(at + 2),
+      subLines: 3,
+      color: look.icon,
+    );
+  }
+}
+
 class _ShopScreenState extends State<ShopScreen> {
   ShopData? _shop;
   String? _error;
+
+  /// The shop is in a part of Taskiem the business turned off: its words,
+  /// said calmly rather than as a failure.
+  String? _off;
   final _search = TextEditingController();
   String _filter = 'all';
   late final ShopBag _bag = ShopBag.of(src.bagKey);
@@ -325,7 +353,7 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _error = null);
+    setState(() => (_error = null, _off = null));
     try {
       final s = await src.load();
       if (!mounted) return;
@@ -335,7 +363,7 @@ class _ShopScreenState extends State<ShopScreen> {
       final start = s.items.where((i) => i.id == widget.item).firstOrNull;
       if (start != null) await _open(start);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = sayFailure(e));
+      if (mounted) setState(() => (areaOffWords(e) != null ? _off = areaOffWords(e) : _error = sayFailure(e)));
     }
   }
 
@@ -386,7 +414,14 @@ class _ShopScreenState extends State<ShopScreen> {
               child: s == null
                   ? ListView(
                       padding: const EdgeInsets.only(top: 16),
-                      children: [if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkErrorBox(_error!)) else const TkLoading(label: 'Loading their shop…')],
+                      children: [
+                        if (_off != null)
+                          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: AreaOffNote(_off!))
+                        else if (_error != null)
+                          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkErrorBox(_error!))
+                        else
+                          const TkLoading(label: 'Loading their shop…'),
+                      ],
                     )
                   : _body(context, s, saved),
             ),
