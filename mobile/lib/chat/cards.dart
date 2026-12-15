@@ -339,7 +339,8 @@ class CardButton extends StatelessWidget {
           child: icon == null
               ? Text(
                   label,
-                  maxLines: 1,
+                  maxLines: lines,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink),
                 )

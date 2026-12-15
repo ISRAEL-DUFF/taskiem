@@ -1,0 +1,484 @@
+// Payments made outside Taskiem, confirmed (docs/spec/invoices-and-money-
+// log.md §6.10; docs/spec/business-links.md §6.2): the founder's drawing
+// "Confirming a payment made outside Taskiem". A buyer says it paid (a
+// linked business on its bill, a person with "I paid another way" on their
+// invoice's card); the seller's chat shows "Paid, they say" with Confirm
+// ₦8,000 received and I didn't get it; nothing counts until the seller
+// confirms it. Here: the card's words and buttons, the confirm sheet, the
+// "I didn't get it" sheet, and the person's "I paid another way" sheet.
+
+import 'dart:async';
+
+import 'package:flutter/material.dart' show showDatePicker;
+import 'package:flutter/widgets.dart';
+
+import '../app/auth.dart';
+import '../app/session.dart' show uuid4;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/forms.dart' show TkMoneyField, errorWords, nairaKobo, nairaText;
+import '../kit/icon.dart';
+import '../kit/kit.dart';
+import '../kit/list.dart' show TkLoading;
+import '../kit/mobile.dart';
+import '../kit/notice.dart' show showTkToast;
+import '../kit/sheet.dart';
+import '../theme/look.dart';
+import '../theme/theme.dart';
+import 'approve.dart' show TkTextBox;
+import 'cards.dart' show CardButton;
+import 'groups.dart' show pickOneOf;
+import 'words.dart';
+
+/// How it was paid, in a line ("by transfer", "in cash", "another way").
+String claimHowWords(String how) => switch (how) {
+  'cash' => 'in cash',
+  'other' => 'another way',
+  _ => 'by transfer',
+};
+
+/// How it was paid, as a row's value.
+String claimHowTitle(String how) => switch (how) {
+  'cash' => 'Cash',
+  'other' => 'Other',
+  _ => 'Transfer',
+};
+
+/// A claim's state as its card's pill: Paid, they say (amber: something to
+/// do), Counted, Not received.
+CardStatus claimPill(String status) => switch (status) {
+  'confirmed' => (word: 'Counted', tone: CardTone.lime, step: null),
+  'not_received' => (word: 'Not received', tone: CardTone.plain, step: null),
+  _ => (word: 'Paid, they say', tone: CardTone.warn, step: null),
+};
+
+/// The card's line under the amount. [theirs]: the seller's side, who said
+/// it is [who]; else the buyer's own, the seller [seller].
+String claimLine({required bool theirs, required String who, required String seller, required String how, required String status}) {
+  final paid = claimHowWords(how);
+  if (theirs) {
+    return switch (status) {
+      'confirmed' => '$who said it paid $paid · you confirmed it',
+      'not_received' => '$who said it paid $paid · you said you didn’t get it',
+      _ => '$who says it paid $paid',
+    };
+  }
+  return switch (status) {
+    'confirmed' => 'You said you paid $paid · $seller confirmed it',
+    'not_received' => 'You said you paid $paid · $seller hasn’t got it yet',
+    _ => 'You said you paid $paid',
+  };
+}
+
+/// The seller's buttons on a claim's card: Confirm ₦8,000 received and I
+/// didn't get it while it is open; It came after all: confirm once said
+/// not received; none once counted.
+List<Widget> claimButtons({required String status, required int amountKobo, required String reference, VoidCallback? onConfirm, VoidCallback? onDecline, bool busy = false}) {
+  if (onConfirm == null) return const [];
+  return switch (status) {
+    'open' => [
+      CardButton(label: 'Confirm ${naira(amountKobo)} received', primary: true, lines: 2, busy: busy, semantics: 'Confirm ${naira(amountKobo)} received for $reference', onTap: onConfirm),
+      if (onDecline != null) CardButton(label: 'I didn’t get it', lines: 2, busy: busy, semantics: 'I didn’t get ${naira(amountKobo)} for $reference', onTap: onDecline),
+    ],
+    'not_received' => [CardButton(label: 'It came after all: confirm', lines: 2, busy: busy, semantics: 'It came after all: confirm ${naira(amountKobo)} for $reference', onTap: onConfirm)],
+    _ => const [],
+  };
+}
+
+/// The buttons stacked, the card's width, as Pay by transfer over Pay from
+/// wallet.
+class ClaimButtons extends StatelessWidget {
+  const ClaimButtons({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 6), children[i]],
+    ],
+  );
+}
+
+String _invoicePath(String invoice, [String tail = '']) => '/v1/invoices/${Uri.encodeComponent(invoice)}$tail';
+
+/// Confirm a claim (the seller): its sheet, read first; true once counted.
+/// [invoice] is the invoice's id or number, [from] who said it.
+Future<bool> openConfirmClaim(BuildContext context, Auth auth, {required String invoice, required String claim, required String from, DateTime Function()? now}) async {
+  final done = await showTkSheet<bool>(context, (_) => ConfirmClaimSheet(auth: auth, invoice: invoice, claim: claim, from: from, now: now));
+  return done == true;
+}
+
+/// "I didn't get it" (the seller): the words to send, changeable; true once
+/// sent.
+Future<bool> openDeclineClaim(BuildContext context, Auth auth, {required String invoice, required String claim, required String from, required int amountKobo, required String reference}) async {
+  final done = await showTkSheet<bool>(
+    context,
+    (_) => DeclineClaimSheet(auth: auth, invoice: invoice, claim: claim, from: from, amountKobo: amountKobo, reference: reference),
+  );
+  return done == true;
+}
+
+/// "I paid another way" (a person, on their invoice's card): true once the
+/// business is told.
+Future<bool> openPaidAnotherWay(BuildContext context, Auth auth, {required String chat, required String invoice, required String reference, required int dueKobo, required String business}) async {
+  final done = await showTkSheet<bool>(
+    context,
+    (_) => PaidAnotherWaySheet(auth: auth, chat: chat, invoice: invoice, reference: reference, dueKobo: dueKobo, business: business),
+  );
+  return done == true;
+}
+
+/// The confirm sheet, as drawn: From, Received, How and On (each
+/// changeable); money already waiting in To match offered (Use this
+/// payment, the default, or Record it apart) so nothing is counted twice;
+/// "Count ₦8,000 on INV-0001", and over it what is left and who gets the
+/// receipt.
+class ConfirmClaimSheet extends StatefulWidget {
+  const ConfirmClaimSheet({super.key, required this.auth, required this.invoice, required this.claim, required this.from, this.now});
+  final Auth auth;
+  final String invoice;
+  final String claim;
+  final String from;
+  final DateTime Function()? now;
+
+  @override
+  State<ConfirmClaimSheet> createState() => _ConfirmClaimSheetState();
+}
+
+class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
+  Map<String, dynamic>? _c;
+  String? _error;
+  bool _busy = false;
+  bool _changing = false;
+  bool _useWaiting = true;
+  String _how = 'transfer';
+  late DateTime _on;
+  final _amount = TextEditingController();
+
+  DateTime get _now => (widget.now ?? DateTime.now)();
+
+  @override
+  void initState() {
+    super.initState();
+    _on = _now;
+    _amount.addListener(() => setState(() {}));
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = (await widget.auth.transport.send('GET', _invoicePath(widget.invoice, '/claims/${Uri.encodeComponent(widget.claim)}')) as Map).cast<String, dynamic>();
+      if (!mounted) return;
+      setState(() {
+        _c = r;
+        _how = r['how'] as String? ?? 'transfer';
+        _amount.text = nairaText((r['amount_kobo'] as num).toInt());
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = errorWords(e));
+    }
+  }
+
+  int? get _kobo => nairaKobo(_amount.text);
+
+  Map<String, dynamic>? get _waiting {
+    final w = _c?['waiting'];
+    return w is Map ? w.cast<String, dynamic>() : null;
+  }
+
+  Future<void> _pickHow() async {
+    final v = await pickOneOf(
+      context,
+      title: 'How they paid',
+      value: _how,
+      choices: const [('transfer', 'Transfer', ''), ('cash', 'Cash', ''), ('other', 'Other', '')],
+    );
+    if (v != null && mounted) setState(() => _how = v);
+  }
+
+  Future<void> _pickDay() async {
+    final now = _now;
+    final d = await showDatePicker(context: context, initialDate: _on, firstDate: now.subtract(const Duration(days: 365)), lastDate: now);
+    if (d != null && mounted) setState(() => _on = d);
+  }
+
+  String _day(DateTime d) {
+    final now = _now;
+    final day = '${d.day} ${_months[d.month - 1]}';
+    if (d.year == now.year && d.month == now.month && d.day == now.day) return 'Today, $day';
+    return d.year == now.year ? day : '$day ${d.year}';
+  }
+
+  Future<void> _count() async {
+    final c = _c;
+    final kobo = _kobo;
+    if (c == null) return;
+    if (kobo == null || kobo <= 0) return setState(() => _error = 'Say how much came in.');
+    final w = _waiting;
+    final use = w != null && _useWaiting && (w['amount_kobo'] as num).toInt() >= kobo;
+    setState(() => (_busy = true, _error = null));
+    try {
+      final on = _on;
+      await widget.auth.transport.send(
+        'POST',
+        _invoicePath(widget.invoice, '/claims/${Uri.encodeComponent(widget.claim)}/confirm'),
+        body: {
+          'amount_kobo': kobo,
+          'how': _how,
+          'paid_on': '${on.year}-${on.month.toString().padLeft(2, '0')}-${on.day.toString().padLeft(2, '0')}',
+          if (use) 'entry_id': w['entry_id'],
+        },
+      );
+      if (!mounted) return;
+      showTkToast(context, 'Counted ${naira(kobo)} on ${c['invoice_number']}');
+      Navigator.of(context).pop(true);
+    } on Object catch (e) {
+      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final c = _c;
+    if (c == null) {
+      return TkFormSheet(
+        title: 'Confirm payment',
+        action: 'Count it',
+        children: [if (_error != null) TkErrorBox(_error!) else const TkLoading()],
+      );
+    }
+    final number = c['invoice_number'] as String? ?? '';
+    final left = (c['left_kobo'] as num?)?.toInt() ?? 0;
+    final kobo = _kobo ?? 0;
+    final w = _waiting;
+    final after = left - kobo;
+    final foot = [
+      after > 0 ? '${naira(after)} left after this' : (after == 0 ? 'Paid in full after this' : '${naira(-after)} more than is left: kept as their credit'),
+      'a receipt goes to ${widget.from}',
+    ].join(' · ');
+    Widget change(String what, VoidCallback onTap) => TkTextButton(label: 'Change', semantics: 'Change $what', onTap: _busy ? null : onTap);
+    return TkFormSheet(
+      title: 'Confirm payment',
+      crumb: 'Counted on $number · ${naira(left)} to pay',
+      action: _busy ? 'Counting…' : (kobo > 0 ? 'Count ${naira(kobo)} on $number' : 'Count it'),
+      onAction: _busy ? null : _count,
+      foot: foot,
+      children: [
+        TkFormGroup(
+          children: [
+            TkListRow(title: widget.from, sub: 'From', icon: 'b-person', chevron: false),
+            if (_changing)
+              Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 8), child: TkMoneyField(label: 'Received', controller: _amount))
+            else
+              TkListRow(title: naira(kobo), sub: 'Received', icon: 'b-money-in', chevron: false, merge: false, trailing: change('what was received', () => setState(() => _changing = true))),
+            TkListRow(title: claimHowTitle(_how), sub: 'How', icon: _how == 'cash' ? 'b-cash' : 'b-bank', chevron: false, merge: false, trailing: change('how they paid', _pickHow)),
+            TkListRow(title: _day(_on), sub: 'On', icon: 'b-calendar', chevron: false, merge: false, trailing: change('the day', _pickDay)),
+          ],
+        ),
+        if (w != null) _WaitingNote(waiting: w, from: widget.from, use: _useWaiting, onPick: (v) => setState(() => _useWaiting = v), now: _now),
+        if ((c['note'] as String? ?? '').isNotEmpty) Text('“${c['note']}”', style: tkText(size: 13.5, color: t.muted)),
+        if (_error != null) TkErrorBox(_error!),
+      ],
+    );
+  }
+}
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// Money already in To match that could be this payment: where and when
+/// it came, and the choice to use it or record this apart.
+class _WaitingNote extends StatelessWidget {
+  const _WaitingNote({required this.waiting, required this.from, required this.use, required this.onPick, required this.now});
+  final Map<String, dynamic> waiting;
+  final String from;
+  final bool use;
+  final ValueChanged<bool> onPick;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final at = DateTime.tryParse(waiting['received_at'] as String? ?? '')?.toLocal();
+    final when = at == null
+        ? ''
+        : (at.year == now.year && at.month == now.month && at.day == now.day
+              ? 'today, ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}'
+              : '${at.day} ${_months[at.month - 1]}');
+    final channel = (waiting['channel'] as String? ?? '').split('/').first;
+    final into = channel.isEmpty || channel == 'cash' || channel == 'bank' || channel == 'upload' ? ' in' : ' into ${_bankName(channel)}';
+    final title = '${naira((waiting['amount_kobo'] as num).toInt())} came$into${when.isEmpty ? '' : ' $when'}';
+    final named = waiting['name_matches'] == true ? 'From $from, waiting in To match.' : 'Waiting in To match.';
+    return Semantics(
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                TkIcon('b-money-in', size: 18, color: look.accent),
+                const SizedBox(width: 8),
+                Expanded(child: Text(title, style: tkText(size: 14.5, weight: 600, lineHeight: 1.3, color: t.text))),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text('$named Counting it is the same money, not twice.', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+            const SizedBox(height: 8),
+            TkChoiceChips<bool>(label: 'This payment', chips: const [(true, 'Use this payment'), (false, 'Record it apart')], on: use, onPick: onPick),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A bank's name from a money log channel ("gtbank" → GTBank).
+String _bankName(String key) => switch (key) {
+  'gtbank' => 'GTBank',
+  'uba' => 'UBA',
+  'fcmb' => 'FCMB',
+  'opay' => 'OPay',
+  'iswallet' => 'your Taskiem wallet',
+  _ => key.isEmpty ? key : key[0].toUpperCase() + key.substring(1),
+};
+
+/// "I didn't get it": the words they get, changeable; Send posts them in
+/// the chat. Nothing is counted.
+class DeclineClaimSheet extends StatefulWidget {
+  const DeclineClaimSheet({super.key, required this.auth, required this.invoice, required this.claim, required this.from, required this.amountKobo, required this.reference});
+  final Auth auth;
+  final String invoice;
+  final String claim;
+  final String from;
+  final int amountKobo;
+  final String reference;
+
+  @override
+  State<DeclineClaimSheet> createState() => _DeclineClaimSheetState();
+}
+
+class _DeclineClaimSheetState extends State<DeclineClaimSheet> {
+  late final _words = TextEditingController(text: 'We haven’t received ${naira(widget.amountKobo)} for ${widget.reference} yet. Please send the transfer receipt.');
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final words = _words.text.trim();
+    if (words.isEmpty) return setState(() => _error = 'Say what to tell them.');
+    setState(() => (_busy = true, _error = null));
+    try {
+      await widget.auth.transport.send('POST', _invoicePath(widget.invoice, '/claims/${Uri.encodeComponent(widget.claim)}/decline'), body: {'words': words});
+      if (!mounted) return;
+      showTkToast(context, 'Told ${widget.from}');
+      Navigator.of(context).pop(true);
+    } on Object catch (e) {
+      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return TkFormSheet(
+      title: 'You didn’t get ${naira(widget.amountKobo)}?',
+      action: _busy ? 'Sending…' : 'Send',
+      onAction: _busy ? null : _send,
+      children: [
+        Text('${widget.from} is told in this chat. Nothing is counted.', style: tkText(size: 14, lineHeight: 1.35, color: t.muted)),
+        TkFormGroup(
+          children: [
+            TkKitField(label: 'What they get', hint: 'You can change these words', child: TkTextBox(controller: _words, lines: 3, max: 1000)),
+          ],
+        ),
+        if (_error != null) TkErrorBox(_error!),
+      ],
+    );
+  }
+}
+
+/// "I paid another way" (a person): how much (what is due unless changed),
+/// how, and a note; the business gets a "Paid, they say" card to confirm.
+class PaidAnotherWaySheet extends StatefulWidget {
+  const PaidAnotherWaySheet({super.key, required this.auth, required this.chat, required this.invoice, required this.reference, required this.dueKobo, required this.business});
+  final Auth auth;
+  final String chat;
+  final String invoice;
+  final String reference;
+  final int dueKobo;
+  final String business;
+
+  @override
+  State<PaidAnotherWaySheet> createState() => _PaidAnotherWaySheetState();
+}
+
+class _PaidAnotherWaySheetState extends State<PaidAnotherWaySheet> {
+  late final _amount = TextEditingController(text: nairaText(widget.dueKobo));
+  final _note = TextEditingController();
+  final _client = uuid4();
+  String _how = 'transfer';
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final kobo = nairaKobo(_amount.text);
+    if (kobo == null || kobo <= 0) return setState(() => _error = 'Say how much you paid.');
+    setState(() => (_busy = true, _error = null));
+    try {
+      await widget.auth.transport.send(
+        'POST',
+        '/v1/me/chats/${Uri.encodeComponent(widget.chat)}/invoices/${Uri.encodeComponent(widget.invoice)}/declare',
+        body: {'amount_kobo': kobo, 'how': _how, if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(), 'client_id': _client},
+      );
+      if (!mounted) return;
+      showTkToast(context, 'Told ${widget.business}');
+      Navigator.of(context).pop(true);
+    } on Object catch (e) {
+      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TkFormSheet(
+      title: 'I paid another way',
+      crumb: '${widget.reference} · ${naira(widget.dueKobo)} to pay',
+      action: _busy ? 'Sending…' : 'Tell ${widget.business}',
+      onAction: _busy ? null : _send,
+      foot: 'It counts once ${widget.business} confirms it',
+      children: [
+        TkFormGroup(children: [TkMoneyField(label: 'How much you paid', controller: _amount)]),
+        TkFormGroup(
+          children: [
+            TkChoiceChips<String>(label: 'How', chips: const [('transfer', 'Transfer'), ('cash', 'Cash'), ('other', 'Other')], on: _how, onPick: (v) => setState(() => _how = v)),
+          ],
+        ),
+        TkFormGroup(children: [TkKitField(label: 'Note', hint: 'Optional', child: TkTextBox(controller: _note, lines: 2, max: 500))]),
+        if (_error != null) TkErrorBox(_error!),
+      ],
+    );
+  }
+}

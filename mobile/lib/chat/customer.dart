@@ -47,6 +47,7 @@ import 'composer.dart' show EditDraft, EditingStrip, Pickers;
 import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
+import 'claims.dart' show claimButtons, openConfirmClaim, openDeclineClaim;
 import 'door.dart';
 import 'cards.dart' show chatCardColor, onChatCard;
 import '../voice/voice_customers.dart';
@@ -1122,6 +1123,35 @@ class _CustomerScreenState extends State<CustomerScreen> {
     );
   }
 
+  /// A customer's "I paid another way" (invoices-and-money-log.md §6.10):
+  /// its card, with Confirm and I didn't get it for who may change
+  /// invoices.
+  Widget _claimCard(CustomerCard card, String who) {
+    final c = card.claim;
+    final auth = widget.data.chats.auth;
+    final invoice = c?.invoiceId ?? card.invoiceId ?? '';
+    final ref = c?.invoiceNumber ?? card.reference ?? '';
+    Future<void> after(bool done) async {
+      if (done && mounted) await widget.data.refreshMessages();
+    }
+    final may = c != null && invoice.isNotEmpty && auth.can('invoice.manage');
+    return ClaimDoorCard(
+      card: card,
+      theirs: true,
+      who: who,
+      seller: '',
+      buttons: !may
+          ? const []
+          : claimButtons(
+              status: c.status,
+              amountKobo: c.amountKobo,
+              reference: ref,
+              onConfirm: () async => after(await openConfirmClaim(context, auth, invoice: invoice, claim: c.id, from: who)),
+              onDecline: () async => after(await openDeclineClaim(context, auth, invoice: invoice, claim: c.id, from: who, amountKobo: c.amountKobo, reference: ref)),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -1323,6 +1353,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     onInvoice: m.m.card?.invoice != null && d.chats.auth.can('invoice.read')
                                         ? () => unawaited(openInvoice(context, d.chats.auth, m.m.card!.invoice!.id).then((_) => d.readSales()))
                                         : null,
+                                    claim: m.m.card?.type == 'claim' ? _claimCard(m.m.card!, title) : null,
                                     attachment: m.m.attachment,
                                     offer: m.m.offer == true,
                                     local: m.file,

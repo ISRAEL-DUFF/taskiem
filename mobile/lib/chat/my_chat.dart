@@ -44,6 +44,7 @@ import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
 import 'cards.dart' show CardButton, DiaryLine, PayButtons, cardDecoration, chatCardColor, onChatCard;
 import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
+import 'claims.dart' show openPaidAnotherWay;
 import 'composer.dart';
 import 'edits.dart';
 import 'discover.dart' show DiscoverProfileScreen;
@@ -1329,6 +1330,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     await _wallet(WalletPays.invoice(chat: d.id, invoice: invoice, what: title), t.dueKobo);
   });
 
+  /// I paid another way: the amount (what is due), how and a note; the
+  /// business gets the card to confirm.
+  Future<void> _declare(CustomerCard c) async {
+    final done = await openPaidAnotherWay(context, d.auth, chat: d.id, invoice: c.invoiceId!, reference: c.reference ?? '', dueKobo: c.dueKobo ?? c.totalKobo ?? 0, business: d.name);
+    if (done && mounted) unawaited(d.refresh());
+  }
+
   Future<void> _walletOnce(Future<void> Function() go) async {
     if (_walletBusy) return;
     _walletBusy = true;
@@ -1684,6 +1692,11 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             onRate: m.card?.type == 'rate' && !m.mine && !x.local ? (n) => unawaited(_rate(m.card!, stars: n)) : null,
                             onRateChange: m.card?.type == 'rate' ? () => unawaited(_rate(m.card!)) : null,
                             rated: m.card?.type == 'rate' ? _rated[m.card!.reference] : null,
+                            // I paid another way (invoices-and-money-log.md §6.10): the claim's card, and on an invoice still due its button.
+                            claim: m.card?.type == 'claim' ? ClaimDoorCard(card: m.card!, theirs: false, who: '', seller: name) : null,
+                            onDeclare: card != null && !m.mine && !x.local && card.type == 'invoice' && card.canDeclare == true && (card.invoiceId ?? '').isNotEmpty
+                                ? () => unawaited(_declare(card))
+                                : null,
                             under: m.confirm != null && !m.mine && !x.local
                                 ? OrderConfirmButtons(
                                     confirm: m.confirm!,
