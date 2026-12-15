@@ -251,6 +251,11 @@ func TestSalesBetweenABusinessAndAPerson(t *testing.T) {
 		!strings.HasPrefix(ps[0]["doc"].(map[string]any)["number"].(string), "RCT-") {
 		t.Fatalf("its payment step: %v", ps)
 	}
+	// Titled from the seller's view; the box names the document.
+	if is[0]["title"] != "You invoiced Tolu Ade" || ps[0]["title"] != "Tolu Ade paid ₦500" || ps[0]["words"] != "Payment" ||
+		is[0]["doc"].(map[string]any)["label"] != "Invoice" || ps[0]["doc"].(map[string]any)["label"] != "Receipt" {
+		t.Fatalf("the seller's words: %v %v", is[0], ps[0])
+	}
 	if a := page["actions"].(map[string]any); a["remind"] == nil || a["pay"] != nil || a["invoice_order"] != nil {
 		t.Fatalf("the seller's actions: %v", a)
 	}
@@ -501,6 +506,14 @@ func TestSalesBetweenLinkedBusinesses(t *testing.T) {
 	if bp["title"] != "Purchase order "+ref || len(pay) != 1 || pay[0]["message_id"] == nil ||
 		pay[0]["doc"].(map[string]any)["pdf_path"] != "/v1/link-chats/"+buyerLink+"/receipts/"+pay[0]["doc"].(map[string]any)["id"].(string)+"/pdf" {
 		t.Fatalf("the buyer's sale: %v", bp)
+	}
+	// Titled from the buyer's view; the boxes keep the references.
+	if o := stepsOf(bp, "order"); len(o) != 1 || o[0]["title"] != "You ordered" || o[0]["doc"].(map[string]any)["label"] != "Purchase order" ||
+		o[0]["doc"].(map[string]any)["number"] != ref || pay[0]["title"] != "You paid ₦20,000" || pay[0]["doc"].(map[string]any)["label"] != "Their receipt" {
+		t.Fatalf("the buyer's words: %v %v", o, pay)
+	}
+	if b := stepsOf(bp, "invoice"); len(b) != 1 || b[0]["title"] != "Dangote Stores billed you" || b[0]["doc"].(map[string]any)["label"] != "Their invoice" {
+		t.Fatalf("the buyer's bill words: %v", b)
 	}
 	if b := stepsOf(bp, "invoice"); len(b) != 1 || b[0]["doc"].(map[string]any)["type"] != "bill" || b[0]["message_id"] == nil {
 		t.Fatalf("the buyer's bill step: %v", b)

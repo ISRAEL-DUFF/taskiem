@@ -47,7 +47,9 @@ import 'composer.dart' show EditDraft, EditingStrip, Pickers;
 import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
+import 'claims.dart' show claimButtons, openConfirmClaim, openDeclineClaim;
 import 'door.dart';
+import 'cards.dart' show chatCardColor, onChatCard;
 import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
 import 'thread.dart';
@@ -1121,6 +1123,35 @@ class _CustomerScreenState extends State<CustomerScreen> {
     );
   }
 
+  /// A customer's "I paid another way" (invoices-and-money-log.md §6.10):
+  /// its card, with Confirm and I didn't get it for who may change
+  /// invoices.
+  Widget _claimCard(CustomerCard card, String who) {
+    final c = card.claim;
+    final auth = widget.data.chats.auth;
+    final invoice = c?.invoiceId ?? card.invoiceId ?? '';
+    final ref = c?.invoiceNumber ?? card.reference ?? '';
+    Future<void> after(bool done) async {
+      if (done && mounted) await widget.data.refreshMessages();
+    }
+    final may = c != null && invoice.isNotEmpty && auth.can('invoice.manage');
+    return ClaimDoorCard(
+      card: card,
+      theirs: true,
+      who: who,
+      seller: '',
+      buttons: !may
+          ? const []
+          : claimButtons(
+              status: c.status,
+              amountKobo: c.amountKobo,
+              reference: ref,
+              onConfirm: () async => after(await openConfirmClaim(context, auth, invoice: invoice, claim: c.id, from: who)),
+              onDecline: () async => after(await openDeclineClaim(context, auth, invoice: invoice, claim: c.id, from: who, amountKobo: c.amountKobo, reference: ref)),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -1322,6 +1353,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     onInvoice: m.m.card?.invoice != null && d.chats.auth.can('invoice.read')
                                         ? () => unawaited(openInvoice(context, d.chats.auth, m.m.card!.invoice!.id).then((_) => d.readSales()))
                                         : null,
+                                    claim: m.m.card?.type == 'claim' ? _claimCard(m.m.card!, title) : null,
                                     attachment: m.m.attachment,
                                     offer: m.m.offer == true,
                                     local: m.file,
@@ -1509,13 +1541,12 @@ class _LineStates extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final shown = lines; // The server's order: the app, then WhatsApp.
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(16)),
-      child: Column(
+      decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(16)),
+      child: onChatCard(context, Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final l in shown)
@@ -1554,7 +1585,7 @@ class _LineStates extends StatelessWidget {
               ),
             ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -1668,7 +1699,7 @@ class _ReplyBox extends StatelessWidget {
                 child: Container(
                   width: 46,
                   height: 46,
-                  decoration: BoxDecoration(color: TkLook.of(context).card, shape: BoxShape.circle, boxShadow: lift),
+                  decoration: BoxDecoration(color: t.panel, shape: BoxShape.circle, boxShadow: lift),
                   alignment: Alignment.center,
                   child: TkIcon('plus', size: 22, stroke: 2, color: dark ? t.text : t.brand),
                 ),
@@ -1680,7 +1711,7 @@ class _ReplyBox extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minHeight: 46),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(24), boxShadow: lift),
+              decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(24), boxShadow: lift),
               child: TapField(child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                 child: Material(

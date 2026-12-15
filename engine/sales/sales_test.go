@@ -113,3 +113,43 @@ func TestOrderPDF(t *testing.T) {
 		t.Fatalf("the order's PDF: %v %.20q", err, out)
 	}
 }
+
+// A sale's steps are titled from the side reading it; the public orders
+// page (no party) keeps the documents' names.
+func TestWords(t *testing.T) {
+	buyer := words{Where{Link: uuid.New(), Buyer: true, Party: "ismarty"}}
+	seller := words{Where{Link: uuid.New(), Party: "Ada's Kitchen"}}
+	person := words{Where{Person: uuid.New(), PersonChat: uuid.New(), Party: "Mama Put"}}
+	plain := words{Where{}}
+	for _, c := range [][2]string{
+		{buyer.order("PO-0012"), "You ordered"},
+		{buyer.invoice("INV-0001", false), "ismarty billed you"},
+		{buyer.paid("RCT-2026-0031", 800000), "You paid ₦8,000"},
+		{buyer.credit("CRN-0001", 50000), "ismarty credited you ₦500"},
+		{buyer.invoiceVoided("INV-0001"), "ismarty voided their bill"},
+		{buyer.receiptVoided("RCT-1"), "ismarty voided their receipt"},
+		{buyer.label("bill"), "Their invoice"},
+		{buyer.label("receipt"), "Their receipt"},
+		{buyer.label("purchase"), "Purchase order"},
+		{seller.order("P-H2K9W1"), "Ada's Kitchen ordered"},
+		{seller.invoice("INV-0007", false), "You invoiced Ada's Kitchen"},
+		{seller.invoice("INV-0007", true), "Invoice for Ada's Kitchen"},
+		{seller.paid("RCT-1", 150000), "Ada's Kitchen paid ₦1,500"},
+		{seller.paid("", 150000), "Ada's Kitchen paid ₦1,500"},
+		{seller.credit("CRN-1", 20000), "You credited Ada's Kitchen ₦200"},
+		{seller.invoiceVoided("INV-0007"), "You voided the invoice"},
+		{seller.label("receipt"), "Receipt"},
+		{person.order("P-1"), "You ordered"},
+		{person.invoice("INV-1", false), "Mama Put invoiced you"},
+		{person.paid("RCT-1", 100000), "You paid ₦1,000"},
+		{plain.order("P-1"), "Order P-1"},
+		{plain.invoice("INV-1", false), "Invoice INV-1"},
+		{plain.paid("RCT-1", 1), "Paid · receipt RCT-1"},
+		{plain.paid("", 1), "Paid"},
+		{plain.credit("CRN-1", 1), "Credit note CRN-1"},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("got %q, want %q", c[0], c[1])
+		}
+	}
+}

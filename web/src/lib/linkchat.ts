@@ -98,6 +98,42 @@ export interface DocCard {
   receipt?: ReceiptCard;
   /** A credit note's card (doc credit). */
   credit?: CreditNoteCard;
+  /** A payment they say they made outside Taskiem (event declared): its
+   * claim, as it stands (invoices-and-money-log.md §6.10). */
+  claim?: ClaimCard;
+}
+
+/** A claim on its card: open, confirmed (counted) or not_received. */
+export interface ClaimCard {
+  id: string;
+  status: "open" | "confirmed" | "not_received";
+  amount_kobo: number;
+  how: "transfer" | "cash" | "other";
+  counted_kobo?: number;
+  left_kobo?: number;
+  by?: string;
+  at?: string;
+}
+
+/** How a claim says it was paid, in a line. */
+export function claimHow(how: string): string {
+  return how === "cash" ? "in cash" : how === "other" ? "another way" : "by transfer";
+}
+
+/** A claim's card in words, on our side (mine: we said we paid). */
+export function claimLine(claim: ClaimCard, mine: boolean, other: string): string {
+  const paid = claimHow(claim.how);
+  if (!mine)
+    return claim.status === "confirmed"
+      ? `${other} said it paid ${paid} · you confirmed it`
+      : claim.status === "not_received"
+        ? `${other} said it paid ${paid} · you said you didn't get it`
+        : `${other} says it paid ${paid}`;
+  return claim.status === "confirmed"
+    ? `You said you paid ${paid} · ${other} confirmed it`
+    : claim.status === "not_received"
+      ? `You said you paid ${paid} · ${other} hasn't got it yet`
+      : `You said you paid ${paid}`;
 }
 
 /** One emoji on a message: how many gave it, whether you did, and who (first names). */
@@ -356,6 +392,7 @@ export function cardLine(
   ctx: CardContext = {},
 ): string {
   const who = mine ? "You" : other;
+  if (card.claim) return claimLine(card.claim, mine, other);
   // Receipts and credit notes Taskiem made: the line the server gave
   // this side ("Vedhub paid ₦1,400 by transfer").
   if (card.doc === "receipt")

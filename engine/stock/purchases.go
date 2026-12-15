@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
@@ -1271,6 +1272,13 @@ func ReceiveTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, got map[str
 				ErrPurchase, left, l.Item, x.Reference, left)
 		}
 	}
+	// A business with Stock turned off keeps no counts here: what came is
+	// recorded on the order, and no stock item is raised (buying from a
+	// linked supplier needs no stock, docs/spec/business-areas.md).
+	counts, err := areas.Enabled(ctx, tx, tenant, areas.Stock)
+	if err != nil {
+		return x, nil, err
+	}
 	var moves []Movement
 	var value int64
 	some, all := false, true
@@ -1279,8 +1287,10 @@ func ReceiveTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, got map[str
 		n := came[i]
 		if n > 0 {
 			some = true
-			switch l.Treatment {
-			case AddToStock:
+			switch {
+			case l.Treatment == AddToStock && !counts:
+				// Recorded as received below, with no count raised.
+			case l.Treatment == AddToStock:
 				// The line's stock item, by the line's quantity times its
 				// uses, at the cost of one of it.
 				uses := max(l.Uses, 1)
@@ -1296,7 +1306,7 @@ func ReceiveTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, got map[str
 						return x, nil, err
 					}
 				}
-			case Track:
+			case l.Treatment == Track:
 				// One row per unit that came, numbered after those received
 				// before; a unit written already is not written again.
 				for u := l.Received + 1; u <= min(l.Received+n, l.Quantity, MaxTracked); u++ {
@@ -1380,6 +1390,11 @@ func AdjustShortTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, counts 
 	if done, err := receiptMadeTx(ctx, tx, tenant, id, "short_adjusted", key); err != nil || done {
 		return x, nil, err
 	}
+	// Stock off: no counts to bring down (as ReceiveTx raised none).
+	keeps, err := areas.Enabled(ctx, tx, tenant, areas.Stock)
+	if err != nil {
+		return x, nil, err
+	}
 	var moves []Movement
 	changed := false
 	var value int64
@@ -1388,8 +1403,10 @@ func AdjustShortTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, counts 
 		if over <= 0 {
 			continue
 		}
-		switch l.Treatment {
-		case AddToStock:
+		switch {
+		case l.Treatment == AddToStock && !keeps:
+			// No count was raised to bring down.
+		case l.Treatment == AddToStock:
 			delta := -over
 			uses := max(l.Uses, 1)
 			m, err := RecordTx(ctx, tx, tenant, Move{ItemID: l.StockItemID.String(), Item: l.Item, Reason: Adjustment, Delta: &delta, Uses: uses, Reference: x.Reference,
@@ -1398,7 +1415,7 @@ func AdjustShortTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, counts 
 				return x, nil, err
 			}
 			moves = append(moves, m)
-		case Track:
+		case l.Treatment == Track:
 			if _, err := tx.Exec(ctx, `UPDATE kept_things SET status = 'gone', note = left(COALESCE(note || ' · ', '') || 'Did not come (short delivery agreed)', 500)
 				WHERE tenant_id = $1 AND purchase_line_id = $2 AND unit_no > $3 AND status = 'have'`, tenant, l.ID, l.Received-over); err != nil {
 				return x, nil, err

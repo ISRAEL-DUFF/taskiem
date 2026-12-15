@@ -42,8 +42,9 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
-import 'cards.dart' show CardButton, DiaryLine, PayButtons, cardDecoration;
+import 'cards.dart' show CardButton, DiaryLine, PayButtons, cardDecoration, chatCardColor, onChatCard;
 import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
+import 'claims.dart' show openPaidAnotherWay;
 import 'composer.dart';
 import 'edits.dart';
 import 'discover.dart' show DiscoverProfileScreen;
@@ -1266,7 +1267,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
               width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               decoration: cardDecoration(context, mine: true, first: true),
-              child: card,
+              child: onChatCard(context, card),
             ),
           ),
         ),
@@ -1328,6 +1329,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     if (t.payFromWallet != true || t.dueKobo <= 0) return _notNow();
     await _wallet(WalletPays.invoice(chat: d.id, invoice: invoice, what: title), t.dueKobo);
   });
+
+  /// I paid another way: the amount (what is due), how and a note; the
+  /// business gets the card to confirm.
+  Future<void> _declare(CustomerCard c) async {
+    final done = await openPaidAnotherWay(context, d.auth, chat: d.id, invoice: c.invoiceId!, reference: c.reference ?? '', dueKobo: c.dueKobo ?? c.totalKobo ?? 0, business: d.name);
+    if (done && mounted) unawaited(d.refresh());
+  }
 
   Future<void> _walletOnce(Future<void> Function() go) async {
     if (_walletBusy) return;
@@ -1684,6 +1692,11 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             onRate: m.card?.type == 'rate' && !m.mine && !x.local ? (n) => unawaited(_rate(m.card!, stars: n)) : null,
                             onRateChange: m.card?.type == 'rate' ? () => unawaited(_rate(m.card!)) : null,
                             rated: m.card?.type == 'rate' ? _rated[m.card!.reference] : null,
+                            // I paid another way (invoices-and-money-log.md §6.10): the claim's card, and on an invoice still due its button.
+                            claim: m.card?.type == 'claim' ? ClaimDoorCard(card: m.card!, theirs: false, who: '', seller: name) : null,
+                            onDeclare: card != null && !m.mine && !x.local && card.type == 'invoice' && card.canDeclare == true && (card.invoiceId ?? '').isNotEmpty
+                                ? () => unawaited(_declare(card))
+                                : null,
                             under: m.confirm != null && !m.mine && !x.local
                                 ? OrderConfirmButtons(
                                     confirm: m.confirm!,
@@ -1844,15 +1857,14 @@ class _OffersQuestionState extends State<_OffersQuestion> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     return Semantics(
       container: true,
       explicitChildNodes: true,
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-        child: Column(
+        decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(20)),
+        child: onChatCard(context, Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
@@ -1883,7 +1895,7 @@ class _OffersQuestionState extends State<_OffersQuestion> {
               ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -1908,13 +1920,13 @@ class _Note extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-        decoration: BoxDecoration(color: stop ? look.red.withValues(alpha: 0.12) : look.card, borderRadius: BorderRadius.circular(16)),
-        child: Row(
+        decoration: BoxDecoration(color: stop ? look.red.withValues(alpha: 0.12) : chatCardColor(context), borderRadius: BorderRadius.circular(16)),
+        child: onChatCard(context, Row(
           children: [
             Expanded(child: Text(text, style: tkText(size: 13.5, lineHeight: 1.4, color: stop && !(TkTheme.of(context).mode == TkMode.dark) ? look.redInk : t.text))),
             if (action != null && onAction != null) ...[const SizedBox(width: 8), CardButton(label: action!, primary: true, onTap: onAction)],
           ],
-        ),
+        )),
       ),
     );
   }

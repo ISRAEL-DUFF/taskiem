@@ -185,6 +185,19 @@ type Payment struct {
 	// rail said what it kept and the payment took the whole transfer: the
 	// payer sent AmountKobo and the business received that less the fee.
 	FeeKobo *int64 `json:"fee_kobo,omitempty"`
+	// Method is how the money came (transfer, cash, wallet, card, credit or
+	// other: the receipt's word, from its money log entry); EntryID that
+	// entry. Claimed: it was a payment the customer said they made outside
+	// Taskiem, confirmed by the business (payment_claims). ByName and
+	// Payer are filled in by the API: who counted it, by name, and the
+	// payer's name on the money, masked as the customer's is.
+	Method  string     `json:"method,omitempty"`
+	EntryID *uuid.UUID `json:"-"`
+	Claimed bool       `json:"claimed,omitempty"`
+	ByName  string     `json:"by_name,omitempty"`
+	Payer   string     `json:"payer,omitempty"`
+	// ReceiptNumber is its receipt's (RCT-2026-0005), once issued.
+	ReceiptNumber string `json:"receipt_number,omitempty"`
 }
 
 // Fee is the rail's fee on the payments counted towards the invoice, for
@@ -463,8 +476,11 @@ func payments(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Payment, err
 	// The fee is the money log entry's when the part took the whole of it
 	// (the schools' receipts' rule, engine/schools).
 	rows, err := tx.Query(ctx, `SELECT p.id, p.amount_kobo, p.payment_id, COALESCE(p.connection, ''), p.how, p.by, p.reasons, p.undoes, u.id, p.created_at,
-		(SELECT e.fee_kobo FROM money_entries e WHERE e.id = p.entry_id AND e.amount_kobo = p.amount_kobo AND e.fee_kobo > 0 AND e.fee_kobo < e.amount_kobo)
-		FROM customer_invoice_payments p LEFT JOIN customer_invoice_payments u ON u.undoes = p.id
+		(SELECT e.fee_kobo FROM money_entries e WHERE e.id = p.entry_id AND e.amount_kobo = p.amount_kobo AND e.fee_kobo > 0 AND e.fee_kobo < e.amount_kobo),
+		p.entry_id, COALESCE(e.channel, ''), COALESCE(e.kind, ''),
+		EXISTS (SELECT 1 FROM payment_claims c WHERE c.payment_id = p.id AND c.status = 'confirmed'),
+		COALESCE((SELECT r.number FROM customer_receipts r WHERE r.part_id = p.id ORDER BY r.issued_at LIMIT 1), '')
+		FROM customer_invoice_payments p LEFT JOIN customer_invoice_payments u ON u.undoes = p.id LEFT JOIN money_entries e ON e.id = p.entry_id
 		WHERE p.invoice_id = $1 ORDER BY p.created_at, p.id`, invoice)
 	if err != nil {
 		return nil, err
@@ -472,7 +488,13 @@ func payments(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Payment, err
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Payment, error) {
 		var p Payment
 		var reasons []byte
-		err := r.Scan(&p.ID, &p.AmountKobo, &p.PaymentID, &p.Connection, &p.How, &p.By, &reasons, &p.Undoes, &p.UndoneBy, &p.CreatedAt, &p.FeeKobo)
+		var channel, kind string
+		err := r.Scan(&p.ID, &p.AmountKobo, &p.PaymentID, &p.Connection, &p.How, &p.By, &reasons, &p.Undoes, &p.UndoneBy, &p.CreatedAt, &p.FeeKobo,
+			&p.EntryID, &channel, &kind, &p.Claimed, &p.ReceiptNumber)
+		if channel == "" {
+			channel = p.Connection
+		}
+		p.Method = receipts.MethodOf(channel, kind, p.By, WalletChannel)
 		_ = json.Unmarshal(reasons, &p.Reasons)
 		if p.Reasons == nil {
 			p.Reasons = []string{}

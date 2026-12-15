@@ -191,8 +191,9 @@ func TestBillPay(t *testing.T) {
 	bill := buyer.must(200, "GET", "/v1/bills/"+x["number"].(string), nil)
 	id := bill["id"].(string)
 
-	// Not set up: refused, saying what to do.
-	if e := buyer.must(409, "POST", "/v1/bills/"+id+"/pay", nil); !strings.Contains(e["error"].(string), "set up paying bills first") {
+	// Not set up and no Taskiem wallet to set it up with: refused, saying
+	// what to do.
+	if e := buyer.must(409, "POST", "/v1/bills/"+id+"/pay", nil); !strings.Contains(e["error"].(string), "choose the payments account bills are paid from") {
 		t.Errorf("not set up: %v", e)
 	}
 	if st := buyer.must(200, "GET", "/v1/bills/pay", nil); st["workflow_id"] != nil {

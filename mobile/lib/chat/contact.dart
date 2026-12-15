@@ -16,7 +16,6 @@ import '../theme/theme.dart';
 import 'attachments.dart';
 import 'chats.dart' show ChatAvatar;
 import 'conversation.dart' show ConversationData;
-import 'sales.dart' show salesNote;
 import 'search.dart' show sideRoute;
 import 'words.dart';
 
@@ -257,13 +256,13 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (widget.onSales != null)
-                  ValueListenableBuilder(
-                    valueListenable: d.sales,
+                  ListenableBuilder(
+                    listenable: Listenable.merge([d.sales, d.purchases]),
                     // Once its sales have answered: a row that would only fail is not shown.
-                    builder: (context, totals, _) => totals == null ? const SizedBox.shrink() : _Row(
+                    builder: (context, _) => d.sales.value == null && d.purchases.value == null ? const SizedBox.shrink() : _Row(
                       icon: 'bag',
                       label: 'Sales',
-                      trailing: [_Count(salesNote(totals)), TkIcon('chevron', size: 22, color: t.muted)],
+                      trailing: [_Count(d.salesWords), TkIcon('chevron', size: 22, color: t.muted)],
                       onTap: widget.onSales,
                     ),
                   ),

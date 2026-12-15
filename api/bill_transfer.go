@@ -73,11 +73,14 @@ type billWithWays struct {
 
 // billPending is a bill's payment from Taskiem under way.
 type billPending struct {
-	State      string    `json:"state"`
-	PaymentID  uuid.UUID `json:"payment_id"`
-	AmountKobo int64     `json:"amount_kobo"`
-	Approvers  []string  `json:"approvers,omitempty"`
-	Since      time.Time `json:"since"`
+	// State: approval, paying, or setup_approval (paying bills from the
+	// wallet waits for a second person to approve publishing it: no
+	// payment yet, Approvers are those who may).
+	State      string     `json:"state"`
+	PaymentID  *uuid.UUID `json:"payment_id,omitempty"`
+	AmountKobo int64      `json:"amount_kobo,omitempty"`
+	Approvers  []string   `json:"approvers,omitempty"`
+	Since      time.Time  `json:"since"`
 }
 
 // billPendingTx is b's payment from Taskiem under way, if any, and when
@@ -94,7 +97,7 @@ func billPendingTx(ctx context.Context, tx pgx.Tx, b links.Bill) (*billPending, 
 		if p.Status != "pending" {
 			continue
 		}
-		out := &billPending{State: "paying", PaymentID: p.ID, AmountKobo: p.AmountKobo, Since: p.CreatedAt}
+		out := &billPending{State: "paying", PaymentID: &p.ID, AmountKobo: p.AmountKobo, Since: p.CreatedAt}
 		if p.RunID == nil {
 			return out, nil, nil
 		}
@@ -174,9 +177,16 @@ func (s *Server) billView(ctx context.Context, tx pgx.Tx, p *Principal, b links.
 		if err != nil {
 			return out, err
 		}
-		// A payment from Taskiem under way (sent for approval, or paying):
-		// none is offered again until it is settled.
-		if st.WorkflowID != nil && b.PayingKobo <= 0 {
+		// Paying from Taskiem is on for everyone with a Taskiem wallet,
+		// set up or not (the first payment sets it up: bill_pay_on.go),
+		// unless turned off. A payment from Taskiem under way (sent for
+		// approval, or paying), or the setup waiting for a second person:
+		// none is offered until it is settled.
+		on, err := billPaysOnTx(ctx, tx, p.TenantID, st)
+		if err != nil {
+			return out, err
+		}
+		if on && !st.Waiting && b.PayingKobo <= 0 {
 			out.WaysToPay = append(out.WaysToPay, "taskiem")
 			// Pay from wallet: at once with the PIN, or sent for approval
 			// (bill_pay_now.go).

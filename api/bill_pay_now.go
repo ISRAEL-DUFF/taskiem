@@ -76,9 +76,13 @@ type billPayNowOut struct {
 	// (confirmed: by bank, or a transfer not made yet; the bill tells how
 	// it ends), failed (wallet to wallet, refused: reason says why;
 	// nothing left the wallet) or approval (sent to Approvers to approve).
-	State   string            `json:"state"`
-	Payment links.BillPayment `json:"payment"`
-	RunID   uuid.UUID         `json:"run_id"`
+	//
+	// setup_approval: paying bills from the wallet was set up by this
+	// first payment and waits for a second person to approve publishing it
+	// (four eyes): nothing was paid, Approvers are those who may.
+	State   string             `json:"state"`
+	Payment *links.BillPayment `json:"payment,omitempty"`
+	RunID   *uuid.UUID         `json:"run_id,omitempty"`
 	// Route: wallet or bank.
 	Route string `json:"route"`
 	// Reason: why it failed, in words.
@@ -86,6 +90,12 @@ type billPayNowOut struct {
 	// Approvers are the first names of those who may approve it (state
 	// approval): "Sent to Tunde to approve".
 	Approvers []string `json:"approvers,omitempty"`
+	// TurnedOn: this first payment turned paying bills from the wallet on
+	// (set it up, or upgraded it to wallet to wallet): "Change it in
+	// Money › Bills".
+	TurnedOn bool `json:"turned_on,omitempty"`
+	// Since: when the setup asked for a second person (setup_approval).
+	Since *time.Time `json:"since,omitempty"`
 }
 
 // billPayState is the state a payment paid at once reads as.
@@ -179,6 +189,24 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, again)
 		return
 	}
+	// Paying bills waits for a second person already: nothing to confirm.
+	if st.Waiting && !st.Off {
+		s.billSetupWaiting(w, r, st, "wallet")
+		return
+	}
+	// Paying bills as the first payment will make it (bill_pay_on.go):
+	// the way told, and who pays at once, before it is made so.
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if st.Off {
+			return errBillPayOff
+		}
+		st, err = s.billPayAsUsed(ctx, tx, p.TenantID, st)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	now := mayPayBillNow(p, st)
 	amount := in.AmountKobo
 	if amount == 0 {
@@ -203,6 +231,27 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 	// person goes away meanwhile.
 	r = r.WithContext(context.WithoutCancel(ctx))
 	ctx = r.Context()
+	// First use: paying bills is set up (or upgraded to wallet to wallet)
+	// now, once, as one setup however many taps come at once. Where
+	// publishing it needs a second person, nothing is paid: the bill waits
+	// for them.
+	st, turnedOn, err := s.ensureBillPay(r, billPayChange{}, false)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if st.Waiting {
+		s.billSetupWaiting(w, r, st, route.Route)
+		return
+	}
+	if now != mayPayBillNow(p, st) {
+		// The approver changed meanwhile: the payment is sent for approval.
+		now = false
+	}
+	if r2 := s.billRouteOf(ctx, p.TenantID, b, st, false); r2.Route != route.Route {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "How this bill is paid changed: " + r2.Note, "code": "route_changed", "pay_now": r2})
+		return
+	}
 	state := "approval"
 	if now {
 		state = "paying"
@@ -237,7 +286,7 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := billPayNowOut{State: state, Payment: pay, RunID: *pay.RunID, Route: pay.Route}
+	out := billPayNowOut{State: state, Payment: &pay, RunID: pay.RunID, Route: pay.Route, TurnedOn: turnedOn}
 	if now {
 		// The bill's open account number is closed once this payment is
 		// paid, never before (closeBillTransfers): one that fails or is
@@ -256,7 +305,7 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 			// Wallet to wallet is made at once: the answer waits a moment
 			// for it, and the supplier's line is written at once after.
 			if x, err := s.billPayAwait(ctx, p.TenantID, pay.ID); err == nil {
-				out.Payment, out.State, out.Reason = x, billPayState(x), x.Reason
+				out.Payment, out.State, out.Reason = &x, billPayState(x), x.Reason
 			}
 			if out.State == "paid" {
 				// Paid: the account number open for the bill is closed now
@@ -277,12 +326,27 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, out)
 }
 
+// billSetupWaiting answers Pay from wallet while paying bills waits for a
+// second person to approve publishing it (four eyes): nothing paid, whom
+// it waits for, since when.
+func (s *Server) billSetupWaiting(w http.ResponseWriter, r *http.Request, st billPaySettings, route string) {
+	out := billPayNowOut{State: "setup_approval", Route: route}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		wait, err := s.billSetupWaitOf(r.Context(), tx, st)
+		if wait != nil {
+			out.Approvers, out.Since = wait.Approvers, &wait.Since
+		}
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, out)
+}
+
 // billPayAgain is the answer to a repeat of a payment already started.
 func billPayAgain(p *Principal, st billPaySettings, x *links.BillPayment) *billPayNowOut {
-	out := &billPayNowOut{State: billPayState(*x), Payment: *x, Route: x.Route, Reason: x.Reason}
-	if x.RunID != nil {
-		out.RunID = *x.RunID
-	}
+	out := &billPayNowOut{State: billPayState(*x), Payment: x, RunID: x.RunID, Route: x.Route, Reason: x.Reason}
 	if !mayPayBillNow(p, st) && x.Status == "pending" {
 		out.State = "approval"
 	}

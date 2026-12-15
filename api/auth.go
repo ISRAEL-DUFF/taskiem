@@ -358,7 +358,8 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		}
 		// A part of Taskiem the business has turned off is refused here, for
 		// every route under its paths (areas.go).
-		if !s.areaGate(w, r, p) {
+		r, ok := s.areaGate(w, r, p)
+		if !ok {
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))

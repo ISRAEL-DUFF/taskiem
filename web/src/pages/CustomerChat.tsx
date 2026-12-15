@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SalesMenuLink, useMaySeeSales, useSalesNote } from "./Sales";
 import { Link } from "react-router-dom";
 import { ApiError, del, get, getBlob, post, put, upload } from "../api";
 import { savedFileURL } from "../lib/saved";
@@ -304,6 +305,9 @@ export function CustomerPane({
   // again as they are, it keeps its client_id, so it is not sent twice.
   const kept = useRef<KeptSend | undefined>(undefined);
   const act = useAction();
+  // The ⋯ menu's Sales and its note ("14 · ₦486,500").
+  const salesOn = useMaySeeSales("customer");
+  const salesNote = useSalesNote({ kind: "customer", id }, false, salesOn);
   const loadingOlder = useRef(false);
   const loadOlderRef = useRef<() => void>(() => undefined);
   const olderCb = useCallback(() => loadOlderRef.current(), []);
@@ -644,6 +648,7 @@ export function CustomerPane({
           c
             ? (close) => (
                 <>
+                  {salesOn && <SalesMenuLink w={{ kind: "customer", id }} note={salesNote} onGo={close} />}
                   <button
                     type="button"
                     role="menuitem"

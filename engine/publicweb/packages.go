@@ -84,7 +84,7 @@ func findItem(items []storefront.Item, id string) (storefront.Item, bool) {
 
 // oneItemView is the product at the top of a form that sells it.
 func oneItemView(it storefront.Item, secure bool) *oneView {
-	o := &oneView{ID: it.ID, Name: clipRunes(it.Name, nameMaxRunes), Line: clipRunes(firstLine(it.Description), itemLineMax), Small: it.Photo["320"], Large: it.Photo["800"],
+	o := &oneView{ID: it.ID, Name: clipRunes(it.Name, nameMaxRunes), Line: clipRunes(firstLine(it.Description), itemLineMax), Small: it.Photo.Near(320), Large: it.Photo.Near(800),
 		Secure: secure, SoldOut: !it.Available || it.SoldOut()}
 	if o.Large == "" {
 		o.Large = o.Small

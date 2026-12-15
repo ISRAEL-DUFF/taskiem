@@ -220,8 +220,12 @@ class TkProgressChips extends StatelessWidget {
 /// line and its amount, always whole), then "View order" in the accent,
 /// which opens it. [voided]: marked "Voided" in red, its figures struck.
 class TkDocBox extends StatelessWidget {
-  const TkDocBox({super.key, required this.rows, this.open, this.onOpen, this.voided = false, this.semantics});
+  const TkDocBox({super.key, required this.rows, this.head, this.open, this.onOpen, this.voided = false, this.semantics});
   final List<({String label, int amountKobo})> rows;
+
+  /// The document's own row over its figures: what it is and its number
+  /// ("Their invoice  INV-0001").
+  final ({String label, String value})? head;
 
   /// "View order", "View receipt"; none when it cannot be opened.
   final String? open;
@@ -254,7 +258,7 @@ class TkDocBox extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 2),
               child: Text('Voided', style: tkText(size: 12.5, weight: 600, color: look.redInk)),
             ),
-          for (final r in rows)
+          for (final r in [if (head != null) (label: head!.label, value: head!.value), for (final r in rows) (label: r.label, value: naira(r.amountKobo))])
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: MergeSemantics(
@@ -264,7 +268,7 @@ class TkDocBox extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(r.label, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted)),
-                          Text(naira(r.amountKobo), style: figure),
+                          Text(r.value, style: figure),
                         ],
                       )
                     : Row(
@@ -272,13 +276,13 @@ class TkDocBox extends StatelessWidget {
                         children: [
                           Expanded(child: Text(r.label, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted))),
                           const SizedBox(width: 10),
-                          Text(naira(r.amountKobo), maxLines: 1, softWrap: false, style: figure),
+                          Text(r.value, maxLines: 1, softWrap: false, style: figure),
                         ],
                       ),
               ),
             ),
           if (open != null) ...[
-            if (rows.isNotEmpty || voided) Padding(padding: const EdgeInsets.only(top: 6), child: Container(height: 1, color: look.line)),
+            if (rows.isNotEmpty || head != null || voided) Padding(padding: const EdgeInsets.only(top: 6), child: Container(height: 1, color: look.line)),
             TapArea(
               child: Semantics(
                 button: true,

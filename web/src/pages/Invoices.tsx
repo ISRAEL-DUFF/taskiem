@@ -70,7 +70,8 @@ import { invoicePDF,
   emptyItem,
   formFromInvoice,
   formTotal,
-  howMatched,
+  paymentHowLine,
+  paymentWhoLine,
   invoiceAccess,
   invoiceActions,
   invoiceCustomerLine,
@@ -2035,6 +2036,10 @@ export function InvoicePage() {
             <CustomerMatching invoice={x} manage={invoiceAccess(can).manage} />
           )}
 
+          {x.status !== "draft" && (
+            <TheySayTheyPaid invoice={x} manage={invoiceAccess(can).manage} onChange={reload} />
+          )}
+
           <section className="card" aria-labelledby="inv-payments">
             <h2 id="inv-payments">Payments</h2>
             <Payments
@@ -2280,6 +2285,86 @@ function Amend({
   );
 }
 
+/** A payment they say they made outside Taskiem (PaymentClaim). */
+interface PaymentClaim {
+  id: string;
+  from: string;
+  amount_kobo: number;
+  how: string;
+  status: "open" | "confirmed" | "not_received";
+  created_at: string;
+}
+
+/** They say they paid (invoices-and-money-log.md §6.10): each claim still
+ * to confirm, with Confirm received (counted through matching) and I
+ * didn't get it (they are told in the chat; nothing is counted). */
+function TheySayTheyPaid({ invoice, manage, onChange }: { invoice: CustomerInvoice; manage: boolean; onChange: () => void }) {
+  const claims = useLoad(
+    () => get<{ claims: PaymentClaim[] }>(invoicePath(invoice.id, "/claims")),
+    [invoice.id, invoice.paid_kobo],
+  );
+  const act = useAction();
+  const open = (claims.data?.claims ?? []).filter((c) => c.status !== "confirmed");
+  if (open.length === 0) return null;
+  const base = (c: PaymentClaim) => invoicePath(invoice.id, `/claims/${encodeURIComponent(c.id)}`);
+  const how = (h: string) => (h === "cash" ? "in cash" : h === "other" ? "another way" : "by transfer");
+  return (
+    <section className="card" aria-labelledby="inv-claims">
+      <h2 id="inv-claims">They say they paid</h2>
+      <ul className="plain">
+        {open.map((c) => (
+          <li key={c.id} data-testid="claim">
+            <strong>
+              {naira(c.amount_kobo)} {how(c.how)}
+            </strong>
+            <div className="hint">
+              {c.from} said so · {fmtTime(c.created_at)}
+              {c.status === "not_received" ? " · not received" : ""}
+            </div>
+            {manage && (
+              <span className="row-actions">
+                <button
+                  type="button"
+                  className="small primary"
+                  disabled={act.busy}
+                  onClick={() =>
+                    void act.run(async () => {
+                      await post(`${base(c)}/confirm`, { amount_kobo: c.amount_kobo, how: c.how });
+                      claims.reload();
+                      onChange();
+                    }, `Counted ${naira(c.amount_kobo)} on ${invoice.number}`)
+                  }
+                >
+                  {c.status === "open" ? "Confirm received" : "It came after all: confirm"}
+                  <span className="sr-only"> {naira(c.amount_kobo)} from {c.from}</span>
+                </button>
+                {c.status === "open" && (
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={act.busy}
+                    onClick={() =>
+                      void act.run(async () => {
+                        await post(`${base(c)}/decline`, {
+                          words: `We haven't received ${naira(c.amount_kobo)} for ${invoice.number} yet. Please send the transfer receipt.`,
+                        });
+                        claims.reload();
+                      }, `Told ${c.from}`)
+                    }
+                  >
+                    I didn&apos;t get it<span className="sr-only"> {naira(c.amount_kobo)} from {c.from}</span>
+                  </button>
+                )}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!!act.error && <ErrorBox error={act.error} />}
+    </section>
+  );
+}
+
 function Payments({
   invoice,
   receipts = {},
@@ -2312,9 +2397,8 @@ function Payments({
       <thead>
         <tr>
           <th scope="col">Amount</th>
-          <th scope="col">Reference</th>
-          <th scope="col">How it was matched</th>
-          <th scope="col">By</th>
+          <th scope="col">Paid</th>
+          <th scope="col">How it was counted</th>
           <th scope="col">Date</th>
           <th scope="col">
             <span className="sr-only">Actions</span>
@@ -2348,12 +2432,13 @@ function Payments({
                     </div>
                   )}
                 </td>
-                <td data-label="Reference">
-                  <span style={struck}>{p.payment_id}</span>
+                <td data-label="Paid">
+                  <span style={struck}>{paymentHowLine(p)}</span>
+                  {!rc && p.receipt_number && <div className="hint">Receipt {p.receipt_number}</div>}
                 </td>
-                <td data-label="How it was matched">
+                <td data-label="How it was counted">
                   <span style={struck} data-testid="how-matched">
-                    {howMatched(p.how, p.by)}
+                    {paymentWhoLine(p)}
                   </span>
                   {(p.reasons ?? []).length > 0 && (
                     <ul
@@ -2366,15 +2451,12 @@ function Payments({
                     </ul>
                   )}
                 </td>
-                <td data-label="By">
-                  <span style={struck}>{p.by}</span>
-                </td>
                 <td data-label="Date">
                   <span style={struck}>{fmtTime(p.created_at)}</span>
                   {undoneBy && (
                     <div className="hint">
                       Undone {fmtTime(undoneBy.created_at)}
-                      {undoneBy.by && ` by ${undoneBy.by}`}
+                      {undoneBy.by_name && ` by ${undoneBy.by_name}`}
                     </div>
                   )}
                 </td>
@@ -2383,7 +2465,7 @@ function Payments({
                     <button
                       type="button"
                       onClick={() => setUndoing(p.id)}
-                      aria-label={`Undo the payment ${p.payment_id}`}
+                      aria-label={`Undo the payment of ${naira(p.amount_kobo)}`}
                     >
                       Undo
                     </button>
@@ -2392,7 +2474,7 @@ function Payments({
               </tr>
               {undoing === p.id && !undoneBy && (
                 <tr>
-                  <td colSpan={6} className="primary">
+                  <td colSpan={5} className="primary">
                     <div role="group" aria-label="Undo this payment">
                       <p style={{ marginTop: 0 }}>
                         Take {naira(p.amount_kobo)} out of this invoice? Do this

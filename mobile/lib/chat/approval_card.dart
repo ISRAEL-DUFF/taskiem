@@ -24,7 +24,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'alerts.dart' show subjectWords;
 import 'approve.dart' show decideApprovalAt;
-import 'cards.dart' show cardDecoration;
+import 'cards.dart' show cardDecoration, onChatCard;
 import 'words.dart' show clock, naira;
 
 /// Lagos keeps West Africa Time all year: UTC+1, no summer time.
@@ -179,7 +179,7 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
           margin: const EdgeInsets.symmetric(vertical: 4),
           constraints: BoxConstraints(maxWidth: (box.maxWidth * 0.88).clamp(0, 340)),
           decoration: cardDecoration(context, mine: false, first: true),
-          child: Semantics(
+          child: onChatCard(context, Semantics(
             container: true,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 7),
@@ -248,7 +248,7 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
                 ],
               ),
             ),
-          ),
+          )),
         ),
       ),
     );

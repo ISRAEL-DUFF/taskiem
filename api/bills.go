@@ -25,7 +25,6 @@ import (
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/spend"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
-	"github.com/israel-duff/taskiem/templates"
 )
 
 // Bills, business links L1 (docs/spec/business-links.md §6): a linked
@@ -41,6 +40,8 @@ func (s *Server) billRoutes(r chi.Router) {
 	r.With(read).Get("/bills", s.listBills)
 	r.With(manage).Get("/bills/pay", s.getBillPay)
 	r.With(manage, s.tenantWide).Put("/bills/pay/setup", s.setupBillPay)
+	r.With(manage).Get("/bills/pay/settings", s.getBillPaySettings)
+	r.With(manage, s.tenantWide).Put("/bills/pay/settings", s.putBillPaySettings)
 	r.With(read).Get("/bills/{id}", s.getBill)
 	r.With(read).Get("/bills/{id}/payments", s.listBillPayments)
 	r.With(manage, s.tenantWide).Post("/bills/{id}/pay", s.payBill)
@@ -101,7 +102,22 @@ func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
 		if b, err = s.billView(r.Context(), tx, principalFrom(r.Context()), x); err != nil {
 			return err
 		}
-		b.Pending, approval, err = billPendingTx(r.Context(), tx, x)
+		if b.Pending, approval, err = billPendingTx(r.Context(), tx, x); err != nil {
+			return err
+		}
+		// Paying bills waits for a second person to approve publishing it
+		// (four eyes, bill_pay_on.go): the bill says whom, and offers no
+		// way from the wallet meanwhile.
+		if b.Pending == nil && st.Waiting && x.DueKobo > 0 && x.Status != "void" && !x.Disputed {
+			wait, err := s.billSetupWaitOf(r.Context(), tx, st)
+			if err != nil || wait == nil {
+				return err
+			}
+			b.Pending = &billPending{State: "setup_approval", Approvers: wait.Approvers, Since: wait.Since}
+		}
+		// As the first payment will make it (the Taskiem wallet, the
+		// wallet shape), so pay_now tells the way it will go.
+		st, err = s.billPayAsUsed(r.Context(), tx, principalFrom(r.Context()).TenantID, st)
 		return err
 	}); err != nil {
 		s.fail(w, r, billErr(err))
@@ -607,7 +623,12 @@ func (s *Server) tellNotice(ctx context.Context, tenant, from uuid.UUID, n links
 		if n.Kind == "resolved" {
 			seller, buyer = from, tenant
 		}
-		card := s.billCards(ctx, n.Link, seller, buyer, n.Reference, n.Kind, n.Kind == "resolved", n.AmountKobo, n.Note)
+		var card uuid.UUID
+		if n.Kind == "declared" && n.Claim != uuid.Nil {
+			card = s.claimCards(ctx, n, seller, buyer)
+		} else {
+			card = s.billCards(ctx, n.Link, seller, buyer, n.Reference, n.Kind, n.Kind == "resolved", n.AmountKobo, n.Note)
+		}
 		s.tellHoldersSent(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "notice:"+n.ID.String(), link, func(l lang.Tag) (string, string) {
 			amount := ""
 			if n.AmountKobo != nil {
@@ -805,16 +826,51 @@ type billPaySettings struct {
 	Shape int `json:"-"`
 	// Waiting: the workflow waits for a second person to publish it.
 	Waiting bool `json:"waiting,omitempty"`
+	// Off: paying bills from Taskiem turned off (Money › Bills); bills
+	// offer transfer only. Never set up is on.
+	Off bool `json:"off,omitempty"`
+	// What the workflow is in prod: its newest version, the version prod
+	// runs, and, while a second person is asked to publish the newest,
+	// when and by whom; rejected: the newest was turned down (or
+	// withdrawn), and the next first use asks again.
+	latest, deployed int
+	waitSince        *time.Time
+	waitBy           *uuid.UUID
+	rejected         bool
+}
+
+// live says the workflow's newest version is the one prod runs.
+func (st billPaySettings) live() bool {
+	return st.WorkflowID != nil && st.latest > 0 && st.deployed == st.latest
 }
 
 func billPaySettingsTx(ctx context.Context, tx pgx.Tx) (billPaySettings, error) {
 	var st billPaySettings
-	err := tx.QueryRow(ctx, `SELECT workflow_id, connection, funding_account, approver_role, shape FROM bill_pay_settings`).
-		Scan(&st.WorkflowID, &st.Connection, &st.FundingAccount, &st.ApproverRole, &st.Shape)
+	var last *string
+	err := tx.QueryRow(ctx, `SELECT s.workflow_id, s.connection, s.funding_account, s.approver_role, s.shape, s.off,
+			COALESCE((SELECT max(v.version) FROM workflow_versions v WHERE v.workflow_id = s.workflow_id), 0),
+			COALESCE((SELECT d.version FROM deployments d WHERE d.workflow_id = s.workflow_id AND d.environment = 'prod'), 0),
+			q.requested_at, q.requested_by, q.status
+		FROM bill_pay_settings s
+		LEFT JOIN LATERAL (SELECT requested_at, requested_by, status FROM publish_requests q WHERE q.workflow_id = s.workflow_id
+			ORDER BY q.version DESC LIMIT 1) q ON true`).
+		Scan(&st.WorkflowID, &st.Connection, &st.FundingAccount, &st.ApproverRole, &st.Shape, &st.Off, &st.latest, &st.deployed, &st.waitSince, &st.waitBy, &last)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return billPaySettings{ApproverRole: "owner"}, nil
 	}
-	return st, err
+	if err != nil {
+		return st, err
+	}
+	switch {
+	case last == nil || st.live():
+		st.waitSince, st.waitBy = nil, nil
+	case *last == "pending":
+		st.Waiting = true
+	default:
+		st.waitSince, st.waitBy = nil, nil
+		st.rejected = *last == "rejected" || *last == "withdrawn"
+	}
+	return st, nil
 }
 
 func (s *Server) getBillPay(w http.ResponseWriter, r *http.Request) {
@@ -836,88 +892,26 @@ type billPaySetup struct {
 	ApproverRole   string `json:"approver_role"`
 }
 
-// setupBillPay is PUT /v1/bills/pay/setup: the payments account bills are
-// paid from and who approves, written into the managed workflow made from
-// pay-linked-bill (a new version after the first), under the business's
-// governance as any payout workflow.
+// setupBillPay is PUT /v1/bills/pay/setup, for apps from before paying
+// bills was on for everyone: it makes paying bills ready as the first
+// payment does (ensureBillPay), and turns it on, with the payments account
+// and approver given (empty keeps them; never set up, the Taskiem wallet
+// and the owner).
 func (s *Server) setupBillPay(w http.ResponseWriter, r *http.Request) {
 	var in billPaySetup
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if in.ApproverRole == "" {
-		in.ApproverRole = "owner"
+	on := true
+	ch := billPayChange{On: &on, FundingAccount: in.FundingAccount}
+	if in.RailConnection != "" {
+		ch.Connection = &in.RailConnection
 	}
-	tpl, ok := templates.Default().Get(payLinkedBillTemplate)
-	if !ok {
-		s.fail(w, r, fmt.Errorf("%w: paying bills is not available here", errConflict))
-		return
+	if in.ApproverRole != "" {
+		ch.ApproverRole = &in.ApproverRole
 	}
-	p := principalFrom(r.Context())
-	var out billPaySettings
-	err := s.tx(r, func(tx pgx.Tx) error {
-		ctx := r.Context()
-		// With no payments account chosen, bills are paid from the
-		// business's Taskiem wallet.
-		if in.RailConnection == "" || in.RailConnection == secrets.PlatformName {
-			var wallet *string
-			err := tx.QueryRow(ctx, `SELECT wallet_id FROM receive_money WHERE tenant_id = $1`, p.TenantID).Scan(&wallet)
-			if errors.Is(err, pgx.ErrNoRows) || err == nil && (wallet == nil || *wallet == "") {
-				return fmt.Errorf("%w: choose the payments account bills are paid from, or turn on receiving money with Taskiem", errConflict)
-			}
-			if err != nil {
-				return err
-			}
-			in.RailConnection, in.FundingAccount = secrets.PlatformName, *wallet
-		}
-		doc, err := tpl.Instantiate(map[string]any{"rail_connection": in.RailConnection, "funding_account": in.FundingAccount, "approver_role": in.ApproverRole},
-			"Pay bills from linked suppliers")
-		if err != nil {
-			return fmt.Errorf("%w: %s", errBadRequest, err.Error())
-		}
-		// From the Taskiem wallet, a supplier's own Taskiem wallet is paid
-		// wallet to wallet (bill_wallet.go).
-		shape := 1
-		if in.RailConnection == secrets.PlatformName && s.billPaysWallets(ctx, p.TenantID) {
-			var def map[string]any
-			if err := json.Unmarshal(doc, &def); err != nil {
-				return err
-			}
-			if err := billWalletSteps(def); err != nil {
-				return err
-			}
-			raw, err := json.Marshal(def)
-			if err != nil {
-				return err
-			}
-			if doc, err = canonical(raw); err != nil {
-				return err
-			}
-			shape = billWalletShape
-		}
-		have, err := billPaySettingsTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		g, err := governanceTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if out.Waiting, err = publishNeedsApproval(ctx, tx, g, nil); err != nil {
-			return err
-		}
-		wf, _, err := s.managedWorkflowTx(r, tx, managedWorkflow{Name: "Pay bills from linked suppliers", Template: payLinkedBillTemplate, What: "how bills are paid"},
-			doc, have.WorkflowID, out.Waiting)
-		if err != nil {
-			return err
-		}
-		out.WorkflowID, out.Connection, out.FundingAccount, out.ApproverRole = &wf, in.RailConnection, in.FundingAccount, in.ApproverRole
-		_, err = tx.Exec(ctx, `INSERT INTO bill_pay_settings (tenant_id, workflow_id, connection, funding_account, approver_role, updated_by, shape)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (tenant_id) DO UPDATE SET workflow_id = $2, connection = $3, funding_account = $4,
-			approver_role = $5, updated_by = $6, updated_at = now(), shape = $7`, p.TenantID, wf, in.RailConnection, in.FundingAccount, in.ApproverRole, p.Actor(), shape)
-		return err
-	})
+	out, _, err := s.ensureBillPay(r, ch, false)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -950,6 +944,27 @@ func (s *Server) payBill(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := principalFrom(r.Context())
+	// Never set up: set up on first use, as Pay from wallet does
+	// (bill_pay_on.go). One set up already is used as it is.
+	var have billPaySettings
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		have, err = billPaySettingsTx(r.Context(), tx)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if have.WorkflowID == nil {
+		st, _, err := s.ensureBillPay(r, billPayChange{}, false)
+		if err == nil && st.Waiting {
+			err = fmt.Errorf("%w: paying bills waits for a second person to approve publishing it", errConflict)
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	var bill links.Bill
 	pay, err := s.startBillPay(r.Context(), p.TenantID, chi.URLParam(r, "id"), in.AmountKobo, p.ActorType()+":"+p.Actor(), p.Actor(),
 		func(tx pgx.Tx, b links.Bill, pay links.BillPayment) error {
@@ -1004,15 +1019,18 @@ func (s *Server) startBillPayVia(ctx context.Context, tenant uuid.UUID, bill str
 		if st, err = billPaySettingsTx(ctx, tx); err != nil {
 			return err
 		}
+		if st.Off {
+			return errBillPayOff
+		}
 		if st.WorkflowID == nil {
 			return fmt.Errorf("%w: set up paying bills first: choose the payments account they are paid from", errConflict)
 		}
 		version, err = deployedVersion(ctx, tx, *st.WorkflowID, "prod")
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("%w: paying bills waits to be published", errConflict)
-		}
 		if err != nil {
 			return err
+		}
+		if version == 0 || st.Waiting && via.Wallet != "" {
+			return fmt.Errorf("%w: paying bills waits to be published", errConflict)
 		}
 		b, err = links.GetBillTx(ctx, tx, bill)
 		return err

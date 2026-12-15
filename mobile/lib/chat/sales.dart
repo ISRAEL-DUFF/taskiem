@@ -20,6 +20,7 @@ import '../app/you_money.dart' show RequestKey;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty, TkSearchBox, TkSoftButton;
+import '../kit/market.dart' show TkSegments;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
@@ -45,14 +46,23 @@ import 'words.dart' show CardTone, naira;
 /// business (`person`, the chat; [business] its id, for paying an order
 /// from the wallet).
 class SalesWith {
-  const SalesWith.customer(this.auth, this.id) : kind = 'customer', side = null, business = '';
-  const SalesWith.doc(this.auth, this.id) : kind = 'doc', side = null, business = '';
-  const SalesWith.link(this.auth, this.id, {this.side}) : kind = 'link', business = '';
-  const SalesWith.person(this.auth, this.id, {this.business = ''}) : kind = 'person', side = null;
+  const SalesWith.customer(this.auth, this.id) : kind = 'customer', side = null, business = '', twoWay = false;
+  const SalesWith.doc(this.auth, this.id) : kind = 'doc', side = null, business = '', twoWay = false;
+  const SalesWith.link(this.auth, this.id, {this.side, this.twoWay = false}) : kind = 'link', business = '';
+  const SalesWith.person(this.auth, this.id, {this.business = ''}) : kind = 'person', side = null, twoWay = false;
 
   final Auth auth;
   final String kind, id, business;
   final String? side;
+
+  /// A link that goes both ways (its role `both`: they supply us and buy
+  /// from us): the list has two sides, Sales and Purchases, and a switch.
+  /// [side] then names the one to open on (a card's); none, the page
+  /// chooses (the side with the newest sale).
+  final bool twoWay;
+
+  /// This link's [side] (seller or buyer).
+  SalesWith onSide(String s) => SalesWith.link(auth, id, side: s, twoWay: twoWay);
 
   /// A page of the list (newest first, 30), or the totals alone.
   Future<SalesList> list({String? filter, String? q, String? cursor, bool summary = false}) {
@@ -102,8 +112,18 @@ String invoicedWords(OrderInvoiced r) => r.sent
     : 'Invoice ${r.invoice.number} made but not sent${(r.problem ?? '').isEmpty ? '' : ': ${r.problem}'}. Send it from the sale.';
 
 /// The note after "Sales" in a chat's menu: "14 · ₦486,500"; none before
-/// the first sale.
-String salesNote(SaleTotals? t) => t == null || t.sales == 0 ? '' : '${t.sales} · ${naira(t.soldKobo)}';
+/// the first sale. A link both ways ([bought] its buyer's side, [twoWay]):
+/// how many of each, only the sides with any ("2 sales · 3 purchases",
+/// "3 purchases").
+String salesNote(SaleTotals? t, {SaleTotals? bought, bool twoWay = false}) {
+  if (twoWay) {
+    return [
+      if ((t?.sales ?? 0) > 0) _things('seller', t!.sales),
+      if ((bought?.sales ?? 0) > 0) _things('buyer', bought!.sales),
+    ].join(' · ');
+  }
+  return t == null || t.sales == 0 ? '' : '${t.sales} · ${naira(t.soldKobo)}';
+}
 
 /// Opens a chat's sales list. [onSeeInChat]: back to the chat, at a message.
 Future<void> openSales(BuildContext context, SalesWith rel, {ValueChanged<String>? onSeeInChat, String backLabel = 'Back to the chat'}) =>
@@ -112,13 +132,21 @@ Future<void> openSales(BuildContext context, SalesWith rel, {ValueChanged<String
 /// The sale holding [number] (an order's reference, an invoice's number),
 /// opened at its page: "Invoiced as INV-0007" on an order's card, where
 /// this side has no page of the invoice's own. Not found, said.
+/// A link both ways with no side given: looked for on its sales, then on
+/// its purchases, and opened on the side it is on.
 Future<void> openSaleOf(BuildContext context, SalesWith rel, String number, {ValueChanged<String>? onSeeInChat, String backLabel = 'Back to the chat'}) async {
   try {
-    final r = await rel.list(q: number);
-    final s = r.sales.where((x) => x.references.contains(number)).firstOrNull;
+    final sides = rel.twoWay && rel.side == null ? [rel.onSide('seller'), rel.onSide('buyer')] : [rel];
+    Sale? s;
+    var on = rel;
+    for (final r in sides) {
+      s = (await r.list(q: number)).sales.where((x) => x.references.contains(number)).firstOrNull;
+      on = r;
+      if (s != null) break;
+    }
     if (!context.mounted) return;
     if (s == null) return showTkToast(context, '$number isn’t among the sales here yet.', error: true);
-    await tkPush<void>(context, SaleDetailPage(rel: rel, sale: s.id, onSeeInChat: onSeeInChat, backLabel: backLabel));
+    await tkPush<void>(context, SaleDetailPage(rel: on, sale: s.id, onSeeInChat: onSeeInChat, backLabel: backLabel));
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, errorWords(e), error: true);
   }
@@ -162,6 +190,22 @@ String _things(String side, int n) => switch (side) {
   'person' => _n(n, 'order'),
   _ => _n(n, 'sale'),
 };
+
+/// Whether a side has anything (a cancelled sale counts in no total, but
+/// is still there to see).
+bool _any(SalesList? l) => l != null && (l.totals.sales > 0 || l.sales.isNotEmpty);
+
+/// The side a link both ways opens on, from each side's first page: the
+/// only one with anything, else the one whose newest sale is newer; the
+/// sales when neither has any (or they tie).
+String landingSide(SalesList? sold, SalesList? bought) {
+  final a = _any(sold), b = _any(bought);
+  if (a != b) return b ? 'buyer' : 'seller';
+  if (!a) return 'seller';
+  final ta = sold!.sales.firstOrNull?.at, tb = bought!.sales.firstOrNull?.at;
+  if (tb == null) return 'seller';
+  return ta == null || tb.isAfter(ta) ? 'buyer' : 'seller';
+}
 
 /// A sale's state in words, and its colour: something to pay amber, paid
 /// green, cancelled grey.
@@ -213,10 +257,63 @@ class _SalesListPageState extends State<SalesListPage> {
   String? _error;
   int _asked = 0;
 
+  // A link both ways: each side's first page (All, no words), for the
+  // head's counts and the side to open on; [_side] the one shown, kept
+  // while the page is open.
+  final _firsts = <String, SalesList>{};
+  String? _side;
+
+  bool get _two => widget.rel.twoWay;
+  SalesWith get _rel => _two ? widget.rel.onSide(_side ?? widget.rel.side ?? 'seller') : widget.rel;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    _two ? _land() : _load();
+  }
+
+  /// Both sides read at once; the side to show chosen once ([landingSide],
+  /// or the card's), kept after.
+  Future<void> _land() async {
+    final asked = ++_asked;
+    setState(() => _loading = true);
+    Object? failed;
+    Future<SalesList?> read(String side) => widget.rel.onSide(side).list(filter: _filter, q: _q.text).then<SalesList?>((r) => r, onError: (Object e) {
+      failed = e;
+      return null;
+    });
+    final got = await Future.wait([read('seller'), read('buyer')]);
+    if (!mounted || asked != _asked) return;
+    final plain = _filter == 'all' && _q.text.trim().isEmpty;
+    if (plain) {
+      for (final (i, side) in const ['seller', 'buyer'].indexed) {
+        if (got[i] != null) _firsts[side] = got[i]!;
+      }
+    }
+    final side = _side ?? widget.rel.side ?? landingSide(got[0], got[1]);
+    final r = got[side == 'buyer' ? 1 : 0];
+    setState(() {
+      _side = side;
+      _loading = false;
+      if (r != null) {
+        (_head = r, _sales = r.sales, _next = r.next, _more = r.more, _error = null);
+      } else {
+        _error = errorWords(failed ?? 'The sales could not be read');
+      }
+    });
+    if (r == null && _head != null && mounted) showTkToast(context, _error!, error: true);
+  }
+
+  /// The switch: the other side, from what was read as the page opened
+  /// when nothing narrows it.
+  void _pickSide(String side) {
+    if (side == _side) return;
+    final kept = _filter == 'all' && _q.text.trim().isEmpty ? _firsts[side] : null;
+    setState(() {
+      _side = side;
+      if (kept != null) (_head = kept, _sales = kept.sales, _next = kept.next, _more = kept.more, _error = null);
+    });
+    if (kept == null) _load();
   }
 
   @override
@@ -232,8 +329,9 @@ class _SalesListPageState extends State<SalesListPage> {
     final asked = ++_asked;
     setState(() => _loading = true);
     try {
-      final r = await widget.rel.list(filter: _filter, q: _q.text);
+      final r = await _rel.list(filter: _filter, q: _q.text);
       if (!mounted || asked != _asked) return;
+      if (_two && _filter == 'all' && _q.text.trim().isEmpty) _firsts[_side ?? 'seller'] = r;
       setState(() => (_head = r, _sales = r.sales, _next = r.next, _more = r.more, _error = null, _loading = false));
     } on Object catch (e) {
       if (!mounted || asked != _asked) return;
@@ -248,7 +346,7 @@ class _SalesListPageState extends State<SalesListPage> {
     final asked = _asked;
     setState(() => _paging = true);
     try {
-      final r = await widget.rel.list(filter: _filter, q: _q.text, cursor: _next);
+      final r = await _rel.list(filter: _filter, q: _q.text, cursor: _next);
       if (!mounted || asked != _asked) return;
       setState(() => (_sales = [..._sales, ...r.sales], _next = r.next, _more = r.more));
     } on Object catch (e) {
@@ -263,10 +361,14 @@ class _SalesListPageState extends State<SalesListPage> {
   }
 
   Future<void> _open(Sale s) async {
-    await tkPush<void>(context, SaleDetailPage(rel: widget.rel, sale: s.id, onSeeInChat: widget.onSeeInChat, backLabel: 'Back to ${_head?.title ?? 'Sales'}'));
+    await tkPush<void>(context, SaleDetailPage(rel: _rel, sale: s.id, onSeeInChat: widget.onSeeInChat, backLabel: 'Back to ${_title ?? 'Sales'}'));
     // Paid, invoiced or reminded there: read again.
-    if (mounted) unawaited(_load());
+    if (mounted) unawaited(_two ? _land() : _load());
   }
+
+  /// The head's title: "With Vedhub" on a link both ways, else the
+  /// server's ("Sales to Vedhub").
+  String? get _title => _two && _head != null ? 'With ${_head!.titleParty}' : _head?.title;
 
   @override
   Widget build(BuildContext context) {
@@ -274,26 +376,54 @@ class _SalesListPageState extends State<SalesListPage> {
     final h = _head;
     final side = h?.side ?? 'seller';
     final seller = side == 'seller';
+    final buyer = side == 'buyer';
     final tt = h?.totals;
-    final since = h?.since;
-    final sub = h == null ? null : (since == null ? _things(side, tt!.sales) : '${_things(side, tt!.sales)} since ${saleMonth(since)}');
+    var since = h?.since;
+    var sub = h == null ? null : (since == null ? _things(side, tt!.sales) : '${_things(side, tt!.sales)} since ${saleMonth(since)}');
+    // A link both ways: how many of each, since the first of either; the
+    // switch while either side has anything; one empty page when neither.
+    final sold = _firsts['seller'], bought = _firsts['buyer'];
+    final two = _two && h != null;
+    final none = two && !_any(sold) && !_any(bought) && _filter == 'all' && _q.text.trim().isEmpty;
+    final emptySide = two && !none && !_any(_firsts[side]) && _filter == 'all' && _q.text.trim().isEmpty;
+    if (two) {
+      final words = salesNote(sold?.totals, bought: bought?.totals, twoWay: true);
+      final firsts = [sold?.since, bought?.since].whereType<DateTime>().toList()..sort();
+      since = firsts.firstOrNull;
+      sub = words.isEmpty ? null : (since == null ? words : '$words since ${saleMonth(since)}');
+    }
+    final party = h?.titleParty ?? '';
     // Newest first, by month.
     final months = <String, List<Sale>>{};
     for (final s in _sales) {
       (months[saleMonth(s.at)] ??= []).add(s);
     }
     return TkPageScreen(
-      title: h?.title ?? 'Sales',
+      title: _title ?? 'Sales',
       sub: sub,
       backLabel: widget.backLabel,
-      onRefresh: _load,
+      onRefresh: _two ? _land : _load,
       children: [
+        if (none)
+          TkEmpty(icon: 'b-bag', title: 'No sales or purchases with $party yet')
+        else ...[
+        if (two)
+          TkSegments<String>(
+            label: 'Sales or purchases',
+            segments: const [('seller', 'Sales'), ('buyer', 'Purchases')],
+            on: side,
+            onPick: _pickSide,
+            padding: EdgeInsets.zero,
+          ),
+        if (emptySide)
+          TkEmpty(icon: buyer ? 'b-truck' : 'b-bag', title: buyer ? 'No purchases from $party yet' : 'No sales to $party yet')
+        else ...[
         if (tt != null)
           TkStatTiles(
             [
               (label: seller ? 'Sold' : (side == 'person' ? 'Ordered' : 'Bought'), ink: t.text, value: naira(tt.soldKobo), line: _things(side, tt.sales)),
-              (label: 'Paid', ink: t.text, value: naira(tt.paidKobo), line: _n(tt.receipts, 'receipt')),
-              (label: seller ? 'Still owed' : 'Still to pay', ink: t.text, value: naira(tt.owedKobo), line: _things(side, tt.owedSales)),
+              (label: buyer ? 'You paid' : 'Paid', ink: t.text, value: naira(tt.paidKobo), line: _n(tt.receipts, 'receipt')),
+              (label: seller ? 'Still owed' : (buyer ? 'You still owe' : 'Still to pay'), ink: t.text, value: naira(tt.owedKobo), line: buyer ? _n(tt.owedSales, 'bill') : _things(side, tt.owedSales)),
               (label: seller ? 'Their credit with you' : 'Your credit with them', ink: t.text, value: naira(tt.creditKobo), line: _n(tt.creditNotes, 'credit note')),
             ],
             warn: {if (tt.owedKobo > 0) 2},
@@ -330,13 +460,16 @@ class _SalesListPageState extends State<SalesListPage> {
                   Builder(
                     builder: (context) {
                       final st = saleState(context, s);
-                      final refs = s.references.join(' · ');
+                      // A purchase: our order's number, then theirs ("their INV-0001").
+                      final refs = [
+                        for (final (i, r) in s.references.indexed) buyer && (s.kind != 'order' || i > 0) ? 'their $r' : r,
+                      ].join(' · ');
                       return TkListRow(
                         title: s.what,
                         sub: refs.isEmpty ? saleDay(s.at) : '$refs · ${saleDay(s.at)}',
                         titleLines: 6,
                         subLines: 6,
-                        icon: s.kind == 'order' ? 'b-bag' : 'b-file',
+                        icon: s.kind == 'order' ? (buyer ? 'b-truck' : 'b-bag') : 'b-file',
                         amountKobo: s.amountKobo,
                         amountStruck: s.state == 'cancelled',
                         amountSub: st.words,
@@ -354,6 +487,8 @@ class _SalesListPageState extends State<SalesListPage> {
               alignment: Alignment.center,
               child: TkSmallButton(label: _paging ? 'Reading…' : 'Show more', onPressed: _paging ? null : _showMore),
             ),
+        ],
+        ],
         ],
       ],
     );
@@ -607,7 +742,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         if (p.leftKobo > 0 && p.state != 'cancelled')
           TkSection(
             inset: 56,
-            children: [TkListRow(title: 'Still to pay', titleLines: 2, icon: 'b-wallet', amountKobo: p.leftKobo, chevron: false)],
+            children: [TkListRow(title: p.side == 'buyer' ? 'You still owe' : 'Still to pay', titleLines: 2, icon: 'b-wallet', amountKobo: p.leftKobo, chevron: false)],
           ),
       ],
     );
@@ -620,8 +755,10 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     final (pill, tone) = switch (p.state) {
       'paid' => ('Paid in full', CardTone.lime),
       'cancelled' => ('Cancelled', CardTone.plain),
-      _ => ('${naira(p.leftKobo)} still to pay', CardTone.warn),
+      _ => (p.side == 'buyer' ? 'You still owe ${naira(p.leftKobo)}' : '${naira(p.leftKobo)} still to pay', CardTone.warn),
     };
+    // The buyer was billed; the seller invoiced.
+    final billed = p.side == 'buyer';
     final paidStage = cancelled
         ? (label: 'Cancelled', fill: 0.0, faint: false)
         : switch (p.paid) {
@@ -631,7 +768,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
           };
     final stages = <TkBarStage>[
       p.ordered ? (label: 'Ordered', fill: 1.0, faint: false) : (label: 'No order', fill: 1.0, faint: true),
-      p.invoiced ? (label: 'Invoiced', fill: 1.0, faint: false) : (label: 'Not invoiced', fill: 0.0, faint: false),
+      p.invoiced ? (label: billed ? 'Billed' : 'Invoiced', fill: 1.0, faint: false) : (label: billed ? 'Not billed' : 'Not invoiced', fill: 0.0, faint: false),
       paidStage,
     ];
     return Column(
@@ -698,6 +835,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         if (d != null || rows.isNotEmpty)
           TkDocBox(
             rows: rows,
+            head: d == null || (d.label ?? '').isEmpty ? null : (label: d.label!, value: d.number),
             voided: voided,
             open: open,
             semantics: open == null || d == null ? null : '$open ${d.number}',

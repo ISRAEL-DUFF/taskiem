@@ -109,7 +109,7 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, site Site, fr
 	}
 	c := p.Model.Card
 	sized := len(it.Sizes) > 0
-	x := item{Item: it, Small: it.Photo["320"], Large: it.Photo["800"], Orderable: orderable(it) || pickable(it)}
+	x := item{Item: it, Small: it.Photo.Near(320), Large: it.Photo.Near(800), Orderable: orderable(it) || pickable(it)}
 	if x.Large == "" {
 		x.Large = it.Photo["2000"]
 	}

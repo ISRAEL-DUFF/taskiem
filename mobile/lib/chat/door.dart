@@ -21,7 +21,8 @@ import 'bookings_page.dart' show orderStatus;
 import 'link_preview.dart' show LinkPreviewCard, LinkedText;
 import 'rating.dart' show RateCard;
 import 'receipts.dart' show CreditCardView, ReceiptCardView;
-import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration;
+import 'claims.dart' show ClaimButtons, claimLine, claimPill;
+import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration, onChatCard;
 import 'chats.dart' show ChatAvatar;
 import 'saved_card.dart' show SavedCardView;
 import 'thread.dart';
@@ -94,6 +95,7 @@ String cardKind(CustomerCard c) => switch (c.type) {
   'booking' => 'Book',
   'product' => 'Product',
   'rate' => 'Asked to rate',
+  'claim' => 'Invoice',
   _ => 'Card',
 };
 
@@ -113,8 +115,12 @@ int deliveryStep(DeliveryProgress d) => switch (d.status) {
 /// act on it. As drawn: the kind small in capitals with its state as a
 /// pill, the amount large, a line of what it is, then its button.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice});
+  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare});
   final CustomerCard card;
+
+  /// "I paid another way" on an invoice still due (the person's side,
+  /// where the server says `can_declare`): under its ways to pay.
+  final VoidCallback? onDeclare;
 
   /// An order or pay card of an order invoiced (`invoice`): its invoice
   /// opened from "Invoiced as INV-0007". The card then offers no way to
@@ -215,6 +221,10 @@ class DoorCard extends StatelessWidget {
               )
             else
               CardButton(label: action, primary: c.type == 'pay' || c.type == 'invoice' || c.type == 'booking', onTap: onAction),
+          ],
+          if (onDeclare != null) ...[
+            const SizedBox(height: 6),
+            CardButton(label: 'I paid another way', lines: 2, semantics: 'I paid ${c.reference ?? 'it'} another way', onTap: onDeclare),
           ],
         ],
       ),
@@ -341,7 +351,15 @@ class DoorBubble extends StatelessWidget {
     this.onRate,
     this.onRateChange,
     this.rated,
+    this.claim,
+    this.onDeclare,
   });
+
+  /// A claim card's view (claims.dart), drawn by the side reading it.
+  final Widget? claim;
+
+  /// An invoice card's "I paid another way" (DoorCard.onDeclare).
+  final VoidCallback? onDeclare;
 
   /// A rate card's stars (the person's side, rating.dart): a star tapped,
   /// Change, and their rating as last read or just sent.
@@ -413,7 +431,7 @@ class DoorBubble extends StatelessWidget {
             width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             decoration: cardDecoration(context, mine: mine, first: first),
-            child: Column(
+            child: onChatCard(context, Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -433,12 +451,14 @@ class DoorBubble extends StatelessWidget {
                   )
                 else if (c.type == 'credit' && c.credit != null)
                   CreditCardView(credit: c.credit!, words: c.line ?? '', business: mine ? '' : other, onView: onCard)
+                else if (c.type == 'claim' && claim != null)
+                  claim!
                 else
-                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice),
+                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],
-            ),
+            )),
           ),
         ),
       );
@@ -613,6 +633,58 @@ class OrderConfirmButtons extends StatelessWidget {
             if (pay) CardButton(label: 'Confirm and pay', semantics: 'Confirm the order and pay', primary: true, busy: busy, onTap: () => onConfirm(true)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The card of a person's claim in a customer chat (both sides): the
+/// invoice's number with the state as a pill, the amount, its line, and,
+/// on the business's side, its buttons.
+class ClaimDoorCard extends StatelessWidget {
+  const ClaimDoorCard({super.key, required this.card, required this.theirs, required this.who, required this.seller, this.buttons = const []});
+  final CustomerCard card;
+
+  /// The business's side: who said it is [who].
+  final bool theirs;
+  final String who;
+  final String seller;
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final cl = card.claim;
+    final status = cl?.status ?? card.status ?? 'open';
+    final pill = claimPill(status);
+    final amount = cl?.countedKobo ?? cl?.amountKobo ?? card.totalKobo ?? 0;
+    final ref = cl?.invoiceNumber ?? card.reference ?? '';
+    final kicker = ['Invoice', if (ref.isNotEmpty) ref].join(' · ');
+    final line = claimLine(theirs: theirs, who: who, seller: seller, how: cl?.how ?? 'transfer', status: status);
+    final note = cl?.note ?? '';
+    return Semantics(
+      container: true,
+      label: '$kicker: ${pill.word}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(kicker.toUpperCase(), semanticsLabel: kicker, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted)),
+              ),
+              const SizedBox(width: 8),
+              CardPill(pill.word, pill.tone),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(naira(amount), style: tkDisplay(size: 24, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
+          const SizedBox(height: 2),
+          Text(line, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+          if (note.isNotEmpty) Text('“$note”', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+          if (buttons.isNotEmpty) ...[const SizedBox(height: 10), ClaimButtons(children: buttons)],
+        ],
       ),
     );
   }

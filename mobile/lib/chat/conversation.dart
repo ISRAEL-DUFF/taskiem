@@ -25,6 +25,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'link_preview.dart' show ComposerPreview, LinkPreviewCard, LinkTapsOwner, linkSpans;
+import 'claims.dart' show ClaimButtons, claimButtons, claimLine, claimPill, openConfirmClaim, openDeclineClaim;
 import 'cards.dart';
 import 'menu_card.dart' show MenuCard, MenuMessage, formOf, runActionHere;
 import 'chat_link_page.dart' show showCustomersSheet;
@@ -481,14 +482,37 @@ class ConversationData extends ChangeNotifier {
   Future<void> toLatest() => openNewest();
 
   /// The sales with this business (this side's: Sales to them, or
-  /// Purchases from them), for the menu and Contact info.
+  /// Purchases from them; a link both ways, the sales to them), for the
+  /// menu and Contact info.
   final sales = ValueNotifier<SaleTotals?>(null);
+
+  /// A link both ways: the purchases from them (null otherwise).
+  final purchases = ValueNotifier<SaleTotals?>(null);
 
   /// Whoever reads invoices sees them (GET /v1/link-chats/{link}/sales).
   bool get salesAllowed => chats.auth.can('invoice.read');
 
+  /// They supply us and buy from us: the sales page has both sides.
+  bool get twoWay => link?.role == 'both';
+
+  /// The sales page's relation with them.
+  SalesWith get salesWith => SalesWith.link(chats.auth, conv.link, twoWay: twoWay);
+
+  /// The note after Sales: "14 · ₦486,500"; both ways, "2 sales ·
+  /// 3 purchases" (only the sides with any).
+  String get salesWords => salesNote(sales.value, bought: purchases.value, twoWay: twoWay);
+
   Future<void> readSales() async {
     if (!salesAllowed) return;
+    if (twoWay) {
+      final rel = salesWith;
+      final both = await Future.wait([rel.onSide('seller').summary(), rel.onSide('buyer').summary()]);
+      if (_disposed) return;
+      // Not read (offline): the note as it was.
+      if (both[0] != null) sales.value = both[0];
+      if (both[1] != null) purchases.value = both[1];
+      return;
+    }
     final t = await SalesWith.link(chats.auth, conv.link).summary();
     // Not read (offline): the note as it was.
     if (!_disposed && t != null) sales.value = t;
@@ -924,6 +948,7 @@ class ConversationData extends ChangeNotifier {
     _liveSub?.cancel();
     _live?.removeListener(_reschedule);
     sales.dispose();
+    purchases.dispose();
     super.dispose();
   }
 }
@@ -1555,7 +1580,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final here = ModalRoute.of(context);
     unawaited(openSales(
       context,
-      SalesWith.link(widget.data.chats.auth, widget.data.conv.link),
+      widget.data.salesWith,
       onSeeInChat: (id) {
         Navigator.of(context).popUntil((r) => r == here || r.isFirst);
         unawaited(widget.data.jump(id));
@@ -1577,7 +1602,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showHeadMenu(
       context,
       at: at,
-      notes: {if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value)},
+      notes: {if (d.salesWords.isNotEmpty) 'Sales': d.salesWords},
       items: [
         ('Contact info', _contact),
         if (d.salesAllowed) ('Sales', _openSales),
@@ -2108,7 +2133,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
             : _bills.known(billId);
         final head = billHeads.contains(m.id) && billNow != null;
         // The bill's state read live over what its cards say.
-        final CardStatus? pill = card == null || card.doc != 'bill' || card.event == 'transfer'
+        final CardStatus? pill = card?.claim != null
+            ? claimPill(card!.claim!.status)
+            : card == null || card.doc != 'bill' || card.event == 'transfer'
             ? null
             : paidRefs.contains(card.reference) || billNow?.status == 'paid'
             ? (word: 'Paid', tone: CardTone.lime, step: null)
@@ -2308,6 +2335,31 @@ class _Bubble extends StatelessWidget {
   final VoidCallback? onRetry;
   final VoidCallback? onDiscard;
 
+  /// A payment they say they made outside Taskiem (invoices-and-money-
+  /// log.md §6.10): on our invoice's card (theirs), Confirm and I didn't
+  /// get it, whichever card of it this is; on our bill's, nothing.
+  List<Widget> _claimActions(BuildContext context, LinkDocCard card, bool mine) {
+    final c = card.claim!;
+    if (mine || !acts.auth.can('invoice.manage')) return const [];
+    final invoice = card.id ?? card.reference;
+    Future<void> after(bool done) async {
+      if (!done) return;
+      try {
+        await acts.onDone();
+      } on Object {
+        // Asked again on the next turn.
+      }
+    }
+    final buttons = claimButtons(
+      status: c.status,
+      amountKobo: c.amountKobo,
+      reference: card.reference,
+      onConfirm: () async => after(await openConfirmClaim(context, acts.auth, invoice: invoice, claim: c.id, from: other)),
+      onDecline: () async => after(await openDeclineClaim(context, acts.auth, invoice: invoice, claim: c.id, from: other, amountKobo: c.amountKobo, reference: card.reference)),
+    );
+    return buttons.isEmpty ? const [] : [ClaimButtons(children: buttons)];
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -2467,7 +2519,7 @@ class _Bubble extends StatelessWidget {
                           // The card, then the time.
                           Padding(
                             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                            child: Column(
+                            child: onChatCard(context, Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -2478,9 +2530,13 @@ class _Bubble extends StatelessWidget {
                                   pill: pill,
                                   mine: mine,
                                   now: now,
-                                  title: cardLine(card, mine, other, paid: paid, now: now),
+                                  title: card.claim != null
+                                      ? claimLine(theirs: !mine, who: other, seller: other, how: card.claim!.how, status: card.claim!.status)
+                                      : cardLine(card, mine, other, paid: paid, now: now),
                                   view: viewButton(card, acts),
-                                  actions: [if (latest && (!mine || isDelivery(card))) ...cardActions(card, acts, changed)],
+                                  actions: card.claim != null
+                                      ? _claimActions(context, card, mine)
+                                      : [if (latest && (!mine || isDelivery(card))) ...cardActions(card, acts, changed)],
                                   // A deal to answer (theirs, the newest of its order).
                                   deal: latest && !mine && dealSide(card) != null
                                       ? DealActions(key: ValueKey('deal-${msg.id}'), card: card, side: dealSide(card)!, acts: acts, now: now)
@@ -2491,7 +2547,7 @@ class _Bubble extends StatelessWidget {
                                   child: Align(alignment: Alignment.centerRight, child: stamp),
                                 ),
                               ],
-                            ),
+                            )),
                           )
                         else
                           Padding(
@@ -2592,7 +2648,7 @@ class _Bubble extends StatelessWidget {
                     width: (box.maxWidth * 0.86).clamp(0.0, 420.0),
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                     decoration: cardDecoration(context, mine: mine, first: first),
-                    child: LiveCard(m: tagged, items: live!.items, whose: live!.whose, stock: live!.stock, onOrder: onOrder),
+                    child: onChatCard(context, LiveCard(m: tagged, items: live!.items, whose: live!.whose, stock: live!.stock, onOrder: onOrder)),
                   ),
                 ),
               ),

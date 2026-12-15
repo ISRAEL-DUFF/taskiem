@@ -161,8 +161,10 @@ func TestBillPaidWalletToWallet(t *testing.T) {
 	if pn = payNow(billOf(x)); pn["route"] != "bank" || pn["why"] != "not_from_wallet" {
 		t.Fatalf("bills paid from another account: %v", pn)
 	}
+	// Set up before wallet to wallet: told as it will go, wallet to
+	// wallet, since the first Pay from wallet upgrades it (bill_pay_on.go).
 	admin(`UPDATE bill_pay_settings SET connection = 'taskiem', shape = 1 WHERE tenant_id = $1`, buyerID)
-	if pn = payNow(billOf(x)); pn["route"] != "bank" || pn["why"] != "not_ready" {
+	if pn = payNow(billOf(x)); pn["route"] != "wallet" {
 		t.Fatalf("set up before wallet to wallet: %v", pn)
 	}
 	admin(`UPDATE bill_pay_settings SET shape = 2 WHERE tenant_id = $1`, buyerID)

@@ -24,6 +24,10 @@ type Doc struct {
 	Number  string `json:"number"`
 	PDFPath string `json:"pdf_path,omitempty"`
 	Voided  bool   `json:"voided,omitempty"`
+	// Label is what its box calls it, from the side reading it ("Purchase
+	// order", "Their invoice", "Their receipt"): the box's first row is
+	// Label and Number.
+	Label string `json:"label,omitempty"`
 }
 
 // Row is one figure of a step's document ("Total ₦1,400").
@@ -87,6 +91,120 @@ type Where struct {
 	// buyer's.
 	Link  uuid.UUID
 	Buyer bool
+	// Party is who the side reading deals with (the customer, the
+	// supplier, the business): with it the steps are titled from the
+	// reader's view ("You ordered", "Dangote billed you", "You paid
+	// ₦8,000"); without it (the public orders page) by their documents
+	// ("Order P-H2K9W1", "Invoice INV-0007").
+	Party string
+}
+
+// words titles a sale's steps for the side reading it (docs/spec, "A
+// sale's page": the timeline's words).
+type words struct {
+	w Where
+}
+
+// buying: the side reading bought (a linked buyer, or a person).
+func (v words) buying() bool { return v.w.Buyer || v.w.PersonChat != uuid.Nil }
+
+// voiced: titled from the reader's view.
+func (v words) voiced() bool { return v.w.Party != "" }
+
+func (v words) order(ref string) string {
+	switch {
+	case !v.voiced() && v.w.Buyer:
+		return "Purchase order " + ref
+	case !v.voiced():
+		return "Order " + ref
+	case v.buying():
+		return "You ordered"
+	}
+	return v.w.Party + " ordered"
+}
+
+func (v words) invoice(number string, draft bool) string {
+	switch {
+	case !v.voiced():
+		return "Invoice " + number
+	case v.w.Buyer:
+		return v.w.Party + " billed you"
+	case v.buying():
+		return v.w.Party + " invoiced you"
+	case draft:
+		return "Invoice for " + v.w.Party
+	}
+	return "You invoiced " + v.w.Party
+}
+
+func (v words) invoiceVoided(number string) string {
+	switch {
+	case !v.voiced():
+		return "Invoice " + number + " voided"
+	case v.w.Buyer:
+		return v.w.Party + " voided their bill"
+	case v.buying():
+		return v.w.Party + " voided their invoice"
+	}
+	return "You voided the invoice"
+}
+
+func (v words) paid(number string, kobo int64) string {
+	switch {
+	case !v.voiced() && number == "":
+		return "Paid"
+	case !v.voiced():
+		return "Paid · receipt " + number
+	case v.buying():
+		return "You paid " + receipts.Naira(kobo)
+	}
+	return v.w.Party + " paid " + receipts.Naira(kobo)
+}
+
+func (v words) receiptVoided(number string) string {
+	switch {
+	case !v.voiced():
+		return "Receipt " + number + " voided"
+	case v.buying():
+		return v.w.Party + " voided their receipt"
+	}
+	return "You voided the receipt"
+}
+
+func (v words) credit(number string, kobo int64) string {
+	switch {
+	case !v.voiced():
+		return "Credit note " + number
+	case v.buying():
+		return v.w.Party + " credited you " + receipts.Naira(kobo)
+	}
+	return "You credited " + v.w.Party + " " + receipts.Naira(kobo)
+}
+
+// label is what a document's box calls it: the buyer's side reads the
+// seller's papers as theirs.
+func (v words) label(docType string) string {
+	switch docType {
+	case "order":
+		return "Order"
+	case "purchase":
+		return "Purchase order"
+	case "invoice":
+		return "Invoice"
+	case "bill":
+		return "Their invoice"
+	case "receipt":
+		if v.w.Buyer {
+			return "Their receipt"
+		}
+		return "Receipt"
+	case "credit":
+		if v.w.Buyer {
+			return "Their credit note"
+		}
+		return "Credit note"
+	}
+	return ""
 }
 
 // Paths are where a sale's documents' PDFs are, for the side reading it.
@@ -100,6 +218,7 @@ type Paths struct {
 
 // Build builds a sale's page.
 func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p Paths) (Detail, error) {
+	v := words{w}
 	d := Detail{Sale: s, Ordered: s.Order != nil, Invoiced: s.Invoice != nil && !s.Invoice.Draft, PaidBar: "none", Steps: []Step{}}
 	switch {
 	case s.State == Paid:
@@ -114,16 +233,15 @@ func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p 
 		d.InvoiceStatus = s.Invoice.Status
 	}
 	if o := s.Order; o != nil {
-		st := Step{Kind: "order", At: o.CreatedAt, Title: "Order " + o.Reference, Lines: o.Lines}
+		st := Step{Kind: "order", At: o.CreatedAt, Title: v.order(o.Reference), Lines: o.Lines}
 		docType := "order"
 		if w.Buyer {
 			docType = "purchase"
-			st.Title = "Purchase order " + o.Reference
 		}
 		amount := o.TotalKobo
 		st.AmountKobo = &amount
 		st.Rows = []Row{{Label: "Total", AmountKobo: o.TotalKobo}}
-		st.Doc = &Doc{Type: docType, ID: o.ID.String(), Number: o.Reference, PDFPath: p.Sale + "/order/pdf"}
+		st.Doc = &Doc{Type: docType, ID: o.ID.String(), Number: o.Reference, PDFPath: p.Sale + "/order/pdf", Label: v.label(docType)}
 		prog, msg, err := progressOf(ctx, tx, tenant, *o, w)
 		if err != nil {
 			return d, err
@@ -149,7 +267,7 @@ func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p 
 		invoices = append(invoices, *s.Invoice)
 	}
 	for _, x := range invoices {
-		st := Step{Kind: "invoice", At: x.At(), Title: "Invoice " + x.Number}
+		st := Step{Kind: "invoice", At: x.At(), Title: v.invoice(x.Number, x.Draft)}
 		amount := x.TotalKobo
 		st.AmountKobo = &amount
 		st.Lines = x.Lines
@@ -176,7 +294,7 @@ func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p 
 		if w.Buyer {
 			docType = "bill"
 		}
-		st.Doc = &Doc{Type: docType, ID: x.ID.String(), Number: x.Number, PDFPath: p.Sale + "/invoices/" + x.ID.String() + "/pdf", Voided: x.VoidedAt != nil}
+		st.Doc = &Doc{Type: docType, ID: x.ID.String(), Number: x.Number, PDFPath: p.Sale + "/invoices/" + x.ID.String() + "/pdf", Voided: x.VoidedAt != nil, Label: v.label(docType)}
 		msg, err := messageOf(ctx, tx, tenant, w, docType, x.ID.String(), x.Number)
 		if err != nil {
 			return d, err
@@ -184,20 +302,24 @@ func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p 
 		st.MessageID = msg
 		d.Steps = append(d.Steps, st)
 		if x.VoidedAt != nil {
-			d.Steps = append(d.Steps, Step{Kind: "cancel", At: *x.VoidedAt, Title: "Invoice " + x.Number + " voided", Words: "It is no longer to be paid"})
+			d.Steps = append(d.Steps, Step{Kind: "cancel", At: *x.VoidedAt, Title: v.invoiceVoided(x.Number), Words: "It is no longer to be paid"})
 		}
 	}
 	for _, r := range s.Receipt {
 		amount, left := r.AmountKobo, r.LeftKobo
-		st := Step{Kind: "payment", At: r.PaidAt, Title: "Paid · receipt " + r.Number, AmountKobo: &amount, LeftKobo: &left, Method: r.Method,
+		st := Step{Kind: "payment", At: r.PaidAt, Title: v.paid(r.Number, r.AmountKobo), AmountKobo: &amount, LeftKobo: &left, Method: r.Method,
 			Words: receipts.Naira(r.AmountKobo) + " · " + receipts.MethodWords(r.Method, r.Detail),
 			Rows:  []Row{{Label: "Still to pay after", AmountKobo: r.LeftKobo}},
-			Doc:   &Doc{Type: "receipt", ID: r.ID.String(), Number: r.Number, Voided: r.Voided}}
+			Doc:   &Doc{Type: "receipt", ID: r.ID.String(), Number: r.Number, Voided: r.Voided, Label: v.label("receipt")}}
+		if v.voiced() && !r.Voided {
+			// The title says the figure: the words say how.
+			st.Words = receipts.MethodWords(r.Method, r.Detail)
+		}
 		if p.Receipt != nil {
 			st.Doc.PDFPath = p.Receipt(r.ID)
 		}
 		if r.Voided {
-			st.Title = "Receipt " + r.Number + " voided"
+			st.Title = v.receiptVoided(r.Number)
 			st.Words += " · voided"
 			if r.VoidReason != "" {
 				st.Words += ": " + r.VoidReason
@@ -215,7 +337,7 @@ func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p 
 	}
 	for _, pt := range s.Unissued {
 		amount := pt.AmountKobo
-		st := Step{Kind: "payment", At: pt.At, Title: "Paid", AmountKobo: &amount, Words: receipts.Naira(pt.AmountKobo) + " counted"}
+		st := Step{Kind: "payment", At: pt.At, Title: v.paid("", pt.AmountKobo), AmountKobo: &amount, Words: receipts.Naira(pt.AmountKobo) + " counted"}
 		if pt.Undone {
 			st.Title, st.Words = "Payment undone", receipts.Naira(pt.AmountKobo)+" was counted, then undone"
 		}
@@ -223,10 +345,10 @@ func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p 
 	}
 	for _, c := range s.Credits {
 		amount := c.AmountKobo
-		st := Step{Kind: "credit", At: c.IssuedAt, Title: "Credit note " + c.Number, AmountKobo: &amount, Method: c.Method,
+		st := Step{Kind: "credit", At: c.IssuedAt, Title: v.credit(c.Number, c.AmountKobo), AmountKobo: &amount, Method: c.Method,
 			Words: receipts.ReasonWords(c.Reason) + "; kept as credit.",
 			Rows:  []Row{{Label: "Credit", AmountKobo: c.AmountKobo}},
-			Doc:   &Doc{Type: "credit", ID: c.ID.String(), Number: c.Number}}
+			Doc:   &Doc{Type: "credit", ID: c.ID.String(), Number: c.Number, Label: v.label("credit")}}
 		if p.Credit != nil {
 			st.Doc.PDFPath = p.Credit(c.ID)
 		}

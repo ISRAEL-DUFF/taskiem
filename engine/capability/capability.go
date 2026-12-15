@@ -258,6 +258,11 @@ type Field struct {
 	PII string
 	// Leaf: no properties below it.
 	Leaf bool
+	// MayIgnore (x-may-ignore): a rail may leave it out of its mapping
+	// without listing it under ignores. An optional input added to a
+	// capability after rails were published is marked so, and those rails
+	// stay valid.
+	MayIgnore bool
 }
 
 // Name is the field's dotted path.
@@ -290,11 +295,12 @@ func Fields(schema json.RawMessage) []Field {
 			var p struct {
 				Default    *json.RawMessage           `json:"default"`
 				PII        string                     `json:"x-pii"`
+				MayIgnore  bool                       `json:"x-may-ignore"`
 				Properties map[string]json.RawMessage `json:"properties"`
 				Items      json.RawMessage            `json:"items"`
 			}
 			_ = json.Unmarshal(s.Properties[n], &p)
-			f := Field{Path: append(slices.Clip(path), n), Required: required && slices.Contains(s.Required, n), PII: p.PII, Leaf: p.Properties == nil && len(p.Items) == 0}
+			f := Field{Path: append(slices.Clip(path), n), Required: required && slices.Contains(s.Required, n), PII: p.PII, Leaf: p.Properties == nil && len(p.Items) == 0, MayIgnore: p.MayIgnore}
 			if p.Default != nil {
 				f.HasDefault = true
 				_ = json.Unmarshal(*p.Default, &f.Default)

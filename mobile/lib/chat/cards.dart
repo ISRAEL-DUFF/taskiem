@@ -105,24 +105,51 @@ class CardFrame extends StatelessWidget {
 /// The card's frame on the conversation: its own message, not a bubble's
 /// box (docs/spec/mobile-app-look.md, "Cards in a conversation"): the card
 /// colour, rounder than a bubble, the sender's corner tight, a soft lift.
+///
+/// Its colour is the incoming bubble's (`t.chatIn`, [chatCardColor]): white
+/// in the light, the lifted grey in the dark, where the page's near-black
+/// card could not be told from the wallpaper (15 December 2026). Yours too,
+/// as in the light. No line round it in the dark: the grey sets it apart,
+/// as it does a bubble. What is inside goes in [onChatCard].
 BoxDecoration cardDecoration(BuildContext context, {required bool mine, required bool first}) {
-  final look = TkLook.of(context);
   final dark = TkTheme.of(context).mode == TkMode.dark;
   return BoxDecoration(
-    color: look.card,
+    color: chatCardColor(context),
     borderRadius: BorderRadius.only(
       topLeft: Radius.circular(first && !mine ? 6 : 20),
       topRight: Radius.circular(first && mine ? 6 : 20),
       bottomLeft: const Radius.circular(20),
       bottomRight: const Radius.circular(20),
     ),
-    border: dark ? Border.all(color: look.line) : null,
     boxShadow: dark
         ? null
         : const [
             BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 2),
             BoxShadow(color: Color(0x1F000000), offset: Offset(0, 8), blurRadius: 24, spreadRadius: -16),
           ],
+  );
+}
+
+/// A card's colour on the chat's wallpaper: the incoming bubble's.
+Color chatCardColor(BuildContext context) => TkTheme.tokens(context).chatIn;
+
+/// [child], drawn on a card on the chat's wallpaper ([chatCardColor]): in
+/// the dark with [tkLookDarkOnChatCard], so its soft boxes, plain buttons
+/// and hairlines (the look's, and the tokens' `tkSoft` and `border`) show
+/// on the card's grey; in the light as it is. Only where it is a card
+/// ([card], else a bubble's box). The same widgets in both themes, so what
+/// the card holds (opened, typed) stays as the theme changes.
+Widget onChatCard(BuildContext context, Widget child, {bool card = true}) {
+  final theme = TkTheme.of(context);
+  final dark = card && theme.mode == TkMode.dark && theme.look == null;
+  const on = tkLookDarkOnChatCard;
+  // The web's soft fill (a plain pill) and line are the card's grey or
+  // near it in the dark: a step lighter, as the look's.
+  return TkTheme(
+    mode: theme.mode,
+    own: dark ? theme.t.copyWith(tkSoft: on.soft, border: on.line) : theme.own,
+    look: dark ? on : theme.look,
+    child: child,
   );
 }
 
@@ -312,7 +339,8 @@ class CardButton extends StatelessWidget {
           child: icon == null
               ? Text(
                   label,
-                  maxLines: 1,
+                  maxLines: lines,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: tkText(size: 14, weight: 700, lineHeight: 1.2, color: ink),
                 )
@@ -471,8 +499,12 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
           // None while a payment from Taskiem is under way (sent for
           // approval, or paying): the line under the card says which.
           final wallet = b.pending == null && (ways.contains('wallet_now') || ways.contains('wallet_approval'));
+          // Paying bills from the wallet waits for a second person to
+          // approve it (four eyes): Pay from wallet shown, and off; the
+          // line under the card says whom it waits for.
+          final waits = b.pending?.state == 'setup_approval';
           if (b.dueKobo <= 0 || acts.bills!.paying(card.id ?? ref)) return const [];
-          if (transfer || wallet) {
+          if (transfer || wallet || waits) {
             return [
               PayButtons(
                 reference: ref,
@@ -480,8 +512,9 @@ List<Widget> cardActions(LinkDocCard card, CardActs acts, VoidCallback changed) 
                 busy: acts.busy,
                 transferOff: const ['asking', 'open', 'expired', 'part'].contains(b.transfer?.state),
                 onTransfer: transfer && acts.onTransfer != null ? () => acts.onTransfer!(card) : null,
-                onWallet: wallet && acts.onWallet != null ? () => acts.onWallet!(card) : null,
-                walletLabel: ways.contains('wallet_now') ? 'Pay from wallet' : 'Ask to pay from wallet',
+                onWallet: (wallet || waits) && acts.onWallet != null ? () => acts.onWallet!(card) : null,
+                walletOff: waits,
+                walletLabel: ways.contains('wallet_approval') ? 'Ask to pay from wallet' : 'Pay from wallet',
               ),
             ];
           }
@@ -810,12 +843,26 @@ class CardProgress extends StatelessWidget {
 /// wallet stays. [walletLabel] is "Ask to pay from wallet" for staff whose
 /// payment goes for approval. Either may be left out.
 class PayButtons extends StatelessWidget {
-  const PayButtons({super.key, this.onTransfer, this.onWallet, this.walletLabel = 'Pay from wallet', this.transferOff = false, this.busy = false, this.reference = '', this.amountKobo});
+  const PayButtons({
+    super.key,
+    this.onTransfer,
+    this.onWallet,
+    this.walletLabel = 'Pay from wallet',
+    this.transferOff = false,
+    this.walletOff = false,
+    this.busy = false,
+    this.reference = '',
+    this.amountKobo,
+  });
 
   final VoidCallback? onTransfer;
   final VoidCallback? onWallet;
   final String walletLabel;
   final bool transferOff;
+
+  /// Pay from wallet shown and off: paying bills from the wallet waits for
+  /// a second person to approve it.
+  final bool walletOff;
   final bool busy;
 
   /// The document's number and what is due, for a screen reader.
@@ -836,7 +883,11 @@ class PayButtons extends StatelessWidget {
             child: CardButton(label: 'Pay by transfer', icon: 'b-bank', lines: 2, busy: busy, semantics: 'Pay by transfer$tail', onTap: transferOff ? null : onTransfer),
           ),
         if (onTransfer != null && onWallet != null) const SizedBox(height: 6),
-        if (onWallet != null) CardButton(label: walletLabel, icon: 'b-wallet', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: onWallet),
+        if (onWallet != null)
+          Opacity(
+            opacity: walletOff ? 0.5 : 1,
+            child: CardButton(label: walletLabel, icon: 'b-wallet', lines: 2, primary: true, busy: busy, semantics: '$walletLabel$tail', onTap: walletOff ? null : onWallet),
+          ),
       ],
     );
   }
