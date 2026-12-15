@@ -23,7 +23,7 @@ import '../kit/sheet.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardPill, cardDecoration;
+import 'cards.dart' show CardPill, cardDecoration, onChatCard;
 import 'groups.dart' show pickOneOf;
 import 'made_tools.dart' show MadeAnswerCard, MadeRun, SchemaField, schemaFields;
 import 'my_chat.dart' show MyChatData, sayFailure;
@@ -496,7 +496,7 @@ class TheirAnswer extends StatelessWidget {
           width: (box.maxWidth * 0.86).clamp(0.0, 420.0),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: cardDecoration(context, mine: false, first: true),
-          child: Semantics(
+          child: onChatCard(context, Semantics(
             container: true,
             label: title,
             child: Column(
@@ -509,7 +509,7 @@ class TheirAnswer extends StatelessWidget {
                 Text(words, style: tkText(size: 14, lineHeight: 1.4, color: wordsColor ?? t.muted)),
               ],
             ),
-          ),
+          )),
         ),
       ),
     );

@@ -105,24 +105,51 @@ class CardFrame extends StatelessWidget {
 /// The card's frame on the conversation: its own message, not a bubble's
 /// box (docs/spec/mobile-app-look.md, "Cards in a conversation"): the card
 /// colour, rounder than a bubble, the sender's corner tight, a soft lift.
+///
+/// Its colour is the incoming bubble's (`t.chatIn`, [chatCardColor]): white
+/// in the light, the lifted grey in the dark, where the page's near-black
+/// card could not be told from the wallpaper (15 December 2026). Yours too,
+/// as in the light. No line round it in the dark: the grey sets it apart,
+/// as it does a bubble. What is inside goes in [onChatCard].
 BoxDecoration cardDecoration(BuildContext context, {required bool mine, required bool first}) {
-  final look = TkLook.of(context);
   final dark = TkTheme.of(context).mode == TkMode.dark;
   return BoxDecoration(
-    color: look.card,
+    color: chatCardColor(context),
     borderRadius: BorderRadius.only(
       topLeft: Radius.circular(first && !mine ? 6 : 20),
       topRight: Radius.circular(first && mine ? 6 : 20),
       bottomLeft: const Radius.circular(20),
       bottomRight: const Radius.circular(20),
     ),
-    border: dark ? Border.all(color: look.line) : null,
     boxShadow: dark
         ? null
         : const [
             BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 2),
             BoxShadow(color: Color(0x1F000000), offset: Offset(0, 8), blurRadius: 24, spreadRadius: -16),
           ],
+  );
+}
+
+/// A card's colour on the chat's wallpaper: the incoming bubble's.
+Color chatCardColor(BuildContext context) => TkTheme.tokens(context).chatIn;
+
+/// [child], drawn on a card on the chat's wallpaper ([chatCardColor]): in
+/// the dark with [tkLookDarkOnChatCard], so its soft boxes, plain buttons
+/// and hairlines (the look's, and the tokens' `tkSoft` and `border`) show
+/// on the card's grey; in the light as it is. Only where it is a card
+/// ([card], else a bubble's box). The same widgets in both themes, so what
+/// the card holds (opened, typed) stays as the theme changes.
+Widget onChatCard(BuildContext context, Widget child, {bool card = true}) {
+  final theme = TkTheme.of(context);
+  final dark = card && theme.mode == TkMode.dark && theme.look == null;
+  const on = tkLookDarkOnChatCard;
+  // The web's soft fill (a plain pill) and line are the card's grey or
+  // near it in the dark: a step lighter, as the look's.
+  return TkTheme(
+    mode: theme.mode,
+    own: dark ? theme.t.copyWith(tkSoft: on.soft, border: on.line) : theme.own,
+    look: dark ? on : theme.look,
+    child: child,
   );
 }
 

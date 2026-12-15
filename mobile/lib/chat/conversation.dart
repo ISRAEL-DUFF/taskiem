@@ -2467,7 +2467,7 @@ class _Bubble extends StatelessWidget {
                           // The card, then the time.
                           Padding(
                             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                            child: Column(
+                            child: onChatCard(context, Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -2491,7 +2491,7 @@ class _Bubble extends StatelessWidget {
                                   child: Align(alignment: Alignment.centerRight, child: stamp),
                                 ),
                               ],
-                            ),
+                            )),
                           )
                         else
                           Padding(
@@ -2592,7 +2592,7 @@ class _Bubble extends StatelessWidget {
                     width: (box.maxWidth * 0.86).clamp(0.0, 420.0),
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                     decoration: cardDecoration(context, mine: mine, first: first),
-                    child: LiveCard(m: tagged, items: live!.items, whose: live!.whose, stock: live!.stock, onOrder: onOrder),
+                    child: onChatCard(context, LiveCard(m: tagged, items: live!.items, whose: live!.whose, stock: live!.stock, onOrder: onOrder)),
                   ),
                 ),
               ),

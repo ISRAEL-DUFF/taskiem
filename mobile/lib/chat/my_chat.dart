@@ -42,7 +42,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
-import 'cards.dart' show CardButton, DiaryLine, PayButtons, cardDecoration;
+import 'cards.dart' show CardButton, DiaryLine, PayButtons, cardDecoration, chatCardColor, onChatCard;
 import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
 import 'composer.dart';
 import 'edits.dart';
@@ -1266,7 +1266,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
               width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               decoration: cardDecoration(context, mine: true, first: true),
-              child: card,
+              child: onChatCard(context, card),
             ),
           ),
         ),
@@ -1844,15 +1844,14 @@ class _OffersQuestionState extends State<_OffersQuestion> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     return Semantics(
       container: true,
       explicitChildNodes: true,
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-        child: Column(
+        decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(20)),
+        child: onChatCard(context, Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
@@ -1883,7 +1882,7 @@ class _OffersQuestionState extends State<_OffersQuestion> {
               ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -1908,13 +1907,13 @@ class _Note extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-        decoration: BoxDecoration(color: stop ? look.red.withValues(alpha: 0.12) : look.card, borderRadius: BorderRadius.circular(16)),
-        child: Row(
+        decoration: BoxDecoration(color: stop ? look.red.withValues(alpha: 0.12) : chatCardColor(context), borderRadius: BorderRadius.circular(16)),
+        child: onChatCard(context, Row(
           children: [
             Expanded(child: Text(text, style: tkText(size: 13.5, lineHeight: 1.4, color: stop && !(TkTheme.of(context).mode == TkMode.dark) ? look.redInk : t.text))),
             if (action != null && onAction != null) ...[const SizedBox(width: 8), CardButton(label: action!, primary: true, onTap: onAction)],
           ],
-        ),
+        )),
       ),
     );
   }

@@ -21,7 +21,7 @@ import 'bookings_page.dart' show orderStatus;
 import 'link_preview.dart' show LinkPreviewCard, LinkedText;
 import 'rating.dart' show RateCard;
 import 'receipts.dart' show CreditCardView, ReceiptCardView;
-import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration;
+import 'cards.dart' show CardActionRows, CardButton, CardPill, CardProgress, CardViewRow, cardDecoration, onChatCard;
 import 'chats.dart' show ChatAvatar;
 import 'saved_card.dart' show SavedCardView;
 import 'thread.dart';
@@ -413,7 +413,7 @@ class DoorBubble extends StatelessWidget {
             width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             decoration: cardDecoration(context, mine: mine, first: first),
-            child: Column(
+            child: onChatCard(context, Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -438,7 +438,7 @@ class DoorBubble extends StatelessWidget {
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],
-            ),
+            )),
           ),
         ),
       );

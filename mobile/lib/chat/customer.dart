@@ -48,6 +48,7 @@ import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
 import 'door.dart';
+import 'cards.dart' show chatCardColor, onChatCard;
 import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
 import 'thread.dart';
@@ -1509,13 +1510,12 @@ class _LineStates extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final shown = lines; // The server's order: the app, then WhatsApp.
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(16)),
-      child: Column(
+      decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(16)),
+      child: onChatCard(context, Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final l in shown)
@@ -1554,7 +1554,7 @@ class _LineStates extends StatelessWidget {
               ),
             ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -1668,7 +1668,7 @@ class _ReplyBox extends StatelessWidget {
                 child: Container(
                   width: 46,
                   height: 46,
-                  decoration: BoxDecoration(color: TkLook.of(context).card, shape: BoxShape.circle, boxShadow: lift),
+                  decoration: BoxDecoration(color: t.panel, shape: BoxShape.circle, boxShadow: lift),
                   alignment: Alignment.center,
                   child: TkIcon('plus', size: 22, stroke: 2, color: dark ? t.text : t.brand),
                 ),
@@ -1680,7 +1680,7 @@ class _ReplyBox extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minHeight: 46),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              decoration: BoxDecoration(color: TkLook.of(context).card, borderRadius: BorderRadius.circular(24), boxShadow: lift),
+              decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(24), boxShadow: lift),
               child: TapField(child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                 child: Material(

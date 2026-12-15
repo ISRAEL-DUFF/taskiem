@@ -1362,7 +1362,7 @@ class MadeAnswerCard extends StatelessWidget {
           width: (box.maxWidth * 0.86).clamp(0.0, 420.0),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: cardDecoration(context, mine: false, first: true),
-          child: failed ? _failed(context, a) : (a.type == 'list' ? _list(context, a) : _card(context, a)),
+          child: onChatCard(context, failed ? _failed(context, a) : (a.type == 'list' ? _list(context, a) : _card(context, a))),
         ),
       ),
     );
