@@ -84,6 +84,12 @@ const INVOICE: Record<string, CardStatus> = {
 
 /** The card's pill and progress. */
 export function cardStatus(card: DocCard, now = Date.now()): CardStatus {
+  if (card.claim)
+    return card.claim.status === "confirmed"
+      ? { word: "Counted", tone: "lime" }
+      : card.claim.status === "not_received"
+        ? { word: "Not received", tone: "plain" }
+        : { word: "Paid, they say", tone: "warn" };
   if (isDelivery(card))
     return (
       DELIVERY[card.event] ?? {
