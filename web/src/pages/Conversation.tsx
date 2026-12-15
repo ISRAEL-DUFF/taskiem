@@ -1,4 +1,5 @@
 import type { ToolKey } from "../lib/tools";
+import { SalesMenuLink, useMaySeeSales, useSalesNote } from "./Sales";
 import { useSavedPicks } from "./SavedPicks";
 import { shareQuestion } from "../lib/saved";
 import { SavedCardView } from "./SavedCard";
@@ -1303,6 +1304,9 @@ export function ConversationPane({
 }) {
   const { can } = useAuth();
   const write = can("chat.trade") && conv.state === "active";
+  // The ⋯ menu's Sales and its note ("2 sales · 3 purchases" both ways).
+  const salesOn = useMaySeeSales("link");
+  const salesNote = useSalesNote({ kind: "link", id: conv.link }, link?.role === "both", salesOn && !!link);
   const [messages, setMessages] = useState<LinkMessage[]>();
   const editRef = useRef<(t: EditTarget, text: string) => void>(undefined);
   // Stars being saved: a copy of a message read before the star was saved
@@ -2117,6 +2121,9 @@ export function ConversationPane({
             >
               Contact info
             </button>
+            {salesOn && (
+              <SalesMenuLink w={{ kind: "link", id: conv.link }} note={salesNote} onGo={close} />
+            )}
             {can("chat.trade") && (
               <>
                 <button

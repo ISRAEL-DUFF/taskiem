@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 import { PUBLIC, familyLink, familySchool } from "./familyschool";
+import { K as SALES_LINK, salesStandIn } from "./salesfixture";
 
 // Automated accessibility checks (axe: WCAG 2.1 A/AA and best practices)
 // on the console's pages, in the light and the dark theme, plus keyboard
@@ -678,6 +679,29 @@ for (const scheme of ["light", "dark"] as const)
       // The number in its last minutes: the warning colour.
       await expect(page.getByTestId("customer-transfer-card").getByTestId("transfer-time")).toHaveText(/^Expires in 2:\d\d$/);
       await check("/you/chats/{id}");
+      expect(found, found.join("\n\n")).toEqual([]);
+    });
+
+// A chat's sales and a sale's page (invoices-and-money-log.md §6.8), the
+// server's sales stood in for (chat-sales.spec.ts goes through the menu).
+for (const scheme of ["light", "dark"] as const)
+  for (const width of [390, 360])
+    test(`a chat's sales and a purchase pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      const found: string[] = [];
+      const check = async (where: string) => {
+        const vs = await axe(page);
+        if (vs.length > 0) found.push(describe(where, vs));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
+      };
+      await salesStandIn(page);
+      await page.goto(`/chat/link/${SALES_LINK}/sales`);
+      await expect(page.getByTestId("sales-totals")).toContainText("You still owe");
+      await check("/chat/link/{link}/sales");
+      await page.goto(`/chat/link/${SALES_LINK}/sales/p1?side=buyer`);
+      await expect(page.getByTestId("sale-end")).toHaveText("You still owe ₦17,000");
+      await check("/chat/link/{link}/sales/{sale}");
       expect(found, found.join("\n\n")).toEqual([]);
     });
 

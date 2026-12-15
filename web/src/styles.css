@@ -3457,3 +3457,70 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
   .tx-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
   .tx-pair > .card { margin: 0 0 16px; }
 }
+
+/* A chat's sales (pages/Sales.tsx; docs/spec/invoices-and-money-log.md §6.8). */
+.chat-menu a.menu-link .menu-note { display: block; font-size: 13px; font-weight: 400; color: var(--muted); line-height: 18px; }
+.sales-page { max-width: 760px; }
+.sales-sub { margin: -6px 0 16px; color: var(--muted); font-size: 13px; }
+.sales-switch { display: flex; margin: 0 0 4px; }
+.sales-switch button { flex: 1; }
+.sales-tiles { margin: 16px 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sales-tiles .stat-value.warn { color: var(--warn); }
+.sales-filters { flex-direction: column; align-items: stretch; }
+.sales-filters .search { flex: none; }
+.sales-row .title { white-space: normal; overflow-wrap: anywhere; }
+.sales-filters .segmented { align-self: flex-start; }
+.sales-month h2 { margin: 20px 0 8px; }
+.sale-amount { font-variant-numeric: tabular-nums; }
+.sale-amount.struck { text-decoration: line-through; color: var(--muted); }
+.sale-state { font-size: 13px; font-weight: 600; }
+.sale-state.ok { color: var(--ok); }
+.sale-state.warn { color: var(--warn); }
+.sale-state.muted { color: var(--muted); }
+.hero-amount.struck { text-decoration: line-through; text-decoration-thickness: 2px; opacity: 0.75; }
+.sale-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 16px 0; }
+.sale-stage { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sale-stage-bar { display: block; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.sale-stage-bar > span { display: block; height: 100%; background: var(--ok); border-radius: 999px; }
+.sale-stage.faint .sale-stage-bar > span { opacity: 0.35; }
+.sale-stage-label { font-size: 12.5px; color: var(--muted); }
+.sale-stage:nth-child(2) .sale-stage-label { text-align: center; }
+.sale-stage:nth-child(3) .sale-stage-label { text-align: right; }
+.sale-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.sale-actions .button, .sale-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.sale-actions svg { width: 16px; height: 16px; }
+.sale-steps { list-style: none; margin: 8px 0 0; padding: 0; }
+.sale-step { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding-bottom: 18px; }
+.sale-step:not(:last-child)::before { content: ""; position: absolute; left: 17px; top: 38px; bottom: 2px; width: 2px; background: var(--border); }
+.sale-step-mark { width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; background: var(--panel-2); color: var(--muted); }
+.sale-step-mark svg { width: 18px; height: 18px; }
+.sale-step.done .sale-step-mark { background: var(--tint); color: var(--ok); }
+.sale-step.owed .sale-step-mark { background: var(--tint-warn); color: var(--tint-warn-text); }
+.sale-step-body { min-width: 0; padding-top: 7px; }
+.sale-step-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sale-step-head strong { font-weight: 600; overflow-wrap: anywhere; }
+.sale-step-head time { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.sale-step-words { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.sale-step-words.warn { color: var(--warn); font-weight: 600; }
+.sale-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 8px 0 0; padding: 0; }
+.sale-chips li { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.sale-chips li.on { background: var(--tint); color: var(--tint-text); font-weight: 500; }
+.sale-doc { margin-top: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; }
+.sale-doc dl { margin: 0; }
+.sale-doc dl > div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-size: 13.5px; }
+.sale-doc dt { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.sale-doc dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.sale-doc.voided dd { text-decoration: line-through; color: var(--muted); }
+.sale-doc-void { margin: 0 0 2px; font-size: 12.5px; font-weight: 600; color: var(--danger); }
+.sale-doc-open { border-top: 1px solid var(--border); margin-top: 6px; }
+.sale-doc-open a { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.sale-doc-open a:hover { text-decoration: underline; }
+.sale-step.end { padding-bottom: 0; }
+@media (max-width: 480px) {
+  .sales-tiles { gap: 8px; }
+  .sales-filters .segmented { align-self: stretch; }
+}
+/* The side or filter chosen keeps its fill under the pointer. */
+.sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand); color: #fff; }
+:root[data-theme="dark"] .sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand-dark); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand-dark); color: var(--brand-dark-text); } }
