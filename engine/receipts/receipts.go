@@ -582,6 +582,10 @@ func MethodOf(channel, kind, by string, walletChannel string) string {
 		return Cash
 	case kind == "card":
 		return Card
+	case channel == Other:
+		// Paid some other way, said by the customer and confirmed by the
+		// business (a payment claim, engine/matching).
+		return Other
 	case channel != "":
 		return Transfer
 	}

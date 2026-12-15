@@ -61,6 +61,47 @@ type DocCard struct {
 	// "You paid ₦1,400 by transfer" on the buyer's.
 	Receipt *ReceiptCard `json:"receipt,omitempty"`
 	Credit  *CreditCard  `json:"credit,omitempty"`
+	// Claim is a declared payment's claim (Event declared): the seller
+	// confirms it (Confirm ₦8,000 received) or did not get it, and both
+	// sides' cards say which (ClaimCardsTx).
+	Claim *ClaimCard `json:"claim,omitempty"`
+}
+
+// ClaimCard is a payment claim as its card carries it: the claim's id,
+// what was said, and where it stands: open, confirmed (CountedKobo, By the
+// seller's member who confirmed it, on the seller's side only) or
+// not_received.
+type ClaimCard struct {
+	ID          string     `json:"id"`
+	Status      string     `json:"status"`
+	AmountKobo  int64      `json:"amount_kobo"`
+	How         string     `json:"how"`
+	CountedKobo *int64     `json:"counted_kobo,omitempty"`
+	LeftKobo    *int64     `json:"left_kobo,omitempty"`
+	By          string     `json:"by,omitempty"`
+	At          *time.Time `json:"at,omitempty"`
+}
+
+// ClaimCardsTx writes where a claim stands into both sides' cards of it
+// (the pair is the claim's id): the seller's (the business in scope) as
+// given, then the other side's, entered through the door, without the
+// seller's member. The scope is the other side's from then on.
+func ClaimCardsTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID, c ClaimCard, by Actor) error {
+	raw, _ := json.Marshal(c)
+	if _, err := tx.Exec(ctx, `UPDATE link_messages SET card = card || jsonb_build_object('claim', $3::jsonb) WHERE tenant_id = $1 AND pair_id = $2 AND kind = 'card'`,
+		seller, uuid.MustParse(c.ID), raw); err != nil {
+		return err
+	}
+	detail, _ := json.Marshal(map[string]any{"claim": c.ID, "status": c.Status})
+	other, err := EnterTx(ctx, tx, link, "link.bill.claim", detail, by)
+	if err != nil {
+		return err
+	}
+	c.By = ""
+	raw, _ = json.Marshal(c)
+	_, err = tx.Exec(ctx, `UPDATE link_messages SET card = card || jsonb_build_object('claim', $3::jsonb) WHERE tenant_id = $1 AND pair_id = $2 AND kind = 'card'`,
+		other, uuid.MustParse(c.ID), raw)
+	return err
 }
 
 // ReceiptCard is a receipt as a card carries it, in a linked business's

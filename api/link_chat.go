@@ -941,7 +941,11 @@ type cardSide struct {
 // conversations, each in its own scope, the same message on both; it
 // answers the card's id.
 func (s *Server) postCards(ctx context.Context, link uuid.UUID, sides ...cardSide) uuid.UUID {
-	pair := uuid.Must(uuid.NewV7())
+	return s.postCardsAs(ctx, link, uuid.Must(uuid.NewV7()), sides...)
+}
+
+// postCardsAs is postCards with the card's id given (a claim's).
+func (s *Server) postCardsAs(ctx context.Context, link, pair uuid.UUID, sides ...cardSide) uuid.UUID {
 	for _, c := range sides {
 		if c.tenant == uuid.Nil {
 			continue
@@ -1031,6 +1035,20 @@ func (s *Server) billCards(ctx context.Context, link, seller, buyer uuid.UUID, r
 	return s.postCards(ctx, link,
 		cardSide{tenant: seller, mine: sellerActed, card: links.DocCard{Doc: links.DocInvoice, Event: event, Reference: reference, ID: reference, AmountKobo: amount, Note: note}},
 		cardSide{tenant: buyer, mine: !sellerActed, card: links.DocCard{Doc: links.DocBill, Event: event, Reference: reference, ID: reference, AmountKobo: amount, Note: note}})
+}
+
+// claimCards writes a declared payment's card into both sides'
+// conversations, the claim's id its pair, with the claim open: the seller
+// confirms it or did not get it, and both cards say which (claimTold).
+func (s *Server) claimCards(ctx context.Context, n links.Notice, seller, buyer uuid.UUID) uuid.UUID {
+	var amount int64
+	if n.AmountKobo != nil {
+		amount = *n.AmountKobo
+	}
+	claim := &links.ClaimCard{ID: n.Claim.String(), Status: "open", AmountKobo: amount, How: n.How}
+	return s.postCardsAs(ctx, n.Link, n.Claim,
+		cardSide{tenant: seller, mine: false, card: links.DocCard{Doc: links.DocInvoice, Event: n.Kind, Reference: n.Reference, ID: n.Reference, AmountKobo: n.AmountKobo, Note: n.Note, Claim: claim}},
+		cardSide{tenant: buyer, mine: true, card: links.DocCard{Doc: links.DocBill, Event: n.Kind, Reference: n.Reference, ID: n.Reference, AmountKobo: n.AmountKobo, Note: n.Note, Claim: claim}})
 }
 
 // --- from the phone ---

@@ -76,6 +76,7 @@ func (s *Server) customerDoorRoutes(r chi.Router) {
 	r.Post("/me/chats/{id}/orders/confirm", s.personConfirmOrder)
 	r.Get("/me/chats/{id}/invoices/{invoice}/transfer", s.getCustomerTransfer)
 	r.Post("/me/chats/{id}/invoices/{invoice}/transfer", s.askCustomerTransfer)
+	r.Post("/me/chats/{id}/invoices/{invoice}/declare", s.declarePersonPaid) // I paid another way (payment_claims.go)
 	// Receipts, credit notes and an order's transfer (receipts.go,
 	// customer_order_transfer.go).
 	s.personReceiptRoutes(r)
@@ -1028,6 +1029,15 @@ func personRepeat(ctx context.Context, tx pgx.Tx, person, conv uuid.UUID, client
 // copies through the door, in one transaction; fresh is false for a repeat
 // of a client_id.
 func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text, clientID string, f *sentFile, card *customerCard, pv *madePreview) (personMessage, bool, error) {
+	return s.personSendWith(ctx, person, chatID, text, clientID, f, card, pv, nil)
+}
+
+// personSendWith is personSend with before, run in the business's scope
+// once the door is entered and before the message is written: the
+// business's thread and the message's id (a claim card's claim,
+// payment_claims.go). Its error refuses the message.
+func (s *Server) personSendWith(ctx context.Context, person uuid.UUID, chatID, text, clientID string, f *sentFile, card *customerCard, pv *madePreview,
+	before func(tx pgx.Tx, tenant, thread, message uuid.UUID) error) (personMessage, bool, error) {
 	out := personMessage{ID: uuid.Must(uuid.NewV7()), Mine: true, Kind: "text", Body: text, Line: lineApp, Preview: pv.view()}
 	if f != nil {
 		out.Kind, out.Attachment = "media", f.view()
@@ -1131,6 +1141,11 @@ func (s *Server) personSend(ctx context.Context, person uuid.UUID, chatID, text,
 			_, err := s.joinAppTx(ctx, sp, tenant, thread, false)
 			return err
 		})
+		if before != nil {
+			if err := before(tx, tenant, thread, out.ID); err != nil {
+				return err
+			}
+		}
 
 		if out.CreatedAt, _, err = s.writeAppMessageTx(ctx, tx, appMessage{id: out.ID, tenant: tenant, thread: thread, subject: subject, person: person,
 			fromPerson: true, kind: out.Kind, text: text, card: card, bizFile: bizFile, personFile: f, clientID: clientID, preview: pv, bizPreview: bizPreview}); err != nil {

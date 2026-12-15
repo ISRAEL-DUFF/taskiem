@@ -118,6 +118,7 @@ func init() {
 	for _, m := range []string{"GET", "POST"} {
 		alwaysOn[m+" /v1/me/chats/{id}/invoices/{invoice}/transfer"] = "a person's own invoice from a business, through the customer door, which checks the business's parts itself (customer.pay)"
 	}
+	alwaysOn["POST /v1/me/chats/{id}/invoices/{invoice}/declare"] = "a person says they paid their own invoice another way, a card in their chat through the customer door (customer.chat), which checks the business's parts itself"
 	alwaysOn["GET /v1/me/chats/{id}/sales/{sale}/invoices/{invoice}/pdf"] = "a person's own invoice of a sale with a business, through the customer door (customer.sales, sales.go): what they bought stays theirs to read"
 	alwaysOn["POST /v1/me/chat-link/preview"] = "links a person's own chat account"
 	alwaysOn["POST /v1/me/chat-link/refuse"] = "links a person's own chat account"

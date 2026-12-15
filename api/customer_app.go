@@ -105,6 +105,13 @@ type customerCard struct {
 	// order's): it is paid through its invoice, so the card offers no way
 	// to pay of its own ("Invoiced as INV-0007"). Never kept.
 	Invoice *orderInvoice `json:"invoice,omitempty"`
+	// Claim is a claim card's claim (type claim, payment_claims.go): the
+	// person said they paid the invoice another way; as it stands now.
+	Claim *claimCardView `json:"claim,omitempty"`
+	// CanDeclare, on the person's side only, on an invoice card still due:
+	// "I paid another way" (POST /v1/me/chats/{id}/invoices/{invoice}/
+	// declare). Never kept.
+	CanDeclare bool `json:"can_declare,omitempty"`
 }
 
 // orderInvoice is the invoice an order is paid through: its id, number

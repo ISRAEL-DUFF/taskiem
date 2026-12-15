@@ -255,7 +255,7 @@ func (s *Server) placesOf(ctx context.Context, tenant uuid.UUID, invoice *uuid.U
 			}
 			// The app conversations its card went to.
 			rows, err := tx.Query(ctx, `SELECT DISTINCT m.conversation_id FROM customer_messages m JOIN customer_conversations c ON c.tenant_id = m.tenant_id AND c.id = m.conversation_id
-				WHERE m.tenant_id = $1 AND c.line = 'app' AND m.kind = 'card' AND m.card->>'type' = 'invoice' AND m.card->>'invoice_id' = $2`, tenant, x.ID.String())
+				WHERE m.tenant_id = $1 AND c.line = 'app' AND m.kind = 'card' AND m.card->>'type' IN ('invoice', 'claim') AND m.card->>'invoice_id' = $2`, tenant, x.ID.String())
 			if err != nil {
 				return err
 			}
@@ -793,6 +793,7 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 			paid, due := v.paid, v.due
 			c.Status, c.PaidKobo, c.DueKobo, c.PaidAt = v.status, &paid, &due, v.paidAt
 			if person && due > 0 && (v.status == "sent" || v.status == "part_paid" || v.status == "overdue") {
+				c.CanDeclare = true
 				c.WaysToPay = []string{}
 				if transfer {
 					c.WaysToPay = append(c.WaysToPay, "transfer")
@@ -825,7 +826,7 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 			}
 		}
 	}
-	return nil
+	return liveClaimsTx(ctx, tx, tenant, cards, person)
 }
 
 // --- reading: the business ---
@@ -1326,7 +1327,7 @@ func (s *Server) markCardsLive(ctx context.Context, business uuid.UUID, out []pe
 	for i := range out {
 		// The business's cards, and the person's own orders (an order
 		// placed in the chat is their card).
-		if c := out[i].Card; c != nil && (!out[i].Mine || c.Type == "order") {
+		if c := out[i].Card; c != nil && (!out[i].Mine || c.Type == "order" || c.Type == "claim") {
 			cards = append(cards, out[i].Card)
 		}
 	}

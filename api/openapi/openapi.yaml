@@ -12849,6 +12849,198 @@ paths:
                       $ref: '#/components/schemas/CreditNoteCard'
         default:
           $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/claims:
+    get:
+      operationId: listPaymentClaims
+      tags:
+      - Invoices
+      summary: Payments they say they made outside Taskiem
+      description: 'An invoice''s claims, oldest first (docs/spec/invoices-and-money-log.md §6.10): each a linked business''s or a person''s word that it paid some other way, open until the business confirms it or says it did not get it. Nothing counts until it is confirmed. A claim still to confirm carries `waiting`: money already in To match that could be it, offered so nothing is counted twice (never matched by itself). A person''s name is masked unless `reveal` (pii.reveal).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Its claims
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [claims]
+                properties:
+                  claims:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentClaim'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/claims/{claim}:
+    get:
+      operationId: getPaymentClaim
+      tags:
+      - Invoices
+      summary: One payment they say they made
+      description: 'One claim, as the confirm sheet opens: with `waiting` while it is still to confirm.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: claim
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The claim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentClaim'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/claims/{claim}/confirm:
+    post:
+      operationId: confirmPaymentClaim
+      tags:
+      - Invoices
+      summary: Confirm a payment made outside Taskiem
+      description: 'Counts what came in on the invoice through the money log and matching, as any payment is counted (part paid or paid, a receipt, a linked buyer''s bill, the sales lists): `entry_id` is money already waiting in To match (Use this payment), else a new entry is written (Record it apart; transfer, cash or other, on `paid_on`). The business''s figure wins over the claim''s; more than is left is the customer''s credit. Once per claim: confirming it again answers the claim as it is, counting nothing. A claim not received may still be confirmed. 202 `needs_approval` where a school''s cash threshold holds it for a second person.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: claim
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo]
+              properties:
+                amount_kobo:
+                  type: integer
+                  minimum: 1
+                how:
+                  type: string
+                  enum: [transfer, cash, other]
+                  description: The claim's when left out
+                paid_on:
+                  type: string
+                  description: A date (2026-12-15) or a time (RFC 3339); now when left out
+                entry_id:
+                  type: string
+                  format: uuid
+                  description: Money already waiting in To match that is this payment
+      responses:
+        '200':
+          description: The claim, confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentClaim'
+        '202':
+          description: Waiting for a second person (a school's cash threshold)
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/claims/{claim}/decline:
+    post:
+      operationId: declinePaymentClaim
+      tags:
+      - Invoices
+      summary: Say a payment did not come
+      description: 'I didn''t get it: the claim is not received and nothing is counted; `words` (or "We haven''t received ₦N for INV-… yet. Please send the transfer receipt.") go to them as a message in the chat: the linked chat, quoting the claim''s card, or the person''s chat with the business. `told` false when it could not be sent. It may still be confirmed later; a confirmed claim is refused (409).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: claim
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                words:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: The claim, not received
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [claim, told]
+                properties:
+                  claim:
+                    $ref: '#/components/schemas/PaymentClaim'
+                  told:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
   /v1/receipts/{id}:
     get:
       operationId: getReceipt
@@ -13000,7 +13192,7 @@ paths:
       tags:
       - Links
       summary: Sales with a linked business
-      description: 'The seller''s side (Sales to X): its orders from the linked business and its invoices to it. The buyer''s side (Purchases from X), from its own rows only: its purchase orders the seller accepted, its bills, and the receipt and credit note cards the seller sent into the chat; the seller''s papers are read through the link (audited on both sides as link.bill.sale). Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      description: 'The seller''s side (Sales to X): its orders from the linked business and its invoices to it. The buyer''s side (Purchases from X), from its own rows only: its purchase orders the seller accepted, its bills, and the receipt and credit note cards the seller sent into the chat; the seller''s papers are read through the link (audited on both sides as link.bill.sale). Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.10.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -13324,7 +13516,7 @@ paths:
       tags:
       - You
       summary: Your orders with a business
-      description: 'Through the door (customer.sales, audited, taken even from a person the business blocked): the person''s orders with the business (made in the app, or found by their phone now and made since it was verified on their account) and the invoices sent to that phone since. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      description: 'Through the door (customer.sales, audited, taken even from a person the business blocked): the person''s orders with the business (made in the app, or found by their phone now and made since it was verified on their account) and the invoices sent to that phone since. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.10.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -19816,7 +20008,7 @@ paths:
       tags:
       - Customers
       summary: A customer''s sales
-      description: 'The business''s sales to the customer of this thread (both its lines, WhatsApp and the app): their orders (by their number and, in the app, as the person) and the invoices to them. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      description: 'The business''s sales to the customer of this thread (both its lines, WhatsApp and the app): their orders (by their number and, in the app, as the person) and the invoices to them. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.10.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -20083,7 +20275,7 @@ paths:
       tags:
       - Customers
       summary: A customer''s sales, by one of their documents
-      description: 'For a customer with no thread (one on Telegram): the business''s sales to the customer of an order (order:<reference>) or an invoice (invoice:<id or number>). 400 for any other who. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.8.'
+      description: 'For a customer with no thread (one on Telegram): the business''s sales to the customer of an order (order:<reference>) or an invoice (invoice:<id or number>). 400 for any other who. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.10.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -34705,6 +34897,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/invoices/{invoice}/declare:
+    post:
+      operationId: declareMyInvoicePaid
+      tags:
+      - You
+      summary: I paid another way
+      description: 'The person says they paid one of their own invoices from this business outside Taskiem (transfer, cash or other, with a note): a "Paid, they say" card (`type` claim) goes into both copies of the chat, the business''s with Confirm and I didn''t get it. Nothing is counted until the business confirms it. A `client_id` sent again answers the first (200). 404 for an invoice that is not theirs; 409 when nothing is left to pay.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo, how]
+              properties:
+                amount_kobo:
+                  type: integer
+                  minimum: 1
+                how:
+                  type: string
+                  enum: [transfer, cash, other]
+                note:
+                  type: string
+                  maxLength: 500
+                client_id:
+                  type: string
+                  maxLength: 80
+      responses:
+        '201':
+          description: The card, sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonMessage'
+        '200':
+          description: The card sent before with this client_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonMessage'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/orders/confirm:
@@ -66026,6 +66279,8 @@ components:
           type: string
           enum: [order, purchase, invoice, bill, delivery, dispatch, receipt, credit]
           description: Our own document it names (delivery, a rider's order for a delivery; dispatch, the business's delivery; receipt, a payment's receipt, event issued or voided; credit, a credit note, event issued)
+        claim:
+          $ref: '#/components/schemas/ClaimCard'
         event:
           type: string
           description: What happened to it (ordered, accept, delivered, bill, queried, resolved, …)
@@ -66074,6 +66329,126 @@ components:
               type: string
               format: date-time
               description: When the offer lapses unless answered
+    PaymentClaim:
+      type: object
+      additionalProperties: false
+      required: [id, invoice_id, invoice_number, source, from, amount_kobo, how, status, created_at, left_kobo]
+      description: 'A payment a linked business or a person says they made outside Taskiem, on the business''s invoice (payment_claims): open, confirmed (counted through the money log, `entry_id`, its receipt `receipt_number`) or not_received.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The claim; also its card's id in the chat
+        invoice_id:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+        source:
+          type: string
+          enum: [link, person]
+        link_id:
+          type: string
+          format: uuid
+        thread_id:
+          type: string
+          format: uuid
+          description: A person's chat with the business
+        from:
+          type: string
+          description: Who said it (a person's name masked unless revealed)
+        amount_kobo:
+          type: integer
+          description: What they said they paid
+        how:
+          type: string
+          enum: [transfer, cash, other]
+        note:
+          type: string
+        status:
+          type: string
+          enum: [open, confirmed, not_received]
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+        decided_by_name:
+          type: string
+          description: Who confirmed it or said it did not come, by name
+        counted_kobo:
+          type: integer
+          description: What the business counted (its figure wins)
+        counted_how:
+          type: string
+          enum: [transfer, cash, other]
+        entry_id:
+          type: string
+          format: uuid
+        payment_id:
+          type: string
+          format: uuid
+        decline_words:
+          type: string
+        receipt_number:
+          type: string
+        left_kobo:
+          type: integer
+          description: What is still to pay on the invoice now
+        waiting:
+          type: object
+          additionalProperties: false
+          required: [entry_id, amount_kobo, channel, received_at, name_matches]
+          description: Money already in To match that could be this payment (same amount, within 7 days, the payer's name the claim's first)
+          properties:
+            entry_id:
+              type: string
+              format: uuid
+            amount_kobo:
+              type: integer
+            channel:
+              type: string
+            received_at:
+              type: string
+              format: date-time
+            name_matches:
+              type: boolean
+    ClaimCard:
+      type: object
+      additionalProperties: false
+      required: [id, status, amount_kobo, how]
+      description: A payment claim on its card in a chat, as it stands
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [open, confirmed, not_received]
+        amount_kobo:
+          type: integer
+        how:
+          type: string
+          enum: [transfer, cash, other]
+        note:
+          type: string
+        invoice_id:
+          type: string
+        invoice_number:
+          type: string
+        counted_kobo:
+          type: integer
+        left_kobo:
+          type: integer
+        by:
+          type: string
+          description: Who confirmed it, on the business's side only
+        at:
+          type: string
+          format: date-time
+        receipt_number:
+          type: string
     LinkService:
       type: object
       additionalProperties: false
@@ -68261,11 +68636,16 @@ components:
       properties:
         type:
           type: string
-          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate, receipt, credit]
+          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate, receipt, credit, claim]
         receipt:
           $ref: '#/components/schemas/ReceiptCard'
         credit:
           $ref: '#/components/schemas/CreditNoteCard'
+        claim:
+          $ref: '#/components/schemas/ClaimCard'
+        can_declare:
+          type: boolean
+          description: 'On the person''s side only, on an invoice card still due: "I paid another way" (POST /v1/me/chats/{id}/invoices/{invoice}/declare)'
         paid_kobo:
           type: integer
           description: 'Live, on invoice, order and pay cards (both sides), as messages are read: what is paid on it now. `status` is then its state now too (an invoice: sent, part_paid, overdue, paid, void), never as sent.'
@@ -72062,6 +72442,22 @@ components:
         fee_kobo:
           type: integer
           description: The rail's fee on the transfer this payment was, when the rail reported it and the payment took the whole transfer; the business received amount_kobo less it
+        method:
+          type: string
+          enum: [transfer, wallet, card, cash, credit, other]
+          description: How the money came, as its receipt says
+        claimed:
+          type: boolean
+          description: A payment the customer said they made outside Taskiem, confirmed by the business
+        by_name:
+          type: string
+          description: Who counted it, by name (never their id)
+        payer:
+          type: string
+          description: The payer's name on the money, masked as the customer's is unless revealed
+        receipt_number:
+          type: string
+          description: Its receipt's number, once issued
     OrderInvoiced:
       type: object
       description: An order's invoice ("Invoice this order").
@@ -73637,7 +74033,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, kind, references, what, at, amount_kobo, paid_kobo, left_kobo, state, receipts, ordered, invoiced, paid, steps, side, title, title_party, pdf_path, actions]
-      description: 'A sale''s page (docs/spec/invoices-and-money-log.md §6.8).'
+      description: 'A sale''s page (docs/spec/invoices-and-money-log.md §6.10).'
       properties:
         id:
           type: string

@@ -623,7 +623,12 @@ func (s *Server) tellNotice(ctx context.Context, tenant, from uuid.UUID, n links
 		if n.Kind == "resolved" {
 			seller, buyer = from, tenant
 		}
-		card := s.billCards(ctx, n.Link, seller, buyer, n.Reference, n.Kind, n.Kind == "resolved", n.AmountKobo, n.Note)
+		var card uuid.UUID
+		if n.Kind == "declared" && n.Claim != uuid.Nil {
+			card = s.claimCards(ctx, n, seller, buyer)
+		} else {
+			card = s.billCards(ctx, n.Link, seller, buyer, n.Reference, n.Kind, n.Kind == "resolved", n.AmountKobo, n.Note)
+		}
 		s.tellHoldersSent(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "notice:"+n.ID.String(), link, func(l lang.Tag) (string, string) {
 			amount := ""
 			if n.AmountKobo != nil {

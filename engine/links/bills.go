@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/matching"
 )
 
 // Bills (L1, docs/spec/business-links.md §6): the buyer's copy of a linked
@@ -781,6 +782,9 @@ type Notice struct {
 	How        string    `json:"how,omitempty"`
 	Note       string    `json:"note,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
+	// Claim is a declared payment's claim on the seller's invoice
+	// (payment_claims): its card in the conversation is the claim's id.
+	Claim uuid.UUID `json:"-"`
 }
 
 // putNoticeTx writes a notice into the business in scope: the other side,
@@ -816,8 +820,23 @@ func DeclarePaidTx(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, bill string,
 		return b, Notice{}, uuid.Nil, err
 	}
 	b.DeclaredPaidKobo += amountKobo
+	var source uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT source_id FROM bills WHERE id = $1`, b.ID).Scan(&source); err != nil {
+		return b, Notice{}, uuid.Nil, err
+	}
+	// The seller keeps the claim on its invoice, one by one, until it
+	// confirms it (counted through matching) or did not get it (§6.3).
+	claim, link := uuid.Must(uuid.NewV7()), b.LinkID
+	var from string
+	if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, buyer).Scan(&from); err != nil {
+		return b, Notice{}, uuid.Nil, err
+	}
 	n, seller, err := tellOther(ctx, tx, buyer, b.LinkID, Notice{Kind: "declared", Reference: b.Reference, AmountKobo: &amountKobo, How: how, Note: note},
-		"link.bill.declared", by, nil)
+		"link.bill.declared", by, func(tx pgx.Tx) error {
+			return matching.AddPaidClaimTx(ctx, tx, otherOf(ctx, tx, source), matching.PaidClaim{ID: claim, InvoiceID: source, Source: matching.ClaimFromLink,
+				LinkID: &link, From: from, AmountKobo: amountKobo, How: how, Note: note})
+		})
+	n.Claim = claim
 	return b, n, seller, err
 }
 
@@ -889,6 +908,14 @@ func ResolveQueryTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, r
 			return err
 		})
 	return n, buyer, err
+}
+
+// otherOf is the business owning invoice, read in the other side's scope
+// once entered (tellOther's then).
+func otherOf(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) uuid.UUID {
+	var t uuid.UUID
+	_ = tx.QueryRow(ctx, `SELECT tenant_id FROM customer_invoices WHERE id = $1`, invoice).Scan(&t)
+	return t
 }
 
 // tellOther enters the other side of link and writes the notice there,
