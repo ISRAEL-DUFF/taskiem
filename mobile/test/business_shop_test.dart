@@ -18,6 +18,7 @@ import 'package:taskiem/chat/business_shop.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/shop.dart';
+import 'package:taskiem/kit/api_image.dart' show ApiImage;
 import 'package:taskiem/kit/kit.dart' show TkErrorBox;
 import 'package:taskiem/kit/look.dart' show TkCallout;
 import 'package:taskiem/main.dart';
@@ -76,13 +77,15 @@ http.Response _ok(Object body) => http.Response(jsonEncode(body), 200, headers: 
 
 /// The answers a supplier's shop and the order sheet read; what is sent,
 /// written down.
-Future<http.Response?> Function(http.Request) _server(List<String> sent, List<String> bodies) => (req) async {
+Future<http.Response?> Function(http.Request) _server(List<String> sent, List<String> bodies, {Map<String, Object>? list}) => (req) async {
   final p = req.url.path;
   final treat = treatAnswers(req);
   if (treat != null) return treat;
   if (req.method == 'GET') {
     return switch (p) {
-      '/v1/supplier-prices' => _ok({'suppliers': [_list]}),
+      '/v1/supplier-prices' => _ok({
+        'suppliers': [list ?? _list],
+      }),
       '/v1/item-links/L1' => _ok({'item_links': <Object>[]}),
       '/v1/stock/suppliers' => _ok({
         'suppliers': [
@@ -136,7 +139,7 @@ void main() {
   );
 
   /// Their shop, opened as the conversation opens it.
-  Future<ChatsData> open(WidgetTester t, {bool supplies = true, Prefs? prefs, TkMode mode = TkMode.light, String? item, Size size = const Size(390, 844)}) async {
+  Future<ChatsData> open(WidgetTester t, {bool supplies = true, Prefs? prefs, TkMode mode = TkMode.light, String? item, Size size = const Size(390, 844), Map<String, Object>? list}) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -144,7 +147,7 @@ void main() {
     bodies.clear();
     asked.clear();
     final f = Fixture('chats');
-    final chats = ChatsData(f.auth(also: _server(sent, bodies)), now: () => f.at, prefs: prefs)..load();
+    final chats = ChatsData(f.auth(also: _server(sent, bodies, list: list)), now: () => f.at, prefs: prefs)..load();
     await t.pumpWidget(TaskiemApp(mode: mode, home: ShopScreen(source: source(chats, supplies: supplies), item: item)));
     await settle(t);
     return chats;
@@ -168,6 +171,39 @@ void main() {
     expect(ShopBag.of('link:L1').lines, isEmpty);
     // A product sold in sizes: chosen on its own screen.
     expect(find.bySemanticsLabel('Choose a size of Canvas sneaker'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('their photos on the grid: read through the link, not their first letter', (t) async {
+    const photo = {'320': 'https://cdn.example/x-320.webp', '800': 'https://cdn.example/x-800.webp'};
+    final items = [
+      for (final i in _list['items']! as List<Object>) {...i as Map<String, Object>, 'photo': photo},
+    ];
+    await open(t, list: {..._list, 'items': items});
+    // Each tile its photo (the letter only while it comes, or if it cannot).
+    final paths = t.widgetList<ApiImage>(find.byType(ApiImage)).map((p) => p.path).toSet();
+    for (final id in ['rice', 'beans', 'gari', 'shoe']) {
+      expect(paths, contains('/v1/link-chats/L1/photo?item=$id&w=640'), reason: id);
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('+ on the grid says it is in the bag, once, with View bag', (t) async {
+    await open(t);
+    await press(t, find.bySemanticsLabel('Add Oloyin beans to the bag'));
+    expect(find.text('Oloyin beans is in your bag'), findsOneWidget);
+    // One more on the stepper: no second notice.
+    await press(t, find.bySemanticsLabel('One more Oloyin beans'));
+    expect(ShopBag.of('link:L1').lines, {'beans': 2});
+    expect(find.textContaining('is in your bag'), findsOneWidget);
+    // From their minimum: how many.
+    await press(t, find.bySemanticsLabel('Add Ofada rice to the bag'));
+    expect(find.text('2 × Ofada rice is in your bag'), findsOneWidget);
+    expect(find.textContaining('is in your bag'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('View bag'));
+    await settle(t);
+    expect(find.text('Your bag'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
     await t.pumpWidget(const SizedBox());
   });
 
@@ -318,6 +354,9 @@ void main() {
   testWidgets('the shop, an item with quantity prices, its sizes, the bag, the review and the list look as drawn, light and dark; pressable', (t) async {
     await open(t);
     await press(t, find.bySemanticsLabel('Add Ofada rice to the bag'));
+    // The notice that it is in the bag gone: the screen drawn alone.
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
     await press(t, find.bySemanticsLabel('Save Oloyin beans'));
     await expectPressable(t);
     await looks(t, 'business-shop');
@@ -337,6 +376,9 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await open(t);
     await press(t, find.bySemanticsLabel('Add Oloyin beans to the bag'));
+    // The notice that it is in the bag gone: the screen drawn alone.
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
     await press(t, find.bySemanticsLabel('List view: their prices as a list'));
     await looks(t, 'business-shop-list');
     await t.pumpWidget(const SizedBox());
