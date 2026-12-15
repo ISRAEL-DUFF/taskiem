@@ -835,6 +835,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         if (d != null || rows.isNotEmpty)
           TkDocBox(
             rows: rows,
+            head: d == null || (d.label ?? '').isEmpty ? null : (label: d.label!, value: d.number),
             voided: voided,
             open: open,
             semantics: open == null || d == null ? null : '$open ${d.number}',

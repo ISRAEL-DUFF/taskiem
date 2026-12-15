@@ -301,7 +301,11 @@ void main() {
       expect(find.text('Paid in full'), findsOneWidget);
       expect(find.text('Accepted 21:10'), findsOneWidget, reason: 'Lagos time');
       expect(find.text('Delivered 21:28'), findsOneWidget);
-      expect(find.text('Credit note CRN-2026-0003'), findsOneWidget);
+      // Titled from the seller's view; each box keeps its document's number.
+      for (final w in ['Vedhub ordered', 'You invoiced Vedhub', 'Vedhub paid ₦1,400', 'You credited Vedhub ₦1,400', 'Bank transfer, Wema Bank', 'RCT-2026-0042', 'CRN-2026-0003']) {
+        expect(find.text(w), findsOneWidget, reason: w);
+      }
+      expect(find.text('Credit note'), findsOneWidget, reason: 'the credit note\'s box names it');
       expect(find.text('Remind them'), findsNothing);
       await looks(t, 'sale-page');
       await t.tap(find.bySemanticsLabel('Download all'));
@@ -363,6 +367,12 @@ void main() {
     testWidgets('part paid, the buyer business: Pay goes as on the bill\'s card; Download all in ⋯', (t) async {
       final (asks, _) = await open(t, 's3', rel: (f, also) => SalesWith.link(f.auth(also: also), 'k1'));
       expect(find.text('Purchase from Kola Supplies · 3 Dec'), findsOneWidget);
+      // Titled from the buyer's view; the boxes say whose papers they are.
+      for (final w in ['Kola Supplies billed you', 'You paid ₦20,000', 'You paid ₦11,250', 'Their invoice', 'You still owe']) {
+        expect(find.text(w), findsWidgets, reason: w);
+      }
+      expect(find.text('Their receipt'), findsNWidgets(2));
+      await looks(t, 'purchase-page');
       expect(find.text('No order'), findsOneWidget);
       expect(find.text('Part paid'), findsOneWidget);
       expect(find.bySemanticsLabel('Download all'), findsNothing);

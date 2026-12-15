@@ -67,7 +67,7 @@ Map<String, Object?> salePaidWithCredit() => {
     {
       'kind': 'order',
       'at': '2026-12-10T20:02:00Z',
-      'title': 'Order P-F8N6E3',
+      'title': 'Vedhub ordered',
       'message_id': 'm-order',
       'lines': [
         {'text': '1 × Phone case, black', 'amount_kobo': 120000},
@@ -82,23 +82,23 @@ Map<String, Object?> salePaidWithCredit() => {
         {'status': 'dispatched', 'at': '2026-12-10T20:20:00Z'},
         {'status': 'delivered', 'at': '2026-12-10T20:28:00Z'},
       ],
-      'doc': {'type': 'order', 'id': 'o2', 'number': 'P-F8N6E3', 'pdf_path': '/v1/customer-chats/c1/sales/s2/order/pdf'},
+      'doc': {'type': 'order', 'id': 'o2', 'number': 'P-F8N6E3', 'label': 'Order', 'pdf_path': '/v1/customer-chats/c1/sales/s2/order/pdf'},
     },
     {
       'kind': 'invoice',
       'at': '2026-12-10T20:28:00Z',
-      'title': 'Invoice INV-0008',
+      'title': 'You invoiced Vedhub',
       'words': 'Sent · due 17 Dec 2026',
       'rows': [
         {'label': 'Total', 'amount_kobo': 140000},
       ],
-      'doc': {'type': 'invoice', 'id': 'i8', 'number': 'INV-0008', 'pdf_path': '/v1/customer-chats/c1/sales/s2/invoices/i8/pdf'},
+      'doc': {'type': 'invoice', 'id': 'i8', 'number': 'INV-0008', 'label': 'Invoice', 'pdf_path': '/v1/customer-chats/c1/sales/s2/invoices/i8/pdf'},
     },
     {
       'kind': 'payment',
       'at': '2026-12-10T20:41:00Z',
-      'title': 'Paid · receipt RCT-2026-0042',
-      'words': '₦1,400 · by transfer, Wema Bank',
+      'title': 'Vedhub paid ₦1,400',
+      'words': 'Bank transfer, Wema Bank',
       'message_id': 'm-receipt',
       'amount_kobo': 140000,
       'left_kobo': 0,
@@ -106,18 +106,18 @@ Map<String, Object?> salePaidWithCredit() => {
       'rows': [
         {'label': 'Still to pay after', 'amount_kobo': 0},
       ],
-      'doc': {'type': 'receipt', 'id': 'r42', 'number': 'RCT-2026-0042', 'pdf_path': '/v1/receipts/r42/pdf'},
+      'doc': {'type': 'receipt', 'id': 'r42', 'number': 'RCT-2026-0042', 'label': 'Receipt', 'pdf_path': '/v1/receipts/r42/pdf'},
     },
     {
       'kind': 'credit',
       'at': '2026-12-10T20:43:00Z',
-      'title': 'Credit note CRN-2026-0003',
+      'title': 'You credited Vedhub ₦1,400',
       'words': 'A second transfer of ₦1,400 arrived after it was paid; kept as credit.',
       'amount_kobo': 140000,
       'rows': [
         {'label': 'Credit', 'amount_kobo': 140000},
       ],
-      'doc': {'type': 'credit', 'id': 'cr3', 'number': 'CRN-2026-0003', 'pdf_path': '/v1/credit-notes/cr3/pdf'},
+      'doc': {'type': 'credit', 'id': 'cr3', 'number': 'CRN-2026-0003', 'label': 'Credit note', 'pdf_path': '/v1/credit-notes/cr3/pdf'},
     },
   ],
 };
@@ -134,7 +134,7 @@ Map<String, Object?> salePartPaid({String side = 'buyer', String party = 'Kola S
     {
       'kind': 'invoice',
       'at': '2026-12-03T09:15:00Z',
-      'title': 'Invoice INV-0007',
+      'title': side == 'buyer' ? '$party billed you' : '$party invoiced you',
       'words': side == 'buyer' ? 'Sent to you · due 17 Dec 2026' : 'Sent · due 17 Dec 2026',
       'message_id': 'm-inv',
       'lines': [
@@ -145,31 +145,31 @@ Map<String, Object?> salePartPaid({String side = 'buyer', String party = 'Kola S
         {'label': 'Paid', 'amount_kobo': 3125000},
         {'label': 'Due', 'amount_kobo': 3125000},
       ],
-      'doc': {'type': side == 'buyer' ? 'bill' : 'invoice', 'id': side == 'buyer' ? 'b7' : 'i7', 'number': 'INV-0007', 'pdf_path': '/v1/link-chats/k1/sales/s3/invoices/i7/pdf'},
+      'doc': {'type': side == 'buyer' ? 'bill' : 'invoice', 'id': side == 'buyer' ? 'b7' : 'i7', 'number': 'INV-0007', 'label': side == 'buyer' ? 'Their invoice' : 'Invoice', 'pdf_path': '/v1/link-chats/k1/sales/s3/invoices/i7/pdf'},
     },
     {
       'kind': 'payment',
       'at': '2026-12-05T13:02:00Z',
-      'title': 'Paid · receipt RCT-2026-0031',
-      'words': '₦20,000 · from your Taskiem wallet',
+      'title': 'You paid ₦20,000',
+      'words': 'Taskiem wallet',
       'amount_kobo': 2000000,
       'left_kobo': 4250000,
       'rows': [
         {'label': 'Still to pay after', 'amount_kobo': 4250000},
       ],
-      'doc': {'type': 'receipt', 'id': 'r31', 'number': 'RCT-2026-0031', 'pdf_path': '/v1/link-chats/k1/receipts/r31/pdf'},
+      'doc': {'type': 'receipt', 'id': 'r31', 'number': 'RCT-2026-0031', 'label': side == 'buyer' ? 'Their receipt' : 'Receipt', 'pdf_path': '/v1/link-chats/k1/receipts/r31/pdf'},
     },
     {
       'kind': 'payment',
       'at': '2026-12-09T08:40:00Z',
-      'title': 'Paid · receipt RCT-2026-0036',
-      'words': '₦11,250 · by transfer, Wema Bank',
+      'title': 'You paid ₦11,250',
+      'words': 'Bank transfer, Wema Bank',
       'amount_kobo': 1125000,
       'left_kobo': 3125000,
       'rows': [
         {'label': 'Still to pay after', 'amount_kobo': 3125000},
       ],
-      'doc': {'type': 'receipt', 'id': 'r36', 'number': 'RCT-2026-0036', 'pdf_path': '/v1/link-chats/k1/receipts/r36/pdf'},
+      'doc': {'type': 'receipt', 'id': 'r36', 'number': 'RCT-2026-0036', 'label': side == 'buyer' ? 'Their receipt' : 'Receipt', 'pdf_path': '/v1/link-chats/k1/receipts/r36/pdf'},
     },
   ],
 };
@@ -184,7 +184,7 @@ Map<String, Object?> saleToRemind() => {
     {
       'kind': 'order',
       'at': '2026-12-12T10:00:00Z',
-      'title': 'Order P-H2K9W1',
+      'title': 'Vedhub ordered',
       'message_id': 'm-h2',
       'lines': [
         {'text': '20 × Phone case, black', 'amount_kobo': 2400000},
@@ -193,17 +193,17 @@ Map<String, Object?> saleToRemind() => {
         {'status': 'received', 'at': '2026-12-12T10:00:00Z'},
         {'status': 'accepted', 'at': '2026-12-12T10:05:00Z'},
       ],
-      'doc': {'type': 'order', 'id': 'o1', 'number': 'P-H2K9W1', 'pdf_path': '/v1/customer-chats/c1/sales/s1/order/pdf'},
+      'doc': {'type': 'order', 'id': 'o1', 'number': 'P-H2K9W1', 'label': 'Order', 'pdf_path': '/v1/customer-chats/c1/sales/s1/order/pdf'},
     },
     {
       'kind': 'invoice',
       'at': '2026-12-12T10:06:00Z',
-      'title': 'Invoice INV-0011',
+      'title': 'You invoiced Vedhub',
       'words': 'Sent · due 19 Dec 2026',
       'rows': [
         {'label': 'Total', 'amount_kobo': 2400000},
       ],
-      'doc': {'type': 'invoice', 'id': 'i11', 'number': 'INV-0011', 'pdf_path': '/v1/customer-chats/c1/sales/s1/invoices/i11/pdf'},
+      'doc': {'type': 'invoice', 'id': 'i11', 'number': 'INV-0011', 'label': 'Invoice', 'pdf_path': '/v1/customer-chats/c1/sales/s1/invoices/i11/pdf'},
     },
   ],
 };
@@ -218,7 +218,7 @@ Map<String, Object?> saleToInvoice() => {
     {
       'kind': 'order',
       'at': '2026-12-13T08:30:00Z',
-      'title': 'Order P-M4X7T2',
+      'title': 'Vedhub ordered',
       'lines': [
         {'text': '6 × Power bank 10,000mAh', 'amount_kobo': 4800000},
       ],
@@ -226,7 +226,7 @@ Map<String, Object?> saleToInvoice() => {
         {'status': 'received', 'at': '2026-12-13T08:30:00Z'},
         {'status': 'accepted', 'at': '2026-12-13T08:41:00Z'},
       ],
-      'doc': {'type': 'order', 'id': 'o8', 'number': 'P-M4X7T2', 'pdf_path': '/v1/customer-chats/c1/sales/s8/order/pdf'},
+      'doc': {'type': 'order', 'id': 'o8', 'number': 'P-M4X7T2', 'label': 'Order', 'pdf_path': '/v1/customer-chats/c1/sales/s8/order/pdf'},
     },
   ],
 };
@@ -243,12 +243,12 @@ Map<String, Object?> saleNotSent() => {
     {
       'kind': 'invoice',
       'at': '2026-12-13T09:00:00Z',
-      'title': 'Invoice INV-0012',
+      'title': 'Invoice for Vedhub',
       'state': 'not_sent',
       'rows': [
         {'label': 'Total', 'amount_kobo': 4800000},
       ],
-      'doc': {'type': 'invoice', 'id': 'i12', 'number': 'INV-0012', 'pdf_path': '/v1/customer-chats/c1/sales/s9/invoices/i12/pdf'},
+      'doc': {'type': 'invoice', 'id': 'i12', 'number': 'INV-0012', 'label': 'Invoice', 'pdf_path': '/v1/customer-chats/c1/sales/s9/invoices/i12/pdf'},
     },
   ],
 };
@@ -260,7 +260,7 @@ Map<String, Object?> saleCancelled() => {
     {
       'kind': 'order',
       'at': '2026-11-02T09:00:00Z',
-      'title': 'Order P-Z1R4D6',
+      'title': 'Vedhub ordered',
       'message_id': 'm-z1',
       'lines': [
         {'text': 'Cables 1m × 100', 'amount_kobo': 4500000},
@@ -270,7 +270,7 @@ Map<String, Object?> saleCancelled() => {
         {'status': 'accepted', 'at': '2026-11-02T09:20:00Z'},
         {'status': 'cancelled', 'at': '2026-11-03T11:00:00Z'},
       ],
-      'doc': {'type': 'order', 'id': 'o6', 'number': 'P-Z1R4D6', 'pdf_path': '/v1/customer-chats/c1/sales/s6/order/pdf'},
+      'doc': {'type': 'order', 'id': 'o6', 'number': 'P-Z1R4D6', 'label': 'Order', 'pdf_path': '/v1/customer-chats/c1/sales/s6/order/pdf'},
     },
     {'kind': 'cancel', 'at': '2026-11-03T11:00:00Z', 'title': 'Cancelled', 'words': 'The order was cancelled'},
   ],
