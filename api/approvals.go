@@ -281,7 +281,8 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := result.Status
-	s.diaryChange(r.Context(), p, s.decisionWords(r, run, step, req.Decision))
+	words, about := s.decisionWords(r, run, step, req.Decision)
+	s.diaryAbout(r.Context(), p, about, words)
 	writeJSON(w, http.StatusOK, map[string]any{"run_id": run, "step_id": step, "status": status, "level": result.Level + 1, "levels": result.Levels, "self_approved": result.SelfApproved})
 }
 
@@ -300,23 +301,41 @@ func (s *Server) voteRefused(w http.ResponseWriter, r *http.Request, err error) 
 	}
 }
 
-// decisionWords is a decision's diary line: "Approved Pay Bayo Rice Mills
-// (Pay supplier bills)".
-func (s *Server) decisionWords(r *http.Request, run uuid.UUID, step, decision string) string {
-	name, flow := step, ""
+// decisionWords is a decision's diary line and what it is about. On the
+// storefront's order workflow it is the order's step: "You accepted order
+// P-F8N6E3", "You declined order P-F8N6E3", "You delivered order
+// P-F8N6E3"; any other "You approved Pay Bayo Rice Mills", the workflow
+// named only for a step with no name of its own ("You approved ok (Loans)").
+func (s *Server) decisionWords(r *http.Request, run uuid.UUID, step, decision string) (string, historyAbout) {
+	name, flow, ref := step, "", ""
+	var named, shop bool
 	_ = s.tx(r, func(tx pgx.Tx) error {
-		return tx.QueryRow(r.Context(), `SELECT COALESCE(NULLIF(taskiem_step_name(wv.definition, $2), ''), $2), w.name FROM runs x
+		return tx.QueryRow(r.Context(), `SELECT COALESCE(NULLIF(taskiem_step_name(wv.definition, $2), ''), $2), COALESCE(taskiem_step_name(wv.definition, $2), '') <> '', w.name,
+				x.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order'),
+				COALESCE((SELECT o.reference FROM storefront_orders o WHERE o.run_id = x.id LIMIT 1), '')
+			FROM runs x
 			JOIN workflows w ON w.id = x.workflow_id JOIN workflow_versions wv ON wv.workflow_id = x.workflow_id AND wv.version = x.version
-			WHERE x.id = $1`, run, step).Scan(&name, &flow)
+			WHERE x.id = $1`, run, step).Scan(&name, &named, &flow, &shop, &ref)
 	})
-	verb := "Approved"
-	if decision != "approved" {
-		verb = "Declined"
+	approved := decision == "approved"
+	if shop && ref != "" {
+		switch {
+		case step == "decide" && approved:
+			return orderStepWords("accept", ref, ""), historyAbout{OrderRef: ref, OrderStep: "accept"}
+		case step == "decide":
+			return orderStepWords("decline", ref, ""), historyAbout{OrderRef: ref, OrderStep: "decline"}
+		case (step == "done" || step == "done_paid") && approved:
+			return orderStepWords("delivered", ref, ""), historyAbout{OrderRef: ref, OrderStep: "delivered"}
+		}
 	}
-	if flow == "" {
-		return verb + " " + name
+	verb := "You approved"
+	if !approved {
+		verb = "You rejected"
 	}
-	return fmt.Sprintf("%s %s (%s)", verb, name, flow)
+	if named || flow == "" {
+		return verb + " " + name, historyAbout{}
+	}
+	return fmt.Sprintf("%s %s (%s)", verb, name, flow), historyAbout{}
 }
 
 // shopOrderStep is the SQL condition for an approval (alias a) of the

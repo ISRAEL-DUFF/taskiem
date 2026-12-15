@@ -116,8 +116,11 @@ var (
 		{Name: "price", Title: "Price (₦)", Type: "number"},
 		{Name: "duration_minutes", Title: "Minutes", Type: "integer", Required: true},
 		{Name: "capacity", Title: "Customers at once", Type: "integer"},
+		{Name: "comes_to_you", Title: "Comes to you", Type: "boolean"},
+		{Name: "travels_to", Title: "Travels to", Type: "text"},
 	}
-	serviceMapping = storefront.Columns{Name: "name", Price: "price", PriceUnit: "naira", Duration: "duration_minutes", Capacity: "capacity"}
+	serviceMapping = storefront.Columns{Name: "name", Price: "price", PriceUnit: "naira", Duration: "duration_minutes", Capacity: "capacity",
+		ComesToYou: "comes_to_you", TravelsTo: "travels_to"}
 )
 
 var (

@@ -110,12 +110,15 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 	if err != nil {
 		return shop, err
 	}
-	shop.all = items
+	// Every item an order's line may name: the products, and each one's
+	// sizes and colours as items of their own (the copy keeps them on
+	// their product only).
+	shop.all = storefront.WithSizes(items)
 	for _, it := range items {
 		if it.VariantOf != "" || it.DurationMinutes > 0 {
 			continue
 		}
-		x := shopItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Description: it.Description, Category: it.Category, Photo: it.Photo["800"],
+		x := shopItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Description: it.Description, Category: it.Category, Photo: it.Photo.Near(800),
 			Available: available(it), FewLeft: fewOf(it.Stock)}
 		for _, sz := range it.Sizes {
 			price := sz.PriceKobo
@@ -229,32 +232,12 @@ func (s *Server) doorServiceTimes(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		it, svc, ok := findLinkService(b.services, id)
-		if !ok {
-			return errDoorNone
+		got, ok, err := serviceTimesTx(r.Context(), tx, b, id, day, time.Now())
+		if err == nil && !ok {
+			err = errDoorNone
 		}
-		out.Service = serviceOut(it)
-		now := time.Now()
-		from, to := bookingWindow(b.avail, now)
-		busy, err := busyTx(r.Context(), tx, b.storefront, from, to)
-		if err != nil {
-			return err
-		}
-		for _, date := range b.avail.Dates(now) {
-			slots := b.avail.Slots(svc, date, now, busy)
-			if len(slots) == 0 {
-				continue
-			}
-			key := date.Format(time.DateOnly)
-			if key == day || (day == "" && len(out.Days) == 0) {
-				out.Day = key
-				for _, t := range slots {
-					out.Times = append(out.Times, t.UTC())
-				}
-			}
-			out.Days = append(out.Days, key)
-		}
-		return nil
+		out = got
+		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
@@ -280,8 +263,11 @@ type doorOrder struct {
 	// prepared): POST /v1/me/payments {order}.
 	PayFromWallet bool `json:"pay_from_wallet"`
 	// Delivery: the rider's progress, once a rider has taken it.
-	Delivery  *deliveryProgress `json:"delivery,omitempty"`
-	CreatedAt time.Time         `json:"created_at"`
+	Delivery *deliveryProgress `json:"delivery,omitempty"`
+	// Invoice: the order was invoiced (orderInvoiceTx); it is paid through
+	// its invoice, so Pay and PayFromWallet are false.
+	Invoice   *orderInvoice `json:"invoice,omitempty"`
+	CreatedAt time.Time     `json:"created_at"`
 }
 
 // deliveryProgress is a delivery as its customer follows it: the rider's
@@ -370,6 +356,13 @@ func (s *Server) doorOrders(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
+			// Invoiced: paid through its invoice, never on its own.
+			if x.Invoice, err = orderInvoiceTx(r.Context(), tx, c.Business, o.ID); err != nil {
+				return err
+			}
+			if x.Invoice != nil {
+				x.Pay = false
+			}
 			out = append(out, x)
 		}
 		return nil
@@ -446,6 +439,12 @@ func (s *Server) payLinkTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, r
 	// The one rule Orders on You's Pay follows (storefront.PayableNow,
 	// taskiem_order_payable_now): a closed order is handed no link, and
 	// each other refusal says why.
+	// Invoiced: paid through its invoice, never by a link of its own.
+	if inv, err := orderInvoiceTx(ctx, tx, business, o.ID); err != nil {
+		return "", 0, err
+	} else if inv != nil {
+		return "", 0, errOrderInvoiced(inv)
+	}
 	due := o.BalanceKobo()
 	switch {
 	case o.PaidInShares && slices.Contains(storefront.PayableStatuses, o.Status):

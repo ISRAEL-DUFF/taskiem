@@ -9,7 +9,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
-import 'package:flutter/rendering.dart' show RenderDecoratedBox, RenderProxyBox, RenderSliver, RenderSliverMultiBoxAdaptor, ScrollCacheExtent, SemanticsConfiguration, SemanticsHintOverrides;
+import 'package:flutter/rendering.dart' show RenderDecoratedBox, ScrollDirection, RenderProxyBox, RenderSliver, RenderSliverMultiBoxAdaptor, ScrollCacheExtent, SemanticsConfiguration, SemanticsHintOverrides;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -658,7 +658,10 @@ class ThreadViewState<T> extends State<ThreadView<T>> with SingleTickerProviderS
     _atEnd = end;
     final away = !near;
     final stuck = _sticky();
-    if (stuck != null && (stuck.label != _stuck.value?.label || stuck.top != _stuck.value?.top)) {
+    // Shown only while the reader scrolls (a finger, or its fling), as
+    // WhatsApp's: never while the thread places itself on opening.
+    final reading = scroll.position.userScrollDirection != ScrollDirection.idle;
+    if (reading && stuck != null && (stuck.label != _stuck.value?.label || stuck.top != _stuck.value?.top)) {
       _moving.value = true;
       _rest?.cancel();
       _rest = Timer(const Duration(milliseconds: 1200), () => _moving.value = false);
@@ -1441,7 +1444,9 @@ class BubbleFrame extends StatelessWidget {
 /// ChatHead.tsx HeadMenu (`.chat-menu`): the head's ⋯ menu, under its
 /// button and against its right edge; its entries, then nothing more on a
 /// phone (Keyboard is a computer's). A tap elsewhere or Back closes it.
-Future<void> showHeadMenu(BuildContext context, {required Rect at, required List<(String, VoidCallback)> items}) {
+/// [notes]: a short grey note at an item's end, by its words (Sales'
+/// "14 · ₦486,500").
+Future<void> showHeadMenu(BuildContext context, {required Rect at, required List<(String, VoidCallback)> items, Map<String, String> notes = const {}}) {
   final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
   return Navigator.of(context).push<void>(
     PageRouteBuilder<void>(
@@ -1486,7 +1491,7 @@ Future<void> showHeadMenu(BuildContext context, {required Rect at, required List
                         for (final (label, onTap) in items)
                           TapArea(child: Semantics(
                             button: true,
-                            label: label,
+                            label: notes[label] == null ? label : '$label, ${notes[label]}',
                             onTap: () {
                                 Navigator.of(context).pop();
                                 onTap();
@@ -1494,6 +1499,7 @@ Future<void> showHeadMenu(BuildContext context, {required Rect at, required List
                             excludeSemantics: true,
                             child: _MenuItem(
                               label: label,
+                              note: notes[label],
                               onTap: () {
                                 Navigator.of(context).pop();
                                 onTap();
@@ -1516,8 +1522,9 @@ Future<void> showHeadMenu(BuildContext context, {required Rect at, required List
 /// `.chat-menu button`: 12 px 14 px, 44 px, 12 px corners, no shadow; the
 /// selection's tint while pressed.
 class _MenuItem extends StatefulWidget {
-  const _MenuItem({required this.label, required this.onTap});
+  const _MenuItem({required this.label, required this.onTap, this.note});
   final String label;
+  final String? note;
   final VoidCallback onTap;
 
   @override
@@ -1542,7 +1549,15 @@ class _MenuItemState extends State<_MenuItem> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(color: _down ? t.chatSelect : null, borderRadius: BorderRadius.circular(12)),
-        child: Text(widget.label, style: tkText(size: 15, weight: 500, lineHeight: 1.33, color: t.text)),
+        child: widget.note == null
+            ? Text(widget.label, style: tkText(size: 15, weight: 500, lineHeight: 1.33, color: t.text))
+            : Row(
+                children: [
+                  Flexible(child: Text(widget.label, style: tkText(size: 15, weight: 500, lineHeight: 1.33, color: t.text))),
+                  const SizedBox(width: 16),
+                  Text(widget.note!, maxLines: 1, softWrap: false, style: tkText(size: 13, lineHeight: 1.33, color: t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                ],
+              ),
       ),
     );
   }

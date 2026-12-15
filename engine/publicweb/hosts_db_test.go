@@ -187,7 +187,9 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// The customer's own account number on their invoice's page (W3): the number and bank only.
 		"taskiem_public_invoice_own_account(bytea)": true,
 		// A school receipt's verification page (B5): Valid or Voided, the school, the amount and the date, by the receipt's token.
-		"taskiem_public_school_receipt(bytea)":          true,
+		"taskiem_public_school_receipt(bytea)": true,
+		// Any business's receipt or credit note, and a school's, by its token (01496).
+		"taskiem_public_receipt(bytea)":                 true,
 		"taskiem_public_report_card(bytea)":             true,
 		"taskiem_public_school_family_card(bytea,uuid)": true,
 		// A school family's page (B6): the link, the family's students, invoices, receipts and requests, and what its forms send to the inbox.
@@ -201,6 +203,10 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// A customer's page (decision 0060, R5): their open lines with nothing personal, and paying towards the total.
 		"taskiem_public_customer_link(bytea)": true, "taskiem_public_customer_link_request(bytea,text,bigint)": true,
 		"taskiem_public_customer_link_payment(bytea)": true, "taskiem_public_customer_link_own_account(bytea)": true,
+		// A customer's "Your orders" page (orderslink.go, 01502).
+		"taskiem_public_orders_link(bytea)": true, "taskiem_public_orders_link_code_ask(bytea,bytea,bytea,bytea)": true,
+		"taskiem_public_orders_link_code_check(bytea,bytea)": true, "taskiem_public_orders_link_refresh(bytea)": true,
+		"taskiem_public_orders_link_pdf(bytea,text)": true,
 		// Forms that sell (L0, L3 and its review): a keep only for an order form that follows up and was not sent, which of a
 		// published storefront's forms follow up, and a restore link of the site's business: claimed once by its hash (the
 		// choice only), its page before it is used (the form it restores), and its Stop (nothing read back).

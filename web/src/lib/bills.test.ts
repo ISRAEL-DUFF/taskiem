@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billHero, billsDue, billStatus, type Bill } from "./bills";
+import { approverLine, billHero, billsDue, billStatus, namesWords, payFromLine, roleWords, type Bill } from "./bills";
 
 const bill: Bill = {
   id: "b1",
@@ -72,5 +72,20 @@ describe("an invoice to a linked business", () => {
     expect(invoiceProblem({ ...f, linked: undefined, phone: "" })).toMatch(/phone number or email/);
     const back = formFromInvoice({ customer: { name: "Ada's Kitchen", key: "link:t-ada" }, lines: [], connection: "", fee_paid_by: "business" } as never);
     expect(back.linked).toBe("t-ada");
+  });
+});
+
+describe("paying bills, on for everyone", () => {
+  it("says who approves and where bills are paid from", () => {
+    expect(roleWords("owner")).toBe("The owner");
+    expect(roleWords("payroll_approver")).toBe("Payroll approver");
+    expect(approverLine("owner")).toBe("The owner, or anyone allowed to pay, with their PIN");
+    expect(approverLine("approver")).toBe("Approver, or the owner, with their PIN");
+    expect(payFromLine({ connection: "taskiem", name: "Taskiem wallet", wallet: true })).toBe("Taskiem wallet · Free to suppliers on Taskiem");
+    expect(payFromLine({ connection: "main", name: "Paystack", wallet: false })).toBe("Paystack");
+    expect(payFromLine(null)).toBe("Choose an account");
+    expect(namesWords(["Tunde"])).toBe("Tunde");
+    expect(namesWords(["Tunde", "Ada", "Bola"])).toBe("Tunde, Ada and Bola");
+    expect(namesWords([])).toBe("a second person");
   });
 });

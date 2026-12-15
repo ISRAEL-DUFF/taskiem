@@ -2,6 +2,7 @@
 // phones (§5.2). Until the chat comes (M3) this is the screen the app opens
 // on; then it moves behind the chat's menu.
 
+import '../chat/ratings_page.dart' show RatingsPage;
 import '../chat/chat_link_page.dart' show ChatLinkPage;
 import '../chat/discover_settings.dart' show DiscoverSettingsPage;
 import '../chat/saved_accounts.dart' show SavedAccountsPage;
@@ -341,6 +342,14 @@ class _SignedInScreenState extends State<SignedInScreen> {
                   square: look.blue,
                   onTap: () => _open(DiscoverSettingsPage(auth: widget.auth)),
                 ),
+              // Ratings (§10.1): what people who ordered said, and Report.
+              TkListRow(
+                title: 'Ratings',
+                sub: 'Stars and words from people who ordered',
+                icon: 'b-star',
+                square: look.orange,
+                onTap: () => _open(RatingsPage(auth: widget.auth)),
+              ),
             ],
           ),
         // Owners and admins turn chat tools on for everyone.

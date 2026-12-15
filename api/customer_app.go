@@ -47,7 +47,7 @@ const lineApp = "app"
 // its state; Pay when due), a pay link, a booking offer (a service), a
 // product, or the business's closed reply.
 type customerCard struct {
-	Type      string `json:"type"` // order | pay | booking | product | invoice | delivery | saved | answer
+	Type      string `json:"type"` // order | pay | booking | product | invoice | delivery | saved | answer | rate
 	Reference string `json:"reference,omitempty"`
 	// InvoiceID is an invoice card's invoice (Reference is its number).
 	InvoiceID string `json:"invoice_id,omitempty"`
@@ -80,6 +80,46 @@ type customerCard struct {
 	// so it goes when they are erased; opened (openCustomerCard) before it
 	// is shown, never sent.
 	Sealed json.RawMessage `json:"sealed,omitempty"`
+	// Rated, on the person's side only, on a rate card (ratings.go): their
+	// rating of the order, "You rated it", and whether Change is still
+	// offered. Never kept: set as the messages are read.
+	Rated *cardRated `json:"rated,omitempty"`
+	// Receipt is a receipt card's receipt (type receipt; Status paid or
+	// voided), Credit a credit note card's (type credit): receipts.go.
+	Receipt *receiptCardView `json:"receipt,omitempty"`
+	Credit  *creditCardView  `json:"credit,omitempty"`
+	// Live, on invoice, order and pay cards (both sides): Status, what is
+	// paid and still due, and when it was paid, as they are now, never as
+	// sent (liveCardsTx). Never kept.
+	PaidKobo *int64     `json:"paid_kobo,omitempty"`
+	DueKobo  *int64     `json:"due_kobo,omitempty"`
+	PaidAt   *time.Time `json:"paid_at,omitempty"`
+	// WaysToPay, on the person's side only, on an invoice or order card
+	// still due: transfer (POST …/invoices/{invoice}/transfer or
+	// …/orders/{ref}/transfer puts the account card in the chat) and
+	// wallet (POST /v1/me/payments; offered only with PayFromWallet).
+	// Never kept.
+	WaysToPay []string `json:"ways_to_pay,omitempty"`
+	// Invoice, live on an order or pay card (both sides): the order was
+	// invoiced (an invoice sent and not voided, made from it or a linked
+	// order's): it is paid through its invoice, so the card offers no way
+	// to pay of its own ("Invoiced as INV-0007"). Never kept.
+	Invoice *orderInvoice `json:"invoice,omitempty"`
+	// Claim is a claim card's claim (type claim, payment_claims.go): the
+	// person said they paid the invoice another way; as it stands now.
+	Claim *claimCardView `json:"claim,omitempty"`
+	// CanDeclare, on the person's side only, on an invoice card still due:
+	// "I paid another way" (POST /v1/me/chats/{id}/invoices/{invoice}/
+	// declare). Never kept.
+	CanDeclare bool `json:"can_declare,omitempty"`
+}
+
+// orderInvoice is the invoice an order is paid through: its id, number
+// and status (sent, part_paid, overdue, paid).
+type orderInvoice struct {
+	ID     string `json:"id"`
+	Number string `json:"number"`
+	Status string `json:"status"`
 }
 
 // chatAttachment is a photo, voice note or file of an app message, as
@@ -1581,7 +1621,10 @@ func (s *Server) CustomerChatsTick(ctx context.Context) error {
 	// Pairs whose person's phone changed without the change reaching the
 	// business (§5.5 item 4): parted.
 	staleErr := s.staleLinkSweep(ctx)
-	return errors.Join(joinErr, staleErr, s.ownersTick(ctx))
+	// Orders delivered and bookings that took place a day ago: their
+	// persons asked, once, to rate them (ratings.go).
+	rateErr := s.RatingAsksTick(ctx)
+	return errors.Join(joinErr, staleErr, rateErr, s.ownersTick(ctx))
 }
 
 // ownersTick tells the owners of customers waiting 2 hours (CustomerChatsTick).

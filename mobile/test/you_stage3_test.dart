@@ -5,12 +5,16 @@
 // with Their shop, Book and Report); saved addresses in Settings and at
 // their shop's check step; and a business's Settings > Discover.
 
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/app/links.dart';
 import 'package:taskiem/chat/addresses.dart';
 import 'package:taskiem/chat/discover.dart' show hoursAfterMark;
 import 'package:taskiem/chat/discover_settings.dart';
+import 'package:taskiem/chat/find_look.dart' show FindCard, FindRow;
+import 'package:taskiem/kit/hours.dart';
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
@@ -51,6 +55,16 @@ Api you() {
   api.routes['GET /v1/me/chats'] = (_) => {'chats': <Object>[], 'unread': 0};
   api.routes['GET /v1/me/invitations'] = (_) => {'invitations': <Object>[]};
   return api;
+}
+
+/// The area chip in Discover's search box: its box in a sheet, typed in,
+/// then Show businesses.
+Future<void> typeArea(WidgetTester t, String words) async {
+  await press(t, find.bySemanticsLabel(RegExp('^Area: ')));
+  await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), words);
+  await press(t, find.text('Show businesses'));
+  await settle(t);
+  await settle(t);
 }
 
 Future<void> openYou(WidgetTester t, Api api) async {
@@ -260,9 +274,11 @@ void main() {
     await press(t, find.text('Discover').first);
     expect(api.body(api.sent('POST', '/v1/discover/search').first), <String, dynamic>{});
     expect(find.text('Mama’s Kitchen'), findsOneWidget);
-    expect(find.text('Food and drinks · Yaba\nCloses at 18:00'), findsOneWidget, reason: 'the hours line under the category and area, Open now at the end');
+    // Cards across: what they sell, Open now or when they open on the
+    // cover; all of it said.
+    expect(find.bySemanticsLabel(RegExp('^Mama’s Kitchen\\. Food and drinks, Yaba\\. Open now, Closes at 18:00')), findsOneWidget);
     expect(find.text('Open now'), findsOneWidget);
-    expect(find.text('Closed now'), findsOneWidget);
+    expect(find.text('Opens tomorrow at 09:00'), findsOneWidget, reason: 'closed: when it opens, in its place');
     expect(find.bySemanticsLabel('Chat with Bola Stores'), findsNothing, reason: 'not taking chats');
     await looks(t, 'discover-tab');
 
@@ -272,20 +288,21 @@ void main() {
 
     // Filters: the categories in a sheet, several at once, in the list's
     // order; the ones chosen as chips with ✕, paged through by Show more.
-    expect(find.text('Beauty and personal care'), findsNothing, reason: 'no row of chips that scrolls sideways');
+    expect(find.bySemanticsLabel('Beauty and personal care'), findsOneWidget, reason: 'the categories as chips with icons, across');
     await press(t, find.bySemanticsLabel('Filters: all categories'));
     expect(find.text('All categories'), findsOneWidget);
-    await press(t, find.text('Beauty and personal care'));
-    await press(t, find.text('Food and drinks'));
+    await press(t, find.text('Beauty and personal care').last);
+    await press(t, find.text('Food and drinks').last);
     expect(find.text('2 chosen'), findsOneWidget);
     await press(t, find.text('Show businesses'));
     expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['food', 'beauty']});
     expect(find.bySemanticsLabel('Filters, 2 on'), findsOneWidget);
     await press(t, find.text('Show more businesses'));
     expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['food', 'beauty'], 'offset': 2}, reason: 'the next page of the same filters');
-    await press(t, find.bySemanticsLabel('Remove Food and drinks'));
+    // A chip that is on, tapped: off.
+    await press(t, find.bySemanticsLabel('Food and drinks'));
     expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['beauty']});
-    expect(find.bySemanticsLabel('Remove Beauty and personal care'), findsOneWidget);
+    expect(find.bySemanticsLabel('Filters, 1 on'), findsOneWidget);
 
     await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'rice');
     await settle(t);
@@ -293,16 +310,12 @@ void main() {
     expect(api.body(api.sent('POST', '/v1/discover/search').last), {'q': 'rice', 'categories': ['beauty']});
 
     fast = true;
-    await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), 'Yaba');
-    await settle(t);
-    await settle(t);
+    await typeArea(t, 'Yaba');
     expect(find.text('You are searching too fast. Wait a moment and try again.'), findsOneWidget);
     expect(find.text('Mama’s Kitchen'), findsNothing, reason: 'a failed search leaves no results of the one before');
     expect(find.text('Show more businesses'), findsNothing);
     fast = false;
-    await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), 'Yab');
-    await settle(t);
-    await settle(t);
+    await typeArea(t, 'Yab');
 
     await press(t, find.bySemanticsLabel('Chat with Mama’s Kitchen'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
@@ -310,8 +323,65 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('Discover drawn as Find a business: one search with the area in it, category chips, Near you as cards, each business once, Chat from a card and a row', (t) async {
+    phone(t);
+    final api = you();
+    api.routes['GET /v1/me/orders'] = (_) => {'orders': <Object>[], 'next': null, 'waiting_count': 0};
+    api.routes['GET /v1/discover/categories'] = (_) => {
+      'categories': [
+        {'key': 'food', 'name': 'Food and drinks'},
+        {'key': 'fashion', 'name': 'Fashion'},
+      ],
+    };
+    api.routes['POST /v1/discover/search'] = (_) => {
+      'results': [
+        {...result('b1', 'Mama’s Kitchen'), 'km': 1.2},
+        {...result('b2', 'Bola Stores'), 'km': 0.8},
+        result('b3', 'Kemi Fabrics'),
+        result('b4', 'Sweet Crumbs', open: false),
+      ],
+      'more': false,
+    };
+    api.routes['POST /v1/me/chats'] = (_) => chat(id: 'c1', offers: 'no', ask: false);
+    await openYou(t, api);
+    await press(t, find.text('Discover').first);
+
+    // The head one row, one search box with the area inside it.
+    expect(find.bySemanticsLabel('Search by name or what you want'), findsOneWidget);
+    expect(find.bySemanticsLabel('Area (Yaba, Lekki…)'), findsNothing, reason: 'no second box: the area is a chip in the search');
+    expect(find.bySemanticsLabel('Area: anywhere. Choose an area'), findsOneWidget);
+    // Near you as cards (those the server says how far), the rest as rows,
+    // each once.
+    expect(find.text('Near you'), findsOneWidget);
+    expect(find.text('More businesses'), findsOneWidget);
+    for (final name in ['Mama’s Kitchen', 'Bola Stores', 'Kemi Fabrics', 'Sweet Crumbs']) {
+      expect(find.text(name), findsOneWidget, reason: '$name once on the screen');
+    }
+    expect(find.byType(FindCard), findsNWidgets(2));
+    expect(find.byType(FindRow), findsNWidgets(2));
+    expect(find.textContaining('1.2 km away', findRichText: true), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Sweet Crumbs\\. Food and drinks, Yaba\\. Opens tomorrow at 09:00')), findsOneWidget, reason: 'a row: when it opens, said');
+
+    // A category chip searches its businesses; All, every one again.
+    await press(t, find.bySemanticsLabel('Food and drinks'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'categories': ['food']});
+    await press(t, find.bySemanticsLabel('All'));
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), <String, dynamic>{});
+
+    // The area chip: its box in a sheet, searched.
+    await typeArea(t, 'Yaba');
+    expect(api.body(api.sent('POST', '/v1/discover/search').last), {'area': 'Yaba'});
+    expect(find.bySemanticsLabel('Area: Yaba. Change it'), findsOneWidget);
+
+    // Chat from a row starts the chat, as from a card.
+    await press(t, find.bySemanticsLabel('Chat with Kemi Fabrics'));
+    expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b3', 'from': 'discover'});
+    await drain(t);
+  });
+
   testWidgets('a profile: photos, hours, address and map; Their shop opens the chat then the shop; Report', (t) async {
     phone(t);
+    tkHoursNow = () => at;
     final opened = <Uri>[];
     final was = openInBrowser;
     openInBrowser = (u) async {
@@ -356,8 +426,21 @@ void main() {
     await press(t, find.text('Mama’s Kitchen'));
     expect(find.text('Home cooking, every day'), findsOneWidget);
     expect(find.bySemanticsLabel('Our jollof'), findsOneWidget);
-    expect(find.text('09:00–18:00'), findsOneWidget);
+    // The hours one row, shut: the state and the week in a line.
+    expect(find.text('Mon, 09:00–18:00'), findsOneWidget);
+    expect(find.text('Today'), findsNothing);
     expect(find.text('3 Montgomery Road, Yaba'), findsOneWidget);
+    // Their shop, Book and Share as round buttons under Chat.
+    expect(find.bySemanticsLabel('Their shop: Mama’s Kitchen'), findsOneWidget);
+    expect(find.bySemanticsLabel('Book with Mama’s Kitchen'), findsOneWidget);
+    expect(find.bySemanticsLabel('Share Mama’s Kitchen with someone'), findsOneWidget);
+    final hours = find.bySemanticsLabel(RegExp(r'^Open now, Closes 18:00\. Mon, 09:00–18:00$'));
+    expect(t.getSemantics(hours).flagsCollection.isExpanded, Tristate.isFalse);
+    await press(t, hours);
+    expect(t.getSemantics(hours).flagsCollection.isExpanded, Tristate.isTrue);
+    expect(find.text('Today'), findsOneWidget, reason: 'the 16th is a Monday');
+    expect(find.text('09:00–18:00'), findsOneWidget);
+    expect(find.text('Closed'), findsNWidgets(6));
     await looks(t, 'discover-profile');
     await press(t, find.text('Open in your map'));
     expect(opened, [Uri.parse('https://maps.example/mk')]);
@@ -375,6 +458,47 @@ void main() {
     await press(t, find.text('Their shop'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b1', 'from': 'discover'});
     expect(find.text('Mama’s Kitchen has nothing in their shop yet'), findsOneWidget, reason: 'the shop opened over the chat');
+    await drain(t);
+  });
+
+  testWidgets('a profile with no shop, no booking, no address or map: those buttons and rows left out', (t) async {
+    phone(t);
+    final api = you();
+    api.routes['GET /v1/discover/categories'] = (_) => {'categories': <Object>[]};
+    api.routes['POST /v1/discover/search'] = (_) => {'results': [result('b1', 'Mama’s Kitchen', open: false)], 'more': false};
+    api.routes['GET /v1/discover/b1'] = (_) => {
+      'business': 'b1',
+      'name': 'Mama’s Kitchen',
+      'category_name': 'Food and drinks',
+      'photos': <Object>[],
+      'hours': {
+        'days': [
+          for (var i = 0; i < 6; i++)
+            [
+              {'open': '09:00', 'close': '18:00'},
+            ],
+          <Object>[],
+        ],
+        'note': 'Closed on public holidays',
+      },
+      'open_now': false,
+      'line': 'Closed now. Opens tomorrow at 09:00',
+      'can_chat': true,
+      'has_shop': false,
+      'has_book': false,
+    };
+    await openYou(t, api);
+    await press(t, find.text('Discover').first);
+    await press(t, find.text('Mama’s Kitchen'));
+    expect(find.bySemanticsLabel('Chat with Mama’s Kitchen'), findsOneWidget);
+    expect(find.text('Their shop'), findsNothing);
+    expect(find.text('Book'), findsNothing);
+    expect(find.text('Share'), findsOneWidget, reason: 'Share always applies');
+    expect(find.text('Where they are'), findsNothing, reason: 'no address, map or page');
+    expect(find.text('Mon to Sat, 09:00–18:00'), findsOneWidget);
+    await press(t, find.bySemanticsLabel(RegExp(r'^Closed, Opens tomorrow 09:00')));
+    expect(find.text('Closed on public holidays'), findsOneWidget, reason: 'the note at the week\'s end');
+    expect(find.text('Closed'), findsWidgets);
     await drain(t);
   });
 
@@ -594,6 +718,28 @@ void main() {
       await settle(t);
     });
     await drain(t);
+  });
+
+  test('the hours row\'s words: the state, the week in a line, today in Lagos', () {
+    expect(tkHoursState('Open now, closes at 18:00', true), ('Open now', 'Closes 18:00'));
+    expect(tkHoursState('Open now', true), ('Open now', ''));
+    expect(tkHoursState('Closed now. Opens tomorrow at 09:00', false), ('Closed', 'Opens tomorrow 09:00'));
+    expect(tkHoursState('Closed now. Opens on Monday at 10:00', false), ('Closed', 'Opens Mon 10:00'));
+    expect(tkHoursState('Closed now. Opens at 16:00', false), ('Closed', 'Opens 16:00'));
+    expect(tkHoursState('Closed now', false), ('Closed', ''));
+    List<Object> day(String o, String c) => [
+      {'open': o, 'close': c},
+    ];
+    Map<String, dynamic> week(List<Object> d) => {'days': d};
+    expect(tkHoursSummary(tkHoursWeek(week([for (var i = 0; i < 5; i++) day('10:00', '18:00'), <Object>[], <Object>[]]))), 'Mon to Fri, 10:00–18:00');
+    expect(tkHoursSummary(tkHoursWeek(week([for (var i = 0; i < 7; i++) day('08:00', '20:00')]))), 'Every day, 08:00–20:00');
+    expect(tkHoursSummary(tkHoursWeek(week([for (var i = 0; i < 5; i++) day('09:00', '17:00'), day('10:00', '14:00'), <Object>[]]))), 'Mon to Fri 09:00–17:00, Sat 10:00–14:00');
+    expect(tkHoursSummary(tkHoursWeek(week([day('10:00', '18:00'), <Object>[], day('10:00', '18:00'), <Object>[], day('10:00', '18:00'), <Object>[], <Object>[]]))), 'Mon, Wed and Fri, 10:00–18:00');
+    expect(tkHoursSummary(tkHoursWeek(week([for (var i = 0; i < 7; i++) <Object>[]]))), '');
+    expect(tkHoursWeek(week([<Object>[]])), isEmpty, reason: 'not seven days');
+    // Sunday 23:30 UTC is Monday in Lagos.
+    expect(tkHoursToday(DateTime.utc(2026, 12, 13, 23, 30)), 0);
+    expect(tkHoursToday(DateTime.utc(2026, 12, 10, 13)), 3);
   });
 
   test('where a listing stands, in words', () {

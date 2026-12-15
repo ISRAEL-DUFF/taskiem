@@ -120,7 +120,7 @@ func sizePicks(p storefront.Item) []sizePick {
 					pv.Out = false
 				}
 				if pv.Photo == "" && z.Photo != nil {
-					pv.Photo, pv.Large = z.Photo["320"], z.Photo["800"]
+					pv.Photo, pv.Large = z.Photo.Near(320), z.Photo.Near(800)
 				}
 			}
 			pk.Values = append(pk.Values, pv)

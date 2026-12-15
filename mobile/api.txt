@@ -146,6 +146,11 @@ placeMyChatOrder
 bookInMyChat
 payMyChatOrder
 confirmMyChatOrder
+# Ratings (§10.1, step 5): the rate card's sheet, and the business's own.
+getMyRating
+rateMyOrder
+listRatings
+reportRating
 # The business's tools for its customers (made tools T5).
 myChatTools
 startMyChatTool
@@ -160,6 +165,13 @@ discoverSearch
 discoverCategories
 discoverProfile
 discoverReport
+# The market (§10.1): products and services across businesses, and its
+# first screen (both POSTs: the place in the body); an item's page and a
+# service's free times without a chat.
+discoverItems
+discoverHome
+discoverItem
+discoverServiceTimes
 getDiscoverSettings
 putDiscoverSettings
 
@@ -190,6 +202,11 @@ deleteCountedBy
 
 # Find a business (M3)
 explore
+exploreAreas
+exploreProfile
+exploreItems
+exploreHome
+exploreItem
 
 # "Give this to…" on a card: the people, and the task (M3)
 listStaffTasks
@@ -483,6 +500,51 @@ askBillTransfer
 getBillTransfer
 getMyInvoiceTransfer
 askMyInvoiceTransfer
+# Pay in the chat, then a receipt (docs/spec/invoices-and-money-log.md §6.6):
+# an order's transfer, Pay from wallet on a bill, receipts and credit notes
+getMyOrderTransfer
+askMyOrderTransfer
+getBill
+payBillNow
+billPayNowFingerprint
+getMyReceipt
+getMyReceiptPDF
+getMyCreditNote
+getMyCreditNotePDF
+listInvoiceReceipts
+getReceipt
+getReceiptPDF
+getCreditNote
+getCreditNotePDF
+getLinkReceiptPDF
+getLinkCreditNotePDF
+# Sales between two parties (docs/spec/invoices-and-money-log.md §6.8): each
+# chat's sales list, a sale's page, its PDFs, Invoice this order
+listCustomerChatSales
+getCustomerChatSale
+getCustomerChatSalePDF
+getCustomerChatSaleOrderPDF
+getCustomerChatSaleInvoicePDF
+listCustomerDocSales
+getCustomerChatOrdersLink
+putCustomerChatOrdersLink
+getCustomerDocOrdersLink
+putCustomerDocOrdersLink
+getCustomerDocSale
+getCustomerDocSalePDF
+getCustomerDocSaleOrderPDF
+getCustomerDocSaleInvoicePDF
+listLinkSales
+getLinkSale
+getLinkSalePDF
+getLinkSaleOrderPDF
+getLinkSaleInvoicePDF
+listMySales
+getMySale
+getMySalePDF
+getMySaleOrderPDF
+getMySaleInvoicePDF
+invoiceStorefrontOrder
 listTools
 readTool
 startTool

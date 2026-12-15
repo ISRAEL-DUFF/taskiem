@@ -11,6 +11,7 @@ import { useSavedPicks } from "./SavedPicks";
 import { Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
+import { ChatApprovalCard } from "./ChatApprovalCard";
 import { useChatTools } from "../lib/useChatTools";
 import { useThread } from "../lib/useThread";
 import { ThreadJump } from "./ThreadParts";
@@ -892,12 +893,21 @@ export function TaskiemPane({
                 </div>
               );
           }
+          // An approval request sent on a chat app: its card, the
+          // approval as it stands (ChatApprovalCard.tsx).
+          if (m.approval)
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <ChatApprovalCard m={m} a={m.approval} />
+              </div>
+            );
           // A change made with a chat tool: a line, not a bubble. A
           // payment's (or a batch's) says how it stands now.
           if (m.kind === "diary")
             return (
               <DiaryLine
                 msg={m.id}
+                time={clock(m.created_at)}
                 fresh={Date.now() - Date.parse(m.created_at) < 60_000}
                 when={
                   <time dateTime={m.created_at} title={fmtTime(m.created_at)}>

@@ -37,9 +37,11 @@ export function priceListLine(list: string, changes: PriceChange[]): string {
   return `Price list ${list}: ${one}${rest.length ? `, and ${rest.length} more` : ""}`;
 }
 
-/** "Accepted order AD-7Q4K2P from Rivers Foods". */
+/** As the server words it (api/chat_changes.go orderStepWords), the buyer
+ * named once: "You accepted order AD-7Q4K2P from Rivers Foods", "You
+ * declined order AD-7Q4K2P". */
 export const orderLine = (step: "accept" | "decline", reference: string, buyer: string) =>
-  `${step === "accept" ? "Accepted" : "Declined"} order ${reference} from ${buyer}`;
+  step === "accept" ? `You accepted order ${reference}${buyer ? ` from ${buyer}` : ""}` : `You declined order ${reference}`;
 
 /** "Added a row to Customers". */
 export const rowLine = (table: string) => `Added a row to ${table}`;

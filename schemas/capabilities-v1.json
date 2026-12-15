@@ -253,6 +253,11 @@
           "currency": { "type": "string", "default": "NGN" },
           "customer": { "$ref": "#/$defs/customer" },
           "description": { "type": "string", "description": "What the payment is for" },
+          "account_name": {
+            "type": "string",
+            "x-may-ignore": true,
+            "description": "The name a payer's bank should show for the account, where the rail lets the business choose it: the business's own name, as the money is the business's"
+          },
           "expires_minutes": { "type": "integer", "minimum": 1, "description": "How long the account should take payments; the rail keeps it within its own range (transfer.min_minutes to transfer.max_minutes)" }
         }
       },

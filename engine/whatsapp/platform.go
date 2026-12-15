@@ -204,6 +204,9 @@ type Message struct {
 	// Link is a button that opens a page, where a channel has one
 	// (Telegram); elsewhere the link is in Text.
 	Link *LinkButton
+	// MoreLinks are more such buttons, after Link (Telegram): a receipt's
+	// "Your orders with …" under its View receipt.
+	MoreLinks []LinkButton
 	// List is a list of choices behind one button (WhatsApp's list
 	// message), with Text as its body; the other channels show its rows
 	// as buttons.

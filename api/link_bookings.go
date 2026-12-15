@@ -271,38 +271,53 @@ func (s *Server) linkServiceTimes(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		it, svc, ok := findLinkService(b.services, id)
-		if !ok {
-			return pgx.ErrNoRows
+		got, ok, err := serviceTimesTx(r.Context(), tx, b, id, day, time.Now())
+		if err == nil && !ok {
+			err = pgx.ErrNoRows
 		}
-		out.Service = serviceOut(it)
-		now := time.Now()
-		from, to := bookingWindow(b.avail, now)
-		busy, err := busyTx(r.Context(), tx, b.storefront, from, to)
-		if err != nil {
-			return err
-		}
-		for _, date := range b.avail.Dates(now) {
-			slots := b.avail.Slots(svc, date, now, busy)
-			if len(slots) == 0 {
-				continue
-			}
-			key := date.Format(time.DateOnly)
-			if key == day || (day == "" && len(out.Days) == 0) {
-				out.Day = key
-				for _, t := range slots {
-					out.Times = append(out.Times, t.UTC())
-				}
-			}
-			out.Days = append(out.Days, key)
-		}
-		return nil
+		out = got
+		return err
 	})
 	if err != nil {
 		s.fail(w, r, linkMessageErr(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// serviceTimesTx is one of their services' free times, the same on every
+// Book sheet (a linked business's, a customer's chat, Discover): the days
+// with a free time from now as far ahead as they take bookings, and the
+// free times of one day (day, "2026-11-13", or the first with any), from
+// their booking hours and how many are booked or held at each time, never
+// whose. ok is false for a service they do not take bookings for.
+func serviceTimesTx(ctx context.Context, tx pgx.Tx, b theirBooking, id, day string, now time.Time) (linkTimesOut, bool, error) {
+	out := linkTimesOut{Days: []string{}, Times: []time.Time{}}
+	it, svc, ok := findLinkService(b.services, id)
+	if !ok {
+		return out, false, nil
+	}
+	out.Service = serviceOut(it)
+	from, to := bookingWindow(b.avail, now)
+	busy, err := busyTx(ctx, tx, b.storefront, from, to)
+	if err != nil {
+		return out, true, err
+	}
+	for _, date := range b.avail.Dates(now) {
+		slots := b.avail.Slots(svc, date, now, busy)
+		if len(slots) == 0 {
+			continue
+		}
+		key := date.Format(time.DateOnly)
+		if key == day || (day == "" && len(out.Days) == 0) {
+			out.Day = key
+			for _, t := range slots {
+				out.Times = append(out.Times, t.UTC())
+			}
+		}
+		out.Days = append(out.Days, key)
+	}
+	return out, true, nil
 }
 
 func findLinkService(items []storefront.Item, id string) (storefront.Item, storefront.Service, bool) {

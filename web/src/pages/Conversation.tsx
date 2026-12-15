@@ -1,4 +1,5 @@
 import type { ToolKey } from "../lib/tools";
+import { SalesMenuLink, useMaySeeSales, useSalesNote } from "./Sales";
 import { useSavedPicks } from "./SavedPicks";
 import { shareQuestion } from "../lib/saved";
 import { SavedCardView } from "./SavedCard";
@@ -29,7 +30,9 @@ import {
   fileURL,
   isTransferPaid,
   merge,
+  paperPDF,
   previewLine,
+  receiptFacts,
   REACTIONS,
   reactionWords,
   toggleReaction,
@@ -134,6 +137,57 @@ const REACTION_NAMES: Record<string, string> = {
 const PAGE = 50;
 
 /** What can be attached: a photo or a PDF (a voice note is recorded). */
+
+/** A payment they say they made outside Taskiem (invoices-and-money-log.md
+ * §6.10), on our invoice's card: Confirm ₦N received (counted through
+ * matching, once) and I didn't get it (they are told in this chat; nothing
+ * counted); once not received, It came after all: confirm. */
+function ClaimActions({ card, other, onDone }: { card: DocCard; other: string; onDone: () => void }) {
+  const { can } = useAuth();
+  const act = useAction();
+  const { confirm, node: confirmNode } = useConfirm();
+  const claim = card.claim;
+  if (!claim || claim.status === "confirmed" || !can("invoice.manage")) return null;
+  const base = `/v1/invoices/${encodeURIComponent(card.id ?? card.reference)}/claims/${encodeURIComponent(claim.id)}`;
+  const amount = formatPrice(claim.amount_kobo);
+  const yes = async () =>
+    (await confirm({ title: `Count ${amount} on ${card.reference}?`, ok: `Count ${amount}` })) &&
+    void act.run(
+      async () => (await post(`${base}/confirm`, { amount_kobo: claim.amount_kobo, how: claim.how }), onDone()),
+      `Counted ${amount} on ${card.reference}`,
+    );
+  const no = async () =>
+    (await confirm({ title: `You didn't get ${amount}? ${other} is told in this chat; nothing is counted.`, ok: "Tell them" })) &&
+    void act.run(
+      async () => (
+        await post(`${base}/decline`, {
+          words: `We haven't received ${amount} for ${card.reference} yet. Please send the transfer receipt.`,
+        }),
+        onDone()
+      ),
+      `Told ${other}`,
+    );
+  return (
+    <span className="row-actions" style={{ marginTop: 4 }} data-testid="claim-actions">
+      {claim.status === "open" ? (
+        <>
+          <button type="button" className="small primary" disabled={act.busy} onClick={() => void yes()}>
+            Confirm {amount} received<span className="sr-only"> for {card.reference}</span>
+          </button>
+          <button type="button" className="small" disabled={act.busy} onClick={() => void no()}>
+            I didn&apos;t get it<span className="sr-only"> for {card.reference}</span>
+          </button>
+        </>
+      ) : (
+        <button type="button" className="small" disabled={act.busy} onClick={() => void yes()}>
+          It came after all: confirm<span className="sr-only"> {amount} for {card.reference}</span>
+        </button>
+      )}
+      {confirmNode}
+      {!!act.error && <ErrorBox error={act.error} />}
+    </span>
+  );
+}
 
 /** What can be done from a card, while it is its document's newest:
  * accept or decline a new order, accept a change, say all came, settle a
@@ -953,7 +1007,9 @@ function Bubble({
           now={current}
           title={what}
         >
-          {onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
+          {card.doc === "receipt" || card.doc === "credit" ? (
+            <PaperLinks card={card} mine={m.mine} chat={m.link} />
+          ) : onOpenDoc && (card.doc === "purchase" || card.doc === "bill") ? (
             <button
               type="button"
               className="button small view"
@@ -980,10 +1036,14 @@ function Bubble({
               <span className="sr-only"> {card.reference}</span>
             </Link>
           )}
-          {latest &&
+          {card.claim ? (
+            !m.mine && <ClaimActions card={card} other={other} onDone={onDone} />
+          ) : (
+            latest &&
             (!m.mine || card.doc === "delivery" || card.doc === "dispatch") && (
               <CardActions card={card} onDone={onDone} onOpenDoc={onOpenDoc} />
-            )}
+            )
+          )}
         </CardFrame>
       ) : null}
       {card && latest && card.doc === "bill" && card.event === "transfer" && (
@@ -1032,6 +1092,37 @@ function Bubble({
         </>
       )}
     </BubbleShell>
+  );
+}
+
+/** A receipt's or credit note's card (invoices-and-money-log.md §6.7):
+ * what it was for and how it was paid, its check page, and its PDF: the
+ * seller's own, or the buyer's copy through the link. */
+function PaperLinks({ card, mine, chat }: { card: DocCard; mine: boolean; chat: string }) {
+  const r = card.receipt;
+  const c = card.credit;
+  const facts = r ? receiptFacts(r) : c ? `For ${c.invoice_number}` : "";
+  const link = r?.link ?? c?.link;
+  const pdf = paperPDF(card, mine, chat);
+  return (
+    <>
+      {facts && (
+        <span className="tk-chatcard-sub" data-testid="paper-facts">
+          {facts}
+        </span>
+      )}
+      {link && (
+        <a className="button small view" href={link} target="_blank" rel="noopener noreferrer">
+          {r ? "View receipt" : "View credit note"}
+          <span className="sr-only"> {card.reference}</span>
+        </a>
+      )}
+      {pdf && (
+        <a className="button small" href={pdf} target="_blank" rel="noopener noreferrer">
+          Download PDF<span className="sr-only"> {card.reference}</span>
+        </a>
+      )}
+    </>
   );
 }
 
@@ -1136,6 +1227,7 @@ function DiaryRun({
         to={m.card ? cardHref(m.card) : undefined}
         fresh={fresh(m)}
         more={more}
+        time={clock(m.created_at)}
         when={
           <time dateTime={m.created_at} title={fmtTime(m.created_at)}>
             You, {clock(m.created_at)}
@@ -1212,6 +1304,9 @@ export function ConversationPane({
 }) {
   const { can } = useAuth();
   const write = can("chat.trade") && conv.state === "active";
+  // The ⋯ menu's Sales and its note ("2 sales · 3 purchases" both ways).
+  const salesOn = useMaySeeSales("link");
+  const salesNote = useSalesNote({ kind: "link", id: conv.link }, link?.role === "both", salesOn && !!link);
   const [messages, setMessages] = useState<LinkMessage[]>();
   const editRef = useRef<(t: EditTarget, text: string) => void>(undefined);
   // Stars being saved: a copy of a message read before the star was saved
@@ -2026,6 +2121,9 @@ export function ConversationPane({
             >
               Contact info
             </button>
+            {salesOn && (
+              <SalesMenuLink w={{ kind: "link", id: conv.link }} note={salesNote} onGo={close} />
+            )}
             {can("chat.trade") && (
               <>
                 <button

@@ -29,10 +29,16 @@ import 'payments_page.dart' show openPayment;
 /// A payment's (or a batch's) diary line, with how it stands now. Tapping
 /// it opens the payment; one that did not reach them has Try again.
 class PayDiaryLine extends StatefulWidget {
-  const PayDiaryLine({super.key, required this.auth, required this.words, required this.when, this.payment, this.batch});
+  const PayDiaryLine({super.key, required this.auth, required this.words, required this.when, this.time, this.payment, this.batch, this.fold});
   final Auth auth;
   final String words;
   final String when;
+
+  /// "10:42", drawn at the end of the words.
+  final String? time;
+
+  /// A fold's link ("and 2 earlier changes"), under the words.
+  final Widget? fold;
   final String? payment;
   final String? batch;
 
@@ -105,8 +111,9 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
       words: widget.words,
       sub: state != null ? '· ${state.words}' : (b != null ? '· ${batchStatus(b).words}' : null),
       when: widget.when,
+      time: widget.time,
       onTap: p != null || b != null ? _open : null,
-      more: state != null && state.again
+      more: _more(own: state != null && state.again
           ? Padding(
               padding: const EdgeInsets.only(top: 6),
               child: TkSmallButton(
@@ -128,9 +135,17 @@ class _PayDiaryLineState extends State<PayDiaryLine> {
               padding: const EdgeInsets.only(top: 6),
               child: AddToSavedNote(key: ValueKey('add-to ${offer.payment}'), auth: widget.auth, offer: offer, onGone: () => setState(() => _offer = null)),
             )
-          : null,
+          : null, fold: widget.fold),
     );
   }
+
+  /// The fold's link and the line's own (Try again, Add to saved), one
+  /// under the other.
+  static Widget? _more({Widget? own, Widget? fold}) => own == null
+      ? fold
+      : fold == null
+      ? own
+      : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [fold, own]);
 }
 
 /// A receipt sent into the chat, or a payment to this person ("paid you"):

@@ -798,6 +798,17 @@ func checkPriceLines(items []links.PriceItem, in []orderLineIn) error {
 	return nil
 }
 
+// buyerItems are the business's own items, for the lines of an order to a
+// linked supplier: none for a business that keeps no stock here, which
+// buys all the same (its lines recorded, or put on Things we have).
+func (s *Server) buyerItems(ctx context.Context, tenant uuid.UUID) ([]stock.Item, error) {
+	_, items, err := s.stockItems(ctx, tenant)
+	if errors.Is(err, errStockOff) {
+		return nil, nil
+	}
+	return items, err
+}
+
 // orderFromPrices is POST /v1/supplier-prices/{link}/order, with an
 // Idempotency-Key: a purchase order drafted from a linked supplier's
 // price list ({lines: [{seller_item_id, quantity, item_id}], note}), at
@@ -829,7 +840,7 @@ func (s *Server) orderFromPrices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	_, items, err := s.stockItems(r.Context(), p.TenantID)
+	items, err := s.buyerItems(r.Context(), p.TenantID)
 	if err != nil {
 		s.stockFail(w, r, err)
 		return
@@ -851,7 +862,7 @@ func (s *Server) orderFromPrices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil && len(lines) > 0 {
-		if _, items, err = s.stockItems(r.Context(), p.TenantID); err != nil {
+		if items, err = s.buyerItems(r.Context(), p.TenantID); err != nil {
 			s.stockFail(w, r, err)
 			return
 		}

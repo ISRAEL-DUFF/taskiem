@@ -25,6 +25,7 @@ import 'package:taskiem/chat/pay_from_wallet.dart';
 import 'package:taskiem/chat/people_chat.dart';
 import 'package:taskiem/chat/people_live.dart';
 import 'package:taskiem/chat/pin_pad.dart' show PinPadSheet;
+import 'package:taskiem/chat/sales.dart' show SaleDetailPage;
 import 'package:taskiem/chat/your_orders.dart' show YourOrderPage, YourOrdersTab;
 import 'package:taskiem/kit/kit.dart' show TkField;
 import 'package:taskiem/main.dart';
@@ -36,6 +37,7 @@ import 'looks.dart';
 import 'my_chats_test.dart' show Api, answer, at, chat, drain, phone, press, settle;
 import 'pay_test.dart' show payment;
 import 'people_test.dart' show peopleChat;
+import 'sales_fixture.dart' show salePartPaid, saleRow, salesList;
 import 'support.dart' show loadFonts, typePin;
 
 const _wallet = 'Pay from my wallet';
@@ -424,6 +426,77 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('the order invoiced: no Pay of its own, Invoiced as INV-0032 opens the sale', (t) async {
+    phone(t);
+    final api = Api();
+    api.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => {
+      ..._order(),
+      'pay': false,
+      'pay_from_wallet': false,
+      'invoice': {'id': 'i32', 'number': 'INV-0032', 'status': 'sent'},
+    };
+    api.routes['GET /v1/me/chats/c1/sales'] = (_) => salesList(
+      side: 'person',
+      title: 'Your orders with Mama’s Kitchen',
+      party: 'Mama’s Kitchen',
+      rows: [saleRow('s32', 'order', ['MK-1042', 'INV-0032'], 'Jollof rice', '2026-11-15T10:00:00Z', 450000, 'to_pay')],
+    );
+    api.routes['GET /v1/me/chats/c1/sales/s32'] = (_) => salePartPaid(side: 'person', party: 'Mama’s Kitchen');
+    await openOrder(t, api);
+    expect(find.text('Pay ₦4,500'), findsNothing);
+    expect(find.text(_wallet), findsNothing);
+    expect(find.text('Invoiced as INV-0032'), findsOneWidget);
+    expect(find.text('Chat about this'), findsOneWidget, reason: 'the one filled button, with nothing to pay here');
+    await press(t, find.bySemanticsLabel('Invoiced as INV-0032, To pay'));
+    await t.pumpAndSettle();
+    expect(api.sent('GET', '/v1/me/chats/c1/sales').single.url.queryParameters['q'], 'INV-0032');
+    expect(find.byType(SaleDetailPage), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('paying an order invoiced meanwhile from the wallet: refused, in the server\'s words', (t) async {
+    phone(t);
+    final api = Api();
+    api.routes['GET /v1/me/orders/b1/MK-1042'] = (_) => _order();
+    api.routes['POST /v1/me/payments'] = (_) => _err(409, 'invoiced', 'This order was invoiced as INV-0032: pay the invoice instead.');
+    await openOrder(t, api);
+    await press(t, find.text(_wallet));
+    expect(find.text('Pay the invoice instead'), findsOneWidget);
+    expect(find.text('This order was invoiced as INV-0032: pay the invoice instead.'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('Your orders with them: an invoiced order says so, no Pay; its row opens the sale', (t) async {
+    phone(t);
+    final api = businessChat(messages: () => businessCards(wallet: false));
+    api.routes['GET /v1/me/chats/c1/orders'] = (_) => {
+      'orders': [
+        {
+          'reference': 'MK-1042', 'kind': 'order', 'status': 'accepted', 'summary': 'Jollof rice', 'total_kobo': 450000, 'due_kobo': 450000,
+          'pay': false, 'pay_from_wallet': false, 'created_at': '2026-11-16T09:00:00Z',
+          'invoice': {'id': 'i32', 'number': 'INV-0032', 'status': 'sent'},
+        },
+      ],
+    };
+    api.routes['GET /v1/me/chats/c1/sales'] = (_) => salesList(
+      side: 'person',
+      title: 'Your orders with Mama’s Kitchen',
+      party: 'Mama’s Kitchen',
+      rows: [saleRow('s32', 'order', ['MK-1042', 'INV-0032'], 'Jollof rice', '2026-11-15T10:00:00Z', 450000, 'to_pay')],
+    );
+    api.routes['GET /v1/me/chats/c1/sales/s32'] = (_) => salePartPaid(side: 'person', party: 'Mama’s Kitchen');
+    final d = await openBusiness(t, api);
+    showMyOrdersSheet(t.element(find.byType(MyChatScreen)), d);
+    await settle(t);
+    expect(find.text('Invoiced as INV-0032'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Pay ₦')), findsNothing);
+    await press(t, find.text('Jollof rice'));
+    await t.pumpAndSettle();
+    expect(find.byType(SaleDetailPage), findsOneWidget);
+    await drain(t);
+  });
+
   testWidgets('the chat’s orders: Pay asks the wallet or the pay page where the wallet is offered', (t) async {
     phone(t);
     final api = businessChat(messages: () => businessCards(wallet: false));
@@ -504,6 +577,51 @@ void main() {
     await settle(t);
     expect(find.text('Mama’s Kitchen'), findsNWidgets(2));
     expect(find.text(_wallet), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('the Orders tab: an invoiced order has no Pay, Invoiced as INV-0032 under it opens the sale; grey with no chat', (t) async {
+    phone(t);
+    final api = Api();
+    const inv = {'id': 'i32', 'number': 'INV-0032', 'status': 'sent'};
+    api.routes['GET /v1/me/orders'] = (_) => {
+      'orders': [
+        {..._order(), 'state': 'accepted', 'pay': false, 'pay_from_wallet': false, 'invoice': inv},
+        // No chat with the business to open the sale in: said, not pressed.
+        {
+          ..._order(), 'business_id': 'b2', 'business': 'Bola Stores', 'reference': 'BS-221', 'made_at': '2026-11-14T16:20:00Z',
+          'state': 'accepted', 'pay': false, 'pay_from_wallet': false, 'chat_id': null,
+          'invoice': {'id': 'i40', 'number': 'INV-0040', 'status': 'paid'},
+        },
+      ],
+      'next': null,
+      'waiting_count': 0,
+    };
+    api.routes['GET /v1/me/chats/c1/sales'] = (_) => salesList(
+      side: 'person',
+      title: 'Your orders with Mama’s Kitchen',
+      party: 'Mama’s Kitchen',
+      rows: [saleRow('s32', 'order', ['MK-1042', 'INV-0032'], 'Jollof rice', '2026-11-15T10:00:00Z', 450000, 'to_pay')],
+    );
+    api.routes['GET /v1/me/chats/c1/sales/s32'] = (_) => salePartPaid(side: 'person', party: 'Mama’s Kitchen');
+    await t.pumpWidget(TaskiemApp(home: YourOrdersTab(auth: api.auth(), onOpenChat: (_, {notice, draft = '', tool}) async {}, now: () => at, back: true)));
+    await settle(t);
+    expect(find.text(_wallet), findsNothing);
+    expect(find.textContaining(' due'), findsNothing, reason: 'nothing due of its own: it is paid through its invoice');
+    expect(find.text('Invoiced as INV-0032'), findsOneWidget);
+    expect(find.text('Invoiced as INV-0040'), findsOneWidget);
+    await looks(t, 'you-orders-invoiced');
+    // With no chat, the words are there but not a button.
+    await press(t, find.bySemanticsLabel('Invoiced as INV-0040, Paid'));
+    expect(api.sent('GET', '/v1/me/chats/c1/sales'), isEmpty);
+    expect(find.byType(SaleDetailPage), findsNothing);
+    expect(api.sent('GET', '/v1/me/orders/b2/BS-221'), isEmpty);
+    await press(t, find.bySemanticsLabel('Invoiced as INV-0032, To pay'));
+    await t.pumpAndSettle();
+    expect(api.sent('GET', '/v1/me/chats/c1/sales').single.url.queryParameters['q'], 'INV-0032');
+    expect(find.byType(SaleDetailPage), findsOneWidget);
+    // The row itself did not open the order.
+    expect(api.sent('GET', '/v1/me/orders/b1/MK-1042'), isEmpty);
     await drain(t);
   });
 

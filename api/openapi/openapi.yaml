@@ -12622,6 +12622,8 @@ paths:
                     type: string
                   waiting:
                     type: boolean
+                  'off':
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/pay/setup:
@@ -12673,6 +12675,69 @@ paths:
                     type: string
                   waiting:
                     type: boolean
+                  'off':
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/pay/settings:
+    get:
+      operationId: getBillPaySettings
+      tags:
+      - Links
+      summary: Paying bills from the wallet, as Money › Bills shows it
+      description: 'Whether paying bills from Taskiem is on (on for everyone with a Taskiem wallet, set up or not: the first Pay from wallet sets it up), the account bills are paid from, who approves, the choices for each, and a change waiting for a second person to approve publishing it (four eyes).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillPaySettings'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putBillPaySettings
+      tags:
+      - Links
+      summary: Change paying bills from the wallet
+      description: 'One who may pay money (money.pay; the owner) turns paying bills from Taskiem on or off, or changes the account they are paid from or the role that approves. Turned off, bills offer transfer only and Pay from wallet is refused; turned on or changed, the managed workflow is made ready as the first payment would, under the business''s governance (with four eyes, it waits for a second person: `waiting`).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                'on':
+                  type: boolean
+                account:
+                  type: string
+                  description: The connection bills are paid from; taskiem is the Taskiem wallet
+                funding_account:
+                  type: string
+                approver_role:
+                  type: string
+                  description: One of `roles`
+      responses:
+        '200':
+          description: The settings after
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillPaySettings'
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/{id}/transfer:
@@ -12744,6 +12809,1222 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Bill'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/receipts:
+    get:
+      operationId: listInvoiceReceipts
+      tags:
+      - Invoices
+      summary: An invoice's receipts and credit notes
+      description: 'Every payment of the invoice has a receipt (RCT-YYYY-NNNN), whatever path paid it; money kept as the customer''s credit has a credit note (CRN-YYYY-NNNN). Oldest first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Its receipts and credit notes
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [receipts, credit_notes]
+                properties:
+                  receipts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReceiptCard'
+                  credit_notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/claims:
+    get:
+      operationId: listPaymentClaims
+      tags:
+      - Invoices
+      summary: Payments they say they made outside Taskiem
+      description: 'An invoice''s claims, oldest first (docs/spec/invoices-and-money-log.md §6.10): each a linked business''s or a person''s word that it paid some other way, open until the business confirms it or says it did not get it. Nothing counts until it is confirmed. A claim still to confirm carries `waiting`: money already in To match that could be it, offered so nothing is counted twice (never matched by itself). A person''s name is masked unless `reveal` (pii.reveal).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Its claims
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [claims]
+                properties:
+                  claims:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentClaim'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/claims/{claim}:
+    get:
+      operationId: getPaymentClaim
+      tags:
+      - Invoices
+      summary: One payment they say they made
+      description: 'One claim, as the confirm sheet opens: with `waiting` while it is still to confirm.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: claim
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reveal
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The claim
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentClaim'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/claims/{claim}/confirm:
+    post:
+      operationId: confirmPaymentClaim
+      tags:
+      - Invoices
+      summary: Confirm a payment made outside Taskiem
+      description: 'Counts what came in on the invoice through the money log and matching, as any payment is counted (part paid or paid, a receipt, a linked buyer''s bill, the sales lists): `entry_id` is money already waiting in To match (Use this payment), else a new entry is written (Record it apart; transfer, cash or other, on `paid_on`). The business''s figure wins over the claim''s; more than is left is the customer''s credit. Once per claim: confirming it again answers the claim as it is, counting nothing. A claim not received may still be confirmed. 202 `needs_approval` where a school''s cash threshold holds it for a second person.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: claim
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo]
+              properties:
+                amount_kobo:
+                  type: integer
+                  minimum: 1
+                how:
+                  type: string
+                  enum: [transfer, cash, other]
+                  description: The claim's when left out
+                paid_on:
+                  type: string
+                  description: A date (2026-12-15) or a time (RFC 3339); now when left out
+                entry_id:
+                  type: string
+                  format: uuid
+                  description: Money already waiting in To match that is this payment
+      responses:
+        '200':
+          description: The claim, confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentClaim'
+        '202':
+          description: Waiting for a second person (a school's cash threshold)
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/invoices/{id}/claims/{claim}/decline:
+    post:
+      operationId: declinePaymentClaim
+      tags:
+      - Invoices
+      summary: Say a payment did not come
+      description: 'I didn''t get it: the claim is not received and nothing is counted; `words` (or "We haven''t received ₦N for INV-… yet. Please send the transfer receipt.") go to them as a message in the chat: the linked chat, quoting the claim''s card, or the person''s chat with the business. `told` false when it could not be sent. It may still be confirmed later; a confirmed claim is refused (409).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: claim
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                words:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: The claim, not received
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [claim, told]
+                properties:
+                  claim:
+                    $ref: '#/components/schemas/PaymentClaim'
+                  told:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/receipts/{id}:
+    get:
+      operationId: getReceipt
+      tags:
+      - Invoices
+      summary: A receipt
+      description: 'One of the business''s receipts, by its id or number.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/receipts/{id}/pdf:
+    get:
+      operationId: getReceiptPDF
+      tags:
+      - Invoices
+      summary: A receipt's PDF
+      description: 'The receipt as a PDF (A5): the business, the number, Paid in full or still to pay, whom from, when, how, the invoice and order, the lines and the check link.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/credit-notes/{id}:
+    get:
+      operationId: getCreditNote
+      tags:
+      - Invoices
+      summary: A credit note
+      description: 'One of the business''s credit notes, by its id or number.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The credit note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/credit-notes/{id}/pdf:
+    get:
+      operationId: getCreditNotePDF
+      tags:
+      - Invoices
+      summary: A credit note's PDF
+      description: 'The credit note as a PDF.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/receipts/{receipt}/pdf:
+    get:
+      operationId: getLinkReceiptPDF
+      tags:
+      - Links
+      summary: A linked supplier's receipt, as a PDF
+      description: 'The buyer''s copy of a receipt card in a linked business''s chat: the supplier''s receipt PDF, the same paper as its own, read through the link (audited on both sides as `link.bill.receipt`). Only a receipt of an invoice mirrored as one of the caller''s bills on this link, made out to the caller; 404 for anything else (another buyer''s, an order''s, a link not the caller''s). 409 when the supplier has Money off.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales:
+    get:
+      operationId: listLinkSales
+      tags:
+      - Links
+      summary: Sales with a linked business
+      description: 'The seller''s side (Sales to X): its orders from the linked business and its invoices to it. The buyer''s side (Purchases from X), from its own rows only: its purchase orders the seller accepted, its bills, and the receipt and credit note cards the seller sent into the chat; the seller''s papers are read through the link (audited on both sides as link.bill.sale). Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.10.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}:
+    get:
+      operationId: getLinkSale
+      tags:
+      - Links
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/pdf:
+    get:
+      operationId: getLinkSalePDF
+      tags:
+      - Links
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/order/pdf:
+    get:
+      operationId: getLinkSaleOrderPDF
+      tags:
+      - Links
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getLinkSaleInvoicePDF
+      tags:
+      - Links
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.read'
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: side
+        in: query
+        description: 'seller or buyer, for a link that is both; else as this side sees the other (a customer: seller, a supplier: buyer)'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/credit-notes/{credit}/pdf:
+    get:
+      operationId: getLinkCreditNotePDF
+      tags:
+      - Links
+      summary: A linked supplier's credit note, as a PDF
+      description: 'The buyer''s copy of a credit card in a linked business''s chat: the supplier''s credit note PDF, read through the link as a receipt''s is (`link.bill.credit`); 404 for one not of the caller''s bills on this link.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/receipts/{receipt}:
+    get:
+      operationId: getMyReceipt
+      tags:
+      - You
+      summary: A receipt of yours
+      description: 'Through the door (`customer.pay`): a receipt for a payment of one of the person''s own invoices or orders from this business. 404 for one not theirs.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/receipts/{receipt}/pdf:
+    get:
+      operationId: getMyReceiptPDF
+      tags:
+      - You
+      summary: A receipt of yours, as a PDF
+      description: 'Through the door (`customer.pay`): Download PDF.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: receipt
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales:
+    get:
+      operationId: listMySales
+      tags:
+      - You
+      summary: Your orders with a business
+      description: 'Through the door (customer.sales, audited, taken even from a person the business blocked): the person''s orders with the business (made in the app, or found by their phone now and made since it was verified on their account) and the invoices sent to that phone since. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.10.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}:
+    get:
+      operationId: getMySale
+      tags:
+      - You
+      summary: One of your orders
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/pdf:
+    get:
+      operationId: getMySalePDF
+      tags:
+      - You
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/order/pdf:
+    get:
+      operationId: getMySaleOrderPDF
+      tags:
+      - You
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getMySaleInvoicePDF
+      tags:
+      - You
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/credit-notes/{credit}:
+    get:
+      operationId: getMyCreditNote
+      tags:
+      - You
+      summary: A credit note of yours
+      description: 'Through the door (`customer.pay`): money of the person''s kept as their credit with this business, from one of their invoices.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The credit note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNoteCard'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/credit-notes/{credit}/pdf:
+    get:
+      operationId: getMyCreditNotePDF
+      tags:
+      - You
+      summary: A credit note of yours, as a PDF
+      description: 'Through the door (`customer.pay`).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: credit
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/orders/{ref}/transfer:
+    get:
+      operationId: getMyOrderTransfer
+      tags:
+      - You
+      summary: An order's account number to pay by transfer
+      description: 'Through the door (`customer.pay`): the newest account number given for one of the person''s own orders at this business, in its state. 404 for an order not theirs.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order''s account number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: askMyOrderTransfer
+      tags:
+      - You
+      summary: Pay an order by transfer
+      description: 'Through the door (`customer.pay`): an account number for what is due on one of the person''s own orders, issued by the business''s provider; the open one again rather than a second. The card stays in the chat. 404 for an order not theirs; 409 when nothing is due or no number can be had; 429 when asked for too often.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                longer:
+                  type: boolean
+      responses:
+        '200':
+          description: The order''s account number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerTransfer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/{id}/pay-now:
+    post:
+      operationId: payBillNow
+      tags:
+      - Links
+      summary: Pay a bill from the wallet
+      description: 'Pay from wallet on a linked supplier''s bill. The owner, or anyone with money.pay who holds the role that approves paying bills (`ways_to_pay` has wallet_now), pays at once, confirming in the sheet: `pin` up to ₦100,000, `fingerprint` (the phone''s signature of POST /v1/bills/{id}/pay-now/fingerprint''s challenge) up to ₦500,000, `passkey` (an assertion for `money.pay` on `bill:{id}`) for any amount; never sent to Approvals. With no proof: 400 `pin` (what is due fits the PIN) or 403 `step_up`, both with `methods`, `operation` and `target`. Over the PIN''s limit with a PIN, 403 `pin_limit`; over the fingerprint''s, 403 `fingerprint_limit`; `fingerprint_expired`, `fingerprint_wrong`, `pin_wrong`, `pin_locked`, `no_pin`, `passkey` as payments refuse them. The way it goes is the bill''s `pay_now.route`: wallet to wallet (both businesses hold Taskiem wallets in the same mode, and bills are paid from the wallet: at once, free; the answer waits a moment for the transfer and says `paid`, or `failed` with `reason`, nothing going by bank after it), else by bank as Pay does (`paying`). `route`, given, is the route the sheet showed: when it is not the route now, 409 `route_changed` with `pay_now` to show again, and nothing is paid. Anyone else (wallet_approval) sends it for approval: `state` approval, `approvers` named. Paying from the wallet closes an open transfer number for the bill. A repeat with the same Idempotency-Key answers the payment it started, as it stands (200). 409 as Pay (one payment of a bill under way at a time).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pin:
+                  type: string
+                  description: The payer's PIN, to pay at once up to ₦100,000
+                fingerprint:
+                  type: object
+                  additionalProperties: false
+                  required: [key_id, challenge, signature]
+                  description: The phone's signature of the bill's challenge, to pay at once up to ₦500,000
+                  properties:
+                    key_id:
+                      type: string
+                      format: uuid
+                    challenge:
+                      type: string
+                    signature:
+                      type: string
+                passkey:
+                  type: object
+                  description: A passkey assertion for money.pay on bill:{id}, to pay at once any amount
+                amount_kobo:
+                  type: integer
+                  description: A part payment, where the supplier takes parts; empty pays what is left
+                route:
+                  type: string
+                  enum: [wallet, bank]
+                  description: The route the sheet showed (`pay_now.route`); refused with 409 `route_changed` when it is not the route now
+      responses:
+        '202':
+          description: Paid, paying, failed (wallet to wallet), or sent for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state, route]
+                properties:
+                  state:
+                    type: string
+                    enum: [paid, paying, failed, approval, setup_approval]
+                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`; setup_approval: this first payment set paying bills up and publishing it waits for one of `approvers` to approve (four eyes): nothing paid, no `payment`'
+                  payment:
+                    $ref: '#/components/schemas/BillPayment'
+                  run_id:
+                    type: string
+                    format: uuid
+                  route:
+                    type: string
+                    enum: [wallet, bank]
+                  reason:
+                    type: string
+                    description: Why it failed, in words (the wallet's limit, too little in it)
+                  approvers:
+                    type: array
+                    items:
+                      type: string
+                  turned_on:
+                    type: boolean
+                    description: This first payment turned paying bills from the wallet on (set it up with the usual choices, or upgraded an older setup to wallet to wallet); "Change it in Money › Bills"
+                  since:
+                    type: string
+                    format: date-time
+                    description: 'setup_approval: when the second person was asked'
+        '200':
+          description: The payment the same key started, as it stands
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state, route]
+                properties:
+                  state:
+                    type: string
+                    enum: [paid, paying, failed, approval, setup_approval]
+                    description: 'paid: wallet to wallet, the supplier''s wallet has it (their invoice counts it as its line is written); paying: confirmed, by bank or a transfer not made yet (the bill says how it ends); failed: wallet to wallet refused, `reason` says why and nothing left the wallet (no bank after it); approval: sent to `approvers`; setup_approval: this first payment set paying bills up and publishing it waits for one of `approvers` to approve (four eyes): nothing paid, no `payment`'
+                  payment:
+                    $ref: '#/components/schemas/BillPayment'
+                  run_id:
+                    type: string
+                    format: uuid
+                  route:
+                    type: string
+                    enum: [wallet, bank]
+                  reason:
+                    type: string
+                    description: Why it failed, in words (the wallet's limit, too little in it)
+                  approvers:
+                    type: array
+                    items:
+                      type: string
+                  turned_on:
+                    type: boolean
+                    description: This first payment turned paying bills from the wallet on (set it up with the usual choices, or upgraded an older setup to wallet to wallet); "Change it in Money › Bills"
+                  since:
+                    type: string
+                    format: date-time
+                    description: 'setup_approval: when the second person was asked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/bills/{id}/pay-now/fingerprint:
+    post:
+      operationId: billPayNowFingerprint
+      tags:
+      - Links
+      summary: A fingerprint challenge for paying a bill
+      description: 'For one who pays the bill at once (wallet_now): the words for the phone''s key to sign, bound to this bill, the amount (what is left, or `amount_kobo`) and the key, good once for two minutes; the signature goes to POST /v1/bills/{id}/pay-now as `fingerprint`. 403 `fingerprint_limit` over ₦500,000 (use the passkey), `no_fingerprint` for a key that is not the person''s, `not_allowed` for one who sends it for approval.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key_id]
+              properties:
+                key_id:
+                  type: string
+                  format: uuid
+                amount_kobo:
+                  type: integer
+      responses:
+        '200':
+          description: The challenge
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [challenge, expires_in, limit_kobo]
+                properties:
+                  challenge:
+                    type: string
+                  expires_in:
+                    type: integer
+                  limit_kobo:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/bills/{id}/pay:
@@ -13624,6 +14905,11 @@ paths:
         schema:
           type: string
         description: The bill's id, or its invoice's number
+      - name: quote
+        in: query
+        schema:
+          type: boolean
+        description: 'true asks the payments account for the bank''s fee now (the PIN sheet opening): `pay_now.fee_kobo`; otherwise a fee quoted in the last ten minutes is shown, or none.'
       responses:
         '200':
           description: The bill
@@ -17787,6 +19073,85 @@ paths:
                 $ref: '#/components/schemas/CustomerChat'
         default:
           $ref: '#/components/responses/Error'
+  /v1/ratings:
+    get:
+      operationId: listRatings
+      tags:
+      - Customers
+      summary: The business's ratings
+      description: 'What people who ordered or booked through Taskiem said (taskiem-for-everyone §10.1, ratings), the newest 100: each rating''s stars (the business''s, else its items'' average), each item''s stars, the words and the day; the name it shows with only when it has words (stars alone name no one, the business included), and never the order. `review` is pending for one reported and hidden while Taskiem looks, kept or removed after. `rating_avg` (the business''s own stars) and `rating_count` count shown ratings only. A business cannot change, hide or delete a rating; it can report one.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      responses:
+        '200':
+          description: The ratings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rating_count, ratings]
+                properties:
+                  rating_avg:
+                    type: number
+                  rating_count:
+                    type: integer
+                  ratings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessRating'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/ratings/{id}/report:
+    post:
+      operationId: reportRating
+      tags:
+      - Customers
+      summary: Report a rating to Taskiem
+      description: 'Reports an abusive rating to Taskiem''s review queue (kind `ratings`), with a reason (at most 80 characters): hidden from the business''s averages and pages while Taskiem looks, then kept (shown again) or removed. A repeat while it waits is taken; 409 for one Taskiem kept or removed already. Audited as `rating.report`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 80
+      responses:
+        '200':
+          description: Reported
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review, words]
+                properties:
+                  review:
+                    type: string
+                  words:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/customer-chats/offers:
     post:
       operationId: broadcastOffer
@@ -18448,7 +19813,7 @@ paths:
       tags:
       - Customers
       summary: A customer's conversation's messages
-      description: The latest 50, oldest first; before (a message's id) for the 50 before it.
+      description: The latest 50, oldest first; before (a message's id) for the 50 before it; around (a message's id) for it and the 25 either side.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -18463,6 +19828,12 @@ paths:
           format: uuid
       - name: before
         in: query
+        schema:
+          type: string
+          format: uuid
+      - name: around
+        in: query
+        description: 'A message''s id: it and the 25 messages either side of it (a sale''s step, See in chat); more says there are older ones, newer that there are newer. 404 for a message not of this chat.'
         schema:
           type: string
           format: uuid
@@ -18482,6 +19853,9 @@ paths:
                       $ref: '#/components/schemas/CustomerMessage'
                   more:
                     type: boolean
+                  newer:
+                    type: boolean
+                    description: With around only, newer messages past these.
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -18558,6 +19932,540 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CustomerMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/orders-link:
+    get:
+      operationId: getCustomerChatOrdersLink
+      tags:
+      - Customers
+      summary: 'A customer''s orders link, on or off'
+      description: 'The customer''s "Your orders" link (docs/spec/invoices-and-money-log.md §6.9): whether they have one, whether it is on, and whether it was given to them; never the link itself, which only the customer gets. available is false for a customer only in the app, or on a server that serves no pages.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: 'The customer chat'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCustomerChatOrdersLink
+      tags:
+      - Customers
+      summary: 'Turn a customer''s orders link off or on'
+      description: 'Turns the customer''s "Your orders" link off (its page says it is off, its codes stop, no message carries it, "my orders" is not answered with it) or on again (a new link: the old one and the browsers it remembered never open it again). Audited (orders_link.off, orders_link.on). 409 for a customer with no link to have.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: 'The customer chat'
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+                  description: 'false turns the link off; true turns it on again with a new link (the old one never works again)'
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales:
+    get:
+      operationId: listCustomerChatSales
+      tags:
+      - Customers
+      summary: A customer''s sales
+      description: 'The business''s sales to the customer of this thread (both its lines, WhatsApp and the app): their orders (by their number and, in the app, as the person) and the invoices to them. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.10.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}:
+    get:
+      operationId: getCustomerChatSale
+      tags:
+      - Customers
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/pdf:
+    get:
+      operationId: getCustomerChatSalePDF
+      tags:
+      - Customers
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/order/pdf:
+    get:
+      operationId: getCustomerChatSaleOrderPDF
+      tags:
+      - Customers
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-chats/{id}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getCustomerChatSaleInvoicePDF
+      tags:
+      - Customers
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/orders-link:
+    get:
+      operationId: getCustomerDocOrdersLink
+      tags:
+      - Customers
+      summary: 'A customer''s orders link, on or off, by one of their documents'
+      description: 'The customer''s "Your orders" link (docs/spec/invoices-and-money-log.md §6.9): whether they have one, whether it is on, and whether it was given to them; never the link itself, which only the customer gets. available is false for a customer only in the app, or on a server that serves no pages.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.read
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putCustomerDocOrdersLink
+      tags:
+      - Customers
+      summary: 'Turn a customer''s orders link off or on, by one of their documents'
+      description: 'Turns the customer''s "Your orders" link off (its page says it is off, its codes stop, no message carries it, "my orders" is not answered with it) or on again (a new link: the old one and the browsers it remembered never open it again). Audited (orders_link.off, orders_link.on). 409 for a customer with no link to have.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+                  description: 'false turns the link off; true turns it on again with a new link (the old one never works again)'
+      responses:
+        '200':
+          description: The link, on or off
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersLink'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales:
+    get:
+      operationId: listCustomerDocSales
+      tags:
+      - Customers
+      summary: A customer''s sales, by one of their documents
+      description: 'For a customer with no thread (one on Telegram): the business''s sales to the customer of an order (order:<reference>) or an invoice (invoice:<id or number>). 400 for any other who. Newest first, 30 a page, with the four figures over them all (cancelled sales count in none). A sale is an order (once accepted, or paid; never an enquiry, a callback or a quote, nor one waiting to be accepted, declined or lapsed; one cancelled after it was accepted or paid, as cancelled) with the invoice made from it, or an invoice (sent, or recorded as owed) of no order (voided: cancelled); docs/spec/invoices-and-money-log.md §6.10.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: filter
+        in: query
+        description: 'all (the default), to_pay, part_paid, paid or cancelled'
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: 'A reference or number (order, invoice, receipt, credit note), an items words, or an amount (24000, ₦24,000)'
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 'The next of the page before'
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: summary
+        in: query
+        description: 'true: the totals only (the chats menu: Sales · 14 · ₦486,500)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The sales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesList'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}:
+    get:
+      operationId: getCustomerDocSale
+      tags:
+      - Customers
+      summary: A sale
+      description: 'The sale''s page: the bar (ordered, invoiced, paid), what happened (the order with its statuses, each invoice, each payment with its receipt, each credit note, a cancellation), each step with its time, its document''s PDF and the message it came in (See in chat: the chat''s messages around it), and the foot''s actions. 404 for a sale not of this relationship.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalePage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/pdf:
+    get:
+      operationId: getCustomerDocSalePDF
+      tags:
+      - Customers
+      summary: A sale''s documents, as one PDF
+      description: 'Download all: the order, each invoice, each receipt and each credit note of the sale, a page each.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/order/pdf:
+    get:
+      operationId: getCustomerDocSaleOrderPDF
+      tags:
+      - Customers
+      summary: A sale''s order, as a PDF
+      description: 'Its lines and total, what was paid, and the statuses it took with their times (a buyer''s: its purchase order). 404 for a sale of no order.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/customer-sales/{who}/sales/{sale}/invoices/{invoice}/pdf:
+    get:
+      operationId: getCustomerDocSaleInvoicePDF
+      tags:
+      - Customers
+      summary: An invoice of a sale, as a PDF
+      description: 'One of the sale''s invoices (a buyer''s: its bill, the seller''s invoice read through the link). 404 for one not of the sale.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle,invoice.read'
+      parameters:
+      - name: who
+        in: path
+        required: true
+        description: 'order:<reference> or invoice:<id or number>: one of the customers documents'
+        schema:
+          type: string
+      - name: sale
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/customer-chats/{id}/messages/{message}:
@@ -19078,7 +20986,7 @@ paths:
       tags:
       - Links
       summary: Businesses to browse
-      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category), or with categories= the businesses in any of several (Filters; category and categories together count as one list; each must be one of categories, else 400). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it).
+      description: With q, what a search finds (at most 20) and, for a phone number, the one row that sends a request. Without it, three sections, Near you (findable businesses in our own area), Delivery (businesses that deliver for others, those covering our area first) and New on Taskiem (the newest, a page of 12 and more when there is another; section=new, section=near or section=delivery with offset= gives the next page of that section, and near_more and delivery_more say those have another). A search for delivery words also finds the businesses that deliver. Only businesses that chose to be found are listed, each with its profile, whether it has a logo and how many photos it shows (at most 8). Businesses already linked with are left out of the two sections. The first page also has Featured (at most six, Taskiem's picks and then businesses Trusted on Taskiem in an order that changes each day), Trusted on Taskiem (verified, a logo, a tagline, two photos and someone of theirs active in the last 30 days), Popular (each card with its count of links made in the last 90 days, rounded down to 3, 5 or tens, never under 3) and the categories with how many businesses are in each; section=trusted, popular or featured gives that section, and section=category with category= one category's businesses (in_category), or with categories= the businesses in any of several (Filters; category and categories together count as one list; each must be one of categories, else 400). A suspended page is in none of them. When no business in our area can be shown, or our area is not set, across lists businesses from anywhere (section=across pages it). For where to look (Find a business's area chip), area= looks in that area in place of our own (Near you and Delivery's covering-first, with section=near and section=delivery paging the same; matched as our own area is, in any case; at most 80 characters, else 400), anywhere=true in none (Near you lists findable businesses from anywhere, by name; Delivery puts no area first); with either, across is not filled in. With q, an area asked for puts its businesses first among what the search finds. The other sections are not by area.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -19120,6 +21028,19 @@ paths:
           type: integer
           minimum: 0
           maximum: 1000
+      - name: area
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 80
+        description: The area to look in, by name (one of GET /v1/explore/areas, or any typed), in place of our own
+      - name: anywhere
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true to look in no area (businesses from anywhere); wins over area
       responses:
         '200':
           description: The businesses
@@ -19127,6 +21048,210 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExploreResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/areas:
+    get:
+      operationId: exploreAreas
+      tags:
+      - Links
+      summary: Areas to look in
+      description: The areas the businesses Explore may show us are listed in, each with how many, the busiest first, at most 50 (Find a business's Busy areas). Each area once, in any case, written as most of its businesses write it. Never counted ourselves, a business we are linked with, a suspended page or one reported and not yet looked at.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The areas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExploreAreas'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/items:
+    post:
+      operationId: exploreItems
+      tags:
+      - Links
+      summary: The market for a business
+      description: 'The market''s items (taskiem-for-everyone §10.1) for a business looking for suppliers (Find a
+        business): the same body, filters, sorts, pages and tiles as POST /v1/discover/items, with Explore''s rules in
+        place of a person''s reports: never ourselves, only an active business that is findable or linked with us, never
+        a suspended page or one reported and not yet looked at, and only listings Discover may show. Without `near`, the
+        business''s own place (its Discover listing''s location, when it gave one) gives `km` and `sort` nearest; the
+        order asked stays (none: the best matches). A business''s own session; read through the narrow definer, nothing
+        of a request kept. 30 a minute per business (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                kind:
+                  type: string
+                  enum: [product, service, '']
+                q:
+                  type: string
+                  maxLength: 100
+                category:
+                  type: string
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+                open_now:
+                  type: boolean
+                delivers_to:
+                  type: string
+                  maxLength: 80
+                min_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                max_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                sort:
+                  type: string
+                  enum: [nearest, price_up, price_down, '']
+                offset:
+                  type: integer
+                  minimum: 0
+                  maximum: 200
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoverMarketEntry'
+                  more:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/home:
+    post:
+      operationId: exploreHome
+      tags:
+      - Links
+      summary: Find a business's first rows
+      description: 'The market''s rows for a business, in `area` (none: anywhere), in POST /v1/discover/home''s shape:
+        `rows` holds Supplies (key `supplies`: up to 10 products of the wholesale and farm categories, at most 3 from one
+        business, the nearest first with `near` (without one, the business''s own place as its Discover listing gives it),
+        else those with a photo, then the newest), `book` Services for your
+        business (up to 10, the soonest free first, then those with no free time), `open_near` stays empty (Find a
+        business keeps its sections, GET /v1/explore). When the area has neither, anywhere (`scope`). Explore''s rules,
+        as POST /v1/explore/items. 30 a minute per business (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+      responses:
+        '200':
+          description: The first rows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverHome'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/{business}/items/{item}:
+    get:
+      operationId: exploreItem
+      tags:
+      - Links
+      summary: An item's page in Find a business
+      description: 'A product or a service of a business in the market, for a business: Discover''s item page (GET
+        /v1/discover/{business}/items/{item}, the same `kind`), with `connect`, our link with the business (an Explore
+        card''s `state`), and never a `chat`: ordering is in the link''s chat once linked (POST /v1/links asks). Only a
+        business Explore may show us (findable or linked with us; never ourselves, a suspended page or one reported),
+        else 404; read through the customer door as a look by the person signed in (an API key is refused, 403):
+        nothing is written. Shares the profile''s 60 a minute per person (429).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [product, service]
+      responses:
+        '200':
+          description: The item's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverItemPage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/{business}:
+    get:
+      operationId: exploreProfile
+      tags:
+      - Links
+      summary: One business's page in Find a business
+      description: Its card, as Explore's sections give it (our link with it included), and what its Discover listing shows the public, when it has one that may be shown now (Their shop and Book offered, its storefront's address, its hours with whether it is open now and the line under its name, its address and map link); each of those is left out when there is none. The same 404 as the logo for a business that may not be shown (not findable and not linked with us, a suspended page, one reported and not yet looked at) or ourselves.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The business's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExploreProfile'
         default:
           $ref: '#/components/responses/Error'
   /v1/explore/{business}/logo:
@@ -19961,6 +22086,57 @@ paths:
                 properties:
                   order:
                     $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/orders/{reference}/invoice:
+    post:
+      operationId: invoiceStorefrontOrder
+      tags:
+      - Invoices
+      summary: Invoice this order
+      description: 'The order''s invoice, made of its lines (with its delivery and extras, and what was paid on it already taken off), to its customer, named as the order''s (one invoice not voided an order), and sent unless send is false; its sale then holds both. Once sent, the order is paid through its invoice: its own account numbers are closed (closed_by invoiced) and it offers no way to pay of its own. An invoice of the order made and not sent yet (send false, or a send that failed) is sent now and answered (200), never a second made. A send that fails answers the invoice all the same, with sent false and problem (Send on the sale tries again). 409 for an order that is no sale yet (not accepted), cancelled, a linked business''s (raised from its chat), paid in full, or with a sent invoice already; or whose customer has no phone or email.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'invoice.manage,storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                due_on:
+                  type: string
+                  format: date
+                note:
+                  type: string
+                  maxLength: 500
+                send:
+                  type: boolean
+                  description: false keeps it a draft (default true, sent).
+      responses:
+        '201':
+          description: The invoice made
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderInvoiced'
+        '200':
+          description: The order's invoice made earlier and not sent, sent now (or as it is, with send false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderInvoiced'
         default:
           $ref: '#/components/responses/Error'
   /v1/storefront/orders/{reference}/refunded:
@@ -31487,6 +33663,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: around
+        in: query
+        description: 'A message''s id: it and the 25 messages either side of it (a sale''s step, See in chat); more says there are older ones, newer that there are newer. 404 for a message not of this chat.'
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: A page of messages
@@ -31503,6 +33685,9 @@ paths:
                       $ref: '#/components/schemas/PersonMessage'
                   more:
                     type: boolean
+                  newer:
+                    type: boolean
+                    description: With around only, newer messages past these.
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -32714,6 +34899,67 @@ paths:
                 $ref: '#/components/schemas/CustomerTransfer'
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/invoices/{invoice}/declare:
+    post:
+      operationId: declareMyInvoicePaid
+      tags:
+      - You
+      summary: I paid another way
+      description: 'The person says they paid one of their own invoices from this business outside Taskiem (transfer, cash or other, with a note): a "Paid, they say" card (`type` claim) goes into both copies of the chat, the business''s with Confirm and I didn''t get it. Nothing is counted until the business confirms it. A `client_id` sent again answers the first (200). 404 for an invoice that is not theirs; 409 when nothing is left to pay.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: invoice
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo, how]
+              properties:
+                amount_kobo:
+                  type: integer
+                  minimum: 1
+                how:
+                  type: string
+                  enum: [transfer, cash, other]
+                note:
+                  type: string
+                  maxLength: 500
+                client_id:
+                  type: string
+                  maxLength: 80
+      responses:
+        '201':
+          description: The card, sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonMessage'
+        '200':
+          description: The card sent before with this client_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonMessage'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/orders/confirm:
     post:
       operationId: confirmMyChatOrder
@@ -32769,6 +35015,106 @@ paths:
                     description: 'Confirm and pay, paid by its pay link: the page to pay on.'
                   message:
                     $ref: '#/components/schemas/PersonMessage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/ratings/{reference}:
+    get:
+      operationId: getMyRating
+      tags:
+      - You
+      summary: Your rating of an order or a booking
+      description: 'What the rate sheet shows for one of your orders or bookings with the business of the chat (taskiem-for-everyone §10.1, ratings): its items (each product once, a size counting for its product, or the booked service) with their photos, the stars you gave each and the business, your words, the name your words show with (`shown_as`, "Chidi O."), and whether you can rate it now (`can_rate`: once delivered, or once the booking took place, for 30 days; a rating given can be changed for 30 days) or why not (`closed`). Through the customer door (`customer.rate`, a read: not written to the business''s chain). 404 for an order that is not yours, or that is not a purchase (only an order of products or a booking is rated: never an enquiry, a callback, a quote, a trade, a hire, a space, tickets or a class).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 40
+      responses:
+        '200':
+          description: The rating
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: rateMyOrder
+      tags:
+      - You
+      summary: Rate an order or a booking
+      description: 'Gives (201) or changes (200) your rating of one of your orders or bookings with the business of the chat: stars 1 to 5 for each item you rate (`items`; 0 or left out: not rated), for the business (`business_stars`: their service, packing and delivery), and words if you want (`words`, at most 500 characters, shown with your first name and initial; stars without words show no name, the business included). At least one star. One rating per order: a second POST changes it, for 30 days after it was first given; a changed rating that Taskiem looked at and kept shows as a new one (and can be reported again), and one Taskiem removed cannot be changed (409). Only once it was delivered, or the booking took place, only an order of products or a booking, and only your own (404 otherwise). 409 with the words why when it cannot be rated now. Through the customer door (`customer.rate`): taken even when the business blocked you. 20 a minute.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 40
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [item_id, stars]
+                    properties:
+                      item_id:
+                        type: string
+                      stars:
+                        type: integer
+                        minimum: 0
+                        maximum: 5
+                business_stars:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+                words:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: The rating, changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
+        '201':
+          description: The rating, given
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonRating'
         default:
           $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/orders/{reference}/pay:
@@ -32931,6 +35277,123 @@ paths:
                           type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/discover/items:
+    post:
+      operationId: discoverItems
+      tags:
+      - You
+      summary: The market's items
+      description: 'The market (taskiem-for-everyone §10.1): products and services of every business shown in Discover,
+        products while its listing offers Their shop and services while it offers Book, as of the last time its listing
+        was written. `kind` (product or service; both), `q` (an item''s name, description and category, and its
+        business''s name, each word as Discover''s search reads it), `category` (a key of GET /v1/discover/categories),
+        `area` (as Discover''s), `near` (the person''s place: `km`, and the nearest first by default), `open_now`,
+        `delivers_to` (an area: a product whose shop delivers there, or a service that comes to you and travels there), `min_kobo` and `max_kobo`, `sort` (nearest, price_up, price_down;
+        without one, or nearest with no `near`, the best matches for `q`, then those with a photo, then the newest).
+        Never a hidden listing, nor a business the person reported. 20 a page (`offset`, 0 to 200; `more` while another
+        waits). A POST, as the search is, so the place travels in the body; an empty body asks for everything. Nothing
+        of a request is kept or logged. A personal session reaches it, and a business session for its person; API keys
+        are refused (403). Shares the search''s 30 a minute per person (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                kind:
+                  type: string
+                  enum: [product, service, '']
+                q:
+                  type: string
+                  maxLength: 100
+                category:
+                  type: string
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+                open_now:
+                  type: boolean
+                delivers_to:
+                  type: string
+                  maxLength: 80
+                min_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                max_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                sort:
+                  type: string
+                  enum: [nearest, price_up, price_down, '']
+                offset:
+                  type: integer
+                  minimum: 0
+                  maximum: 200
+      responses:
+        '200':
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiscoverMarketEntry'
+                  more:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/home:
+    post:
+      operationId: discoverHome
+      tags:
+      - You
+      summary: The market's first screen
+      description: 'The market''s first screen in one call, in `area` (none: anywhere): a row for each category with
+        products there (up to 10 each, at most 3 from one business; a category with fewer than 3 is left out), the
+        fullest first; `book`, up to 10 services with a free time, the soonest first; `open_near`, up to 10 businesses open
+        now, the nearest first with `near`. When the area has none of them, anywhere: `scope` says which (area or
+        anywhere). Never a hidden listing, nor a business the person reported. A POST so the place travels in the body
+        (an empty body: anywhere, no place); nothing of a request is kept or logged.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                area:
+                  type: string
+                  maxLength: 80
+                near:
+                  $ref: '#/components/schemas/DiscoverLocation'
+      responses:
+        '200':
+          description: The first screen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverHome'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/discover/{business}:
     get:
       operationId: discoverProfile
@@ -33015,6 +35478,114 @@ paths:
                     type: boolean
                   words:
                     type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/{business}/items/{item}:
+    get:
+      operationId: discoverItem
+      tags:
+      - You
+      summary: An item's page in Discover
+      description: 'A product or a service of a business in the market (taskiem-for-everyone §10.1), without a chat:
+        `business` (as the market''s, with its hours'' line, `has_shop`, `has_book` and the person''s own `chat` when
+        they have one; no `km`, as the page takes no place: the tile it was opened from has it), `item` (its whole
+        description, every photo by width, how few are left, sizes and colours with the id an order names, a service''s
+        minutes, next free start, whether it comes to you and where; `open` says whether it can be ordered or booked in
+        the chat now, `closed` why not), `delivery` for a product (pickup and where, delivery and its areas'' fees, when
+        it is paid), and `more`, up to 3 other items of the business as the market shows them. `kind` says which the id
+        is, as the market''s tile does (without it a product, else a service). A product while the listing offers Their
+        shop, a service while it offers Book. Read through the customer door as a look: nothing is written. 404 for a
+        business that is not listed, whose listing is hidden or its page suspended, one the person reported, or an item
+        it does not show. To order or book, open the chat (POST /v1/me/chats `{business_id, from: "discover"}`, or
+        `chat`) and place it there (POST /v1/me/chats/{id}/orders, POST /v1/me/chats/{id}/bookings). Shares the
+        profile''s 60 a minute per person (429).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [product, service]
+      responses:
+        '200':
+          description: The item's page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverItemPage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/discover/{business}/services/{service}/times:
+    get:
+      operationId: discoverServiceTimes
+      tags:
+      - You
+      summary: Free times for a service in Discover
+      description: 'The days with a free time (as far ahead as the business takes bookings), and the free times of one
+        day (`day`, or the first with any), for one of its services, without a chat: exactly what its chat''s Book sheet
+        shows (GET /v1/me/chats/{id}/services/{service}/times). Only whether a time is free, never who booked. While the
+        listing offers Book; 404 as an item''s page. Read through the customer door as a look: nothing is written.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: service
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: day
+        in: query
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The days and times
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [service, days, times]
+                properties:
+                  service:
+                    $ref: '#/components/schemas/LinkService'
+                  days:
+                    type: array
+                    items:
+                      type: string
+                      format: date
+                  day:
+                    type: string
+                    format: date
+                  times:
+                    type: array
+                    items:
+                      type: string
+                      format: date-time
         default:
           $ref: '#/components/responses/Error'
   /v1/settings/discover:
@@ -61747,6 +64318,12 @@ components:
         buffer:
           type: string
           description: Minutes kept free after each booking (default 0)
+        comes_to_you:
+          type: string
+          description: A services table's yes/no column, whether the business comes to the customer (Discover's market)
+        travels_to:
+          type: string
+          description: A services table's text column, the areas it travels to, separated by commas or new lines
     StorefrontRequest:
       type: object
       required: [slug, draft]
@@ -62001,6 +64578,14 @@ components:
           type: integer
         buffer_minutes:
           type: integer
+        comes_to_you:
+          type: boolean
+          description: A service the business does at the customer's place
+        travels_to:
+          type: array
+          items:
+            type: string
+          description: The areas it travels to
     StorefrontCatalogue:
       type: object
       required: [items, synced_at, error]
@@ -62033,6 +64618,16 @@ components:
           maxLength: 60
         available:
           type: boolean
+        comes_to_you:
+          type: boolean
+          description: A service's, where the list maps a comes to you column
+        travels_to:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 80
+          description: The areas a service travels to, where the list maps a travels to column
     FrontItems:
       type: object
       required: [table_id, items, takes]
@@ -63682,8 +66277,10 @@ components:
       properties:
         doc:
           type: string
-          enum: [order, purchase, invoice, bill, delivery, dispatch]
-          description: Our own document it names (delivery, a rider's order for a delivery; dispatch, the business's delivery)
+          enum: [order, purchase, invoice, bill, delivery, dispatch, receipt, credit]
+          description: Our own document it names (delivery, a rider's order for a delivery; dispatch, the business's delivery; receipt, a payment's receipt, event issued or voided; credit, a credit note, event issued)
+        claim:
+          $ref: '#/components/schemas/ClaimCard'
         event:
           type: string
           description: What happened to it (ordered, accept, delivered, bill, queried, resolved, …)
@@ -63699,6 +66296,11 @@ components:
           description: A deal's prices are against this (the seller's own), when more than amount_kobo
         note:
           type: string
+          description: 'On a receipt card, the line above it: "Vedhub paid ₦1,400 by transfer" (the seller''s side), "You paid ₦1,400 by transfer" (the buyer''s); on a credit card, what happened to the money.'
+        receipt:
+          $ref: '#/components/schemas/ReceiptCard'
+        credit:
+          $ref: '#/components/schemas/CreditNoteCard'
         deal:
           type: object
           additionalProperties: false
@@ -63727,6 +66329,126 @@ components:
               type: string
               format: date-time
               description: When the offer lapses unless answered
+    PaymentClaim:
+      type: object
+      additionalProperties: false
+      required: [id, invoice_id, invoice_number, source, from, amount_kobo, how, status, created_at, left_kobo]
+      description: 'A payment a linked business or a person says they made outside Taskiem, on the business''s invoice (payment_claims): open, confirmed (counted through the money log, `entry_id`, its receipt `receipt_number`) or not_received.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The claim; also its card's id in the chat
+        invoice_id:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+        source:
+          type: string
+          enum: [link, person]
+        link_id:
+          type: string
+          format: uuid
+        thread_id:
+          type: string
+          format: uuid
+          description: A person's chat with the business
+        from:
+          type: string
+          description: Who said it (a person's name masked unless revealed)
+        amount_kobo:
+          type: integer
+          description: What they said they paid
+        how:
+          type: string
+          enum: [transfer, cash, other]
+        note:
+          type: string
+        status:
+          type: string
+          enum: [open, confirmed, not_received]
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+        decided_by_name:
+          type: string
+          description: Who confirmed it or said it did not come, by name
+        counted_kobo:
+          type: integer
+          description: What the business counted (its figure wins)
+        counted_how:
+          type: string
+          enum: [transfer, cash, other]
+        entry_id:
+          type: string
+          format: uuid
+        payment_id:
+          type: string
+          format: uuid
+        decline_words:
+          type: string
+        receipt_number:
+          type: string
+        left_kobo:
+          type: integer
+          description: What is still to pay on the invoice now
+        waiting:
+          type: object
+          additionalProperties: false
+          required: [entry_id, amount_kobo, channel, received_at, name_matches]
+          description: Money already in To match that could be this payment (same amount, within 7 days, the payer's name the claim's first)
+          properties:
+            entry_id:
+              type: string
+              format: uuid
+            amount_kobo:
+              type: integer
+            channel:
+              type: string
+            received_at:
+              type: string
+              format: date-time
+            name_matches:
+              type: boolean
+    ClaimCard:
+      type: object
+      additionalProperties: false
+      required: [id, status, amount_kobo, how]
+      description: A payment claim on its card in a chat, as it stands
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [open, confirmed, not_received]
+        amount_kobo:
+          type: integer
+        how:
+          type: string
+          enum: [transfer, cash, other]
+        note:
+          type: string
+        invoice_id:
+          type: string
+        invoice_number:
+          type: string
+        counted_kobo:
+          type: integer
+        left_kobo:
+          type: integer
+        by:
+          type: string
+          description: Who confirmed it, on the business's side only
+        at:
+          type: string
+          format: date-time
+        receipt_number:
+          type: string
     LinkService:
       type: object
       additionalProperties: false
@@ -64690,6 +67412,14 @@ components:
           type: string
           format: uuid
           description: The batch of payments a diary line is about
+        order_ref:
+          type: string
+          description: On a diary line about an order's step, the order's reference, so one order's lines fold into one line that opens to show each step
+        order_step:
+          type: string
+          description: 'With order_ref, the step: accept, decline, ready, dispatched, delivered, cancel or offered (others may come)'
+        approval:
+          $ref: '#/components/schemas/TaskiemApproval'
         voice:
           type: object
           additionalProperties: false
@@ -64730,6 +67460,73 @@ components:
         created_at:
           type: string
           format: date-time
+    TaskiemApproval:
+      type: object
+      additionalProperties: false
+      required: [run_id, step_id, step_name, workflow, state]
+      description: 'On an approval request sent on a chat app, the approval as it stands when the chat is read, drawn as its card in place of the request''s words; decided with POST /v1/approvals/{run}/{step}'
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        step_id:
+          type: string
+        step_name:
+          type: string
+        workflow:
+          type: string
+        state:
+          type: string
+          enum: [open, approved, rejected, closed]
+          description: open (waiting, and the person may decide it now), approved or rejected (what the person decided), closed (decided by someone else, expired or cancelled)
+        sole_approver:
+          type: boolean
+          description: Nobody else can decide it
+        step_up:
+          type: string
+          description: The confirmation deciding it asks for (totp or passkey)
+        expires_at:
+          type: string
+          format: date-time
+          description: When it expires, while it is open
+        subject:
+          description: What it is about, opened and masked as the Approvals page shows it, while it is open or once the person decided it
+        order:
+          type: object
+          additionalProperties: false
+          required: [reference, lines, total_kobo, paid]
+          description: The order it accepts or declines, on the shop's own order workflow, for a person who works the orders
+          properties:
+            reference:
+              type: string
+            customer:
+              type: string
+              description: The customer's first name, or masked for those who may not see customers' details
+            lines:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [name, quantity, line_kobo]
+                properties:
+                  name:
+                    type: string
+                  quantity:
+                    type: integer
+                  unit:
+                    type: string
+                    description: What quantity counts when it is time (day, hour)
+                  line_kobo:
+                    type: integer
+                    format: int64
+            delivery_kobo:
+              type: integer
+              format: int64
+            total_kobo:
+              type: integer
+              format: int64
+            paid:
+              type: boolean
     TaskiemChat:
       type: object
       additionalProperties: false
@@ -65208,9 +68005,307 @@ components:
         can_chat:
           type: boolean
           description: It takes chats (the Chat button).
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
         km:
           type: number
           description: How far it is, when the search gave `near` and the business its place.
+        rating_avg:
+          type: number
+          description: The business's average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+        rating_count:
+          type: integer
+          description: How many rated it, from 3; none before.
+    DiscoverItemPhoto:
+      type: object
+      description: An item's photo's URLs by width, "320" and "800" (as other photos, keyed by width).
+      additionalProperties:
+        type: string
+    DiscoverMarketEntry:
+      type: object
+      required: [business, item]
+      description: One tile of the market, a product or a service and its business.
+      properties:
+        business:
+          type: object
+          required: [id, name, area, open_now, checked, photo]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: The business, as GET /v1/discover/{business} takes it.
+            name:
+              type: string
+            area:
+              type: string
+            km:
+              type: number
+              description: How far it is, when `near` was given and the business gave its place.
+            open_now:
+              type: boolean
+            checked:
+              type: boolean
+              description: The business proved who it is beyond a phone; show a shield.
+            photo:
+              type: object
+              additionalProperties:
+                type: string
+              description: Its photo's sizes, by width; `{}` without one (show its initials).
+        item:
+          type: object
+          required: [id, kind, name, few_left]
+          properties:
+            id:
+              type: string
+            kind:
+              type: string
+              enum: [product, service]
+            name:
+              type: string
+            line:
+              type: string
+              description: Its description's first line, at most 120 letters.
+            price_kobo:
+              type: integer
+              format: int64
+            photo:
+              $ref: '#/components/schemas/DiscoverItemPhoto'
+            few_left:
+              type: boolean
+              description: 5 or fewer left.
+            minutes:
+              type: integer
+              description: A service's length.
+            next_free:
+              type: string
+              format: date-time
+              description: A service's next free start, as of the last time the market was written.
+            comes_to_you:
+              type: boolean
+              description: A service the business does at the customer's place.
+            rating_avg:
+              type: number
+              description: Its average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
+    DiscoverHome:
+      type: object
+      required: [scope, rows, book, open_near]
+      description: The market's first screen.
+      properties:
+        scope:
+          type: string
+          enum: [area, anywhere]
+          description: Where it looked, the area asked for, or anywhere (no area asked for, or nothing in it).
+        area:
+          type: string
+          description: The area looked in, with scope `area`.
+        rows:
+          type: array
+          description: A row for each category with 3 or more products, the fullest first.
+          items:
+            type: object
+            required: [key, name, items]
+            properties:
+              key:
+                type: string
+              name:
+                type: string
+              items:
+                type: array
+                maxItems: 10
+                items:
+                  $ref: '#/components/schemas/DiscoverMarketEntry'
+        book:
+          type: array
+          maxItems: 10
+          description: Services with a free time, the soonest first.
+          items:
+            $ref: '#/components/schemas/DiscoverMarketEntry'
+        open_near:
+          type: array
+          maxItems: 10
+          description: Businesses open now, the nearest first.
+          items:
+            $ref: '#/components/schemas/DiscoverResult'
+    DiscoverItemPage:
+      type: object
+      required: [business, item, more]
+      description: An item's page in Discover.
+      properties:
+        business:
+          type: object
+          required: [id, name, area, open_now, hours, checked, photo, has_shop, has_book]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            area:
+              type: string
+            open_now:
+              type: boolean
+            line:
+              type: string
+              description: The line under its name ("Open now, closes at 18:00").
+            hours:
+              type: object
+              additionalProperties: true
+              description: Opening hours, Monday first (as a storefront's).
+            checked:
+              type: boolean
+              description: The business proved who it is beyond a phone; show a shield.
+            photo:
+              type: object
+              additionalProperties:
+                type: string
+              description: Its photo's sizes, by width; `{}` without one.
+            has_shop:
+              type: boolean
+            has_book:
+              type: boolean
+            chat:
+              type: string
+              format: uuid
+              description: The person's own conversation with the business, when they have one.
+            rating_avg:
+              type: number
+              description: The business's own average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
+        item:
+          type: object
+          required: [id, kind, name, photos, available, comes_to_you, open]
+          properties:
+            id:
+              type: string
+            kind:
+              type: string
+              enum: [product, service]
+            name:
+              type: string
+            description:
+              type: string
+              description: Its whole description.
+            price_kobo:
+              type: integer
+              format: int64
+            photos:
+              type: array
+              description: Every photo, the main one first, each its URLs by width.
+              items:
+                $ref: '#/components/schemas/StorefrontImage'
+            available:
+              type: boolean
+            few_left:
+              type: integer
+              description: How many are left, when 5 or fewer.
+            category:
+              type: string
+            sizes:
+              type: array
+              description: A product's sizes and colours; an order's line names one by its id (item_id).
+              items:
+                type: object
+                required: [id, variant, available]
+                properties:
+                  id:
+                    type: string
+                  variant:
+                    type: object
+                    additionalProperties:
+                      type: string
+                  price_kobo:
+                    type: integer
+                  available:
+                    type: boolean
+                  few_left:
+                    type: integer
+                  photo:
+                    $ref: '#/components/schemas/StorefrontImage'
+            choices:
+              type: array
+              items:
+                $ref: '#/components/schemas/VariantChoice'
+            ready_in:
+              type: integer
+              description: Minutes a dish takes.
+            minutes:
+              type: integer
+              description: A service's length.
+            next_free:
+              type: string
+              format: date-time
+              description: A service's next free start, as its chat's Book sheet has it; none while bookings are closed.
+            comes_to_you:
+              type: boolean
+              description: A service the business does at the customer's place.
+            travels_to:
+              type: array
+              items:
+                type: string
+              description: The areas it travels to, for a service that comes to you.
+            open:
+              type: boolean
+              description: It can be ordered or booked in the business's chat now.
+            closed:
+              type: string
+              description: Why it cannot, in words to show.
+            rating_avg:
+              type: number
+              description: Its average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+            rating_count:
+              type: integer
+              description: How many rated it, from 3; none before.
+            reviews:
+              type: array
+              maxItems: 5
+              description: With 3 ratings or more, the newest 5 with words, each with the first name and initial it shows with, the item's stars and the day.
+              items:
+                type: object
+                required: [name, stars, words, date]
+                properties:
+                  name:
+                    type: string
+                  stars:
+                    type: integer
+                  words:
+                    type: string
+                  date:
+                    type: string
+                    format: date
+        delivery:
+          type: object
+          required: [pickup, delivery, zones, payment]
+          description: How a product is had.
+          properties:
+            pickup:
+              type: boolean
+            pickup_address:
+              type: string
+            delivery:
+              type: boolean
+            zones:
+              type: array
+              items:
+                $ref: '#/components/schemas/DeliveryZone'
+            payment:
+              type: string
+              description: When it is paid (at_order, after_accept, none).
+        more:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/DiscoverMarketEntry'
+        connect:
+          type: string
+          description: 'Find a business''s page only (GET /v1/explore/{business}/items/{item}): our link with the
+            business, as an Explore card''s `state` (none, requested, active, asked_us, ended, not_accepted). Discover''s
+            page leaves it out.'
     DiscoverListing:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book]
@@ -65252,6 +68347,9 @@ components:
           type: boolean
         has_book:
           type: boolean
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
     DiscoverProfile:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book, category_name, open_now, line]
@@ -65301,10 +68399,19 @@ components:
         has_book:
           type: boolean
           description: Book is offered, in the chat.
+        checked:
+          type: boolean
+          description: The business proved who it is beyond a phone (its business, or a field agent's visit); show a shield.
         chat:
           type: string
           format: uuid
           description: The person's own conversation with the business, when they have one.
+        rating_avg:
+          type: number
+          description: The business's average stars, from 3 ratings by people who ordered or booked through Taskiem; none before.
+        rating_count:
+          type: integer
+          description: How many rated it, from 3; none before.
     DiscoverSettings:
       type: object
       required: [listed, chosen, default, missing, shown, listing]
@@ -65525,11 +68632,51 @@ components:
       type: object
       additionalProperties: false
       required: [type, title]
-      description: 'A card in an app conversation: an order (what, total, its state), a pay link (`url`), a booking (or a booking offer, by service), a product, an invoice (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its pay page in `url` while something is due), or a delivery (the rider''s progress in `delivery`, as it was when sent).'
+      description: 'A card in an app conversation: an order (what, total, its state), a pay link (`url`), a booking (or a booking offer, by service), a product, an invoice (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its pay page in `url` while something is due), a delivery (the rider''s progress in `delivery`, as it was when sent), a receipt (`receipt`; `status` paid or voided, read live) or a credit note (`credit`), both written by Taskiem for the business.'
       properties:
         type:
           type: string
-          enum: [order, pay, booking, product, invoice, delivery, saved, answer]
+          enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate, receipt, credit, claim]
+        receipt:
+          $ref: '#/components/schemas/ReceiptCard'
+        credit:
+          $ref: '#/components/schemas/CreditNoteCard'
+        claim:
+          $ref: '#/components/schemas/ClaimCard'
+        can_declare:
+          type: boolean
+          description: 'On the person''s side only, on an invoice card still due: "I paid another way" (POST /v1/me/chats/{id}/invoices/{invoice}/declare)'
+        paid_kobo:
+          type: integer
+          description: 'Live, on invoice, order and pay cards (both sides), as messages are read: what is paid on it now. `status` is then its state now too (an invoice: sent, part_paid, overdue, paid, void), never as sent.'
+        due_kobo:
+          type: integer
+          description: Live, on invoice, order and pay cards; what is still to pay on it now
+        paid_at:
+          type: string
+          format: date-time
+          description: Live, on invoice, order and pay cards; when it was paid in full
+        ways_to_pay:
+          type: array
+          description: 'On the person''s side only, as messages are read, on an invoice or order card still due: the buttons to show. `transfer` (POST /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer: the account card goes into the chat) and `wallet` (Pay from wallet, POST /v1/me/payments; shown only with `pay_from_wallet`). Both stay while a transfer number is open.'
+          items:
+            type: string
+            enum: [transfer, wallet]
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
+        rated:
+          type: object
+          additionalProperties: false
+          required: [stars, change]
+          description: 'On the person''s side only, on a rate card (type `rate`: "How was your order?", sent once a day after an order was delivered or a booking took place; rate it with POST /v1/me/chats/{id}/ratings/{reference}), as messages are read: your rating of it, "You rated it" with its stars (the business''s, else the items'' average), and whether Change is still offered (30 days; never for one Taskiem removed).'
+          properties:
+            stars:
+              type: integer
+            change:
+              type: boolean
+            removed:
+              type: boolean
+              description: Taskiem removed this rating after the business reported it; it cannot be changed.
         lines:
           type: array
           items:
@@ -65565,6 +68712,96 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'On the person''s side only, as messages are read: an order, pay link or invoice card the person''s own Taskiem wallet can pay (opened, not on hold or closed): offer "Pay from my wallet" where the card offers Pay, POST /v1/me/payments {order} or {invoice}. Never on the business''s side. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+    PersonRating:
+      type: object
+      required: [reference, business, booking, shown_as, can_rate, items, words]
+      description: Your rating of one of your orders or bookings, and what the rate sheet shows.
+      properties:
+        reference:
+          type: string
+        business:
+          type: string
+          description: The business's name.
+        booking:
+          type: boolean
+          description: A booking (its business row reads "Their service").
+        shown_as:
+          type: string
+          description: The name your words show with ("Chidi O.").
+        can_rate:
+          type: boolean
+        closed:
+          type: string
+          description: Why it cannot be rated or changed now, in words to show.
+        items:
+          type: array
+          items:
+            type: object
+            required: [item_id, kind, name]
+            properties:
+              item_id:
+                type: string
+              kind:
+                type: string
+                enum: [product, service]
+              name:
+                type: string
+              photo:
+                type: string
+                description: Its photo's URL, about 320 wide.
+              stars:
+                type: integer
+                description: The stars you gave it; none until rated.
+        business_stars:
+          type: integer
+          description: The stars you gave the business.
+        words:
+          type: string
+        rated_at:
+          type: string
+          format: date-time
+        change_until:
+          type: string
+          format: date-time
+          description: Until when your rating can be changed.
+        removed:
+          type: boolean
+          description: Taskiem removed this rating after the business reported it; it cannot be changed (`can_rate` false, `closed` says so).
+    BusinessRating:
+      type: object
+      required: [id, stars, items, date]
+      description: A rating as its business sees it; the name only with words, never the order.
+      properties:
+        id:
+          type: string
+          format: uuid
+        stars:
+          type: integer
+          description: The business's stars, else its items' average.
+        business_stars:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, stars]
+            properties:
+              name:
+                type: string
+              stars:
+                type: integer
+        words:
+          type: string
+        name:
+          type: string
+          description: The first name and initial it shows with, only when it has words.
+        date:
+          type: string
+          format: date
+        review:
+          type: string
+          enum: [pending, kept, removed]
+          description: Reported and hidden while Taskiem looks (pending), then kept or removed.
     ChatAttachment:
       type: object
       additionalProperties: false
@@ -66765,12 +70002,14 @@ components:
           format: date-time
         pay:
           type: boolean
-          description: Something is due now; its pay link is GET /v1/me/chats/{id}/orders/{reference}/pay.
+          description: 'Something is due now; its pay link is GET /v1/me/chats/{id}/orders/{reference}/pay. False for an order invoiced (`invoice`): it is paid through its invoice, and its pay link is refused (409).'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
         delivery:
           $ref: '#/components/schemas/DeliveryProgress'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
         created_at:
           type: string
           format: date-time
@@ -66832,7 +70071,7 @@ components:
           type: integer
         pay:
           type: boolean
-          description: Something is due now and can be paid in the app (one rule, storefront.PayableNow and taskiem_order_payable_now; never a cancelled, declined, expired, completed or refunded order); GET /v1/me/orders/{business_id}/{reference}/pay is its link. Never while the business blocked the person or turned Orders off, and never for an earlier order.
+          description: 'Something is due now and can be paid in the app (one rule, storefront.PayableNow and taskiem_order_payable_now; never a cancelled, declined, expired, completed or refunded order); GET /v1/me/orders/{business_id}/{reference}/pay is its link. Never while the business blocked the person or turned Orders off, never for an earlier order, and never for an order invoiced (`invoice`): it is paid through its invoice, and its pay link is refused (409).'
         pay_from_wallet:
           type: boolean
           description: 'Pay, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared and confirmed, not here): offer "Pay from my wallet", POST /v1/me/payments {order: {business_id, reference}} (docs/spec/personal-money.md, As built: phase 5). Whether the business has a wallet is not said. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
@@ -66846,6 +70085,8 @@ components:
           type: [string, 'null']
           format: uuid
           description: 'The person''s chat with the business, for "Chat about this"; null when there is none (POST /v1/me/chats {business_id, from: "order"} starts it).'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
     OrderPhoto:
       type: object
       additionalProperties: false
@@ -66942,6 +70183,8 @@ components:
           format: date-time
         delivery:
           $ref: '#/components/schemas/DeliveryProgress'
+        invoice:
+          $ref: '#/components/schemas/OrderInvoice'
     MyPhoto:
       type: object
       additionalProperties: false
@@ -69199,6 +72442,52 @@ components:
         fee_kobo:
           type: integer
           description: The rail's fee on the transfer this payment was, when the rail reported it and the payment took the whole transfer; the business received amount_kobo less it
+        method:
+          type: string
+          enum: [transfer, wallet, card, cash, credit, other]
+          description: How the money came, as its receipt says
+        claimed:
+          type: boolean
+          description: A payment the customer said they made outside Taskiem, confirmed by the business
+        by_name:
+          type: string
+          description: Who counted it, by name (never their id)
+        payer:
+          type: string
+          description: The payer's name on the money, masked as the customer's is unless revealed
+        receipt_number:
+          type: string
+          description: Its receipt's number, once issued
+    OrderInvoiced:
+      type: object
+      description: An order's invoice ("Invoice this order").
+      additionalProperties: false
+      required: [invoice, order_reference, sent]
+      properties:
+        invoice:
+          $ref: '#/components/schemas/CustomerInvoice'
+        order_reference:
+          type: string
+        sent:
+          type: boolean
+          description: The invoice went to the customer (false with send false, or a send that failed).
+        problem:
+          type: string
+          description: Why it was not sent, in words, when the send failed.
+    OrderInvoice:
+      type: object
+      description: The invoice an order is paid through (sent, not voided; made from it or a linked order's).
+      additionalProperties: false
+      required: [id, number, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        status:
+          type: string
+          description: sent, part_paid, overdue or paid.
     CustomerInvoice:
       type: object
       description: An invoice the business sends a customer. Status and paid_kobo come only from the payments counted towards it.
@@ -70530,17 +73819,403 @@ components:
         state:
           type: string
           enum: [none, active, ended, requested, not_accepted, asked_us, blocked]
+    SaleTotals:
+      type: object
+      additionalProperties: false
+      required: [sales, sold_kobo, paid_kobo, receipts, owed_kobo, owed_sales, credit_kobo, credit_notes]
+      description: 'The four figures over a relationship''s sales: sold (and how many sales), paid (and its receipts), still owed (and by how many sales), their credit (and its credit notes). Cancelled sales count in none.'
+      properties:
+        sales:
+          type: integer
+        sold_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        receipts:
+          type: integer
+        owed_kobo:
+          type: integer
+          format: int64
+        owed_sales:
+          type: integer
+        credit_kobo:
+          type: integer
+          format: int64
+          description: 'The customer''s credit with the business now (a linked buyer''s: its credit notes less the credit it used).'
+        credit_notes:
+          type: integer
+    Sale:
+      type: object
+      additionalProperties: false
+      required: [id, kind, references, what, at, amount_kobo, paid_kobo, left_kobo, state, receipts]
+      description: 'A sale as the list shows it: an order (with its invoice when it has one) or an invoice of no order.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The order's id (kind order) or the invoice's (kind invoice); a linked buyer's purchase order's or bill's.
+        kind:
+          type: string
+          enum: [order, invoice]
+        references:
+          type: array
+          items:
+            type: string
+          description: The order's reference, then its invoice's number.
+        what:
+          type: string
+        at:
+          type: string
+          format: date-time
+          description: When the order was placed, or the invoice sent (recorded).
+        amount_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [to_pay, part_paid, paid, cancelled]
+        receipts:
+          type: integer
+    OrdersLink:
+      type: object
+      description: 'A customer''s "Your orders" link as the business sees it (never the link)'
+      required:
+      - available
+      - 'on'
+      - made
+      properties:
+        available:
+          type: boolean
+          description: 'false: the customer has no phone (only in the app), or this server serves no pages'
+        'on':
+          type: boolean
+        made:
+          type: boolean
+          description: 'The link was given to the customer at least once'
+    SalesList:
+      type: object
+      additionalProperties: false
+      required: [side, title, title_party, totals, sales, more]
+      properties:
+        side:
+          type: string
+          enum: [seller, buyer, person]
+        title:
+          type: string
+          description: Sales to Vedhub, Purchases from Kola Supplies, Your orders with Ada's Kitchen.
+        title_party:
+          type: string
+        since:
+          type: string
+          format: date-time
+          description: The first sale's time.
+        totals:
+          $ref: '#/components/schemas/SaleTotals'
+        sales:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sale'
+        more:
+          type: boolean
+        next:
+          type: string
+          description: The cursor of the next page.
+        chat:
+          $ref: '#/components/schemas/SaleChat'
+    SaleChat:
+      type: object
+      additionalProperties: false
+      description: 'The chat See in chat opens: kind customer (GET /v1/customer-chats/{id}/messages), person (GET /v1/me/chats/{id}/messages) or link (GET /v1/link-chats/{id}/messages), each with ?around=<message_id>. Empty for a customer with no thread.'
+      properties:
+        kind:
+          type: string
+          enum: [customer, person, link]
+        id:
+          type: string
+          format: uuid
+    SaleLine:
+      type: object
+      additionalProperties: false
+      required: [text, amount_kobo]
+      properties:
+        text:
+          type: string
+        amount_kobo:
+          type: integer
+          format: int64
+    SaleStep:
+      type: object
+      additionalProperties: false
+      required: [kind, at, title]
+      description: 'One step of what happened in a sale.'
+      properties:
+        kind:
+          type: string
+          enum: [order, invoice, payment, credit, cancel]
+        at:
+          type: string
+          format: date-time
+        title:
+          type: string
+          description: 'From the side reading it: "You ordered", "Dangote billed you", "You paid ₦8,000", "Ada''s Kitchen ordered", "You invoiced Ada''s Kitchen".'
+        words:
+          type: string
+        message_id:
+          type: string
+          format: uuid
+          description: The message the step's card (or words) came in, in this chat, when known (an invoice sent on WhatsApp is not in the thread).
+        doc:
+          type: object
+          additionalProperties: false
+          required: [type, id, number]
+          properties:
+            type:
+              type: string
+              enum: [order, purchase, invoice, bill, receipt, credit]
+            id:
+              type: string
+            number:
+              type: string
+            pdf_path:
+              type: string
+            voided:
+              type: boolean
+            label:
+              type: string
+              description: What its box calls it from the side reading it ("Purchase order", "Their invoice", "Their receipt"); the box's first row is the label and the number.
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleLine'
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, amount_kobo]
+            properties:
+              label:
+                type: string
+              amount_kobo:
+                type: integer
+                format: int64
+        progress:
+          type: array
+          description: An order's statuses and when it took each (received is placed).
+          items:
+            type: object
+            additionalProperties: false
+            required: [status, at]
+            properties:
+              status:
+                type: string
+              at:
+                type: string
+                format: date-time
+        amount_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+          description: A payment's still to pay after it.
+        method:
+          type: string
+        state:
+          type: string
+          enum: [not_sent]
+          description: An invoice step's, when it is the order's invoice made and not sent yet (the seller's Send sends it).
+    SalePage:
+      type: object
+      additionalProperties: false
+      required: [id, kind, references, what, at, amount_kobo, paid_kobo, left_kobo, state, receipts, ordered, invoiced, paid, steps, side, title, title_party, pdf_path, actions]
+      description: 'A sale''s page (docs/spec/invoices-and-money-log.md §6.10).'
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [order, invoice]
+        references:
+          type: array
+          items:
+            type: string
+        what:
+          type: string
+        at:
+          type: string
+          format: date-time
+        amount_kobo:
+          type: integer
+          format: int64
+        paid_kobo:
+          type: integer
+          format: int64
+        left_kobo:
+          type: integer
+          format: int64
+        state:
+          type: string
+          enum: [to_pay, part_paid, paid, cancelled]
+        receipts:
+          type: integer
+        ordered:
+          type: boolean
+        invoiced:
+          type: boolean
+        paid:
+          type: string
+          enum: [none, part, full]
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleStep'
+        order_status:
+          type: string
+        invoice_status:
+          type: string
+        side:
+          type: string
+          enum: [seller, buyer, person]
+        title:
+          type: string
+          description: Order P-H2K9W1, Purchase order P-H2K9W1, Invoice INV-0007.
+        title_party:
+          type: string
+        chat:
+          $ref: '#/components/schemas/SaleChat'
+        pdf_path:
+          type: string
+          description: Download all.
+        actions:
+          type: object
+          additionalProperties: false
+          description: 'The foot''s actions, when something is left to pay: the seller''s remind (send the invoice again), send (the order''s invoice made and not sent yet) or invoice_order (Invoice this order), the person''s or the buyer''s pay. remind and send POST their path with an Idempotency-Key, so a double tap sends once.'
+          properties:
+            pay:
+              type: object
+              additionalProperties: false
+              required: [amount_kobo]
+              properties:
+                amount_kobo:
+                  type: integer
+                  format: int64
+                invoice_id:
+                  type: string
+                  format: uuid
+                order_reference:
+                  type: string
+                bill_id:
+                  type: string
+                  format: uuid
+            remind:
+              type: object
+              additionalProperties: false
+              required: [invoice_id, path]
+              properties:
+                invoice_id:
+                  type: string
+                  format: uuid
+                path:
+                  type: string
+            send:
+              type: object
+              additionalProperties: false
+              required: [invoice_id, path]
+              properties:
+                invoice_id:
+                  type: string
+                  format: uuid
+                path:
+                  type: string
+            invoice_order:
+              type: object
+              additionalProperties: false
+              required: [order_reference, path]
+              properties:
+                order_reference:
+                  type: string
+                path:
+                  type: string
+    ReceiptCard:
+      type: object
+      additionalProperties: false
+      required: [id, number, amount_kobo, total_kobo, left_kobo, method, paid_at, voided]
+      description: 'A payment''s receipt, numbered RCT-YYYY-NNNN by the business; Taskiem made it for them (docs/spec/invoices-and-money-log.md §6.7).'
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        invoice_id: {type: string}
+        invoice_number: {type: string}
+        order_reference: {type: string}
+        amount_kobo:
+          type: integer
+          description: What this payment paid
+        total_kobo: {type: integer}
+        left_kobo:
+          type: integer
+          description: Still to pay after this payment; 0 is paid in full
+        method:
+          type: string
+          enum: [transfer, wallet, card, cash, credit, other]
+        method_detail:
+          type: string
+          description: The bank of a transfer, where known
+        paid_at: {type: string, format: date-time}
+        voided: {type: boolean}
+        voided_at: {type: string, format: date-time}
+        void_reason: {type: string}
+        link:
+          type: string
+          description: The public check page (/r/<token>)
+    CreditNoteCard:
+      type: object
+      additionalProperties: false
+      required: [id, number, invoice_id, invoice_number, amount_kobo, reason, method, issued_at]
+      description: 'Money of the customer''s kept as their credit with the business (CRN-YYYY-NNNN): a transfer that came after the invoice was paid (paid_twice), a wallet payment that came after it (wallet_after_paid), or more than was due (overpaid). It pays their next invoice; a refund is asked of the business in the chat.'
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        invoice_id: {type: string}
+        invoice_number: {type: string}
+        amount_kobo: {type: integer}
+        reason:
+          type: string
+          enum: [paid_twice, wallet_after_paid, overpaid]
+        method:
+          type: string
+          enum: [transfer, wallet, card, cash, credit, other]
+        issued_at: {type: string, format: date-time}
+        link: {type: string}
     CustomerTransfer:
       type: object
       additionalProperties: false
-      required: [invoice, reference, due_kobo, state]
+      required: [reference, due_kobo, state]
       properties:
-        invoice: {type: string}
+        invoice:
+          type: string
+          description: The invoice's id (an invoice's number)
+        order:
+          type: string
+          description: The order's reference (an order's number)
         reference: {type: string}
         due_kobo: {type: integer}
         state:
           type: string
-          enum: [none, open, part, paid, expired]
+          enum: [none, open, part, paid, expired, closed]
+          description: 'closed: it was paid another way (from the wallet) while the number was open, or (an order''s) the order was invoiced: say not to send to it (`closed_by` wallet, paid or invoiced). Money that still arrives is kept as credit with a credit note.'
+        closed_by:
+          type: string
+          enum: [wallet, paid, invoiced]
         bank_name: {type: string}
         account_number: {type: string}
         account_name: {type: string}
@@ -70559,6 +74234,60 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'Something is due on it in naira, and the person''s own Taskiem wallet can pay it (opened, not on hold or closed; its limits are checked as it is prepared): offer "Pay from my wallet", POST /v1/me/payments {invoice: {chat_id, invoice_id}}. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+        invoiced_as:
+          $ref: '#/components/schemas/OrderInvoice'
+    BillPaySettings:
+      type: object
+      additionalProperties: false
+      required: ['on', account, approver_role, roles, accounts, shape, set_up]
+      properties:
+        'on':
+          type: boolean
+        account:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/BillPayAccount'
+        approver_role:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillPayAccount'
+        shape:
+          type: integer
+          description: 2 pays Taskiem wallets wallet to wallet
+        set_up:
+          type: boolean
+          description: Used or changed once (a workflow made); never set up is on all the same
+        waiting:
+          type: object
+          additionalProperties: false
+          required: [approvers, since]
+          description: A change waiting for a second person to approve publishing it
+          properties:
+            approvers:
+              type: array
+              items:
+                type: string
+            since:
+              type: string
+              format: date-time
+    BillPayAccount:
+      type: object
+      additionalProperties: false
+      required: [connection, name, wallet]
+      properties:
+        connection:
+          type: string
+        name:
+          type: string
+        wallet:
+          type: boolean
+          description: The business's own Taskiem wallet
     Bill:
       type: object
       additionalProperties: false
@@ -70572,7 +74301,11 @@ components:
           properties:
             state:
               type: string
-              enum: [asking, open, paid, part, expired, failed]
+              enum: [asking, open, paid, part, expired, failed, closed]
+              description: 'closed: the bill was paid another way (from the wallet) while the number was open: not to be sent to (`closed_by`)'
+            closed_by:
+              type: string
+              enum: [wallet, paid]
             bank_name: {type: string}
             account_number: {type: string}
             account_name: {type: string}
@@ -70598,12 +74331,63 @@ components:
             next:
               type: string
               description: Paid, the same supplier's next bill still to pay
+        pending:
+          type: object
+          additionalProperties: false
+          required: [state, since]
+          description: 'GET /v1/bills/{id} only: the bill''s payment from Taskiem under way. approval: sent to `approvers` (first names) to approve, since `since` ("Sent to Tunde to approve"); paying: approved, or paid at once, on its way; setup_approval: no payment yet, paying bills from the wallet waits for one of `approvers` to approve publishing it (four eyes), since `since` ("Waiting for Tunde to approve paying bills from your wallet"). While one is, `ways_to_pay` offers no taskiem, wallet_now or wallet_approval.'
+          properties:
+            state:
+              type: string
+              enum: [approval, paying, setup_approval]
+            payment_id:
+              type: string
+              format: uuid
+            amount_kobo:
+              type: integer
+              format: int64
+            approvers:
+              type: array
+              items:
+                type: string
+            since:
+              type: string
+              format: date-time
+        pay_now:
+          type: object
+          additionalProperties: false
+          required: [route, arrives, note, step_up]
+          description: 'GET /v1/bills/{id} only, with wallet_now or wallet_approval: how Pay from wallet goes, for the sheet to say before it asks to confirm'
+          properties:
+            route:
+              type: string
+              enum: [wallet, bank]
+              description: 'wallet: to the supplier''s Taskiem wallet, at once and free (both businesses hold Taskiem wallets in the same mode, and bills are paid from the wallet); bank: a transfer to the supplier''s account, as Pay'
+            why:
+              type: string
+              enum: [supplier_no_wallet, not_from_wallet, other_mode, not_ready]
+              description: 'Why by bank: the supplier has no Taskiem wallet; bills are paid from another payments account; the wallets cannot pay each other (another mode); paying bills was set up before wallet to wallet (set it up again)'
+            fee_kobo:
+              type: integer
+              description: 0 wallet to wallet; by bank, the fee the payments account quotes, absent when it quotes none ("a small bank fee")
+            arrives:
+              type: string
+              enum: [now, minutes]
+            note:
+              type: string
+              description: 'What the sheet says, in words: "Kola Supplies has no Taskiem wallet, so this goes by bank transfer. Fee about ₦25 · arrives in a few minutes."'
+            step_up:
+              type: array
+              description: How the caller confirms paying what is due at once, weakest first (pin up to ₦100,000, fingerprint up to ₦500,000, passkey); empty for one who sends it for approval
+              items:
+                type: string
+                enum: [pin, fingerprint, passkey]
         ways_to_pay:
           type: array
-          description: How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business's payments account), checkout (the supplier's page)
+          description: 'How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business''s payments account), checkout (the supplier''s page); with taskiem, one of wallet_now (the caller pays at once, confirming in the sheet: POST /v1/bills/{id}/pay-now; `pay_now` says how it goes) or wallet_approval (the button reads "Ask to pay from wallet": the same route sends it for approval)'
           items:
             type: string
-            enum: [transfer, taskiem, checkout]
+            enum: [transfer, taskiem, checkout, wallet_now, wallet_approval]
         id:
           type: string
           format: uuid
@@ -70713,6 +74497,13 @@ components:
           format: date-time
         supplier_name:
           type: string
+        route:
+          type: string
+          enum: [bank, wallet]
+          description: 'bank: a payout to the supplier''s account, paired by its token; wallet: a transfer to the supplier''s Taskiem wallet, at once and free, counted towards their invoice as it lands (paired_at then)'
+        reason:
+          type: string
+          description: Why it failed, in words, where known
     LinkRequestResult:
       type: object
       additionalProperties: false
@@ -70849,6 +74640,57 @@ components:
           type: string
           enum: [free, busy, "off"]
           description: A delivery business's state, when a business uses it as a rider
+    ExploreProfile:
+      type: object
+      additionalProperties: false
+      required: [card]
+      description: A business's page in Find a business (GET /v1/explore/{business}).
+      properties:
+        card:
+          $ref: '#/components/schemas/ExploreCard'
+        listed:
+          type: boolean
+          description: Its Discover listing may be shown now; the fields beside it come from that listing, and a report on it (POST /v1/discover/{business}/report) reaches Taskiem's moderators
+        has_shop:
+          type: boolean
+          description: Their shop is offered, as in Discover
+        has_book:
+          type: boolean
+          description: Book is offered, as in Discover
+        shop:
+          type: string
+          description: Its published storefront's address
+        hours:
+          type: object
+          additionalProperties: true
+          description: Opening hours, Monday first (as a storefront's), only for a business that keeps hours
+        open_now:
+          type: boolean
+          description: Open now by its hours, only beside hours
+        line:
+          type: string
+          description: The line under its name ("Open now, closes at 18:00"), only beside hours
+        address:
+          type: string
+        map_link:
+          type: string
+    ExploreAreas:
+      type: object
+      additionalProperties: false
+      required: [areas]
+      properties:
+        areas:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [area, 'n']
+            properties:
+              area:
+                type: string
+              'n':
+                type: integer
+                description: How many businesses to find there
     ExploreResult:
       type: object
       additionalProperties: false
@@ -70928,7 +74770,13 @@ components:
           type: boolean
         area:
           type: string
-          description: Our own area, as near you reads it (the first page only)
+          description: The area Near you and Delivery looked in, as near you reads it (the first page only); the one asked for with area=, else our own; left out with anywhere=true
+        anywhere:
+          type: boolean
+          description: True when anywhere=true was asked (the first page only)
+        own_area:
+          type: string
+          description: Our own area, whatever area was looked in (the first page only); the picker's Near my business
         blind:
           type: object
           additionalProperties: false

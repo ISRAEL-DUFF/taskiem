@@ -118,3 +118,6 @@ flutter:
     - family: InterCyrillicExt
       fonts:
         - asset: assets/fonts/Inter-cyrillic-ext.ttf
+    - family: InterArrows
+      fonts:
+        - asset: assets/fonts/Inter-arrows.ttf

@@ -27,6 +27,7 @@ import 'package:taskiem/chat/book_sheet.dart' show forgetServices;
 import 'package:taskiem/chat/door.dart';
 import 'package:taskiem/chat/my_chat.dart';
 import 'package:taskiem/chat/shop.dart' show ShopBag;
+import 'package:taskiem/kit/icon.dart' show TkIcon;
 import 'package:taskiem/kit/sheet.dart' show TkKitField;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/chat_link.dart';
@@ -196,6 +197,89 @@ void main() {
     expect(find.text('Open now, closes at 18:00'), findsOneWidget);
     expect(find.text('Hello, do you have jollof?'), findsOneWidget);
     expect(api.sent('POST', '/v1/me/chats/c1/read'), hasLength(1), reason: 'their messages read as shown');
+    await drain(t);
+  });
+
+  testWidgets('You’s Chats as the business’s: the head and search stay put, typing narrows, Businesses, two lines with the shield said', (t) async {
+    phone(t, 800);
+    final api = conversation();
+    Map<String, dynamic> biz(String id, String name, String last, {Map<String, dynamic>? verified}) => {
+      'kind': 'business', 'id': id, 'name': name, 'business_id': 'b$id', 'last': last, 'last_mine': false, 'last_at': '2026-11-16T08:00:00Z',
+      'unread': 0, 'muted': false, 'archived': false, 'blocked': false, 'verified': ?verified,
+    };
+    Map<String, dynamic> person(String id, String name, String last) => {
+      'kind': 'person', 'id': id, 'person_id': 'p$id', 'name': name, 'last': last, 'last_mine': false, 'last_at': '2026-11-15T08:00:00Z',
+      'unread': 0, 'muted': false, 'archived': false, 'blocked': false,
+    };
+    api.routes['GET /v1/me/conversations'] = (r) => r.url.queryParameters['archived'] == '1'
+        ? {'chats': <Object>[], 'unread': 0, 'requests': 0, 'invites': 0, 'more': false}
+        : {
+            'chats': [
+              biz('c1', 'Mama’s Kitchen', 'Jollof is ready', verified: {'phone': true, 'business': false, 'payments': true, 'months': 8}),
+              biz('c2', 'Bola Stores', 'Provisions in'),
+              for (var i = 0; i < 12; i++) person('pc$i', 'Friend $i', 'See you at $i'),
+            ],
+            'unread': 0, 'requests': 0, 'invites': 0, 'more': false,
+          };
+    api.routes['GET /v1/me/invitations'] = (_) => {'invitations': <Object>[]};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: api.auth(), now: () => at, presence: false)));
+    await settle(t);
+
+    // Two lines a row: the name and the time, then the last line; a
+    // checked business's shield drawn after its name and its words said.
+    expect(find.text('Business'), findsNothing, reason: 'no Business pill');
+    expect(find.text('Phone checked · Payments through Taskiem · Trading 8 months'), findsNothing, reason: 'no trust line under the name');
+    expect(find.bySemanticsLabel(RegExp('^Chat with a business, Phone checked · Payments through Taskiem · Trading 8 months')), findsOneWidget);
+    final kitchen = find.byKey(const ValueKey('row my c1'));
+    expect(find.descendant(of: kitchen, matching: find.byWidgetPredicate((w) => w is TkIcon && w.name == 'b-shield')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('row my c2')), matching: find.byWidgetPredicate((w) => w is TkIcon && w.name == 'b-shield')), findsNothing);
+
+    // Scrolled: the head and the search stay where they are; the chips go.
+    final head = t.getTopLeft(find.text('Chats').first);
+    final search = t.getTopLeft(find.bySemanticsLabel('Search chats'));
+    final chip = t.getTopLeft(find.text('Businesses'));
+    await t.drag(find.text('Friend 2'), const Offset(0, -300));
+    await settle(t);
+    expect(t.getTopLeft(find.text('Chats').first), head);
+    expect(t.getTopLeft(find.bySemanticsLabel('Search chats')), search);
+    expect(find.text('Businesses').hitTestable(), findsNothing, reason: 'the chips scrolled under the search (${chip.dy})');
+    await t.drag(find.text('Friend 6'), const Offset(0, 600));
+    await settle(t);
+
+    // Typing narrows the list in place, by name and by the last line.
+    await typeIn(t, find.bySemanticsLabel('Search chats'), 'jollof');
+    await settle(t);
+    expect(find.text('Mama’s Kitchen'), findsOneWidget);
+    expect(find.text('Bola Stores'), findsNothing);
+    expect(find.text('Friend 1'), findsNothing);
+    await typeIn(t, find.bySemanticsLabel('Search chats'), 'friend 1');
+    await settle(t);
+    expect(find.text('Friend 1'), findsOneWidget);
+    expect(find.text('Friend 11'), findsOneWidget);
+    expect(find.text('Friend 2'), findsNothing);
+    expect(find.text('Start something'), findsNothing, reason: 'only chats while typing');
+    // Words no chat has: the full search, with them.
+    await typeIn(t, find.bySemanticsLabel('Search chats'), 'zebra');
+    await settle(t);
+    expect(find.text('No chat matches “zebra”.'), findsOneWidget);
+    await press(t, find.text('Search for “zebra”'));
+    expect(find.text('Search chats with people'), findsOneWidget, reason: 'the full search opened');
+    expect(find.text('zebra'), findsOneWidget, reason: 'with the words typed');
+    await press(t, find.bySemanticsLabel('Back').last);
+    await typeIn(t, find.bySemanticsLabel('Search chats'), '');
+    await settle(t);
+
+    // Businesses: only chats with businesses.
+    await press(t, find.text('Businesses'));
+    expect(find.text('Mama’s Kitchen'), findsOneWidget);
+    expect(find.text('Bola Stores'), findsOneWidget);
+    expect(find.text('Friend 0'), findsNothing);
+    await press(t, find.text('All'));
+    expect(find.text('Friend 0'), findsOneWidget);
+
+    // The full search is the head's own button too.
+    await press(t, find.bySemanticsLabel('Search chats with people'));
+    expect(find.text('Starred messages'), findsOneWidget);
     await drain(t);
   });
 

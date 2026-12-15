@@ -229,13 +229,18 @@
 
 /* ---------- Diary lines ---------- */
 
-.tk-diary { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 6px 0; max-width: 92%; border-radius: 999px; }
+/* A notice (drawn 11 December 2026): a small box with corners of 8, the
+   tick at the start of the first line, the words left-aligned, the time
+   small at their end. */
+.tk-diary { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 4px 0; max-width: 86%; }
 .tk-diary-pill {
-  display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding: 8px 14px; border-radius: 999px;
-  background: var(--panel); color: var(--text); font-size: 13px; text-decoration: none; box-shadow: 0 2px 8px var(--chat-shadow);
+  display: flex; align-items: flex-start; gap: 7px; padding: 6px 10px; border-radius: 8px; text-align: left; line-height: 1.4;
+  background: var(--panel); color: var(--text); font-size: 13px; text-decoration: none; box-shadow: 0 1px 1px var(--chat-shadow);
 }
 .tk-diary-pill:hover { text-decoration: none; background: var(--panel-2); }
-.tk-diary-pill svg { width: 16px; height: 16px; color: var(--ok); flex: none; }
+.tk-diary-pill svg { width: 15px; height: 15px; margin-top: 1.5px; color: var(--ok); flex: none; }
+.tk-diary-words { flex: 1; min-width: 0; }
+.tk-diary-time { font-size: 11px; color: var(--muted); margin-left: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tk-diary-sub { color: var(--muted); }
 .tk-diary-when { font-size: 12px; color: var(--muted); }
 

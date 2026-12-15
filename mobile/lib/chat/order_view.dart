@@ -57,8 +57,10 @@ const deliveryWords = {
   'cancelled': 'Taken back',
 };
 
-/// toolforms.ts orderLine: "Accepted order AD-7Q4K2P from Rivers Foods".
-String orderLine(String step, String reference, String buyer) => '${step == 'accept' ? 'Accepted' : 'Declined'} order $reference from $buyer';
+/// toolforms.ts orderLine, as the server words it (orderStepWords): "You
+/// accepted order AD-7Q4K2P from Rivers Foods", "You declined order AD-7Q4K2P".
+String orderLine(String step, String reference, String buyer) =>
+    step == 'accept' ? 'You accepted order $reference${buyer.isEmpty ? '' : ' from $buyer'}' : 'You declined order $reference';
 
 /// ChatToolForms.tsx deliveryLine: the rider's diary line for a step.
 String deliveryLine(String step, String reference, String business) => switch (step) {

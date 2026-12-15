@@ -30,9 +30,13 @@ func TestCutTaskiem(t *testing.T) {
 // The words of changes told as diary lines (chat_changes.go).
 func TestChangeWords(t *testing.T) {
 	for got, want := range map[string]string{
-		orderStepWords("accept", "AD-1", "Rivers Foods"):     "Accepted order AD-1 from Rivers Foods",
-		orderStepWords("dispatched", "AD-1", "Rivers Foods"): "Order AD-1 from Rivers Foods is on its way",
-		orderStepWords("some_step", "AD-1", "Rivers Foods"):  "Order AD-1 from Rivers Foods: some step",
+		orderStepWords("accept", "AD-1", "Rivers Foods"):     "You accepted order AD-1 from Rivers Foods",
+		orderStepWords("accept", "AD-1", ""):                 "You accepted order AD-1",
+		orderStepWords("decline", "AD-1", "Rivers Foods"):    "You declined order AD-1",
+		orderStepWords("ready", "AD-1", "Rivers Foods"):      "Order AD-1 is ready",
+		orderStepWords("dispatched", "AD-1", "Rivers Foods"): "Order AD-1 is on its way",
+		orderStepWords("delivered", "AD-1", "Rivers Foods"):  "You delivered order AD-1",
+		orderStepWords("some_step", "AD-1", "Rivers Foods"):  "Order AD-1: some step",
 		qty(1, "bag"):    "1 bag",
 		qty(20, "bag"):   "20 bags",
 		qty(3, "box"):    "3 boxes",

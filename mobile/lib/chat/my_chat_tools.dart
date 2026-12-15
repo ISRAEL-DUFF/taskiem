@@ -38,6 +38,7 @@ import 'order_sheet.dart' show BagBar, QtyStepper;
 import 'people_cards.dart' show shareWithPeople;
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet;
 import 'pay_transfer.dart' show pickPayWay;
+import 'sales.dart' show SalesWith, openSaleOf;
 import 'shop.dart' show openShop;
 import 'words.dart';
 
@@ -581,6 +582,13 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
     unawaited(widget.d.refresh());
   }
 
+  /// An invoiced order: the sale holding its invoice.
+  Future<void> _openInvoiced(OrderInvoice inv) async {
+    final d = widget.d;
+    await openSaleOf(context, SalesWith.person(d.auth, d.id, business: d.chat?.business ?? ''), inv.number, backLabel: 'Back to your orders');
+    if (mounted) _read();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -612,9 +620,15 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
                           icon: o.kind == 'booking' ? 'b-calendar' : (o.delivery != null ? 'b-bike' : 'b-box'),
                           tone: o.pay ? CardTone.warn : null,
                           amount: naira(o.pay ? o.dueKobo : o.totalKobo) + (o.pay ? ' due' : ''),
-                          status: o.delivery != null ? deliveryStatus(o.delivery!.status) : yourOrderStatus(o.status),
-                          statusTone: o.delivery != null ? doorTone(o.delivery!.status) : doorTone(o.status),
-                          trailing: o.pay ? TkSmallButton(label: 'Pay', primary: true, semantics: 'Pay ${naira(o.dueKobo)} for ${o.reference}', onPressed: () => _pay(o)) : null,
+                          // Invoiced: paid through its invoice, opened from here.
+                          status: o.invoice != null
+                              ? 'Invoiced as ${o.invoice!.number}'
+                              : o.delivery != null
+                              ? deliveryStatus(o.delivery!.status)
+                              : yourOrderStatus(o.status),
+                          statusTone: o.invoice != null ? doorTone(o.invoice!.status) : (o.delivery != null ? doorTone(o.delivery!.status) : doorTone(o.status)),
+                          onTap: o.invoice == null ? null : () => _openInvoiced(o.invoice!),
+                          trailing: o.pay && o.invoice == null ? TkSmallButton(label: 'Pay', primary: true, semantics: 'Pay ${naira(o.dueKobo)} for ${o.reference}', onPressed: () => _pay(o)) : null,
                         ),
                     ],
                   ),

@@ -49,8 +49,16 @@ enum PinOutcome { done, cancelled, fingerprint, passkey, forgot }
 
 /// What the PIN sheet asks for.
 class PinAsk {
-  const PinAsk({required this.line, required this.submit, this.title = 'Enter your PIN', this.note, this.fingerprint = false, this.passkey = false});
+  const PinAsk({required this.line, required this.submit, this.title = 'Enter your PIN', this.note, this.fingerprint = false, this.passkey = false, this.head, this.passkeyWords = 'Use passkey instead'});
   final String title;
+
+  /// Over the dots: what else the sheet says before the PIN (a bill paid
+  /// from the wallet: how it goes, the balance, a warning). The sheet's
+  /// body scrolls then.
+  final Widget? head;
+
+  /// The passkey's words on the sheet.
+  final String passkeyWords;
 
   /// What it confirms: "₦45,000 to CHIDI OKEKE".
   final String line;
@@ -196,11 +204,15 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
     return TkSheet(
       title: a.title,
       sub: a.line,
-      body: Padding(
+      body: _scroll(
+        a.head != null,
+        Padding(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: a.head != null ? MainAxisSize.min : MainAxisSize.max,
           children: [
+            if (a.head != null) ...[a.head!, const SizedBox(height: 16)],
             dots,
             // Two lines' room; a longer note (why the fingerprint did not
             // do it) takes a third.
@@ -217,16 +229,31 @@ class _PinPadSheetState extends State<PinPadSheet> with SingleTickerProviderStat
             row(['7', '8', '9']),
             row([a.fingerprint ? 'finger' : '', '0', 'del']),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                if (a.passkey) TkTextButton(label: 'Use passkey instead', onTap: _busy ? null : () => _close(PinOutcome.passkey)),
-                const Spacer(),
-                TkTextButton(label: 'Forgot PIN?', onTap: _busy ? null : () => _close(PinOutcome.forgot)),
-              ],
-            ),
+            // With large text the two go one under the other, never off
+            // the sheet.
+            if (a.passkey)
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  TkTextButton(label: a.passkeyWords, onTap: _busy ? null : () => _close(PinOutcome.passkey)),
+                  TkTextButton(label: 'Forgot PIN?', onTap: _busy ? null : () => _close(PinOutcome.forgot)),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  const Spacer(),
+                  TkTextButton(label: 'Forgot PIN?', onTap: _busy ? null : () => _close(PinOutcome.forgot)),
+                ],
+              ),
           ],
         ),
       ),
+      ),
     );
   }
+
+  /// With a head, the sheet's words and pad scroll (large text, a
+  /// warning); without, as it always was.
+  Widget _scroll(bool on, Widget child) => on ? SingleChildScrollView(child: child) : child;
 }

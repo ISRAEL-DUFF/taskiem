@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
@@ -29,5 +30,52 @@ func TestTimersAreIndexedByRun(t *testing.T) {
 	d := dbtest.New(t)
 	if !leadingIndex(t, d, "timers", "run_id", "") {
 		t.Error("no index on timers (run_id): the retention purge scans every timer per run")
+	}
+}
+
+// A sale's page finds the message each document came in by the card's
+// reference or invoice id (engine/sales messageOf): indexed, never a scan
+// of the chat's messages per step (01500).
+func TestSaleCardsAreIndexed(t *testing.T) {
+	d := dbtest.New(t)
+	for _, c := range []struct{ table, column, partial string }{
+		{"customer_messages", "tenant_id", "(card IS NOT NULL)"},
+		{"person_messages", "person_id", "(card IS NOT NULL)"},
+		{"link_messages", "tenant_id", "(kind = 'card'::text)"},
+	} {
+		if !leadingIndex(t, d, c.table, c.column, c.partial) {
+			t.Errorf("no card index on %s", c.table)
+		}
+	}
+	tx, err := d.Admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`SELECT id FROM customer_messages WHERE tenant_id = gen_random_uuid() AND conversation_id = ANY (ARRAY[gen_random_uuid()])
+		   AND (card IS NOT NULL AND card->>'reference' = 'P-1' AND card->>'type' IN ('order', 'pay') OR client_id = 'order:' || 'P-1') ORDER BY created_at, id LIMIT 1`,
+		`SELECT id FROM person_messages WHERE person_id = gen_random_uuid() AND conversation_id = gen_random_uuid()
+		   AND card IS NOT NULL AND card->>'invoice_id' = 'x' AND card->>'type' = 'invoice' ORDER BY created_at, id LIMIT 1`,
+	} {
+		rows, err := tx.Query(ctx, `EXPLAIN (FORMAT TEXT) `+q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			all = append(all, line)
+		}
+		rows.Close()
+		if p := strings.Join(all, "\n"); !strings.Contains(p, "_card_") {
+			t.Errorf("not by an index:\n%s", p)
+		}
 	}
 }

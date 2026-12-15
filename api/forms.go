@@ -1023,6 +1023,10 @@ func (s *Server) RunForms(ctx context.Context) error {
 			if err := s.Forms.DrainKeeps(ctx); err != nil && ctx.Err() == nil {
 				s.Logger.Error("forms: forms left half-filled", "err", err)
 			}
+			// "Your orders" pages' codes, sales and PDFs (orders_link.go).
+			if err := s.OrdersLinksTick(ctx); err != nil && ctx.Err() == nil {
+				s.Logger.Error("orders links", "err", err)
+			}
 		case <-tick.C:
 			if err := s.Forms.FollowUps(ctx); err != nil && ctx.Err() == nil {
 				s.Logger.Error("forms: following up forms left half-filled", "err", err)

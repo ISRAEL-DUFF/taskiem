@@ -2647,7 +2647,7 @@
       "reviewed": false
     },
     "wa.approval.expires": {
-      "text": "Wannan buƙatar za ta ƙare {time} UTC.",
+      "text": "Wannan buƙatar za ta ƙare {time}.",
       "reviewed": false
     },
     "wa.approval.level": {
@@ -11323,6 +11323,147 @@
     },
     "money.daily.explained": {
       "text": "{name} ya ce {amount} {what} ne.",
+      "reviewed": false
+    },
+    "receipt.chat.paid": {
+      "text": "✓ An biya. Mun karɓi {amount} don {what} da ƙarfe {time}. Na gode!\nRasit {number}",
+      "reviewed": false
+    },
+    "receipt.chat.part": {
+      "text": "Mun karɓi {amount} don {what} da ƙarfe {time}. Saura {left} a biya. Na gode!\nRasit {number}",
+      "reviewed": false
+    },
+    "receipt.chat.view": {
+      "text": "Duba rasit: {link}",
+      "reviewed": false
+    },
+    "orders_link.button": {
+      "text": "Odarinka a wurin {business}",
+      "reviewed": false
+    },
+    "orders_link.line": {
+      "text": "Odarinka a wurin {business}: {link}",
+      "reviewed": false
+    },
+    "orders_link.reply": {
+      "text": "Ga dukkan odarinka, takardun kuɗi da rasit ɗinka a wurin {business}. Wannan hanyar taka ce kai kaɗai.",
+      "reviewed": false
+    },
+    "orders_link.code": {
+      "text": "{code} ita ce lambarka don ganin odarinka a wurin {business}. Tana aiki na mintuna 10. Kada ka nuna wa kowa.",
+      "reviewed": false
+    },
+    "receipt.button.view": {
+      "text": "Duba rasit",
+      "reviewed": false
+    },
+    "receipt.tpl.paid": {
+      "text": "An biya duka.",
+      "reviewed": false
+    },
+    "receipt.tpl.left": {
+      "text": "Saura {left} a kai.",
+      "reviewed": false
+    },
+    "receipt.what.invoice": {
+      "text": "invoice {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.what.order": {
+      "text": "oda {reference}",
+      "reviewed": false
+    },
+    "receipt.a_customer": {
+      "text": "Wani abokin ciniki",
+      "reviewed": false
+    },
+    "receipt.app_title": {
+      "text": "Rasit {number}",
+      "reviewed": false
+    },
+    "credit.app_title": {
+      "text": "Takardar bashi {number}",
+      "reviewed": false
+    },
+    "receipt.voided": {
+      "text": "An soke rasit {number}: {reason}.",
+      "reviewed": false
+    },
+    "receipt.reason.undone": {
+      "text": "an soke biyan",
+      "reviewed": false
+    },
+    "receipt.reason.reversed": {
+      "text": "kuɗin sun koma ga wanda ya biya",
+      "reviewed": false
+    },
+    "receipt.business_line": {
+      "text": "An karɓi {amount} daga {payer} · {number}",
+      "reviewed": false
+    },
+    "credit.business_line": {
+      "text": "{amount} daga {payer} an ajiye a matsayin bashinsu · {number}",
+      "reviewed": false
+    },
+    "receipt.email_subject": {
+      "text": "Rasit {number} daga {business}",
+      "reviewed": false
+    },
+    "credit.email_subject": {
+      "text": "Takardar bashi {number} daga {business}",
+      "reviewed": false
+    },
+    "credit.paid_twice": {
+      "text": "Tura kuɗin ku na {amount} shima ya iso, bayan an biya {what}. An ajiye shi a matsayin bashinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar bashi {number}",
+      "reviewed": false
+    },
+    "credit.wallet_after_paid": {
+      "text": "Biyan ku daga walat na {amount} ya zo bayan an biya {what}. An ajiye shi a matsayin bashinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar bashi {number}",
+      "reviewed": false
+    },
+    "credit.overpaid": {
+      "text": "Kun biya {amount} fiye da abin da ake bin ku a kan {what}. An ajiye shi a matsayin bashinku a wurin {business} kuma zai biya kuɗinku na gaba. Don karɓe shi, nemi su mayar muku a nan.\nTakardar bashi {number}",
+      "reviewed": false
+    },
+    "receipt.you_paid.transfer": {
+      "text": "Kun biya {amount} ta hanyar tura kuɗi",
+      "reviewed": false
+    },
+    "receipt.you_paid.wallet": {
+      "text": "Kun biya {amount} daga walat ɗinku",
+      "reviewed": false
+    },
+    "receipt.you_paid.cash": {
+      "text": "Kun biya {amount} da tsabar kuɗi",
+      "reviewed": false
+    },
+    "receipt.you_paid.credit": {
+      "text": "{amount} daga bashinku ya biya shi",
+      "reviewed": false
+    },
+    "receipt.you_paid.other": {
+      "text": "Kun biya {amount}",
+      "reviewed": false
+    },
+    "receipt.they_paid.transfer": {
+      "text": "{payer} ya biya {amount} ta hanyar tura kuɗi",
+      "reviewed": false
+    },
+    "receipt.they_paid.wallet": {
+      "text": "{payer} ya biya {amount} daga walat ɗinsa",
+      "reviewed": false
+    },
+    "receipt.they_paid.cash": {
+      "text": "{payer} ya biya {amount} da tsabar kuɗi",
+      "reviewed": false
+    },
+    "receipt.they_paid.credit": {
+      "text": "{amount} daga bashin {payer} ya biya shi",
+      "reviewed": false
+    },
+    "receipt.they_paid.other": {
+      "text": "{payer} ya biya {amount}",
       "reviewed": false
     }
   }

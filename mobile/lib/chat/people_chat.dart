@@ -40,7 +40,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
-import 'cards.dart' show CardButton, cardDecoration;
+import 'cards.dart' show CardButton, cardDecoration, chatCardColor, onChatCard;
 import 'composer.dart';
 import 'wallet_page.dart' show openWalletSend;
 import 'edits.dart';
@@ -1469,7 +1469,7 @@ class PeopleBubble extends StatelessWidget {
             width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             decoration: cardDecoration(context, mine: mine, first: first),
-            child: Column(
+            child: onChatCard(context, Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1483,7 +1483,7 @@ class PeopleBubble extends StatelessWidget {
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],
-            ),
+            )),
           ),
         ),
       );
@@ -1637,13 +1637,12 @@ class _RequestBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final pad = MediaQuery.paddingOf(context);
     return Container(
       margin: EdgeInsets.fromLTRB(12, 4, 12, 8 + pad.bottom),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(20)),
-      child: Column(
+      decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(20)),
+      child: onChatCard(context, Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Accept a chat with $name?', style: tkDisplay(size: 16, lineHeight: 1.3, color: t.text)),
@@ -1660,7 +1659,7 @@ class _RequestBar extends StatelessWidget {
           const SizedBox(height: 8),
           CardButton(label: 'Block and report', onTap: onBlock),
         ],
-      ),
+      )),
     );
   }
 }
@@ -1675,19 +1674,18 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     return Semantics(
       liveRegion: true,
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(16)),
-        child: Row(
+        decoration: BoxDecoration(color: chatCardColor(context), borderRadius: BorderRadius.circular(16)),
+        child: onChatCard(context, Row(
           children: [
             Expanded(child: Text(text, style: tkText(size: 13.5, lineHeight: 1.4, color: t.text))),
             if (action != null && onAction != null) ...[const SizedBox(width: 8), CardButton(label: action!, primary: true, onTap: onAction)],
           ],
-        ),
+        )),
       ),
     );
   }

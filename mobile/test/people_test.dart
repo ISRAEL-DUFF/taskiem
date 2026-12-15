@@ -305,7 +305,8 @@ void main() {
     await settle(t);
     expect(find.text('Ada Obi'), findsOneWidget);
     expect(find.text('Mama’s Kitchen'), findsOneWidget);
-    expect(find.text('Business'), findsOneWidget, reason: 'a business’s row is marked');
+    expect(find.text('Business'), findsNothing, reason: 'two lines a row, as the business’s Chats: no Business pill');
+    expect(find.bySemanticsLabel(RegExp('^Chat with a business')), findsOneWidget, reason: 'a business’s row is said to be one');
     expect(find.bySemanticsLabel(RegExp('^Chat with a person')), findsOneWidget);
     expect(find.text('Message requests'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Message requests, 2')), findsOneWidget);
