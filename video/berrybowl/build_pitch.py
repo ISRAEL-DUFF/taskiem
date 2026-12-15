@@ -144,7 +144,7 @@ CHAPTERS = [
               "The order is New, and paid. Bisi opens it.", "The order don New, e don pay. Bisi open am."),
              (22.2, None, "Money matched: ₦12,500, paid into the account number given for this order.",
               "Money matched: twelve thousand five hundred naira.", "Money matched: twelve thousand five hundred naira."),
-             (26.479, None, "Taskiem also tells Bisi in her own Taskiem chat.",
+             (28.3, None, "Taskiem also tells Bisi in her own Taskiem chat.",
               "Taskiem also tells her in her chat.", "Taskiem also tell her for her chat."),
              (31.138, None, "The receipt RCT-2026-0001 arrives: Received ₦12,500 from Chiamaka Eze.",
               "The receipt arrives: received from Chiamaka Eze.", "The receipt enter: money from Chiamaka Eze."),
@@ -461,6 +461,10 @@ def mask_iswallet(job):
     sad = np.abs(win - rr[None]).mean((1, 2))
     dy = int(sad.argmin())
     if sad[dy] > 3.0:
+        if int(Path(src).stem[1:]) < round(6.9 * FPS):   # still scrolled so only a sliver of line two shows under the header
+            im.paste(im.getpixel((748, 214)), (136, 208, 275, 222))
+            im.save(dst, compress_level=1)
+            return 1
         os.symlink(src, dst)
         return 0
     cy = dy + r.shape[0] // 2     # centre of line one
@@ -495,7 +499,7 @@ def derive_app(ch, films, folder, work):
         np.save(ref, g[430:466, 130:735])
         # the first line of the leak card, as it sits at 10 s (rows 430..465)
         jobs = [(str(src / f"f{fi:05d}.png"), str(folder / f"f{i:05d}.png"), str(ref)) for i, fi in enumerate(frames)]
-        lo, hi = round(6.8 * FPS), round(19.2 * FPS)
+        lo, hi = 0, round(19.2 * FPS)
         plain = [j for j in jobs if not lo <= int(Path(j[0]).stem[1:]) < hi]
         for s, d, _ in plain:
             os.symlink(s, d)
