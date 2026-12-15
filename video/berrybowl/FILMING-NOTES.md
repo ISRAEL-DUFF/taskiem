@@ -11,7 +11,7 @@ App version frozen at main 5436991b.
 - **Show only what is built.** Never mention, hint at or show anything Taskiem cannot do (no loyalty points,
   referral, branches, delivery apps, fees by order type, delivery codes, tips, tiered cancellation, shipping).
 - **No words about stand-ins, tests, demos or fakes** in captions or narration. Captions match the frame.
-- Nothing pays anyone out of the wallet (no Pay sheet/Send/Withdraw/payroll). Customers paying the business is fine.
+- Paying works fully in the app and on the web (founder, 2026-12-15): show a customer paying a business for an order (in the app: Pay from my wallet, then the confirm and the receipt). Never say or imply payments do not work. Paying other people (the Pay sheet to a person, Send, Withdraw, payroll) is not part of this video.
 - Taskiem works with chats; never say it replaces WhatsApp. No encryption claims, no "save X hours", no numbers about customers.
 - Captions 8 to 12 words, present tense, none under 2 s, first with `who:`. Light theme.
 - Story: owner **Bisi Adeyemi**; cashier **Tunde**; shift manager **Sam**; riders **Kunle** and **Ibrahim** (as the demo world has them);
