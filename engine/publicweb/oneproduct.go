@@ -129,10 +129,8 @@ func (s *Server) serveOneProduct(w http.ResponseWriter, r *http.Request, site Si
 	for _, c := range op.Chips {
 		d.Chips = append(d.Chips, chipView{Icon: chipIcon(c.Icon), Text: c.Text})
 	}
-	if l := it.Photo["800"]; l != "" {
-		d.Photos = append(d.Photos, pic{Small: it.Photo["320"], Large: l})
-	} else if l := it.Photo["2000"]; l != "" {
-		d.Photos = append(d.Photos, pic{Small: it.Photo["320"], Large: l})
+	if l := it.Photo.Near(800); l != "" {
+		d.Photos = append(d.Photos, pic{Small: it.Photo.Near(320), Large: l})
 	}
 	x := item{Item: it}
 	x.decorate()

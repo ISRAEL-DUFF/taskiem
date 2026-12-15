@@ -118,7 +118,7 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 		if it.VariantOf != "" || it.DurationMinutes > 0 {
 			continue
 		}
-		x := shopItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Description: it.Description, Category: it.Category, Photo: it.Photo["800"],
+		x := shopItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Description: it.Description, Category: it.Category, Photo: it.Photo.Near(800),
 			Available: available(it), FewLeft: fewOf(it.Stock)}
 		for _, sz := range it.Sizes {
 			price := sz.PriceKobo

@@ -104,6 +104,30 @@ func (s Storefront) URL(previewDomain string) string {
 // Image is a published image's URLs by width.
 type Image map[string]string
 
+// Near is the photo's URL at the width asked for, or the nearest one it
+// has: the widest not over it, else the narrowest. A photo narrower than a
+// width is never rendered at it (engine/media), so a small one has only
+// its own width, and asking for "800" alone would find nothing.
+func (im Image) Near(width int) string {
+	best, bestW, small, smallW := "", 0, "", 0
+	for k, u := range im {
+		w, err := strconv.Atoi(k)
+		if err != nil || u == "" {
+			continue
+		}
+		if w <= width && w > bestW {
+			best, bestW = u, w
+		}
+		if small == "" || w < smallW {
+			small, smallW = u, w
+		}
+	}
+	if best != "" {
+		return best
+	}
+	return small
+}
+
 // Model is what a published snapshot holds: everything the page shows
 // but the catalogue's rows, which are read from the copy.
 type Model struct {

@@ -855,7 +855,17 @@ class _ItemCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      Expanded(child: ExcludeSemantics(child: Text(price, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkDisplay(size: 15.5, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: tkTabular)))),
+                      // Money is never cut with "…": beside the stepper on
+                      // a narrow phone the price shrinks to fit, whole.
+                      Expanded(
+                        child: ExcludeSemantics(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(price, maxLines: 1, style: tkDisplay(size: 15.5, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: tkTabular)),
+                          ),
+                        ),
+                      ),
                       SizedBox(height: 34, child: Center(child: add)),
                     ],
                   ),
