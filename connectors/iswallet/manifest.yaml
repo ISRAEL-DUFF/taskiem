@@ -673,7 +673,7 @@ capabilities:
     action: create_dynamic_account
     input:
       amount: =input.amount_kobo
-      account_name: =input.customer.?name
+      account_name: =input.?account_name
       expires_minutes: =input.?expires_minutes
     output:
       payment_id: =output.reference
@@ -682,7 +682,7 @@ capabilities:
       account_name: =output.?account_name
       amount_kobo: =output.amount
       expires_at: =output.expires_at
-    ignores: [customer.email, customer.phone, customer.bvn, customer.nin, description]
+    ignores: [customer.name, customer.email, customer.phone, customer.bvn, customer.nin, description]
     fixed: { currency: NGN }
     unsafe: true
     transfer: { on_late: credited, on_wrong_amount: unknown, min_minutes: 1, max_minutes: 1440, default_minutes: 60 }

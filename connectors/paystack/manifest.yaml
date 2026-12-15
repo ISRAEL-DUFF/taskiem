@@ -446,7 +446,7 @@ capabilities:
       amount_kobo: =output.amount
       expires_at: =output.expires_at
     requires: [customer.email]
-    ignores: [customer.name, customer.phone, customer.bvn, customer.nin]
+    ignores: [customer.name, customer.phone, customer.bvn, customer.nin, account_name]
     fixed: { currency: NGN }
     transfer: { on_late: returned, on_wrong_amount: returned, min_minutes: 15, max_minutes: 480, default_minutes: 480 }
     notes: >-

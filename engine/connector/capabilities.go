@@ -329,7 +329,7 @@ func (m *Manifest) checkCapability(name string, c CapabilityMap, add func(string
 
 	// Every capability input is used, or said to be ignored, unsupported or fixed.
 	for _, f := range capFields {
-		if !f.Leaf || slices.Contains(c.Unsupported, f.Name()) || slices.ContainsFunc(c.Ignores, func(n string) bool { return n == f.Name() || strings.HasPrefix(f.Name(), n+".") }) {
+		if !f.Leaf || f.MayIgnore || slices.Contains(c.Unsupported, f.Name()) || slices.ContainsFunc(c.Ignores, func(n string) bool { return n == f.Name() || strings.HasPrefix(f.Name(), n+".") }) {
 			continue
 		}
 		if _, ok := c.Fixed[f.Name()]; ok {

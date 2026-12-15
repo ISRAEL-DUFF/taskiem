@@ -214,6 +214,20 @@ func (s *Invoices) IssueFor(ctx context.Context, tenant, invoice uuid.UUID, kind
 // ask asks the rail for an account or link whose row is written
 // (requested), and records what it answered.
 func (s *Invoices) ask(ctx context.Context, tenant uuid.UUID, a Account, rail Rail, capab string, in map[string]any, key effects.KeyInput) (Account, error) {
+	if capab == "collect_transfer" {
+		// The number is the business's: where the rail lets it be named,
+		// it carries the business's name alone, never the payer's (founder,
+		// 15 December 2026: a buyer saw their own name on the seller's
+		// number). A name that cannot be read leaves the rail's own.
+		var business string
+		if err := db.InTenantTx(ctx, s.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&business)
+		}); err == nil {
+			if name := SellerAccountName(business); name != "" {
+				in["account_name"] = name
+			}
+		}
+	}
 	out, err := s.Rails.Call(ctx, tenant, rail, capab, in, key)
 	if err != nil {
 		// Unknown outcome: the row stays requested and the checker looks
