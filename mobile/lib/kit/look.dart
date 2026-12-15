@@ -1349,7 +1349,7 @@ class TkStatTiles extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, color: t.muted)),
+            Text(s.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 500, color: t.muted)),
             const SizedBox(height: 6),
             FittedBox(
               fit: BoxFit.scaleDown,

@@ -216,7 +216,7 @@ void main() {
       await t.pumpAndSettle();
       await _settle(t);
       expect(find.text('Purchases from Mama Tunde’s Market'), findsOneWidget);
-      expect(find.text('Still to pay'), findsOneWidget, reason: 'the buyer\'s words');
+      expect(find.text('You still owe'), findsOneWidget, reason: 'the buyer\'s words');
     });
   });
 

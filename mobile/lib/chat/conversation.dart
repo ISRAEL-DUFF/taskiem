@@ -482,14 +482,37 @@ class ConversationData extends ChangeNotifier {
   Future<void> toLatest() => openNewest();
 
   /// The sales with this business (this side's: Sales to them, or
-  /// Purchases from them), for the menu and Contact info.
+  /// Purchases from them; a link both ways, the sales to them), for the
+  /// menu and Contact info.
   final sales = ValueNotifier<SaleTotals?>(null);
+
+  /// A link both ways: the purchases from them (null otherwise).
+  final purchases = ValueNotifier<SaleTotals?>(null);
 
   /// Whoever reads invoices sees them (GET /v1/link-chats/{link}/sales).
   bool get salesAllowed => chats.auth.can('invoice.read');
 
+  /// They supply us and buy from us: the sales page has both sides.
+  bool get twoWay => link?.role == 'both';
+
+  /// The sales page's relation with them.
+  SalesWith get salesWith => SalesWith.link(chats.auth, conv.link, twoWay: twoWay);
+
+  /// The note after Sales: "14 · ₦486,500"; both ways, "2 sales ·
+  /// 3 purchases" (only the sides with any).
+  String get salesWords => salesNote(sales.value, bought: purchases.value, twoWay: twoWay);
+
   Future<void> readSales() async {
     if (!salesAllowed) return;
+    if (twoWay) {
+      final rel = salesWith;
+      final both = await Future.wait([rel.onSide('seller').summary(), rel.onSide('buyer').summary()]);
+      if (_disposed) return;
+      // Not read (offline): the note as it was.
+      if (both[0] != null) sales.value = both[0];
+      if (both[1] != null) purchases.value = both[1];
+      return;
+    }
     final t = await SalesWith.link(chats.auth, conv.link).summary();
     // Not read (offline): the note as it was.
     if (!_disposed && t != null) sales.value = t;
@@ -925,6 +948,7 @@ class ConversationData extends ChangeNotifier {
     _liveSub?.cancel();
     _live?.removeListener(_reschedule);
     sales.dispose();
+    purchases.dispose();
     super.dispose();
   }
 }
@@ -1556,7 +1580,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final here = ModalRoute.of(context);
     unawaited(openSales(
       context,
-      SalesWith.link(widget.data.chats.auth, widget.data.conv.link),
+      widget.data.salesWith,
       onSeeInChat: (id) {
         Navigator.of(context).popUntil((r) => r == here || r.isFirst);
         unawaited(widget.data.jump(id));
@@ -1578,7 +1602,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showHeadMenu(
       context,
       at: at,
-      notes: {if (salesNote(d.sales.value).isNotEmpty) 'Sales': salesNote(d.sales.value)},
+      notes: {if (d.salesWords.isNotEmpty) 'Sales': d.salesWords},
       items: [
         ('Contact info', _contact),
         if (d.salesAllowed) ('Sales', _openSales),
