@@ -160,10 +160,10 @@ CHAPTERS = [
               "Bisi taps Accept, then Approve.", "Bisi tap Accept, then Approve."),
              (11.6, None, "The card now reads Accepted, with an Assign rider button.",
               "The card now says Accepted.", "The card now talk say Accepted."),
-             (15.6, None, "Bisi taps Assign rider and picks Kunle from the riders.",
-              "She assigns a rider, Kunle.", "She assign rider, Kunle."),
-             (20.8, None, "Tap Give to Kunle. The order is offered to him.",
-              "The order is offered to Kunle.", "Dem offer the order to Kunle."),
+             (15.6, None, "Bisi taps Assign rider and picks Ibrahim from the riders.",
+              "She assigns a rider, Ibrahim.", "She assign rider, Ibrahim."),
+             (20.8, None, "Tap Give to Ibrahim. The order is offered to him.",
+              "The order is offered to Ibrahim.", "Dem offer the order to Ibrahim."),
          ]),
     dict(id="ch4-back-office-web", kind="web", src="ch3-back-office.mp4", time="23:06", part=4,
          cuts=[(4.6, 5.6), (13.9, 15.4), (22.8, 24.3), (28.6, 29.7), (31.8, 34.2), (39.5, 42.5), (48.2, 51.0), (52.0, 53.4),
@@ -253,7 +253,7 @@ CHAPTERS = [
               "The order is sent. The card clears.", "Order don go. The card don clear."),
          ]),
     dict(id="ch5-money-cards", kind="app", src="berrybowl-ch5-money-cards", time="08:30", part=5,
-         cuts=[], mask_iswallet=True,
+         cuts=[],
          captions=[
              (0.0, BISI, "On Monday morning, Bisi's Taskiem chat holds last week's money card.",
               "Monday morning: last week's money card.", "Monday morning: last week money card."),
@@ -447,42 +447,6 @@ def derive_web(ch, clips, folder):
 
 
 # ------------------------------------------------------------------ app frames -------------------------------
-def mask_iswallet(job):
-    """Where the leak card names the payment partner, show the line with the shop's own words."""
-    src, dst, ref = job
-    im = Image.open(src).convert("RGB")
-    a = np.asarray(im.convert("L"), np.int16)
-    r = np.load(ref)              # the reference line, rows x cols (gray), taken at x 130..735
-    x0, x1, step = 130, 735, 3
-    rr = r[:, ::step].astype(np.int16)
-    strip = a[:, x0:x1:step]
-    from numpy.lib.stride_tricks import sliding_window_view
-    win = sliding_window_view(strip, rr.shape, axis=(0, 1))[:, 0]
-    sad = np.abs(win - rr[None]).mean((1, 2))
-    dy = int(sad.argmin())
-    if sad[dy] > 3.0:
-        if int(Path(src).stem[1:]) < round(6.9 * FPS):   # still scrolled so only a sliver of line two shows under the header
-            im.paste(im.getpixel((748, 214)), (136, 208, 275, 222))
-            im.save(dst, compress_level=1)
-            return 1
-        os.symlink(src, dst)
-        return 0
-    cy = dy + r.shape[0] // 2     # centre of line one
-    d = ImageDraw.Draw(im)
-    bg = im.getpixel((748, cy))
-    # line one: "... through iswallet/" -> "... through"
-    d.rectangle((609, cy - 19, 735, cy + 19), fill=bg)
-    # line two: "berrybowl, where the agreed rate makes" -> "the shop, where the agreed rate makes"
-    cy2 = cy + 36
-    box = (136, cy2 - 19, 275, cy2 + 19)
-    ink = tuple(int(v) for v in np.asarray(im.crop((136, cy - 19, 540, cy + 19))).reshape(-1, 3).min(0))
-    d.rectangle(box, fill=bg)
-    f = font("Inter-latin.ttf", 28)
-    d.text((138, cy2 + 8), "the shop,", font=f, fill=ink, anchor="ls")
-    im.save(dst, compress_level=1)
-    return 1
-
-
 def derive_app(ch, films, folder, work):
     src = Path(films) / ch["src"]
     meta = json.loads((src / "cues.json").read_text())
@@ -492,23 +456,8 @@ def derive_app(ch, films, folder, work):
     for old in folder.glob("f*.png"):
         old.unlink()
     frames = tl.frames()
-    jobs = []
-    if ch.get("mask_iswallet"):
-        ref = work / "iswallet-line.npy"
-        g = np.asarray(Image.open(src / f"f{round(10 * FPS):05d}.png").convert("L"))
-        np.save(ref, g[430:466, 130:735])
-        # the first line of the leak card, as it sits at 10 s (rows 430..465)
-        jobs = [(str(src / f"f{fi:05d}.png"), str(folder / f"f{i:05d}.png"), str(ref)) for i, fi in enumerate(frames)]
-        lo, hi = 0, round(19.2 * FPS)
-        plain = [j for j in jobs if not lo <= int(Path(j[0]).stem[1:]) < hi]
-        for s, d, _ in plain:
-            os.symlink(s, d)
-        with Pool(4) as pool:
-            done = pool.map(mask_iswallet, [j for j in jobs if j not in plain], chunksize=8)
-        print(f"  masked {sum(done)} pictures")
-    else:
-        for i, fi in enumerate(frames):
-            os.symlink(str(src / f"f{fi:05d}.png"), str(folder / f"f{i:05d}.png"))
+    for i, fi in enumerate(frames):
+        os.symlink(str(src / f"f{fi:05d}.png"), str(folder / f"f{i:05d}.png"))
     cues = build_cues(ch, tl, meta["cues"])
     out = dict(meta)
     out.update(name=ch["id"], frames=tl.total, cues=cues)
@@ -575,6 +524,7 @@ def main():
     ap.add_argument("--stage", default="all", help="plan | derive | compose | assemble | docs | all")
     ap.add_argument("--only", help="comma list of chapter ids")
     ap.add_argument("--keep-work", action="store_true")
+    ap.add_argument("--skip-existing", action="store_true", help="compose: keep renders that are already there")
     a = ap.parse_args()
     work, out = Path(a.work), Path(a.out)
     work.mkdir(parents=True, exist_ok=True)
@@ -643,6 +593,8 @@ def main():
             for shape in SHAPES:
                 for captions in (False, True):
                     dst = rendered / f"{ch['id']}-{shape}-{'c' if captions else 'n'}.mp4"
+                    if dst.exists() and a.skip_existing:
+                        continue
                     print("compose", dst.name, flush=True)
                     compose(folder, dst, shape, captions, ch["time"])
 

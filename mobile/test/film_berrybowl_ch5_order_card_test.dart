@@ -1,7 +1,7 @@
 // A film for Berrybowl Kitchen, chapter 5 ("Running the rest of the business"),
 // part (a): a web order arrives in the Taskiem chat as an order card. Bisi
 // taps Accept, confirms Approve on the sheet, then taps Assign rider and gives
-// the order to Kunle. Set-up from page_order_card_test.dart (the card's own
+// the order to Ibrahim. Set-up from page_order_card_test.dart (the card's own
 // answers) placed in the chat as taskiem_test.dart places its cards: a chat
 // message of kind 'page_order'. Skipped unless VIDEO_DIR is set:
 //
@@ -23,7 +23,7 @@ import 'film_berrybowl_ch5_world.dart';
 import 'support.dart';
 
 const _order = {
-  'reference': 'BK-7QX4KD',
+  'reference': 'BE-28RZAY',
   'customer': 'Chiamaka Eze',
   'items': '2 Berry Layer Parfait Set, Medium',
   'fulfilment': 'delivery',
@@ -51,7 +51,7 @@ const _approval = {
   'sole_approver': false,
   'requested_at': '2026-11-12T12:08:00Z',
   'timeout_at': null,
-  'subject': {'reference': 'BK-7QX4KD', 'total_kobo': 1250000},
+  'subject': {'reference': 'BE-28RZAY', 'total_kobo': 1250000},
 };
 
 Map<String, Object?> _msg(Map<String, Object?> extra) => {
@@ -97,15 +97,15 @@ void main() {
             '/v1/taskiem-chat/page-orders/m0' => ok({
               'message': _msg(switch (status) {
                 'accepted' => {'status': 'accepted', 'assign': true},
-                'dispatched' => {'status': 'dispatched', 'rider': {'name': 'Kunle', 'status': 'offered'}},
+                'dispatched' => {'status': 'dispatched', 'rider': {'name': 'Ibrahim', 'status': 'offered'}},
                 _ => {'status': 'received', 'approval': _approval},
               }),
             }),
             '/v1/chat-briefing' => ok({'ready': false, 'day': '2026-11-12', 'key': 'briefing:2026-11-12', 'put_off': true}),
             '/v1/riders' => ok({
               'riders': [
-                {'id': 'r1', 'name': 'Kunle', 'active': true, 'zones': ['Lekki Phase 1'], 'presence': {'state': 'free'}, 'today': 2, 'fee_kobo': 150000, 'rating': 4.8, 'ratings': 21},
-                {'id': 'r2', 'name': 'Ibrahim', 'active': true, 'zones': ['Yaba'], 'presence': {'state': 'free'}, 'today': 1, 'fee_kobo': 150000, 'rating': 4.5, 'ratings': 9},
+                {'id': 'r1', 'name': 'Ibrahim', 'active': true, 'zones': ['Lekki Phase 1'], 'presence': {'state': 'free'}, 'today': 2, 'fee_kobo': 150000, 'rating': 4.8, 'ratings': 21},
+                {'id': 'r2', 'name': 'Kunle', 'active': true, 'zones': ['Yaba'], 'presence': {'state': 'free'}, 'today': 1, 'fee_kobo': 150000, 'rating': 4.5, 'ratings': 9},
               ],
               'zones': <Object>[],
             }),
@@ -136,20 +136,20 @@ void main() {
     film.say('The card now reads Accepted, with an Assign rider button.');
     await film.hold(4.0);
     expect(find.text('Assign rider'), findsOneWidget);
-    film.say('Bisi taps Assign rider and picks Kunle from the riders.');
+    film.say('Bisi taps Assign rider and picks Ibrahim from the riders.');
     await film.hold(0.4);
     await film.tap(find.bySemanticsLabel(RegExp('^Assign rider: ')), then: 1.6);
     await _settle(t);
     await film.hold(1.4);
-    await film.tap(find.textContaining('Kunle').first, then: 1.4);
-    film.say('Tap Give to Kunle. The order is offered to him.');
+    await film.tap(find.textContaining('Ibrahim').first, then: 1.4);
+    film.say('Tap Give to Ibrahim. The order is offered to him.');
     await film.hold(1.0);
     status = 'dispatched';
-    await film.tap(find.text('Give to Kunle'), then: 0.4);
+    await film.tap(find.text('Give to Ibrahim'), then: 0.4);
     await _settle(t);
     await film.hold(3.2);
     await film.finish();
     await t.pump(const Duration(seconds: 6));
-    expect(sent, contains('POST /v1/storefront/orders/BK-7QX4KD/offer {"rider_id":"r1"}'));
+    expect(sent, contains('POST /v1/storefront/orders/BE-28RZAY/offer {"rider_id":"r1"}'));
   }, skip: !filming);
 }

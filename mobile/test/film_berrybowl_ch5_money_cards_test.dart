@@ -24,7 +24,7 @@ import 'film.dart';
 import 'film_berrybowl_ch5_world.dart';
 import 'support.dart';
 
-const _detail = 'a fee of ₦3,000 on ₦200,000 through iswallet/berrybowl, where the agreed rate makes ₦1,500';
+const _detail = 'a fee of ₦3,000 on ₦200,000 through the shop, where the agreed rate makes ₦1,500';
 
 const _leak = {
   'leak_id': 'l1',

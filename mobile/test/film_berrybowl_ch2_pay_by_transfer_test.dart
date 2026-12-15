@@ -12,6 +12,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -88,7 +89,18 @@ void main() {
 
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: api.auth(), now: clock, presence: false)));
+    final auth = api.auth();
+    auth.me = Me.fromJson({
+      'tenant_id': null,
+      'tenant_name': null,
+      'personal': true,
+      'roles': <String>[],
+      'permissions': <String>[],
+      'auth_method': 'phone',
+      'user': {'id': 'u1', 'name': 'Chiamaka Eze', 'email': 'p@phone.taskiem.invalid', 'email_placeholder': true, 'phone': '+2348031230188'},
+      'businesses': <Object>[],
+    });
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: auth, now: clock, presence: false)));
     await letIn(t);
 
     film = Film.start(t, 'berrybowl-ch2-pay-by-transfer');
