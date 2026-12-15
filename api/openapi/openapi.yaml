@@ -73965,6 +73965,7 @@ components:
           format: date-time
         title:
           type: string
+          description: 'From the side reading it: "You ordered", "Dangote billed you", "You paid ₦8,000", "Ada''s Kitchen ordered", "You invoiced Ada''s Kitchen".'
         words:
           type: string
         message_id:
@@ -73987,6 +73988,9 @@ components:
               type: string
             voided:
               type: boolean
+            label:
+              type: string
+              description: What its box calls it from the side reading it ("Purchase order", "Their invoice", "Their receipt"); the box's first row is the label and the number.
         lines:
           type: array
           items:

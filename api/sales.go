@@ -497,7 +497,9 @@ func (s *Server) getSalePage(w http.ResponseWriter, r *http.Request, within sale
 		path := rel.base + "/sales/" + sale.ID.String()
 		paths := rel.paths
 		paths.Sale = path
-		d, err := sales.Build(r.Context(), tx, rel.tenant, sale, rel.where, paths)
+		where := rel.where
+		where.Party = rel.party
+		d, err := sales.Build(r.Context(), tx, rel.tenant, sale, where, paths)
 		if err != nil {
 			return err
 		}

@@ -24006,6 +24006,8 @@ class SaleStep {
   /// An invoice step's, when it is the order's invoice made and not sent yet
   /// (the seller's Send sends it).
   final String? state;
+  /// From the side reading it: "You ordered", "Dangote billed you", "You paid
+  /// ₦8,000", "Ada's Kitchen ordered", "You invoiced Ada's Kitchen".
   final String title;
   final String? words;
 
@@ -24043,9 +24045,13 @@ class SaleStep {
 }
 
 class SaleStepDoc {
-  const SaleStepDoc({required this.id, required this.number, this.pdfPath, required this.type, this.voided});
+  const SaleStepDoc({required this.id, this.label, required this.number, this.pdfPath, required this.type, this.voided});
 
   final String id;
+  /// What its box calls it from the side reading it ("Purchase order", "Their
+  /// invoice", "Their receipt"); the box's first row is the label and the
+  /// number.
+  final String? label;
   final String number;
   final String? pdfPath;
   final String type;
@@ -24053,6 +24059,7 @@ class SaleStepDoc {
 
   factory SaleStepDoc.fromJson(Map<String, dynamic> j) => SaleStepDoc(
         id: j['id'] as String,
+        label: j['label'] == null ? null : j['label'] as String,
         number: j['number'] as String,
         pdfPath: j['pdf_path'] == null ? null : j['pdf_path'] as String,
         type: j['type'] as String,
@@ -24061,6 +24068,7 @@ class SaleStepDoc {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'label': ?label,
         'number': number,
         'pdf_path': ?pdfPath,
         'type': type,
