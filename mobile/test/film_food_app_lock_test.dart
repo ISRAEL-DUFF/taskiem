@@ -1,13 +1,15 @@
-// A Food film: turn on the app lock (Episode 10, "Keep it safe"; adapted from
-// film_lock_test.dart). Ada opens Settings, taps the App lock switch under This
-// phone and proves it is her with the phone's own fingerprint check (drawn by
-// compose.py); the row says what it will do; the page behind it lists when it
-// asks. Then, scene two, Taskiem is opened again after a few minutes away: the
-// app's own lock screen, the fingerprint, and Settings as it was. Scene two is
-// the same screen put inside an AppLock, as the real app puts every screen: a
-// cut between the scenes, not one continuous run.
+// A Food film: turn on the app lock (Episode 10, "Keep it safe"; adapted from film_food_app_lock_test.dart). Ada opens
+// Settings, taps the App lock switch under This phone and proves it is her
+// with the phone's own fingerprint check (drawn by compose.py); the row says
+// what it will do; the page behind it lists when it asks. Then, scene two,
+// Taskiem is left for another app and opened again: what the app switcher
+// shows, the app's own lock screen, the fingerprint, and Settings as it was.
+// Set-up copied from settings_test.dart (the Settings list) and lock_test.dart
+// (AppLock). Scene two is the same screen put inside an AppLock, as the real
+// app puts every screen: a cut between the scenes, not one continuous run.
 //
 //   VIDEO_DIR=/tmp/films flutter test test/film_food_app_lock_test.dart
+//   python3 video/phone/compose.py --frames /tmp/films/food-app-lock --out lock.mp4 --captions
 
 import 'dart:async';
 import 'dart:convert';
@@ -17,6 +19,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/lock.dart';
+import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/kit/mobile.dart' show TkRoute;
+import 'package:taskiem/screens/home_tabs.dart';
 import 'package:taskiem/app/prefs.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch;
@@ -40,6 +45,7 @@ class _GateUnlocker implements Unlocker {
     return true;
   }
 }
+
 
 void main() {
   setUpAll(loadFonts);
@@ -65,10 +71,43 @@ void main() {
     await prefs.load();
     final u = _GateUnlocker();
     var clock = DateTime(2026, 11, 11, 9);
-    Widget settingsScreen() => SignedInScreen(auth: auth, prefs: prefs, unlocker: u);
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: settingsScreen()));
-    for (var i = 0; i < 6; i++) {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    // The app as main.dart builds it: the Chats tab on the bottom bar, its
+    // ⋯ menu's Settings opening the business's Settings page, and the whole
+    // app inside the lock that follows the App lock switch.
+    final chats = ChatsData(auth, now: () => f.at, prefs: prefs);
+    final home = ListenableBuilder(
+      listenable: prefs,
+      builder: (context, _) => AppLock(
+        active: prefs.lock,
+        signedIn: true,
+        startLocked: false,
+        after: prefs.lockAfter ?? lockAfter,
+        unlocker: u,
+        now: () => clock,
+        child: HomeTabs(
+          count: () => chats.tabCount,
+          counted: chats,
+          tabs: [
+            (
+              label: 'Chats',
+              icon: 'b-chat',
+              build: (context) => ChatsScreen(
+                data: chats,
+                onSearchAll: () {},
+                onMenu: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => SignedInScreen(auth: auth, prefs: prefs, unlocker: u))),
+              ),
+            ),
+            (label: 'Today', icon: 'b-home', build: (_) => const SizedBox.shrink()),
+            (label: 'Wallet', icon: 'b-bank', build: (_) => const SizedBox.shrink()),
+            (label: 'Orders', icon: 'b-box', build: (_) => const SizedBox.shrink()),
+          ],
+        ),
+      ),
+    );
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: home));
+    chats.load();
+    for (var i = 0; i < 8; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
       await t.pump();
     }
     await t.pump(const Duration(seconds: 1));
@@ -77,7 +116,11 @@ void main() {
     film.say("Ada turns on the app lock to keep Ada's Kitchen private.", who: "Ada · Ada's Kitchen");
     await film.play(2.6);
 
-    film.say('In Settings, under This phone, she taps the App lock switch.');
+    film.say('On Chats, tap the three dots, then Settings.');
+    await film.tap(find.bySemanticsLabel('More about the chats'), then: 1.0);
+    await film.tap(find.text('Settings'), then: 1.0);
+    await film.settle();
+    film.say('Under This phone, tap the App lock switch.');
     final lockSwitch = find.byWidgetPredicate((w) => w is TkSwitch && w.label == 'App lock');
     await film.drag(find.byType(Scrollable).first, const Offset(0, -200), seconds: 0.8);
     await Scrollable.ensureVisible(t.element(lockSwitch), alignment: 0.3);
@@ -101,20 +144,12 @@ void main() {
     await film.tap(find.text('App lock').first, then: 1.4);
     await film.settle();
     await film.hold(2.6);
-    await film.tap(find.text('Settings').first, then: 0.8);
+    await film.tap(find.bySemanticsLabel('Back to Settings'), then: 0.8);
     await film.settle();
+    await film.hold(1.0);
 
-    // Scene two: the same app, inside its lock.
-    await t.pumpWidget(
-      TaskiemApp(
-        key: UniqueKey(),
-        mode: TkMode.light,
-        home: AppLock(active: true, signedIn: true, startLocked: false, after: Duration.zero, unlocker: u, now: () => clock, child: settingsScreen()),
-      ),
-    );
-    await film.settle();
     film.say('Later, Ada comes back to Taskiem after a few minutes away.');
-    await film.hold(2.4);
+    await film.hold(2.2);
     // Away and back (the test's frames stop while the app is in the
     // background, so the away is not drawn; the lock is what shows).
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);

@@ -183,9 +183,9 @@ void main() {
     await t.ensureVisible(find.bySemanticsLabel('Counter $_ref'));
     await t.pump();
     await f.hold(1.2);
-    await f.tap(find.bySemanticsLabel('Counter $_ref'), then: 0.8);
+    await f.tap(find.bySemanticsLabel('Counter $_ref'), then: 1.0);
     final boxes = find.descendant(of: find.byType(DealActions), matching: find.byType(EditableText));
-    f.say('He types ₦840,000. Taskiem shows the share off.');
+    f.say('He types ₦840,000. Taskiem shows it is 2% off.');
     await f.tap(boxes.first, then: 0.2);
     await f.keyboard(true);
     await f.type(boxes.first, '840000');
@@ -194,7 +194,7 @@ void main() {
     await t.ensureVisible(find.bySemanticsLabel('Send counter $_ref'));
     await t.pump();
     await f.hold(0.5);
-    f.say('He taps Send counter, and the offer goes to Rivers.');
+    f.say('He taps Send counter. The offer goes back to Rivers.');
     await f.tap(find.bySemanticsLabel('Send counter $_ref'), then: 0.4);
     await f.settle();
     await f.hold(2.0);
@@ -225,11 +225,11 @@ void main() {
     await needsYou(t);
     f.say('Ada sees it in Taskiem, with the price and why it waits.', who: "Ada · Ada's Kitchen");
     await f.hold(3.2);
-    f.say('She taps Agree ₦820,000 to make the deal with Rivers.');
+    f.say('She taps Agree ₦820,000 to settle the deal at that price.');
     final agree = find.bySemanticsLabel(RegExp(r'^Agree ₦820,000'));
     await t.ensureVisible(agree);
     await t.pump();
-    await f.hold(1.4);
+    await f.hold(2.0);
     await f.tap(agree, then: 0.4);
     await f.settle();
     f.say('The deal is agreed at ₦820,000, and the card goes.');
