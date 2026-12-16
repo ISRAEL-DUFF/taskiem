@@ -26,7 +26,7 @@ The [card maker](https://claude.ai/artifact/8cR1TFT5U9RiVB6RpwiruJ) makes both c
 
 ### Profile and cover pictures
 
-In `social/images/`, all in the relay brand, drawn by `make-images.mjs` from the brand's files (run it from the repo root to redraw them):
+Drawn in the relay brand by `social/images/make-images.mjs` from the brand's files. The images are not kept in the repo: run `node docs/strategy/marketing/social/images/make-images.mjs docs/strategy/marketing/social/images` from the repo root to make them (needs Playwright with Chromium). It writes:
 
 | File | Where it goes |
 | --- | --- |
@@ -40,11 +40,11 @@ The covers show a real chat command (`remind my customers who owe me`) and the w
 
 ### The introductory post
 
-`social/intro/` holds the first post to pin on every page: a six-slide carousel, a single image, a story, and the words for Instagram and Facebook, LinkedIn, X and the WhatsApp Channel ([intro/README.md](social/intro/README.md)).
+`social/intro/` holds the first post to pin on every page: the words for Instagram and Facebook, LinkedIn, X and the WhatsApp Channel, and `make-intro.mjs`, which draws its six-slide carousel, single image and story ([intro/README.md](social/intro/README.md)).
 
 ## One-page guides
 
-`guides/` holds two A4 one-pagers to print or share, each as a PDF with a PNG preview, drawn by `make-guides.mjs` (run it from the repo root):
+`guides/` holds two A4 one-pagers to print or share, as PDFs, drawn by `make-guides.mjs` (run it from the repo root; it also writes PNG previews, which are not kept):
 
 - **For businesses** (`taskiem-guide-for-businesses.pdf`): opening a business on the website, WhatsApp or Telegram; inviting the team; adding dispatch riders, finding them in Explore and paying them.
 - **For dispatch riders** (`taskiem-guide-for-riders.pdf`): being added by a business or signing up as a delivery business; a delivery step by step; payment at the door; saying when they're working; getting paid.

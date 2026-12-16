@@ -20,7 +20,7 @@ The six slides:
 5. 107 ready-made workflows, for the trades.
 6. Not a new chat app to move to; see taskiem.ng.
 
-To redraw them, run `node docs/strategy/marketing/social/intro/make-intro.mjs docs/strategy/marketing/social/intro` from the repo root.
+The images are not kept in the repo: run `node docs/strategy/marketing/social/intro/make-intro.mjs docs/strategy/marketing/social/intro` from the repo root to make them (needs Playwright with Chromium).
 
 ## The words
 
