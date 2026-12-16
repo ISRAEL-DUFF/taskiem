@@ -3,7 +3,7 @@
   "slug": "pay-many-pay-bills",
   "title": "Pay many, pay bills",
   "headline": "Pay many, pay *bills*",
-  "sub": "Pay a list of riders, a supplier's bill, and buy airtime and power.",
+  "sub": "Pay a list of riders with a passkey, pay a supplier's bill from the wallet, and buy airtime and power.",
   "mood": "sparse",
   "films": [
     "money-pay-the-riders",
@@ -15,8 +15,8 @@
     "pcm": "Friday: dem owe the riders, Bayo don send im bill, and the kitchen need light."
   },
   "bridge": {
-    "en": "Out is done. Now, who has paid Ada?",
-    "pcm": "We don pay out. Now, who don pay Ada?"
+    "en": "Money is out. Now, who has paid Ada?",
+    "pcm": "Money don comot. Now, who don pay Ada?"
   },
   "next": {
     "number": 3,
@@ -45,5 +45,92 @@
       "camera": "medium shot, slow push-in"
     }
   ],
-  "narration": {}
+  "narration": {
+    "money-pay-the-riders": {
+      "en": [
+        "Ada has two riders to pay.",
+        "She taps Wallet.",
+        "Then the round Send button.",
+        "She picks Several people: one payment to a list.",
+        "She taps Riders, and each rider comes in with what is due.",
+        "Emeka is due ₦18,000 and Kunle ₦12,000: ₦30,000 together.",
+        "The reason for all: a delivery.",
+        "She taps Check, and each account is checked.",
+        "Each person, bank and amount is shown.",
+        "Paying several people needs her passkey.",
+        "She taps Pay 2 people, then her passkey.",
+        "Both riders are paid: ₦30,000, sent in one go."
+      ],
+      "pcm": [
+        "Ada get two riders to pay.",
+        "She tap Wallet.",
+        "Then the round Send button.",
+        "She pick Several people: one payment to a list.",
+        "She tap Riders, and each rider enter with wetin dem dey owe.",
+        "Emeka dey owe ₦18,000, Kunle ₦12,000: ₦30,000 together.",
+        "Reason for all of dem: delivery.",
+        "She tap Check, and dem check each account.",
+        "Dem show each person, bank and amount.",
+        "To pay plenty people need her passkey.",
+        "She tap Pay 2 people, then her passkey.",
+        "Both riders don collect: ₦30,000, sent for one go."
+      ]
+    },
+    "money-pay-a-supplier-bill": {
+      "en": [
+        "Bayo sent a bill for three bags.",
+        "She opens Bayo's chat.",
+        "Invoice BR-0031 is there: ₦97,500, two ways to pay.",
+        "She taps Pay from wallet.",
+        "The sheet shows ₦97,500 to Bayo Rice Mills.",
+        "She types her PIN on the app's own keypad.",
+        "Paying Bayo Rice Mills. The bill turns Paid when it lands.",
+        "The bill says Paid, and Bayo's receipt follows."
+      ],
+      "pcm": [
+        "Bayo send bill for three bags of rice.",
+        "She open Bayo chat.",
+        "Invoice BR-0031 dey there: ₦97,500, two ways to pay.",
+        "She tap Pay from wallet.",
+        "The sheet show ₦97,500 to Bayo Rice Mills.",
+        "She type her PIN on the app own keypad.",
+        "E dey pay Bayo Rice Mills. The bill go turn Paid when e land.",
+        "The bill show Paid, and Bayo receipt follow."
+      ]
+    },
+    "money-airtime-and-power": {
+      "en": [
+        "Ada buys airtime and power.",
+        "She taps Wallet, then Bills.",
+        "She picks Airtime.",
+        "She picks Tunde from her saved numbers.",
+        "The number picks MTN. She taps ₦2,000, then Continue.",
+        "Confirm shows what she is buying. She taps Pay ₦2,000.",
+        "The airtime is bought. The receipt shows Successful.",
+        "For power, she taps Bills again, then Electricity.",
+        "She picks Ikeja Electric, the company on the meter.",
+        "She types the meter number, and it is checked.",
+        "The meter's name shows large: Ada's Kitchen.",
+        "She taps ₦10,000, then Continue.",
+        "She taps Pay ₦10,000 and types her PIN.",
+        "The token shows in groups of four, with Copy."
+      ],
+      "pcm": [
+        "Ada buy airtime and light.",
+        "She tap Wallet, then Bills.",
+        "She pick Airtime.",
+        "She pick Tunde from her saved numbers.",
+        "The number pick MTN. She tap ₦2,000, then Continue.",
+        "Confirm show wetin she dey buy. She tap Pay ₦2,000.",
+        "The airtime don buy. Receipt show Successful.",
+        "For light, she tap Bills again, then Electricity.",
+        "She pick Ikeja Electric, the company for the meter.",
+        "She type the meter number, dem check am.",
+        "The meter name show big: Ada's Kitchen.",
+        "She tap ₦10,000, then Continue.",
+        "She tap Pay ₦10,000 and type her PIN.",
+        "The token show in groups of four, with Copy."
+      ]
+    }
+  }
 }

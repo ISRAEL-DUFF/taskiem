@@ -3,7 +3,7 @@
   "slug": "money-in-money-out",
   "title": "Money in, money out",
   "headline": "Money *in*, money *out*",
-  "sub": "Match what customers pay, take money out, and pay a refund back.",
+  "sub": "Match what customers pay, take money out to her own bank, and pay a customer back.",
   "mood": "sparse",
   "films": [
     "money-match-in-chat",
@@ -45,5 +45,84 @@
       "camera": "medium shot, slow push-in"
     }
   ],
-  "narration": {}
+  "narration": {
+    "money-match-in-chat": {
+      "en": [
+        "Chidi's payments are in. Ada opens the Taskiem chat.",
+        "Taskiem asks: is ₦37,500 for INV-0014?",
+        "Ada taps Yes, INV-0014, and the money is matched.",
+        "The chat says Matched, with Undo if wrong.",
+        "A second ₦12,000 fits no invoice. Ada taps Later.",
+        "It waits in To match.",
+        "Back on Chats, Chidi has a chat with Taskiem's receipt.",
+        "The card says Taskiem sent it for Ada.",
+        "She taps View receipt to read all of it."
+      ],
+      "pcm": [
+        "Chidi payments don enter. Ada open the Taskiem chat.",
+        "Taskiem ask: ₦37,500 na for INV-0014?",
+        "Ada tap Yes, INV-0014, and the money don match.",
+        "Chat talk say Matched, with Undo if e wrong.",
+        "Second ₦12,000 no fit any invoice. Ada tap Later.",
+        "E dey wait for To match.",
+        "Back for Chats, Chidi get chat with Taskiem receipt.",
+        "Card say Taskiem send am for Ada.",
+        "She tap View receipt to read all of am."
+      ]
+    },
+    "money-take-money-out": {
+      "en": [
+        "Ada wants ₦50,000 in her own bank.",
+        "She taps Wallet to find Withdraw.",
+        "Withdraw pays only to her saved account.",
+        "The page shows Ada Obi and GTBank.",
+        "She types 50000 on the number keyboard.",
+        "Continue lets her check it before anything moves.",
+        "Then Withdraw ₦50,000.",
+        "She types her PIN on the app's own keypad.",
+        "The withdrawal waits for an owner's OK. She taps Done."
+      ],
+      "pcm": [
+        "Ada want ₦50,000 for her own bank.",
+        "She tap Wallet to find Withdraw.",
+        "Withdraw dey pay only to her saved account.",
+        "Page show Ada Obi and GTBank.",
+        "She type 50000 for the number keyboard.",
+        "Continue make she check am before anything move.",
+        "Then Withdraw ₦50,000.",
+        "She type her PIN on the app own keypad.",
+        "The withdrawal dey wait for owner OK. She tap Done."
+      ]
+    },
+    "money-pay-it-back": {
+      "en": [
+        "Ada owes Chidi ₦37,500.",
+        "She taps Orders. The red order is due back.",
+        "She opens Chidi's order from the list.",
+        "Chidi is owed it back. She taps Pay it back.",
+        "The amount and reason are already in.",
+        "She types Chidi's account number on the number keyboard.",
+        "She taps Choose the bank, then picks his bank.",
+        "The bank says CHIDI OKONKWO, so she taps Continue.",
+        "She checks the name and amount, then taps Pay ₦37,500.",
+        "Ada types her PIN on the app's own keypad.",
+        "Transfer successful. She taps Done to go back to the order.",
+        "She taps Mark refunded, so the order shows it is settled."
+      ],
+      "pcm": [
+        "Ada owe Chidi ₦37,500.",
+        "She tap Orders. The red order dey due back.",
+        "She open Chidi order from the list.",
+        "Chidi dey owed am back. She tap Pay it back.",
+        "Amount and reason don dey inside.",
+        "She type Chidi account number for the number keyboard.",
+        "She tap Choose the bank, then pick im bank.",
+        "Bank say CHIDI OKONKWO, so she tap Continue.",
+        "She check name and amount, then tap Pay ₦37,500.",
+        "Ada type her PIN on the app own keypad.",
+        "Transfer successful. She tap Done to go back to the order.",
+        "She tap Mark refunded, so the order show say e don settle."
+      ]
+    }
+  }
 }

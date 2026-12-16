@@ -1,37 +1,37 @@
 {
-  "_note": "Phone clock for each film when composing (default 13:00, light); end trims a film (seconds). To be set after filming; the Monday card and the morning stock films may need an earlier clock.",
+  "_note": "Phone clock for each film when composing (default 13:00, light); end trims a film (seconds). All 16 films were filmed on the current app (main 5436991b) with these clocks; no film needs a trim (no dead air).",
   "money-send-to-bayo": {
-    "time": "13:00"
+    "time": "14:00"
   },
   "money-pay-in-the-chat": {
-    "time": "13:00"
+    "time": "14:00"
   },
   "money-pay-from-a-message": {
-    "time": "13:00"
+    "time": "14:00"
   },
   "money-pay-the-riders": {
-    "time": "13:00"
+    "time": "14:00"
   },
   "money-pay-a-supplier-bill": {
-    "time": "13:00"
+    "time": "14:00"
   },
   "money-airtime-and-power": {
-    "time": "13:00"
+    "time": "14:00"
   },
   "money-match-in-chat": {
-    "time": "13:00"
+    "time": "12:30"
   },
   "money-take-money-out": {
-    "time": "13:00"
+    "time": "12:30"
   },
   "money-pay-it-back": {
-    "time": "13:00"
+    "time": "12:30"
   },
   "money-week-and-a-leak": {
-    "time": "13:00"
+    "time": "19:00"
   },
   "money-spend-and-check": {
-    "time": "13:00"
+    "time": "19:00"
   },
   "money-find-a-payment": {
     "time": "13:00"

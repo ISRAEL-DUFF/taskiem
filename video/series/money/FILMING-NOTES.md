@@ -6,8 +6,9 @@ this container's environment, where frames go), `video/series/money/COVERAGE-CHE
 verified at main 5436991b on 16 December 2026, and what could not be) and `mobile/CLAUDE.md`.
 The story is Food's ([`../food/README.md`](../food/README.md)) turned to money and stock.
 
-**Status:** planned, nothing filmed. 16 films in 5 helper bundles, one bundle per episode.
-Frames go to `/tmp/claude-0/s/815337669000/scratchpad/films/money/money-<name>/`.
+**Status:** **filmed** on 16 December 2026 on the frozen app (main 5436991b): all 16 films, 627.8 s in all.
+Frames are in `/tmp/claude-0/s/815337669000/scratchpad/films/money/money-<name>/` (with `cues.json`).
+The plan below is kept as it was written; "As filmed" at the end says what each film turned out to be.
 
 ## Rules
 - Films are named `money-<name>`; tests `mobile/test/film_money_<name>_test.dart`; shared helper
@@ -61,13 +62,14 @@ Rice is **₦32,500 a 25 kg bag** (Food's price).
 | week-and-a-leak | Monday: **₦2,486,000 in, ₦1,284,000 out**; leak **₦1,500** over the agreed fee (the figures of `film_ad_where_money_went_test.dart`) |
 | spend-and-check | "spent 12,000 on diesel at Total" |
 | find-a-payment | INV-0014's ₦37,500 among the Transactions |
-| see-what-is-low | rice low (4 left), cooking oil low; Bayo Rice Mills supplies rice |
-| goods-came-in | 20 bags at ₦32,500 = **₦650,000** ordered from Bayo; 18 came (Not all came), then the payment recorded |
+| see-what-is-low | rice low (4 left), cooking oil low; Bayo Rice Mills supplies rice, **Surulere Oil Depot** (invented) the oil |
+| goods-came-in | 20 bags at ₦32,500 = **₦650,000** ordered from Bayo (PO-0013); 18 came (Not all came); **₦585,000** recorded as paid by transfer |
 | count-your-stock | flour added (not sold); the shelf counted, "rats", ₦ missing |
 | products-and-prices | party pack, jollof rice; a price change |
 
 Held payments of the week (not films, not said): the ₦650,000 purchase is **paid by transfer and
-recorded** in goods-came-in (Record a payment), never "paid with the PIN".
+recorded** in goods-came-in (Record a payment), never "paid with the PIN". As filmed, what is
+recorded is **₦585,000**, the 18 bags that came.
 
 ## The films, in five helper bundles (one per episode)
 
@@ -120,8 +122,36 @@ the Film calls. Labels are the app's own at 5436991b.
 - Not planned: claims ("I paid another way"), Sales | Purchases, statement upload, order for a
   customer, the weekly Money page tour (Food and Gadgets film Wallet > Money > This week).
 
+## As filmed (16 December 2026)
+Phone clocks (`films.json`): 14:00 for Episodes 1 and 2, 12:30 for Episode 3, 19:00 for week-and-a-leak
+and spend-and-check, 13:00 for find-a-payment and Episode 5. No `end` trims. Captions were not changed
+except the four in `captions/` (send-to-bayo, pay-from-a-message, airtime-and-power, week-and-a-leak).
+Pay films confirm in this order in the app: fingerprint, then PIN, then passkey; the films use the PIN
+pad, except pay-from-a-message (fingerprint, drawn) and pay-the-riders (passkey, drawn, always asked for
+a list of people).
+
+| Film | Length | Real route as filmed (labels) | Differs from the plan |
+| --- | --- | --- | --- |
+| `money-send-to-bayo` | 33.7 s | Wallet > Send > Saved person > @bayo, ₦65,000, "stock bought" > Continue > Pay ₦65,000 > PIN > Transfer successful > Done > Wallet | The caption "Check the name and amount, then tap Pay ₦65,000" was 1.6 s: merged with the PIN caption. Ends on the Wallet's Recent transactions |
+| `money-pay-in-the-chat` | 31.8 s | Chats > Taskiem > "send 8k to @emeka for a delivery" > Check and pay > Pay > PIN > Done > card says Paid | As planned |
+| `money-pay-from-a-message` | 28.9 s | Chats > Musa Gas > Pay this account > Continue > Pay ₦45,000 > fingerprint (drawn) > Transfer successful ("Saved as @musa" toast) > Done > chat | Last caption reworded: the toast is gone in the chat, and the chip still reads Pay this account |
+| `money-pay-the-riders` | 44.4 s | Wallet > Send > Several people > Riders (Emeka ₦18,000, Kunle ₦12,000) > Check > Pay 2 people > passkey (drawn) > Paid | As planned |
+| `money-pay-a-supplier-bill` | 30.6 s | Chats > Bayo Rice Mills > BR-0031 > Pay from wallet > PIN > Paying > Paid, receipt | Paid is the stand-in's state |
+| `money-airtime-and-power` | 64.9 s | Wallet > Bills > Airtime (Tunde, MTN, ₦2,000) > Pay > PIN > Bought; Bills > Electricity (Ikeja Electric, meter, ₦10,000) > PIN > token | "Tunde's phone tops up" reworded to what the receipt shows. The longest film |
+| `money-match-in-chat` | 35.8 s | Taskiem chat > Yes, INV-0014 > Matched, Undo > ₦12,000 > Later > Chats > Chidi's receipt card > View receipt | Which is it for? shown, not tapped |
+| `money-take-money-out` | 33.8 s | Wallet > Withdraw > 50000 > Continue > Withdraw ₦50,000 > PIN > "Waiting for an owner's OK" > Done | Never says the money arrived |
+| `money-pay-it-back` | 55.0 s | Orders > the red order > Chidi's order > Pay it back > account, bank > Continue > Pay ₦37,500 > PIN > Done > Mark refunded | Refund due order is the fixture's |
+| `money-week-and-a-leak` | 27.3 s | Taskiem chat, Monday's card > Send to my accountant > Email the files > the leak card > Recovered > Close the leak > Undo | Get the statement (PDF) shown, not tapped (caption changed) |
+| `money-spend-and-check` | 37.3 s | Taskiem chat > "spent 12,000 on diesel at Total" > Change > Fuel > Done > Save > "what did I spend this month?" > See it on Money | The typed sentence names a real brand (Total) |
+| `money-find-a-payment` | 40.1 s | Wallet > See all transactions > Filters (Money in, Matched) > Apply > Export (shown) > the payment > Copy reference | Export and Share receipt not tapped |
+| `money-see-what-is-low` | 28.6 s | Taskiem chat > Open tools > Stock > Open stock > Needs a look > Supplies > Approve and send | Two drafts: Bayo Rice Mills and the invented Surulere Oil Depot |
+| `money-goods-came-in` | 41.9 s | Stock > Orders to suppliers > PO-0013 > Goods came in > Not all came > 18 > Record what came > Record a payment > Record the payment | ₦585,000 recorded (what came), not ₦650,000 |
+| `money-count-your-stock` | 48.1 s | Stock > plus > Add something to count (Flour, 20, kg) > No, I don't > Count the shelf > rats > Record the count > limit 10000 > Save the limit | Scan to count not tapped |
+| `money-products-and-prices` | 45.6 s | Taskiem chat > Open tools > Products > More > Hide or show products > party pack off, Undo > Change a price > 52000 | Correct a count not filmed (no tap route) |
+
 ## Report back (per film)
 Test file, frames folder, running time, the compose `--time`, captions with times (`cues.json`),
 the real route as filmed (exact labels), and anything that differs from the plan. Do not commit.
 After filming: fill `FIDELITY.md`, write `captions/` overrides if a caption must change, set
 `films.json` times, and rebuild Episode 0's reel (`episodes/00-a-week-of-money-and-stock/`).
+**All four are done** (16 December 2026).

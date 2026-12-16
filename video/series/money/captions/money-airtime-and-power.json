@@ -1,0 +1,59 @@
+[
+  {
+    "t": 0.0,
+    "text": "Ada tops up Tunde’s airtime and pays the kitchen’s electricity.",
+    "who": "Ada · Ada’s Kitchen"
+  },
+  {
+    "t": 3.2,
+    "text": "She taps Wallet, then Bills on the card."
+  },
+  {
+    "t": 8.4,
+    "text": "She picks Airtime from the four kinds of bill."
+  },
+  {
+    "t": 11.6,
+    "text": "She taps the saved phone number and picks Tunde Bakare."
+  },
+  {
+    "t": 16.8,
+    "text": "The number picks MTN. She taps ₦2,000, then Continue."
+  },
+  {
+    "t": 23.0,
+    "text": "Confirm shows what she is buying. She taps Pay ₦2,000."
+  },
+  {
+    "t": 30.466666666666665,
+    "text": "The airtime is bought, and Tunde’s phone tops up."
+  },
+  {
+    "t": 35.46666666666667,
+    "text": "For power she taps Bills again, then Electricity."
+  },
+  {
+    "t": 40.46666666666667,
+    "text": "She picks Ikeja Electric, the company on the kitchen’s meter."
+  },
+  {
+    "t": 44.46666666666667,
+    "text": "She types the meter number. Taskiem checks it with the company."
+  },
+  {
+    "t": 48.03333333333333,
+    "text": "The name on the meter shows large: Ada’s Kitchen. It is right."
+  },
+  {
+    "t": 51.233333333333334,
+    "text": "She taps ₦10,000, then taps Continue to go on."
+  },
+  {
+    "t": 56.03333333333333,
+    "text": "She taps Pay ₦10,000 and types her PIN."
+  },
+  {
+    "t": 60.9,
+    "text": "The token for the meter shows in groups of four, with Copy."
+  }
+]

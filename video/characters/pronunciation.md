@@ -121,3 +121,13 @@ above; Eze and Emeka are listed elsewhere in this file.
 | Okoro | oh-KOH-roh | Okoro & Sons Ltd (Igbo); say "Okoro and Sons" |
 | Nova X5 | NOH-vah ex FIVE | The invented phone |
 | gigabytes | as in English | Say "one twenty-eight gigabytes" for 128 GB |
+
+## Money and stock series: more names (to confirm with a native speaker)
+
+Ada, Tunde, Bayo, Emeka, Kunle, Musa, Okonkwo, Bola, Adeyemi, Ikeja and Surulere are listed above.
+
+| Name | Say it | Notes |
+| --- | --- | --- |
+| Chidi | CHEE-dee | Chidi Okonkwo, the customer (Igbo) |
+| Bakare | bah-KAH-reh | Tunde Bakare (Yoruba), saved for his airtime |
+| Nwosu | NWOH-soo | Emeka Nwosu (Igbo) |
