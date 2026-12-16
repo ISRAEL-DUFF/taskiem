@@ -42,7 +42,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
 import 'book_sheet.dart' show showBookSheet;
-import 'cards.dart' show CardButton, DiaryLine, PayButtons, cardDecoration, chatCardColor, onChatCard;
+import 'cards.dart' show CardButton, DiaryLine, PayButtons, PayingNote, cardDecoration, chatCardColor, onChatCard;
 import 'chats.dart' show ChatRow, ChatRowsCard, unreadGreen;
 import 'claims.dart' show openPaidAnotherWay;
 import 'composer.dart';
@@ -1010,6 +1010,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
 
   @override
   void dispose() {
+    _payingTimer?.cancel();
     _sel.dispose();
     widget.notify?.unshow(this);
     d.onAsk = null;
@@ -1202,6 +1203,28 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// at once (a number closed).
   int _liveEpoch = 0;
 
+  /// Paid from the wallet and still on its way (by bank), by pay key: the
+  /// amount. Its card says "Paying ₦X…" with no Pay until it reads paid,
+  /// or the wallet may pay it again (that payment failed).
+  final _payingNow = <String, int>{};
+  Timer? _payingTimer;
+
+  bool _payingOf(String key, CustomerCard c) =>
+      _payingNow.containsKey(key) && c.status != 'paid' && (c.dueKobo ?? c.totalKobo ?? 0) > 0 && c.payFromWallet != true;
+
+  /// While a payment is on its way, the chat is read again every few
+  /// seconds (for two minutes), so its card turns Paid when it lands.
+  void _followPaying([int n = 0]) {
+    _payingTimer?.cancel();
+    if (_payingNow.isEmpty || n > 30) return;
+    _payingTimer = Timer(const Duration(seconds: 4), () async {
+      await d.refresh();
+      if (!mounted) return;
+      setState(() {});
+      _followPaying(n + 1);
+    });
+  }
+
   /// What a card is paid as: `invoice:<id>` or `order:<ref>`.
   String? _payKey(CustomerCard c) {
     if (c.type == 'invoice' && (c.invoiceId ?? '').isNotEmpty) return 'invoice:${c.invoiceId}';
@@ -1221,6 +1244,8 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     final ways = c.waysToPay;
     final key = _payKey(c);
     if (ways == null || ways.isEmpty || key == null) return null;
+    // Paid from the wallet, on its way: that, no Pay, until it lands.
+    if (_payingOf(key, c)) return PayingNote(amountKobo: _payingNow[key], reference: c.reference ?? '');
     final transfer = ways.contains('transfer');
     final wallet = ways.contains('wallet') ? _walletAction(c) ?? _walletOf(c) : null;
     if (!transfer && wallet == null) return null;
@@ -1390,8 +1415,13 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
   /// Paid from the wallet (or not): the chat read again, its cards as
   /// they are now, with its orders and the invoice's transfer.
   Future<void> _wallet(WalletPays what, int? amountKobo) async {
-    await payFromWallet(context, d.auth, what, amountKobo: amountKobo);
+    final p = await payFromWallet(context, d.auth, what, amountKobo: amountKobo);
     if (!mounted) return;
+    // Sent and not known to have landed: its card waits, saying so.
+    final key = what.invoice != null ? 'invoice:${what.invoice!.invoiceId}' : what.order != null ? 'order:${what.order!.reference}' : null;
+    if (p != null && key != null && const {'sending', 'unknown', 'paid', 'waiting_ok', 'checking'}.contains(p.status)) {
+      _payingNow[key] = p.amountKobo;
+    }
     await Future.wait([
       d.refresh(),
       d.auth.api.myChatOrders(id: d.id).then((r) {
@@ -1404,6 +1434,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     ]);
     // A number open for it is closed now: its card reads again.
     if (mounted) setState(() => _liveEpoch++);
+    _followPaying();
   }
 
   /// Ratings sent from this chat's rate cards, by the order's reference,

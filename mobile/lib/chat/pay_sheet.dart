@@ -1370,7 +1370,10 @@ class _PaymentSheetState extends State<PaymentSheet> {
     // still waiting for its meter's token keeps its words until it comes;
     // one sent for the owner's OK is not done yet.
     final tokenToCome = bill && p.bill!.category == 'electricity' && p.bill!.meterType == 'prepaid';
-    final success = _sent && (p.status == 'paid' || ((p.status == 'sending' || p.status == 'unknown') && !tokenToCome));
+    // Paying an invoice or an order from the wallet by bank, still at the
+    // bank: on its way, not done; its card waits until it lands.
+    final onItsWay = _sent && p.pays != null && p.route != 'wallet' && (p.status == 'sending' || p.status == 'unknown');
+    final success = _sent && !onItsWay && (p.status == 'paid' || ((p.status == 'sending' || p.status == 'unknown') && !tokenToCome));
     final lines = <(String, String)>[
       ('Amount', amount),
       if (prepared) (p.route == 'wallet' ? 'How' : (_koboOf(p.feeQuoteKobo) == null ? 'Fee' : 'With the fee'), payFeeWords(p)),
@@ -1381,7 +1384,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       // What a payment from the wallet pays (an order, an invoice, a
       // share): said in its place of a label.
       if (p.pays != null) ('For', p.pays!.title) else if (p.purpose != 'other' || note.isEmpty) ('Label', labelWords(purposeWords(p))),
-      if (!prepared) ('Status', success ? 'Successful' : status.words),
+      if (!prepared) ('Status', success ? 'Successful' : onItsWay ? 'On its way' : status.words),
       if ((p.needsOk ?? '').isNotEmpty) ('Why it waits', needsOkWords(p.needsOk!)),
       if (reason.isNotEmpty) ('Why', reason),
     ];
@@ -1526,7 +1529,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
       _ => ('b-clock', look.orange.withValues(alpha: 0.16), look.orangeInk),
     };
     final words = _sent
-        ? (success ? (bill ? 'Bought' : 'Transfer successful') : (bill ? (p.status == 'waiting_ok' ? 'Sent for the owner’s OK' : 'Sent to ${p.bill!.biller}') : paymentSentWords(p)))
+        ? (success ? (bill ? 'Bought' : 'Transfer successful') : onItsWay ? 'On its way' : (bill ? (p.status == 'waiting_ok' ? 'Sent for the owner’s OK' : 'Sent to ${p.bill!.biller}') : paymentSentWords(p)))
         : status.words;
     final token = bill && p.status == 'paid' ? (p.bill!.token ?? '').trim() : '';
     final top = bill

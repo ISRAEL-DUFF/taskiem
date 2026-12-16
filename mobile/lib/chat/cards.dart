@@ -842,6 +842,40 @@ class CardProgress extends StatelessWidget {
 /// while a number is open for it (its card in the chat holds it); Pay from
 /// wallet stays. [walletLabel] is "Ask to pay from wallet" for staff whose
 /// payment goes for approval. Either may be left out.
+/// In place of a card's ways to pay while a payment of it from the wallet
+/// is on its way (by bank): "Paying ₦12,500…", no Pay; the card turns
+/// Paid when it lands.
+class PayingNote extends StatelessWidget {
+  const PayingNote({super.key, this.amountKobo, this.reference = ''});
+  final int? amountKobo;
+  final String reference;
+
+  /// "Paying ₦12,500…", or "Paying…" with no amount.
+  static String words(int? kobo) => kobo != null && kobo > 0 ? 'Paying ${naira(kobo)}…' : 'Paying…';
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final w = words(amountKobo);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: reference.isEmpty ? w : '$w $reference',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            TkIcon('b-clock', size: 16, stroke: 2, color: t.muted),
+            const SizedBox(width: 6),
+            Expanded(child: Text(w, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: t.muted))),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class PayButtons extends StatelessWidget {
   const PayButtons({
     super.key,

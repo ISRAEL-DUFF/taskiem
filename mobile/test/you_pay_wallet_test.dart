@@ -38,7 +38,7 @@ import 'my_chats_test.dart' show Api, answer, at, chat, drain, phone, press, set
 import 'pay_test.dart' show payment;
 import 'people_test.dart' show peopleChat;
 import 'sales_fixture.dart' show salePartPaid, saleRow, salesList;
-import 'support.dart' show loadFonts, typePin;
+import 'support.dart' show loadFonts, snap, typePin;
 
 const _wallet = 'Pay from my wallet';
 
@@ -843,6 +843,64 @@ void main() {
     expect(api.sent('POST', '/v1/me/payments/p8/cancel'), hasLength(1), reason: 'nothing left waiting');
     await drain(t);
   });
+
+  // An invoice card with its two ways (Pay by transfer, Pay from wallet),
+  // as the server reads it now: [wallet] its `pay_from_wallet`.
+  List<Map<String, dynamic>> waysCard({bool wallet = true, bool paid = false}) => [
+    {
+      'id': 'm2',
+      'mine': false,
+      'kind': 'card',
+      'body': 'Invoice INV-0007',
+      'card': {
+        'type': 'invoice', 'invoice_id': 'inv1', 'reference': 'INV-0007', 'title': 'Invoice INV-0007', 'status': paid ? 'paid' : 'sent', //
+        'total_kobo': 1250000, 'due_kobo': paid ? 0 : 1250000, 'paid_kobo': paid ? 1250000 : 0, 'line': 'Catering for 40',
+        'ways_to_pay': paid ? <String>[] : ['transfer', 'wallet'], 'pay_from_wallet': wallet && !paid,
+      },
+      'read_at': null,
+      'created_at': '2026-11-16T09:05:00Z',
+    },
+  ];
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+    testWidgets('an invoice paid from the wallet by bank, still sending: On its way, then its card says Paying with no Pay, then Paid (${mode.name})', (t) async {
+      phone(t);
+      var sent = false, landed = false;
+      final api = businessChat(messages: () => waysCard(wallet: !sent, paid: landed), invoiceDue: () => landed ? 0 : 1250000);
+      // No number asked for it.
+      api.routes['GET /v1/me/chats/c1/invoices/inv1/transfer'] = (_) => {'invoice': 'INV-0007', 'reference': 'r1', 'state': landed ? 'paid' : 'none', 'due_kobo': landed ? 0 : 1250000, 'pay_from_wallet': !sent && !landed};
+      const pays = {'kind': 'invoice', 'title': 'Invoice INV-0007 from Mama’s Kitchen', 'business_id': 'b1', 'reference': 'inv1', 'chat_id': 'c1'};
+      api.routes['POST /v1/me/payments'] = (_) => answer({'payment': paysPayment('p3', pays, kobo: 1250000, wallet: false)}, 201);
+      confirmByPin(api, 'p3', () {
+        sent = true;
+        return paysPayment('p3', pays, kobo: 1250000, wallet: false, status: 'sending');
+      });
+      await openBusiness(t, api, mode: mode);
+      expect(find.text('Pay from wallet'), findsOneWidget);
+      expect(find.text('Pay by transfer'), findsOneWidget);
+      await snap(t, 'wallet-card-ways-${mode.name}');
+      await press(t, find.text('Pay from wallet'));
+      await payWithPin(t, 'Pay ₦12,500');
+      // At the bank: on its way, never "Successful" yet.
+      expect(find.text('On its way'), findsWidgets);
+      expect(find.text('Transfer successful'), findsNothing);
+      expect(find.text('Successful'), findsNothing);
+      await snap(t, 'wallet-on-its-way-${mode.name}');
+      await press(t, find.text('Done').last);
+      // The card waits: Paying, no way to pay again.
+      expect(find.text('Paying ₦12,500…'), findsOneWidget);
+      expect(find.text('Pay from wallet'), findsNothing);
+      expect(find.text('Pay by transfer'), findsNothing);
+      await snap(t, 'wallet-card-paying-${mode.name}');
+      // It lands: the card reads paid.
+      landed = true;
+      await t.pump(const Duration(seconds: 5));
+      await settle(t);
+      expect(find.text('Paying ₦12,500…'), findsNothing);
+      expect(find.text('Pay from wallet'), findsNothing);
+      await drain(t);
+    });
+  }
 
   test('an ApiError of the route keeps its code for the title', () {
     final e = ApiError(409, {'error': 'x', 'code': 'own_share'});
