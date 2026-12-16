@@ -707,7 +707,7 @@ func (s *Server) draftFromPricesTx(ctx context.Context, tx pgx.Tx, p *Principal,
 		cost := links.PriceAt(it, together[links.ProductOf(it)])
 		was := false
 		if l.SeenPriceKobo != nil && *l.SeenPriceKobo > 0 && *l.SeenPriceKobo < cost {
-			if was, err = storefront.PriceWas(ctx, tx, p.TenantID, links.MirrorPriceKey(link, it.ItemID), *l.SeenPriceKobo, storefront.SeenPriceKept); err != nil {
+			if was, err = storefront.PriceWas(ctx, tx, p.TenantID, links.MirrorPriceKeyAt(link, it, together[links.ProductOf(it)]), *l.SeenPriceKobo, storefront.SeenPriceKept); err != nil {
 				return stock.Purchase{}, err
 			}
 		}

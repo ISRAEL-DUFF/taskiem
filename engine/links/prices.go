@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -745,9 +746,16 @@ func MirrorPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) erro
 	// Each price kept with its time in the buyer's business, for an order
 	// sent at a price it was shown before it changed (docs/spec/
 	// storefronts.md, "Prices at once").
+	// A quantity break's price is kept too, under its own key, so an
+	// order at that quantity finds the break it was shown (MirrorPriceKeyAt).
 	kept := map[string]int64{}
 	for id, it := range Flat(items) {
 		kept[MirrorPriceKey(link, id)] = it.PriceKobo
+		if !it.Overridden {
+			for _, b := range it.Breaks {
+				kept[mirrorBreakKey(link, id, b.MinQuantity)] = b.PriceKobo
+			}
+		}
 	}
 	if err := storefront.KeepPriceMap(ctx, tx, buyer, kept); err != nil {
 		return err
@@ -780,6 +788,28 @@ func MirrorPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) erro
 // MirrorPriceKey is a linked supplier's item in the buyer's price history
 // (storefront.KeepPriceMap): link:<link>:<their item id>.
 func MirrorPriceKey(link uuid.UUID, item string) string { return "link:" + link.String() + ":" + item }
+
+// mirrorBreakKey is a quantity break's price in the buyer's price history:
+// link:<link>:<their item id>@<from quantity>.
+func mirrorBreakKey(link uuid.UUID, item string, from int) string {
+	return MirrorPriceKey(link, item) + "@" + strconv.Itoa(from)
+}
+
+// MirrorPriceKeyAt is the price history key of the price an item is sold
+// at for quantity (PriceAt): its quantity break's once reached, else its
+// own.
+func MirrorPriceKeyAt(link uuid.UUID, it PriceItem, quantity int64) string {
+	key := MirrorPriceKey(link, it.ItemID)
+	if it.Overridden {
+		return key
+	}
+	for _, b := range it.Breaks {
+		if quantity >= int64(b.MinQuantity) {
+			key = mirrorBreakKey(link, it.ItemID, b.MinQuantity)
+		}
+	}
+	return key
+}
 
 // SupplierPrices is a linked supplier's prices, as the buyer sees them.
 type SupplierPrices struct {
