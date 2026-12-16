@@ -36,11 +36,11 @@ import 'words.dart' show CardTone, naira;
 
 // --- words ---
 
-/// How a receipt was paid: "Transfer, Wema Bank", "Taskiem wallet".
+/// How a receipt was paid: "Bank transfer, Wema Bank", "Taskiem wallet".
 String receiptMethodWords(String method, [String? detail]) {
   final d = (detail ?? '').trim();
   final word = switch (method) {
-    'transfer' => 'Transfer',
+    'transfer' => 'Bank transfer',
     'wallet' => 'Taskiem wallet',
     'card' => 'Card',
     'cash' => 'Cash',

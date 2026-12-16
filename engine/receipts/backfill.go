@@ -112,7 +112,10 @@ func backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 			       i.total_kobo - sum(CASE WHEN p.undone THEN 0 ELSE p.amount_kobo END) OVER (PARTITION BY p.invoice_id ORDER BY p.created_at, p.id) AS left_kobo
 			  FROM p JOIN customer_invoices i ON i.tenant_id = $1 AND i.id = p.invoice_id)
 		SELECT q.id, q.invoice_id, q.amount_kobo, q.total_kobo, GREATEST(q.left_kobo, 0), q.created_at, q.by, q.connection, q.payment_id, q.undone, q.subject_id,
-		       COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.occurred_at, e.recorded_at)
+		       COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.occurred_at, e.recorded_at), COALESCE(e.reference, ''),
+		       COALESCE((SELECT a.bank_name FROM customer_invoice_accounts a WHERE a.tenant_id = e.tenant_id AND a.payment_id = e.reference AND a.bank_name <> '' LIMIT 1),
+		         (SELECT c.bank_name FROM customer_accounts c WHERE c.tenant_id = e.tenant_id AND c.channel = e.channel AND c.bank_name <> ''
+		             AND (c.reference = e.reference OR c.account_number = e.account_number) LIMIT 1), '')
 		  FROM q LEFT JOIN money_entries e ON e.id = q.entry_id
 		 WHERE q.created_at < $2
 		   AND NOT EXISTS (SELECT 1 FROM school_term_invoices s WHERE s.tenant_id = $1 AND s.invoice_id = q.invoice_id)
@@ -128,10 +131,11 @@ func backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 		undone                 bool
 		subject, channel, kind string
 		when                   *time.Time
+		reference, bank        string
 	}
 	inv, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (invRow, error) {
 		var x invRow
-		err := r.Scan(&x.id, &x.invoice, &x.amount, &x.total, &x.left, &x.created, &x.by, &x.connection, &x.payID, &x.undone, &x.subject, &x.channel, &x.kind, &x.when)
+		err := r.Scan(&x.id, &x.invoice, &x.amount, &x.total, &x.left, &x.created, &x.by, &x.connection, &x.payID, &x.undone, &x.subject, &x.channel, &x.kind, &x.when, &x.reference, &x.bank)
 		return x, err
 	})
 	if err != nil {
@@ -143,11 +147,14 @@ func backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 			channel = x.connection
 		}
 		p := pastPart{key: InvoicePartKey(x.id), amount: x.amount, total: x.total, left: x.left, undone: x.undone, subject: x.subject,
-			method: MethodOf(channel, x.kind, x.by, WalletChannel), paidAt: x.created}
+			method: MethodOf(channel, x.kind, x.by, x.reference, WalletChannel), paidAt: x.created}
 		id, invoice := x.id, x.invoice
 		p.part, p.invoice = &id, &invoice
 		if x.when != nil {
 			p.paidAt = *x.when
+		}
+		if p.method == Transfer {
+			p.detail = x.bank
 		}
 		if p.method == Transfer && x.payID != "" {
 			var bank *string
@@ -155,7 +162,7 @@ func backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 				tenant, invoice, x.payID).Scan(&bank); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return out, err
 			}
-			if bank != nil {
+			if bank != nil && *bank != "" {
 				p.detail = *bank
 			}
 		}
@@ -171,7 +178,10 @@ func backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 			       o.total_kobo + o.extra_kobo - sum(CASE WHEN p.undone THEN 0 ELSE p.amount_kobo END) OVER (PARTITION BY p.order_id ORDER BY p.created_at, p.id) AS left_kobo
 			  FROM p JOIN storefront_orders o ON o.tenant_id = $1 AND o.id = p.order_id)
 		SELECT q.id, q.order_id, q.amount_kobo, q.total_kobo, GREATEST(q.left_kobo, 0), q.created_at, q.by, q.undone, q.subject_id,
-		       COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.occurred_at, e.recorded_at)
+		       COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.occurred_at, e.recorded_at), COALESCE(e.reference, ''),
+		       COALESCE((SELECT a.bank_name FROM customer_invoice_accounts a WHERE a.tenant_id = e.tenant_id AND a.payment_id = e.reference AND a.bank_name <> '' LIMIT 1),
+		         (SELECT c.bank_name FROM customer_accounts c WHERE c.tenant_id = e.tenant_id AND c.channel = e.channel AND c.bank_name <> ''
+		             AND (c.reference = e.reference OR c.account_number = e.account_number) LIMIT 1), '')
 		  FROM q LEFT JOIN money_entries e ON e.id = q.entry_id
 		 WHERE q.created_at < $2
 		   AND NOT EXISTS (SELECT 1 FROM customer_receipts r WHERE r.tenant_id = $1 AND (r.part_id = q.id OR r.part_key = 'order_part:' || q.id::text))`, tenant, before)
@@ -186,10 +196,11 @@ func backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 		undone                 bool
 		subject, channel, kind string
 		when                   *time.Time
+		reference, bank        string
 	}
 	ords, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ordRow, error) {
 		var x ordRow
-		err := r.Scan(&x.id, &x.order, &x.amount, &x.total, &x.left, &x.created, &x.by, &x.undone, &x.subject, &x.channel, &x.kind, &x.when)
+		err := r.Scan(&x.id, &x.order, &x.amount, &x.total, &x.left, &x.created, &x.by, &x.undone, &x.subject, &x.channel, &x.kind, &x.when, &x.reference, &x.bank)
 		return x, err
 	})
 	if err != nil {
@@ -197,7 +208,10 @@ func backfill(ctx context.Context, tx pgx.Tx, v Sealer, tenant uuid.UUID, before
 	}
 	for _, x := range ords {
 		p := pastPart{key: OrderPartKey(x.id), amount: x.amount, total: x.total, left: x.left, undone: x.undone, subject: x.subject,
-			method: MethodOf(x.channel, x.kind, x.by, WalletChannel), paidAt: x.created}
+			method: MethodOf(x.channel, x.kind, x.by, x.reference, WalletChannel), paidAt: x.created}
+		if p.method == Transfer {
+			p.detail = x.bank
+		}
 		id, order := x.id, x.order
 		p.part, p.order = &id, &order
 		if x.when != nil {

@@ -86,7 +86,7 @@ Map<String, Object?> receiptCard({bool mine = false, String method = 'transfer',
     'id': 'r-RCT-2026-0042',
     'amount_kobo': 140000,
     'note': mine
-        ? 'Ada\'s Kitchen paid ₦1,400 ${method == 'wallet' ? 'from their wallet' : 'by transfer'}'
+        ? 'Ada\'s Kitchen paid ₦1,400 ${method == 'wallet' ? 'from their Taskiem wallet' : 'by transfer'}'
         : 'You paid ₦1,400 ${method == 'wallet' ? 'from your wallet' : 'by transfer'}',
     'receipt': receiptJson(method: method, detail: detail, voided: event == 'voided'),
   },

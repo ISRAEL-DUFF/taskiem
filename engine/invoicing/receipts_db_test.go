@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -93,7 +94,14 @@ func TestReceiptsForEveryPath(t *testing.T) {
 			return err
 		})
 	}
-	wallet := entry("account_credit", invoicing.WalletChannel, 150000)
+	// A wallet to wallet transfer, as the transfers' sweep writes it.
+	var wallet uuid.UUID
+	w.in(func(tx pgx.Tx) error {
+		at := time.Now()
+		var err error
+		wallet, _, err = log.RecordTx(ctx, tx, w.env.Tenant, moneylog.WalletTransferIn(invoicing.WalletChannel, uuid.NewString(), 150000, "Ada Obi", "0011223344", &at))
+		return err
+	})
 	w.in(func(tx pgx.Tx) error {
 		_, err := w.inv.CountPayment(ctx, tx, w.env.Tenant, b.ID.String(), invoicing.PaymentIn{AmountKobo: 150000, PaymentID: wallet.String(), EntryID: &wallet,
 			Connection: invoicing.WalletChannel, How: "exact", By: "system:" + invoicing.WalletChannel})
@@ -103,6 +111,77 @@ func TestReceiptsForEveryPath(t *testing.T) {
 	if len(rs) != 2 || rs[0].Number != number(2) || rs[0].Method != receipts.Cash || rs[0].LeftKobo != 150000 ||
 		rs[1].Number != number(3) || rs[1].Method != receipts.Wallet || rs[1].LeftKobo != 0 {
 		t.Fatalf("parts: %+v", rs)
+	}
+
+	// A transfer into a one-time number, heard on Taskiem's wallet channel
+	// (payment.received): a bank transfer, with the number's bank, never
+	// the wallet; its PDF and the sale's words say so.
+	d := send(90000)
+	accD, err := w.inv.Issue(ctx, w.env.Tenant, d.ID, "transfer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.inv.Received(ctx, w.env.Tenant, d.ID, invoicing.Received{PaymentID: accD.PaymentID, AmountKobo: 90000, Connection: invoicing.WalletChannel, Account: accD.ID}); err != nil {
+		t.Fatal(err)
+	}
+	rd := list(d)
+	if len(rd) != 1 || rd[0].Method != receipts.Transfer || rd[0].MethodDetail != "Wema Bank" {
+		t.Fatalf("into a one-time number: %+v", rd)
+	}
+	if got := receipts.MethodWords(rd[0].Method, rd[0].MethodDetail); got != "Bank transfer, Wema Bank" {
+		t.Errorf("its words: %q", got)
+	}
+	// Into the customer's permanent number (virtual_account.credited): a
+	// bank transfer at that number's bank.
+	e := send(60000)
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO customer_accounts (id, tenant_id, customer_id, customer, channel, account_number, reference, bank_name, created_by)
+		VALUES (gen_random_uuid(), $1, 'key:ada', '{}', $2, '9900112233', 'VA-ada', 'Moniepoint', 'user:ada')`, w.env.Tenant, invoicing.WalletChannel); err != nil {
+		t.Fatal(err)
+	}
+	var credit uuid.UUID
+	w.in(func(tx pgx.Tx) error {
+		amount := int64(60000)
+		var err error
+		credit, _, err = log.RecordTx(ctx, tx, w.env.Tenant, moneylog.Entry{Direction: "in", Kind: "account_credit", Status: "settled", Channel: invoicing.WalletChannel,
+			Reference: "VA-ada", Credit: "C-ada-1", Event: "virtual_account.credited", AmountKobo: &amount, Source: "lookup"})
+		if err != nil {
+			return err
+		}
+		_, err = w.inv.CountPayment(ctx, tx, w.env.Tenant, e.ID.String(), invoicing.PaymentIn{AmountKobo: 60000, PaymentID: "C-ada-1", EntryID: &credit,
+			Connection: invoicing.WalletChannel, How: "exact", By: "system:" + invoicing.WalletChannel})
+		return err
+	})
+	if re := list(e); len(re) != 1 || re[0].Method != receipts.Transfer || re[0].MethodDetail != "Moniepoint" {
+		t.Fatalf("into a permanent number: %+v", re)
+	}
+	w.in(func(tx pgx.Tx) error {
+		got, err := w.inv.Get(ctx, tx, w.env.Tenant, e.ID.String())
+		if err == nil && (len(got.Payments) != 1 || got.Payments[0].Method != receipts.Transfer) {
+			t.Errorf("its payment row: %+v", got.Payments)
+		}
+		return err
+	})
+
+	// 01506 corrects what was stored before: a receipt stored as the
+	// wallet for a transfer into a number, and the number closed as paid
+	// from the wallet, become a bank transfer and paid; a true wallet to
+	// wallet receipt stays the wallet.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE customer_receipts SET method = 'wallet', method_detail = '' WHERE id = $1`, rd[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_by = 'wallet', closed_at = now() WHERE id = $1`, accD.ID); err != nil {
+		t.Fatal(err)
+	}
+	fixReceiptMethods(t, w)
+	var closedBy string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT closed_by FROM customer_invoice_accounts WHERE id = $1`, accD.ID).Scan(&closedBy); err != nil || closedBy != "paid" {
+		t.Errorf("the number's closing after 01506: %q %v", closedBy, err)
+	}
+	if rd = list(d); rd[0].Method != receipts.Transfer || rd[0].MethodDetail != "Wema Bank" {
+		t.Errorf("the wrong receipt after 01506: %+v", rd[0])
+	}
+	if rs = list(b); rs[1].Method != receipts.Wallet {
+		t.Errorf("a true wallet receipt after 01506: %+v", rs[1])
 	}
 
 	// Undone: its receipt is voided, never deleted; the database keeps it so.
@@ -158,6 +237,20 @@ func TestReceiptsForEveryPath(t *testing.T) {
 	}
 	if pdf, err = receipts.CreditPDF(cs[0], receipts.Paper{Business: "Ada Stores"}); err != nil || !strings.HasPrefix(string(pdf), "%PDF") {
 		t.Fatalf("the credit note's PDF: %v", err)
+	}
+}
+
+// fixReceiptMethods runs 01506's correction again, on the database as it
+// stands.
+func fixReceiptMethods(t *testing.T, w *world) {
+	t.Helper()
+	raw, err := os.ReadFile("../db/migrations/01506_receipt_methods.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := strings.SplitN(strings.SplitN(string(raw), "-- +goose Up", 2)[1], "-- +goose Down", 2)[0]
+	if _, err := w.env.DB.Admin.Exec(context.Background(), up); err != nil {
+		t.Fatalf("01506: %v", err)
 	}
 }
 
