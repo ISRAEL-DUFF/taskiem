@@ -168,9 +168,10 @@ func PriceWas(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, item string, kob
 // price now always wins; a higher one is charged only when what they were
 // shown was not the item's price at some time in the last SeenPriceKept
 // (was says whether it was), changed says it is not what they were shown.
+// A seen price of nothing or less is no price shown.
 func SeenPrice(seen *int64, now int64, was bool) (charge int64, changed bool) {
 	switch {
-	case seen == nil || *seen == now:
+	case seen == nil || *seen <= 0 || *seen == now:
 		return now, false
 	case now < *seen:
 		return now, true

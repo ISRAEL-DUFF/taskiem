@@ -9,7 +9,8 @@ import (
 // What a line is charged when the buyer was shown a price (docs/spec/
 // storefronts.md, "Prices at once"): the price now when nothing was shown
 // or it is the same; a lower price now always; the price shown when it was
-// the item's in the last two hours, else the price now, said changed.
+// the item's in the last two hours, else the price now, said changed; a
+// seen price of 0 or less is none shown.
 func TestSeenPrice(t *testing.T) {
 	k := func(n int64) *int64 { return &n }
 	for _, c := range []struct {
@@ -25,6 +26,9 @@ func TestSeenPrice(t *testing.T) {
 		{k(450), 500, false, 500, true},
 		{k(600), 500, true, 500, true},
 		{k(600), 500, false, 500, true},
+		// Nothing shown, as a client that sends 0 or less for no price.
+		{k(0), 500, false, 500, false},
+		{k(-1), 500, true, 500, false},
 	} {
 		charge, changed := storefront.SeenPrice(c.seen, c.now, c.was)
 		if charge != c.charge || changed != c.changed {

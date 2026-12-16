@@ -9,6 +9,7 @@ import {
   whatsappHere,
   withoutTool,
   basketTotal,
+  orderLines,
   cardFigure,
   cardKicker,
   changeBasket,
@@ -331,5 +332,21 @@ describe("a receipt and a credit note in a person's chat (§6.7)", () => {
     expect(personReceiptPDF("c 1", "r1")).toBe("/v1/me/chats/c%201/receipts/r1/pdf");
     const { personCreditPDF } = await import("./personchat");
     expect(personCreditPDF("c 1", "cr1")).toBe("/v1/me/chats/c%201/credit-notes/cr1/pdf");
+  });
+});
+
+describe("orderLines", () => {
+  it("sends the price shown only where there was one", () => {
+    expect(
+      orderLines([
+        { item_id: "a", name: "Jollof", price_kobo: 450000, quantity: 2 },
+        { item_id: "b", name: "Free water", price_kobo: 0, quantity: 1 },
+        { item_id: "c", name: "Odd", price_kobo: -5, quantity: 1 },
+      ]),
+    ).toEqual([
+      { item_id: "a", quantity: 2, seen_price_kobo: 450000 },
+      { item_id: "b", quantity: 1 },
+      { item_id: "c", quantity: 1 },
+    ]);
   });
 });

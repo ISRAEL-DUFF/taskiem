@@ -12,6 +12,7 @@ import {
   fewLeftWords,
   itemsWords,
   minutesWords,
+  orderLines,
   payWords,
   plainItem,
   theirErrorWords,
@@ -398,9 +399,8 @@ export function ShopSheet({
         addressID = keptID.current;
       }
       const out = await postOnce<{ order: DoorOrder }>(`${base(chat)}/orders`, key.current, {
-        // The price shown with each line: charged when it was the item's in
-        // the last two hours; a lower price now wins.
-        lines: lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, seen_price_kobo: l.price_kobo })),
+        // The price shown with each line, where there was one.
+        lines: orderLines(lines),
         fulfilment: how,
         zone: delivering ? zone : "",
         address: delivering && !addressID ? address.trim() : "",

@@ -562,6 +562,17 @@ export interface BasketLine {
   quantity: number;
 }
 
+/** A basket's lines as an order sends them: each with the price it was
+ * shown at (charged when it was the item's in the last two hours; a lower
+ * price now wins), and only where there was one (the field is at least 1). */
+export function orderLines(lines: BasketLine[]): { item_id: string; quantity: number; seen_price_kobo?: number }[] {
+  return lines.map((l) => ({
+    item_id: l.item_id,
+    quantity: l.quantity,
+    ...(Number.isFinite(l.price_kobo) && l.price_kobo > 0 ? { seen_price_kobo: Math.round(l.price_kobo) } : {}),
+  }));
+}
+
 /** What a basket comes to, with the delivery fee. */
 export function basketTotal(lines: BasketLine[], fee = 0): number {
   return lines.reduce((t, l) => t + l.price_kobo * l.quantity, 0) + fee;
