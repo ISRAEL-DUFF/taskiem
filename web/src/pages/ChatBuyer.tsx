@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { KitEmpty, KitField, KitLoading, Pill, SavedTick, Sheet, useSheetStep } from "../kit";
 import {
   billHero,
+  billState,
   billStatus,
   canPay,
   sentLine,
@@ -1287,7 +1288,7 @@ export function BillView({
   const [error, setError] = useState<unknown>();
   const hero = billHero(bill);
   const mark = useBillMarks(bill.lines);
-  const st = billStatus(bill.status);
+  const st = billStatus(billState(bill));
   const due = bill.due_on
     ? new Date(bill.due_on).toLocaleDateString("en-GB", {
         weekday: "long",

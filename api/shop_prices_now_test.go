@@ -87,6 +87,10 @@ func TestPriceReachesShopAndOrderAtOnce(t *testing.T) {
 		return prices, ids
 	}
 	before, ids := shop()
+	// A photo read through Taskiem's own address (the web shows no
+	// picture of another): an item with none, or not in the shop, has none.
+	tolu.must(404, "GET", "/v1/me/chats/"+chat+"/photo?item="+ids["Jollof rice"], nil)
+	tolu.must(404, "GET", "/v1/me/chats/"+chat+"/photo?item=nope", nil)
 	if before["Jollof rice"] != 450000 || before["Ankara shirt M"] != 650000 {
 		t.Fatalf("the shop before: %v (%v)", before, tolu.must(200, "GET", "/v1/me/chats/"+chat+"/shop", nil))
 	}

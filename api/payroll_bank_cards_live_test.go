@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,10 @@ func teamHearer(t *testing.T, w *world, connName string, tenant uuid.UUID) func(
 	}
 }
 
+// keptNoise is what is kept that is not an account's digits: times, ids
+// and hashes.
+var keptNoise = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T[0-9:.]+(Z|[+-][0-9:]+)?|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\\\\x[0-9a-f]+`)
+
 // noAccountKept checks that nothing kept of account changes' messages and
 // decisions, or queued to change them, holds an account's digits.
 func noAccountKept(t *testing.T, w *world, digits ...string) {
@@ -45,6 +50,9 @@ func noAccountKept(t *testing.T, w *world, digits ...string) {
 		coalesce((SELECT string_agg(coalesce(reach_reference, ''), ' ') FROM whatsapp_outbox WHERE kind = 'payroll_run'), '')`).Scan(&kept); err != nil {
 		t.Fatal(err)
 	}
+	// Times, ids and hashes are not an account's digits (a time's
+	// 18.844446 seconds held "4444").
+	kept = keptNoise.ReplaceAllString(kept, "")
 	for _, d := range digits {
 		if strings.Contains(kept, d) {
 			t.Fatalf("an account's digits %q kept: %s", d, kept)

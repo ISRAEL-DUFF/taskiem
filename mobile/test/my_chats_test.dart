@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:taskiem/kit/api_image.dart' show NetImage;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/applinks.dart';
@@ -682,7 +683,9 @@ void main() {
     await openChat(t, api);
     expect(find.bySemanticsLabel('Phone checked · Payments through Taskiem · Trading 8 months'), findsOneWidget);
     expect(find.textContaining('Business checked'), findsNothing, reason: 'only what is so');
-    expect(find.byType(Image), findsWidgets, reason: 'their photo in the head');
+    // Their photo in the head: read from the web and kept on the phone
+    // (NetImage), its initials until it comes.
+    expect(find.byWidgetPredicate((w) => w is NetImage && w.url == 'https://cdn.example/logo-96.webp'), findsWidgets, reason: 'their photo in the head');
     expect(photoUrl({'96': 'https://cdn.example/logo-96.webp', '256': 'https://cdn.example/logo-256.webp'}, width: 80), 'https://cdn.example/logo-96.webp');
     expect(photoUrl({'96': 'https://cdn.example/logo-96.webp', '256': 'https://cdn.example/logo-256.webp'}, width: 200), 'https://cdn.example/logo-256.webp');
     expect(photoUrl({'96': 'javascript:alert(1)'}), isNull);

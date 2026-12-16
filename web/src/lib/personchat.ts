@@ -250,6 +250,17 @@ export interface TheirShop {
   payment: "at_order" | "after_accept" | "none" | string;
 }
 
+/** A shop's items with their photos read through Taskiem's own address
+ * (base: the chat's or the basket's, e.g. /v1/me/chats/{id}): the web app
+ * shows pictures of its own address only, and the business's photos live
+ * in its storage; there they are kept by the browser a day. */
+export function shopPhotosVia<T extends { items: ShopItem[] }>(shop: T, base: string): T {
+  return {
+    ...shop,
+    items: shop.items.map((it) => (it.photo && /^https?:\/\//.test(it.photo) ? { ...it, photo: `${base}/photo?item=${encodeURIComponent(it.id)}&w=640` } : it)),
+  };
+}
+
 /** One of the person's orders or bookings with the business. */
 export interface DoorOrder {
   reference: string;

@@ -65,6 +65,7 @@ func (s *Server) customerDoorRoutes(r chi.Router) {
 	r.Delete("/me/chats/{id}/block", s.blockBusiness)
 	r.Post("/me/chats/{id}/report", s.reportBusiness)
 	r.Get("/me/chats/{id}/shop", s.doorShop)
+	r.Get("/me/chats/{id}/photo", s.doorShopPhoto)
 	r.Get("/me/chats/{id}/services", s.doorServices)
 	r.Get("/me/chats/{id}/services/{service}/times", s.doorServiceTimes)
 	r.Get("/me/chats/{id}/orders", s.doorOrders)

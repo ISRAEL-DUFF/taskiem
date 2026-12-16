@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -156,6 +157,62 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 }
 
 // doorShop is GET /v1/me/chats/{id}/shop: their shop.
+// doorShopPhoto is GET /v1/me/chats/{id}/photo?item=&w=: an item's photo
+// in the business's shop, read from its storage and sent from Taskiem's
+// own address, so a browser shows it (the web app shows pictures of its
+// own address only) and keeps it a day. Its width the nearest the shop
+// has to w (800 when not said).
+func (s *Server) doorShopPhoto(w http.ResponseWriter, r *http.Request) {
+	person, err := personOf(r)
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	if s.Media == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	item := r.URL.Query().Get("item")
+	width, _ := strconv.Atoi(r.URL.Query().Get("w"))
+	if width <= 0 {
+		width = 800
+	}
+	var business uuid.UUID
+	src := ""
+	err = s.doorOnce(r.Context(), person, chi.URLParam(r, "id"), "customer.shop", nil, func(tx pgx.Tx, c personChat) error {
+		business = c.Business
+		items, err := storefront.Catalogue(r.Context(), tx, c.Business)
+		if err != nil {
+			return err
+		}
+		for _, it := range items {
+			if it.ID == item {
+				src = it.Photo.Near(width)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	if src == "" {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	data, ctype, err := s.Media.FetchPublic(r.Context(), business, src)
+	if err != nil {
+		// Their storage gone or not answering: no picture, the item shows
+		// its letter.
+		s.Logger.Debug("door: a shop's photo", "err", err)
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
+}
+
 func (s *Server) doorShop(w http.ResponseWriter, r *http.Request) {
 	person, err := personOf(r)
 	if err != nil {

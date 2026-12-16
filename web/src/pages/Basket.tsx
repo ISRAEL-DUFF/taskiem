@@ -4,7 +4,7 @@ import { Icon } from "../icons";
 import { KitField, KitLoading, Pill, Sheet } from "../kit";
 import { basketCan, basketCardLine, basketStateWords, basketWithLive, holderWords, myLines, payChoiceWords, shareWords, type Basket } from "../lib/baskets";
 import { naira } from "../lib/invoices";
-import { changeBasket, type BasketLine, type TheirShop } from "../lib/personchat";
+import { changeBasket, shopPhotosVia, type BasketLine, type TheirShop } from "../lib/personchat";
 import { toast } from "../toast";
 import { ErrorBox, Items, Row, useAction, useLoad } from "../ui";
 import { livePoll, usePeopleLive } from "./PeopleLive";
@@ -341,7 +341,7 @@ function BasketView({
 
 /** Your own items, from the shop through the basket door. */
 function MineStep({ b, onDone }: { b: Basket; onDone: (b: Basket) => void }) {
-  const shop = useLoad(() => get<TheirShop>(`${base(b.id)}/shop`), [b.id]);
+  const shop = useLoad(() => get<TheirShop>(`${base(b.id)}/shop`).then((s) => shopPhotosVia(s, base(b.id))), [b.id]);
   const [lines, setLines] = useState<BasketLine[]>(() => myLines(b));
   const [sizeOf, setSizeOf] = useState<Record<string, string>>({});
   const act = useAction();

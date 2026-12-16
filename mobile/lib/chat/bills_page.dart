@@ -26,7 +26,7 @@ import 'bill_pay_now.dart' show approversWords;
 import 'doc_thread.dart' show DocThread;
 import 'groups.dart' show pickOneOf;
 import 'invoices_page.dart' show fmtTime, shortDay;
-import 'money_sheets.dart' show billHero, billStatus, sentLine;
+import 'money_sheets.dart' show billHero, billState, billStatus, sentLine;
 import 'pay_transfer.dart' show BillTransferSource, TransferLive, payBill, payWayWords;
 import 'things_page.dart' show ThingsPage;
 import 'treat_line.dart' show LineMark;
@@ -282,10 +282,11 @@ class _BillsPageState extends State<BillsPage> with Polling {
   /// A bill's status in the accents: late red, due within two days or
   /// queried or part-paid orange, being paid violet, paid lime; else blue.
   ({String label, ({Color fill, Color ink}) accent}) _state(TkLook look, Map<String, dynamic> b, DateTime now) {
-    final st = billStatus(_str(b['status']));
+    final st = billStatus(billState(b));
     final days = daysUntil(_str(b['due_on']), now);
-    return switch (b['status']) {
+    return switch (billState(b)) {
       'paid' => (label: st.label, accent: (fill: look.lime, ink: look.limeInk)),
+      'sent' => (label: st.label, accent: (fill: look.violet, ink: look.violetInk)),
       'paying' => (label: st.label, accent: (fill: look.violet, ink: look.violetInk)),
       'disputed' || 'part_paid' => (label: st.label, accent: (fill: look.orange, ink: look.orangeInk)),
       'void' => (label: st.label, accent: (fill: TkTheme.tokens(context).muted, ink: TkTheme.tokens(context).muted)),
@@ -650,7 +651,7 @@ class _BillPageState extends State<BillPage> with Polling {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TkEyebrow(h.label, color: colour, trailing: status == 'paid' || status == 'void' || due.isEmpty ? billStatus(status).label : due),
+          TkEyebrow(h.label, color: colour, trailing: status == 'paid' || status == 'void' || billState(b) == 'sent' || due.isEmpty ? billStatus(billState(b)).label : due),
           const SizedBox(height: 6),
           FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: TkCountUp(h.kobo, style: tkFigure(context, size: 30))),
           Text(h.sub, style: tkText(size: 13, lineHeight: 1.4, color: t.muted)),

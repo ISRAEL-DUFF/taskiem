@@ -16,6 +16,7 @@ import {
   payWords,
   plainItem,
   theirErrorWords,
+  shopPhotosVia,
   sizeWords,
   stateWords,
   type BasketLine,
@@ -314,7 +315,7 @@ export function ShopSheet({
   onClose: () => void;
   onPlaced: (o: DoorOrder) => void;
 }) {
-  const shop = useLoad(() => get<TheirShop>(`${base(chat)}/shop`), [chat]);
+  const shop = useLoad(() => get<TheirShop>(`${base(chat)}/shop`).then((s) => shopPhotosVia(s, base(chat))), [chat]);
   const [lines, setLines] = useState<BasketLine[]>(() => basket ?? []);
   const [sizeOf, setSizeOf] = useState<Record<string, string>>({});
   const [step, setStep] = useState<"items" | "check" | "done">(basket ? "check" : "items");

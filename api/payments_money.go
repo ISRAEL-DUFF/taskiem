@@ -243,7 +243,9 @@ func (s *Server) balanceCovers(ctx context.Context, tenant uuid.UUID, x payment)
 // keepWalletAccount keeps the business's own Taskiem wallet number findable
 // for wallet to wallet (wallet_accounts): by its bank's code, found in the
 // Taskiem wallet's own bank list by the bank's name iswallet gave, and its
-// number. Without a code it is not kept, and payments to it go by bank.
+// number. Without a code it is kept by its wallet's id alone (money paid
+// into it is still this business's), and payments to it by number go by
+// bank.
 func (s *Server) keepWalletAccount(ctx context.Context, tenant uuid.UUID) {
 	var number, bankName, bankCode, wallet, mode *string
 	var kept bool
@@ -273,10 +275,17 @@ func (s *Server) keepWalletAccount(ctx context.Context, tenant uuid.UUID) {
 			}
 		}
 	}
-	if code == "" {
-		return
-	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if code == "" {
+			// No bank's code: the wallet is kept by its id all the same, so
+			// money paid into it is put on this business's books (01512);
+			// it is not found by its account number, so payments to it by
+			// number go by bank until its code is known.
+			_, err := tx.Exec(ctx, `INSERT INTO wallet_accounts (tenant_id, account_key, wallet_id, mode) VALUES ($1, NULL, $2, $3)
+				ON CONFLICT (tenant_id) DO UPDATE SET wallet_id = $2, mode = $3, updated_at = now()
+				WHERE wallet_accounts.wallet_id IS DISTINCT FROM $2 OR wallet_accounts.mode IS DISTINCT FROM $3`, tenant, *wallet, *mode)
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE receive_money SET bank_code = $2 WHERE tenant_id = $1 AND bank_code IS DISTINCT FROM $2`, tenant, code); err != nil {
 			return err
 		}

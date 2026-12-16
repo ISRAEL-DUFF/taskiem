@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../api";
 import {
   aboutOrderDraft,
+  shopPhotosVia,
+  type ShopItem,
   confirmButtons,
   confirmedWords,
   theirErrorWords,
@@ -347,6 +349,23 @@ describe("orderLines", () => {
       { item_id: "a", quantity: 2, seen_price_kobo: 450000 },
       { item_id: "b", quantity: 1 },
       { item_id: "c", quantity: 1 },
+    ]);
+  });
+});
+
+describe("shopPhotosVia", () => {
+  it("reads a business's photos through Taskiem's own address, and leaves the rest", () => {
+    const shop = {
+      items: [
+        { id: "a b", name: "Parfait", photo: "https://p.store.test/storage/v1/public/media/a.jpg" },
+        { id: "c", name: "Jollof", photo: "/v1/link-chats/l/photo?item=c" },
+        { id: "d", name: "Water" },
+      ],
+    } as unknown as { items: ShopItem[] };
+    expect(shopPhotosVia(shop, "/v1/me/chats/x").items.map((i) => i.photo)).toEqual([
+      "/v1/me/chats/x/photo?item=a%20b&w=640",
+      "/v1/link-chats/l/photo?item=c",
+      undefined,
     ]);
   });
 });

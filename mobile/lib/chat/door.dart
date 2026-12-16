@@ -11,6 +11,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
+import '../kit/api_image.dart' show NetImage;
 import '../kit/icon.dart';
 import '../kit/look.dart' show tkTabular;
 import '../kit/tap_area.dart';
@@ -551,16 +552,7 @@ class BusinessFace extends StatelessWidget {
     final url = photoUrl(urls, width: (size * 2).round());
     if (url == null) return letters;
     return ClipOval(
-      child: Image.network(
-        url,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        excludeFromSemantics: true,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => letters,
-        frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : letters,
-      ),
+      child: NetImage(url: url, width: size, height: size, placeholder: letters),
     );
   }
 }

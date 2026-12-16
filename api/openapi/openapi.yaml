@@ -34629,6 +34629,53 @@ paths:
                     type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/chats/{id}/photo:
+    get:
+      operationId: myChatShopPhoto
+      tags:
+      - You
+      summary: A photo of an item in their shop
+      description: 'Through the door (`customer.shop`): the picture of an item in the business''s shop, fetched from its storage and sent from Taskiem''s own address (the web app shows pictures of its own address only), kept by the browser for a day. Its width the nearest the shop has to w (800 when not said). 404 for an item with no photo, or storage that does not answer.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: w
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 4000
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/chats/{id}/shop:
     get:
       operationId: myChatShop
@@ -38238,6 +38285,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Basket'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/baskets/{id}/photo:
+    get:
+      operationId: basketShopPhoto
+      tags:
+      - You
+      summary: A photo of an item in the basket's shop
+      description: 'The picture of an item in the shop a basket is filled from, fetched from the business''s storage and sent from Taskiem''s own address, kept by the browser for a day. 404 for an item with no photo, or storage that does not answer.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: item
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Error'
   /v1/me/baskets/{id}/shop:

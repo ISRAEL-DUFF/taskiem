@@ -53,6 +53,7 @@ func (s *Server) basketRoutes(r chi.Router) {
 	r.Get("/me/baskets/{id}", s.getBasket)
 	r.Put("/me/baskets/{id}", s.putBasket)
 	r.Get("/me/baskets/{id}/shop", s.basketShop)
+	r.Get("/me/baskets/{id}/photo", s.basketShopPhoto)
 	r.Put("/me/baskets/{id}/mine", s.putMyBasketLines)
 	r.Delete("/me/baskets/{id}/lines/{line}", s.deleteBasketLine)
 	r.Post("/me/baskets/{id}/close", s.closeBasket)
@@ -65,7 +66,7 @@ func (s *Server) basketRoutes(r chi.Router) {
 }
 
 // basketPersonRoutes are the basket routes a personal session reaches.
-var basketPersonRoutes = regexp.MustCompile(`^(POST /v1/me/baskets|(GET|PUT) /v1/me/baskets/[^/]+|GET /v1/me/baskets/[^/]+/(shop|pay)|PUT /v1/me/baskets/[^/]+/(mine|holder)|` +
+var basketPersonRoutes = regexp.MustCompile(`^(POST /v1/me/baskets|(GET|PUT) /v1/me/baskets/[^/]+|GET /v1/me/baskets/[^/]+/(shop|photo|pay)|PUT /v1/me/baskets/[^/]+/(mine|holder)|` +
 	`DELETE /v1/me/baskets/[^/]+/lines/[^/]+|POST /v1/me/baskets/[^/]+/(close|reopen|cancel|place|share-cards))$`)
 
 var (
@@ -888,6 +889,55 @@ func (s *Server) basketShop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, shop)
+}
+
+// basketShopPhoto is GET /v1/me/baskets/{id}/photo?item=: an item's photo
+// in the shop a basket is filled from, sent from Taskiem's own address
+// (doorShopPhoto).
+func (s *Server) basketShopPhoto(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	person, err := personOf(r)
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	if s.Media == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	item := r.URL.Query().Get("item")
+	var b basketRow
+	var shop theirShop
+	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		if b, err = basketTx(ctx, tx, chi.URLParam(r, "id"), false); err != nil {
+			return err
+		}
+		shop, err = basketShopTx(ctx, tx, b, "look")
+		return err
+	})
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	src := ""
+	for _, it := range shop.Items {
+		if it.ID == item {
+			src = it.Photo
+		}
+	}
+	if src == "" {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	data, ctype, err := s.Media.FetchPublic(ctx, b.Business, src)
+	if err != nil {
+		s.Logger.Debug("baskets: a shop's photo", "err", err)
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
 }
 
 // basketWrite runs a change to a basket in the person's transaction, the
