@@ -260,3 +260,57 @@ func lagosTZ() *time.Location {
 	}
 	return time.FixedZone("WAT", 3600)
 }
+
+// An entry that names no channel takes the payment's connection, as
+// before EntryMethod: a transfer heard on paystack/main, not "other".
+func TestEntryMethodFallsBackToConnection(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	log := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	// An entry written before channels were kept (moneylog now needs one).
+	id := entryWithChannel(t, w, log, "upload")
+	if err := pgx.BeginFunc(ctx, w.env.DB.Admin, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE money_entries SET channel = '', kind = 'payment' WHERE id = $1`, id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cash := entryWithChannel(t, w, log, "cash")
+	w.in(func(tx pgx.Tx) error {
+		var channel string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(channel, '') FROM money_entries WHERE id = $1`, id).Scan(&channel); err != nil {
+			return err
+		}
+		if channel != "" {
+			t.Fatalf("the entry names channel %q", channel)
+		}
+		method, _, _, err := receipts.EntryMethod(ctx, tx, w.env.Tenant, &id, "paystack/main", "system:paystack")
+		if err != nil {
+			return err
+		}
+		if method != receipts.Transfer {
+			t.Fatalf("method %q, want %q from the connection", method, receipts.Transfer)
+		}
+		// An entry's own channel still wins over the connection.
+		if method, _, _, err = receipts.EntryMethod(ctx, tx, w.env.Tenant, &cash, "paystack/main", "user:ada"); err != nil || method != receipts.Cash {
+			t.Fatalf("cash entry: %q %v", method, err)
+		}
+		return nil
+	})
+}
+
+func entryWithChannel(t *testing.T, w *world, log *moneylog.Log, channel string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	amount := int64(1000)
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		id, _, err = log.RecordTx(context.Background(), tx, w.env.Tenant, moneylog.Entry{Direction: "in", Kind: "cash", Status: "settled", Channel: channel,
+			Reference: uuid.NewString(), Event: "payment.received", AmountKobo: &amount, Source: "lookup"})
+		return err
+	})
+	return id
+}

@@ -635,20 +635,24 @@ func IsWalletTransfer(reference string) bool {
 // transfer, the bank of the number it was paid into where Taskiem knows it:
 // a one-time number (customer_invoice_accounts, by the entry's reference),
 // else a customer's permanent number (customer_accounts, by its reference
-// or account number). channel stands in for an entry not found.
+// or account number). channel stands in for an entry not found, or one
+// that names no channel.
 func EntryMethod(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, entry *uuid.UUID, channel, by string) (method, bank string, at *time.Time, err error) {
-	var kind, reference string
+	var kind, reference, own string
 	if entry != nil {
 		err = tx.QueryRow(ctx, `SELECT COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.reference, ''), COALESCE(e.occurred_at, e.recorded_at),
 				COALESCE((SELECT a.bank_name FROM customer_invoice_accounts a WHERE a.tenant_id = e.tenant_id AND a.payment_id = e.reference AND a.bank_name <> '' LIMIT 1),
 				         (SELECT c.bank_name FROM customer_accounts c WHERE c.tenant_id = e.tenant_id AND c.channel = e.channel AND c.bank_name <> ''
 				             AND (c.reference = e.reference OR c.account_number = e.account_number) LIMIT 1), '')
-			FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2`, tenant, *entry).Scan(&channel, &kind, &reference, &at, &bank)
+			FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2`, tenant, *entry).Scan(&own, &kind, &reference, &at, &bank)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = nil
 		}
 		if err != nil {
 			return "", "", nil, err
+		}
+		if own != "" {
+			channel = own
 		}
 	}
 	method = MethodOf(channel, kind, by, reference, WalletChannel)
