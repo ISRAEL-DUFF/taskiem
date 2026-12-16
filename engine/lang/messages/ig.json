@@ -11465,6 +11465,34 @@
     "receipt.they_paid.other": {
       "text": "{payer} kwụrụ {amount}",
       "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} nabatara ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} jụrụ ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} kwadoro ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} jụrụ ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "Emechiela arịrịọ a.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "onye ọzọ",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "E zigara ya na {channel}",
+      "reviewed": false
     }
   }
 }

@@ -11701,6 +11701,34 @@
     "receipt.they_paid.other": {
       "text": "{payer} pay {amount}",
       "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} don accept am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} no gree am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} don approve am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} don reject am, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "This request don close.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "person",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "E don go {channel}",
+      "reviewed": false
     }
   }
 }

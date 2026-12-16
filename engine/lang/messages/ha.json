@@ -11465,6 +11465,34 @@
     "receipt.they_paid.other": {
       "text": "{payer} ya biya {amount}",
       "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} ya karɓa, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} ya ƙi, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} ya amince, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} ya ƙi amincewa, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "An rufe wannan buƙatar.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "wani",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "An aika zuwa {channel}",
+      "reviewed": false
     }
   }
 }

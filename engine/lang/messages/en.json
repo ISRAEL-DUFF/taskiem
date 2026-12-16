@@ -13223,6 +13223,41 @@
       "text": "{payer} paid {amount}",
       "reviewed": true,
       "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
+    },
+    "wa.approval.closed_accepted": {
+      "text": "Accepted by {who}, {time}.",
+      "reviewed": true,
+      "context": "An order's request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_declined": {
+      "text": "Declined by {who}, {time}.",
+      "reviewed": true,
+      "context": "An order's request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_approved": {
+      "text": "Approved by {who}, {time}.",
+      "reviewed": true,
+      "context": "A request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_rejected": {
+      "text": "Rejected by {who}, {time}.",
+      "reviewed": true,
+      "context": "A request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_now": {
+      "text": "This request is closed.",
+      "reviewed": true,
+      "context": "A request expired or cancelled, its buttons taken away"
+    },
+    "wa.approval.someone": {
+      "text": "someone",
+      "reviewed": true,
+      "context": "Who decided, when not known"
+    },
+    "chat.approval.sent_on": {
+      "text": "Sent to {channel}",
+      "reviewed": true,
+      "context": "In the Taskiem chat: an approval request also sent on a chat app; {channel} is Telegram, WhatsApp or Slack"
     }
   }
 }

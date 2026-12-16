@@ -11466,6 +11466,34 @@
     "receipt.they_paid.other": {
       "text": "{payer} san {amount}",
       "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} ti gbà á, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} kọ̀ ọ́, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} ti fọwọ́ sí i, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} kọ̀ ọ́, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "A ti ti ìbéèrè yìí.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "ẹnìkan",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "A fi ránṣẹ́ sí {channel}",
+      "reviewed": false
     }
   }
 }

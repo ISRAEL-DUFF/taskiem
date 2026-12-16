@@ -280,6 +280,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		s.voteRefused(w, r, err)
 		return
 	}
+	s.approvalDecided(r.Context(), p.TenantID, run, step)
 	status := result.Status
 	words, about := s.decisionWords(r, run, step, req.Decision)
 	s.diaryAbout(r.Context(), p, about, words)

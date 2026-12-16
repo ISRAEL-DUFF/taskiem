@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -73,16 +74,43 @@ type approvalKey struct {
 }
 
 // attachApprovalCards gives each approval request kept in the chat its
-// approval as it stands now.
+// approval as it stands now: one card per approval (16 December 2026). An
+// approval goes to every chat app the person linked, and each send is
+// kept; the card is drawn on the first of them only (the one the person's
+// history keeps first, on whatever page it is), and on none where the
+// order's page order card carries it (its decide step); every other send
+// reads as a plain line, "Sent to Telegram". Rows kept before this are
+// shown by the same rule.
 func (s *Server) attachApprovalCards(ctx context.Context, tx pgx.Tx, p *Principal, msgs []TaskiemMessage) error {
-	want := map[approvalKey][]int{}
+	all := map[approvalKey][]int{}
 	for i, m := range msgs {
 		if m.approvalRun != nil && m.approvalStep != nil {
 			k := approvalKey{*m.approvalRun, *m.approvalStep}
+			all[k] = append(all[k], i)
+		}
+	}
+	if len(all) == 0 || p.UserID == uuid.Nil {
+		return nil
+	}
+	primary, err := approvalPrimaries(ctx, tx, p, all)
+	if err != nil {
+		return err
+	}
+	_, onCards, err := pageOrderShown(ctx, tx, p)
+	if err != nil {
+		return err
+	}
+	want := map[approvalKey][]int{}
+	for k, idx := range all {
+		for _, i := range idx {
+			if k.step == "decide" && onCards[k.run] || msgs[i].ID != primary[k] {
+				msgs[i].Text, msgs[i].Buttons = approvalSentLine(msgs[i].Channel), nil
+				continue
+			}
 			want[k] = append(want[k], i)
 		}
 	}
-	if len(want) == 0 || p.UserID == uuid.Nil {
+	if len(want) == 0 {
 		return nil
 	}
 	open := map[approvalKey]approvalItem{}
@@ -163,6 +191,44 @@ func (s *Server) attachApprovalCards(ctx context.Context, tx pgx.Tx, p *Principa
 		}
 	}
 	return nil
+}
+
+// approvalPrimaries are, of the approvals some of msgs ask for, the
+// message each one's card is drawn on: the first the person's history
+// keeps of it.
+func approvalPrimaries(ctx context.Context, tx pgx.Tx, p *Principal, all map[approvalKey][]int) (map[approvalKey]uuid.UUID, error) {
+	runs, steps := make([]uuid.UUID, 0, len(all)), make([]string, 0, len(all))
+	for k := range all {
+		runs, steps = append(runs, k.run), append(steps, k.step)
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (h.approval_run, h.approval_step) h.approval_run, h.approval_step, h.id FROM chat_history h
+		JOIN unnest($3::uuid[], $4::text[]) AS k (run, step) ON k.run = h.approval_run AND k.step = h.approval_step
+		WHERE h.tenant_id = $1 AND h.user_id = $2 AND h.expires_at > now()
+		ORDER BY h.approval_run, h.approval_step, h.created_at, h.id`, p.TenantID, p.UserID, runs, steps)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[approvalKey]uuid.UUID{}
+	for rows.Next() {
+		var k approvalKey
+		var id uuid.UUID
+		if err := rows.Scan(&k.run, &k.step, &id); err != nil {
+			return nil, err
+		}
+		out[k] = id
+	}
+	return out, rows.Err()
+}
+
+// approvalSentLine is an approval request's send that is not its card:
+// "Sent to Telegram".
+func approvalSentLine(channel string) string {
+	name := map[string]string{"whatsapp": "WhatsApp", "telegram": "Telegram", "slack": "Slack"}[channel]
+	if name == "" {
+		name = channel
+	}
+	return tr(lang.EN, "chat.approval.sent_on", "channel", name)
 }
 
 // approvalOrderOf is an order as its approval card shows it.
