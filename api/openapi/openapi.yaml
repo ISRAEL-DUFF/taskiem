@@ -20638,6 +20638,294 @@ paths:
                 $ref: '#/components/schemas/OrderDraft'
         default:
           $ref: '#/components/responses/Error'
+  /v1/orders/today:
+    get:
+      operationId: ordersToday
+      tags:
+      - Storefront
+      summary: The day of orders so far
+      description: 'Each stage the business uses, by the name it gives it, with its orders and their total today (the business day, ending at its day end, 10pm unless it says otherwise), every order not cancelled and their total, and need_you, the orders to accept. Read from counts kept as each order changes, at any volume. places lists the business''s places when it has more than one.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+        description: One place's day only
+      responses:
+        '200':
+          description: The day
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersToday'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-settings:
+    get:
+      operationId: getOrderSettings
+      tags:
+      - Storefront
+      summary: How the business works its orders
+      description: 'The stages it uses between accepting and done and what it calls them, when its day ends, and how long an order someone is on stays theirs while idle; stages lists the stages in use, in order, with their names.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderSettingsView'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putOrderSettings
+      tags:
+      - Storefront
+      summary: Change how the business works its orders
+      description: 'Fields left out stay as they were. A second working step (working2_name) needs the first. A changed day end counts orders from now on. 400 with what is wrong.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderSettings'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderSettingsView'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/take:
+    post:
+      operationId: takeOrder
+      tags:
+      - Storefront
+      summary: I'm on it
+      description: 'Puts the caller on the order (or keeps them on it), so two people do not work one order. It stays theirs until they let go, move it to done, sign out or end their shift, or leave it idle for the business''s idle time (30 minutes unless it says otherwise; moving it on starts the time again). 409 code taken, naming who is on it, while someone else is and is not idle.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The order taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTaken'
+        '409':
+          description: Someone else is on it (code taken, with taken_by), or the order is done or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTakenError'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/let-go:
+    post:
+      operationId: letGoOrder
+      tags:
+      - Storefront
+      summary: No longer on it
+      description: 'Lets go of an order the caller is on; anyone may then take it. Not on it: nothing changes.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/reassign:
+    post:
+      operationId: reassignOrder
+      tags:
+      - Storefront
+      summary: Put someone else on an order
+      description: 'For owners and managers: puts a member of the business on the order, or nobody with user_id left out. 409 for an order done or cancelled.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderReassign'
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/{reference}/move:
+    post:
+      operationId: moveOrder
+      tags:
+      - Storefront
+      summary: Move an order on
+      description: 'Moves an accepted order to a working stage, ready, or on the way (one with no rider: a rider''s taps move it themselves); done, cancelled and accepting are the order''s own actions. The stage must be further on than where it is, unless back is set (Undo). The caller stays on it if they were. 409 when it is not accepted yet, is already there or further, is done or cancelled, or someone else is on it (code taken).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderMove'
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderMoved'
+        '409':
+          description: Someone else is on it (code taken, with taken_by), or the order is done or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTakenError'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/holding:
+    get:
+      operationId: ordersHolding
+      tags:
+      - Storefront
+      summary: Who is on how many orders
+      description: 'For owners and managers: each person on open orders now (idle ones left out), with how many and since when, the most first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: Who holds what
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersHolding'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-items/{id}/kind:
+    get:
+      operationId: getItemKind
+      tags:
+      - Storefront
+      summary: How an item is sold
+      description: 'Counted stock, made daily (with a most per place a day), made to order (with a most a day) or not limited. An item never set reads as counted where its stock is on, else not limited, with set false.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: How it is sold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemKind'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putItemKind
+      tags:
+      - Storefront
+      summary: Say how an item is sold
+      description: 'limits (by place id) are for an item made daily, day_cap for one made to order. 400 with what is wrong.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemKind'
+      responses:
+        '200':
+          description: How it is sold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemKind'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/order-drafts:
     get:
       operationId: listAskedOrderDrafts
@@ -74917,6 +75205,225 @@ components:
           description: How long a customer has to pay a notebook debt, in days; null for no fixed time (no reminders). Set from chat or with credit_terms; read-only here
         credit_terms_at:
           $ref: '#/components/schemas/NullableTimestamp'
+    OrdersToday:
+      type: object
+      required: [day, day_end, stages, orders, total_kobo, need_you]
+      properties:
+        day:
+          type: string
+          format: date
+        day_end:
+          type: string
+          example: '22:00'
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, name, orders, total_kobo]
+            properties:
+              stage:
+                type: string
+                enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+              name:
+                type: string
+              orders:
+                type: integer
+                format: int64
+              total_kobo:
+                type: integer
+                format: int64
+        orders:
+          type: integer
+          format: int64
+          description: Every order today not cancelled
+        total_kobo:
+          type: integer
+          format: int64
+        need_you:
+          type: integer
+          format: int64
+          description: Orders to accept
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/BusinessPlace'
+    BusinessPlace:
+      type: object
+      required: [id, name, pickup, zones, main]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        pickup:
+          type: boolean
+        zones:
+          type: array
+          items:
+            type: string
+        main:
+          type: boolean
+    OrderSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        working_on:
+          type: boolean
+          description: Uses a working stage (Preparing) between accepting and ready
+        working_name:
+          type: string
+          maxLength: 30
+        working2_name:
+          type: string
+          maxLength: 30
+          description: A second working step after the first (Cutting, then Sewing); empty for none
+        ready_on:
+          type: boolean
+        ready_name:
+          type: string
+          maxLength: 30
+        on_the_way_on:
+          type: boolean
+        on_the_way_name:
+          type: string
+          maxLength: 30
+        day_end:
+          type: string
+          description: When the business's day ends, HH:MM in Lagos time (22:00 unless set); an order after it counts on the next day
+        take_idle_minutes:
+          type: integer
+          minimum: 5
+          maximum: 480
+    OrderSettingsView:
+      type: object
+      required: [settings, stages]
+      properties:
+        settings:
+          $ref: '#/components/schemas/OrderSettings'
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, name]
+            properties:
+              stage:
+                type: string
+                enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+              name:
+                type: string
+    OrderTaken:
+      type: object
+      required: [taken]
+      properties:
+        taken:
+          type: object
+          required: [by, since, active_at, let_go_at]
+          properties:
+            by:
+              type: string
+              format: uuid
+            since:
+              type: string
+              format: date-time
+            active_at:
+              type: string
+              format: date-time
+            let_go_at:
+              type: string
+              format: date-time
+              description: When it is let go if left idle; within five minutes of it the one on it is asked "Still on it?"
+    OrderTakenError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+        taken_by:
+          type: object
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            since:
+              type: string
+              format: date-time
+    OrderReassign:
+      type: object
+      additionalProperties: false
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: The member to put on it; left out for nobody
+    OrderMove:
+      type: object
+      additionalProperties: false
+      required: [stage]
+      properties:
+        stage:
+          type: string
+          enum: [working, working2, ready, on_the_way]
+        back:
+          type: boolean
+          description: Back to an earlier stage (Undo)
+    OrderMoved:
+      type: object
+      required: [stage, was]
+      properties:
+        stage:
+          type: string
+        was:
+          type: string
+    OrdersHolding:
+      type: object
+      required: [holding]
+      properties:
+        holding:
+          type: array
+          items:
+            type: object
+            required: [user_id, name, orders, oldest]
+            properties:
+              user_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              orders:
+                type: integer
+              oldest:
+                type: string
+                format: date-time
+    ItemKind:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [counted, daily, to_order, unlimited]
+        day_cap:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: Made to order, the most taken in a day
+        limits:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+          description: Made daily, the most each place (by id) sells in a day
+        set:
+          type: boolean
+          description: The business chose it (read only)
     StorefrontOrder:
       type: object
       required: [id, reference, kind, status, customer, basket, total_kobo, payment, created_at]
@@ -74939,6 +75446,10 @@ components:
         status:
           type: string
           enum: [received, awaiting_payment, paid, accepted, declined, expired, completed, cancelled, refund_due, no_show, price_changed, refunded, dispatched, on_the_way, arrived, proposed, changed]
+        stage:
+          type: string
+          enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+          description: Where the order is in the business's day, the same for every kind of order (awaiting is the customer's turn, to pay or agree a price)
         customer:
           type: object
           properties:

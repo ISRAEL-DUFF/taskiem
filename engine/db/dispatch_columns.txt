@@ -2037,3 +2037,9 @@ orders_link_pdfs.made_at
 orders_link_pdfs.failed
 orders_link_pdfs.name
 orders_link_pdfs.pdf
+order_day_counts.tenant_id
+order_day_counts.place_id
+order_day_counts.day
+order_day_counts.stage
+order_day_counts.orders
+order_day_counts.total_kobo

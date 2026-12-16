@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -613,8 +614,15 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_auth_session_end($1)`, hashToken(tok))
 	default:
 		err = s.tx(r, func(tx pgx.Tx) error {
-			_, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = now() WHERE token_hash = $1`, hashToken(tok))
-			return err
+			if _, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = now() WHERE token_hash = $1`, hashToken(tok)); err != nil {
+				return err
+			}
+			// Signed out: the orders they were on are let go (busy day).
+			if p.UserID != uuid.Nil {
+				_, err := orderqueue.ReleaseAllTx(r.Context(), tx, p.TenantID, p.UserID)
+				return err
+			}
+			return nil
 		})
 	}
 	if err != nil {

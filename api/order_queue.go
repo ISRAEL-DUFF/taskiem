@@ -1,0 +1,366 @@
+package api
+
+// A busy day of orders, phase 1 (engine/orderqueue; build plan "a busy
+// day of orders"): the stages a business works its orders in and what it
+// calls them, who is on an order ("I'm on it"), moving an order on, and
+// how many orders there are today at each stage, read from counts kept as
+// the orders change.
+//
+//	GET  /v1/orders/today            the day's counts by stage
+//	GET  /v1/order-settings          stages, names, day end, idle time
+//	PUT  /v1/order-settings          (those who run the storefront)
+//	POST /v1/orders/{reference}/take     I'm on it
+//	POST /v1/orders/{reference}/let-go   no longer
+//	POST /v1/orders/{reference}/reassign {user_id} or {} for nobody (managers)
+//	POST /v1/orders/{reference}/move     {stage, back}
+//	GET  /v1/orders/holding          who is on how many (managers)
+//	GET  /v1/order-items/{id}/kind   how an item is sold
+//	PUT  /v1/order-items/{id}/kind   (those who run the storefront)
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/orderqueue"
+)
+
+func (s *Server) orderQueueRoutes(r chi.Router) {
+	orders, manage := s.need(PermOrders), s.need(PermStorefrontManage)
+	r.With(orders).Get("/orders/today", s.ordersToday)
+	r.With(orders).Get("/order-settings", s.getOrderSettings)
+	r.With(manage, s.tenantWide).Put("/order-settings", s.putOrderSettings)
+	r.With(orders).Post("/orders/{reference}/take", s.takeOrder)
+	r.With(orders).Post("/orders/{reference}/let-go", s.letGoOrder)
+	r.With(manage).Post("/orders/{reference}/reassign", s.reassignOrder)
+	r.With(orders).Post("/orders/{reference}/move", s.moveOrder)
+	r.With(manage).Get("/orders/holding", s.ordersHolding)
+	r.With(orders).Get("/order-items/{id}/kind", s.getItemKind)
+	r.With(manage, s.tenantWide).Put("/order-items/{id}/kind", s.putItemKind)
+}
+
+// stageCount is one stage of the day.
+type stageCount struct {
+	Stage     string `json:"stage"`
+	Name      string `json:"name"`
+	Orders    int64  `json:"orders"`
+	TotalKobo int64  `json:"total_kobo"`
+}
+
+// ordersToday is the business's day so far: each stage it uses with its
+// orders, every order and their total, and how many need someone (to
+// accept). ?place= for one place's. Places are listed only when there is
+// more than one.
+func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var place *uuid.UUID
+	if v := r.URL.Query().Get("place"); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			s.fail(w, r, fmt.Errorf("%w: place is a place's id", errBadRequest))
+			return
+		}
+		place = &id
+	}
+	out := map[string]any{}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		set, err := orderqueue.SettingsTx(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		day := set.Day(time.Now())
+		counts, err := orderqueue.CountsTx(r.Context(), tx, p.TenantID, day, place)
+		if err != nil {
+			return err
+		}
+		// Each count shown under the stage the business uses for it.
+		shown := map[string]orderqueue.Count{}
+		var all orderqueue.Count
+		for st, c := range counts {
+			k := set.Shown(st)
+			x := shown[k]
+			x.Orders += c.Orders
+			x.TotalKobo += c.TotalKobo
+			shown[k] = x
+			if st != orderqueue.Cancelled {
+				all.Orders += c.Orders
+				all.TotalKobo += c.TotalKobo
+			}
+		}
+		stages := []stageCount{}
+		for _, st := range set.Used() {
+			c := shown[st]
+			stages = append(stages, stageCount{Stage: st, Name: set.Name(st), Orders: c.Orders, TotalKobo: c.TotalKobo})
+		}
+		places, err := orderqueue.PlacesTx(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		out["day"] = day.Format(time.DateOnly)
+		out["day_end"] = set.DayEnd
+		out["stages"] = stages
+		out["orders"] = all.Orders
+		out["total_kobo"] = all.TotalKobo
+		out["need_you"] = shown[orderqueue.ToAccept].Orders
+		if len(places) > 1 {
+			out["places"] = places
+		}
+		return nil
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// settingsView is the settings with each stage's name as shown.
+func settingsView(set orderqueue.Settings) map[string]any {
+	stages := []map[string]string{}
+	for _, st := range set.Used() {
+		stages = append(stages, map[string]string{"stage": st, "name": set.Name(st)})
+	}
+	return map[string]any{"settings": set, "stages": stages}
+}
+
+func (s *Server) getOrderSettings(w http.ResponseWriter, r *http.Request) {
+	var set orderqueue.Settings
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		set, err = orderqueue.SettingsTx(r.Context(), tx, principalFrom(r.Context()).TenantID)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, settingsView(set))
+}
+
+func (s *Server) putOrderSettings(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var set orderqueue.Settings
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		// What is left out stays as it was.
+		if set, err = orderqueue.SettingsTx(r.Context(), tx, p.TenantID); err != nil {
+			return err
+		}
+		if err := decodeBody(r, &set); err != nil {
+			return err
+		}
+		if set, err = orderqueue.SaveSettingsTx(r.Context(), tx, p.TenantID, set); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "orders.settings", "", map[string]any{"day_end": set.DayEnd, "take_idle_minutes": set.TakeIdleMins})
+	}); err != nil {
+		s.fail(w, r, queueErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, settingsView(set))
+}
+
+// queueErr is an orderqueue error as the API answers it.
+func queueErr(err error) error {
+	var te *orderqueue.TakenError
+	switch {
+	case errors.As(err, &te):
+		return err // answered by takenAnswer
+	case errors.Is(err, orderqueue.ErrNoOrder):
+		return pgx.ErrNoRows
+	case errors.Is(err, orderqueue.ErrClosed):
+		return fmt.Errorf("%w: %s", errConflict, "This order is done or cancelled.")
+	case errors.Is(err, orderqueue.ErrMove):
+		return fmt.Errorf("%w: %s", errConflict, queueWords(strings.TrimPrefix(err.Error(), orderqueue.ErrMove.Error()+": ")))
+	case errors.Is(err, orderqueue.ErrNotYours):
+		return fmt.Errorf("%w: %s", errConflict, "Someone else is on this order.")
+	case errors.Is(err, orderqueue.ErrSettings):
+		return fmt.Errorf("%w: %s", errBadRequest, queueWords(strings.TrimPrefix(err.Error(), orderqueue.ErrSettings.Error()+": ")))
+	}
+	return err
+}
+
+func queueWords(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:] + "."
+}
+
+// failQueue answers err; an order someone else is on says who, and since
+// when, as 409 {"error": "Ada is on it.", "taken_by": {...}}.
+func (s *Server) failQueue(w http.ResponseWriter, r *http.Request, tx func(func(pgx.Tx) error) error, err error) {
+	var te *orderqueue.TakenError
+	if !errors.As(err, &te) {
+		s.fail(w, r, queueErr(err))
+		return
+	}
+	name := ""
+	_ = tx(func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `SELECT name FROM users WHERE id = $1`, te.By).Scan(&name)
+	})
+	who := firstWord(name)
+	if who == "" {
+		who = "Someone else"
+	}
+	writeJSON(w, http.StatusConflict, map[string]any{"error": who + " is on it.", "code": "taken",
+		"taken_by": map[string]any{"user_id": te.By, "name": name, "since": te.Since}})
+}
+
+func (s *Server) takeOrder(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	if p.UserID == uuid.Nil {
+		s.fail(w, r, fmt.Errorf("%w: a person takes an order", errForbidden))
+		return
+	}
+	var t orderqueue.Taking
+	err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		t, err = orderqueue.TakeTx(r.Context(), tx, p.TenantID, chi.URLParam(r, "reference"), p.UserID)
+		return err
+	})
+	if err != nil {
+		s.failQueue(w, r, func(fn func(pgx.Tx) error) error { return s.tx(r, fn) }, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"taken": t})
+}
+
+func (s *Server) letGoOrder(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		return orderqueue.ReleaseTx(r.Context(), tx, p.TenantID, chi.URLParam(r, "reference"), p.UserID)
+	}); err != nil {
+		s.fail(w, r, queueErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) reassignOrder(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in struct {
+		UserID *uuid.UUID `json:"user_id"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ref := chi.URLParam(r, "reference")
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if in.UserID != nil {
+			var member bool
+			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2)`, p.TenantID, *in.UserID).Scan(&member); err != nil {
+				return err
+			}
+			if !member {
+				return fmt.Errorf("%w: they do not work here", errBadRequest)
+			}
+		}
+		if err := orderqueue.ReassignTx(r.Context(), tx, p.TenantID, ref, in.UserID); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "orders.reassign", ref, map[string]any{"to": in.UserID})
+	}); err != nil {
+		s.fail(w, r, queueErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) moveOrder(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	var in struct {
+		Stage string `json:"stage"`
+		Back  bool   `json:"back"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var was string
+	err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		was, err = orderqueue.MoveTx(r.Context(), tx, p.TenantID, chi.URLParam(r, "reference"), in.Stage, p.UserID, in.Back)
+		return err
+	})
+	if err != nil {
+		s.failQueue(w, r, func(fn func(pgx.Tx) error) error { return s.tx(r, fn) }, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stage": in.Stage, "was": was})
+}
+
+func (s *Server) ordersHolding(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	type held struct {
+		orderqueue.Holding
+		Name string `json:"name"`
+	}
+	out := []held{}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		list, err := orderqueue.HoldingsTx(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		for _, h := range list {
+			x := held{Holding: h}
+			_ = tx.QueryRow(r.Context(), `SELECT name FROM users WHERE id = $1`, h.User).Scan(&x.Name)
+			out = append(out, x)
+		}
+		return nil
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"holding": out})
+}
+
+func (s *Server) getItemKind(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id := chi.URLParam(r, "id")
+	var k orderqueue.Kind
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		m, err := orderqueue.KindsTx(r.Context(), tx, p.TenantID, []string{id})
+		k = m[id]
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, k)
+}
+
+func (s *Server) putItemKind(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id := chi.URLParam(r, "id")
+	if len(id) == 0 || len(id) > 100 {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var in orderqueue.Kind
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var k orderqueue.Kind
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := orderqueue.SetKindTx(r.Context(), tx, p.TenantID, id, in); err != nil {
+			return err
+		}
+		m, err := orderqueue.KindsTx(r.Context(), tx, p.TenantID, []string{id})
+		k = m[id]
+		if err != nil {
+			return err
+		}
+		return auditTx(r, tx, "orders.item_kind", id, map[string]any{"kind": in.Kind})
+	}); err != nil {
+		s.fail(w, r, queueErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, k)
+}
