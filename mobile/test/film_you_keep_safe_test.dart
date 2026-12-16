@@ -1,14 +1,16 @@
 // A film: keep it safe (customers, Episode 10). Tobi mutes a chat, reads what
 // Taskiem says about where chats are kept (not end-to-end encrypted), blocks
-// someone, then in Settings sees Blocked people, Privacy (what businesses see)
-// and the Delete your account page (read, not pressed). Set-up from
-// people_test.dart (a person's chat in You), you_settings_test.dart (Privacy,
-// Delete) and people_test.dart's Blocked people. Skipped unless VIDEO_DIR is set.
+// someone, then in Settings opens PIN, turns on Pay with my fingerprint (with
+// his PIN), reads Privacy (what businesses see) and the Delete your account
+// page (read, not pressed). Set-up from people_test.dart (a person's chat in
+// You), pin_test.dart, pay_fingerprint_test.dart (the phone's key stood in),
+// you_settings_test.dart (Privacy, Delete). Skipped unless VIDEO_DIR is set.
 //
 //   VIDEO_DIR=/tmp/films flutter test test/film_you_keep_safe_test.dart
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/app/pay_key.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -16,6 +18,7 @@ import 'package:taskiem/theme/theme.dart';
 import 'film.dart';
 import 'film_you_ep910_world.dart';
 import 'my_chats_test.dart' show answer;
+import 'pay_fingerprint_test.dart' show FakePayKeys;
 import 'people_test.dart' show peopleChat;
 import 'support.dart' show loadFonts;
 
@@ -23,6 +26,10 @@ void main() {
   setUpAll(loadFonts);
 
   testWidgets('film: you keep safe', (t) async {
+    // This phone has a fingerprint to use (its secure chip, stood in).
+    final wasKeys = payKeys;
+    payKeys = FakePayKeys();
+    addTearDown(() => payKeys = wasKeys);
     final api = tobiApi();
     youRoutes(api, group: false, person: true);
     var muted = false;
@@ -57,6 +64,20 @@ void main() {
       ],
       'erase': {'words': 'Each business keeps its own records. Ask each one in its chat to erase your details.', 'how': 'ask_in_chat'},
     };
+    api.routes['GET /v1/me/pin'] = (_) => {
+      'set': true, 'digits': 4, 'ways': ['code'], 'code_to': '+234••••••0000', 'set_at': '2026-11-21T09:30:00Z',
+    };
+    var fingerprintOn = false;
+    api.routes['GET /v1/me/fingerprint'] = (_) => {
+      'devices': [
+        if (fingerprintOn) {'id': 'k9', 'device_id': 'd1', 'name': 'Tecno Spark 10', 'platform': 'android', 'created_at': tobiNow.toIso8601String()},
+      ],
+      'one_kobo': 50000000, 'day_kobo': 100000000, 'left_today_kobo': 100000000, 'proofs': ['pin', 'code'],
+    };
+    api.routes['POST /v1/me/fingerprint'] = (_) {
+      fingerprintOn = true;
+      return answer({'device': {'id': 'k9', 'device_id': 'd1', 'name': 'Tecno Spark 10', 'platform': 'android', 'created_at': tobiNow.toIso8601String()}}, 201);
+    };
     final auth = tobiAuth(api);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: auth, now: () => tobiNow, presence: false)));
     await _settle(t);
@@ -66,15 +87,14 @@ void main() {
     await film.hold(3.2);
     await film.tap(find.text('Dapo Ige'), then: 1.4);
     await _settle(t);
-    film.say('Tap More, then Mute notifications.');
+    film.say('Tap More, then Mute notifications to stop the alerts.');
     await film.hold(2.6);
     await film.tap(find.bySemanticsLabel('More about this conversation'), then: 1.0);
     await film.hold(1.0);
     await film.tap(find.text('Mute notifications'), then: 0.8);
     await _settle(t);
-    film.say('The chat is muted. No more alerts from it.');
+    film.say('The chat is muted. Tap More again, then About Dapo Ige.');
     await film.hold(2.6);
-    film.say('Tap More again, then About Dapo Ige.');
     await film.tap(find.bySemanticsLabel('More about this conversation'), then: 1.0);
     await film.hold(1.0);
     await film.tap(find.text('About Dapo Ige'), then: 1.2);
@@ -83,11 +103,10 @@ void main() {
     await t.ensureVisible(find.textContaining('not end-to-end encrypted'));
     await t.pump();
     await film.hold(6.0);
-    film.say('To stop them writing, tap Block Dapo Ige.');
+    film.say('To stop them writing, tap Block Dapo Ige, then Block.');
     await film.hold(1.0);
     await film.tap(find.text('Block Dapo Ige'), then: 1.2);
     await film.hold(2.6);
-    film.say('Tap Block. They are not told. You can unblock later.');
     await film.tap(find.text('Block').last, then: 1.0);
     await _settle(t);
     await film.hold(2.4);
@@ -100,13 +119,32 @@ void main() {
     await film.hold(1.0);
     await film.tap(find.text('Settings'), then: 1.2);
     await _settle(t);
-    film.say('In Settings, Blocked people lists who you blocked.');
-    await t.ensureVisible(find.text('Blocked people'));
-    await t.pump();
+    film.say('In Settings, tap PIN. It shows what your PIN can pay.');
     await film.hold(2.6);
-    await film.tap(find.text('Blocked people'), then: 1.2);
+    await film.tap(find.text('PIN'), then: 1.2);
     await _settle(t);
-    await film.hold(2.6);
+    await film.hold(4.0);
+    await film.tap(find.bySemanticsLabel(RegExp('^Back')).last, then: 0.8);
+    await _settle(t);
+    film.say('Tap Fingerprint to pay with this phone’s fingerprint instead.');
+    await film.hold(2.4);
+    await film.tap(find.text('Fingerprint'), then: 1.2);
+    await _settle(t);
+    await film.hold(2.0);
+    film.say('Switch on Pay with my fingerprint, then type your PIN.');
+    await film.tap(find.bySemanticsLabel('Pay with my fingerprint').last, then: 1.2);
+    await _settle(t);
+    await film.hold(1.6);
+    await film.keyboard(true, kind: 'number');
+    await film.tap(find.byKey(const ValueKey('fingerprint-pin')), then: 0.4);
+    await film.type(find.descendant(of: find.byKey(const ValueKey('fingerprint-pin')), matching: find.byType(EditableText)), '1234');
+    await film.hold(0.8);
+    await film.keyboard(false);
+    film.say('Tap Turn it on. This phone now pays up to ₦500,000.');
+    await film.hold(1.6);
+    await film.tap(find.text('Turn it on'), then: 1.0);
+    await _settle(t);
+    await film.hold(3.6);
     await film.tap(find.bySemanticsLabel(RegExp('^Back')).last, then: 0.8);
     await _settle(t);
     film.say('Privacy shows what a business sees: your name and number.');
@@ -115,7 +153,7 @@ void main() {
     await film.hold(2.4);
     await film.tap(find.text('Privacy'), then: 1.2);
     await _settle(t);
-    await film.hold(4.2);
+    await film.hold(3.4);
     await film.tap(find.bySemanticsLabel(RegExp('^Back')).last, then: 0.8);
     await _settle(t);
     film.say('Delete your account is at the bottom of Settings.');
@@ -125,7 +163,7 @@ void main() {
     await film.tap(find.text('Delete your account'), then: 1.2);
     await _settle(t);
     film.say('It says what goes and what businesses keep. Nothing is deleted yet.');
-    await film.hold(7.0);
+    await film.hold(5.0);
     await film.finish();
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 6));
