@@ -68,7 +68,7 @@ ${head("Guide for businesses", "Start your business on Taskiem", "Open your busi
 <div class="bd">
  <section><h2><b>1</b>Open your business</h2>
   <div class="cols3">
-   <div class="card"><h3>On the website</h3><ol><li>Go to <b>taskiem.ng</b> and press <b>Create an account</b>.</li><li>Type your business's name, your name, your email and a password.</li><li>You land on <b>Get started</b>, your set-up checklist.</li></ol></div>
+   <div class="card"><h3>On the website</h3><ol><li>Type your phone number, then the 6-digit code sent to your WhatsApp (or by SMS).</li><li>Your name, tick <b>18 or over</b> and the terms, press <b>Create</b>.</li><li><b>Start something › A business</b>: its name and what it does.</li></ol></div>
    <div class="card"><h3>On WhatsApp</h3><ol><li>Send <code>hi</code> to Taskiem's WhatsApp number.</li><li>Press <b>Start my business</b> and reply <b>Yes</b> to the terms.</li><li>Answer four questions: your business's name, your name, what you sell, how customers pay.</li></ol></div>
    <div class="card"><h3>On Telegram</h3><ol><li>Open Taskiem's Telegram bot.</li><li>Press <b>Start my business</b>, then <b>Share my number</b>.</li><li>Answer the same four questions.</li></ol></div>
   </div>
