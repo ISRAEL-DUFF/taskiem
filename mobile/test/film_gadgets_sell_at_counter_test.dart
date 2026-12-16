@@ -122,8 +122,12 @@ void main() {
     await film.hold(1.2);
     await film.tap(find.bySemanticsLabel('Record the sale'), then: 0.8);
     await film.settle();
-    await film.play(2.8);
+    await film.hold(1.6);
+    film.say('The sale is in. Tap Close to go back to the chat.');
+    await film.tap(find.bySemanticsLabel('Close'), then: 0.8);
+    await film.settle();
+    await film.play(2.4);
     await film.finish();
-    expect(sent.single, 'POST /v1/stock/sales {"lines":[{"item_id":"c1","quantity":1},{"item_id":"nv-128 GB-Blue","quantity":1}],"paid_how":"transfer"}');
+    expect(sent.single, 'POST /v1/stock/sales {"lines":[{"item_id":"c1","quantity":1},{"item_id":"nv-128 GB-Blue","quantity":1}],"paid_how":"transfer","in_chat":true}');
   }, skip: !filming);
 }

@@ -1,19 +1,19 @@
-// A film: find a supplier (Gadgets, Episode 7, "Your suppliers"). Ikenna opens Find a
-// business, searches "phones", sees Gwarzo Distributors' card, taps Connect, and the
+// A film: find a supplier (Gadgets, Episode 7, "Your suppliers"). Ikenna taps the Chats
+// head's plus (Find a business to link with), searches "phones", sees Gwarzo Distributors' card, taps Connect, and the
 // card says Requested. Set-up copied from explore_test.dart (ExploreScreen on
 // the recorded answers; the businesses are renamed to the story's). Skipped
 // unless VIDEO_DIR is set:
 //
 //   VIDEO_DIR=/tmp/films flutter test test/film_gadgets_find_a_supplier_test.dart
-//   python3 video/phone/compose.py --frames /tmp/films/gadgets-find-a-supplier --out food-find.mp4 --captions
+//   python3 video/phone/compose.py --frames /tmp/films/gadgets-find-a-supplier --out gadgets-find.mp4 --captions
 
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/chat/explore.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -38,10 +38,10 @@ Map<String, Object?> _card(String id, String name, String area, String tagline, 
 void main() {
   setUpAll(loadFonts);
 
-  testWidgets('film: gadgets find a supplier', (t) async {
+  testWidgets('film: find a supplier', (t) async {
     final f = Fixture('explore');
     var requested = false;
-    Map<String, Object?> sade() => _card(
+    Map<String, Object?> gwarzo() => _card(
       '01a1cc22-8835-7982-af30-d991abf8ce92',
       'Gwarzo Distributors',
       'Sabon Gari Market, Kano',
@@ -65,7 +65,7 @@ void main() {
           if (req.method == 'GET' && p == '/v1/links') return _answer({'links': <Object>[], 'sent': <Object>[]});
           if (req.method == 'GET' && p == '/v1/explore') {
             final q = req.url.queryParameters['q'];
-            if (q != null) return _answer(page(results: q.toLowerCase().contains('phones') ? [sade()] : []));
+            if (q != null) return _answer(page(results: q.toLowerCase().contains('phones') ? [gwarzo()] : []));
             return _answer(page(near: [
               _card('b2', 'Ikeja Accessory Hub', 'Computer Village, Ikeja', 'Cases, cables and screen guards', 'Phone cases, cables and screen guards for shops.'),
               _card('b3', 'Alaba Power Traders', 'Alaba, Lagos', 'Power banks and chargers', 'Power banks and chargers for retailers.'),
@@ -80,11 +80,20 @@ void main() {
       ),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ExploreScreen(chats: chats, onOpen: (_) {})));
+    final me = Map<String, dynamic>.from(f.json('/v1/me'));
+    me['tenant_name'] = 'Techline Gadgets';
+    me['user'] = {...(me['user'] as Map<String, dynamic>), 'name': 'Ikenna Nwachukwu', 'email': 'ikenna@techline.example'};
+    chats.auth.me = Me.fromJson(me);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatsScreen(data: chats, onOpen: (_) {})));
     await _settle(t);
     final film = Film.start(t, 'gadgets-find-a-supplier');
-    film.say('Ikenna needs phones for Techline Gadgets. He opens Find a business.', who: 'Ikenna · Techline Gadgets');
-    await film.play(4.0);
+    film.say('Ikenna needs phones for Techline Gadgets. He looks at his Chats.', who: 'Ikenna · Techline Gadgets');
+    await film.play(3.0);
+    film.say('He taps the plus button, Find a business to link with.');
+    await film.hold(0.8);
+    await film.tap(find.bySemanticsLabel('Find a business to link with'), then: 1.0);
+    await _settle(t);
+    await film.hold(2.2);
     final box = find.byType(EditableText);
     film.say('He types phones in the search box to find suppliers.');
     await film.tap(box, then: 1.0);

@@ -60,7 +60,7 @@ void main() {
     await f.keyboard(false);
     await f.hold(0.6);
 
-    f.say('Tap Send it. Taskiem texts Okoro & Sons the invoice and pay link.');
+    f.say('Tap Send it. Taskiem texts Okoro & Sons the invoice and link.');
     await f.tap(find.bySemanticsLabel('Send it'), then: 1.0);
     await f.settle();
     await f.hold(1.6);

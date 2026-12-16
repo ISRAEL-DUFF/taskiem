@@ -105,7 +105,7 @@ void main() {
     film.say('Twenty phones at ₦140,000 comes to ₦2,800,000. Tap Place order.');
     await film.hold(3.6);
     await film.tap(find.bySemanticsLabel('Place order'), then: 1.0);
-    film.say('The order goes to Gwarzo. Taskiem tells Ikenna it is sent.');
+    film.say('The order goes to Gwarzo, and the low-stock card clears.');
     await film.hold(2.8);
     await film.finish();
     await t.pump(const Duration(seconds: 6));

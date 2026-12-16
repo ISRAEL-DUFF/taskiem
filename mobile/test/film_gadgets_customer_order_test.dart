@@ -139,7 +139,7 @@ void main() {
     await film.hold(0.6);
     await film.keyboard(false);
     await film.hold(0.6);
-    film.say('Then he taps Save the address and fee to keep it.');
+    film.say('Then he taps Save, to keep the fee on the order.');
     await film.tap(find.bySemanticsLabel('Save the address and fee'), then: 1.2);
     await film.settle();
     await film.hold(1.6);
