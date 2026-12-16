@@ -408,6 +408,48 @@ func (s *Server) syncStorefrontInto(ctx context.Context, tenant uuid.UUID, price
 	return s.syncServices(ctx, tenant, sf)
 }
 
+// shopPricesNow writes the catalogue's prices, as its table has them now,
+// into the shop's copy (SetCopyPrices) and to the linked buyers, and
+// nothing else of a refresh: no moderation, no lists, no services. What an
+// order needs at once when the copy is behind the table; the full refresh
+// is left to the background (RunStorefronts).
+func (s *Server) shopPricesNow(ctx context.Context, tenant uuid.UUID) error {
+	if s.failShopRefresh {
+		return errors.New("the shop's copy could not be refreshed")
+	}
+	var sf storefront.Storefront
+	var table datatables.Table
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		if sf, err = storefront.Get(ctx, tx, tenant); err != nil || sf.CatalogueTable == nil {
+			return err
+		}
+		table, err = datatables.GetTable(ctx, tx, *sf.CatalogueTable)
+		return err
+	}); err != nil || sf.CatalogueTable == nil {
+		return err
+	}
+	rows, err := s.readAllRows(ctx, tenant, table, storefront.MaxItems+1)
+	if err != nil {
+		return err
+	}
+	var moved int
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		items, err := storefront.CatalogueItems(ctx, tx, tenant, rows, sf.CatalogueColumns)
+		if err != nil {
+			return err
+		}
+		moved, err = storefront.SetCopyPrices(ctx, tx, tenant, storefront.PublicItems(items))
+		return err
+	}); err != nil {
+		return err
+	}
+	if moved > 0 {
+		s.shopPricesToLinks(ctx, tenant)
+	}
+	return nil
+}
+
 // syncLists refreshes the copies of the other fronts' lists (fronts F3,
 // §5.2), one per table, each item checked as the catalogue's are, and
 // drops the copies no list shows. A table that cannot be read keeps its

@@ -760,8 +760,9 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 }
 
 // liveOrderPrices are the prices of an order's items now, by id: the
-// business's shop copy is refreshed first when its products changed after
-// it was copied, and the lines (and their products) read from the table
+// prices in the business's shop copy are made current first when its
+// products changed after it was copied (shopPricesNow, with no moderation
+// to wait on), and the lines (and their products) read from the table
 // where the orders can (storefront.Orders.Live). Anything not read is
 // priced from the copy. Never an error: the order goes ahead.
 func (s *Server) liveOrderPrices(ctx context.Context, person uuid.UUID, chatID string, lines []orderLine) map[string]int64 {
@@ -782,9 +783,11 @@ func (s *Server) liveOrderPrices(ctx context.Context, person uuid.UUID, chatID s
 	}); err != nil {
 		s.Logger.Warn("storefront: is the copy behind", "tenant", business, "err", err)
 	}
+	// Behind: its prices only, never the full refresh (moderation can
+	// take minutes); that is left to the background.
 	if behind {
-		if in, err := s.syncStorefront(ctx, business); err != nil && !in {
-			s.Logger.Warn("storefront: the copy before an order", "tenant", business, "err", err)
+		if err := s.shopPricesNow(ctx, business); err != nil {
+			s.Logger.Warn("storefront: the copy's prices before an order", "tenant", business, "err", err)
 		}
 	}
 	if s.Orders == nil || s.Orders.Live == nil || len(lines) == 0 {

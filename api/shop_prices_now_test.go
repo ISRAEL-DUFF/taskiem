@@ -2,11 +2,15 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/israel-duff/taskiem/api"
 	sfconn "github.com/israel-duff/taskiem/connectors/storefront"
+	"github.com/israel-duff/taskiem/engine/ai"
 	"github.com/israel-duff/taskiem/templates"
 )
 
@@ -156,5 +160,82 @@ func TestPriceReachesShopAndOrderAtOnce(t *testing.T) {
 	w.srv.FailShopRefresh(false)
 	if now, _ := shop(); now["Jollof rice"] != 500000 {
 		t.Fatalf("the shop's copy, not refreshed: %v", now)
+	}
+}
+
+// An order placed while the shop's copy is behind the table (a name and a
+// price changed, the refresh that would carry them not done) is charged
+// the new price, with the copy's prices made current at once, and never
+// waits on moderation: the new name waits for the full refresh, done in
+// the background.
+func TestOrderPricedWithoutWaitingOnModeration(t *testing.T) {
+	w := shopWorld(t)
+	withStock(w.world)
+	withLinkedOrders(w.world)
+	sms := &fakeSMS{}
+	w.srv.CodeSMS = sms
+	w.srv.LoginBurst = 100
+	w.srv.Orders.ChatNotify = w.srv.ChatNotify
+	if err := w.env.Registry.Register(sfconn.New(w.srv.Orders)); err != nil {
+		t.Fatal(err)
+	}
+	owner := w.tenant(t, "Mama's Kitchen", "owner@mamas.test")
+	verifyPhone(t, w.world, owner, "phone", "business")
+	owner.must(200, "PUT", "/v1/storefront", map[string]any{"slug": "mamas-kitchen", "draft": map[string]any{"name": "Mama's Kitchen", "hours": hoursOpen(true)}})
+	owner.must(200, "POST", "/v1/stock/setup", nil)
+	jollof := owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Jollof rice", "quantity": 50, "unit": "plate", "price_kobo": 450000},
+		"Idempotency-Key", "j")["item"].(map[string]any)["id"].(string)
+	tpl, _ := templates.Default().Get("storefront-order")
+	def, err := tpl.Instantiate(map[string]any{}, "Orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishFlow(t, owner, string(def))
+	owner.must(200, "PUT", "/v1/storefront/actions/order", map[string]any{"enabled": true, "payment": "none", "options": map[string]any{"pickup": true}})
+	owner.must(200, "POST", "/v1/storefront/publish", nil)
+	owner.must(200, "POST", "/v1/storefront/catalogue/refresh", nil)
+	biz := tenantIDNamed(t, w.world, "Mama's Kitchen")
+	door := &doorShopWorld{waTablesWorld: w, sms: sms, owner: owner, biz: biz}
+	tolu, _ := door.personIn(t, "+2348031110078")
+	chat := tolu.must(201, "POST", "/v1/me/chats", map[string]any{"business_id": biz})["id"].(string)
+	shop := func() (name, id string, price float64) {
+		t.Helper()
+		items := tolu.must(200, "GET", "/v1/me/chats/"+chat+"/shop", nil)["items"].([]any)
+		if len(items) != 1 {
+			t.Fatalf("the shop: %v", items)
+		}
+		it := items[0].(map[string]any)
+		p, _ := it["price_kobo"].(float64)
+		return it["name"].(string), it["id"].(string), p
+	}
+	_, id, _ := shop()
+
+	// A new name and price whose refresh did not go: the copy is behind.
+	w.srv.FailShopRefresh(true)
+	if out := owner.must(200, "PATCH", "/v1/stock/items/"+jollof, map[string]any{"name": "Smoky jollof", "price_kobo": 500000}); out["shop_note"] == nil {
+		t.Fatalf("the refresh went: %v", out)
+	}
+	w.srv.FailShopRefresh(false)
+	if name, _, price := shop(); name != "Jollof rice" || price != 450000 {
+		t.Fatalf("the copy, behind: %s %v", name, price)
+	}
+
+	// Moderation would answer only after a long wait (here: never).
+	var checks atomic.Int32
+	w.srv.AI = &api.AISettings{Moderation: &ai.Fake{Respond: func(ai.Request) (*ai.Response, error) {
+		checks.Add(1)
+		return nil, errors.New("the model is busy")
+	}}}
+	o := tolu.must(201, "POST", "/v1/me/chats/"+chat+"/orders", map[string]any{"lines": []any{map[string]any{"item_id": id, "quantity": 1}}, "fulfilment": "pickup"},
+		"Idempotency-Key", "o1")["order"].(map[string]any)
+	if o["total_kobo"] != float64(500000) {
+		t.Fatalf("the order: %v", o)
+	}
+	if n := checks.Load(); n != 0 {
+		t.Fatalf("the order waited on moderation (%d checks)", n)
+	}
+	// The copy's price is current; the new name waits for the refresh.
+	if name, _, price := shop(); name != "Jollof rice" || price != 500000 {
+		t.Fatalf("the copy after the order: %s %v", name, price)
 	}
 }
