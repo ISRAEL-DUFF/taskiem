@@ -42,6 +42,15 @@ The covers show a real chat command (`remind my customers who owe me`) and the w
 
 `social/intro/` holds the first post to pin on every page: a six-slide carousel, a single image, a story, and the words for Instagram and Facebook, LinkedIn, X and the WhatsApp Channel ([intro/README.md](social/intro/README.md)).
 
+## One-page guides
+
+`guides/` holds two A4 one-pagers to print or share, each as a PDF with a PNG preview, drawn by `make-guides.mjs` (run it from the repo root):
+
+- **For businesses** (`taskiem-guide-for-businesses.pdf`): opening a business on the website, WhatsApp or Telegram; inviting the team; adding dispatch riders, finding them in Explore and paying them.
+- **For dispatch riders** (`taskiem-guide-for-riders.pdf`): being added by a business or signing up as a delivery business; a delivery step by step; payment at the door; saying when they're working; getting paid.
+
+Both follow [the rider guide](../../guide/your-riders.md), [Start from WhatsApp](../../guide/start-from-chat.md) and [the rider plan](../../spec/chat-riders.md). Before handing them out: riders, the business page and stock turn on with storefronts (claims register S2, S5); the WhatsApp parts need Taskiem's WhatsApp number (W1, W2); and riders signing up as their own business follows decision 0065, still marked Proposed.
+
 ## Editing them
 
 The editable originals are Claude artifacts owned by the founder's account: the [pitch deck](https://claude.ai/artifact/1BccFeT6bA8771ELKzSrVF) (downloads as .pptx or PDF, with speaker notes) and the [positioning brief](https://claude.ai/artifact/VkLbjT1r236nHn5VNtnUvy). The guide and the onboarding playbook are edited in Word. When one changes, replace its file here.
