@@ -126,10 +126,10 @@ void main() {
     final film = Film.start(t, 'customer-order');
     film.say('Nneka messages on WhatsApp. Taskiem reads it into an order.', who: 'Zainab · Zuri Atelier');
     await film.play(4.5);
-    film.say('The order card shows one Ankara dress, size 12, Gold, and the total.');
+    film.say('The order card shows one Ankara dress, size 12, Gold.');
     await film.hold(3.5);
 
-    film.say('Nneka wants two. Zainab taps One more.');
+    film.say('Nneka wants two dresses, so Zainab taps One more.');
     await film.tap(find.bySemanticsLabel('One more Ankara dress (12, Gold)'), then: 1.2);
     await film.settle();
     await film.hold(1.0);

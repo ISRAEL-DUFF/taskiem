@@ -121,7 +121,7 @@ void main() {
     final film = Film.start(t, 'book-a-fitting');
     film.say('Nneka wants a fitting for her dress. She opens Book.', who: 'Nneka · customer of Zuri Atelier');
     await film.play(3.0);
-    film.say('She taps the service she wants: Fitting.');
+    film.say('She taps the service she wants, which is Fitting.');
     await film.tap(find.text('Fitting'), then: 1.2);
     await film.settle();
     await film.hold(0.8);
@@ -135,7 +135,7 @@ void main() {
     await film.tap(find.bySemanticsLabel('Sat 28 Nov at 11:00'), then: 1.2);
     await film.settle();
     await film.hold(1.2);
-    film.say('She taps Book. It is saved.');
+    film.say('She taps Book, and the booking is saved.');
     await film.tap(find.bySemanticsLabel('Book'), then: 0.8);
     await film.settle();
     await film.play(2.2);
@@ -151,7 +151,7 @@ void main() {
     await film.play(1.8);
     await film.tap(find.bySemanticsLabel('Open tools'), then: 1.0);
     await film.settle();
-    film.say('She opens Services, then Open services.');
+    film.say('She opens Services in the tools, then taps Open services.');
     await film.hold(0.4);
     await film.tap(find.bySemanticsLabel(RegExp('^Services, ')), then: 1.2);
     await film.settle();

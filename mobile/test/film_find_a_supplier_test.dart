@@ -1,5 +1,5 @@
-// A film: find a supplier (Episode 7, "Your suppliers"). Zainab opens Find a
-// business, searches "fabric", sees Alhaja Sade's card, taps Connect, and the
+// A film: find a supplier (Episode 7, "Your suppliers"). Zainab taps the Chats
+// head's plus (Find a business to link with), searches "fabric", sees Alhaja Sade's card, taps Connect, and the
 // card says Requested. Set-up copied from explore_test.dart (ExploreScreen on
 // the recorded answers; the businesses are renamed to the story's). Skipped
 // unless VIDEO_DIR is set:
@@ -12,8 +12,8 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/chat/explore.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -80,11 +80,20 @@ void main() {
       ),
       now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ExploreScreen(chats: chats, onOpen: (_) {})));
+    final me = Map<String, dynamic>.from(f.json('/v1/me'));
+    me['tenant_name'] = 'Zuri Atelier';
+    me['user'] = {...(me['user'] as Map<String, dynamic>), 'name': 'Zainab Yusuf', 'email': 'zainab@zuri.test'};
+    chats.auth.me = Me.fromJson(me);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ChatsScreen(data: chats, onOpen: (_) {})));
     await _settle(t);
     final film = Film.start(t, 'find-a-supplier');
-    film.say('Zainab needs fabric for Zuri Atelier. She opens Find a business.', who: 'Zainab · Zuri Atelier');
-    await film.play(4.0);
+    film.say('Zainab needs fabric for Zuri Atelier. She looks at her Chats.', who: 'Zainab · Zuri Atelier');
+    await film.play(3.0);
+    film.say('She taps the plus button, Find a business to link with.');
+    await film.hold(0.8);
+    await film.tap(find.bySemanticsLabel('Find a business to link with'), then: 1.0);
+    await _settle(t);
+    await film.hold(2.2);
     final box = find.byType(EditableText);
     film.say('She types fabric in the search box to find suppliers.');
     await film.tap(box, then: 1.0);

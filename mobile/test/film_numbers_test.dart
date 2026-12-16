@@ -1,12 +1,14 @@
-// A film of Today as the owner's morning (episode 9, "Know your numbers"):
-// Zainab opens Today at Zuri Atelier: money in so far against a usual
-// Thursday, sales by the hour, orders, what needs her; then asks how the
-// week went from the Sales menu. Set-up copied from today_tab_test.dart and
-// film_today_test.dart; the story's names and amounts replace the fixture's.
-// Skipped unless VIDEO_DIR is set:
+// A film of the owner's numbers (episode 9, "Know your numbers"): Zainab opens
+// Taskiem on Thursday morning and the briefing card is there (yesterday's sales
+// with the week's bars, what is owed, what is low, the deliveries); then, on
+// the Wallet tab, she taps Money and reads today's money in and out against a
+// usual Thursday, and sets it against the week. Set-up from
+// film_berrybowl_ch5_briefing_stock_test.dart (the briefing card),
+// wallet_page_test.dart and money_page_test.dart (Wallet, Money); the story's
+// names and amounts. Skipped unless VIDEO_DIR is set:
 //
 //   VIDEO_DIR=/tmp/films flutter test test/film_numbers_test.dart
-//   python3 video/phone/compose.py --frames /tmp/films/know-your-numbers --out numbers.mp4 --captions --time 10:30
+//   python3 video/phone/compose.py --frames /tmp/films/know-your-numbers --out numbers.mp4 --captions --time 11:00
 
 import 'dart:convert';
 
@@ -15,7 +17,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/chat/today_tab.dart';
+import 'package:taskiem/chat/taskiem.dart';
+import 'package:taskiem/screens/home_tabs.dart';
+import 'package:taskiem/chat/wallet_page.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -25,174 +29,197 @@ import 'support.dart';
 // Thursday 12 November 2026, 10:30 in Lagos.
 final _now = DateTime.utc(2026, 11, 12, 9, 30);
 
-final _approval = {
-  'run_id': 'R1',
-  'step_id': 'pay',
-  'step_name': 'Pay Alhaja Sade',
-  'workflow': 'Pay suppliers',
-  'environment': 'prod',
-  'requested_at': '2026-11-12T08:30:00Z',
-  'approvals': 0,
-  'required': 1,
-  'level': 1,
-  'levels': 1,
-  'sole_approver': false,
-  'subject': {'amount_kobo': 15600000},
+http.Response _ok(Object b) => http.Response.bytes(utf8.encode(jsonEncode(b)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+
+Me _zainab(Fixture f) {
+  final me = Map<String, dynamic>.from(f.json('/v1/me'));
+  me['tenant_name'] = 'Zuri Atelier';
+  me['user'] = {...(me['user'] as Map<String, dynamic>), 'name': 'Zainab Yusuf', 'email': 'zainab@zuri.test'};
+  return Me.fromJson(me);
+}
+
+/// The briefing as the server sends it on Thursday morning: yesterday
+/// (Wednesday) ₦412,000, up 12% on the Wednesday before; ₦156,000 owed; 2 low;
+/// 3 deliveries today.
+final _briefing = {
+  'ready': true,
+  'day': '2026-11-12',
+  'key': 'briefing:2026-11-12',
+  'put_off': false,
+  'part': 'morning',
+  'now': '08:00',
+  'sales': {
+    'yesterday_kobo': 41200000,
+    'change_pct': 12,
+    'weekday': 'Wednesday',
+    'week': [
+      {'day': '2026-11-05', 'label': 'Thu', 'kobo': 28800000},
+      {'day': '2026-11-06', 'label': 'Fri', 'kobo': 36400000},
+      {'day': '2026-11-07', 'label': 'Sat', 'kobo': 52100000},
+      {'day': '2026-11-08', 'label': 'Sun', 'kobo': 19800000},
+      {'day': '2026-11-09', 'label': 'Mon', 'kobo': 31300000},
+      {'day': '2026-11-10', 'label': 'Tue', 'kobo': 34500000},
+      {'day': '2026-11-11', 'label': 'Wed', 'kobo': 41200000},
+    ],
+  },
+  'owed_kobo': 15600000,
+  'low': 2,
+  'deliveries': 3,
+  'bookings': 0,
 };
 
-Map<String, dynamic> _topic(String id, String name, String icon, String color, List<(String, String, String)> rows) => {
-  'id': id, 'name': name, 'icon': icon, 'color': color,
-  'actions': [for (final (aid, title, line) in rows) {'id': aid, 'title': title, 'line': line, 'icon': icon, 'does': 'show', 'opens': 'show'}],
+const _receive = {
+  'available': true,
+  'plan': true,
+  'on': true,
+  'default_owner_type': 'client_end_business',
+  'two_approvers_above_kobo': 0,
+  'account': {'account_number': '9900000001', 'bank_name': 'Wema Bank', 'account_name': 'Zuri Atelier'},
 };
 
-final _catalogue = {
-  'topics': [
-    _topic('sales', 'Sales', 'sell', 'lime', [('sales.today', "Today's sales", 'What came in today'), ('sales.week', 'How we did this week', 'Sales, money in and out')]),
-    _topic('stock', 'Stock', 'stock', 'orange', [('stock.low', "See what's low", 'Items about to run out')]),
-    _topic('products', 'Products', 'products', 'teal', [('products.list', 'Your products', 'What you sell')]),
-    _topic('orders', 'Orders', 'orders', 'blue', [('orders.open', 'Open orders', 'Waiting for you')]),
-    _topic('money', 'Money', 'money', 'lime', [('money.today', 'Money today', 'In and out')]),
-    _topic('owe', 'Who owes you', 'customers', 'red', [('owe.list', 'Who owes you', 'Everyone, biggest first')]),
-    _topic('staff', 'Staff and tasks', 'tasks', 'blue', [('staff.mine', 'Your tasks', 'What is on you today')]),
-    _topic('auto', 'Automations', 'workflows', 'teal', [('auto.list', 'Your automations', 'What runs for you')]),
-    _topic('account', 'Your account', 'you', 'violet', [('account.me', 'Your account', 'You and your business')]),
+Map<String, Object?> _summary(String from, String to, {required bool today, required int inK, required int outK}) => {
+  'from': from,
+  'to': to,
+  'in_settled_kobo': inK,
+  'in_pending_kobo': 0,
+  'out_settled_kobo': outK,
+  'out_pending_kobo': 0,
+  'fees_kobo': today ? 147000 : 612000,
+  'fee_rate_bp': 150,
+  'channels': [
+    {'channel': 'paystack/main', 'in_settled_kobo': inK - 1500000, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': today ? 147000 : 612000, 'fee_rate_bp': 150, 'movements': 5},
+    {'channel': 'cash', 'in_settled_kobo': 1500000, 'in_pending_kobo': 0, 'out_settled_kobo': outK, 'out_pending_kobo': 0, 'fees_kobo': 0, 'movements': 2},
   ],
+  'invoices_paid': today ? 2 : 7,
+  'invoices_paid_kobo': today ? 5800000 : 21000000,
+  'leaks_opened': 0,
+  'leaks_opened_kobo': 0,
+  'leaks_open': 0,
+  'leaks_open_kobo': 0,
+  'recovered_kobo': 0,
+  'unit': today ? 'hour' : 'day',
+  'buckets': today
+      ? [
+          {'from': '2026-11-12T07:00:00Z', 'in_settled_kobo': 3800000, 'out_settled_kobo': 0, 'payments': 2},
+          {'from': '2026-11-12T08:00:00Z', 'in_settled_kobo': 6000000, 'out_settled_kobo': 0, 'payments': 3},
+        ]
+      : [
+          // Mon to Wed ₦387,000 in, and today's ₦98,000: ₦485,000 in all.
+          {'from': '2026-11-09T00:00:00Z', 'in_settled_kobo': 11200000, 'out_settled_kobo': 3100000, 'payments': 6},
+          {'from': '2026-11-10T00:00:00Z', 'in_settled_kobo': 12500000, 'out_settled_kobo': 2400000, 'payments': 7},
+          {'from': '2026-11-11T00:00:00Z', 'in_settled_kobo': 15000000, 'out_settled_kobo': 2700000, 'payments': 8},
+          {'from': '2026-11-12T00:00:00Z', 'in_settled_kobo': 9800000, 'out_settled_kobo': 1200000, 'payments': 5},
+        ],
+  'riders': <Object>[],
 };
 
 void main() {
   setUpAll(loadFonts);
 
-  Future<void> open(WidgetTester t) async {
-    await t.pumpWidget(const SizedBox());
-    t.view.physicalSize = const Size(390, 844);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.reset);
-    final f = Fixture('chats');
-    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 8; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await t.pump();
+    }
+    await t.pump(const Duration(milliseconds: 400));
+  }
+
+  testWidgets('film: know your numbers', (t) async {
+    // Scene one: Taskiem's chat with the morning briefing.
+    final f = Fixture('chat-taskiem');
     final chats = ChatsData(
       f.auth(
         also: (req) async {
-          if (req.method == 'POST' && req.url.path == '/v1/chat/actions/sales.week/run') {
-            return http.Response.bytes(
-              utf8.encode(jsonEncode({
-                'messages': [
-                  {'id': 'h1', 'channel': 'web', 'inbound': true, 'kind': 'text', 'text': 'How we did this week', 'created_at': '2026-11-12T09:30:00Z'},
-                  {'id': 'h2', 'channel': 'web', 'inbound': false, 'kind': 'text', 'text': 'Sales this week: ₦2,871,000, up 17% on the week before.', 'created_at': '2026-11-12T09:30:00Z'},
-                ],
-              })),
-              200,
-              headers: {'content-type': 'application/json; charset=utf-8'},
-            );
-          }
-          if (req.method != 'GET') return ok({'ok': true});
+          if (req.method != 'GET') return null;
           return switch (req.url.path) {
-            '/v1/chat/actions' => ok(_catalogue),
-            // The same weekday in the weeks before: ₦25,000 by 9 am.
-            '/v1/money/summary' when req.url.queryParameters['from'] != '2026-11-12' => ok({
-              'in_settled_kobo': 2500000,
-              'out_settled_kobo': 0,
-              'buckets': [
-                {'from': '${req.url.queryParameters['from']}T08:00:00Z', 'in_settled_kobo': 2500000, 'out_settled_kobo': 0, 'payments': 2},
-              ],
-            }),
-            '/v1/money/summary' => ok({
-              'in_settled_kobo': 9800000,
-              'out_settled_kobo': 0,
-              'buckets': [
-                {'from': '2026-11-12T07:00:00Z', 'in_settled_kobo': 3800000, 'out_settled_kobo': 0, 'payments': 2},
-                {'from': '2026-11-12T08:00:00Z', 'in_settled_kobo': 6000000, 'out_settled_kobo': 0, 'payments': 3},
-              ],
-            }),
-            '/v1/money/unmatched' => ok({
-              'payments': [
-                {'entry_id': 'E1', 'amount_kobo': 3500000, 'channel': 'paystack/main', 'received_at': '2026-11-12T08:40:00Z'},
-              ],
-            }),
-            '/v1/storefront/orders' => ok({
-              'orders': [
-                {'reference': 'ZA-14', 'status': 'received', 'customer': {'name': 'Nneka Eze'}, 'total_kobo': 4200000, 'created_at': '2026-11-12T08:50:00Z'},
-                {'reference': 'ZA-13', 'status': 'paid', 'customer': {'name': 'Ada Obi'}, 'total_kobo': 5800000, 'created_at': '2026-11-12T07:20:00Z', 'paid_at': '2026-11-12T07:30:00Z'},
-              ],
-            }),
-            '/v1/runs' => ok({
-              'runs': [
-                {'id': 'RN1', 'workflow': 'Chase overdue invoices', 'status': 'failed', 'started_at': '2026-11-12T06:00:00Z'},
-              ],
-            }),
-            '/v1/dashboard' => ok({
-              'runs': {'total': 12, 'failed': 1},
-            }),
-            '/v1/approvals' => ok({
-              'approvals': [_approval],
-            }),
-            '/v1/form-requests' => ok({'requests': []}),
-            '/v1/workflows' => ok({
-              'workflows': [
-                {
-                  'id': 'W1',
-                  'name': 'Morning reminder',
-                  'active_version': 3,
-                  'trigger': {
-                    'type': 'schedule',
-                    'config': {'cron': '0 9 * * 1-5'},
-                  },
-                  'recent': [1, 1, 0],
-                },
-              ],
-            }),
-            '/v1/onboarding' => ok({'items': <Object>[], 'done': 2, 'total': 2, 'complete': true, 'dismissed': true, 'self_serve': true}),
+            '/v1/taskiem-chat' => _ok({'messages': <Object>[]}),
+            '/v1/chat-briefing' => _ok(_briefing),
+            '/v1/chat-alerts' => _ok({'alerts': <Object>[]}),
             _ => null,
           };
         },
       ),
-      now: () => f.at,
+      now: () => DateTime.parse('2026-11-12T07:00:00Z'),
+    )..load();
+    chats.auth.me = _zainab(f);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TaskiemScreen(data: TaskiemData(chats, follow: false))));
+    await settle(t);
+
+    final film = Film.start(t, 'know-your-numbers');
+    film.say('Every morning, Zainab opens Taskiem and the briefing is there.', who: 'Zainab · Zuri Atelier');
+    await film.hold(3.6);
+    film.say("Yesterday's sales, with the week's bars, and what is owed.");
+    await film.hold(3.8);
+    film.say('Tiles show what is low and the deliveries going out today.');
+    await film.hold(3.6);
+
+    // Scene two: the Wallet tab, and Money from its card.
+    final g = Fixture('chats');
+    final auth = g.auth(
+      also: (req) async {
+        if (req.method != 'GET') return null;
+        final q = req.url.queryParameters;
+        return switch (req.url.path) {
+          '/v1/links' => _ok({'links': <Object>[], 'sent': <Object>[]}),
+          '/v1/settings/receive-money' => _ok(_receive),
+          '/v1/receive-money/balance' => _ok({'available_kobo': 38420000, 'ledger_kobo': 38420000, 'currency': 'NGN', 'at': '2026-11-12T08:58:00Z'}),
+          '/v1/saved/provider' => _ok({'owner': true, 'wallet': {'available': true, 'plan': true}, 'providers': <Object>[]}),
+          '/v1/money/summary' when q['from'] == '2026-11-12' => _ok(_summary('2026-11-12', '2026-11-12', today: true, inK: 9800000, outK: 1200000)),
+          '/v1/money/summary' when q['from'] == '2026-11-09' => _ok(_summary('2026-11-09', '2026-11-12', today: false, inK: 48500000, outK: 9400000)),
+          '/v1/money/summary' when q['from'] == '2026-11-05' => _ok(_summary('2026-11-05', '2026-11-05', today: true, inK: 2500000, outK: 0)),
+          '/v1/money/summary' => _ok(_summary(q['from'] ?? '', q['to'] ?? '', today: false, inK: 41000000, outK: 8000000)),
+          '/v1/money/entries' => _ok({
+            'entries': [
+              {'id': 'M1', 'movement': 'M1', 'kind': 'payment', 'direction': 'in', 'amount_kobo': 6000000, 'status': 'settled', 'channel': 'paystack/main', 'when': '2026-11-12T08:00:00Z', 'vendor': 'Nneka Eze', 'to_match': false, 'statuses': 1},
+              {'id': 'M2', 'movement': 'M2', 'kind': 'expense', 'direction': 'out', 'amount_kobo': 1200000, 'status': 'settled', 'channel': 'cash', 'when': '2026-11-11T15:00:00Z', 'description': 'Thread and zips', 'to_match': false, 'statuses': 1},
+            ],
+            'totals': {'count': 2, 'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'other_currencies': 0},
+            'channels': <Object>[],
+          }),
+          '/v1/money/spending' => _ok({'labels': <Object>[], 'unlabelled_kobo': 0, 'total_kobo': 0}),
+          '/v1/money/unmatched' => _ok({'payments': <Object>[]}),
+          '/v1/money/leaks' => _ok({'leaks': <Object>[], 'totals': {'open': 0, 'open_kobo': 0, 'recovered_kobo': 0}}),
+          _ => null,
+        };
+      },
     );
-    final me = Map<String, dynamic>.from(f.json('/v1/me'));
-    me['tenant_name'] = 'Zuri Atelier';
-    me['user'] = {...(me['user'] as Map<String, dynamic>), 'name': 'Zainab Yusuf'};
-    chats.auth.me = Me.fromJson(me);
+    auth.me = _zainab(g);
+    final chatsOfZuri = ChatsData(auth, now: () => g.at);
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
-        home: TodayTab(auth: chats.auth, now: () => _now),
+        home: HomeTabs(
+          count: () => 0,
+          tabs: [
+            (label: 'Chats', icon: 'b-chat', build: (_) => ChatsScreen(data: chatsOfZuri)),
+            (label: 'Wallet', icon: 'b-bank', build: (_) => WalletPage(auth: auth, now: () => _now, tab: true)),
+          ],
+        ),
       ),
     );
-  }
-
-  testWidgets('film: know your numbers', (t) async {
-    await open(t);
-    final f = Film.start(t, 'know-your-numbers');
-    f.say('Every morning, Zainab opens Today to see her business.', who: 'Zainab · Zuri Atelier');
-    await f.play(2.2); // the screen rises in; the figure counts up
-    await f.settle();
-    await f.hold(1.2);
-    f.say('Money in so far today, against a usual Thursday.');
-    await f.hold(3.0);
-
-    f.say('Sales by the hour show when the money came in.');
-    await f.drag(find.byType(TodayTab), const Offset(0, -330), seconds: 0.8);
-    await f.hold(3.0);
-
-    f.say('Orders today, and how many are waiting for her.');
-    await f.hold(3.4);
-
-    f.say('Under Needs you: a payment to approve, and one to match.');
-    await f.drag(find.byType(TodayTab), const Offset(0, -300), seconds: 0.8);
-    await f.hold(3.4);
-
-    final menu = find.byKey(const ValueKey('today-menu'));
-    f.say('How did the week go? She taps Sales in the menu.');
-    await t.ensureVisible(find.descendant(of: menu, matching: find.text('Sales')));
-    await t.pump();
-    await f.hold(0.8);
-    await f.tap(find.descendant(of: menu, matching: find.text('Sales')), then: 1.6);
-    await f.settle();
-    f.say('Then How we did this week.');
-    await f.hold(0.8);
-    await f.tap(find.bySemanticsLabel(RegExp(r'^How we did this week\. ')), then: 2.0);
-    await f.settle();
-    f.say('Taskiem answers: ₦2,871,000 this week, up 17%.');
-    await f.hold(3.4);
-    await f.finish();
+    await settle(t);
+    film.say('For the money itself, she taps Wallet in the bottom bar.', who: 'Zainab · Zuri Atelier');
+    await film.hold(2.4);
+    await film.tap(find.bySemanticsLabel('Wallet'), then: 1.2);
+    await settle(t);
+    await film.hold(1.4);
+    final money = find.bySemanticsLabel(RegExp(r'^Money: money in and out'));
+    film.say('Under the balance card, she taps the Money button.');
+    await film.hold(0.8);
+    await film.tap(money, then: 1.6);
+    await settle(t);
+    film.say("Today's money in and out, against a usual Thursday.");
+    await film.hold(4.0);
+    film.say('She scrolls to see the hours, the fees and the latest payments.');
+    await film.drag(find.byType(Scrollable).first, const Offset(0, -330), seconds: 0.8);
+    await film.hold(3.4);
+    film.say('Tap This week to see the week so far.');
+    await film.drag(find.byType(Scrollable).first, const Offset(0, 330), seconds: 0.6);
+    await film.hold(0.6);
+    await film.tap(find.bySemanticsLabel('This week'), then: 1.6);
+    await settle(t);
+    film.say("The week's money in, money out and net, set against last week.");
+    await film.hold(4.0);
+    await film.finish();
   }, skip: !filming);
 }

@@ -81,7 +81,7 @@ void main() {
     await film.play(2.2);
     await film.tap(find.bySemanticsLabel('Open tools'), then: 1.0);
     await film.settle();
-    film.say('Dami opens Sell from the tools.');
+    film.say('Dami opens the chat\'s tools, then taps Sell.');
     await film.hold(0.7);
     await film.tap(tile('Sell'), then: 1.2);
     await film.settle();
@@ -90,7 +90,7 @@ void main() {
     film.say('The Ankara dress comes in sizes and colours. Tap Choose.');
     await film.tap(find.bySemanticsLabel('Choose a size or colour of Ankara dress'), then: 1.0);
     await film.settle();
-    await film.hold(0.6);
+    await film.hold(1.2);
     film.say('She picks the exact size, 12, and the colour, Gold.');
     await film.tap(find.text('12'), then: 0.9);
     await film.tap(find.text('Gold'), then: 1.0);
@@ -105,14 +105,18 @@ void main() {
     await film.tap(find.bySemanticsLabel('Next'), then: 1.2);
     await film.settle();
     await film.hold(0.8);
-    film.say('Choose how it was paid: Transfer.');
+    film.say('Next, she chooses how it was paid: Transfer.');
     await film.tap(find.bySemanticsLabel('Transfer'), then: 1.0);
-    await film.hold(0.6);
+    await film.hold(1.0);
     film.say('Tap Record the sale. It is saved, and stock goes down.');
     await film.tap(find.bySemanticsLabel('Record the sale'), then: 0.8);
     await film.settle();
-    await film.play(2.5);
+    await film.hold(1.6);
+    film.say('The sale is in. Tap Close to go back to the chat.');
+    await film.tap(find.bySemanticsLabel('Close'), then: 0.8);
+    await film.settle();
+    await film.play(2.2);
     await film.finish();
-    expect(sent.single, 'POST /v1/stock/sales {"lines":[{"item_id":"dv-12-Gold","quantity":1}],"paid_how":"transfer"}');
+    expect(sent.single, 'POST /v1/stock/sales {"lines":[{"item_id":"dv-12-Gold","quantity":1}],"paid_how":"transfer","in_chat":true}');
   }, skip: !filming);
 }

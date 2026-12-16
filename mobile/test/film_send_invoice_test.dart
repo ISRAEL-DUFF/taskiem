@@ -36,6 +36,7 @@ void main() {
     await f.hold(0.8);
 
     f.say('Tap New invoice to make one for Nneka.');
+    await f.hold(0.9);
     await f.tap(find.bySemanticsLabel('New invoice'), then: 1.2);
     await f.settle();
 

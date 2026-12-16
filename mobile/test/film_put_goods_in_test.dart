@@ -94,7 +94,7 @@ void main() {
     await film.play(2.2);
     await film.tap(find.bySemanticsLabel('Open tools'), then: 1.0);
     await film.settle();
-    film.say('She opens Products, then taps Add product.');
+    film.say('From the tools, she opens Products and taps Add product.');
     await beat();
     await film.tap(tile('Products'), then: 1.2);
     await film.settle();
@@ -159,7 +159,7 @@ void main() {
     await film.tap(find.bySemanticsLabel('Done'), then: 0.6);
     await film.settle();
 
-    film.say('Colour: Green, Gold, Blue. The grid appears.');
+    film.say('Colour: she adds Green, Gold and Blue. The grid appears.');
     await film.tap(find.text('+ Add a choice'), then: 0.8);
     await film.settle();
     final colourBox = find.byType(EditableText).last;
@@ -193,7 +193,7 @@ void main() {
     await film.hold(0.5);
     await film.tap(find.bySemanticsLabel('Save changes'), then: 0.8);
     await film.settle();
-    await film.play(2.0);
+    await film.play(1.1);
     await film.finish();
   }, skip: !filming);
 }

@@ -1,5 +1,5 @@
 // A film: add staff (Episode 6, "Your team"). Zainab adds Dami to Zuri
-// Atelier from the Team page: Add staff, her name, her mobile number, what she
+// Atelier from Today (Your team, Staff): Add staff, her name, her mobile number, what she
 // does, Send the invitation. Then, a cut: the Team page after Dami has joined.
 // Joining is on WhatsApp, which is not a phone-app screen, so it is not drawn.
 // Set-up copied from team_pages_test.dart (StaffPage on recorded answers).
@@ -12,8 +12,9 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/chat/team_pages.dart';
+import 'package:taskiem/chat/today_tab.dart' show TodayTab;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -53,8 +54,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
     final f = Fixture('chats');
     http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
-    final chats = ChatsData(
-      f.auth(
+    final auth = f.auth(
         also: (req) async {
           final p = req.url.path;
           if (req.method == 'GET') {
@@ -66,11 +66,25 @@ void main() {
                   if (joined) {'id': 'S1', 'user_id': 'U2', 'name': 'Dami', 'in_at': '2026-11-12T07:12:00Z'},
                   {'id': 'S0', 'user_id': 'U1', 'name': 'Zainab Yusuf', 'in_at': '2026-11-12T06:58:00Z'},
                 ],
-                'in': <Object>[],
+                'in': [
+                  if (joined) {'id': 'S1', 'user_id': 'U2', 'name': 'Dami', 'in_at': '2026-11-12T07:12:00Z'},
+                  {'id': 'S0', 'user_id': 'U1', 'name': 'Zainab Yusuf', 'in_at': '2026-11-12T06:58:00Z'},
+                ],
                 'late': <Object>[],
               }),
               '/v1/roles' => ok({'roles': [{'name': 'owner'}, {'name': 'cashier'}]}),
               '/v1/staff/tasks' => ok({'give': true, 'people': <Object>[], 'tasks': <Object>[], 'repeats': <Object>[]}),
+              '/v1/chat/actions' => ok({'topics': <Object>[]}),
+              '/v1/approvals' => ok({'approvals': <Object>[]}),
+              '/v1/dashboard' => ok({'runs': {'total': 0, 'failed': 0}}),
+              '/v1/form-requests' => ok({'requests': <Object>[]}),
+              '/v1/money/summary' => ok({'in_settled_kobo': 0, 'out_settled_kobo': 0, 'buckets': <Object>[]}),
+              '/v1/money/unmatched' => ok({'payments': <Object>[]}),
+              '/v1/onboarding' => ok({'items': <Object>[]}),
+              '/v1/pages' => ok({'pages': <Object>[]}),
+              '/v1/runs' => ok({'runs': <Object>[]}),
+              '/v1/storefront/orders' => ok({'orders': <Object>[]}),
+              '/v1/workflows' => ok({'workflows': <Object>[]}),
               _ => null,
             };
           }
@@ -80,19 +94,31 @@ void main() {
           }
           return ok({'ok': true});
         },
-      ),
-      now: () => f.at,
     );
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: StaffPage(auth: chats.auth)));
+    final me = f.json('/v1/me');
+    me['tenant_name'] = 'Zuri Atelier';
+    (me['user'] as Map)
+      ..['name'] = 'Zainab Yusuf'
+      ..['email'] = 'zainab@zuriatelier.example';
+    auth.me = Me.fromJson(me);
+    final chats = ChatsData(auth, now: () => f.at);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TodayTab(auth: chats.auth, now: () => DateTime.utc(2026, 11, 12, 12))));
     await settle(t);
   }
 
   testWidgets('film: add staff', (t) async {
     await open(t);
     final f = Film.start(t, 'add-staff');
-    f.say('Zainab runs Zuri Atelier. She adds apprentice Dami on the Team page.', who: 'Zainab · Zuri Atelier');
+    f.say('Zainab runs Zuri Atelier. She adds apprentice Dami from Today.', who: 'Zainab · Zuri Atelier');
     await f.play(2.8);
+    f.say('Under Your team, she taps Staff.');
+    await f.drag(find.byType(Scrollable).first, const Offset(0, -420), seconds: 0.8);
+    await f.hold(0.6);
+    await f.tap(find.bySemanticsLabel(RegExp('^Staff')).first, then: 1.4);
+    await f.settle();
+    await f.hold(1.0);
     f.say('Tap Add staff to invite someone to join her team.');
+    await f.hold(0.6);
     await f.tap(find.bySemanticsLabel('Add staff'), then: 1.4);
     final name = find.descendant(of: find.bySemanticsLabel(RegExp('^Their name')), matching: find.byType(EditableText));
     final phone = find.descendant(of: find.bySemanticsLabel(RegExp('^Their mobile number')), matching: find.byType(EditableText));
@@ -118,6 +144,9 @@ void main() {
     // Cut: Dami has said yes on WhatsApp; the Team page as it is then.
     joined = true;
     await open(t);
+    await f.drag(find.byType(Scrollable).first, const Offset(0, -420), seconds: 0.8);
+    await f.tap(find.bySemanticsLabel(RegExp('^Staff')).first, then: 1.4);
+    await f.settle();
     f.say('Once Dami joins, she is on the Team page, in today.');
     await f.hold(3.2);
     await f.finish();
