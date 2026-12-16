@@ -138,6 +138,11 @@ type Line struct {
 	// package add up to PackageKobo.
 	PackageQty  int   `json:"package_qty,omitempty"`
 	PackageKobo int64 `json:"package_kobo,omitempty"`
+	// Kept: PriceKobo is the price the buyer was shown, charged although
+	// the item costs more now, as it was its price within SeenPriceKept
+	// (SeenPrice). The price check keeps it; a lower price there still
+	// wins.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // SealSubmission encrypts a submission for the inbox, bound to its

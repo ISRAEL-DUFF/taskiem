@@ -11494,6 +11494,10 @@
     "chat.approval.sent_on": {
       "text": "A fi ránṣẹ́ sí {channel}",
       "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Ṣọ́ọ̀bù rẹ ṣì ń fi iye àtijọ́ hàn. Yóò yípadà láàrin ìṣẹ́jú 15.",
+      "reviewed": false
     }
   }
 }

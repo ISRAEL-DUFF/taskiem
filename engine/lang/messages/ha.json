@@ -11493,6 +11493,10 @@
     "chat.approval.sent_on": {
       "text": "An aika zuwa {channel}",
       "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Shagonka har yanzu yana nuna tsohon farashi. Zai sabunta cikin minti 15.",
+      "reviewed": false
     }
   }
 }

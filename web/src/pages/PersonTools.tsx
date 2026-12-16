@@ -23,6 +23,7 @@ import {
   type ShopItem,
   type TheirShop,
 } from "../lib/personchat";
+import { bagChangedWords, keepTo } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
 import { addressLine, addressProblem, chosenAddress, keepProblem, MAX_ADDRESSES, SAVED_LINE_MAX, type SavedAddress } from "../lib/youorders";
 import { type PressedButton, type ToolStart } from "../lib/toolanswer";
@@ -347,6 +348,17 @@ export function ShopSheet({
     if (it && it.available && plainItem(it) && it.price_kobo !== undefined)
       setLines([{ item_id: it.id, name: it.name, price_kobo: it.price_kobo, quantity: 1 }]);
   }
+  // A bag brought from the shop, against the shop read now: each line at
+  // its price now, and what changed said before the order goes (docs/spec/
+  // storefronts.md, "Prices at once").
+  const [bagSaid, setBagSaid] = useState("");
+  const repriced = useRef(false);
+  if (s && basket && !repriced.current) {
+    repriced.current = true;
+    const k = keepTo(lines, s);
+    if (JSON.stringify(k.lines) !== JSON.stringify(lines)) setLines(k.lines);
+    setBagSaid(bagChangedWords(k));
+  }
   const qty = (id: string) => lines.find((l) => l.item_id === id)?.quantity ?? 0;
   const fee = fulfilment === "delivery" ? (s?.zones.find((z) => z.name === zone)?.fee_kobo ?? 0) : 0;
   const total = basketTotal(lines, fee);
@@ -386,7 +398,9 @@ export function ShopSheet({
         addressID = keptID.current;
       }
       const out = await postOnce<{ order: DoorOrder }>(`${base(chat)}/orders`, key.current, {
-        lines: lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity })),
+        // The price shown with each line: charged when it was the item's in
+        // the last two hours; a lower price now wins.
+        lines: lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, seen_price_kobo: l.price_kobo })),
         fulfilment: how,
         zone: delivering ? zone : "",
         address: delivering && !addressID ? address.trim() : "",
@@ -461,6 +475,11 @@ export function ShopSheet({
       )}
       {s && step === "check" && (
         <div className="pc-check">
+          {bagSaid && (
+            <p className="notice" role="status" data-testid="shop-bag-changed">
+              {bagSaid}
+            </p>
+          )}
           <ul className="pc-lines" aria-label="Your order">
             {lines.map((l) => (
               <li key={l.item_id}>
@@ -568,6 +587,11 @@ export function ShopSheet({
           <p>
             Your order {placed.reference} is with {business}. It is in this chat, and they will answer here.
           </p>
+          {(placed.price_notes?.length ?? 0) > 0 && (
+            <p className="notice" role="status" data-testid="shop-price-notes">
+              {placed.price_notes?.join(". ")}.
+            </p>
+          )}
           {s?.payment === "at_order" && <PayButton chat={chat} order={{ ...placed, due_kobo: placed.total_kobo }} businessId={businessId} />}
           <button type="button" className="tk-btn soft" onClick={() => setShut(true)}>
             Back to the chat

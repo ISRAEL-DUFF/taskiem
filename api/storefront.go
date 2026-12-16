@@ -258,6 +258,41 @@ func (s *Server) refreshStorefrontCatalogue(w http.ResponseWriter, r *http.Reque
 // their data tables. A failure to read a table keeps the old copy and
 // records why.
 func (s *Server) SyncStorefront(ctx context.Context, tenant uuid.UUID) error {
+	_, err := s.syncStorefront(ctx, tenant)
+	return err
+}
+
+// shopPriceLate is what the owner is told when a price they changed could
+// not reach their shop's copy (docs/spec/storefronts.md, "Prices at once").
+const shopPriceLate = "Saved, but your shop still shows the old price. It will update within 15 minutes."
+
+// syncShopPrices is SyncStorefront after a price was written, as the
+// write's last step: "" when the shop has the price now (its copy's prices
+// are written before moderation, so a refresh that fails on a name or a
+// photo still carries them), else shopPriceLate. The failure is logged.
+func (s *Server) syncShopPrices(ctx context.Context, tenant uuid.UUID) string {
+	in, err := s.syncStorefront(ctx, tenant)
+	if err != nil && !errors.Is(err, storefront.ErrNotFound) {
+		s.Logger.Warn("storefront: refreshing the catalogue after a price", "tenant", tenant, "prices_in", in, "err", err)
+	}
+	if in || errors.Is(err, storefront.ErrNotFound) {
+		return ""
+	}
+	return shopPriceLate
+}
+
+// syncStorefront is SyncStorefront, saying whether the catalogue's prices
+// reached the copy (true too when there is no catalogue).
+func (s *Server) syncStorefront(ctx context.Context, tenant uuid.UUID) (bool, error) {
+	pricesIn := false
+	err := s.syncStorefrontInto(ctx, tenant, &pricesIn)
+	return pricesIn, err
+}
+
+func (s *Server) syncStorefrontInto(ctx context.Context, tenant uuid.UUID, pricesIn *bool) error {
+	if s.failShopRefresh {
+		return errors.New("the shop's copy could not be refreshed")
+	}
 	var sf storefront.Storefront
 	var table datatables.Table
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -275,6 +310,7 @@ func (s *Server) SyncStorefront(ctx context.Context, tenant uuid.UUID) error {
 		return err
 	}
 	if sf.CatalogueTable == nil {
+		*pricesIn = true
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 			return storefront.SyncCatalogue(ctx, tx, tenant, nil)
 		}); err != nil {
@@ -329,6 +365,22 @@ func (s *Server) SyncStorefront(ctx context.Context, tenant uuid.UUID) error {
 	}
 	// The page lists a product, not its sizes and colours one by one.
 	items = storefront.PublicItems(items)
+	// Its prices first, into the copy as they are, with no wait on the
+	// moderation below (a price is neither words nor a photo), and to the
+	// linked buyers who see this shop at once (docs/spec/storefronts.md,
+	// "Prices at once").
+	var moved int
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		moved, err = storefront.SetCopyPrices(ctx, tx, tenant, items)
+		return err
+	}); err != nil {
+		return err
+	}
+	*pricesIn = true
+	if moved > 0 {
+		s.shopPricesToLinks(ctx, tenant)
+	}
 	// A live page's items are checked as they are copied (moderation.go),
 	// with no transaction open while the model answers.
 	checked, err := s.moderateItems(ctx, tenant, items)
@@ -1029,6 +1081,21 @@ func (s *Server) storefrontQR(w http.ResponseWriter, r *http.Request) {
 // again (docs/spec/business-chat-tools.md §2). On its own transaction, so
 // a link that cannot be read never undoes the storefront's copy; a failure
 // is logged, and the next copy tries again.
+// shopPricesToLinks writes at once the copies of the shop the linked
+// buyers who see it have, where they differ (a price changed).
+func (s *Server) shopPricesToLinks(ctx context.Context, tenant uuid.UUID) {
+	var due []uuid.UUID
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		due, err = links.StorefrontPricesChangedTx(ctx, tx, tenant)
+		return err
+	}); err != nil {
+		s.Logger.Warn("links: putting storefront prices to mirror", "tenant", tenant, "err", err)
+		return
+	}
+	s.mirrorPrices(ctx, tenant, due)
+}
+
 func (s *Server) storefrontToLinks(ctx context.Context, tenant uuid.UUID) {
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		return links.StorefrontChangedTx(ctx, tx, tenant)

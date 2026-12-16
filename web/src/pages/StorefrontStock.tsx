@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get, patch, post, postOnce } from "../api";
 import { Icon } from "../icons";
+import { toast } from "../toast";
 import {
   EmptyState,
   ErrorBox,
@@ -968,16 +969,15 @@ function ChangeModal({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(
-            async () => (
-              await patch(
-                `/v1/stock/items/${encodeURIComponent(edit.id)}`,
-                changeRequest(before, f),
-              ),
-              onSaved()
-            ),
-            "Saved",
-          );
+          void act.run(async () => {
+            const r = await patch<{ shop_note?: string }>(
+              `/v1/stock/items/${encodeURIComponent(edit.id)}`,
+              changeRequest(before, f),
+            );
+            onSaved();
+            // A price saved that the shop does not show yet: said so.
+            toast(r?.shop_note || "Saved");
+          }, false);
         }}
       >
         <p className="hint">{soldAsLine(row)}.</p>

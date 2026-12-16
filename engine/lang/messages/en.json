@@ -13258,6 +13258,11 @@
       "text": "Sent to {channel}",
       "reviewed": true,
       "context": "In the Taskiem chat: an approval request also sent on a chat app; {channel} is Telegram, WhatsApp or Slack"
+    },
+    "wa.shop.price_late": {
+      "text": "Your shop still shows the old price. It will update within 15 minutes.",
+      "reviewed": true,
+      "context": "After a price change saved that could not reach the shop yet"
     }
   }
 }

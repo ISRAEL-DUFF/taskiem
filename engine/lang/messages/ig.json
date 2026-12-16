@@ -11493,6 +11493,10 @@
     "chat.approval.sent_on": {
       "text": "E zigara ya na {channel}",
       "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Ụlọ ahịa gị ka na-egosi ọnụahịa ochie. Ọ ga-agbanwe n'ime nkeji 15.",
+      "reviewed": false
     }
   }
 }

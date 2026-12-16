@@ -331,8 +331,14 @@ export function ProductForm({
     if (shown !== item.available) change.available = shown;
     if (category.trim() !== (item.category ?? ""))
       change.category = category.trim();
+    let shopNote = "";
     if (Object.keys(change).length) {
-      await patch(`/v1/stock/items/${encodeURIComponent(item.id)}`, change);
+      const r = await patch<{ shop_note?: string }>(
+        `/v1/stock/items/${encodeURIComponent(item.id)}`,
+        change,
+      );
+      // A price saved that the shop does not show yet: said so.
+      shopNote = r?.shop_note ?? "";
       said.push("Saved");
     }
     if (
@@ -376,6 +382,7 @@ export function ProductForm({
       });
       said.push("Counted");
     }
+    if (shopNote) return shopNote;
     return said.length ? `${name.trim() || item.name}: saved` : null;
   };
   if (sizesOpen)

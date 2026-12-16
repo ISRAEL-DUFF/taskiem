@@ -11729,6 +11729,10 @@
     "chat.approval.sent_on": {
       "text": "E don go {channel}",
       "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Your shop still dey show the old price. E go change inside 15 minutes.",
+      "reviewed": false
     }
   }
 }

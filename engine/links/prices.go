@@ -588,26 +588,40 @@ func ShopPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) (name 
 // storefront does not show, the same prices) writes nothing. The copies
 // are written a little later, so a run of changes is written once.
 func StorefrontChangedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
+	_, err := storefrontChangedTx(ctx, tx, tenant, StorefrontSettle)
+	return err
+}
+
+// StorefrontPricesChangedTx is StorefrontChangedTx for a price changed:
+// the links whose copy differs are due now, and answered, for their
+// copies to be written at once (a buyer ordering from them is charged
+// what the seller asks now).
+func StorefrontPricesChangedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
+	return storefrontChangedTx(ctx, tx, tenant, 0)
+}
+
+func storefrontChangedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, after time.Duration) ([]uuid.UUID, error) {
+	var due []uuid.UUID
 	list, _, err := ListTx(ctx, tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT link_id FROM price_list_shares WHERE tenant_id = $1`, tenant)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	shared, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
-		return err
+		return nil, err
 	}
 	items, err := storefrontItemsTx(ctx, tx, tenant)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	now := shopHash(items)
 	rows, err = tx.Query(ctx, `SELECT link_id, hash FROM link_shop_offers WHERE tenant_id = $1`, tenant)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	written := map[uuid.UUID]string{}
 	for rows.Next() {
@@ -615,13 +629,13 @@ func StorefrontChangedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error
 		var h string
 		if err := rows.Scan(&l, &h); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		written[l] = h
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	for _, l := range list {
 		if l.State != Active || slices.Contains(shared, l.ID) {
@@ -631,11 +645,12 @@ func StorefrontChangedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error
 		if h, ok := written[l.ID]; (ok && h == now) || (!ok && len(items) == 0) {
 			continue
 		}
-		if err := dueSoonTx(ctx, tx, tenant, l.ID, StorefrontSettle); err != nil {
-			return err
+		if err := dueSoonTx(ctx, tx, tenant, l.ID, after); err != nil {
+			return nil, err
 		}
+		due = append(due, l.ID)
 	}
-	return nil
+	return due, nil
 }
 
 // dueSoonTx puts a link's prices on the list to mirror after a while,
@@ -727,6 +742,16 @@ func MirrorPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) erro
 		ON CONFLICT (tenant_id, link_id) DO UPDATE SET name = EXCLUDED.name, updated_at = now()`, buyer, link, name); err != nil {
 		return err
 	}
+	// Each price kept with its time in the buyer's business, for an order
+	// sent at a price it was shown before it changed (docs/spec/
+	// storefronts.md, "Prices at once").
+	kept := map[string]int64{}
+	for id, it := range Flat(items) {
+		kept[MirrorPriceKey(link, id)] = it.PriceKobo
+	}
+	if err := storefront.KeepPriceMap(ctx, tx, buyer, kept); err != nil {
+		return err
+	}
 	for i, it := range items {
 		// A link's own price stands whatever the quantity: no breaks.
 		breaks := it.Breaks
@@ -751,6 +776,10 @@ func MirrorPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) erro
 	}
 	return nil
 }
+
+// MirrorPriceKey is a linked supplier's item in the buyer's price history
+// (storefront.KeepPriceMap): link:<link>:<their item id>.
+func MirrorPriceKey(link uuid.UUID, item string) string { return "link:" + link.String() + ":" + item }
 
 // SupplierPrices is a linked supplier's prices, as the buyer sees them.
 type SupplierPrices struct {

@@ -898,8 +898,11 @@ class _ProductFormState extends State<ProductForm> {
     if (name.isNotEmpty && name != _it['name']) change['name'] = name;
     if (_shown != (_it['available'] == true)) change['available'] = _shown;
     if (_category.text.trim() != (_it['category'] as String? ?? '')) change['category'] = _category.text.trim();
+    String? shopNote;
     if (change.isNotEmpty) {
-      await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_id)}', body: change);
+      final r = await _t.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_id)}', body: change);
+      // A price saved that the shop does not show yet: the server says so.
+      if (r is Map && r['shop_note'] is String && (r['shop_note'] as String).isNotEmpty) shopNote = r['shop_note'] as String;
       said.add('Saved');
     }
     final chosen = _chosen;
@@ -930,6 +933,7 @@ class _ProductFormState extends State<ProductForm> {
       );
       said.add('Counted');
     }
+    if (shopNote != null) return shopNote;
     return said.isEmpty ? null : '${name.isEmpty ? _it['name'] : name}: saved';
   }
 

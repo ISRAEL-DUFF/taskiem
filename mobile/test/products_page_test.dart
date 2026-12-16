@@ -56,7 +56,7 @@ Future<void> _settle(WidgetTester t) async {
   }
 }
 
-Future<List<String>> _open(WidgetTester t, ProductsDo does, {String? name, String? price, double height = 844}) async {
+Future<List<String>> _open(WidgetTester t, ProductsDo does, {String? name, String? price, double height = 844, String? shopNote}) async {
   t.view.physicalSize = Size(390, height);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -86,7 +86,7 @@ Future<List<String>> _open(WidgetTester t, ProductsDo does, {String? name, Strin
         };
       }
       sent.add('${req.method} $p ${req.body}');
-      return ok({'item': _items.first});
+      return ok({'item': _items.first, 'shop_note': ?shopNote});
     }),
     now: () => f.at,
   );
@@ -164,6 +164,21 @@ void main() {
     await _settle(t);
     expect(sent.last, 'PATCH /v1/stock/items/jollof {"price_kobo":250000}');
     expect(find.text('Jollof Rice is now ₦2,500'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a price saved the shop does not show yet: the toast says so', (t) async {
+    const note = 'Saved, but your shop still shows the old price. It will update within 15 minutes.';
+    final sent = await _open(t, ProductsDo.price, shopNote: note);
+    await t.tap(find.text('Jollof Rice'));
+    await _settle(t);
+    await t.enterText(find.byType(EditableText).last, '2500');
+    await _settle(t);
+    await t.tap(find.text('Change to ₦2,500'));
+    await _settle(t);
+    expect(sent.last, 'PATCH /v1/stock/items/jollof {"price_kobo":250000}');
+    expect(find.text(note), findsOneWidget);
+    expect(find.text('Jollof Rice is now ₦2,500'), findsNothing);
     await t.pump(const Duration(seconds: 6));
   });
 

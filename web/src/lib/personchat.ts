@@ -263,6 +263,8 @@ export interface DoorOrder {
   pay_from_wallet?: boolean;
   /** The rider's progress, once a rider holds it. */
   delivery?: DeliveryProgress;
+  /** On an order just placed: each line charged other than shown ("Jollof rice is now ₦2,500"). */
+  price_notes?: string[];
   created_at: string;
 }
 
