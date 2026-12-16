@@ -48,39 +48,41 @@
     "food-sell-at-counter": {
       "en": [
         "A customer orders lunch. Tunde takes it.",
-        "Tunde opens Sell.",
-        "Two jollof rice.",
-        "One zobo.",
+        "Tunde opens Sell from the tools.",
+        "Two jollof rice. One more, twice.",
+        "One zobo, one thousand five hundred naira.",
         "The total is eight thousand, five hundred.",
-        "Paid by transfer.",
-        "He records the sale."
+        "Paid by transfer, as the customer did.",
+        "He records the sale. It is saved.",
+        "The sale is in. He taps Close."
       ],
       "pcm": [
         "Customer order lunch. Tunde take am.",
-        "Tunde open Sell.",
-        "Two jollof rice.",
-        "One zobo.",
+        "Tunde open Sell from the tools.",
+        "Two jollof rice, tap two times.",
+        "One zobo, one thousand five hundred naira.",
         "The total na eight thousand, five hundred.",
-        "Dem pay by transfer.",
-        "He record the sale."
+        "Dem pay by transfer, as customer do.",
+        "He record the sale. E don save.",
+        "The sale don enter. He tap Close."
       ]
     },
     "food-customer-order": {
       "en": [
         "Chioma messages on WhatsApp, and Taskiem reads it into an order.",
-        "Two jollof rice and a zobo.",
-        "Ada adds the delivery fee.",
-        "She saves it.",
-        "Then Confirm.",
-        "The order is confirmed."
+        "Two jollof rice, one zobo and the total.",
+        "Chioma wants delivery. Ada types the fee, fifteen hundred.",
+        "She taps Save to keep it.",
+        "Ten thousand naira. She taps Confirm.",
+        "The order is confirmed as AK-1, ten thousand naira."
       ],
       "pcm": [
         "Chioma message for WhatsApp, and Taskiem read am into order.",
-        "Two jollof rice and zobo.",
-        "Ada add the delivery fee.",
-        "She save am.",
-        "Then Confirm.",
-        "The order don confirm."
+        "Two jollof rice, one zobo and the total.",
+        "Chioma want delivery. Ada type the fee.",
+        "She tap Save to keep am.",
+        "Ten thousand naira. She tap Confirm.",
+        "The order don confirm as AK-1, ten thousand naira."
       ]
     }
   }

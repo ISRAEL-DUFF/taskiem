@@ -8,54 +8,54 @@
   "reel": [
     {
       "film": "food-open-your-shop",
-      "from": 19.8,
-      "to": 31.7,
+      "from": 24.0,
+      "to": 34.5,
       "tag": "Episode 1 · Open your shop",
-      "caption": "Ada signs up and sets up her business in minutes.",
+      "caption": "Ada starts her business: a name, then I sell things.",
       "narration": {
-        "en": "Ada signs up and sets up her business in minutes.",
-        "pcm": "Ada sign up and set up her business for few minutes."
+        "en": "Ada starts her business with a name and what she sells.",
+        "pcm": "Ada start her business with name and wetin she dey sell."
       }
     },
     {
       "film": "food-put-goods-in",
-      "from": 21.9,
-      "to": 33.1,
+      "from": 27.6,
+      "to": 38.0,
       "tag": "Episode 2 · Put your goods in",
-      "caption": "A party pack in every size, each counted.",
+      "caption": "A party pack in sizes of 5, 10 and 20 plates.",
       "narration": {
-        "en": "A party pack in every size, each with its own count.",
-        "pcm": "Party pack for every size, each get im own count."
+        "en": "One party pack in three sizes, each with its own count.",
+        "pcm": "One party pack for three sizes, each get im own count."
       }
     },
     {
       "film": "food-customer-order",
       "from": 0.0,
-      "to": 14.6,
+      "to": 11.6,
       "tag": "Episode 3 · Take orders",
       "caption": "A WhatsApp order becomes an order card.",
       "narration": {
-        "en": "When a customer orders on WhatsApp, Taskiem turns it into an order.",
-        "pcm": "When customer order for WhatsApp, Taskiem go turn am to order."
+        "en": "When a customer orders on WhatsApp, Taskiem reads it into an order.",
+        "pcm": "When customer order for WhatsApp, Taskiem go read am into order."
       }
     },
     {
       "film": "food-match-payment",
-      "from": 8.8,
-      "to": 21.1,
+      "from": 0.0,
+      "to": 11.8,
       "tag": "Episode 4 · Get paid",
-      "caption": "Money arrives and finds its invoice.",
+      "caption": "Money arrives, naming no invoice, and she matches it.",
       "narration": {
-        "en": "When the money arrives, she matches it to the invoice in one tap.",
-        "pcm": "When money enter, she go match am to the invoice with one tap."
+        "en": "When money arrives with no invoice named, she matches it in one tap.",
+        "pcm": "When money enter without invoice name, she go match am with one tap."
       }
     },
     {
       "film": "food-deliver",
-      "from": 8.2,
-      "to": 20.0,
+      "from": 16.8,
+      "to": 27.6,
       "tag": "Episode 5 · Deliver",
-      "caption": "A rider takes it, and she follows it.",
+      "caption": "A rider takes it, and she follows it to the door.",
       "narration": {
         "en": "A rider takes the order, and she follows it to the door.",
         "pcm": "Rider go carry the order, and she go follow am reach door."
@@ -63,8 +63,8 @@
     },
     {
       "film": "food-tasks-and-handover",
-      "from": 21.7,
-      "to": 34.1,
+      "from": 37.7,
+      "to": 48.1,
       "tag": "Episode 6 · Your team",
       "caption": "Tunde hands the shift over, cash counted.",
       "narration": {
@@ -75,7 +75,7 @@
     {
       "film": "food-reorder",
       "from": 0.0,
-      "to": 13.2,
+      "to": 10.2,
       "tag": "Episode 7 · Your suppliers",
       "caption": "Rice running low? Reorder in a few taps.",
       "narration": {
@@ -85,19 +85,19 @@
     },
     {
       "film": "food-a-deal",
-      "from": 12.2,
-      "to": 26.6,
+      "from": 16.0,
+      "to": 27.4,
       "tag": "Episode 8 · Sell to businesses",
-      "caption": "A deal, within the limits she sets.",
+      "caption": "A deal under her lowest price waits for her OK.",
       "narration": {
-        "en": "Rivers Foods haggles. Tunde deals within her limits, and she approves the rest.",
-        "pcm": "Rivers Foods dey haggle. Tunde go deal inside her limits, and she go approve the rest."
+        "en": "Tunde cannot go under her lowest price, so the deal waits for Ada's OK.",
+        "pcm": "Tunde no fit go under her lowest price, so the deal go wait for Ada OK."
       }
     },
     {
       "film": "food-know-your-numbers",
       "from": 0.0,
-      "to": 10.6,
+      "to": 11.0,
       "tag": "Episode 9 · Know your numbers",
       "caption": "Her morning, in one card.",
       "narration": {
@@ -108,7 +108,7 @@
     {
       "film": "food-approve-a-payment",
       "from": 8.4,
-      "to": 21.0,
+      "to": 20.0,
       "tag": "Episode 10 · Keep it safe",
       "caption": "Nothing goes out without her OK.",
       "narration": {

@@ -47,48 +47,52 @@
   "narration": {
     "food-a-deal": {
       "en": [
-        "Rivers Foods makes an offer.",
+        "Rivers offers eight hundred thousand for twenty packs.",
         "Tunde taps Counter.",
-        "He counters: eight hundred and forty thousand.",
-        "He sends it.",
-        "Rivers counters, under Ada's lowest price.",
+        "He types eight hundred forty thousand. It shows 2% off.",
+        "He taps Send counter.",
+        "Rivers counters at eight hundred twenty thousand.",
         "Tunde taps Accept.",
-        "It waits for Ada's OK.",
-        "Ada sees it in Taskiem.",
-        "She taps Agree.",
-        "Agreed at eight hundred and twenty thousand."
+        "It is not agreed. It waits for Ada.",
+        "Ada sees it, and why it waits.",
+        "She taps Agree at that price.",
+        "The deal is agreed. The card goes."
       ],
       "pcm": [
-        "Rivers Foods make offer.",
+        "Rivers offer eight hundred thousand for twenty packs.",
         "Tunde tap Counter.",
-        "E counter: eight hundred and forty thousand.",
-        "E send am.",
-        "Rivers counter, under Ada lowest price.",
+        "He type eight hundred forty thousand. E show 2% off.",
+        "He tap Send counter.",
+        "Rivers counter at eight hundred twenty thousand.",
         "Tunde tap Accept.",
-        "E dey wait for Ada OK.",
-        "Ada see am for Taskiem.",
-        "She tap Agree.",
-        "Dem agree for eight hundred and twenty thousand."
+        "E never agree. E wait for Ada.",
+        "Ada see am, and why e dey wait.",
+        "She tap Agree for that price.",
+        "The deal don set. The card go."
       ]
     },
     "food-price-list": {
       "en": [
         "Ada shares a price list with Rivers Foods.",
-        "A lower price for more.",
-        "Under Party pack.",
-        "From ten packs, forty-three thousand each.",
-        "Save.",
-        "A lowest price: forty-one thousand, five hundred.",
-        "Staff can agree down to it, never under."
+        "She opens Price lists, then the list for Rivers Foods.",
+        "She taps Lower price for more.",
+        "From ten packs, forty-three thousand naira each.",
+        "She taps Save. The list keeps it.",
+        "She opens the list again. The price for ten packs is lower.",
+        "Next, Products, then the party pack.",
+        "She sets a lowest price: forty-one thousand five hundred naira.",
+        "She taps Save changes. Tunde cannot go lower."
       ],
       "pcm": [
         "Ada share price list with Rivers Foods.",
-        "Lower price for more.",
-        "Under Party pack.",
-        "From ten packs, forty-three thousand each.",
-        "Save.",
-        "Lowest price: forty-one thousand, five hundred.",
-        "Staff fit agree down to am, never under."
+        "She open Price lists, then the list for Rivers Foods.",
+        "She tap Lower price for more.",
+        "From ten packs, forty-three thousand naira each.",
+        "She tap Save. The list keep am.",
+        "She open the list again. Price for ten packs don drop.",
+        "Next, Products, then the party pack.",
+        "She set lowest price: forty-one thousand five hundred naira.",
+        "She tap Save. Tunde no fit go lower."
       ]
     }
   }

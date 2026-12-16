@@ -47,34 +47,36 @@
   "narration": {
     "food-find-a-supplier": {
       "en": [
-        "Ada needs rice. She opens Find a business.",
-        "She searches for rice.",
-        "Bayo Rice Mills is listed. She taps Connect.",
-        "The request goes to Bayo."
+        "Ada needs rice. She looks at Chats.",
+        "She taps the plus: Find a business to link with.",
+        "She types rice in the search box.",
+        "Bayo Rice Mills, at Mile 12, is listed. She taps Connect.",
+        "The request goes to Bayo. His card says Requested."
       ],
       "pcm": [
-        "Ada need rice. She open Find a business.",
-        "She search for rice.",
-        "Bayo Rice Mills dey the list. She tap Connect.",
-        "The request go to Bayo."
+        "Ada need rice. She look Chats.",
+        "She tap the plus: Find a business to link with.",
+        "She type rice for the search box.",
+        "Bayo Rice Mills, for Mile 12, dey the list. She tap Connect.",
+        "The request go reach Bayo. His card say Requested."
       ]
     },
     "food-reorder": {
       "en": [
-        "The rice is running low, and Taskiem says so.",
-        "Reorder twenty.",
-        "Bayo's price list opens, with the order filled in.",
+        "The rice is low: four left. Taskiem tells Ada.",
+        "She taps Reorder 20 from Bayo.",
+        "Bayo's price list opens, with twenty bags in the order.",
         "She taps Review order.",
-        "Twenty bags: six hundred and fifty thousand naira. Place order.",
-        "The order is sent."
+        "Twenty bags, six hundred fifty thousand naira. Place order.",
+        "The order goes to Bayo."
       ],
       "pcm": [
-        "The rice dey finish, and Taskiem talk am.",
-        "Reorder twenty.",
-        "Bayo price list open, with the order don fill.",
+        "Rice dey low: four left. Taskiem tell Ada.",
+        "She tap Reorder 20 from Bayo.",
+        "Bayo price list open, with twenty bags inside.",
         "She tap Review order.",
-        "Twenty bags: six hundred and fifty thousand naira. Place order.",
-        "The order don go."
+        "Twenty bags, six hundred fifty thousand naira. Place order.",
+        "The order go reach Bayo."
       ]
     }
   }

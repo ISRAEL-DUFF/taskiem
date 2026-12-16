@@ -48,45 +48,39 @@
     "food-send-invoice": {
       "en": [
         "The office lunch is eaten.",
-        "Ada opens the tools.",
+        "Ada opens the chat's tools.",
         "She taps Invoices.",
-        "Then New invoice.",
-        "Who it is for, and a phone number.",
-        "What it is for, and how much: thirty-seven thousand, five hundred.",
-        "Send it: Chinedu gets a pay link by text.",
-        "The invoice shows as Sent."
+        "She taps New invoice.",
+        "It is for Chinedu Okonkwo, with his phone number.",
+        "Office lunch, fifteen packs, thirty-seven thousand five hundred naira.",
+        "She taps Send it. Taskiem texts Chinedu the invoice.",
+        "Back in Invoices, INV-0014 shows as Sent."
       ],
       "pcm": [
         "The office don chop lunch.",
-        "Ada open the tools.",
+        "Ada open the chat tools.",
         "She tap Invoices.",
-        "Then New invoice.",
-        "Who e be for, and phone number.",
-        "Wetin e be for, and how much: thirty-seven thousand, five hundred.",
-        "Send am: Chinedu go get pay link for text.",
-        "The invoice show as Sent."
+        "She tap New invoice.",
+        "E be for Chinedu Okonkwo, with his phone number.",
+        "Office lunch, fifteen packs, thirty-seven thousand five hundred naira.",
+        "She tap Send it. Taskiem text Chinedu the invoice.",
+        "Back for Invoices, INV-0014 show as Sent."
       ]
     },
     "food-match-payment": {
       "en": [
-        "A transfer arrives.",
-        "Ada opens the tools, then Money.",
-        "She taps To match.",
-        "The payment: thirty-seven thousand, five hundred.",
-        "Match to an invoice.",
-        "She picks Chinedu's invoice.",
-        "Match it, and it counts towards the invoice.",
-        "Back in Invoices, it shows as Paid."
+        "A transfer arrives, naming no invoice. A card shows.",
+        "The card suggests INV-0014, Chinedu's.",
+        "She taps Match on INV-0014.",
+        "Matched. INV-0014 is now paid.",
+        "In the chat's tools, Invoices shows INV-0014 as Paid."
       ],
       "pcm": [
-        "Transfer enter.",
-        "Ada open the tools, then Money.",
-        "She tap To match.",
-        "The payment: thirty-seven thousand, five hundred.",
-        "Match to an invoice.",
-        "She pick Chinedu invoice.",
-        "Match am, and e go count for the invoice.",
-        "Back for Invoices, e show as Paid."
+        "Transfer enter, no name any invoice. Card show.",
+        "The card suggest INV-0014, Chinedu own.",
+        "She tap Match on INV-0014.",
+        "Matched. INV-0014 don pay.",
+        "For the chat tools, Invoices show INV-0014 as Paid."
       ]
     }
   }

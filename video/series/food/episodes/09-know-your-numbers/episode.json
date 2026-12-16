@@ -9,8 +9,8 @@
     "food-know-your-numbers"
   ],
   "recap": {
-    "en": "It is eight in the morning. Ada opens Taskiem.",
-    "pcm": "Na eight for morning. Ada open Taskiem."
+    "en": "It is morning. Ada opens Taskiem.",
+    "pcm": "Na morning. Ada open Taskiem."
   },
   "bridge": {
     "en": "The day is moving, and so is the money. How does Ada keep it safe?",
@@ -46,20 +46,26 @@
   "narration": {
     "food-know-your-numbers": {
       "en": [
-        "At eight, Ada opens Taskiem.",
-        "Yesterday's sales: up twelve percent.",
-        "Owed, low stock, and deliveries today.",
-        "She taps Got it.",
-        "Later, she types briefing, and the card comes back.",
-        "And Today shows the day so far."
+        "Every morning, the briefing is waiting for Ada.",
+        "Yesterday's sales, the week's bars, and what is owed.",
+        "Tiles show what is low and today's deliveries.",
+        "For the money itself, she taps Wallet.",
+        "She taps the Money button.",
+        "Today's money in and out, against a usual day.",
+        "She scrolls to the hours, fees and latest payments.",
+        "She taps This week.",
+        "The week's money in, money out and net."
       ],
       "pcm": [
-        "For eight, Ada open Taskiem.",
-        "Yesterday sales: up twelve percent.",
-        "Wetin dem owe her, wetin dey finish, and deliveries today.",
-        "She tap Got it.",
-        "Later, she type briefing, and the card come back.",
-        "And Today show the day so far."
+        "Every morning, the briefing dey wait for Ada.",
+        "Yesterday sales, week bars, and wetin dem owe.",
+        "Tiles show wetin low and today deliveries.",
+        "For the money itself, she tap Wallet.",
+        "She tap the Money button.",
+        "Today money in and out, against usual day.",
+        "She scroll to the hours, fees and latest payments.",
+        "She tap This week.",
+        "The week money in, money out and net."
       ]
     }
   }

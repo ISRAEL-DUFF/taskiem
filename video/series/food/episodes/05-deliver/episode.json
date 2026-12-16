@@ -46,24 +46,28 @@
   "narration": {
     "food-deliver": {
       "en": [
-        "Chioma's order needs a rider.",
+        "Chioma's lunch needs a rider.",
+        "Ada opens Taskiem on Chats.",
         "She taps Assign rider.",
-        "Emeka is free, and covers Yaba.",
-        "Later, the Orders tab lists the order.",
-        "Emeka is offered it.",
-        "Emeka accepts.",
-        "He picks it up. On the way.",
-        "Delivered, paid in cash at the door."
+        "She picks Emeka, who covers Yaba.",
+        "Back to Chats, then Orders.",
+        "The Orders tab lists the order. She opens it.",
+        "Emeka is offered the delivery.",
+        "Emeka accepts. His name shows.",
+        "Emeka picks it up, on the way.",
+        "Delivered, paid ten thousand naira in cash."
       ],
       "pcm": [
-        "Chioma order need rider.",
+        "Chioma lunch need rider.",
+        "Ada open Taskiem for Chats.",
         "She tap Assign rider.",
-        "Emeka free, and e dey cover Yaba.",
-        "Later, the Orders tab go list the order.",
+        "She pick Emeka, who dey cover Yaba.",
+        "Back to Chats, then Orders.",
+        "Orders tab show the order. She open am.",
         "Dem offer Emeka the delivery.",
-        "Emeka accept.",
-        "E pick am up. E dey road.",
-        "E don deliver, dem pay cash for door."
+        "Emeka accept. His name show.",
+        "Emeka pick am up, e dey road.",
+        "Delivered. Dem pay ten thousand naira cash."
       ]
     }
   }
