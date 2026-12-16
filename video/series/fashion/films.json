@@ -1,6 +1,57 @@
 {
-  "_note": "Options for composing each film: the phone's clock ('time') and theme. Films not listed use 13:00 and light.",
-  "know-your-numbers": {"time": "10:30"},
-  "price-list": {"time": "10:00"},
-  "a-deal": {"time": "10:15"}
+ "_note": "Phone clock for each film when composing (default 13:00, light); end trims a film (seconds). No film needs a trim after the re-render on the current app (main 5436991b).",
+ "open-your-shop": {
+  "time": "13:00"
+ },
+ "be-found": {
+  "time": "13:00"
+ },
+ "put-goods-in": {
+  "time": "13:00"
+ },
+ "sell-at-counter": {
+  "time": "13:00"
+ },
+ "customer-order": {
+  "time": "13:00"
+ },
+ "book-a-fitting": {
+  "time": "13:00"
+ },
+ "send-invoice": {
+  "time": "13:00"
+ },
+ "match-payment": {
+  "time": "13:00"
+ },
+ "deliver": {
+  "time": "13:30"
+ },
+ "add-staff": {
+  "time": "13:00"
+ },
+ "tasks-and-handover": {
+  "time": "14:00"
+ },
+ "find-a-supplier": {
+  "time": "13:00"
+ },
+ "reorder": {
+  "time": "13:00"
+ },
+ "price-list": {
+  "time": "13:00"
+ },
+ "a-deal": {
+  "time": "14:00"
+ },
+ "know-your-numbers": {
+  "time": "11:00"
+ },
+ "approve-a-payment": {
+  "time": "13:30"
+ },
+ "app-lock": {
+  "time": "13:30"
+ }
 }

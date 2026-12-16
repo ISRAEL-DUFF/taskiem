@@ -12,50 +12,44 @@
   "narration": {
     "open-your-shop": {
       "en": [
-        "Meet Zainab. She runs Zuri Atelier, a tailoring business in Surulere, and today she joins Taskiem.",
-        "",
-        "She types the code Taskiem sends to her WhatsApp.",
-        "First, Taskiem asks her to agree to the terms.",
-        "She picks A business.",
-        "What is the business called? Zuri Atelier.",
-        "Then her own name.",
-        "What does she sell? Fashion, number three.",
-        "How do customers pay? Cash and bank transfer.",
-        "Done: Zuri Atelier is on Taskiem."
+        "Zainab runs Zuri Atelier.",
+        "She opens Taskiem, types her phone number and taps Continue.",
+        "Taskiem sends a code to her WhatsApp. She types it in.",
+        "Her name, and a tick that she is eighteen or over.",
+        "She agrees to the terms and taps Create.",
+        "Now her business. Start something.",
+        "She picks A business and types the business name.",
+        "She chooses I sell things, then taps Start the business."
       ],
       "pcm": [
-        "Meet Zainab. She dey run Zuri Atelier, tailor business for Surulere, and today she dey join Taskiem.",
-        "",
-        "She dey type the code wey Taskiem send to her WhatsApp.",
-        "First, Taskiem go ask her make she agree to the terms.",
-        "She pick A business.",
-        "Wetin be the business name? Zuri Atelier.",
-        "Then her own name.",
-        "Wetin she dey sell? Fashion, number three.",
-        "How customers dey pay? Cash and bank transfer.",
-        "E don do: Zuri Atelier don dey Taskiem."
+        "Zainab dey run Zuri Atelier.",
+        "She open Taskiem, type her phone number, tap Continue.",
+        "Taskiem send code to her WhatsApp. She type am in.",
+        "Her name, and tick say she don reach eighteen.",
+        "She agree to the terms and tap Create.",
+        "Now her business. Start something.",
+        "She pick A business and type the business name.",
+        "She choose I sell things, then tap Start the business."
       ]
     },
     "be-found": {
       "en": [
-        "Zainab wants buyers to find her.",
-        "She turns on Be found in Explore.",
-        "She types her area, so buyers near her find her.",
-        "Fashion is what she sells.",
-        "Then Save.",
-        "Her card shows her line and her area.",
-        "A buyer taps Find a business.",
-        "And Zuri Atelier is listed, with Fashion beside it."
+        "Buyers must find Zainab. She opens the menu.",
+        "She taps Your business in Explore, and turns on Be found.",
+        "She types her area, Surulere, so nearby buyers find her.",
+        "Under What you sell she picks Fashion, then taps Save.",
+        "Her card shows what buyers will see.",
+        "Later, a buyer taps Find a business.",
+        "Zuri Atelier is in the list, with a Connect button."
       ],
       "pcm": [
-        "Zainab want make buyers find her.",
-        "She turn on Be found for Explore.",
-        "She type her area, so buyers wey near fit find her.",
-        "Na Fashion she dey sell.",
-        "Then Save.",
-        "Her card show her line and her area.",
-        "Buyer go tap Find a business.",
-        "And Zuri Atelier dey the list, with Fashion beside am."
+        "Buyers must find Zainab. She open the menu.",
+        "She tap Your business in Explore, and turn on Be found.",
+        "She type her area, Surulere, so near buyers fit find her.",
+        "For What you sell she pick Fashion, then tap Save.",
+        "Her card show wetin buyers go see.",
+        "Later, buyer go tap Find a business.",
+        "Zuri Atelier dey the list, with Connect button."
       ]
     }
   },

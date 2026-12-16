@@ -47,34 +47,36 @@
   "narration": {
     "find-a-supplier": {
       "en": [
-        "Zainab needs fabric. She opens Find a business.",
-        "She searches for fabric.",
-        "Alhaja Sade's business is listed. She taps Connect.",
-        "The request goes to Alhaja Sade."
+        "Zainab needs fabric for Zuri Atelier.",
+        "She taps plus: Find a business to link with.",
+        "She types fabric in the search box to find suppliers.",
+        "Alhaja Sade's fabric business is listed. She taps Connect.",
+        "The request goes to Alhaja Sade. Her card says Requested."
       ],
       "pcm": [
-        "Zainab need fabric. She open Find a business.",
-        "She search for fabric.",
-        "Alhaja Sade business dey the list. She tap Connect.",
-        "The request go to Alhaja Sade."
+        "Zainab need fabric for Zuri Atelier.",
+        "She tap plus: Find a business to link with.",
+        "She type fabric for search box to find suppliers.",
+        "Alhaja Sade fabric business dey the list. She tap Connect.",
+        "The request go to Alhaja Sade. Her card say Requested."
       ]
     },
     "reorder": {
       "en": [
-        "Ankara fabric is running low, and Taskiem says so.",
+        "Ankara fabric is low, and Taskiem tells Zainab.",
         "She taps Reorder twenty.",
-        "Alhaja Sade's price list opens, with the order filled in.",
+        "Alhaja Sade's price list opens, with twenty yards filled in.",
         "She taps Review order.",
         "Twenty yards: seventy thousand naira. Place order.",
-        "The order is sent."
+        "The order is sent. The card clears."
       ],
       "pcm": [
-        "Ankara fabric dey finish, and Taskiem talk am.",
+        "Ankara fabric dey low, and Taskiem tell Zainab.",
         "She tap Reorder twenty.",
-        "Alhaja Sade price list open, with the order don fill.",
+        "Alhaja Sade price list open, with twenty yards inside.",
         "She tap Review order.",
         "Twenty yards: seventy thousand naira. Place order.",
-        "The order don go."
+        "The order don go. The card clear."
       ]
     }
   }

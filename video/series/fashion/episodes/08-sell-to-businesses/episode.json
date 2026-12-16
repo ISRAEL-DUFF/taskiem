@@ -48,39 +48,51 @@
     "price-list": {
       "en": [
         "Zainab shares a price list with Ada's Kitchen.",
-        "She adds a lower price for more.",
+        "She opens Price lists, then the list shared with Ada's Kitchen.",
+        "Staff uniform: Lower price for more.",
         "From fifty uniforms, sixteen thousand naira each.",
-        "Then Save.",
-        "On the product, she sets a lowest price: fifteen thousand naira.",
-        "Save. Staff like Dami can agree down to it, never under."
+        "Save: the lower price is kept.",
+        "She opens the list again. From fifty, the price is lower.",
+        "Next, Products, then Staff uniform.",
+        "She sets a lowest price: fifteen thousand naira each.",
+        "Save. Staff cannot go under it."
       ],
       "pcm": [
         "Zainab share price list with Ada's Kitchen.",
-        "She add lower price for more.",
+        "She open Price lists, then the list for Ada's Kitchen.",
+        "Staff uniform: Lower price for more.",
         "From fifty uniform, sixteen thousand naira each.",
-        "Then Save.",
-        "For the product, she set lowest price: fifteen thousand naira.",
-        "Save. Staff like Dami fit agree down to am, never under."
+        "Save: the lower price don stay.",
+        "She open the list again. From fifty, the price dey lower.",
+        "Next, Products, then Staff uniform.",
+        "She set lowest price: fifteen thousand naira each.",
+        "Save. Staff no fit go under am."
       ]
     },
     "a-deal": {
       "en": [
         "Ada's Kitchen makes an offer for sixty uniforms.",
-        "Dami counters at nine hundred and twelve thousand naira.",
-        "He sends it.",
-        "Ada counters lower, under the lowest price.",
-        "Dami cannot accept it. It waits for Zainab's OK.",
+        "Dami taps Counter, to ask more.",
+        "He types nine hundred and twelve thousand naira.",
+        "He taps Send counter.",
+        "Ada counters lower, under Zuri's lowest price.",
+        "Dami taps Accept, but cannot.",
+        "It waits for Zainab's OK.",
         "Zainab sees it under Needs you.",
-        "She agrees, and the deal is done."
+        "She taps Agree.",
+        "Deal agreed. The card goes."
       ],
       "pcm": [
         "Ada's Kitchen make offer for sixty uniform.",
-        "Dami counter for nine hundred and twelve thousand naira.",
-        "He send am.",
-        "Ada counter lower, under the lowest price.",
-        "Dami no fit accept am. E dey wait for Zainab OK.",
+        "Dami tap Counter, ask more.",
+        "He type nine hundred and twelve thousand naira.",
+        "He tap Send counter.",
+        "Ada counter lower, under Zuri lowest price.",
+        "Accept, but e no go.",
+        "E dey wait for Zainab OK.",
         "Zainab see am under Needs you.",
-        "She agree, and the deal don do."
+        "She tap Agree.",
+        "Deal agreed. The card go."
       ]
     }
   }

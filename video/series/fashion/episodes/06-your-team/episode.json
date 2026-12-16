@@ -48,41 +48,53 @@
     "add-staff": {
       "en": [
         "Zainab adds Dami to the team.",
-        "She taps Add staff, and types Dami's name and phone number.",
+        "Under Your team, she taps Staff.",
+        "Tap Add staff.",
+        "She types Dami's name and her number.",
         "Dami will be a shift manager.",
         "She sends the invitation, and Taskiem messages Dami.",
-        "Dami waits until she says yes.",
-        "Then Dami is on the Team page."
+        "Dami waits under Waiting to join until she says yes.",
+        "Once she joins, Dami is on the team."
       ],
       "pcm": [
         "Zainab dey add Dami to the team.",
-        "She tap Add staff, and type Dami name and phone number.",
+        "For Your team, she tap Staff.",
+        "Tap Add staff.",
+        "She type Dami name and her number.",
         "Dami go be shift manager.",
         "She send the invitation, Taskiem go message Dami.",
-        "Dami go wait till she talk yes.",
-        "Then Dami dey the Team page."
+        "Dami dey Waiting to join till she talk yes.",
+        "When she join, Dami dey the team."
       ]
     },
     "tasks-and-handover": {
       "en": [
-        "Zainab gives Dami a task.",
-        "She writes what to do, and chooses Dami.",
+        "Zainab has a job for Dami. She opens the tools.",
+        "She taps Tasks, then Give a task.",
+        "She writes the task, with Friday in the words.",
+        "She chooses Dami.",
         "Dami hears it in her chat.",
-        "The task shows under Everyone's.",
-        "On Dami's phone, she taps Done when she finishes.",
-        "At closing, Dami hands the shift over.",
-        "She counts the cash.",
-        "Taskiem says it is five hundred naira short."
+        "Under Everyone's, the task is open.",
+        "Now Dami's phone. She opens the tools, then Tasks.",
+        "The task is waiting. She taps Done when it is finished.",
+        "At closing, Dami opens the tools and taps Handover.",
+        "Taskiem adds up the shift: seven sales.",
+        "She counts the cash drawer.",
+        "Five hundred naira short. She taps Hand over."
       ],
       "pcm": [
-        "Zainab give Dami task.",
-        "She write wetin to do, and choose Dami.",
+        "Zainab get job for Dami. She open the tools.",
+        "She tap Tasks, then Give a task.",
+        "She write the task, with Friday for the words.",
+        "She choose Dami.",
         "Dami go hear am for her chat.",
-        "The task show under Everyone's.",
-        "For Dami phone, she tap Done when she finish.",
-        "For closing, Dami go hand the shift over.",
-        "She count the cash.",
-        "Taskiem talk say e short by five hundred naira."
+        "Under Everyone's, the task dey open.",
+        "Now Dami phone. She open the tools, then Tasks.",
+        "The task dey wait. She tap Done when she finish.",
+        "For closing, Dami open the tools and tap Handover.",
+        "Taskiem add up the shift: seven sales.",
+        "She count the cash drawer.",
+        "Na five hundred naira short. She tap Hand over."
       ]
     }
   }

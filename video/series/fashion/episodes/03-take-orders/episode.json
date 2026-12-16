@@ -59,57 +59,63 @@
     "sell-at-counter": {
       "en": [
         "A customer buys a dress at the counter.",
-        "Dami opens Sell.",
-        "The dress has sizes and colours. She picks twelve, gold.",
-        "One is added.",
-        "The total shows.",
-        "It was paid by transfer. She records the sale."
+        "Dami opens the tools, then Sell.",
+        "Tap Choose, for sizes and colours.",
+        "She picks size twelve, in gold.",
+        "Add one: the count shows.",
+        "The total shows. Tap Next.",
+        "She chooses Transfer for payment.",
+        "Record the sale. Stock goes down.",
+        "Sale done. Tap Close to go back."
       ],
       "pcm": [
         "Customer dey buy dress for counter.",
-        "Dami open Sell.",
-        "The dress get sizes and colours. She pick twelve, gold.",
-        "She add one.",
-        "The total show.",
-        "Customer pay by transfer. She record the sale."
+        "Dami open the tools, then Sell.",
+        "Tap Choose, for sizes and colours.",
+        "She pick size twelve, for gold.",
+        "Add one: the count show.",
+        "The total show. Tap Next.",
+        "She choose Transfer for payment.",
+        "Record the sale. Stock go reduce.",
+        "Sale don do. Tap Close to go back."
       ]
     },
     "customer-order": {
       "en": [
-        "Nneka messages on WhatsApp, and Taskiem reads it into an order.",
+        "Nneka messages on WhatsApp. Taskiem reads it into an order.",
         "One Ankara dress, size twelve, gold.",
-        "Nneka wants two.",
-        "Zainab adds the delivery fee.",
-        "Then Confirm.",
-        "The order is confirmed."
+        "Nneka wants two. One more.",
+        "Zainab types the delivery fee, two thousand, and saves it.",
+        "The total is fifty-eight thousand. Confirm.",
+        "Confirmed: order ZA-1, fifty-eight thousand naira."
       ],
       "pcm": [
-        "Nneka message for WhatsApp, and Taskiem read am into order.",
+        "Nneka message for WhatsApp. Taskiem read am into order.",
         "One Ankara dress, size twelve, gold.",
-        "Nneka want two.",
-        "Zainab add the delivery fee.",
-        "Then Confirm.",
-        "The order don confirm."
+        "Nneka want two. One more.",
+        "Zainab type the delivery fee, two thousand, and save am.",
+        "The total na fifty-eight thousand. Confirm.",
+        "Confirmed: order ZA-1, fifty-eight thousand naira."
       ]
     },
     "book-a-fitting": {
       "en": [
         "Nneka wants a fitting. She opens Book.",
         "She picks Fitting.",
-        "A day, and a free time.",
-        "She checks her booking.",
-        "Book. It is saved.",
-        "Later, Zainab checks her bookings.",
+        "She picks Saturday, and eleven o'clock.",
+        "She checks the day and time.",
+        "Book. The booking is saved.",
+        "Later, Zainab opens the tools.",
         "She opens Services, then Open services.",
-        "Saturday, eleven o'clock: a fitting for Nneka."
+        "Saturday, eleven o'clock: Nneka's fitting."
       ],
       "pcm": [
         "Nneka want fitting. She open Book.",
         "She pick Fitting.",
-        "A day, and free time.",
-        "She check her booking.",
+        "She pick Saturday, and eleven o'clock.",
+        "She check the day and time.",
         "Book. E don save.",
-        "Later, Zainab go check her bookings.",
+        "Later, Zainab open the tools.",
         "She open Services, then Open services.",
         "Saturday, eleven o'clock: fitting for Nneka."
       ]

@@ -1,7 +1,9 @@
 # Series 1: Fashion
 
 "How Zuri Atelier runs on Taskiem, from the first day to a full week." Part of
-[the series plan](../README.md). Draft for approval, 17 November 2026.
+[the series plan](../README.md). Draft for approval, 17 November 2026; **all 18 films
+re-rendered on the current app (frozen main 5436991b)**, so the episodes below are as filmed
+(see section 3a and [`FIDELITY.md`](FIDELITY.md)).
 
 Cut in two shapes, 9:16 (Instagram, TikTok, WhatsApp) and 16:9 (YouTube), each
 with an English and a Nigerian Pidgin narration. **Pidgin lines below are
@@ -43,7 +45,8 @@ have. **Check** marks something to verify in the app before filming.
 ### Episode 0: Zuri Atelier in one week
 - **Goal:** see the whole journey; know what each later episode teaches.
 - **Length:** 45 to 60 s vertical / 2 to 2:30 YouTube.
-- **Beats:** one per chapter (10 to 15 s each), each tagged "Episode N".
+- **Beats:** ten stretches of 9.6 s (96 s in all), one per chapter, each with its own caption,
+  chapter tag and narration line (`episode.json`, `reel`).
 - **Opening:** Zainab with a tape measure, phone buzzing: "Six orders, one phone."
 - **Closing:** the map of the ten episodes; **Start your free trial**.
 - **Bridge:** "It starts with opening her shop." (to Episode 1)
@@ -51,11 +54,13 @@ have. **Check** marks something to verify in the app before filming.
 
 ### Episode 1: Open your shop
 - **Goal:** a business signed up, findable, with the right categories.
-- **Shows:** sign up (web or app), the business's name and details, choosing the
-  Fashion category, being findable in Explore.
+- **Shows:** the app's Welcome screen (phone, code, name, 18 or over, terms, Create), then
+  Chats > Start something > A business > the business name > I sell things > Start the
+  business; then Be found in Explore (area Surulere, What you sell: Fashion, Save) and a
+  buyer finding it with the green plus > Find a business.
 - **Hero feature:** being found: a customer or buyer searches Explore and sees
   Zuri Atelier.
-- **Length:** 40 s / 60 to 75 s. **Check:** sign-up in the web as filmed.
+- **Length:** two films, 35.1 s and 29.1 s.
 - **Recap:** (none, first episode, opens on the title.)
 - **Bridge:** "Her shop is open and empty. What does she put on the shelves?"
   (Pidgin draft: "Shop don open, but shelf dey empty. Wetin she go put?")
@@ -93,9 +98,11 @@ have. **Check** marks something to verify in the app before filming.
 
 ### Episode 4: Get paid
 - **Goal:** an invoice sent, a transfer matched.
-- **Shows:** Invoices tool, New invoice (sent by SMS with a link to pay), Money's
-  To match, matching a payment to the invoice; the chat's line that says Paid.
-- **Hero feature:** a payment that names no invoice, matched in one tap.
+- **Shows:** Invoices tool, New invoice (INV-0008, sent by SMS with a link to pay); then
+  the chat's money-in card ("A payment of ₦85,000 is not matched yet"), Match on
+  INV-0008, "Matched to INV-0008. It is now paid." (with Undo), and Invoices showing Paid.
+  Money > To match is not filmed.
+- **Hero feature:** a payment that names no invoice, matched in one tap from the chat.
 - **Length:** 60 s / 1:30. **Check:** a deposit or part-payment for custom
   orders: show only if the app does it today.
 - **Recap:** "Nneka's order is in. Time to be paid."
@@ -105,10 +112,8 @@ have. **Check** marks something to verify in the app before filming.
 
 ### Episode 5: Deliver
 - **Goal:** send an order with a rider and follow it.
-- **Shows:** the order needs a rider, Assign rider, the rider's offer on
-  WhatsApp, picked up, arrived, cash received or delivered; the Deliveries page
-  (**Check:** this is a page away from the chat; film the web version only
-  if we decide to, or show the chat's line).
+- **Shows:** Chats > the Taskiem row, the order asks for a rider, Assign rider, Emeka, then
+  the Orders tab: the order shows the offer, Emeka's acceptance, picked up, delivered.
 - **Hero feature:** Emeka delivers an outfit; Nneka gets a message when it
   leaves and when it arrives.
 - **Length:** 60 s / 1:30.
@@ -119,35 +124,36 @@ have. **Check** marks something to verify in the app before filming.
 
 ### Episode 6: Your team
 - **Goal:** add Dami, give tasks, clock in, hand over a shift.
-- **Shows:** add by phone number from the Taskiem chat, Dami joins from
-  WhatsApp, usual hours; give a task from Tasks
-  (Give a task: "Finish 12 aprons by Friday"); Done from the chat; Clock in; Handover at closing.
+- **Shows:** Today > Your team > Staff > Add staff, Dami as a **shift manager** (What they do),
+  Send the invitation, Waiting to join, then on the Team page; Open tools > Tasks > Give a
+  task, a cut to Dami's phone for Done, and Handover (cash counted, ₦500 short, Hand over).
+  Clock in is not filmed.
 - **Hero feature:** a task given from Tasks, done on Dami's phone.
-- **Length:** 75 s / 2:00. **Check:** Staff and Tasks pages are pages away from
-  the chat; use the chat's views.
+- **Length:** two films, 29.3 s and 47.5 s.
 - **Recap:** "A big order is coming. Zainab needs help."
 - **Bridge:** "To make fifty uniforms she needs cloth. Where does she buy it?"
 - **Next card:** Episode 7: Your suppliers.
 
 ### Episode 7: Your suppliers
 - **Goal:** link with a fabric seller, order from her price list, haggle.
-- **Shows:** Find a business, Connect, Alhaja Sade accepts; her price list
-  shared; Zainab orders fabric; an offer and a counter; approval if it
-  goes over a limit.
-- **Hero feature:** haggling in the chat, as trade is done.
-- **Length:** 75 s / 2:00. **Needs:** a fabric supplier business with a price list.
+- **Shows:** Chats > plus > Find a business to link with, search fabric, Connect (the card
+  says Requested); then the low-stock card, Reorder 20, her price list with 20 yards,
+  Review order, Place order. Alhaja Sade's acceptance and haggling are not filmed here.
+- **Hero feature:** reorder from a low-stock card in a few taps.
+- **Length:** two films, 23.8 s and 20.8 s. **Needs:** a fabric supplier business with a price list.
 - **Recap:** "Zainab needs cloth for fifty uniforms."
 - **Bridge:** "Now the other side: Ada's Kitchen wants to order from Zainab."
 - **Next card:** Episode 8: Sell to businesses.
 
 ### Episode 8: Sell to businesses
 - **Goal:** share a price list with a trade buyer and take their offer.
-- **Shows:** a price list for Ada's Kitchen with a lower price from fifty, the
-  lowest price Zainab will accept, Ada's offer, a counter, Zainab's OK for
-  anything under her lowest price.
+- **Shows:** Open tools > Price lists > the list shared with Ada's Kitchen > Lower price for
+  more (from 50 at ₦16,000), then Products > Staff uniform > Lowest price ₦15,000; Ada's
+  offer, Dami's Counter and Send counter, Ada's counter under the lowest price, Accept waits
+  for the owner's OK, Zainab taps Agree.
 - **Hero feature:** a quantity price and a lowest price staff cannot go below
   without her OK.
-- **Length:** 75 s / 2:00. (The demo world already has this: Ada's Kitchen orders
+- **Length:** two films, 37.9 s and 30.4 s. (The demo world already has this: Ada's Kitchen orders
   clogs, 36 pairs in 7 sizes at the 50-pair price.)
 - **Recap:** "Ada's Kitchen wants fifty uniforms."
 - **Bridge:** "Orders, money, deliveries, a team. How does Zainab keep track of
@@ -156,24 +162,60 @@ have. **Check** marks something to verify in the app before filming.
 
 ### Episode 9: Know your numbers
 - **Goal:** read the morning briefing and ask "how did we do".
-- **Shows:** the 8am briefing card: sales yesterday against last week, owed to
-  you, low stock (told per size and colour), deliveries; Got it; asking how the
-  week did.
-- **Hero feature:** a low-stock alert for one size and colour; Reorder.
-- **Length:** 50 s / 1:15.
+- **Shows:** the morning briefing card (yesterday's sales with the week's bars, what is
+  owed, what is low, deliveries); then the Wallet tab, the Money button (today against a
+  usual Thursday, hours, fees, latest payments) and This week (money in, out and net).
+- **Hero feature:** the whole business's numbers in one briefing and one Money page.
+- **Length:** 34.0 s, clock 11:00.
 - **Recap:** "Friday. Zainab opens the briefing."
 - **Bridge:** "Money is going out too. How does she keep it safe?"
 - **Next card:** Episode 10: Keep it safe.
 
 ### Episode 10: Keep it safe
 - **Goal:** approvals for money going out, and the app lock.
-- **Shows:** Dami asks to pay Alhaja Sade; the Needs your OK card; the first
-  payment to this account warning; Approve with a comment; the app lock.
+- **Shows:** Dami asks to pay Alhaja Sade; the Needs your OK card; the Approve sheet with the
+  first payment to this account warning; a comment; Approve (no fingerprint, PIN or passkey
+  step, because this approval has none). Then the app lock: Chats > More about the chats >
+  Settings > the App lock switch (fingerprint prompt) > the "Every time it opens" row > Back
+  to Settings; she leaves and comes back to the Unlock prompt and a fingerprint.
 - **Hero feature:** nothing leaves without her OK.
-- **Length:** 50 s / 1:15. **Check:** the app lock is in the phone app, not the
-  web; film it on a real phone later.
+- **Length:** two films, 20.6 s and 28.1 s.
 - **Closing, not a bridge:** "That is Zuri Atelier. **Start your free trial.**"
 - **End card:** the series map and the trial call to action.
+
+## 3a. As filmed (re-rendered on the current app, main 5436991b)
+
+Eighteen films, no film trimmed. Each caption has one narration line, English and a Pidgin
+draft, at most 2.6 words a second (`episodes/NN-slug/episode.json`). Where a new caption was
+under 2 s it is merged with its neighbour in `captions/<film>.json` (match-payment,
+approve-a-payment); every other film uses its own captions. Phone clocks are in `films.json`.
+
+| Ep | Film (length, clock) | What it shows |
+| --- | --- | --- |
+| 1 | `open-your-shop` (35.1 s, 13:00) | Welcome (phone, code, name, 18 or over, terms, Create), then Start something > A business > name > I sell things > Start the business |
+| 1 | `be-found` (29.1 s, 13:00) | Chats menu > Your business in Explore > Be found, area Surulere, What you sell Fashion, Save; a buyer's green plus > Find a business |
+| 2 | `put-goods-in` (40.4 s, 13:00) | Products, Add product with a photo, Dresses, price; Sizes and colours grid, Fill, Save changes |
+| 3 | `sell-at-counter` (24.8 s, 13:00) | Sell, Choose, size 12 Gold, Next, Transfer, Record the sale, Close |
+| 3 | `customer-order` (21.7 s, 13:00) | WhatsApp order card, One more, delivery fee, Confirm, ZA-1 for ₦58,000 |
+| 3 | `book-a-fitting` (24.8 s, 13:00) | Nneka books Fitting, Saturday 28 Nov 11:00; Zainab sees it under Services |
+| 4 | `send-invoice` (27.1 s, 13:00) | New invoice for Nneka, ₦85,000, Send it; INV-0008 Sent |
+| 4 | `match-payment` (17.4 s, 13:00) | The chat's money-in card, Match on INV-0008, Matched (Undo), Invoices shows Paid |
+| 5 | `deliver` (27.6 s, 13:30) | Taskiem row > Assign rider > Emeka > Orders tab: offered, accepted, picked up, delivered |
+| 6 | `add-staff` (29.3 s, 13:00) | Today > Your team > Staff > Add staff, Dami as a shift manager, Send the invitation |
+| 6 | `tasks-and-handover` (47.5 s, 14:00) | Give a task to Dami; Dami's phone: Done; Handover, cash counted, ₦500 short |
+| 7 | `find-a-supplier` (23.8 s, 13:00) | Chats plus > Find a business to link with, search fabric, Connect, Requested |
+| 7 | `reorder` (20.8 s, 13:00) | Low-stock card > Reorder 20, price list, Review order, Place order |
+| 8 | `price-list` (37.9 s, 13:00) | Price lists > Lower price for more (50 at ₦16,000); Products > Staff uniform > Lowest price ₦15,000 |
+| 8 | `a-deal` (30.4 s, 14:00) | Counter, Send counter, Accept waits for the owner's OK, Zainab taps Agree |
+| 9 | `know-your-numbers` (34.0 s, 11:00) | Briefing card; Wallet tab, Money button, This week |
+| 10 | `approve-a-payment` (20.6 s, 13:30) | Needs your OK card, Approve sheet with first-payment warning, comment, Approve |
+| 10 | `app-lock` (28.1 s, 13:30) | Settings > App lock switch (fingerprint prompt), Every time it opens, then Unlock prompt |
+
+**Payments work fully in the app.** A customer pays a business by transfer or from the wallet,
+and the business matches what arrives (the chat's money-in card, Money). Nothing in the series
+says otherwise; paying other people (Pay, Send, Withdraw, payroll) is not filmed.
+
+Episode 0 is a reel of ten beats of 9.6 s (96 s), one from each episode's film.
 
 ## 4. What the Fashion series needs
 

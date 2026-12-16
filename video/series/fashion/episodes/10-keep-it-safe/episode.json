@@ -49,41 +49,41 @@
     "approve-a-payment": {
       "en": [
         "Dami asks to pay Alhaja Sade.",
-        "Zainab sees who asks, what for, and how much.",
+        "It shows who asks, what for, how much.",
         "She taps Approve. First payment to this account: check the details.",
-        "",
-        "She adds a comment. It is recorded with her decision.",
-        "Approve again, and the card clears."
+        "She adds a comment, recorded with her decision.",
+        "Approve, and the card clears."
       ],
       "pcm": [
-        "Dami ask make she pay Alhaja Sade.",
-        "Zainab see who ask, wetin for, and how much.",
-        "She tap Approve. Na first payment to this account: check the details.",
-        "",
-        "She add comment. E go dey record with her decision.",
-        "Approve again, and the card go clear."
+        "Dami want pay Alhaja Sade.",
+        "E show who ask, wetin for, how much.",
+        "She tap Approve. Na first payment to this account: check am.",
+        "She add comment. E go record with her decision.",
+        "Approve, and the card clear."
       ]
     },
     "app-lock": {
       "en": [
         "Zainab turns on the app lock.",
-        "In Settings, she taps App lock.",
+        "On Chats, three dots, then Settings.",
+        "She taps the App lock switch.",
         "The phone checks her fingerprint.",
-        "App lock is on.",
-        "She can choose when it asks: at once, or after a while.",
-        "Later, Taskiem is locked until she proves it is her.",
-        "",
-        "Fingerprint matched, and she carries on."
+        "App lock is on. It asks every time.",
+        "She taps the row to see when it asks, then goes back to Settings.",
+        "Minutes later, she returns.",
+        "Taskiem is locked until she unlocks it.",
+        "Fingerprint matched, and Taskiem opens."
       ],
       "pcm": [
         "Zainab turn on the app lock.",
-        "For Settings, she tap App lock.",
-        "The phone dey check her fingerprint.",
-        "App lock don on.",
-        "She fit choose when e go ask: at once, or after small time.",
-        "Later, Taskiem go lock until she prove say na her.",
-        "",
-        "Fingerprint match, and she continue."
+        "For Chats, three dots, then Settings.",
+        "She tap the App lock switch.",
+        "The phone check her fingerprint.",
+        "App lock on. E go ask every time.",
+        "She tap the row to see when e go ask, then go back to Settings.",
+        "Minutes later, she return.",
+        "Taskiem lock until she unlock am.",
+        "Fingerprint match, and Taskiem open."
       ]
     }
   }

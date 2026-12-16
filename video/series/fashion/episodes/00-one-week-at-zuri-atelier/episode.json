@@ -8,21 +8,21 @@
   "reel": [
     {
       "film": "open-your-shop",
-      "from": 19.0,
-      "to": 31.1,
+      "from": 21.4,
+      "to": 31.0,
       "tag": "Episode 1 · Open your shop",
-      "caption": "Zainab signs up and sets up her business in minutes.",
+      "caption": "Zainab starts her business: a name, then I sell things.",
       "narration": {
-        "en": "Zainab signs up and sets up her business in minutes.",
-        "pcm": "Zainab sign up and set up her business for few minutes."
+        "en": "Zainab joins Taskiem, then starts her business with a name and what she sells.",
+        "pcm": "Zainab join Taskiem, then start her business with name and wetin she dey sell."
       }
     },
     {
       "film": "put-goods-in",
-      "from": 18.7,
-      "to": 32.6,
+      "from": 28.0,
+      "to": 37.6,
       "tag": "Episode 2 · Put your goods in",
-      "caption": "One dress, every size and colour, counted.",
+      "caption": "One dress, every size and colour, each with a count.",
       "narration": {
         "en": "One dress, every size and colour, each with its own count.",
         "pcm": "One dress, every size and colour, each get im own count."
@@ -30,8 +30,8 @@
     },
     {
       "film": "customer-order",
-      "from": 4.5,
-      "to": 17.7,
+      "from": 0.0,
+      "to": 9.6,
       "tag": "Episode 3 · Take orders",
       "caption": "A WhatsApp order becomes an order card.",
       "narration": {
@@ -41,10 +41,10 @@
     },
     {
       "film": "match-payment",
-      "from": 8.8,
-      "to": 20.7,
+      "from": 1.0,
+      "to": 10.6,
       "tag": "Episode 4 · Get paid",
-      "caption": "Money arrives and finds its invoice.",
+      "caption": "Money arrives, and one tap matches it to its invoice.",
       "narration": {
         "en": "When the money arrives, she matches it to the invoice in one tap.",
         "pcm": "When the money enter, she go match am to the invoice with one tap."
@@ -52,30 +52,30 @@
     },
     {
       "film": "deliver",
-      "from": 8.2,
-      "to": 19.4,
+      "from": 5.4,
+      "to": 15.0,
       "tag": "Episode 5 · Deliver",
-      "caption": "A rider takes it, and she follows it.",
+      "caption": "A rider takes the order, and she follows it.",
       "narration": {
-        "en": "A rider takes the order, and she follows it to the door.",
-        "pcm": "Rider go carry the order, and she go follow am reach door."
+        "en": "She assigns a rider, and follows the order from the Orders tab.",
+        "pcm": "She assign rider, and she go follow the order from the Orders tab."
       }
     },
     {
       "film": "tasks-and-handover",
-      "from": 9.3,
-      "to": 20.3,
+      "from": 20.3,
+      "to": 29.9,
       "tag": "Episode 6 · Your team",
-      "caption": "Tasks for her team, done on their phones.",
+      "caption": "A task for Dami, done on her own phone.",
       "narration": {
-        "en": "She gives Dami a task, and Dami marks it done.",
-        "pcm": "She give Dami task, and Dami go mark am done."
+        "en": "Zainab gives Dami a task, and Dami marks it done on her own phone.",
+        "pcm": "Zainab give Dami task, and Dami go mark am done for her own phone."
       }
     },
     {
       "film": "reorder",
-      "from": 4.2,
-      "to": 18.0,
+      "from": 3.0,
+      "to": 12.6,
       "tag": "Episode 7 · Your suppliers",
       "caption": "Low on fabric? Reorder in a few taps.",
       "narration": {
@@ -85,30 +85,30 @@
     },
     {
       "film": "a-deal",
-      "from": 11.0,
-      "to": 25.9,
+      "from": 18.0,
+      "to": 27.6,
       "tag": "Episode 8 · Sell to businesses",
       "caption": "A deal, within the limits she sets.",
       "narration": {
-        "en": "A business haggles for fifty uniforms. Staff deal within her limits, and she approves the rest.",
-        "pcm": "Business dey haggle for fifty uniform. Staff go deal inside her limits, and she go approve the rest."
+        "en": "Staff cannot go under her lowest price. It waits for her OK, and she agrees.",
+        "pcm": "Staff no fit go under her lowest price. E dey wait for her OK, and she go agree."
       }
     },
     {
       "film": "know-your-numbers",
       "from": 0.0,
-      "to": 13.6,
+      "to": 9.6,
       "tag": "Episode 9 · Know your numbers",
       "caption": "Her morning, at a glance.",
       "narration": {
-        "en": "Every morning, her numbers are waiting: money in, orders, and what needs her.",
-        "pcm": "Every morning, her numbers dey wait: money wey enter, orders, and wetin need her."
+        "en": "Every morning, her briefing is waiting: sales, what is owed, and what is low.",
+        "pcm": "Every morning, her briefing dey wait: sales, wetin dem owe, and wetin low."
       }
     },
     {
       "film": "approve-a-payment",
       "from": 7.6,
-      "to": 20.6,
+      "to": 17.2,
       "tag": "Episode 10 · Keep it safe",
       "caption": "Nothing goes out without her OK.",
       "narration": {

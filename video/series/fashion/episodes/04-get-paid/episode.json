@@ -49,40 +49,36 @@
       "en": [
         "Nneka's outfit is done.",
         "Zainab opens the tools.",
-        "She taps Invoices, then New invoice.",
+        "She taps Invoices.",
+        "Then New invoice.",
         "Who it is for, and a phone number.",
-        "Then what it is for, and how much: eighty-five thousand naira.",
+        "What it is for, and how much: eighty-five thousand naira.",
         "Send it: Nneka gets a pay link by text.",
-        "The invoice shows as Sent."
+        "The invoice, INV-0008, shows as Sent."
       ],
       "pcm": [
         "Nneka outfit don ready.",
         "Zainab open the tools.",
-        "She tap Invoices, then New invoice.",
+        "She tap Invoices.",
+        "Then New invoice.",
         "Who e be for, and phone number.",
-        "Then wetin e be for, and how much: eighty-five thousand naira.",
-        "Send am: Nneka go get pay link for text.",
-        "The invoice show as Sent."
+        "Wetin e be for, and how much: eighty-five thousand naira.",
+        "Send am: Nneka go get pay link by text.",
+        "The invoice, INV-0008, show as Sent."
       ]
     },
     "match-payment": {
       "en": [
-        "Nneka pays by transfer.",
-        "Zainab opens the tools, then Money.",
-        "She taps To match.",
-        "Nneka's payment: eighty-five thousand naira.",
-        "She taps Match to an invoice, and picks the one it pays.",
-        "Match it, and the payment counts towards the invoice.",
-        "Back in Invoices, it shows as Paid."
+        "Nneka's transfer arrives. A card shows in the chat.",
+        "The card lists likely invoices. She taps Match on INV-0008.",
+        "Matched: INV-0008 is now paid.",
+        "In the tools, Invoices shows INV-0008 as Paid."
       ],
       "pcm": [
-        "Nneka pay by transfer.",
-        "Zainab open the tools, then Money.",
-        "She tap To match.",
-        "Nneka payment: eighty-five thousand naira.",
-        "She tap Match to an invoice, and pick the one wey e pay.",
-        "Match am, and the payment go count for the invoice.",
-        "Back for Invoices, e show as Paid."
+        "Nneka transfer enter. Card show for the chat.",
+        "The card list the invoices. She tap Match on INV-0008.",
+        "Matched: INV-0008 don pay.",
+        "For the tools, Invoices show INV-0008 as Paid."
       ]
     }
   }
