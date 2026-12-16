@@ -6,6 +6,9 @@ import { dateLabel, naira, toKobo } from "../lib/invoices";
 import { useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
 import { useBillPay } from "./PayByTransfer";
+import { WAY_WORDS } from "../lib/paybytransfer";
+import { sayPayNow, useBillWallet } from "./BillPayNow";
+import { pendingLine, payingNow, underWay } from "../lib/billPayNow";
 import { useBillMarks } from "./TreatLine";
 import { EmptyState, ErrorBox, Field, fmtTime, Item, Items, Modal, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 import { VoiceTextarea } from "../voiceType";
@@ -94,6 +97,18 @@ export function BillPage() {
   const mark = useBillMarks(b?.lines);
   const h = b ? billHero(b) : undefined;
   const pct = h ? Math.round(h.paid * 100) : 0;
+  // A payment from the wallet on its way: read again until it lands.
+  const paying = !!b && payingNow(b);
+  const rounds = useRef(0);
+  useEffect(() => {
+    if (!paying) {
+      rounds.current = 0;
+      return;
+    }
+    if (rounds.current++ > 60) return;
+    const t = window.setTimeout(reload, 3000);
+    return () => window.clearTimeout(t);
+  }, [paying, b, reload]);
   return (
     <>
       <p className="crumbs">
@@ -130,9 +145,9 @@ export function BillPage() {
               </div>
             </dl>
           </section>
-          {b.paying_kobo > 0 && (
+          {underWay(b) && (
             <div className="notice" role="status" data-testid="bill-paying">
-              A payment of {naira(b.paying_kobo)} from Taskiem is under way: it waits for approval, then for the bank.
+              {pendingLine(b) || `A payment of ${naira(b.paying_kobo)} from Taskiem is under way: it waits for approval, then for the bank.`}
             </div>
           )}
           {sentLine(b) && <p className="hint">{sentLine(b)}</p>}
@@ -220,34 +235,53 @@ function BillPay({ bill, onDone }: { bill: Bill; onDone: () => void }) {
     setParams({}, { replace: true });
     if (bill.due_kobo > 0 && ways.length > 0 && !checkoutOnly) start();
   }, [params, setParams, bill.due_kobo, ways, checkoutOnly, start]);
+  // Pay from wallet (or Ask to, for staff), as the server's ways say.
+  const wallet = useBillWallet(bill, (out, q) => {
+    sayPayNow(out, q);
+    onDone();
+  });
+  // A number open, or a payment under way: that is shown, never Pay.
   const live = pay.transfer && (pay.transfer.state === "open" || pay.transfer.state === "asking");
-  const due = bill.due_kobo > 0 && ways.length > 0;
+  const due = bill.due_kobo > 0 && (ways.length > 0 || !!wallet.way) && !underWay(bill);
+  // Done: the sheet closes and the bill is read again.
+  const done = () => {
+    pay.close();
+    onDone();
+  };
   return (
     <>
       <ErrorBox error={act.error} />
+      {wallet.said}
       {due && !live && (
         <p className="row-actions" data-testid="bill-pay-button">
-          {checkoutOnly ? (
-            <a className="button primary" href={checkoutOnly} target="_blank" rel="noreferrer">
+          {ways.length === 0 ? null : checkoutOnly ? (
+            <a className={wallet.way ? "button" : "button primary"} href={checkoutOnly} target="_blank" rel="noreferrer">
               Pay {naira(bill.due_kobo)}
               <span className="sr-only"> on {bill.supplier_name}'s checkout (opens a new tab)</span>
             </a>
           ) : (
-            <button type="button" className="primary" disabled={act.busy} onClick={start}>
-              Pay {naira(bill.due_kobo)}
+            <button type="button" className={wallet.way ? undefined : "primary"} disabled={act.busy} onClick={start}>
+              {wallet.way ? (ways.length === 1 && ways[0] ? WAY_WORDS[ways[0]] : "Other ways to pay") : `Pay ${naira(bill.due_kobo)}`}
             </button>
           )}
+          {wallet.button("primary")}
         </p>
       )}
       {pay.card}
       {pay.step && (
-        <Modal title={pay.step === "transfer" ? "Pay by transfer" : `Pay ${naira(bill.due_kobo)}`} onClose={pay.close}>
+        <Modal title={pay.step === "transfer" ? "Pay by transfer" : `Pay ${naira(bill.due_kobo)}`} onClose={pay.step === "transfer" ? done : pay.close}>
           {pay.content}
           <p className="row-actions">
-            <button type="button" onClick={pay.close}>
+            <button type="button" onClick={pay.step === "transfer" ? done : pay.close}>
               {pay.step === "transfer" ? "Done" : "Not now"}
             </button>
           </p>
+        </Modal>
+      )}
+      {wallet.open && (
+        <Modal title={`Pay ${naira(bill.due_kobo)} to ${bill.supplier_name}`} onClose={wallet.close}>
+          {wallet.view}
+          <div className="tk-form-foot-two">{wallet.foot}</div>
         </Modal>
       )}
     </>

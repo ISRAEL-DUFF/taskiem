@@ -4,6 +4,7 @@
 
 import { naira, type InvoiceLine } from "./invoices";
 import type { BillTransfer } from "./paybytransfer";
+import type { BillPayNow, BillPending } from "./billPayNow";
 
 export type BillStatus = "open" | "paying" | "part_paid" | "paid" | "disputed" | "void";
 
@@ -37,10 +38,15 @@ export interface Bill {
   pay_bank_name?: string;
   /** The supplier's invoice page: a card or a transfer. */
   pay_link?: string;
-  /** How it can be paid now: transfer, taskiem, checkout, in that order. */
+  /** How it can be paid now: transfer, taskiem, wallet_now or
+   * wallet_approval, checkout, in that order. */
   ways_to_pay?: string[];
   /** Its account number for paying by transfer (those who may pay bills only). */
   transfer?: BillTransfer | null;
+  /** How Pay from wallet goes (GET /v1/bills/{id} only). */
+  pay_now?: BillPayNow | null;
+  /** A payment from Taskiem under way (GET /v1/bills/{id} only). */
+  pending?: BillPending | null;
   mirrored_at: string;
   created_at: string;
 }
