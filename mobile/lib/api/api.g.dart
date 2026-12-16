@@ -6994,7 +6994,7 @@ class PersonMessage {
 /// voided, read live) or a credit note (`credit`), both written by Taskiem for
 /// the business.
 class CustomerCard {
-  const CustomerCard({this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.waysToPay});
+  const CustomerCard({this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.walletPayingKobo, this.waysToPay});
 
   /// On the person's side only, on an invoice card still due: "I paid another
   /// way" (POST /v1/me/chats/{id}/invoices/{invoice}/declare)
@@ -7044,6 +7044,11 @@ class CustomerCard {
   final int? totalKobo;
   final String type;
   final String? url;
+  /// On the person's side only, as messages are read: what the person's own
+  /// Taskiem wallet is paying of this order or invoice now (on its way, or paid
+  /// and not yet counted by the business). Show "Paying ₦X…" in place of
+  /// the card's ways to pay. Absent otherwise.
+  final int? walletPayingKobo;
   /// On the person's side only, as messages are read, on an invoice or order
   /// card still due: the buttons to show. `transfer` (POST
   /// /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer:
@@ -7078,6 +7083,7 @@ class CustomerCard {
         totalKobo: j['total_kobo'] == null ? null : (j['total_kobo'] as num).toInt(),
         type: j['type'] as String,
         url: j['url'] == null ? null : j['url'] as String,
+        walletPayingKobo: j['wallet_paying_kobo'] == null ? null : (j['wallet_paying_kobo'] as num).toInt(),
         waysToPay: j['ways_to_pay'] == null ? null : (j['ways_to_pay'] as List).map((e) => e as String).toList(),
       );
 
@@ -7107,6 +7113,7 @@ class CustomerCard {
         'total_kobo': ?totalKobo,
         'type': type,
         'url': ?url,
+        'wallet_paying_kobo': ?walletPayingKobo,
         'ways_to_pay': ?waysToPay?.map((e) => e).toList(),
       };
 }

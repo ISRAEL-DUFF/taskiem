@@ -68723,6 +68723,10 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'On the person''s side only, as messages are read: an order, pay link or invoice card the person''s own Taskiem wallet can pay (opened, not on hold or closed): offer "Pay from my wallet" where the card offers Pay, POST /v1/me/payments {order} or {invoice}. Never on the business''s side. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+        wallet_paying_kobo:
+          type: integer
+          format: int64
+          description: 'On the person''s side only, as messages are read: what the person''s own Taskiem wallet is paying of this order or invoice now (on its way, or paid and not yet counted by the business). Show "Paying ₦X…" in place of the card''s ways to pay. Absent otherwise.'
     PersonRating:
       type: object
       required: [reference, business, booking, shown_as, can_rate, items, words]

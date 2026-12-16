@@ -902,6 +902,22 @@ void main() {
     });
   }
 
+  testWidgets('opened again while the wallet is still paying it: the card says Paying from the server, no way to pay again', (t) async {
+    phone(t);
+    final api = businessChat(
+      messages: () => [
+        for (final m in waysCard(wallet: false))
+          if (m['card'] == null) m else {...m, 'card': {...(m['card']! as Map<String, dynamic>), 'wallet_paying_kobo': 1250000}},
+      ],
+    );
+    api.routes['GET /v1/me/chats/c1/invoices/inv1/transfer'] = (_) => {'invoice': 'INV-0007', 'reference': 'r1', 'state': 'none', 'due_kobo': 1250000, 'pay_from_wallet': false};
+    await openBusiness(t, api);
+    expect(find.text('Paying ₦12,500…'), findsOneWidget);
+    expect(find.text('Pay by transfer'), findsNothing);
+    expect(find.text('Pay from wallet'), findsNothing);
+    await drain(t);
+  });
+
   testWidgets('a person whose wallet is not ready: no Pay from wallet, whatever ways_to_pay says; Pay by transfer stays', (t) async {
     phone(t);
     final api = businessChat(messages: () => waysCard(wallet: false));

@@ -57,6 +57,8 @@ export interface AppCard {
   label?: string;
   /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
   pay_from_wallet?: boolean;
+  /** What its own wallet is paying of it now (on its way): "Paying ₦X…", no Pay. */
+  wallet_paying_kobo?: number;
 }
 
 /** A photo, voice note or file of an app message, with its facts

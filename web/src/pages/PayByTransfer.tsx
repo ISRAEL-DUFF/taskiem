@@ -616,7 +616,11 @@ export function CustomerInvoiceCard({
   // Paid from the wallet and still on its way (by bank): "Paying ₦X…", no
   // Pay, read again until it lands; over once it is paid, or the wallet
   // may pay it again (the payment failed).
-  const [paying, setPaying] = useState<number>();
+  // The server says so too, when the chat is opened again while it is on
+  // its way (wallet_paying_kobo).
+  const [paying, setPaying] = useState<number | undefined>(
+    card.wallet_paying_kobo && card.wallet_paying_kobo > 0 ? card.wallet_paying_kobo : undefined,
+  );
   const underWay = paying !== undefined && due;
   useEffect(() => {
     if (paying === undefined) return;
