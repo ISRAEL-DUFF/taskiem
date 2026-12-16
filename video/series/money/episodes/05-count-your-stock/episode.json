@@ -1,0 +1,55 @@
+{
+  "number": 5,
+  "slug": "count-your-stock",
+  "title": "Count your stock",
+  "headline": "Count your *stock*",
+  "sub": "Order what is low, receive it, count the shelf, and keep prices right.",
+  "mood": "sparse",
+  "films": [
+    "money-see-what-is-low",
+    "money-goods-came-in",
+    "money-count-your-stock",
+    "money-products-and-prices"
+  ],
+  "recap": {
+    "en": "The rice is low and so is the oil. Ada orders what she needs, then counts what she has.",
+    "pcm": "Rice dey low and oil too. Ada go order wetin she need, then count wetin she get."
+  },
+  "closing": {
+    "en": "That is Ada's Kitchen. Start with Taskiem.",
+    "pcm": "Na so Ada's Kitchen be. Start with Taskiem."
+  },
+  "flow": [
+    {
+      "id": "E5-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: the low shelf",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Looks at an almost empty rice shelf, then at her phone, and nods",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium close-up, slow push-in"
+    },
+    {
+      "id": "E5-C2",
+      "who": "Bayo Adeyemi",
+      "purpose": "a delivery arrives",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Carries a bag of rice in through the kitchen door and sets it down with a grin",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, eye-level"
+    },
+    {
+      "id": "E5-C3",
+      "who": "Ada Obi",
+      "purpose": "closing: the kitchen at dusk",
+      "seconds": 5,
+      "goes": "closing, after the footage",
+      "action": "Wipes down the steel counter at the end of the day, checks her phone, smiles with quiet pride and switches off the light",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "slow pull-back, medium shot, evening lamp light"
+    }
+  ],
+  "narration": {}
+}

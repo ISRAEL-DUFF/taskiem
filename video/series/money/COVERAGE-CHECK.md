@@ -1,5 +1,7 @@
 # Money and stock series: coverage check (phone app), second pass
 
+**Rechecked at 5436991b on 16 December 2026** (the frozen app; the branch contains it). Sections 1 to 5 below are the 11 December text; section 0 is what the recheck changed, and sections 6 to 8 are rewritten with the final list. Still read-only: no Flutter, test, film or build was run, so "test exists" never means "passes".
+
 Date: 11 December 2026. Read-only re-check of the phone app (`mobile/lib`, `mobile/test`, `docs/`)
 on branch `claude/busy-lovelace-brevob`, merged with main `eb2b864f`. It replaces the 25 November
 version. Rule used throughout (`FILM-GUIDE.md`): every step shown is one a viewer can repeat in the
@@ -9,6 +11,45 @@ real app by real taps; never invent a screen. Business: **Ada's Kitchen**.
 and docs, and the server only in `api/chat_actions.go` (the menu). "Test" below means a test
 exists that drives the screen; it does not mean I saw it pass. Anything unverified says
 **could not confirm**.
+
+## 0. Recheck at 5436991b (16 December 2026)
+
+App changes since `eb2b864f` that touch this series (read in `mobile/lib`, `mobile/test`, `mobile/CLAUDE.md`):
+
+| Change | Effect on the films |
+| --- | --- |
+| **Paying a supplier's bill from the chat and from Money > Bills** (`bill_pay_now.dart`, `bills_page.dart`, `pay_transfer.dart`; 13 and 14 Dec). A linked bill's card has **Pay by transfer** and **Pay from wallet** (**Ask to pay from wallet** for staff); the bill's page has a **Pay ₦X** button and a **Paying bills** setting (**Pay bills from Taskiem** switch, **Pay from**, **Who approves**). Pay from wallet opens the PIN sheet titled **Pay ₦X to <supplier>**, line "For bill <ref> · From your Taskiem wallet"; fingerprint on the pad, **Use passkey**, the passkey for the bill when over the PIN's limit; the toast "Paying <supplier>. The bill turns Paid when it lands." | New real route for "pay a bill". The old route "Money, Go to, Bills, a bill, Pay, By transfer" still exists (the bill page's **By transfer** section), but the stronger film is **Pay from wallet** with the PIN. Test base: `pay_in_chat_test` 161 to 200 (not `pay_transfer_test`). |
+| **Airtime, data, electricity and TV** are bought from the Wallet card's **Bills** (`buyBills`, `bills.dart`), not from Send's page. Money's **Go to > Bills** is the *supplier bills* page, a different thing. | Film 5 stays on Wallet > **Bills**; never call Money's Bills "airtime". |
+| **Send** is a sheet titled **Send money** with **Bank account**, **Saved person**, **Several people**, each with its line (`wallet_page.dart` 205 to 245). Attach in a chat has **Send money** and **Pay a bill**. Several people is not offered on You. | Confirmed as in section 2. |
+| **Receipts** (`receipts.dart`, `pay_in_chat_test` 380): after a matched or paid invoice the linked chat holds a **receipt card** ("Taskiem sent this for you", **View receipt**, **Download PDF**) and a receipt page. | Extends the match film (below). |
+| **Claims** (`claims.dart`, 15 Dec): a customer's "I paid another way" card; the seller's **Confirm ₦N received** / **I didn't get it**. | Not planned: the founder's rule is that payments work in the app; a claim is the exception path. Left out. |
+| **Sales and Purchases** pages, the market and ratings (12 to 15 Dec). | Out of this series. |
+| **Pay confirm order** is unchanged and confirmed in `pay_confirm.dart`: fingerprint (to **₦500,000**), then PIN (to **₦100,000** a payment; not for a changed account, the owner's OK or a list), then passkey. A list of people always asks for the **passkey** ("Paying several people at once needs your passkey."). | **The old film 1 (₦650,000 to Bayo) cannot show a fingerprint or a PIN: it is over both limits.** Every PIN film must pay at most ₦100,000 (story: 3 bags, ₦97,500). |
+| **A payment typed in the Taskiem chat** ("send 8k to @emeka for a delivery") comes back as a **card** (`pay_ready`, `pay_diary.dart` 301) with **Check and pay**, which opens the Confirm page; it is not a link to the web (docs `chat-pay-people.md` 676). Sections 2 and 3 above say "the link": wrong. After paying, the card says "Paid". | Film 3 (chat) route is the card. Base: `pay_smart_test` 176, `connect_test` 290, `pay_test` 605. |
+| The Pay page is a page, not a sheet; **Continue** (not "Next") to the Confirm page; **Pay ₦X**; after: **Transfer successful**, **Done**, **Share receipt**, **Put it in the chat** (`pay_sheet.dart`, `pay_test` 209 to 450). | `film_pay_test.dart` captions say "Tap Next" and start at Today > Money: **stale** (its route and word). Copy it, do not edit it. |
+
+Per proposed film (old numbers of section 6), at 5436991b:
+
+| Old film | Verdict |
+| --- | --- |
+| 1 send-to-bayo | Route real (Wallet > **Send** > **Saved person**). **Amount must change**: ₦650,000 is over the fingerprint and PIN limits. Kept at ₦65,000, PIN. |
+| 2 pay-small-with-pin | Merged into 1 (the PIN is the path now; one strong film). |
+| 3 pay-from-chat | Real, two routes: a message with a 10-digit account in a chat shows a chip **Pay this account** or **Pay @name** (**Add to the list**, **Save as…**; `pay_chip.dart`, `conversation_test` 300); and in the Taskiem chat an **account card** (**Pay**, **Save as @name**). Kept as the chat chip film, plus a typed "send 8k to @emeka" film (`pay_test` 605). |
+| 4 pay-a-bill-by-transfer | Replaced by the **Pay from wallet** bill film (see above). |
+| 5 airtime-and-power | Real (Wallet > **Bills**; `bills_test` 318 to 377, `wallet_page_test` 283). Kept. |
+| 6 pay-the-team | Real, passkey (system screen). Route moved to Wallet > Send > **Several people**; use **Riders** (not Staff, so nothing sounds like payroll). The Payments page also shows a **Payroll** row ("Salaries, paid through Payrolla"): do not film that page. Kept. |
+| 7 take-money-out | Real (Wallet > **Withdraw**, **Continue**, **Withdraw ₦X**, PIN on its sheet, "Waiting for an owner's OK"; `wallet_page_test` 191). Kept. **All of it** not re-checked as a button label; film types the amount. |
+| 8 pay-it-back | Real (Orders tab, a red **Refund due** order, **Pay it back**; only for an owner when the customer did not pay by card; `storefront_orders_page.dart` 1005). Could not confirm that the real flow puts a transfer-paid order in Refund due; the screen and test exist. Kept, flagged. |
+| 9 know-the-week | Wallet > Money is already filmed in Food and Gadgets (`know-your-numbers`). Replaced by **find-a-payment** (Transactions) and the Monday card. |
+| 10 match-in-chat | Real (`money_in_card.dart`: **Yes, INV-…**, **No**, **Later**, **Which is it for?**, **See them in To match**, **Undo**), now with the receipt. Kept. |
+| 11 spend-and-check | Real (`expense_card.dart`: **Change**, **Save**, **See it on Money**). Kept. |
+| 12 find-a-leak | Real (`leak_card.dart`: **Recovered**, **Written off**, **Not a leak**, **Assign to**, **Undo**), joined with the Monday card (`money_week_card.dart`: **Get the statement (PDF)**, **Send to my accountant**). Kept as one film. |
+| 13 upload-a-statement | **Cut**: the file picker is the phone's and the whole point of the film. |
+| 14 low-stock-reorder | The chat's low-stock **Reorder** is already filmed in Food and Gadgets. Replaced by the Stock page route: **Running low > Order them**. |
+| 15 add-something-to-count, 16 count-the-shelf | Real (`stock_page_test` 491, 267). Merged into one film. |
+| 17 products-page | Real (`products_page_test` 128 to 148; **Correct a count** also on this page). Kept. |
+| 18 order-for-a-customer | **Cut**: it is selling, covered by Food and Gadgets. |
+| 19 payroll | **HELD**, not a film. |
 
 ## 1. Earlier claims that are now wrong
 
@@ -143,59 +184,38 @@ Fingerprint prompt (a drawn overlay, `Film.system('biometric')`), camera and pho
 picker (statement upload), share sheet (receipts, CSV, PDF, payslips), the code typed from another device
 (Payrolla). The film can cut or overlay and must say so.
 
-## 6. Proposed films (each step a real button; Ada's Kitchen)
+## 6. Final film list (16 films, 5 episodes; M5 payroll held)
 
-Names `money-<name>`; 30 to 60 s each. Numbers: 20 bags of rice at ₦32,500 = ₦650,000 from Bayo Rice
-Mills (Ep 7); Chidi Okonkwo's ₦37,500 for INV-0014 (Ep 4); Emeka the rider; Tunde the cashier.
+Names `money-<name>`; 30 to 60 s each. Routes and labels are in `FILMING-NOTES.md`.
 
-**M1. Send money (Wallet and Pay)**
-1. `money-send-to-bayo`: Wallet, **Send**, **Saved person**, @bayo, ₦650,000, "stock bought", **Continue**, bank's name, **Confirm**, **Pay ₦650,000**, fingerprint (overlay), Done. Test base: `pay_test` 209, `pay_fingerprint_test` 190, `attach_send_arcs_test` 381.
-2. `money-pay-small-with-pin`: Wallet, Send, Saved person, @emeka ₦8,000 for a delivery, **Pay**, PIN pad. Base: `pay_test` 387. Shows the PIN path.
-3. `money-pay-from-chat`: Chats, Bayo's chat, "Pay this account", **Save as @bayo**; or the Taskiem chat account card **Pay**. Base: `account_card_test` 148, 206; `conversation_test` 323.
-4. `money-pay-a-bill-by-transfer`: Wallet or Money, Go to, Bills, a bill, **Pay**, By transfer. Base: `pay_transfer_test` 596.
-5. `money-airtime-and-power`: Wallet, **Bills**, Airtime then Electricity (meter name shown), token with **Copy**. Base: `bills_test` 318, 341, 377.
+| Episode | Films |
+| --- | --- |
+| M1 Pay the people you owe | `money-send-to-bayo`, `money-pay-in-the-chat`, `money-pay-from-a-message` |
+| M2 Pay many, pay bills | `money-pay-the-riders`, `money-pay-a-supplier-bill`, `money-airtime-and-power` |
+| M3 Money in, money out | `money-match-in-chat`, `money-take-money-out`, `money-pay-it-back` |
+| M4 Where the money went | `money-week-and-a-leak`, `money-spend-and-check`, `money-find-a-payment` |
+| M5 Count your stock | `money-see-what-is-low`, `money-goods-came-in`, `money-count-your-stock`, `money-products-and-prices` |
 
-**M2. Many people, and back**
-6. `money-pay-the-team`: Today, More, Pay, **Your payments**, **Pay several people** (Riders, Staff), Check, one passkey. Base: `pay_many_test` 629, 729, 370. Needs the passkey said first.
-7. `money-take-money-out`: Wallet, **Withdraw**, **All of it**, **Continue**, **Confirm**, PIN, "waiting for the OK". Base: `wallet_page_test` 191.
-8. `money-pay-it-back`: Orders tab, order in Refund due, **Pay it back**. Base: `pay_finished_test` 355.
+Held: payroll (old film 19). Cut: statement upload, order for a customer, know-the-week, pay-a-bill-by-transfer.
 
-**M3. Where the money went**
-9. `money-know-the-week`: Wallet, Money; In and out, Money in by kind, By channel; Monday card **Send to my accountant**. Base: `money_page_test` 239; `money_week_card_test` 125.
-10. `money-match-in-chat`: a money-in card, **Yes, INV-0014**, then **Undo**; another with **Which is it for?**. Base: `money_in_card_test` 194, 230, 272. (Extends `food-match-payment`; do not repeat its steps.)
-11. `money-spend-and-check`: type "spent 12,000 on diesel at Total" in the Taskiem chat, expense card, **Change** label, **Save**; then "what did I spend this month?". Base: `expense_card_test` 138, 223.
-12. `money-find-a-leak`: leak card **Recovered**, how much, then **Undo**; or Money, Leaks, **Assign to**. Base: `leak_card_test` 128; `money_page_test` 297.
-13. `money-upload-a-statement` (partial): Money, Bank statement, account, **Choose the file** (cut at the picker), Upload, Transfers to confirm. Base: `money_page_test` 322.
+## 7. The founder's nine questions, as answered (16 December)
 
-**M4. What you buy and count**
-14. `money-low-stock-reorder`: low-stock card, **Reorder from Bayo Rice Mills**; Stock, Orders to suppliers, **Goods came in**, **All came**. Base: `stock_card_test` 138; `purchases_page_test` 342. Re-check `food-reorder` first so it is not repeated.
-15. `money-add-something-to-count`: Stock, **Add something to count**, flour, **Do you sell it?** No. Base: `stock_page_test` 491.
-16. `money-count-the-shelf`: Stock, Counts and losses, **Count the shelf**, why, ₦ missing. Base: `stock_page_test` 267.
-17. `money-products-page`: Open tools, Products; search, switch off with **Undo**, change a price. Base: `products_page_test` 101 to 148.
-18. `money-order-for-a-customer`: Orders, +, **New order**, Chidi, lines, **Send to Chidi to confirm**. Base: `new_order_test` 415, 485.
+1. D7 security review: the founder has decided pay films are in scope now. (Still unticked in the docs; the founder's decision is the authority.)
+2. Payrolla: **held**. Payroll is not a film; it is a held item in `FILMING-NOTES.md`.
+3. Money's place: teach it as the Wallet card's **Money** button (and Today's Money tile).
+4. Test or live: **live**. Payments work in the app; nothing says or implies otherwise.
+5. System screens: the fingerprint and passkey are drawn by the compose step (`Film.system`, same prompt with its own title and line); the camera, file picker and share sheet are not filmed.
+6. Amounts: the PIN films pay at most ₦100,000; a list of people shows the passkey.
+7. Daily summary and monthly email settings: still none found in `mobile/lib`. Not mentioned.
+8. Story: Ada's Kitchen for all.
+9. `film_pay_test.dart`: rebuild, as a copy, on the Wallet and Send route (it is stale: Today > Money, "Next").
 
-**M5. Payroll (HELD)**
-19. `money-payroll-this-month`: Today, More, Pay, **Payroll**, run, **Lock and pay**. Do not publish until Payrolla's registration is live and D7 is confirmed. Base: `payroll_run_test` 256. Needs two phones and a code from another device.
-
-## 7. Questions for the founder
-
-1. **D7:** has the outside security review of saved accounts and paying people been done? Until yes, no public how-to of paying.
-2. **Payrolla:** has it registered Taskiem for production? Until yes, film 19 stays held. May the how-to say the approval is Payrolla's code, not a passkey?
-3. **Money's place:** Money is now a button on the Wallet card, not a tab. Right place to teach?
-4. **Test or live:** the Pay page has no "practice account" mark. Film in Test and say nothing, or caption?
-5. **System screens:** may films cut at the fingerprint, picker, camera and share sheet, with a caption?
-6. **Pay amounts:** show the fingerprint (to ₦500,000) and the PIN (to ₦100,000) as two films, or the passkey only for batches?
-7. **Reports:** are the daily summary and monthly email set anywhere in the app? I found none.
-8. **Story:** Ada's Kitchen for all, or Zuri Atelier for stock?
-9. **`film_pay_test.dart`:** rebuild on the Wallet and Send sheet route, or retire?
-
-## 8. Could not confirm
+## 8. Could not confirm (at 5436991b)
 
 - That any film or test passes; nothing was run.
-- That `film_pay_test.dart`, `film_food_reorder_test.dart` and `film_food_match_payment_test.dart` still match the redrawn Pay page, grouped low-stock card and money-in cards.
-- Whether the real server shows the Pay topic and the Wallet's Send ways for a typical business (read only from `chat_actions.go` and tests).
-- Whether Today's More row lists Pay in the order I read (`chatTopics`, `chat_actions.go` 105): Pay is tenth, so likely.
-- Whether a transfer-paid order reaches Refund due in the real flow.
-- Daily and monthly money messages as an app setting.
-- D7 review and Payrolla registration (docs say pending; no newer evidence).
-- Exact button text on the voice arc's payment prompts beyond **Pay** (`voice_news.dart`).
+- Whether the real server produces a Refund due order for a transfer-paid order (film `money-pay-it-back`).
+- Whether the phone's real fingerprint and passkey dialogs look like the compose step's drawn prompt (they do not exactly).
+- The `All of it` label on Withdraw (not re-read; the film types the amount).
+- Whether Tunde (a shift manager) may count the shelf (`table.edit`): films use Ada.
+- Daily and monthly money messages as an app setting (none found).
+- D7 review and Payrolla registration: the docs show nothing newer than 7 December.

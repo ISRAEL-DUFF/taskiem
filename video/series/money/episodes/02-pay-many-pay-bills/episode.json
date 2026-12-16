@@ -1,0 +1,49 @@
+{
+  "number": 2,
+  "slug": "pay-many-pay-bills",
+  "title": "Pay many, pay bills",
+  "headline": "Pay many, pay *bills*",
+  "sub": "Pay a list of riders, a supplier's bill, and buy airtime and power.",
+  "mood": "sparse",
+  "films": [
+    "money-pay-the-riders",
+    "money-pay-a-supplier-bill",
+    "money-airtime-and-power"
+  ],
+  "recap": {
+    "en": "Friday: the riders are owed, Bayo has sent his bill, and the kitchen needs power.",
+    "pcm": "Friday: dem owe the riders, Bayo don send im bill, and the kitchen need light."
+  },
+  "bridge": {
+    "en": "Out is done. Now, who has paid Ada?",
+    "pcm": "We don pay out. Now, who don pay Ada?"
+  },
+  "next": {
+    "number": 3,
+    "title": "Money in, money out",
+    "headline": "Money *in*, money *out*"
+  },
+  "flow": [
+    {
+      "id": "E2-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: Friday afternoon",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Writes two names and two amounts on a notepad beside a steaming pot, then looks up at the clock",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, warm light"
+    },
+    {
+      "id": "E2-C2",
+      "who": "Tunde",
+      "purpose": "bridge: Tunde at the till",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Checks the till drawer, then glances at his phone as a notification arrives and calls to Ada",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, slow push-in"
+    }
+  ],
+  "narration": {}
+}

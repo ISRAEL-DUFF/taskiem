@@ -1,0 +1,49 @@
+{
+  "number": 3,
+  "slug": "money-in-money-out",
+  "title": "Money in, money out",
+  "headline": "Money *in*, money *out*",
+  "sub": "Match what customers pay, take money out, and pay a refund back.",
+  "mood": "sparse",
+  "films": [
+    "money-match-in-chat",
+    "money-take-money-out",
+    "money-pay-it-back"
+  ],
+  "recap": {
+    "en": "Customers pay Ada in the app. Taskiem tells her what came in, and which invoice it is for.",
+    "pcm": "Customers dey pay Ada for the app. Taskiem go tell her wetin enter, and which invoice e be for."
+  },
+  "bridge": {
+    "en": "The money is in the wallet. Where did the week's money go?",
+    "pcm": "The money dey inside wallet. But where the week money go?"
+  },
+  "next": {
+    "number": 4,
+    "title": "Where the money went",
+    "headline": "Where the money *went*"
+  },
+  "flow": [
+    {
+      "id": "E3-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: the phone buzzes",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Stirs a pot with one hand while her phone buzzes on the counter, glances at it and smiles",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium close-up, eye-level"
+    },
+    {
+      "id": "E3-C2",
+      "who": "Ada Obi",
+      "purpose": "bridge: a notebook of the week",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Flips through a school exercise book of the week's takings and expenses, then closes it and picks up her phone",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, slow push-in"
+    }
+  ],
+  "narration": {}
+}

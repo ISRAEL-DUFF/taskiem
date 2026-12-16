@@ -1,0 +1,98 @@
+{
+  "number": 0,
+  "slug": "a-week-of-money-and-stock",
+  "title": "A week of money and stock",
+  "headline": "Money and stock at *Ada's Kitchen*",
+  "sub": "Paying, getting paid, and counting the shelf, all beside her chats.",
+  "mood": "build",
+  "_note": "PLACEHOLDER reel: the from/to seconds and the captions are guesses. Rebuild after filming from each film's cues.json (pick the 10 s that show the key tap), as the Gadgets reel does.",
+  "reel": [
+    {
+      "film": "money-send-to-bayo",
+      "from": 0.0,
+      "to": 10.0,
+      "tag": "Episode 1 · Pay the people you owe",
+      "caption": "Ada pays Bayo for the rice from the Wallet.",
+      "narration": {
+        "en": "Ada pays Bayo for the rice, with her PIN.",
+        "pcm": "Ada pay Bayo for the rice, with her PIN."
+      }
+    },
+    {
+      "film": "money-pay-a-supplier-bill",
+      "from": 0.0,
+      "to": 10.0,
+      "tag": "Episode 2 · Pay many, pay bills",
+      "caption": "Bayo's bill is paid from the chat.",
+      "narration": {
+        "en": "Bayo's bill is paid from the chat, in a few taps.",
+        "pcm": "Bayo bill dey paid from the chat, with few taps."
+      }
+    },
+    {
+      "film": "money-match-in-chat",
+      "from": 0.0,
+      "to": 10.0,
+      "tag": "Episode 3 · Money in, money out",
+      "caption": "A customer's payment is matched to its invoice.",
+      "narration": {
+        "en": "When a customer pays, Taskiem shows which invoice it is for.",
+        "pcm": "When customer pay, Taskiem go show which invoice e be for."
+      }
+    },
+    {
+      "film": "money-week-and-a-leak",
+      "from": 0.0,
+      "to": 10.0,
+      "tag": "Episode 4 · Where the money went",
+      "caption": "Monday's money card, and a leak closed.",
+      "narration": {
+        "en": "Monday's card shows what came in and went out, and a leak is closed.",
+        "pcm": "Monday card go show wetin enter and comot, and leak don close."
+      }
+    },
+    {
+      "film": "money-see-what-is-low",
+      "from": 0.0,
+      "to": 10.0,
+      "tag": "Episode 5 · Count your stock",
+      "caption": "What is low is one tap from an order.",
+      "narration": {
+        "en": "What is running low is one tap from an order to the supplier.",
+        "pcm": "Wetin dey low na one tap from order to the supplier."
+      }
+    }
+  ],
+  "bridge": {
+    "en": "It starts with paying the people she owes.",
+    "pcm": "Everything start with how she go pay who she owe."
+  },
+  "next": {
+    "number": 1,
+    "title": "Pay the people you owe",
+    "headline": "Pay the people you *owe*"
+  },
+  "flow": [
+    {
+      "id": "E0-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: a busy kitchen",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Stirs a big pot, checks her phone and a shelf of rice bags, and smiles as she gets on with the day",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "slow push-in, medium shot, warm light"
+    },
+    {
+      "id": "E0-C2",
+      "who": "Ada Obi",
+      "purpose": "closing: the kitchen at dusk",
+      "seconds": 5,
+      "goes": "closing, after the footage",
+      "action": "Wipes down the steel counter at the end of the week, checks her phone and smiles with quiet pride",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "slow pull-back, medium shot, evening lamp light"
+    }
+  ],
+  "narration": {}
+}

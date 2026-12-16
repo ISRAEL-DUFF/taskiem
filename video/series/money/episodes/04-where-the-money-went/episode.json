@@ -1,0 +1,49 @@
+{
+  "number": 4,
+  "slug": "where-the-money-went",
+  "title": "Where the money went",
+  "headline": "Where the money *went*",
+  "sub": "Monday's money card, a leak closed, one expense, and finding a payment.",
+  "mood": "sparse",
+  "films": [
+    "money-week-and-a-leak",
+    "money-spend-and-check",
+    "money-find-a-payment"
+  ],
+  "recap": {
+    "en": "Monday morning. Ada wants to know what came in, what went out, and what slipped away.",
+    "pcm": "Monday morning. Ada wan know wetin enter, wetin comot, and wetin waste."
+  },
+  "bridge": {
+    "en": "Money is clear. Now the shelf: what is low, and what is really there?",
+    "pcm": "Money don clear. Now the shelf: wetin low, and wetin really dey?"
+  },
+  "next": {
+    "number": 5,
+    "title": "Count your stock",
+    "headline": "Count your *stock*"
+  },
+  "flow": [
+    {
+      "id": "E4-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: Monday morning",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Unlocks the kitchen door in the early light, sets down her bag and opens her phone with a cup of tea in the other hand",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, slow push-in"
+    },
+    {
+      "id": "E4-C2",
+      "who": "Ada Obi",
+      "purpose": "bridge: looking at the shelves",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Stands in the store room and looks along a shelf of rice bags and oil tins, counting under her breath",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, a gentle pan along the shelf"
+    }
+  ],
+  "narration": {}
+}
