@@ -165,4 +165,4 @@ Fronts ([plan](fronts.md), decision 0059) add pages beside the home page, each w
 
 ## 12. Out of scope
 
-Barcodes and scanning; multiple shops or stores per business (one stock per business); batches and expiry dates (pharmacies: section M later); fractional quantities and selling by weight; supplier catalogues and price lists (story 55 is the wholesaler's side); accounting valuation methods beyond last cost.
+Barcodes and scanning (since built in part: a stock item's barcode and Scan to count, [device fields](device-fields.md) D2; selling by scanning is planned in [the counter](counter.md)); multiple shops or stores per business (one stock per business); batches and expiry dates (pharmacies: section M later); fractional quantities and selling by weight; supplier catalogues and price lists (story 55 is the wholesaler's side); accounting valuation methods beyond last cost.
