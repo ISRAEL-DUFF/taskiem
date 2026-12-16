@@ -46,24 +46,26 @@
   "narration": {
     "you-find": {
       "en": [
-        "Tap Discover. These businesses chose to be found.",
-        "Each shows when it is open.",
-        "Tap a category: Food and drinks.",
-        "Only food is left. Type Yaba in the Area box.",
-        "Tap Ada's Kitchen.",
-        "Its profile shows what it sells.",
-        "Chat, or open Their shop.",
-        "Below: opening hours, the address and a map link."
+        "Signed in. Tap Discover to find a business.",
+        "Discover lists businesses that chose to be found.",
+        "Tap a category chip, Food and drinks.",
+        "Tap Area and type Yaba in the box.",
+        "Tap Show businesses. Only Yaba is left.",
+        "Ada's Kitchen is left. Tap its card.",
+        "Its page shows type, area, hours and Chat.",
+        "Chat starts a conversation. Their shop shows prices.",
+        "Scroll for hours, the address and a map link."
       ],
       "pcm": [
-        "Tap Discover. These businesses wan make people find dem.",
-        "Each one show when e open.",
-        "Tap category: Food and drinks.",
-        "Only food remain. Type Yaba for the Area box.",
-        "Tap Ada's Kitchen.",
-        "Im profile show wetin e dey sell.",
-        "Chat, or open Their shop.",
-        "Below: opening hours, address and map link."
+        "You don sign in. Tap Discover to find business.",
+        "Discover show businesses wey choose to dey found.",
+        "Tap category chip, Food and drinks.",
+        "Tap Area and type Yaba for the box.",
+        "Tap Show businesses. Only Yaba remain.",
+        "Ada's Kitchen remain. Tap im card.",
+        "Im page show type, area, hours and Chat.",
+        "Chat start conversation. Their shop show prices.",
+        "Scroll for hours, address and map link."
       ]
     }
   }

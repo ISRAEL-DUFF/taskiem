@@ -6,15 +6,15 @@
  },
  {
   "t": 4.0,
-  "text": "He taps Chat with Ada’s Kitchen. The chat opens, with a note on what Ada will see."
+  "text": "Tobi taps Chat with Ada’s Kitchen on her card. The chat opens, with a note on what Ada will see."
  },
  {
   "t": 10.3,
-  "text": "He taps OK to close the note."
+  "text": "He reads the note, then taps OK to close it."
  },
  {
   "t": 12.3,
-  "text": "Ada asks about offers. He taps Not now."
+  "text": "Ada asks about offers. He taps the cross to skip it."
  },
  {
   "t": 16.3,
@@ -22,7 +22,7 @@
  },
  {
   "t": 21.8,
-  "text": "He taps Send."
+  "text": "He taps the green Send arrow beside his message."
  },
  {
   "t": 25.9,

@@ -46,30 +46,30 @@
   "narration": {
     "you-groups": {
       "en": [
-        "A group for Sunday lunch with the family.",
+        "One place to plan Sunday lunch with family.",
         "Tap plus, then New chat.",
         "Tap New group.",
-        "Name it Family lunch.",
-        "In Description, say what the group is for.",
-        "Add people: tick Mama Tobi and Bisi.",
+        "Name the group Family lunch.",
+        "In Description, say what it is for.",
+        "Tap Add people. Tick Mama Tobi and Bisi.",
         "Tap Choose, then Make the group.",
-        "Each add is reported: one added, one invited.",
-        "Tap Done. The group opens.",
-        "Tap the group picture. Its info shows the name and purpose.",
-        "In the group, the tools button offers Order together."
+        "Taskiem says how each add went.",
+        "Tap Done, and the group opens.",
+        "Tap the group's picture. Info shows its name and purpose.",
+        "The tools button offers Order together."
       ],
       "pcm": [
-        "Group for Sunday lunch with the family.",
+        "One place to plan Sunday lunch with family.",
         "Tap plus, then New chat.",
         "Tap New group.",
-        "Name am Family lunch.",
-        "For Description, talk wetin the group dey for.",
-        "Add people: tick Mama Tobi and Bisi.",
+        "Name the group Family lunch.",
+        "For Description, talk wetin e dey for.",
+        "Tap Add people. Tick Mama Tobi and Bisi.",
         "Tap Choose, then Make the group.",
-        "Each add show: one added, one invited.",
-        "Tap Done. The group open.",
-        "Tap the group picture. Im info show the name and purpose.",
-        "For the group, tools button get Order together."
+        "Taskiem talk how each add go.",
+        "Tap Done, and the group open.",
+        "Tap the group picture. Info show name and purpose.",
+        "The tools button get Order together."
       ]
     }
   }

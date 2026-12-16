@@ -47,25 +47,25 @@
     "you-sign-up": {
       "en": [
         "Open Taskiem. First, your phone number.",
-        "Tap the box and type it.",
-        "Tap Continue. A code is sent.",
-        "Type the six digits.",
-        "Tap Continue.",
-        "Make your account. Type your name.",
-        "Tick 18 or over, and agree.",
-        "Tap Create.",
-        "Your account is ready, with Chats, Orders and Discover."
+        "Tap the box and type your number.",
+        "Tap Continue. A code is sent to you.",
+        "Type the six digits of the code.",
+        "Tap Continue to check it.",
+        "The number is new, so type your name.",
+        "Tick 18 or over, and the terms.",
+        "Both ticked. Tap Create.",
+        "Your account opens on Chats, with Wallet, Orders and Discover."
       ],
       "pcm": [
         "Open Taskiem. First, your phone number.",
-        "Tap the box and type am.",
-        "Tap Continue. Dem go send code.",
-        "Type the six digits.",
-        "Tap Continue.",
-        "New number: make your account. Type your name.",
-        "Tick 18 or over, and agree.",
-        "Tap Create.",
-        "Your account don ready, with Chats, Orders and Discover."
+        "Tap the box and type your number.",
+        "Tap Continue. Dem go send you code.",
+        "Type the six digits of the code.",
+        "Tap Continue make e check am.",
+        "The number new, so type your name.",
+        "Tick 18 or over, and the terms.",
+        "Both don tick. Tap Create.",
+        "Your account open for Chats, with Wallet, Orders, Discover."
       ]
     }
   }

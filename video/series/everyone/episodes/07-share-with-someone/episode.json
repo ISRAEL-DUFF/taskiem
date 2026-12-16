@@ -46,36 +46,36 @@
   "narration": {
     "you-share": {
       "en": [
-        "Found a business you like? Share it.",
-        "Open Discover, then the business.",
-        "Tap Share with someone.",
-        "Tick Mama Tobi, tap Send.",
-        "It says Shared. She gets a card.",
+        "You like Ada's Kitchen. Show Mama Tobi.",
+        "Tap Discover, then Ada's Kitchen.",
+        "Tap the round Share button.",
+        "Tick Mama Tobi, then tap Send.",
+        "Shared. Mama Tobi gets a business card.",
         "An order shares the same way. Open Orders.",
-        "Open the order, tap Share with someone.",
+        "Open the order. Tap Share with someone.",
         "Pick Mama Tobi again and tap Send.",
-        "You are new to her, so it waits.",
-        "She taps Message requests, then your message.",
-        "Both cards show. Tobi is not told she read.",
-        "She accepts. Now he sees when she reads.",
+        "On her phone, a new sender waits.",
+        "She taps Message requests, then opens it.",
+        "Both cards show. You are not told she read them.",
+        "Accept, and you see when she reads.",
         "She taps See the business.",
-        "Chat with them starts her own chat."
+        "The page is live. Chat starts her own chat."
       ],
       "pcm": [
-        "You like one business? Share am.",
-        "Open Discover, then the business.",
-        "Tap Share with someone.",
-        "Tick Mama Tobi, tap Send.",
-        "E say Shared. She get card.",
+        "You like Ada's Kitchen. Show Mama Tobi.",
+        "Tap Discover, then Ada's Kitchen.",
+        "Tap the round Share button.",
+        "Tick Mama Tobi, then tap Send.",
+        "Shared. Mama Tobi get business card.",
         "Order share the same way. Open Orders.",
-        "Open the order, tap Share with someone.",
+        "Open the order. Tap Share with someone.",
         "Pick Mama Tobi again and tap Send.",
-        "You be new to her, so e dey wait.",
-        "She tap Message requests, then your message.",
-        "Two cards show. Tobi no know say she read.",
-        "She accept. Now he go see her read.",
+        "For her phone, new sender dey wait.",
+        "She tap Message requests, then open am.",
+        "Both cards show. You no know if she read.",
+        "Accept, and you go see when she read.",
         "She tap See the business.",
-        "Chat with them go start her own chat."
+        "The page dey live. Chat start her own chat."
       ]
     }
   }

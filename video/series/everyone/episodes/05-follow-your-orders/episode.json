@@ -3,7 +3,7 @@
   "slug": "follow-your-orders",
   "title": "Follow your orders",
   "headline": "Follow *your orders*",
-  "sub": "Orders in one place, and a delivery you can refresh.",
+  "sub": "Orders in one place, a delivery you can refresh, and a rating after.",
   "mood": "sparse",
   "films": [
     "you-follow-orders"
@@ -50,18 +50,24 @@
         "Orders and bookings, newest first.",
         "Tap Ada's Kitchen.",
         "Items, total, and who has it.",
-        "Delivery steps: the rider has picked it up.",
+        "Delivery: the rider has picked it up.",
         "Pull down to refresh. Now the rider is at the door.",
-        "Back in Orders, the row says At the door."
+        "Back in Orders, the row says At the door.",
+        "A day later, Ada's chat asks how it was.",
+        "Tap five stars, then rate each item.",
+        "Tap Send. The chat says you rated it."
       ],
       "pcm": [
         "Tap Orders, for the You tab.",
         "Orders and bookings, newest first.",
         "Tap Ada's Kitchen.",
         "Items, total, and who get am.",
-        "Delivery steps: the rider don pick am.",
-        "Pull down to refresh. Now the rider don reach the door.",
-        "Back for Orders, the row talk say At the door."
+        "Delivery: the rider don pick am.",
+        "Pull down to refresh. Now the rider dey your door.",
+        "Back for Orders, the row say At the door.",
+        "One day later, Ada chat ask how e be.",
+        "Tap five stars, then rate each item.",
+        "Tap Send. The chat say you don rate am."
       ]
     }
   }

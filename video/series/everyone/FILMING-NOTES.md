@@ -49,12 +49,22 @@ own service if one exists). Use the app fixtures' own names wherever you can.
 | Episode | Films |
 | --- | --- |
 | 1 Sign up with your phone | `you-sign-up` (sign-up in the app; the You tab after) |
-| 2 Find a business | `you-find` (Discover: near you, categories) |
+| 2 Find a business | `you-find` (Discover: categories, the Area chip and sheet) |
 | 3 Chat with a business | `you-chat-business` (open a business chat in the app; the browser chat-link way only if the phone app shows it) |
-| 4 Order and pay | `you-order-pay` (the order card, basket, paying) |
-| 5 Follow your orders | `you-follow-orders` (Your orders, a delivery update) |
+| 4 Order and pay | `you-order-pay` (basket, Pay by transfer), `you-order-pay-wallet` (Pay from wallet, PIN) |
+| 5 Follow your orders | `you-follow-orders` (Your orders, a delivery update, the rating) |
 | 6 Book a service | `you-book` (free times, the booking card, Bookings) |
 | 7 Share a business | `you-share` (send a business or order to a person; a stranger's first message as a request) |
 | 8 Groups for a purpose | `you-groups` (a new group, its purpose) |
-| 9 Order together | `you-order-together` (only what the app has) |
-| 10 Keep it safe | `you-keep-safe` (mute, block, delete the account; what is stored) |
+| 9 Order together | `you-order-together` (I'll pay all, then Pay from my wallet) |
+| 10 Keep it safe | `you-keep-safe` (mute, block, PIN and fingerprint, privacy, delete the account) |
+
+## Current state (re-render on main 5436991b)
+Eleven films. Customers pay a business **inside the app**: Pay by transfer
+(`you-order-pay`) and Pay from my wallet (`you-order-pay-wallet`, PIN; the app's order is
+fingerprint, PIN, passkey). **Do not film or narrate the web pay page** (the filled Pay button,
+Each pays their share's Pay my share). Keep-safe shows the PIN page and turning on the
+fingerprint, and **not** the passkey or the app lock (no customer screens). Business page:
+Chat first, **Their shop and Share are round buttons**. Discover's Area is a chip that opens a
+sheet. Clocks: follow-orders 13:08, order-together 13:55, the rest 13:00. Narration lines stay
+under 2.6 words a second of their caption; two merged captions live in `captions/`.

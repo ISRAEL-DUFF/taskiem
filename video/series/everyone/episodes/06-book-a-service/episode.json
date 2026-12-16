@@ -46,25 +46,25 @@
   "narration": {
     "you-book": {
       "en": [
-        "Open your chat with Kola.",
+        "You want a haircut. Open your chat with Kola.",
         "Tap the tools button.",
-        "Tap Book to see services.",
-        "Pick Haircut.",
-        "Pick Thursday, then a free time.",
-        "Check the day and time.",
+        "Tap Book for free times.",
+        "Pick the service: Haircut.",
+        "Pick Thursday 26 November, then 14:00.",
+        "Tap the day and time to check it.",
         "Tap Book. The booking is made.",
-        "A booking appears in Orders, like an order.",
+        "Go back, then tap Orders. The booking is there.",
         "Tap Kola to see the day and time."
       ],
       "pcm": [
-        "Open your chat with Kola.",
+        "You want haircut. Open your chat with Kola.",
         "Tap the tools button.",
-        "Tap Book to see services.",
-        "Pick Haircut.",
-        "Pick Thursday, then free time.",
-        "Check the day and time.",
-        "Tap Book. The booking don set.",
-        "Booking go show for Orders, like order.",
+        "Tap Book for free times.",
+        "Pick the service: Haircut.",
+        "Pick Thursday 26 November, then 14:00.",
+        "Tap the day and time to check am.",
+        "Tap Book. The booking don make.",
+        "Go back, then tap Orders. The booking dey there.",
         "Tap Kola to see the day and time."
       ]
     }

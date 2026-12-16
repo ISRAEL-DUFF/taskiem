@@ -47,21 +47,21 @@
     "you-chat-business": {
       "en": [
         "Open Ada's Kitchen's chat link. It shows her card.",
-        "Tap Chat. The chat opens, with a note on what Ada sees.",
-        "Tap OK.",
-        "She asks about offers. Tap Not now.",
-        "Tap the box and type your question.",
-        "Tap Send.",
-        "Ada replies in the same chat, with her prices."
+        "Tap Chat with Ada's Kitchen. A note says what Ada will see.",
+        "Read it, tap OK.",
+        "Ada asks about offers. Tap the cross to skip.",
+        "Tap the message box and type a question.",
+        "Tap the green Send arrow.",
+        "Ada's reply arrives in the same chat, with prices."
       ],
       "pcm": [
         "Open Ada's Kitchen chat link. E show her card.",
-        "Tap Chat. The chat open, with note on wetin Ada fit see.",
-        "Tap OK.",
-        "She ask about offers. Tap Not now.",
-        "Tap the box and type your question.",
-        "Tap Send.",
-        "Ada reply for the same chat, with her prices."
+        "Tap Chat with Ada's Kitchen. Note go talk wetin Ada go see.",
+        "Read am, tap OK.",
+        "Ada ask about offers. Tap the cross to skip.",
+        "Tap the message box and type question.",
+        "Tap the green Send arrow.",
+        "Ada reply come for the same chat, with prices."
       ]
     }
   }

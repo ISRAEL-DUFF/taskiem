@@ -3,7 +3,7 @@
   "slug": "keep-it-safe",
   "title": "Keep it safe",
   "headline": "Keep it *safe*",
-  "sub": "Mute, About, block, who sees your name, and your account.",
+  "sub": "Mute, About, block, your PIN and fingerprint, who sees your name, and your account.",
   "mood": "sparse",
   "films": [
     "you-keep-safe"
@@ -43,30 +43,32 @@
       "en": [
         "A message you do not like? Open the chat.",
         "Tap More, then Mute notifications.",
-        "The chat is muted.",
-        "Tap More again, then About.",
+        "Muted. Tap More again, then About.",
         "Taskiem keeps chats on its servers. They are not end-to-end encrypted.",
-        "To stop them writing, tap Block.",
-        "They are not told. You can unblock later.",
-        "Back on Chats, tap More, then Settings.",
-        "Blocked people lists who you blocked.",
+        "To stop them writing, tap Block, then Block.",
+        "Go back to Chats. Tap More, then Settings.",
+        "In Settings, tap PIN. It shows what your PIN can pay.",
+        "Tap Fingerprint to pay with this phone's fingerprint instead.",
+        "Switch on Pay with my fingerprint, then type your PIN.",
+        "Tap Turn it on. This phone now pays up to five hundred thousand naira.",
         "Privacy shows what a business sees: your name and number.",
-        "Delete your account is at the bottom of Settings.",
-        "It says what goes and what businesses keep."
+        "Delete your account is at the bottom.",
+        "It says what goes and what stays. Nothing is deleted yet."
       ],
       "pcm": [
         "Message wey you no like? Open the chat.",
         "Tap More, then Mute notifications.",
-        "The chat don mute.",
-        "Tap More again, then About.",
-        "Taskiem dey keep chats for im servers. Dem no be end-to-end encrypted.",
-        "To stop dem from writing, tap Block.",
-        "Dem no go know. You fit unblock later.",
-        "Back for Chats, tap More, then Settings.",
-        "Blocked people list who you block.",
-        "Privacy show wetin business see: your name and number.",
-        "Delete your account dey for the bottom of Settings.",
-        "E talk wetin go, and wetin business keep."
+        "Muted. Tap More again, then About.",
+        "Taskiem keep chats for its servers. Dem no be end-to-end encrypted.",
+        "To stop dem from writing, tap Block, then Block.",
+        "Go back to Chats. Tap More, then Settings.",
+        "For Settings, tap PIN. E show wetin your PIN fit pay.",
+        "Tap Fingerprint to pay with this phone fingerprint instead.",
+        "Switch on Pay with my fingerprint, then type your PIN.",
+        "Tap Turn it on. This phone go pay reach five hundred thousand naira.",
+        "Privacy show wetin business dey see: your name and number.",
+        "Delete your account dey for bottom.",
+        "E talk wetin go and wetin remain. Nothing don delete yet."
       ]
     }
   }

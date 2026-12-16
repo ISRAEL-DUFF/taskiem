@@ -3,13 +3,13 @@
   "slug": "taskiem-in-a-day",
   "title": "Taskiem in a day",
   "headline": "Taskiem *in a day*",
-  "sub": "Sign up, find a business, order, book, share and plan lunch, beside the chats you already have.",
+  "sub": "Sign up, find a business, order, pay, book, share and plan lunch, beside the chats you already have.",
   "mood": "build",
   "reel": [
     {
       "film": "you-sign-up",
-      "from": 9.8,
-      "to": 22.8,
+      "from": 17.0,
+      "to": 25.0,
       "tag": "Episode 1 · Sign up with your phone",
       "caption": "Sign up with a phone number and a code.",
       "narration": {
@@ -19,8 +19,8 @@
     },
     {
       "film": "you-find",
-      "from": 9.1,
-      "to": 22.1,
+      "from": 11.0,
+      "to": 19.0,
       "tag": "Episode 2 · Find a business",
       "caption": "Find a business by category and area.",
       "narration": {
@@ -30,8 +30,8 @@
     },
     {
       "film": "you-chat-business",
-      "from": 15.0,
-      "to": 28.0,
+      "from": 21.8,
+      "to": 29.8,
       "tag": "Episode 3 · Chat with a business",
       "caption": "Ask a business a question in its chat.",
       "narration": {
@@ -41,19 +41,30 @@
     },
     {
       "film": "you-order-pay",
-      "from": 32.2,
-      "to": 44.9,
+      "from": 41.8,
+      "to": 49.8,
       "tag": "Episode 4 · Order and pay",
-      "caption": "Place the order. Ada accepts, and a pay card arrives.",
+      "caption": "Ada accepts. Pay by transfer, from the card.",
       "narration": {
-        "en": "Place the order. When Ada accepts, a pay card arrives.",
-        "pcm": "Place the order. When Ada accept am, pay card go come."
+        "en": "When Ada accepts, pay by transfer from the order card.",
+        "pcm": "When Ada accept, pay by transfer from the order card."
+      }
+    },
+    {
+      "film": "you-order-pay-wallet",
+      "from": 10.2,
+      "to": 18.2,
+      "tag": "Episode 4 · Order and pay",
+      "caption": "Or pay from your wallet, with your PIN.",
+      "narration": {
+        "en": "Or pay from your wallet, and confirm with your PIN.",
+        "pcm": "Or pay from your wallet, and confirm with your PIN."
       }
     },
     {
       "film": "you-follow-orders",
-      "from": 9.0,
-      "to": 21.0,
+      "from": 15.8,
+      "to": 23.8,
       "tag": "Episode 5 · Follow your orders",
       "caption": "Follow the order. Pull down to refresh it.",
       "narration": {
@@ -63,57 +74,57 @@
     },
     {
       "film": "you-book",
-      "from": 9.2,
-      "to": 21.0,
+      "from": 15.8,
+      "to": 23.8,
       "tag": "Episode 6 · Book a service",
       "caption": "Book a service: pick a free time, tap Book.",
       "narration": {
         "en": "Book a service: pick a free time, then tap Book.",
-        "pcm": "Book a service: pick free time, then tap Book."
+        "pcm": "Book service: pick free time, then tap Book."
       }
     },
     {
       "film": "you-share",
       "from": 6.4,
-      "to": 18.4,
+      "to": 14.4,
       "tag": "Episode 7 · Share with someone",
       "caption": "Share a business with someone.",
       "narration": {
         "en": "Share a business with someone, and they get a card.",
-        "pcm": "Share a business with person, and dem go get card."
+        "pcm": "Share business with person, and dem go get card."
       }
     },
     {
       "film": "you-groups",
-      "from": 5.6,
-      "to": 18.0,
+      "from": 7.8,
+      "to": 15.8,
       "tag": "Episode 8 · Groups for a purpose",
       "caption": "Start a group with a purpose.",
       "narration": {
         "en": "Start a group with a purpose, and add the people.",
-        "pcm": "Start a group with purpose, and add the people."
+        "pcm": "Start group with purpose, and add the people."
       }
     },
     {
       "film": "you-order-together",
-      "from": 25.4,
-      "to": 36.8,
+      "from": 48.8,
+      "to": 56.8,
       "tag": "Episode 9 · Order together",
-      "caption": "Order together: everyone adds to one basket.",
+      "caption": "Order together: one basket, and one person pays.",
       "narration": {
-        "en": "Order together: everyone adds items to one basket.",
-        "pcm": "Order together: everybody add items to one basket."
+        "en": "Order together: one basket, and you choose who pays.",
+        "pcm": "Order together: one basket, and you choose who go pay."
       }
     },
     {
       "film": "you-keep-safe",
-      "from": 13.0,
-      "to": 25.0,
+      "from": 47.2,
+      "to": 55.2,
       "tag": "Episode 10 · Keep it safe",
-      "caption": "Chats are not end-to-end encrypted. Taskiem says so.",
+      "caption": "Keep it safe: pay with your fingerprint.",
       "narration": {
-        "en": "Chats are not end-to-end encrypted, and the app says so.",
-        "pcm": "Chats no be end-to-end encrypted, and the app talk am."
+        "en": "Keep it safe: you can pay with this phone's fingerprint.",
+        "pcm": "Keep am safe: you fit pay with this phone fingerprint."
       }
     }
   ],

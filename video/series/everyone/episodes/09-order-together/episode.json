@@ -3,7 +3,7 @@
   "slug": "order-together",
   "title": "Order together",
   "headline": "Order *together*",
-  "sub": "One basket from one business: everyone adds, one person places it.",
+  "sub": "One basket from one business: everyone adds, one person places it and pays from the wallet.",
   "mood": "build",
   "films": [
     "you-order-together"
@@ -46,38 +46,48 @@
   "narration": {
     "you-order-together": {
       "en": [
-        "Lunch at the office? Open the Office lunch group.",
+        "Lunch at the office? Open Office lunch.",
         "Tap the tools button.",
         "Tap Order together.",
         "Pick one business: Ada's Kitchen.",
         "A basket card appears. Tap Open basket.",
-        "It is empty. Tap Add my items.",
+        "The basket is empty. Tap Add my items.",
         "Add one jollof rice and one zobo.",
         "Tap Put my two in the basket.",
         "Bola and Kemi add theirs on their phones.",
-        "You hold the basket. Choose Pick-up.",
+        "You hold the basket. Choose Pick-up for everyone.",
         "When all have added, tap Close the basket.",
-        "Then tap Place the order.",
-        "If the business takes payment here, choose who pays.",
-        "Or choose I'll pay all. Here, each pays their own.",
-        "The order is placed. Each sees their own share."
+        "Tap Place the order to choose who pays.",
+        "Tap I'll pay all, then Place the order.",
+        "The order is placed in your name. Go back.",
+        "Tap Orders. The order waits for payment.",
+        "Tap Pay from my wallet under the order.",
+        "Check the amount, then tap Pay thirteen thousand five hundred naira.",
+        "Type your PIN on the pad.",
+        "Transfer successful. Tap Done.",
+        "The order is paid. No wallet button."
       ],
       "pcm": [
-        "Lunch for office? Open the Office lunch group.",
+        "Lunch for office? Open Office lunch.",
         "Tap the tools button.",
         "Tap Order together.",
         "Pick one business: Ada's Kitchen.",
         "Basket card show. Tap Open basket.",
-        "E empty. Tap Add my items.",
+        "The basket empty. Tap Add my items.",
         "Add one jollof rice and one zobo.",
-        "Tap Put my two in the basket.",
+        "Tap Put my two for the basket.",
         "Bola and Kemi add theirs for their phones.",
-        "You hold the basket. Choose Pick-up.",
+        "You hold the basket. Choose Pick-up for everybody.",
         "When all don add, tap Close the basket.",
-        "Then tap Place the order.",
-        "If business dey take payment here, choose who pay.",
-        "Or choose I'll pay all. Here, each pay im own.",
-        "The order don go. Each person see im own share."
+        "Tap Place the order to choose who go pay.",
+        "Tap I'll pay all, then Place the order.",
+        "The order don place for your name. Go back.",
+        "Tap Orders. The order dey wait for payment.",
+        "Tap Pay from my wallet under the order.",
+        "Check the amount, then tap Pay thirteen thousand five hundred naira.",
+        "Type your PIN for the pad.",
+        "Transfer successful. Tap Done.",
+        "The order don pay. Wallet button don go."
       ]
     }
   }
