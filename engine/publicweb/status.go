@@ -377,6 +377,12 @@ func statusWords(d *statusData, o OrderState) {
 	case "accepted":
 		d.Headline = "Your order was accepted"
 		d.Lines = []string{b + " is preparing it and will be in touch by SMS."}
+		if o.Payment == "after_accept" {
+			// Its way to pay is on its way (the page updates itself), or
+			// the business could not send one: they tell the customer how.
+			d.Refresh = true
+			d.Lines = []string{b + " will send you a way to pay here, or contact you about paying. This page will update by itself."}
+		}
 	case "declined":
 		d.Headline = "Your order was declined"
 		d.Lines = []string{b + " could not take this order. Contact them directly if you have questions."}
@@ -398,6 +404,10 @@ func statusWords(d *statusData, o OrderState) {
 	case "expired":
 		d.Headline = "Your order expired"
 		d.Lines = []string{"It was not paid for in time, so it was not sent to " + b + ". You can order again."}
+		if o.Payment == "after_accept" {
+			// Accepted, its way to pay let go unpaid.
+			d.Lines = []string{b + " accepted it, but it was not paid for in time. You can order again, or contact " + b + "."}
+		}
 	case "cancelled":
 		d.Headline = "Your order was cancelled"
 		d.Lines = []string{"Contact " + b + " directly if you have questions."}

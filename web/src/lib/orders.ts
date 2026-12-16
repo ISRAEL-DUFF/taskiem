@@ -38,6 +38,9 @@ export const ZONE_LIMITS = { zones: 30, name: 40, feeKobo: 10_000_000 } as const
 
 /** One of the storefront's forms (StorefrontAction). */
 export interface StorefrontAction {
+  /** On saving: what stops it working as set (paid online with no way to
+   * take the money yet). */
+  warning?: string;
   /** The action's id and slug; builtin is one of the four found by kind,
    * the others copies made for a workflow (fronts F2). */
   id?: string;

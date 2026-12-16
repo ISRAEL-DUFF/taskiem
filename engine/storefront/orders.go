@@ -92,6 +92,11 @@ type Orders struct {
 	// Cancel cancels a run (runtime.Store.CancelRun), when a booking is
 	// moved or cancelled.
 	Cancel func(ctx context.Context, ref runtime.RunRef, by string, reverse bool) error
+	// TakesMoney says whether a form's connection can take a customer's
+	// money online now (TakesMoneyTx in production): a payment link is
+	// refused for good, said on the order, when it cannot. Nil: not
+	// checked (a stand-in provider takes anything).
+	TakesMoney func(ctx context.Context, tx pgx.Tx, connection string) (bool, error)
 	// MoneyLog, when set, records a payment the payment check finds, as
 	// the provider's event would, and the order's payment counts that
 	// entry (matched.go): one entry and one match whichever is heard first.
@@ -1555,6 +1560,28 @@ func (o *Orders) PaymentLink(ctx context.Context, tenant uuid.UUID, reference st
 	}
 	if ord.Payable() < 100 {
 		return nil, fmt.Errorf("%w: %s has nothing to pay online", ErrDecision, reference)
+	}
+	// No way to take the money (no Paystack connected, no wallet that
+	// receives money): refused for good, not tried again, and said on the
+	// order, where the business sees it, for them to cancel it or take the
+	// money another way. The customer's page says to contact them.
+	takes := true
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if o.TakesMoney == nil {
+			return nil
+		}
+		var err error
+		if takes, err = o.TakesMoney(ctx, tx, connection); err != nil || takes {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE storefront_orders SET note = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+			tenant, ord.ID, "Your customer could not be sent a way to pay: connect Paystack, or set up your Taskiem wallet to receive money. Cancel the order, or take the money another way.")
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if !takes {
+		return nil, fmt.Errorf("%s: %w", reference, ErrNoWayToPay)
 	}
 	if !card {
 		// Another rail's form: the link is the order's status page, where

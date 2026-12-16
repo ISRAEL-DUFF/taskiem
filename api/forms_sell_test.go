@@ -216,6 +216,7 @@ func TestFormThatSellsEndToEnd(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT COALESCE(template_id, '') FROM workflow_versions WHERE workflow_id = $1 AND version = 1`, wf).Scan(&tpl); err != nil || tpl != "dispatch-orders" {
 		t.Fatalf("the order form's workflow: %q %v", tpl, err)
 	}
+	paystackConnected(t, w.world, ada)
 	ada.must(200, "PUT", "/v1/storefront/actions/"+actionID, map[string]any{"enabled": true, "label": "Order the ear cleaner", "payment": "after_accept", "options": map[string]any{
 		"delivery": true, "pay_on_delivery": true, "zones": []map[string]any{{"name": "Lekki", "fee_kobo": 150000}, {"name": "Yaba", "fee_kobo": 0}},
 		"notice": "Do not order if you are not ready to receive it in 2 to 4 days."}})

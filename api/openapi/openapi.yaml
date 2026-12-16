@@ -22534,6 +22534,50 @@ paths:
                 $ref: '#/components/schemas/OrderInvoiced'
         default:
           $ref: '#/components/responses/Error'
+  /v1/storefront/orders/{reference}/cancel:
+    post:
+      operationId: cancelStorefrontOrder
+      tags:
+      - Storefront
+      summary: Cancel an order the business took
+      description: 'For an order the business accepted and can no longer fulfil (accepted, waiting for its payment, paid, with a rider): it is cancelled (a paid one refund_due, refunded from the order), its workflow stopped, and the customer told. 409 for an order still to accept (decline it from its approval), a linked business''s order (its own steps), a booking (Bookings), or one done or cancelled already.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 300
+                  description: Kept on the order for the business
+      responses:
+        '200':
+          description: The order, cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order:
+                    $ref: '#/components/schemas/StorefrontOrder'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/storefront/orders/{reference}/refunded:
     post:
       operationId: markStorefrontOrderRefunded
@@ -72789,6 +72833,9 @@ components:
       type: object
       required: [kind, enabled, label, payment, options, workflow_id]
       properties:
+        warning:
+          type: string
+          description: 'On saving: what stops it working as set (paid online with no way to take the money: no Paystack connected, no Taskiem wallet receiving money)'
         id:
           type: string
           format: uuid

@@ -131,11 +131,9 @@ export function FormCard({
         setSaved(out);
         setForm(actionForm(out));
         setNoWorkflow(false);
-        setNotice(
-          published
-            ? "Saved; your page is updated."
-            : "Saved. It shows on your page once you publish it.",
-        );
+        const saved = published ? "Saved; your page is updated." : "Saved. It shows on your page once you publish it.";
+        // Paid online with no way to take the money yet: said with it.
+        setNotice(out.warning ? `${saved} ${out.warning}` : saved);
       } catch (e) {
         // A 409 is no workflow in prod, unless it says verification is needed
         // (payment when ordering) or the page is suspended.

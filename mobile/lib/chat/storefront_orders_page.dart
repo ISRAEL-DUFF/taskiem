@@ -1112,6 +1112,35 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
                 (label: a.label, semantics: a.semantics, primary: a.primary && refund.indexWhere((x) => x.primary) == i, onTap: a.onTap),
             ]),
           ],
+          // An order taken that can no longer be fulfilled (no way for the
+          // customer to pay, out of stock): cancelled, the customer told,
+          // never left stuck waiting.
+          if (!booking && o['kind'] != 'trade' && _auth.can('storefront.manage|order.handle') &&
+              const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(status)) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TkTextButton(
+                label: 'Cancel order',
+                semantics: 'Cancel order ${widget.reference}',
+                danger: true,
+                onTap: _busy
+                    ? null
+                    : () async {
+                        if (!await askSure(
+                          context,
+                          title: 'Cancel order ${widget.reference}?',
+                          body: 'The customer is told. If they paid, the money is due back to them, refunded from the order.',
+                          ok: 'Cancel order',
+                          danger: true,
+                        )) {
+                          return;
+                        }
+                        await _run(() => _auth.transport.send('POST', '/v1/storefront/orders/${widget.reference}/cancel', body: const {}), 'Cancelled. The customer is told');
+                      },
+              ),
+            ),
+          ],
           if (booking && canChange(o)) ...[
             const SizedBox(height: 12),
             if (_changed.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: _Notice(_changed)),

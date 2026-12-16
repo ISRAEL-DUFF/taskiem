@@ -395,6 +395,7 @@ export function StorefrontOrder() {
   const [savedAs, setSavedAs] = useState("");
   const reveal = useAction();
   const refund = useAction();
+  const cancel = useAction();
   const [payBack, setPayBack] = useState(false);
   const { data, error, reload } = useLoad(
     () =>
@@ -441,6 +442,29 @@ export function StorefrontOrder() {
         <>
           <OrderHero o={o} />
           {o.stage && isOpen(o.stage) && can("storefront.manage|order.handle") && <OnIt reference={o.reference} taken={o.taken} />}
+          {/* Taken, and can no longer be fulfilled (no way for the customer
+              to pay, out of stock): cancelled, the customer told, never left
+              stuck waiting. */}
+          {o.kind !== "trade" &&
+            o.kind !== "booking" &&
+            ["accepted", "awaiting_payment", "paid", "price_changed"].includes(o.status) &&
+            can("storefront.manage|order.handle") && (
+              <div className="toolbar" data-testid="order-cancel">
+                {o.note && <span className="hint">{o.note}</span>}
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={cancel.busy}
+                  onClick={() =>
+                    confirm(`Cancel order ${o.reference}? The customer is told. If they paid, the money is due back to them, refunded from the order.`) &&
+                    void cancel.run(async () => (await post(`/v1/storefront/orders/${encodeURIComponent(o.reference)}/cancel`), reload()), "Cancelled. The customer is told.")
+                  }
+                >
+                  Cancel order
+                </button>
+                <ErrorBox error={cancel.error} />
+              </div>
+            )}
           {o.status === "refund_due" && (
             <div className="sf-refund-note" role="status">
               {refundLine(o.deposit_kobo ?? o.total_kobo, o.paid_by)}

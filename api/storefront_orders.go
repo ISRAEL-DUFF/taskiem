@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
+	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -49,6 +50,7 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var a storefront.Action
+	warning := ""
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if req.Enabled && req.Payment == "at_order" {
@@ -73,6 +75,33 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return storefrontErr(err)
 		}
+		// Paid online (at ordering or after acceptance): said when the
+		// business cannot take the money yet, else its customers wait on a
+		// way to pay that never comes (stuck orders, 16 December 2026).
+		if a.Enabled && (a.Payment == "at_order" || a.Payment == "after_accept") {
+			ok, err := storefront.TakesMoneyTx(r.Context(), tx, a.Options.Connection)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				// Saved, and said plainly: set up halfway, the business
+				// finishes it next; an order meanwhile tells its customer
+				// to contact them (PaymentLink, ErrNoWayToPay).
+				warning = "Customers can't pay online yet. Connect Paystack, or set up your Taskiem wallet to receive money (Money), or take payment on delivery."
+			}
+		}
+		// Paid at the door: the rider gives the customer a one-time account
+		// number from the business's Taskiem wallet; with none receiving
+		// money, the rider can take cash only (dispatch's door.go).
+		if warning == "" && a.Enabled && a.Options.Delivery && a.Options.PayOnDelivery {
+			ok, err := storefront.TakesMoneyTx(r.Context(), tx, "iswallet/"+secrets.PlatformName)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				warning = "Pay on delivery is cash only for now: set up your Taskiem wallet to receive money (Money) so customers can also pay the rider by transfer."
+			}
+		}
 		sf, err := storefront.Get(r.Context(), tx, p.TenantID)
 		if err != nil {
 			return storefrontErr(err)
@@ -92,7 +121,10 @@ func (s *Server) putStorefrontAction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a)
+	writeJSON(w, http.StatusOK, struct {
+		storefront.Action
+		Warning string `json:"warning,omitempty"`
+	}{a, warning})
 }
 
 func (s *Server) listStorefrontOrders(w http.ResponseWriter, r *http.Request) {
