@@ -526,7 +526,7 @@ for (const width of [390, 360])
     await expect(shop.getByTestId("shop-done")).toContainText("MK-9");
     const placed = w.calls.find((c) => c.path.endsWith("/orders") && c.method === "POST");
     expect(placed?.key).toMatch(/^order-/);
-    expect(placed?.body).toEqual({ lines: [{ item_id: "i1", quantity: 2 }, { item_id: "i2a", quantity: 1 }], fulfilment: "delivery", zone: "Ikeja", address: "12 Allen Avenue", note: "" });
+    expect(placed?.body).toEqual({ lines: [{ item_id: "i1", quantity: 2, seen_price_kobo: 250000 }, { item_id: "i2a", quantity: 1, seen_price_kobo: 800000 }], fulfilment: "delivery", zone: "Ikeja", address: "12 Allen Avenue", note: "" });
     await shop.getByTestId("pay-button").click();
     await expect(shop.getByTestId("pay-open")).toHaveAttribute("href", "https://pay.example.test/MK-9");
     await shop.getByRole("button", { name: "Back to the chat" }).click();
