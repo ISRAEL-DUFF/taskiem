@@ -32,11 +32,11 @@ Signup is off by default. Before turning it on for the public:
 
 ## Signup
 
-The web's way in (`/signup`, `/login`) is the phone: a number and a code sent to it ([taskiem-for-everyone §5.1](spec/taskiem-for-everyone.md)). With signup on, the email form is beside it (`web/src/pages/EmailSignup.tsx`), so a person can still make an account while codes cannot reach phones (WhatsApp's `taskiem_otp` template and the SMS sender ID waiting for approval, [messages](messages.md#phone-codes-test-mode-staging-only)):
+The web's way in (`/signup`, `/login`) is the phone: a number and a code sent to it ([taskiem-for-everyone §5.1](spec/taskiem-for-everyone.md)). With signup on, the email form (`web/src/pages/EmailSignup.tsx`) is its fallback, so a person can still make an account while codes cannot reach phones (WhatsApp's `taskiem_otp` template and the SMS sender ID waiting for approval, [messages](messages.md#phone-codes-test-mode-staging-only)):
 
 | `GET /v1/signup` says | The way in shows |
 | --- | --- |
-| `enabled` and `phone_codes` | The phone, with **Sign up with email** beside **Sign in with email**; a code that could not go (502 or 503) offers **Sign up with your email instead** |
+| `enabled` and `phone_codes` | The phone, as ever; a code that could not go (502 or 503) offers **Sign up with your email instead** |
 | `enabled`, not `phone_codes` (no WhatsApp, SMS or test mode here) | The email form first, saying codes can't reach phones yet |
 | not `enabled` | The phone only |
 

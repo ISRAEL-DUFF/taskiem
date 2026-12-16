@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
-// Signing up with an email (EmailSignup, docs/onboarding.md#signup): shown
-// first when the server cannot send codes to phones, offered when a code
-// did not go, and a link beside the phone otherwise. Both themes pass axe
-// and fit a phone.
+// Signing up with an email (EmailSignup, docs/onboarding.md#signup), the
+// fallback: shown first when the server cannot send codes to phones, and
+// offered when a code did not go. Both themes pass axe and fit a phone.
 
 // axe is put into the page as a script (a11y.ts).
 test.use({ bypassCSP: true });
@@ -66,7 +65,8 @@ test("a code that did not go offers the email form, and it goes back to the phon
   await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: true, phone_codes: true })));
   await page.route("**/v1/auth/phone/start", (r) => r.fulfill(json({ error: "this server cannot send codes to phones" }, 503)));
   await page.goto("/signup");
-  await expect(page.getByRole("button", { name: "Sign up with email" })).toBeVisible();
+  // Codes work: the phone screen as ever, no email sign-up until a code fails.
+  await expect(page.getByTestId("email-instead")).toHaveCount(0);
   await page.getByLabel("Your phone number").fill("0803 123 4567");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByTestId("email-instead").getByRole("button", { name: "Sign up with your email instead" }).click();
@@ -79,5 +79,9 @@ test("email sign-up off: only the phone", async ({ page }) => {
   await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: false, phone_codes: false })));
   await page.goto("/signup");
   await expect(page.getByLabel("Your phone number")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign up with email" })).toHaveCount(0);
+  await page.route("**/v1/auth/phone/start", (r) => r.fulfill(json({ error: "this server cannot send codes to phones" }, 503)));
+  await page.getByLabel("Your phone number").fill("0803 123 4567");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByTestId("email-instead")).toHaveCount(0);
 });

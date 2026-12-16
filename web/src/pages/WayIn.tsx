@@ -162,8 +162,9 @@ export function WayIn() {
   const [agree, setAgree] = useState(false);
   const [terms, setTerms] = useState<TermsAsked | undefined>();
   const [slack, setSlack] = useState<string | undefined>();
-  // Signing up with an email (EmailSignup): offered when the server takes
-  // it, and shown first when no code can reach a phone here.
+  // Signing up with an email (EmailSignup), the fallback: shown first when
+  // no code can reach a phone here, and offered when a code did not go.
+  // The phone screen is otherwise as the app draws it (parity.spec.ts).
   const [emailSignup, setEmailSignup] = useState(false);
   const [phoneCodes, setPhoneCodes] = useState(true);
   const [codeFailed, setCodeFailed] = useState(false);
@@ -335,14 +336,6 @@ export function WayIn() {
         )}
         <p className="hint way-in-other">
           <Link to={emailLink}>Sign in with email</Link>
-          {emailSignup && !codeFailed && (
-            <>
-              {" · "}
-              <button type="button" className="link" onClick={() => (act.clear(), setStep("email"))}>
-                Sign up with email
-              </button>
-            </>
-          )}
         </p>
         {slack && (
           <p className="hint way-in-other" data-testid="signup-slack">
