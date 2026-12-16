@@ -7,6 +7,8 @@
 // unless VIDEO_DIR is set. Run with TZ=Africa/Lagos so the app's clock is the
 // phone's.
 
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/main.dart';
@@ -60,6 +62,37 @@ void main() {
           : {'status': 'picked_up', 'line': 'On its way to you', 'accepted_at': '2026-11-24T11:35:00Z', 'picked_up_at': '2026-11-24T11:50:00Z'},
     };
 
+    var rated = false;
+    api.routes['GET /v1/me/chats/c1'] = (_) => chatRow('c1', 'Ada’s Kitchen', 'How was your order?', '2026-11-25T11:00:00Z', business: 'b1');
+    api.routes['POST /v1/me/chats/c1/read'] = (_) => ans({}, 204);
+    api.routes['GET /v1/me/chats/c1/messages'] = (_) => {
+      'messages': [
+        {'id': 'm1', 'mine': false, 'kind': 'text', 'body': 'Your rider has picked it up.', 'sender_name': 'Ada', 'read_at': '2026-11-24T11:51:00Z', 'created_at': '2026-11-24T11:50:00Z'},
+        {
+          'id': 'm2', 'mine': false, 'kind': 'card', 'body': 'How was your order?',
+          'card': {'type': 'rate', 'reference': 'AK-1', 'title': 'How was your order?', 'line': 'AK-1 · Jollof rice, Zobo', if (rated) 'rated': {'stars': 5, 'change': true}},
+          'read_at': null, 'created_at': '2026-11-25T11:00:00Z',
+        },
+      ],
+      'more': false,
+    };
+    Map<String, dynamic> myRating(Map<String, dynamic>? sent) => {
+      'reference': 'AK-1', 'business': 'Ada’s Kitchen', 'booking': false, 'shown_as': 'Tobi A.', 'can_rate': true,
+      'items': [
+        {'item_id': 'i1', 'kind': 'product', 'name': 'Jollof rice', 'stars': ?(sent == null ? null : 5)},
+        {'item_id': 'i2', 'kind': 'product', 'name': 'Zobo', 'stars': ?(sent == null ? null : 5)},
+      ],
+      'business_stars': ?sent?['business_stars'],
+      'words': '',
+      if (sent != null) 'rated_at': '2026-11-25T11:05:00Z',
+      if (sent != null) 'change_until': '2026-12-25T11:05:00Z',
+    };
+    api.routes['GET /v1/me/chats/c1/ratings/AK-1'] = (_) => myRating(null);
+    api.routes['POST /v1/me/chats/c1/ratings/AK-1'] = (r) {
+      rated = true;
+      return ans(myRating(jsonDecode(r.body) as Map<String, dynamic>), 201);
+    };
+
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: api.auth(), now: () => now, presence: false)));
@@ -95,6 +128,24 @@ void main() {
     await film.tap(find.bySemanticsLabel('Back to Orders'), then: 0.8);
     await film.settle();
     await film.hold(3.2);
+
+    // Once it has arrived, the chat with the business asks how it was.
+    arrived = true;
+    film.say('A day after delivery, Ada’s chat asks how it was. He opens it.');
+    await film.tap(find.text('Chats').first, then: 0.8);
+    await film.settle();
+    await film.hold(0.6);
+    await film.tap(find.text('Ada’s Kitchen').first, then: 0.8);
+    await letIn(t);
+    await film.hold(1.8);
+    film.say('He taps five stars; a sheet rates each item.');
+    await film.tap(find.bySemanticsLabel('5 stars'), then: 0.8);
+    await film.settle();
+    await film.hold(2.4);
+    film.say('He taps Send. The chat now says he rated it.');
+    await film.tap(find.text('Send'), then: 0.8);
+    await film.settle();
+    await film.hold(3.0);
     await film.finish();
   });
 }

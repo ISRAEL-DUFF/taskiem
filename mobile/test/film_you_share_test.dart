@@ -71,14 +71,14 @@ void main() {
     await f.hold(0.8);
     await f.tap(find.text(_ada), then: 1.0);
     await f.settle();
-    f.say('On its page he taps Share with someone.');
+    f.say('On its page he taps the round Share button.');
     await f.hold(1.6);
     await f.tap(find.bySemanticsLabel('Share $_ada with someone'), then: 1.0);
     await f.settle();
     f.say('He ticks Mama Tobi, then taps Send.');
     await f.hold(1.6);
     await f.tap(find.text('Mama Tobi'), then: 1.0);
-    await f.tap(find.text('Send'), then: 0.6);
+    await f.tap(find.bySemanticsLabel('Send'), then: 0.6);
     await f.settle();
     f.say('Taskiem says Shared. Mama Tobi gets a card for the business.');
     await f.hold(3.0);
@@ -102,7 +102,7 @@ void main() {
     f.say('Again he picks Mama Tobi and taps Send.');
     await f.hold(1.2);
     await f.tap(find.text('Mama Tobi'), then: 1.0);
-    await f.tap(find.text('Send'), then: 0.6);
+    await f.tap(find.bySemanticsLabel('Send'), then: 0.6);
     await f.settle();
     await f.hold(2.4);
 

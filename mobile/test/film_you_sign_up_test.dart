@@ -1,7 +1,7 @@
 // A film: Taskiem for you, episode 1, sign up with your phone. Tobi Adewale opens
 // the app (its first screen is the phone way in), types his number, the 6-digit
 // code, his name, ticks "I'm 18 or over" and the terms, taps Create, and lands on
-// You (Chats, Orders, Discover). Set-up copied from everyone_test.dart ("a new
+// You (Chats, Wallet, Orders, Discover). Set-up copied from everyone_test.dart ("a new
 // number: the code, then a name, 18 or over and the terms; then You"). The code
 // WhatsApp brings is a stand-in (123456). Skipped unless VIDEO_DIR is set.
 
@@ -77,7 +77,7 @@ void main() {
     await f.hold(0.5);
     await f.keyboard(false);
     await f.hold(0.5);
-    f.say('He taps Continue.');
+    f.say('He taps Continue to check the code he typed.');
     await f.tap(find.text('Continue'), then: 0.8);
     await f.settle();
     await f.hold(1.6);
@@ -92,13 +92,14 @@ void main() {
     f.say('He ticks I’m 18 or over, and agrees to the terms.');
     await f.tap(find.text('I\'m 18 or over'), then: 1.0);
     await f.tap(find.textContaining('I agree to Taskiem\'s'), then: 1.4);
-    f.say('He taps Create.');
+    f.say('Both are ticked. He taps Create to make his account.');
+    await f.hold(1.0);
     await f.tap(find.text('Create'), then: 0.8);
     await f.settle();
     await f.hold(1.0);
 
     expect(find.byType(YouHome), findsOneWidget);
-    f.say('His account is ready: You, with Chats, Orders and Discover.');
+    f.say('His account opens on Chats, with Wallet, Orders and Discover below.');
     await f.hold(4.0);
     await f.finish();
   }, skip: !filming);

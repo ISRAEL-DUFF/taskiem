@@ -52,7 +52,7 @@ void main() {
     };
     api.routes['POST /v1/me/chats/c1/messages'] = (r) {
       final b = api.body(r);
-      final m = textMsg('m1', true, b['text'] as String, '12:59');
+      final m = textMsg('m1', true, b['text'] as String, '11:59');
       messages = [m];
       return answer({...m, 'read_at': null}, 201);
     };
@@ -70,17 +70,17 @@ void main() {
     final film = Film.start(t, 'you-chat-business');
     film.say('Tobi opens Ada’s Kitchen’s chat link. It shows her card.', who: 'Tobi · Ada’s Kitchen');
     await film.hold(4.0);
-    film.say('He taps Chat with Ada’s Kitchen.');
+    film.say('Tobi taps the Chat with Ada’s Kitchen button on her card.');
     await film.hold(1.0);
     await film.tap(find.text('Chat with Ada’s Kitchen'), then: 0.6);
     await film.settle();
     film.say('The chat opens, with a note on what Ada will see.');
     await film.hold(4.5);
-    film.say('He taps OK to close the note.');
+    film.say('He reads the note, then taps OK to close it.');
     await film.hold(1.0);
     await film.tap(find.text('OK'), then: 0.8);
     await film.settle();
-    film.say('Ada asks about offers. He taps Not now.');
+    film.say('Ada asks about offers. He taps the cross to skip it.');
     await film.hold(3.0);
     await film.tap(find.bySemanticsLabel('Not now'), then: 0.8);
     await film.settle();
@@ -91,7 +91,7 @@ void main() {
     await film.keyboard(true, kind: 'text');
     await film.type(box, 'Good afternoon, do you have jollof rice today?', perKey: 0.07);
     await film.hold(0.8);
-    film.say('He taps Send.');
+    film.say('He taps the green Send arrow beside his message.');
     await film.hold(1.0);
     await film.keyboard(false);
     await film.tap(find.bySemanticsLabel('Send'), then: 0.6);
@@ -99,9 +99,9 @@ void main() {
     await film.hold(1.5);
 
     messages = [
-      textMsg('m1', true, 'Good afternoon, do you have jollof rice today?', '12:59'),
-      textMsg('m2', false, 'Good afternoon Tobi! Yes, jollof rice is ₦3,500 a pack.', '13:00'),
-      textMsg('m3', false, 'Zobo is ₦1,500. Tell me what you would like.', '13:00'),
+      textMsg('m1', true, 'Good afternoon, do you have jollof rice today?', '11:59'),
+      textMsg('m2', false, 'Good afternoon Tobi! Yes, jollof rice is ₦3,500 a pack.', '12:00'),
+      textMsg('m3', false, 'Zobo is ₦1,500. Tell me what you would like.', '12:00'),
     ];
     chat = adaChat(offers: 'unasked', ask: false, last: 'Zobo is ₦1,500. Tell me what you would like.');
     await t.runAsync(() => (t.state(find.byType(MyChatScreen)) as dynamic).widget.data.refresh() as Future<void>);

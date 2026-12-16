@@ -54,15 +54,15 @@ class YouApi {
   }
 }
 
-/// The phone's own clock in the films is 13:00; the app's `now`.
-final filmNow = DateTime.utc(2026, 11, 24, 13, 0);
+/// The phone's own clock in the films is 13:00 in Lagos (12:00 UTC); the app's `now`.
+final filmNow = DateTime.utc(2026, 11, 24, 12, 0);
 
 Map<String, dynamic> adaChat({String offers = 'unasked', bool ask = true, int unread = 0, String last = ''}) => {
   'id': 'c1',
   'business': 'b1',
   'name': 'Ada’s Kitchen',
   'last': last,
-  'last_at': '2026-11-24T12:58:00Z',
+  'last_at': '2026-11-24T11:58:00Z',
   'last_mine': false,
   'unread': unread,
   'muted': false,

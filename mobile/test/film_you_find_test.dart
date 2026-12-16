@@ -4,8 +4,7 @@
 // shop). Set-up copied from you_stage3_test.dart ("Discover: categories, a search
 // ...", "a profile ..."). The businesses and their hours are stand-ins; the
 // search answers by the words, area and category as the real server filters.
-// Discover has no "near me" (the app cannot ask for the phone's place), so the
-// film does not show one. Skipped unless VIDEO_DIR is set.
+// Discover has no "near me"; the Area chip opens a box to type an area. Skipped unless VIDEO_DIR is set.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,41 +113,46 @@ void main() {
     await f.play(2.6);
     await f.tap(find.text('Discover').first, then: 0.5);
     await f.settle();
-    await f.hold(2.4);
+    await f.hold(1.2);
 
-    f.say('Discover lists businesses that chose to be found, with when they are open.');
+    f.say('Discover shows businesses that chose to be found, some marked Open now.');
     await f.hold(3.4);
 
-    f.say('He taps a category: Food and drinks.');
+    f.say('He taps a category chip, Food and drinks, to narrow the list.');
     await f.tap(find.text('Food and drinks').first, then: 0.5);
     await f.settle();
     await f.hold(2.4);
 
-    f.say('Only food businesses are left. He taps the Area box and types Yaba.');
+    f.say('He taps Area, and types Yaba in the box that opens.');
+    await f.tap(find.bySemanticsLabel(RegExp('^Area: ')), then: 0.6);
+    await f.settle();
     final area = find.descendant(of: find.bySemanticsLabel('Area (Yaba, Lekki…)'), matching: find.byType(EditableText));
     await f.tap(area, then: 0.2);
     await f.keyboard(true, kind: 'text');
-    await f.type(area, 'Yaba', perKey: 0.2);
+    await f.type(area, 'Yaba', perKey: 0.25);
     await f.hold(1.2);
-    await f.settle();
-    await f.hold(1.0);
     await f.keyboard(false);
-    await f.hold(1.8);
+    await f.hold(0.8);
 
-    f.say('One business is near him: Ada’s Kitchen. He taps its name.');
+    f.say('He taps Show businesses. Only places in Yaba are left.');
+    await f.tap(find.text('Show businesses'), then: 0.6);
+    await f.settle();
+    await f.hold(2.2);
+
+    f.say('Ada’s Kitchen is the one left. He taps its card.');
+    await f.hold(1.4);
     await f.tap(find.text('Ada’s Kitchen').first, then: 0.5);
     await f.settle();
-    await f.hold(2.0);
+    await f.hold(1.4);
 
-    f.say('Its profile shows what it sells and when it is open.');
-    await f.hold(3.0);
-    final shop = find.text('Their shop');
-    f.say('Chat and Their shop are here; he can message the business.');
-    await f.hold(3.0);
-    expect(shop, findsOneWidget);
-    f.say('Further down: opening hours, the address and a map link.');
-    await f.drag(find.text('Ada’s Kitchen').last, const Offset(0, -300), seconds: 0.9);
+    expect(find.text('Their shop'), findsOneWidget);
+    f.say('Its page shows its type, area, hours, and a Chat button.');
     await f.hold(3.2);
+    f.say('Chat starts a conversation. Their shop opens what the business sells.');
+    await f.hold(3.4);
+    f.say('Scrolling down shows opening hours, the address and a map link.');
+    await f.drag(find.text('Ada’s Kitchen').last, const Offset(0, -300), seconds: 0.9);
+    await f.hold(3.4);
     await f.finish();
   }, skip: !filming);
 }
