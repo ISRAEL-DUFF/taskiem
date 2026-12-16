@@ -96,6 +96,7 @@ import {
   LinkedBusinessesPage,
 } from "./pages/Links";
 import { BillPage, BillsPage } from "./pages/Bills";
+import { SaleDetailPage, SalesListPage } from "./pages/Sales";
 import {
   PurchasePage,
   TradeOrderPage,
@@ -1025,6 +1026,10 @@ function SignedIn() {
                       element={<StorefrontStock />}
                     />
                     <Route path="/chat" element={<ChatPage />} />
+                    <Route path="/chat/link/:link/sales" element={<SalesListPage />} />
+                    <Route path="/chat/link/:link/sales/:sale" element={<SaleDetailPage />} />
+                    <Route path="/chat/customer/:id/sales" element={<SalesListPage />} />
+                    <Route path="/chat/customer/:id/sales/:sale" element={<SaleDetailPage />} />
                     <Route
                       path="/settings/links"
                       element={<LinkedBusinessesPage />}

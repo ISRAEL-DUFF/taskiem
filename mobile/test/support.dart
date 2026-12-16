@@ -26,6 +26,7 @@ Future<void> loadFonts() async {
     'InterGreekExt': 'Inter-greek-ext.ttf',
     'InterCyrillic': 'Inter-cyrillic.ttf',
     'InterCyrillicExt': 'Inter-cyrillic-ext.ttf',
+    'InterArrows': 'Inter-arrows.ttf',
   };
   assert([...files.keys.skip(1), 'NotoColorEmoji'].toString() == tkFallback.toString());
   // The emoji as Chromium draws them here, when the machine has the font.

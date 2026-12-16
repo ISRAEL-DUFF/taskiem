@@ -167,6 +167,10 @@ type Server struct {
 	// tried for wallet to wallet (you_wallet.go), and when: a number the
 	// banks' list cannot place is not asked of it on every read.
 	walletKeptTried sync.Map
+	// billFees are bank fees quoted for paying a bill, by business, bill
+	// and amount, kept ten minutes (bill_wallet.go): a bill's page does not
+	// ask the provider on every read.
+	billFees sync.Map
 	// payrollNames are each business's Payrolla employee names, kept a
 	// few minutes for the chat (payroll_names.go).
 	payrollNames payrollNameCache
@@ -243,6 +247,14 @@ type Server struct {
 	// to the public catalogue; nil refuses submissions (browsing and
 	// installing still work).
 	Catalogue *catalogue.Checker
+	// BillPayNowWait is how long a bill paid at once with the PIN waits
+	// for its run to reach its sign-off before the payer's vote is left to
+	// Approvals (bill_pay_now.go); 0 is two minutes.
+	BillPayNowWait time.Duration
+	// BillPayNowSync is how long Pay from wallet waits, wallet to wallet,
+	// for the transfer to be made before answering paying instead of paid
+	// (bill_wallet.go); 0 is six seconds.
+	BillPayNowSync time.Duration
 	// PublicURL is where people reach the web app (TASKIEM_PUBLIC_URL);
 	// single sign-on and OAuth connection callbacks are built from it.
 	// BillBanks lists the banks a payments connection pays, for paying a
@@ -403,6 +415,9 @@ type Server struct {
 	previewAnyPort bool
 	bg             sync.WaitGroup
 	bgActive       atomic.Int64 // work running after its request was answered (reset emails)
+	// failShopRefresh makes every refresh of a shop's copy fail (tests:
+	// FailShopRefresh).
+	failShopRefresh bool
 	// groupPushing: group messages' pushes being queued after their send
 	// committed (people_group_messages.go); groupTickRuns: the live
 	// connection's recomputing of a group's ticks (people_group_live.go).
@@ -721,24 +736,26 @@ func (s *Server) Handler() http.Handler {
 			// Paying by fingerprint (payments_fingerprint.go).
 			s.fingerprintPayRoutes(r)
 			s.invoiceRoutes(r)
-			s.linkRoutes(r)         // business links (links.go)
-			s.profileRoutes(r)      // a business's profile and gallery (business_profile.go)
-			s.exploreRoutes(r)      // finding a business by browsing (explore.go)
-			s.billRoutes(r)         // their bills (bills.go)
-			s.paymentRoutes(r)      // paying people (payments.go)
-			s.billBuyRoutes(r)      // buying airtime, data, electricity and TV (bills_buy.go)
-			s.paymentBatchRoutes(r) // paying several (payment_batches.go)
-			s.linkOrderRoutes(r)    // their orders (link_orders.go)
-			s.tradeDealRoutes(r)    // their price deliberation (trade_deals.go)
-			s.linkChatRoutes(r)     // their conversations (link_chat.go)
-			s.linkBookingRoutes(r)  // booking their services from it (link_bookings.go)
-			s.customerChatRoutes(r) // customers' conversations (customer_chat.go)
-			s.customerAppRoutes(r)  // customers in the app: blocks, files, offers (customer_app.go)
-			s.orderDraftRoutes(r)   // orders read from them (order_drafts.go)
-			s.taskiemChatRoutes(r)  // the Taskiem conversation on the web (chat_history.go)
-			s.voiceRoutes(r)        // voice commands (voice_commands.go)
-			s.priceListRoutes(r)    // price lists and item links (price_lists.go)
-			s.schoolRoutes(r)       // the Schools area (schools.go)
+			s.linkRoutes(r)          // business links (links.go)
+			s.profileRoutes(r)       // a business's profile and gallery (business_profile.go)
+			s.exploreRoutes(r)       // finding a business by browsing (explore.go)
+			s.exploreMarketRoutes(r) // the market for a business (explore_market.go)
+			s.billRoutes(r)          // their bills (bills.go)
+			s.paymentRoutes(r)       // paying people (payments.go)
+			s.billBuyRoutes(r)       // buying airtime, data, electricity and TV (bills_buy.go)
+			s.paymentBatchRoutes(r)  // paying several (payment_batches.go)
+			s.linkOrderRoutes(r)     // their orders (link_orders.go)
+			s.tradeDealRoutes(r)     // their price deliberation (trade_deals.go)
+			s.linkChatRoutes(r)      // their conversations (link_chat.go)
+			s.linkBookingRoutes(r)   // booking their services from it (link_bookings.go)
+			s.customerChatRoutes(r)  // customers' conversations (customer_chat.go)
+			s.customerAppRoutes(r)   // customers in the app: blocks, files, offers (customer_app.go)
+			s.ratingRoutes(r)        // the business's ratings, and reporting one (ratings.go)
+			s.orderDraftRoutes(r)    // orders read from them (order_drafts.go)
+			s.taskiemChatRoutes(r)   // the Taskiem conversation on the web (chat_history.go)
+			s.voiceRoutes(r)         // voice commands (voice_commands.go)
+			s.priceListRoutes(r)     // price lists and item links (price_lists.go)
+			s.schoolRoutes(r)        // the Schools area (schools.go)
 			r.With(s.need(PermOrders)).Get("/storefront/orders", s.listStorefrontOrders)
 			r.With(s.need(PermOrders)).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
 			r.With(s.need(PermOrders), s.need(PermSavedManage), s.need(PermPIIReveal), s.tenantWide).Post("/storefront/orders/{reference}/save-customer", s.saveOrderCustomer)

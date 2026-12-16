@@ -9,6 +9,7 @@ import {
   whatsappHere,
   withoutTool,
   basketTotal,
+  orderLines,
   cardFigure,
   cardKicker,
   changeBasket,
@@ -318,5 +319,34 @@ describe("Confirm under an order sent to confirm", () => {
     expect(confirmedWords({ status: "confirmed", reference: "MK-12" }, "Mama's Kitchen")).toBe("Order MK-12 confirmed");
     expect(confirmedWords({ status: "already" }, "Mama's Kitchen")).toBe("You confirmed it already");
     expect(confirmedWords({ status: "held" }, "Mama's Kitchen")).toBe("Mama's Kitchen changed the order. They'll get back to you");
+  });
+});
+
+describe("a receipt and a credit note in a person's chat (§6.7)", () => {
+  it("names them and says their state", async () => {
+    const { cardKicker, cardState, personReceiptPDF } = await import("./personchat");
+    expect(cardKicker({ type: "receipt", title: "Receipt RCT-1" })).toBe("Receipt");
+    expect(cardState({ type: "receipt", status: "paid" })).toEqual({ label: "Paid", tone: "lime" });
+    expect(cardState({ type: "receipt", status: "voided" }).label).toBe("Voided");
+    expect(cardState({ type: "credit", status: "credit" }).label).toBe("Credit");
+    expect(personReceiptPDF("c 1", "r1")).toBe("/v1/me/chats/c%201/receipts/r1/pdf");
+    const { personCreditPDF } = await import("./personchat");
+    expect(personCreditPDF("c 1", "cr1")).toBe("/v1/me/chats/c%201/credit-notes/cr1/pdf");
+  });
+});
+
+describe("orderLines", () => {
+  it("sends the price shown only where there was one", () => {
+    expect(
+      orderLines([
+        { item_id: "a", name: "Jollof", price_kobo: 450000, quantity: 2 },
+        { item_id: "b", name: "Free water", price_kobo: 0, quantity: 1 },
+        { item_id: "c", name: "Odd", price_kobo: -5, quantity: 1 },
+      ]),
+    ).toEqual([
+      { item_id: "a", quantity: 2, seen_price_kobo: 450000 },
+      { item_id: "b", quantity: 1 },
+      { item_id: "c", quantity: 1 },
+    ]);
   });
 });

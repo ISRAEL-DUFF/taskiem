@@ -28,6 +28,7 @@ import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show handOffFile;
 import 'doc_thread.dart' show DocThread;
 import '../voice/voice_notes.dart' show VoiceAboutPage;
+import 'claims.dart' show claimHowWords, openConfirmClaim, openDeclineClaim;
 import 'invoice_match.dart' show CustomerMatching, InvoiceMatchPage, groupSuggestions, suggestionsPath;
 import 'money_sheets.dart' show InvoiceActions, dateLabel, invoiceActions, invoicePath, invoiceStatus, owing;
 import 'product_form.dart' show SaveKey, formKey;
@@ -168,6 +169,34 @@ String howMatched(String how, String by) => switch (how) {
   'manual' => 'Matched by hand',
   _ => how.replaceAll('_', ' '),
 };
+
+/// A payment as its row says it (invoices-and-money-log.md §6.10): how
+/// and who paid ("Transfer from Xenos cloud"), never its raw reference.
+String paymentHowLine(Map<String, dynamic> p) {
+  final payer = _str(p['payer']);
+  final from = payer.isEmpty ? '' : ' from $payer';
+  return switch (_str(p['method'])) {
+    'transfer' => 'Transfer$from',
+    'cash' => 'Cash$from',
+    'wallet' => 'Taskiem wallet$from',
+    'card' => 'Card$from',
+    'credit' => 'From their credit',
+    'other' => 'Paid another way$from',
+    _ => 'Payment$from',
+  };
+}
+
+/// Who counted a payment, by name, and how: "Confirmed by Ada" (a payment
+/// they said they made, confirmed), "Matched by Ada"; never a member's id.
+String paymentWhoLine(Map<String, dynamic> p) {
+  final name = _str(p['by_name']);
+  if (p['claimed'] == true) return name.isEmpty ? 'Confirmed' : 'Confirmed by $name';
+  return switch (_str(p['how'])) {
+    'manual' => name.isEmpty ? 'Matched by hand' : 'Matched by $name',
+    'suggested' => name.isEmpty ? 'Suggested, then confirmed' : 'Suggested, confirmed by $name',
+    final how => howMatched(how, ''),
+  };
+}
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -448,6 +477,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
   String? _actError;
   String? _voidError;
   Map<String, Map<String, dynamic>> _receipts = const {};
+  List<Map<String, dynamic>> _claims = const [];
   String? _undoError;
   int _asked = 0;
 
@@ -472,8 +502,18 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
     try {
       final r = (await _auth.transport.send('GET', invoicePath(widget.id)) as Map).cast<String, dynamic>();
       if (mounted && asked == _asked) setState(() => (_view = r, _error = null));
-      // A school's receipts for the payments counted (docs/schools.md#receipts).
       final x = _map(r['invoice']);
+      // What they say they paid outside Taskiem, to confirm (invoices-and-
+      // money-log.md §6.10).
+      if (x['status'] != 'draft') {
+        try {
+          final cl = (await _auth.transport.send('GET', invoicePath(_str(x['id']), '/claims')) as Map).cast<String, dynamic>();
+          if (mounted && asked == _asked) setState(() => _claims = _maps(cl['claims']));
+        } on Object {
+          // The invoice shows without them.
+        }
+      }
+      // A school's receipts for the payments counted (docs/schools.md#receipts).
       if (_auth.me?.schools == true && x['status'] != 'draft') {
         try {
           final rc = (await _auth.transport.send('GET', '/v1/schools/receipts', query: {'invoice': _str(x['id'])}) as Map).cast<String, dynamic>();
@@ -636,6 +676,58 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
     );
   }
 
+  /// They say they paid: each claim still to confirm (open, or said not
+  /// received), with Confirm received and I didn't get it in words.
+  Widget _theySay(Map<String, dynamic> x) {
+    final may = _auth.can('invoice.manage');
+    final id = _str(x['id']);
+    final number = _str(x['number']);
+    Future<void> after(bool done) async {
+      if (done && mounted) await _load();
+    }
+    return TkSection(
+      title: 'They say they paid',
+      children: [
+        for (final c in _claims.where((c) => c['status'] != 'confirmed'))
+          () {
+            final kobo = _int(c['amount_kobo']);
+            final from = _str(c['from']);
+            final open = c['status'] == 'open';
+            final claim = _str(c['id']);
+            return TkListRow(
+              title: '${naira(kobo)} ${claimHowWords(_str(c['how']))}',
+              icon: 'b-money-in',
+              sub: [
+                '$from said so',
+                fmtTime(_str(c['created_at'])),
+                if (!open) 'not received',
+              ].where((s) => s.isNotEmpty).join(' · '),
+              chevron: false,
+              merge: false,
+              foot: !may
+                  ? null
+                  : Wrap(
+                      spacing: 16,
+                      children: [
+                        TkTextButton(
+                          label: open ? 'Confirm received' : 'It came after all: confirm',
+                          semantics: 'Confirm ${naira(kobo)} received from $from',
+                          onTap: () async => after(await openConfirmClaim(context, _auth, invoice: id, claim: claim, from: from)),
+                        ),
+                        if (open)
+                          TkTextButton(
+                            label: 'I didn’t get it',
+                            semantics: 'I didn’t get ${naira(kobo)} from $from',
+                            onTap: () async => after(await openDeclineClaim(context, _auth, invoice: id, claim: claim, from: from, amountKobo: kobo, reference: number)),
+                          ),
+                      ],
+                    ),
+            );
+          }(),
+      ],
+    );
+  }
+
   List<Widget> _invoice(TkTokens t, Map<String, dynamic> x) {
     final may = invoiceActions(_str(x['status']), _auth.can);
     final h = invoiceHero(x);
@@ -648,6 +740,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
     final reasonProblem = voidProblem(_reason.text);
     return [
       _top(context, x, h, may, link),
+      if (_claims.any((c) => c['status'] != 'confirmed')) _theySay(x),
       // The customer: one card, the name with how to reach them, and Call.
       TkPanel(
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
@@ -880,23 +973,31 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          '${naira(_int(p['amount_kobo']))}${undone ? ' · Undone' : ''}',
-                          style: tkText(size: 15, weight: 700, color: t.text).copyWith(decoration: strike),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${paymentHowLine(p)}${undone ? ' · Undone' : ''}',
+                                style: tkText(size: 15, weight: 600, color: t.text).copyWith(decoration: strike),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(naira(_int(p['amount_kobo'])), style: tkText(size: 15, weight: 700, color: t.text).copyWith(decoration: strike)),
+                          ],
                         ),
                         Text(
                           [
-                            _str(p['payment_id']),
-                            howMatched(_str(p['how']), _str(p['by'])),
-                            if (_str(p['by']).isNotEmpty) 'by ${p['by']}',
+                            paymentWhoLine(p),
                             fmtTime(_str(p['created_at'])),
+                            if (_receipts[_str(p['id'])] == null) _str(p['receipt_number']),
                           ].where((s) => s.isNotEmpty).join(' · '),
                           style: tkHint(t).copyWith(decoration: strike),
                         ),
                         for (final why in ((p['reasons'] as List?) ?? const []).whereType<String>()) Text('· $why', style: tkHint(t)),
                         if (undone && _str(r.undoneBy!['created_at']).isNotEmpty)
                           Text(
-                            'Undone ${fmtTime(_str(r.undoneBy!['created_at']))}${_str(r.undoneBy!['by']).isNotEmpty ? ' by ${r.undoneBy!['by']}' : ''}',
+                            'Undone ${fmtTime(_str(r.undoneBy!['created_at']))}${_str(r.undoneBy!['by_name']).isNotEmpty ? ' by ${r.undoneBy!['by_name']}' : ''}',
                             style: tkHint(t),
                           ),
                       ],
@@ -920,7 +1021,7 @@ class _InvoicePageState extends State<InvoicePage> with Polling {
                       padding: const EdgeInsets.only(top: 6),
                       child: TkSmallButton(
                         label: 'Undo',
-                        semantics: 'Undo the payment ${p['payment_id']}',
+                        semantics: 'Undo the payment of ${naira(_int(p['amount_kobo']))}',
                         onPressed: () => setState(() => _undoing = _str(p['id'])),
                       ),
                     ),

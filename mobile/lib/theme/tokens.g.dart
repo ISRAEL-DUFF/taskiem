@@ -79,6 +79,8 @@ class TkTokens {
   final Color danger;
   /// `--warn`
   final Color warn;
+  /// `--star`
+  final Color star;
   /// `--ok`
   final Color ok;
   /// `--info`
@@ -300,6 +302,7 @@ class TkTokens {
     required this.primaryText,
     required this.danger,
     required this.warn,
+    required this.star,
     required this.ok,
     required this.info,
     required this.codeBg,
@@ -431,6 +434,7 @@ class TkTokens {
     Color? primaryText,
     Color? danger,
     Color? warn,
+    Color? star,
     Color? ok,
     Color? info,
     Color? codeBg,
@@ -560,6 +564,7 @@ class TkTokens {
         primaryText: primaryText ?? this.primaryText,
         danger: danger ?? this.danger,
         warn: warn ?? this.warn,
+        star: star ?? this.star,
         ok: ok ?? this.ok,
         info: info ?? this.info,
         codeBg: codeBg ?? this.codeBg,
@@ -664,14 +669,14 @@ const tkLight = TkTokens(
   docExcel: Color(0xFF1D6F42),
   docPowerpoint: Color(0xFFC43E1C),
   docOther: Color(0xFF55615A),
-  chatWallpaper: Color(0xFFEFEAE2),
+  chatWallpaper: Color(0xFFF7F4EF),
   chatIn: Color(0xFFFFFFFF),
   chatOut: Color(0xFFD9FDD3),
   chatOutMeta: Color(0xFF4A5A52),
   chatOutDanger: Color(0xFFA3231B),
   chatTickRead: Color(0xFF0B66B8),
   chatSelect: Color(0xFFF0F2F5),
-  chatDoodle: Color(0x1C0E1A14),
+  chatDoodle: Color(0x1AA06E3C),
   chatShadow: Color(0x240E1A14),
   text: Color(0xFF0E1A14),
   muted: Color(0xFF55615A),
@@ -691,6 +696,7 @@ const tkLight = TkTokens(
   primaryText: Color(0xFFFFFFFF),
   danger: Color(0xFFC4321F),
   warn: Color(0xFFB45309),
+  star: Color(0xFFE0A100),
   ok: Color(0xFF1F7A50),
   info: Color(0xFF2F5BD3),
   codeBg: Color(0xFFEAEFE7),
@@ -794,14 +800,14 @@ const tkDark = TkTokens(
   docExcel: Color(0xFF6FCF97),
   docPowerpoint: Color(0xFFFF9B7A),
   docOther: Color(0xFF9A9D95),
-  chatWallpaper: Color(0xFF0E1512),
+  chatWallpaper: Color(0xFF0B1014),
   chatIn: Color(0xFF1F2A26),
   chatOut: Color(0xFF0F4A37),
   chatOutMeta: Color(0xFFC9D6CF),
   chatOutDanger: Color(0xFFFFB4AB),
   chatTickRead: Color(0xFF8FD0FF),
   chatSelect: Color(0xFF232F2A),
-  chatDoodle: Color(0x13FFFFFF),
+  chatDoodle: Color(0x11FFFFFF),
   chatShadow: Color(0x59000000),
   text: Color(0xFFEDEDEA),
   muted: Color(0xFF9A9D95),
@@ -821,6 +827,7 @@ const tkDark = TkTokens(
   primaryText: Color(0xFF0D3B2E),
   danger: Color(0xFFF97066),
   warn: Color(0xFFFDB022),
+  star: Color(0xFFF5B82E),
   ok: Color(0xFF47CD89),
   info: Color(0xFF84ADFF),
   codeBg: Color(0xFF1C1D1A),

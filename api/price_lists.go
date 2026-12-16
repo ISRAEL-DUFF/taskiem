@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 func (s *Server) priceListRoutes(r chi.Router) {
@@ -618,6 +619,11 @@ type orderLineIn struct {
 	// PriceKobo is the buyer's offered price for the line (an offer,
 	// chat tools phase 7); none: the supplier's.
 	PriceKobo int64 `json:"price_kobo"`
+	// SeenPriceKobo is the supplier's price the buyer was shown for one
+	// (docs/spec/storefronts.md, "Prices at once"): charged when it was
+	// the supplier's price within the last two hours, unless the price now
+	// is lower.
+	SeenPriceKobo *int64 `json:"seen_price_kobo,omitempty"`
 	stock.LineChoice
 	// suggest is one of the business's own items the line is guessed to
 	// add to (an item of the same name), used when it has no memory of
@@ -692,10 +698,24 @@ func (s *Server) draftFromPricesTx(ctx context.Context, tx pgx.Tx, p *Principal,
 		return stock.Purchase{}, err
 	}
 	lines := make([]stock.PurchaseLine, 0, len(in))
+	var notes []string
 	for _, l := range in {
 		it := listed[l.SellerItemID]
-		// The quantity's price: a quantity break once reached (phase 7).
-		line := stock.PurchaseLine{Item: it.Name, Unit: it.Unit, Quantity: l.Quantity, CostKobo: links.PriceAt(it, together[links.ProductOf(it)]),
+		// The quantity's price: a quantity break once reached (phase 7);
+		// the price the buyer was shown, kept when it was the supplier's
+		// in the last two hours (a lower one now wins).
+		cost := links.PriceAt(it, together[links.ProductOf(it)])
+		was := false
+		if l.SeenPriceKobo != nil && *l.SeenPriceKobo > 0 && *l.SeenPriceKobo < cost {
+			if was, err = storefront.PriceWas(ctx, tx, p.TenantID, links.MirrorPriceKeyAt(link, it, together[links.ProductOf(it)]), *l.SeenPriceKobo, storefront.SeenPriceKept); err != nil {
+				return stock.Purchase{}, err
+			}
+		}
+		cost, changed := storefront.SeenPrice(l.SeenPriceKobo, cost, was)
+		if changed {
+			notes = append(notes, it.Name+" is now "+storefront.FormatNaira(cost))
+		}
+		line := stock.PurchaseLine{Item: it.Name, Unit: it.Unit, Quantity: l.Quantity, CostKobo: cost,
 			SellerItemID: it.ItemID, TrackMany: l.TrackMany}
 		switch {
 		case l.Treatment != "":
@@ -746,6 +766,10 @@ func (s *Server) draftFromPricesTx(ctx context.Context, tx pgx.Tx, p *Principal,
 				return stock.Purchase{}, fmt.Errorf("%w: %s needs a price", links.ErrInvalid, l.Item)
 			}
 		}
+	}
+	if len(notes) > 0 {
+		// A note on the order: what it is priced at other than shown.
+		note = strings.TrimSpace(note + "\n" + strings.Join(notes, ". ") + ".")
 	}
 	x, err := stock.DraftTx(ctx, tx, p.TenantID, stock.DraftIn{Supplier: supplier, Lines: lines, Note: note, Actor: p.Actor(), Key: key})
 	if err != nil || !offer {
@@ -798,6 +822,17 @@ func checkPriceLines(items []links.PriceItem, in []orderLineIn) error {
 	return nil
 }
 
+// buyerItems are the business's own items, for the lines of an order to a
+// linked supplier: none for a business that keeps no stock here, which
+// buys all the same (its lines recorded, or put on Things we have).
+func (s *Server) buyerItems(ctx context.Context, tenant uuid.UUID) ([]stock.Item, error) {
+	_, items, err := s.stockItems(ctx, tenant)
+	if errors.Is(err, errStockOff) {
+		return nil, nil
+	}
+	return items, err
+}
+
 // orderFromPrices is POST /v1/supplier-prices/{link}/order, with an
 // Idempotency-Key: a purchase order drafted from a linked supplier's
 // price list ({lines: [{seller_item_id, quantity, item_id}], note}), at
@@ -829,7 +864,7 @@ func (s *Server) orderFromPrices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	_, items, err := s.stockItems(r.Context(), p.TenantID)
+	items, err := s.buyerItems(r.Context(), p.TenantID)
 	if err != nil {
 		s.stockFail(w, r, err)
 		return
@@ -851,7 +886,7 @@ func (s *Server) orderFromPrices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil && len(lines) > 0 {
-		if _, items, err = s.stockItems(r.Context(), p.TenantID); err != nil {
+		if items, err = s.buyerItems(r.Context(), p.TenantID); err != nil {
 			s.stockFail(w, r, err)
 			return
 		}

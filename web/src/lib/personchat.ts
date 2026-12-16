@@ -1,3 +1,4 @@
+import type { CreditNoteCard, ReceiptCard } from "./linkchat";
 import type { LinkPreview } from "./linkchat";
 import type { VoiceParts } from "./customervoice";
 import type { FileFacts } from "./chatfiles";
@@ -27,7 +28,14 @@ export interface DeliveryProgress {
  * booking offer), a product, an invoice, a delivery. The same on both
  * sides. */
 export interface AppCard {
-  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer";
+  type: "order" | "pay" | "booking" | "product" | "invoice" | "delivery" | "saved" | "answer" | "receipt" | "credit";
+  /** A receipt Taskiem made for the business (§6.7); `status` paid or voided, live. */
+  receipt?: ReceiptCard;
+  /** A credit note: `line` says what happened to the money. */
+  credit?: CreditNoteCard;
+  /** Live on an invoice, order or pay card: what is paid, and still to pay. */
+  paid_kobo?: number;
+  due_kobo?: number;
   /** A saved thing shared (saved objects S1), as it was when sent. */
   saved?: SavedCard;
   /** An order's reference; an invoice's number. */
@@ -49,6 +57,8 @@ export interface AppCard {
   label?: string;
   /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
   pay_from_wallet?: boolean;
+  /** What its own wallet is paying of it now (on its way): "Paying ₦X…", no Pay. */
+  wallet_paying_kobo?: number;
 }
 
 /** A photo, voice note or file of an app message, with its facts
@@ -255,6 +265,8 @@ export interface DoorOrder {
   pay_from_wallet?: boolean;
   /** The rider's progress, once a rider holds it. */
   delivery?: DeliveryProgress;
+  /** On an order just placed: each line charged other than shown ("Jollof rice is now ₦2,500"). */
+  price_notes?: string[];
   created_at: string;
 }
 
@@ -338,6 +350,14 @@ export interface KeptSend {
 export function clientFor(kept: KeptSend | undefined, text: string, fresh: () => string): string {
   return kept && kept.text === text ? kept.client : fresh();
 }
+
+/** A receipt's PDF, through the person's door. */
+export const personReceiptPDF = (chat: string, receipt: string) =>
+  `/v1/me/chats/${encodeURIComponent(chat)}/receipts/${encodeURIComponent(receipt)}/pdf`;
+
+/** A credit note's PDF, through the person's door. */
+export const personCreditPDF = (chat: string, credit: string) =>
+  `/v1/me/chats/${encodeURIComponent(chat)}/credit-notes/${encodeURIComponent(credit)}/pdf`;
 
 /** The person's own copy of a message's file. */
 export const personFileURL = (chat: string, message: string) =>
@@ -427,6 +447,10 @@ export function cardKicker(c: AppCard): string {
       return c.reference ? "Booking" : "Book";
     case "invoice":
       return "Invoice";
+    case "receipt":
+      return "Receipt";
+    case "credit":
+      return "Credit note";
     case "delivery":
       return "Delivery";
     default:
@@ -480,6 +504,8 @@ export function invoiceWords(status: string | undefined): { label: string; tone:
 export function cardState(c: Pick<AppCard, "type" | "status">): { label: string; tone: Tone } {
   if (c.type === "delivery") return deliveryWords(c.status);
   if (c.type === "invoice") return invoiceWords(c.status);
+  if (c.type === "receipt") return c.status === "voided" ? { label: "Voided", tone: "plain" } : { label: "Paid", tone: "lime" };
+  if (c.type === "credit") return { label: "Credit", tone: "plain" };
   return stateWords(c.status);
 }
 
@@ -534,6 +560,17 @@ export interface BasketLine {
   name: string;
   price_kobo: number;
   quantity: number;
+}
+
+/** A basket's lines as an order sends them: each with the price it was
+ * shown at (charged when it was the item's in the last two hours; a lower
+ * price now wins), and only where there was one (the field is at least 1). */
+export function orderLines(lines: BasketLine[]): { item_id: string; quantity: number; seen_price_kobo?: number }[] {
+  return lines.map((l) => ({
+    item_id: l.item_id,
+    quantity: l.quantity,
+    ...(Number.isFinite(l.price_kobo) && l.price_kobo > 0 ? { seen_price_kobo: Math.round(l.price_kobo) } : {}),
+  }));
 }
 
 /** What a basket comes to, with the delivery fee. */

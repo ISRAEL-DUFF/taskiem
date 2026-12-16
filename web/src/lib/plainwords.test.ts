@@ -37,6 +37,9 @@ export const GLOSSARY: RegExp[] = [
 /** The owner's path: the pages of the gate's five tasks. */
 const OWNER_FILES = [
   "pages/Start.tsx",
+  // A chat's sales (invoices-and-money-log.md §6.8): the list, a sale and their words.
+  "pages/Sales.tsx",
+  "lib/sales.ts",
   // Voice (docs/spec/voice.md): the microphone, its line, and its pages.
   "voice.tsx",
   "pages/Voice.tsx",

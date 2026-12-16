@@ -181,11 +181,14 @@ export function DiaryLine({
   fresh,
   more,
   msg,
+  time,
 }: {
   to?: string;
   children: ReactNode;
   /** "You, 10:42". */
   when: ReactNode;
+  /** "10:42": drawn small at the end of the words. */
+  time?: string;
   /** Just made: it drops in lit in lime. */
   fresh?: boolean;
   /** "and 2 more changes", with its fold. */
@@ -205,10 +208,20 @@ export function DiaryLine({
     ) : (
       children
     );
+  // As drawn (11 December 2026): the tick at the start of the first line,
+  // the words left-aligned, the time at their end; a fold's link under the
+  // box (a button cannot sit inside the line's link).
   const body = (
     <>
       <Icon name="tick" />
-      <span>{words}</span>
+      <span className="tk-diary-words">
+        {words}
+        {time && (
+          <span className="tk-diary-time" aria-hidden="true">
+            {time}
+          </span>
+        )}
+      </span>
     </>
   );
   return (
@@ -222,7 +235,7 @@ export function DiaryLine({
           {body}
         </span>
       )}
-      {/* When it was, for a screen reader; the boards draw the line alone. */}
+      {/* When it was, for a screen reader; the fold's link. */}
       <span className="tk-diary-when">
         <span className="sr-only">{when}</span>
         {more}

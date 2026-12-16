@@ -447,5 +447,6 @@
   },
   "money_in_lead": ["na", "e be", "dat one na", "that one na"],
   "order_yes": ["yes o", "oya", "e dey ok", "e dey alright", "na so", "no wahala", "ehen", "okay o", "ok o", "confam", "i don confam", "e correct", "correct o", "sharp"],
-  "order_yes_also": ["abeg", "o", "thank you", "tanks"]
+  "order_yes_also": ["abeg", "o", "thank you", "tanks"],
+  "my_orders": ["my orders", "my order dem", "my receipts", "my receipt dem", "my invoices", "show me my orders", "wetin i don buy"]
 }

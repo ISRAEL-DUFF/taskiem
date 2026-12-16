@@ -2646,7 +2646,7 @@
       "reviewed": false
     },
     "wa.approval.expires": {
-      "text": "Arịrịọ a ga-agwụ {time} UTC.",
+      "text": "Arịrịọ a ga-agwụ {time}.",
       "reviewed": false
     },
     "wa.approval.level": {
@@ -11322,6 +11322,188 @@
     },
     "money.daily.explained": {
       "text": "{name} kwuru na {amount} bụ {what}.",
+      "reviewed": false
+    },
+    "receipt.chat.paid": {
+      "text": "✓ Akwụọla. Anyị natara {amount} maka {what} n'elekere {time}. Daalụ!\nNnata ego {number}",
+      "reviewed": false
+    },
+    "receipt.chat.part": {
+      "text": "Anyị natara {amount} maka {what} n'elekere {time}. {left} ka fọdụrụ ịkwụ. Daalụ!\nNnata ego {number}",
+      "reviewed": false
+    },
+    "receipt.chat.view": {
+      "text": "Lee nnata ego: {link}",
+      "reviewed": false
+    },
+    "orders_link.button": {
+      "text": "Ihe ị zụrụ n'aka {business}",
+      "reviewed": false
+    },
+    "orders_link.line": {
+      "text": "Ihe ị zụrụ n'aka {business}: {link}",
+      "reviewed": false
+    },
+    "orders_link.reply": {
+      "text": "Lee ihe niile ị zụrụ, akwụkwọ ụgwọ na akwụkwọ nnata gị n'aka {business}. Ọ bụ naanị gị ka njikọ a dịịrị.",
+      "reviewed": false
+    },
+    "orders_link.code": {
+      "text": "{code} bụ koodu gị iji hụ ihe ị zụrụ n'aka {business}. Ọ na-arụ ọrụ maka nkeji iri. Egosila ya onye ọ bụla.",
+      "reviewed": false
+    },
+    "receipt.button.view": {
+      "text": "Lee nnata ego",
+      "reviewed": false
+    },
+    "receipt.tpl.paid": {
+      "text": "Akwụzuola ya.",
+      "reviewed": false
+    },
+    "receipt.tpl.left": {
+      "text": "{left} ka fọdụrụ na ya.",
+      "reviewed": false
+    },
+    "receipt.what.invoice": {
+      "text": "invoice {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.what.order": {
+      "text": "order {reference}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.a_customer": {
+      "text": "Otu onye ahịa",
+      "reviewed": false
+    },
+    "receipt.app_title": {
+      "text": "Nnata ego {number}",
+      "reviewed": false
+    },
+    "credit.app_title": {
+      "text": "Akwụkwọ kredit {number}",
+      "reviewed": false
+    },
+    "receipt.voided": {
+      "text": "Ewepụla nnata ego {number}: {reason}.",
+      "reviewed": false
+    },
+    "receipt.reason.undone": {
+      "text": "ewepụla ịkwụ ụgwọ ahụ",
+      "reviewed": false
+    },
+    "receipt.reason.reversed": {
+      "text": "ego ahụ laghachiri n'aka onye kwụrụ ya",
+      "reviewed": false
+    },
+    "receipt.business_line": {
+      "text": "Anatara {amount} n'aka {payer} · {number}",
+      "reviewed": false
+    },
+    "credit.business_line": {
+      "text": "Edobere {amount} sitere n'aka {payer} ka kredit ha · {number}",
+      "reviewed": false
+    },
+    "receipt.email_subject": {
+      "text": "Nnata ego {number} sitere n'aka {business}",
+      "reviewed": false
+    },
+    "credit.email_subject": {
+      "text": "Akwụkwọ kredit {number} sitere n'aka {business}",
+      "reviewed": false
+    },
+    "credit.paid_twice": {
+      "text": "Ego i zigara nke {amount} bịakwara, mgbe akwụchara {what}. Edobere ya ka kredit gị n'ebe {business} nọ, ọ ga-akwụ ụgwọ gị ọzọ. Ọ bụrụ na ịchọrọ ya azụ, rịọ ha ebe a.\nAkwụkwọ kredit {number}",
+      "reviewed": false
+    },
+    "credit.wallet_after_paid": {
+      "text": "Ego i kwụrụ site na walet nke {amount} bịara mgbe akwụchara {what}. Edobere ya ka kredit gị n'ebe {business} nọ, ọ ga-akwụ ụgwọ gị ọzọ. Ọ bụrụ na ịchọrọ ya azụ, rịọ ha ebe a.\nAkwụkwọ kredit {number}",
+      "reviewed": false
+    },
+    "credit.overpaid": {
+      "text": "I kwụrụ {amount} karịa ihe a na-akwụ na {what}. Edobere ya ka kredit gị n'ebe {business} nọ, ọ ga-akwụ ụgwọ gị ọzọ. Ọ bụrụ na ịchọrọ ya azụ, rịọ ha ebe a.\nAkwụkwọ kredit {number}",
+      "reviewed": false
+    },
+    "receipt.you_paid.transfer": {
+      "text": "I kwụrụ {amount} site na ịzipụ ego",
+      "reviewed": false
+    },
+    "receipt.you_paid.wallet": {
+      "text": "I kwụrụ {amount} site na walet gị",
+      "reviewed": false
+    },
+    "receipt.you_paid.cash": {
+      "text": "I kwụrụ {amount} n'ego aka",
+      "reviewed": false
+    },
+    "receipt.you_paid.credit": {
+      "text": "{amount} n'ime kredit gị kwụrụ ya",
+      "reviewed": false
+    },
+    "receipt.you_paid.other": {
+      "text": "I kwụrụ {amount}",
+      "reviewed": false
+    },
+    "receipt.they_paid.transfer": {
+      "text": "{payer} kwụrụ {amount} site na ịzipụ ego",
+      "reviewed": false
+    },
+    "receipt.they_paid.wallet": {
+      "text": "{payer} kwụrụ {amount} site na walet ha",
+      "reviewed": false
+    },
+    "receipt.they_paid.cash": {
+      "text": "{payer} kwụrụ {amount} n'ego aka",
+      "reviewed": false
+    },
+    "receipt.they_paid.credit": {
+      "text": "{amount} n'ime kredit {payer} kwụrụ ya",
+      "reviewed": false
+    },
+    "receipt.they_paid.other": {
+      "text": "{payer} kwụrụ {amount}",
+      "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} nabatara ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} jụrụ ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} kwadoro ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} jụrụ ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "Emechiela arịrịọ a.",
+      "reviewed": false
+    },
+    "wa.approval.closed_expired": {
+      "text": "Oge arịrịọ a agafeela.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "A kagburu arịrịọ a.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "onye ọzọ",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "E zigara ya na {channel}",
+      "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Ụlọ ahịa gị ka na-egosi ọnụahịa ochie. Ọ ga-agbanwe n'ime nkeji 15.",
       "reviewed": false
     }
   }

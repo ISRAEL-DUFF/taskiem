@@ -12,6 +12,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/receipts"
 )
 
 // Payments counted towards orders (spec invoices-and-money-log 8.1 to 8.3;
@@ -162,8 +163,68 @@ func (o *Orders) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		return c, o.open(ctx, tx, tenant, &c.Order)
 	}
 	c.PaymentID = k.ID
-	c.Order, err = o.GetOrder(ctx, tx, tenant, c.Order.Reference)
-	return c, err
+	if c.Order, err = o.GetOrder(ctx, tx, tenant, c.Order.Reference); err != nil {
+		return c, err
+	}
+	return c, o.issueReceipt(ctx, tx, tenant, c, p)
+}
+
+// issueReceipt is the receipt of a payment counted towards an order
+// (engine/receipts): one per part, or, for an order its own payment check
+// found paid with no money log entry, one for the order. Paid in full, an
+// account number still open for it is closed.
+func (o *Orders) issueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c Counted, p PaymentIn) error {
+	if o.Vault == nil {
+		return nil
+	}
+	key := ""
+	var part *uuid.UUID
+	switch {
+	case c.PaymentID != uuid.Nil:
+		id := c.PaymentID
+		key, part = receipts.OrderPartKey(id), &id
+	case c.Became && p.EntryID == nil:
+		key = receipts.OrderPaidKey(c.Order.ID)
+	default:
+		return nil
+	}
+	method, detail, when, err := receipts.EntryMethod(ctx, tx, tenant, p.EntryID, "", p.By)
+	if err != nil {
+		return err
+	}
+	if p.Account != nil {
+		method = receipts.Transfer
+		var bank *string
+		if err := tx.QueryRow(ctx, `SELECT bank_name FROM customer_invoice_accounts WHERE tenant_id = $1 AND id = $2`, tenant, *p.Account).Scan(&bank); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if bank != nil && *bank != "" {
+			detail = *bank
+		}
+	}
+	at := time.Now()
+	if when != nil {
+		at = *when
+	}
+	order := c.Order.ID
+	if _, _, err := receipts.Issue(ctx, tx, o.Vault, tenant, receipts.In{Order: &order, Key: key, Part: part, AmountKobo: p.AmountKobo,
+		TotalKobo: c.Order.DueKobo(), LeftKobo: c.Order.BalanceKobo(), Method: method, Detail: detail, PaidAt: at, By: p.By, Subject: c.Order.subject}); err != nil {
+		return err
+	}
+	if c.Order.BalanceKobo() > 0 {
+		return nil
+	}
+	by := "paid"
+	if method == receipts.Wallet {
+		by = "wallet"
+	}
+	account := uuid.Nil // the number that paid it is paid, not closed
+	if p.Account != nil {
+		account = *p.Account
+	}
+	_, err = tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = now(), closed_by = $3, updated_at = now()
+		WHERE tenant_id = $1 AND order_id = $2 AND kind = 'transfer' AND status IN ('requested', 'open') AND closed_at IS NULL AND id <> $4`, tenant, order, by, account)
+	return err
 }
 
 // payOrder applies an order's own rules to a payment the entry has room
@@ -448,10 +509,23 @@ func (o *Orders) UndoPayment(ctx context.Context, tx pgx.Tx, tenant, payment uui
 		return ord, entry, err
 	}
 	if undone {
+		// Its receipt no longer stands; the chats are told.
+		if _, err := receipts.VoidParts(ctx, tx, tenant, []uuid.UUID{payment}, "the payment was undone"); err != nil {
+			return ord, entry, err
+		}
 		if err := audit(ctx, tx, tenant, "storefront.order_payment_undone", ord.Reference, map[string]any{"amount_kobo": part.AmountKobo, "by": by, "reopened": from != nil}); err != nil {
 			return ord, entry, err
 		}
 	}
 	ord, err = o.GetOrder(ctx, tx, tenant, ord.Reference)
+	if err != nil || !undone || ord.BalanceKobo() <= 0 {
+		return ord, entry, err
+	}
+	// Due again: an account number closed as the order was paid takes
+	// money again while it has not expired (invoicing.ReopenAccounts). One
+	// closed because the order was invoiced stays closed.
+	_, err = tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = NULL, closed_by = NULL, updated_at = now()
+		WHERE tenant_id = $1 AND order_id = $2 AND kind = 'transfer' AND status IN ('requested', 'open') AND closed_at IS NOT NULL
+		  AND closed_by IN ('paid', 'wallet') AND (expires_at IS NULL OR expires_at > now())`, tenant, ord.ID)
 	return ord, entry, err
 }

@@ -59,6 +59,7 @@ const tkLookIcons = <String, String>{
   'b-eye-off': 'M3.5 3.5l17 17M10.4 6a9.7 9.7 0 0 1 1.6-.1c6 0 9.5 6.1 9.5 6.1a16 16 0 0 1-2.9 3.5M6.7 6.9C4 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.3-1.1M9.9 10.2a2.6 2.6 0 0 0 3.8 3.6',
   // A statement taken: down into a tray.
   'b-download': 'M12 4v11M7 10l5 5 5-5M5 15v4h14v-4',
+  'b-wallet': 'M3 7.5a2.5 2.5 0 0 1 2.5-2.5H19v14H5.5A2.5 2.5 0 0 1 3 16.5zM3 9h16M15.5 13.5h2',
   'b-note': 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h6M10 16h6',
   'b-calendar': 'M6.5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18V8a2.5 2.5 0 0 1 2.5-2.5zM4 10h16M8.5 3.5v4M15.5 3.5v4',
   'b-mail': 'M4 6h16v12H4zM4 7l8 6 8-6',
@@ -121,4 +122,7 @@ const tkLookIcons = <String, String>{
   'b-bookmark': 'M6 3h12v18l-6-4-6 4z',
   'b-tag': 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01',
   'b-gear': 'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1',
+  // A rating's star (12 December 2026): drawn filled, in the theme's
+  // star colour when given and soft when not.
+  'b-star': 'M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z',
 };

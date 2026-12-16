@@ -4,7 +4,8 @@
 // Each shows the business, what, the total, its state, **Pay** when
 // something is due (its link from `…/pay`, opened in the app's browser
 // tab) and **Chat about this** (the chat they have, or one started with
-// `from: "order"`). Orders made with the phone before it was on the
+// `from: "order"`); an invoiced order (`invoice`) has no Pay of its own,
+// only "Invoiced as INV-0007", which opens the sale holding it. Orders made with the phone before it was on the
 // account are only counted until **These are mine**; one made before the
 // number was verified on this account (`earlier`) stays a short row with
 // only Chat about this. A row opens the order: its lines, how it comes,
@@ -31,6 +32,7 @@ import 'door.dart';
 import 'my_chat.dart';
 import 'pay_from_wallet.dart' show WalletPays, payFromWallet, payFromWalletWords;
 import 'people_cards.dart' show shareWithPeople;
+import 'sales.dart' show SalesWith, openSaleOf;
 import 'words.dart';
 
 /// The words asking about orders made with the phone before it was on the
@@ -112,6 +114,7 @@ PersonOrder rowOf(PersonOrderDetail d) => PersonOrder(
   chatId: d.chatId,
   dueKobo: d.dueKobo,
   earlier: d.earlier,
+  invoice: d.invoice,
   kind: d.kind,
   madeAt: d.madeAt,
   pay: d.pay,
@@ -313,9 +316,22 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
     if (mounted) await _refresh();
   }
 
+  /// "Invoiced as INV-0007" on a row: the sale holding it, in the chat
+  /// with the business (as the order's card opens it); the list read
+  /// again after.
+  Future<void> _openInvoiced(OrderInvoice inv, PersonOrder o, String chat) async {
+    await openSaleOf(context, SalesWith.person(widget.auth, chat, business: o.businessId), inv.number, backLabel: 'Back to your orders');
+    if (mounted) await _refresh();
+  }
+
   /// An order's row; where its wallet can pay it, "Pay from my wallet" in
-  /// green words under it (the row opens the order, its Pay is there).
+  /// green words under it (the row opens the order, its Pay is there). An
+  /// invoiced order is paid through its invoice: no Pay, "Invoiced as
+  /// INV-0007" under it instead, opening the sale (grey with no chat to
+  /// open it in).
   Widget _row(PersonOrder o, DateTime now) {
+    final inv = o.earlier == true ? null : o.invoice;
+    final chat = o.chatId;
     final row = TkListRow(
       key: ValueKey('order ${o.businessId} ${o.reference}'),
       title: o.business,
@@ -331,8 +347,17 @@ class _YourOrdersTabState extends State<YourOrdersTab> {
       semanticsLabel:
           '${orderWord(o.kind, o.bookingType)} ${o.reference} with ${o.business}: ${o.earlier == true ? earlierWords : o.summary}, ${yourOrderStatus(o.state)}, ${naira(o.totalKobo)}${o.pay ? ', ${naira(o.dueKobo)} to pay' : ''}',
       onTap: () => _open(o),
+      foot: inv == null
+          ? null
+          : TkTextButton(
+              label: 'Invoiced as ${inv.number}',
+              semantics: 'Invoiced as ${inv.number}, ${invoiceWords(inv.status)}',
+              lines: 2,
+              align: TextAlign.start,
+              onTap: chat is String ? () => unawaited(_openInvoiced(inv, o, chat)) : null,
+            ),
     );
-    if (!o.pay || o.earlier == true || o.payFromWallet != true) return row;
+    if (inv != null || !o.pay || o.earlier == true || o.payFromWallet != true) return row;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -436,6 +461,13 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
     }
   }
 
+  /// "Invoiced as INV-0007": the sale holding it, in the chat with the
+  /// business; read again after.
+  Future<void> _openInvoiced(OrderInvoice inv, String chat) async {
+    await openSaleOf(context, SalesWith.person(widget.auth, chat, business: widget.business), inv.number, backLabel: 'Back to the order');
+    if (mounted) await _load();
+  }
+
   Future<void> _pay() async {
     if (await payMyOrder(context, widget.auth, business: widget.business, reference: widget.reference)) _paying = true;
   }
@@ -514,6 +546,13 @@ class _YourOrderPageState extends State<YourOrderPage> with WidgetsBindingObserv
                   ].join(' · '),
                   style: tkText(size: 13, color: t.muted),
                 ),
+                // Invoiced: paid through its invoice (no Pay of its own),
+                // the sale holding it opened from here.
+                if (d?.invoice != null && !earlier)
+                  CardInvoicedRow(
+                    invoice: d!.invoice!,
+                    onTap: o.chatId is! String ? null : () => unawaited(_openInvoiced(d.invoice!, o.chatId! as String)),
+                  ),
                 if (earlier) ...[
                   const SizedBox(height: 10),
                   Semantics(

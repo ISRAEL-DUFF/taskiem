@@ -116,8 +116,11 @@ var (
 		{Name: "price", Title: "Price (₦)", Type: "number"},
 		{Name: "duration_minutes", Title: "Minutes", Type: "integer", Required: true},
 		{Name: "capacity", Title: "Customers at once", Type: "integer"},
+		{Name: "comes_to_you", Title: "Comes to you", Type: "boolean"},
+		{Name: "travels_to", Title: "Travels to", Type: "text"},
 	}
-	serviceMapping = storefront.Columns{Name: "name", Price: "price", PriceUnit: "naira", Duration: "duration_minutes", Capacity: "capacity"}
+	serviceMapping = storefront.Columns{Name: "name", Price: "price", PriceUnit: "naira", Duration: "duration_minutes", Capacity: "capacity",
+		ComesToYou: "comes_to_you", TravelsTo: "travels_to"}
 )
 
 var (
@@ -1684,7 +1687,12 @@ func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
 	}); err != nil {
 		return err
 	}
-	if err := s.SyncStorefront(ctx, c.tenant.ID); err != nil {
+	// The shop's copy last; a price that could not reach it is said.
+	if sh.Action == "price" {
+		if note := s.syncShopPrices(ctx, c.tenant.ID); note != "" {
+			return c.say(ctx, s, c.t("wa.shop.changed", "name", whatsapp.SafeText(sh.Name))+" "+c.t("wa.shop.price_late"))
+		}
+	} else if err := s.SyncStorefront(ctx, c.tenant.ID); err != nil {
 		s.Logger.Warn("chat: refreshing the catalogue", "tenant", c.tenant.ID, "err", err)
 	}
 	return c.say(ctx, s, c.t("wa.shop.changed", "name", whatsapp.SafeText(sh.Name))+" "+s.shopPublishedNote(c, sf))

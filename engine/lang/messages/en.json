@@ -2955,9 +2955,9 @@
       "context": "A decision without approval.decide"
     },
     "wa.approval.expires": {
-      "text": "This request expires {time} UTC.",
+      "text": "This request expires {time}.",
       "reviewed": true,
-      "context": "An approval request's last line"
+      "context": "An approval request's last line; {time} is Lagos time (12 Dec 19:59)"
     },
     "wa.approval.level": {
       "text": "{env}, level {level} of {levels}",
@@ -13048,6 +13048,231 @@
       "text": "{name} said {amount} was {what}.",
       "reviewed": true,
       "context": "The daily money summary to owners: one explanation by a member who is not an owner; {what} is like other income: POS settlement"
+    },
+    "receipt.chat.paid": {
+      "text": "✓ Paid. We received {amount} for {what} at {time}. Thank you!\nReceipt {number}",
+      "reviewed": true,
+      "context": "A receipt to a customer in a chat: the invoice or order is paid in full; {what} is 'invoice INV-0031' or 'order P-F8N6E3', {time} a time of day in Lagos"
+    },
+    "receipt.chat.part": {
+      "text": "We received {amount} for {what} at {time}. {left} still to pay. Thank you!\nReceipt {number}",
+      "reviewed": true,
+      "context": "A receipt for a part payment; {left} is what is still to pay"
+    },
+    "receipt.chat.view": {
+      "text": "View receipt: {link}",
+      "reviewed": true,
+      "context": "The receipt's check page, on its own line"
+    },
+    "orders_link.button": {
+      "text": "Your orders with {business}",
+      "reviewed": true,
+      "context": "The button (Telegram) under a receipt or an invoice, and under the answer to \"my orders\", that opens the customer's own orders with the business"
+    },
+    "orders_link.line": {
+      "text": "Your orders with {business}: {link}",
+      "reviewed": true,
+      "context": "The customer's own orders link on a line of its own, under a receipt or an invoice on WhatsApp or by SMS"
+    },
+    "orders_link.reply": {
+      "text": "Here are all your orders, invoices and receipts with {business}. The link is for you only.",
+      "reviewed": true,
+      "context": "The answer to a customer who wrote \"my orders\" or \"receipts\" to a business, with their own orders link"
+    },
+    "orders_link.code": {
+      "text": "{code} is your code to see your orders with {business}. It works for 10 minutes. Never share it with anyone.",
+      "reviewed": true,
+      "context": "The code that opens a customer's own orders page, sent to their Telegram"
+    },
+    "receipt.button.view": {
+      "text": "View receipt",
+      "reviewed": true,
+      "context": "A button that opens the receipt's page (Telegram)"
+    },
+    "receipt.tpl.paid": {
+      "text": "Paid in full.",
+      "reviewed": true,
+      "context": "The receipt template's last words when nothing is left to pay"
+    },
+    "receipt.tpl.left": {
+      "text": "{left} is still left on it.",
+      "reviewed": true,
+      "context": "The receipt template's last words for a part payment"
+    },
+    "receipt.what.invoice": {
+      "text": "invoice {number}",
+      "reviewed": true,
+      "context": "What a receipt is for: an invoice"
+    },
+    "receipt.what.order": {
+      "text": "order {reference}",
+      "reviewed": true,
+      "context": "What a receipt is for: an order"
+    },
+    "receipt.a_customer": {
+      "text": "A customer",
+      "reviewed": true,
+      "context": "Who paid, when the customer is not named"
+    },
+    "receipt.app_title": {
+      "text": "Receipt {number}",
+      "reviewed": true,
+      "context": "A receipt card's title"
+    },
+    "credit.app_title": {
+      "text": "Credit note {number}",
+      "reviewed": true,
+      "context": "A credit note card's title"
+    },
+    "receipt.voided": {
+      "text": "Receipt {number} was voided: {reason}.",
+      "reviewed": true,
+      "context": "A receipt no longer stands; {reason} is why"
+    },
+    "receipt.reason.undone": {
+      "text": "the payment was undone",
+      "reviewed": true,
+      "context": "Why a receipt was voided"
+    },
+    "receipt.reason.reversed": {
+      "text": "the money went back to the payer",
+      "reviewed": true,
+      "context": "Why a receipt was voided: the bank sent the money back"
+    },
+    "receipt.business_line": {
+      "text": "Received {amount} from {payer} · {number}",
+      "reviewed": true,
+      "context": "The business's own Taskiem chat: a payment came in, with its receipt"
+    },
+    "credit.business_line": {
+      "text": "{amount} from {payer} kept as their credit · {number}",
+      "reviewed": true,
+      "context": "The business's own chat: money kept as a customer's credit, with its credit note"
+    },
+    "receipt.email_subject": {
+      "text": "Receipt {number} from {business}",
+      "reviewed": true,
+      "context": "The subject of a receipt's email"
+    },
+    "credit.email_subject": {
+      "text": "Credit note {number} from {business}",
+      "reviewed": true,
+      "context": "The subject of a credit note's email"
+    },
+    "credit.paid_twice": {
+      "text": "Your transfer of {amount} also arrived, after {what} was paid. It's kept as your credit with {business} and pays your next bill from them. To get it back, ask them for a refund here.\nCredit note {number}",
+      "reviewed": true,
+      "context": "Paid twice: a transfer came after the invoice was paid by other money; it stays as credit"
+    },
+    "credit.wallet_after_paid": {
+      "text": "Your wallet payment of {amount} came after {what} was paid. It's kept as your credit with {business} and pays your next bill from them. To get it back, ask them for a refund here.\nCredit note {number}",
+      "reviewed": true,
+      "context": "Paid twice: a wallet payment came after the invoice was paid by transfer; it stays as credit (no automatic way back to the wallet)"
+    },
+    "credit.overpaid": {
+      "text": "You paid {amount} more than was due on {what}. It's kept as your credit with {business} and pays your next bill from them. To get it back, ask them for a refund here.\nCredit note {number}",
+      "reviewed": true,
+      "context": "More than was due was paid; the rest stays as credit"
+    },
+    "receipt.you_paid.transfer": {
+      "text": "You paid {amount} by transfer",
+      "reviewed": true,
+      "context": "The line above a receipt card on the payer's side of a linked chat: how they paid"
+    },
+    "receipt.you_paid.wallet": {
+      "text": "You paid {amount} from your wallet",
+      "reviewed": true,
+      "context": "The line above a receipt card on the payer's side of a linked chat: how they paid"
+    },
+    "receipt.you_paid.cash": {
+      "text": "You paid {amount} in cash",
+      "reviewed": true,
+      "context": "The line above a receipt card on the payer's side of a linked chat: how they paid"
+    },
+    "receipt.you_paid.credit": {
+      "text": "{amount} of your credit paid it",
+      "reviewed": true,
+      "context": "The line above a receipt card on the payer's side of a linked chat: how they paid"
+    },
+    "receipt.you_paid.other": {
+      "text": "You paid {amount}",
+      "reviewed": true,
+      "context": "The line above a receipt card on the payer's side of a linked chat: how they paid"
+    },
+    "receipt.they_paid.transfer": {
+      "text": "{payer} paid {amount} by transfer",
+      "reviewed": true,
+      "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
+    },
+    "receipt.they_paid.wallet": {
+      "text": "{payer} paid {amount} from their Taskiem wallet",
+      "reviewed": true,
+      "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
+    },
+    "receipt.they_paid.cash": {
+      "text": "{payer} paid {amount} in cash",
+      "reviewed": true,
+      "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
+    },
+    "receipt.they_paid.credit": {
+      "text": "{amount} of {payer}'s credit paid it",
+      "reviewed": true,
+      "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
+    },
+    "receipt.they_paid.other": {
+      "text": "{payer} paid {amount}",
+      "reviewed": true,
+      "context": "The line above a receipt card on the seller's side of a linked chat: who paid, how"
+    },
+    "wa.approval.closed_accepted": {
+      "text": "Accepted by {who}, {time}.",
+      "reviewed": true,
+      "context": "An order's request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_declined": {
+      "text": "Declined by {who}, {time}.",
+      "reviewed": true,
+      "context": "An order's request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_approved": {
+      "text": "Approved by {who}, {time}.",
+      "reviewed": true,
+      "context": "A request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_rejected": {
+      "text": "Rejected by {who}, {time}.",
+      "reviewed": true,
+      "context": "A request decided; {who} is the first name, {time} Lagos time (14:02)"
+    },
+    "wa.approval.closed_now": {
+      "text": "This request is closed.",
+      "reviewed": true,
+      "context": "A request closed with no vote to tell (decided some other way), its buttons taken away"
+    },
+    "wa.approval.closed_expired": {
+      "text": "This request expired.",
+      "reviewed": true,
+      "context": "A request that expired before it was decided, its buttons taken away"
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "This request was cancelled.",
+      "reviewed": true,
+      "context": "A request cancelled before it was decided (the run stopped), its buttons taken away"
+    },
+    "wa.approval.someone": {
+      "text": "someone",
+      "reviewed": true,
+      "context": "Who decided, when not known"
+    },
+    "chat.approval.sent_on": {
+      "text": "Sent to {channel}",
+      "reviewed": true,
+      "context": "In the Taskiem chat: an approval request also sent on a chat app; {channel} is Telegram, WhatsApp or Slack"
+    },
+    "wa.shop.price_late": {
+      "text": "Your shop still shows the old price. It will update within 15 minutes.",
+      "reviewed": true,
+      "context": "After a price change saved that could not reach the shop yet"
     }
   }
 }

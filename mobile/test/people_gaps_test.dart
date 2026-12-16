@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:taskiem/kit/icon.dart' show TkIcon;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/config.dart' show taskiemUrl;
@@ -285,14 +286,16 @@ void main() {
       return api;
     }
 
-    testWidgets('the Chats list: a business row’s trust line in its head’s words; typing and online from the connection; a change reads it again', (t) async {
+    testWidgets('the Chats list: a business row’s shield, its trust in its head’s words said; typing and online from the connection; a change reads it again', (t) async {
       phone(t);
       final api = you();
       final live = PeopleLive(api.auth().transport);
       await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: YouHome(auth: api.auth(), now: () => at, presence: false, live: live)));
       await settle(t);
-      expect(find.text('Phone checked · Payments through Taskiem · Trading 8 months'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('^Chat with a business, Phone checked')), findsOneWidget);
+      // Two lines a row: the trust words said, a shield after the name.
+      expect(find.text('Phone checked · Payments through Taskiem · Trading 8 months'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Chat with a business, Phone checked · Payments through Taskiem · Trading 8 months')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('row my c1')), matching: find.byWidgetPredicate((w) => w is TkIcon && w.name == 'b-shield')), findsOneWidget);
       final lists = api.sent('GET', '/v1/me/conversations').length;
 
       hear(live, 'ready', {'connection': 'c1'});

@@ -12,7 +12,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../api/api.g.dart';
+import '../api/api.g.dart' hide SalePage;
 import '../app/auth.dart';
 import '../app/lock.dart' show stepOut;
 import '../kit/forms.dart' show errorWords;

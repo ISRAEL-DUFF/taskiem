@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -110,12 +111,15 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 	if err != nil {
 		return shop, err
 	}
-	shop.all = items
+	// Every item an order's line may name: the products, and each one's
+	// sizes and colours as items of their own (the copy keeps them on
+	// their product only).
+	shop.all = storefront.WithSizes(items)
 	for _, it := range items {
 		if it.VariantOf != "" || it.DurationMinutes > 0 {
 			continue
 		}
-		x := shopItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Description: it.Description, Category: it.Category, Photo: it.Photo["800"],
+		x := shopItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Description: it.Description, Category: it.Category, Photo: it.Photo.Near(800),
 			Available: available(it), FewLeft: fewOf(it.Stock)}
 		for _, sz := range it.Sizes {
 			price := sz.PriceKobo
@@ -229,32 +233,12 @@ func (s *Server) doorServiceTimes(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		it, svc, ok := findLinkService(b.services, id)
-		if !ok {
-			return errDoorNone
+		got, ok, err := serviceTimesTx(r.Context(), tx, b, id, day, time.Now())
+		if err == nil && !ok {
+			err = errDoorNone
 		}
-		out.Service = serviceOut(it)
-		now := time.Now()
-		from, to := bookingWindow(b.avail, now)
-		busy, err := busyTx(r.Context(), tx, b.storefront, from, to)
-		if err != nil {
-			return err
-		}
-		for _, date := range b.avail.Dates(now) {
-			slots := b.avail.Slots(svc, date, now, busy)
-			if len(slots) == 0 {
-				continue
-			}
-			key := date.Format(time.DateOnly)
-			if key == day || (day == "" && len(out.Days) == 0) {
-				out.Day = key
-				for _, t := range slots {
-					out.Times = append(out.Times, t.UTC())
-				}
-			}
-			out.Days = append(out.Days, key)
-		}
-		return nil
+		out = got
+		return err
 	})
 	if err != nil {
 		s.personFail(w, r, err)
@@ -280,8 +264,14 @@ type doorOrder struct {
 	// prepared): POST /v1/me/payments {order}.
 	PayFromWallet bool `json:"pay_from_wallet"`
 	// Delivery: the rider's progress, once a rider has taken it.
-	Delivery  *deliveryProgress `json:"delivery,omitempty"`
-	CreatedAt time.Time         `json:"created_at"`
+	Delivery *deliveryProgress `json:"delivery,omitempty"`
+	// PriceNotes say each line charged other than the app showed it
+	// ("Jollof rice is now ₦2,500"), as the order placed answers it.
+	PriceNotes []string `json:"price_notes,omitempty"`
+	// Invoice: the order was invoiced (orderInvoiceTx); it is paid through
+	// its invoice, so Pay and PayFromWallet are false.
+	Invoice   *orderInvoice `json:"invoice,omitempty"`
+	CreatedAt time.Time     `json:"created_at"`
 }
 
 // deliveryProgress is a delivery as its customer follows it: the rider's
@@ -370,6 +360,13 @@ func (s *Server) doorOrders(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
+			// Invoiced: paid through its invoice, never on its own.
+			if x.Invoice, err = orderInvoiceTx(r.Context(), tx, c.Business, o.ID); err != nil {
+				return err
+			}
+			if x.Invoice != nil {
+				x.Pay = false
+			}
 			out = append(out, x)
 		}
 		return nil
@@ -446,6 +443,12 @@ func (s *Server) payLinkTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, r
 	// The one rule Orders on You's Pay follows (storefront.PayableNow,
 	// taskiem_order_payable_now): a closed order is handed no link, and
 	// each other refusal says why.
+	// Invoiced: paid through its invoice, never by a link of its own.
+	if inv, err := orderInvoiceTx(ctx, tx, business, o.ID); err != nil {
+		return "", 0, err
+	} else if inv != nil {
+		return "", 0, errOrderInvoiced(inv)
+	}
 	due := o.BalanceKobo()
 	switch {
 	case o.PaidInShares && slices.Contains(storefront.PayableStatuses, o.Status):
@@ -479,6 +482,10 @@ func (s *Server) payLinkTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, r
 type orderLine struct {
 	ItemID   string `json:"item_id"`
 	Quantity int    `json:"quantity"`
+	// SeenPriceKobo is the price the app showed for one (docs/spec/
+	// storefronts.md, "Prices at once"): charged when it was the item's
+	// price within the last two hours, unless the price now is lower.
+	SeenPriceKobo *int64 `json:"seen_price_kobo,omitempty"`
 }
 
 // errAppOrdersClosed refuses an order placed in the app.
@@ -589,6 +596,11 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 	if saved {
 		detail["saved_address"] = true
 	}
+	// Priced from the products as they are now: the shop's copy brought up
+	// to the table when it is behind, and the lines read from the table
+	// itself where it answers (docs/spec/storefronts.md, "Prices at once").
+	live := s.liveOrderPrices(ctx, person, chatID, lines)
+	var notes []string
 	err := s.doorOnce(ctx, person, chatID, "customer.order", detail, func(tx pgx.Tx, c personChat) error {
 		// One request of a key at a time: a repeat sent at once waits for
 		// the first, then finds its order.
@@ -637,10 +649,16 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 				return customerSendErr{http.StatusBadRequest, "Each line is 1 to 99 of an item."}
 			}
 			price := it.PriceKobo
+			if lv, ok := live[it.ID]; ok {
+				price = &lv
+			}
 			name := it.Name
 			if p, ok := parent[it.ID]; ok {
 				if price == nil {
 					price = p.PriceKobo
+					if lv, ok := live[p.ID]; ok {
+						price = &lv
+					}
 				}
 				if name == "" || name == p.Name {
 					var vs []string
@@ -658,7 +676,19 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			if it.Stock != nil && wanted[it.ID] > *it.Stock {
 				return customerSendErr{http.StatusUnprocessableEntity, fmt.Sprintf("Only %d of %s left.", *it.Stock, name)}
 			}
-			line := storefront.Line{ID: it.ID, Name: name, Quantity: l.Quantity, PriceKobo: *price, LineKobo: int64(l.Quantity) * *price}
+			// The price they were shown, kept when it was the item's in the
+			// last two hours; a lower price now wins.
+			was := false
+			if l.SeenPriceKobo != nil && *l.SeenPriceKobo > 0 && *l.SeenPriceKobo < *price {
+				if was, err = storefront.PriceWas(ctx, tx, c.Business, it.ID, *l.SeenPriceKobo, storefront.SeenPriceKept); err != nil {
+					return err
+				}
+			}
+			charge, changed := storefront.SeenPrice(l.SeenPriceKobo, *price, was)
+			if changed {
+				notes = append(notes, name+" is now "+storefront.FormatNaira(charge))
+			}
+			line := storefront.Line{ID: it.ID, Name: name, Quantity: l.Quantity, PriceKobo: charge, LineKobo: int64(l.Quantity) * charge, Kept: charge != *price}
 			basket = append(basket, line)
 			total += line.LineKobo
 		}
@@ -694,6 +724,10 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 		}
 		ref := storefront.NewReference(shop.slug)
 		statusKey, hash := storefront.NewStatusKey()
+		if len(notes) > 0 {
+			// A note on the order: what it is charged other than shown.
+			note = strings.TrimSpace(note + "\n" + strings.Join(notes, ". ") + ".")
+		}
 		sub := storefront.Submission{Kind: "order", Customer: storefront.Customer{Name: name, Phone: phone, Address: address, Landmark: landmark, Message: note},
 			Basket: basket, TotalKobo: total, Fulfilment: fulfilment, Zone: zone, DeliveryKobo: fee, Payment: shop.Payment, Channel: "app",
 			PersonID: person.String(), StatusKey: statusKey, Submitted: time.Now().UTC(), InShares: inShares}
@@ -714,7 +748,7 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 		if got == nil {
 			return errAppOrdersClosed
 		}
-		out = doorOrder{Reference: *got, Kind: "order", Status: "sent", Summary: storefront.Summary(basket), TotalKobo: total, CreatedAt: time.Now().UTC()}
+		out = doorOrder{Reference: *got, Kind: "order", Status: "sent", Summary: storefront.Summary(basket), TotalKobo: total, CreatedAt: time.Now().UTC(), PriceNotes: notes}
 		first = *got == ref
 		if !first {
 			return nil
@@ -723,6 +757,69 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			Line: storefront.Summary(basket), Status: "received", TotalKobo: &total})
 	})
 	return out, first, err
+}
+
+// liveOrderPrices are the prices of an order's items now, by id: the
+// prices in the business's shop copy are made current first when its
+// products changed after it was copied (shopPricesNow, with no moderation
+// to wait on), and the lines (and their products) read from the table
+// where the orders can (storefront.Orders.Live). Anything not read is
+// priced from the copy. Never an error: the order goes ahead.
+func (s *Server) liveOrderPrices(ctx context.Context, person uuid.UUID, chatID string, lines []orderLine) map[string]int64 {
+	out := map[string]int64{}
+	var business uuid.UUID
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		c, err := personChatTx(ctx, tx, person, chatID)
+		business = c.Business
+		return err
+	}); err != nil || business == uuid.Nil {
+		return out
+	}
+	var behind bool
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{business}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storefronts s JOIN data_tables d ON d.id = s.catalogue_table
+			JOIN table_row_changes c ON c.tenant_id = s.tenant_id AND c.table_name = d.name
+			WHERE s.tenant_id = $1 AND c.changed_at > COALESCE(s.catalogue_synced_at, '-infinity'))`, business).Scan(&behind)
+	}); err != nil {
+		s.Logger.Warn("storefront: is the copy behind", "tenant", business, "err", err)
+	}
+	// Behind: its prices only, never the full refresh (moderation can
+	// take minutes); that is left to the background.
+	if behind {
+		if err := s.shopPricesNow(ctx, business); err != nil {
+			s.Logger.Warn("storefront: the copy's prices before an order", "tenant", business, "err", err)
+		}
+	}
+	if s.Orders == nil || s.Orders.Live == nil || len(lines) == 0 {
+		return out
+	}
+	ids := make([]string, 0, len(lines))
+	for _, l := range lines {
+		ids = append(ids, l.ItemID)
+	}
+	got, err := s.Orders.Live.Items(ctx, business, storefront.Source{}, ids)
+	if err != nil {
+		s.Logger.Warn("storefront: an order's prices from the table", "tenant", business, "err", err)
+		return out
+	}
+	var parents []string
+	for id, it := range got {
+		if it.PriceKobo != nil {
+			out[id] = *it.PriceKobo
+		} else if it.VariantOf != "" {
+			parents = append(parents, it.VariantOf)
+		}
+	}
+	if len(parents) > 0 {
+		if more, err := s.Orders.Live.Items(ctx, business, storefront.Source{}, parents); err == nil {
+			for id, it := range more {
+				if it.PriceKobo != nil {
+					out[id] = *it.PriceKobo
+				}
+			}
+		}
+	}
+	return out
 }
 
 // idemLockTx holds an Idempotency-Key until the transaction ends.

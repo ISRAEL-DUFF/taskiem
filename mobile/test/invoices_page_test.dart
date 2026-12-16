@@ -115,6 +115,7 @@ void main() {
     bool schools = false,
     Map<String, List<Map<String, dynamic>>> saved = const {},
     SavedStub? stub,
+    List<Map<String, dynamic>> claims = const [],
   }) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = Size(390, height);
@@ -146,6 +147,7 @@ void main() {
                 'invoices': [x],
               });
             }
+            if (p.endsWith('/claims')) return ok({'claims': claims});
             if (p.endsWith('/pdf')) {
               sent.add('PDF ${req.url.path}?${req.url.query}');
               return http.Response('%PDF-1.4', 200, headers: {'content-type': 'application/pdf'});
@@ -231,6 +233,57 @@ void main() {
     expect(find.text('INV-0007'), findsOneWidget, reason: 'its number, the title');
   });
 
+  // Confirming a payment made outside Taskiem (the founder's drawing, 7):
+  // what they say they paid at the top, with Confirm received and I
+  // didn't get it; the payments say how and who paid, who confirmed it by
+  // name and the receipt's number, never a raw reference or a member's id.
+  testWidgets('they say they paid; the payments readable', (t) async {
+    final x = {
+      ..._invoice(status: 'part_paid'),
+      'payments': [
+        {
+          'id': 'P1', 'payment_id': 'biz_5c96a1f0', 'amount_kobo': 800000, 'how': 'manual', 'by': '01a1c3fe-6b7d-7c1e-9b1a-3f2d1c0b9a87',
+          'by_name': 'Ada Obi', 'method': 'transfer', 'claimed': true, 'payer': 'XENOS CLOUD', 'receipt_number': 'RCT-2026-0005',
+          'reasons': ['paid outside Taskiem'], 'created_at': '2026-12-15T13:52:00Z',
+        },
+        {
+          'id': 'P2', 'payment_id': 'entered:9f1', 'amount_kobo': 200000, 'how': 'manual', 'by': '01a1c3fe-6b7d-7c1e-9b1a-3f2d1c0b9a87',
+          'by_name': 'Ada Obi', 'method': 'cash', 'reasons': <String>[], 'created_at': '2026-12-15T14:10:00Z',
+        },
+      ],
+    };
+    final sent = await open(
+      t,
+      (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false),
+      invoice: x,
+      claims: [
+        {
+          'id': 'CL1', 'invoice_id': 'I1', 'invoice_number': 'INV-0007', 'source': 'link', 'from': 'Xenos cloud', 'amount_kobo': 1700000, 'how': 'cash',
+          'status': 'open', 'created_at': '2026-12-14T16:55:00Z', 'left_kobo': 2200000,
+        },
+        {
+          'id': 'CL0', 'invoice_id': 'I1', 'invoice_number': 'INV-0007', 'source': 'link', 'from': 'Xenos cloud', 'amount_kobo': 800000, 'how': 'transfer',
+          'status': 'confirmed', 'created_at': '2026-12-14T10:00:00Z', 'left_kobo': 2200000,
+        },
+      ],
+    );
+    expect(find.text('They say they paid'), findsOneWidget);
+    expect(find.text('₦17,000 in cash'), findsOneWidget);
+    expect(find.text('₦8,000 by transfer'), findsNothing, reason: 'a claim confirmed is a payment now');
+    expect(find.bySemanticsLabel('Confirm ₦17,000 received from Xenos cloud'), findsOneWidget);
+    expect(find.bySemanticsLabel('I didn’t get ₦17,000 from Xenos cloud'), findsOneWidget);
+    expect(find.text('Transfer from XENOS CLOUD'), findsOneWidget);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(find.textContaining('Confirmed by Ada Obi'), findsOneWidget);
+    expect(find.textContaining('RCT-2026-0005'), findsOneWidget);
+    expect(find.textContaining('Matched by Ada Obi'), findsOneWidget);
+    expect(find.textContaining('biz_5c96'), findsNothing);
+    expect(find.textContaining('01a1c3fe'), findsNothing);
+    expect(find.textContaining('Matched by hand'), findsNothing);
+    await looks(t, 'invoice-claims');
+    expect(sent.where((s) => s.contains('/claims/')), isEmpty);
+  });
+
   testWidgets('an invoice sent again: what was sent, its page to share', (t) async {
     final sent = await open(t, (c) => InvoicePage(auth: c.auth, id: 'INV-0007', follow: false));
     expect(find.bySemanticsLabel('Still due'), findsOneWidget);
@@ -262,7 +315,7 @@ void main() {
     await settle(t);
     expect(sent.last, 'POST /v1/invoices/I1/void {"reason":"Wrong customer"}');
 
-    await t.tap(find.bySemanticsLabel('Undo the payment PSK-991'));
+    await t.tap(find.bySemanticsLabel('Undo the payment of ₦10,000'));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Undo payment'));
     await settle(t);

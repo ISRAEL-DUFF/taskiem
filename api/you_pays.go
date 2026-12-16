@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/receipts"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -284,8 +285,18 @@ func (s *Server) youPaysOrderOf(ctx context.Context, person uuid.UUID, in youPay
 		if err := s.enterOrderTx(ctx, tx, person, business, ref, "customer.pay"); err != nil {
 			return err
 		}
-		ord, err = s.Orders.GetOrder(ctx, tx, business, ref)
-		return err
+		if ord, err = s.Orders.GetOrder(ctx, tx, business, ref); err != nil {
+			return err
+		}
+		// Invoiced: paid through its invoice, never on its own.
+		inv, err := orderInvoiceTx(ctx, tx, business, ord.ID)
+		if err != nil {
+			return err
+		}
+		if inv != nil {
+			return refusePay(http.StatusConflict, "invoiced", "This order was invoiced as "+inv.Number+": pay the invoice instead.")
+		}
+		return nil
 	})
 	if err != nil {
 		return t, err
@@ -742,6 +753,9 @@ type youPaysRow struct {
 	// once the bank sent the payment back.
 	outcome string
 	undone  bool
+	// why is what the count says of it, when not a wallet on You's (a
+	// bill paid from a business's wallet, bill_wallet.go).
+	why string
 }
 
 const youPaysRowCols = `y.payment_id, y.person_id, y.kind, y.business_id, y.reference, y.chat_id, y.group_id, y.to_wallet, y.state, y.settled_at IS NOT NULL, p.payout_ref, y.amount_kobo,
@@ -1224,6 +1238,9 @@ func (s *Server) youPaysCountTx(ctx context.Context, tx pgx.Tx, business uuid.UU
 	defer func() { _ = sp.Rollback(ctx) }()
 	by := "system:" + runtime.WalletTransferChannel
 	reasons := []string{"paid from the customer's Taskiem wallet"}
+	if y.why != "" {
+		reasons = []string{y.why}
+	}
 	var after func(context.Context) error
 	refused := false
 	switch y.kind {
@@ -1247,6 +1264,16 @@ func (s *Server) youPaysCountTx(ctx context.Context, tx pgx.Tx, business uuid.UU
 		k, err := s.Invoices.CountPayment(ctx, sp, business, y.reference, invoicing.PaymentIn{AmountKobo: amount, PaymentID: entry.String(), EntryID: &entry,
 			Connection: runtime.WalletTransferChannel, How: "exact", By: by, Reasons: reasons})
 		switch {
+		case errors.Is(err, invoicing.ErrNothingDue):
+			// Paid twice: a transfer paid the invoice first. The wallet's
+			// money is kept as the payer's credit with the business, with a
+			// credit note, and the chat says so (receipts.go): Taskiem has
+			// no way to send it back to the wallet without the business
+			// paying it out.
+			if rerr := sp.Rollback(ctx); rerr != nil {
+				return nil, "", rerr
+			}
+			return s.youPaysKeepTx(ctx, tx, business, y, entry)
 		case errors.Is(err, invoicing.ErrState), errors.Is(err, invoicing.ErrInvalid), errors.Is(err, invoicing.ErrNotFound):
 			refused = true
 		case err != nil:
@@ -1263,7 +1290,8 @@ func (s *Server) youPaysCountTx(ctx context.Context, tx pgx.Tx, business uuid.UU
 		return nil, "not_counted", nil
 	}
 	// All of it counted: matched. What an invoice did not take (paid
-	// meanwhile in part) waits for a person, as matching leaves it.
+	// meanwhile in part, by a transfer) is the payer's credit, with a
+	// credit note, as a transfer that came second is.
 	var left int64
 	if err := sp.QueryRow(ctx, `SELECT COALESCE(taskiem_money_entry_left($1), 0)`, entry).Scan(&left); err != nil {
 		return nil, "", err
@@ -1272,11 +1300,39 @@ func (s *Server) youPaysCountTx(ctx context.Context, tx pgx.Tx, business uuid.UU
 		if err := matching.MatchedTx(ctx, sp, business, entry); err != nil {
 			return nil, "", err
 		}
+	} else if y.kind == "invoice" {
+		x, err := s.Invoices.Get(ctx, sp, business, y.reference)
+		if err != nil {
+			return nil, "", err
+		}
+		if _, err := s.Invoices.KeepAsCredit(ctx, sp, business, x.ID, entry, runtime.WalletTransferChannel, receipts.WalletAfterPaid); err != nil {
+			return nil, "", err
+		}
 	}
 	if err := sp.Commit(ctx); err != nil {
 		return nil, "", err
 	}
 	return after, "counted", nil
+}
+
+// youPaysKeepTx keeps a wallet payment that came after its invoice was
+// paid as the payer's credit with the business (a credit note, told in the
+// chat); an invoice that names no customer leaves it for a person, as
+// before.
+func (s *Server) youPaysKeepTx(ctx context.Context, tx pgx.Tx, business uuid.UUID, y youPaysRow, entry uuid.UUID) (func(context.Context) error, string, error) {
+	x, err := s.Invoices.Get(ctx, tx, business, y.reference)
+	if err != nil {
+		return nil, "not_counted", nil //nolint:nilerr // gone: left for a person
+	}
+	kept, err := s.Invoices.KeepAsCredit(ctx, tx, business, x.ID, entry, runtime.WalletTransferChannel, receipts.WalletAfterPaid)
+	if err != nil {
+		return nil, "", err
+	}
+	if !kept {
+		s.warn("you: a wallet payment came after its invoice was paid; left for the business to match", "business", business)
+		return nil, "not_counted", nil
+	}
+	return nil, "credit", nil
 }
 
 // youPaysOnLine counts a transfer's line just written in the business's
@@ -1795,7 +1851,11 @@ func (s *Server) markCardsPayable(ctx context.Context, person, business uuid.UUI
 			}
 		}
 	}
-	if len(refs)+len(invoices) == 0 || business == uuid.Nil || !s.youWalletReady(ctx, person) {
+	if len(refs)+len(invoices) == 0 || business == uuid.Nil {
+		return
+	}
+	s.markCardsPaying(ctx, person, business, out)
+	if !s.youWalletReady(ctx, person) {
 		return
 	}
 	keys := map[string]string{}
@@ -1841,9 +1901,60 @@ func (s *Server) markCardsPayable(ctx context.Context, person, business uuid.UUI
 		}
 		switch c.Type {
 		case "order", "pay":
-			c.PayFromWallet = payable["order:"+c.Reference]
+			// An invoiced order is paid through its invoice (liveCardsTx).
+			c.PayFromWallet = payable["order:"+c.Reference] && c.Invoice == nil
 		case "invoice":
 			c.PayFromWallet = payable["invoice:"+c.InvoiceID]
+		}
+	}
+}
+
+// markCardsPaying sets wallet_paying_kobo on the order and invoice cards
+// of the person's chat with business (their side only) that their own
+// wallet is paying now: on its way, or paid and not yet counted. Read from
+// their own money space, so it holds when the chat is opened again.
+func (s *Server) markCardsPaying(ctx context.Context, person, business uuid.UUID, out []personMessage) {
+	space, err := s.moneySpaceOf(ctx, person)
+	if err != nil || space == uuid.Nil {
+		return
+	}
+	paying := map[string]int64{}
+	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT y.kind, y.reference, y.amount_kobo FROM you_pays y
+			WHERE y.tenant_id = $1 AND y.business_id = $2 AND y.kind IN ('order', 'invoice')
+			  AND (y.state = 'live' OR (y.state = 'paid' AND y.settled_at IS NULL))`, space, business)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var kind, ref string
+			var kobo int64
+			if err := rows.Scan(&kind, &ref, &kobo); err != nil {
+				return err
+			}
+			paying[kind+":"+ref] += kobo
+		}
+		return rows.Err()
+	}); err != nil {
+		s.warn("you: what the wallet is paying in a chat", "err", err)
+		return
+	}
+	if len(paying) == 0 {
+		return
+	}
+	for i := range out {
+		c := out[i].Card
+		if c == nil || out[i].Mine {
+			continue
+		}
+		switch c.Type {
+		case "order", "pay":
+			if c.Invoice == nil {
+				c.WalletPayingKobo = paying["order:"+c.Reference]
+			}
+		case "invoice":
+			c.WalletPayingKobo = paying["invoice:"+c.InvoiceID]
 		}
 	}
 }

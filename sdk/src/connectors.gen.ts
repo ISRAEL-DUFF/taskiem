@@ -4226,6 +4226,8 @@ export type CapabilityCollectPushOutput = {
 };
 /** Give a customer a bank account number for one payment: input */
 export interface CapabilityCollectTransferInput {
+  /** The name a payer's bank should show for the account, where the rail lets the business choose it: the business's own name, as the money is the business's */
+  account_name?: Val<string>;
   /** What the customer must send */
   amount_kobo: Val<number>;
   currency?: Val<string>;

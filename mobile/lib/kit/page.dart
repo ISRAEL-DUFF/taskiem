@@ -35,7 +35,12 @@ class TkPageScreen extends StatelessWidget {
     this.menu = const [],
     this.foot,
     this.onBack,
+    this.sub,
   });
+
+  /// One short grey line under the title (a sales list's "14 sales since
+  /// March 2026"), never cut with "…" where it fits.
+  final String? sub;
 
   /// The page's quieter actions, under ⋮ with About this page (calm, as
   /// WhatsApp's head): words and what each does.
@@ -108,14 +113,21 @@ class TkPageScreen extends StatelessWidget {
                     const SizedBox(width: 4),
                   ],
                   Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: tkDisplay(size: back ? 20 : 22, color: t.text),
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: tkDisplay(size: back ? 20 : 22, color: t.text),
+                          ),
+                        ),
+                        if (sub != null && sub!.isNotEmpty) Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 13.5, lineHeight: 1.3, color: t.muted)),
+                      ],
                     ),
                   ),
                   if (description != null || menu.isNotEmpty)

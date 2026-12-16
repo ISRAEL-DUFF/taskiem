@@ -401,10 +401,13 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   Future<void> _price(Product p, {String? typed}) async {
-    final kobo = await showTkSheet<int>(context, (_) => PriceSheet(auth: widget.auth, product: p, typed: typed));
-    if (kobo == null || !mounted) return;
+    final got = await showTkSheet<PriceSaved>(context, (_) => PriceSheet(auth: widget.auth, product: p, typed: typed));
+    if (got == null || !mounted) return;
+    final kobo = got.kobo;
     setState(() => p.item['price_kobo'] = kobo);
-    showTkToast(context, '${p.name} is now ${naira(kobo)}');
+    // Saved, but not on the shop yet: the server says so (docs/spec/
+    // storefronts.md, "Prices at once").
+    showTkToast(context, got.shopNote ?? '${p.name} is now ${naira(kobo)}');
     unawaited(_load());
   }
 
@@ -637,6 +640,15 @@ class _ProductsPageState extends State<ProductsPage> {
 /// whether it is on the page), its price now large, the price lists it is
 /// on at their own prices, then the new price; the button says what it
 /// does ("Change to ₦2,500"). Pops the new price, saved.
+/// A price the [PriceSheet] saved, and the server's word when the shop
+/// does not show it yet ("Saved, but your shop still shows the old price.
+/// It will update within 15 minutes.").
+class PriceSaved {
+  const PriceSaved(this.kobo, {this.shopNote});
+  final int kobo;
+  final String? shopNote;
+}
+
 class PriceSheet extends StatefulWidget {
   const PriceSheet({super.key, required this.auth, required this.product, this.typed});
   final Auth auth;
@@ -688,8 +700,9 @@ class _PriceSheetState extends State<PriceSheet> {
   Future<void> _save(int kobo) async {
     setState(() => _busy = true);
     try {
-      await widget.auth.transport.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_p.id)}', body: {'price_kobo': kobo});
-      if (mounted) Navigator.of(context).pop(kobo);
+      final r = await widget.auth.transport.send('PATCH', '/v1/stock/items/${Uri.encodeComponent(_p.id)}', body: {'price_kobo': kobo});
+      final note = r is Map && r['shop_note'] is String && (r['shop_note'] as String).isNotEmpty ? r['shop_note'] as String : null;
+      if (mounted) Navigator.of(context).pop(PriceSaved(kobo, shopNote: note));
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

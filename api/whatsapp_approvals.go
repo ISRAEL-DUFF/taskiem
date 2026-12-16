@@ -122,6 +122,11 @@ func (s *Server) WhatsAppTick(ctx context.Context) error {
 		if err := s.waDrainOutbox(ctx, t); err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: outbox: %w", t, err))
 		}
+		// Requests decided, expired or cancelled since: closed on the chat
+		// apps (approval_closed.go).
+		if err := s.closeApprovalMessages(ctx, t, nil, ""); err != nil {
+			errs = append(errs, fmt.Errorf("tenant %s: closing approvals: %w", t, err))
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -391,6 +396,8 @@ func (s *Server) waSendOutbox(ctx context.Context, tenant uuid.UUID, items []wha
 			sendErr = s.sendInvoiceItem(ctx, it)
 		case invoicing.OutboxBalance:
 			sendErr = s.sendBalanceItem(ctx, it)
+		case outboxReceipt:
+			sendErr = s.sendReceiptItem(ctx, it)
 		case dispatch.OutboxRider:
 			sendErr = s.sendRiderItem(ctx, it)
 		case matching.OutboxMatch:
@@ -614,7 +621,7 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 		if sole {
 			text += "\n\n" + tr(l, "wa.approval.sole")
 		}
-		text += "\n\n" + tr(l, "wa.approval.expires", "time", exp.UTC().Format("2 Jan 15:04"))
+		text += "\n\n" + tr(l, "wa.approval.expires", "time", exp.In(lagos()).Format("2 Jan 15:04"))
 		summary := strings.Join(lines, "; ")
 		if summary == "" {
 			summary = "No details."
@@ -638,7 +645,11 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 	if err != nil || !sent {
 		return err
 	}
-	_, sendErr := wa.Send(ctx, t.addr, msg)
+	id, sendErr := wa.Send(approvalSent(ctx, t.run, t.step), t.addr, msg)
+	if sendErr == nil {
+		// Closed there once decided anywhere (approval_closed.go).
+		s.keepApprovalMessage(ctx, tenant.ID, t, id)
+	}
 	if sendErr != nil {
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE whatsapp_notices SET error = $5 WHERE run_id = $1 AND step_id = $2 AND level = $3 AND user_id = $4 AND channel = $6`,
@@ -889,6 +900,7 @@ func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Princ
 	case err != nil:
 		return err
 	}
+	s.approvalDecided(ctx, tenant.ID, cl.Run, cl.Step)
 	step := cl.Step
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant.ID}, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT taskiem_step_name(wv.definition, $2) FROM runs r

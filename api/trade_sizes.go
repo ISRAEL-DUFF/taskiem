@@ -92,7 +92,7 @@ func (s *Server) resolveSizeLines(ctx context.Context, p *Principal, audit stock
 		return nil, fmt.Errorf("%w: mark %s as a supplier on Taskiem on the Suppliers page first", links.ErrState, business)
 	}
 	out := append([]orderLineIn(nil), in...)
-	_, items, err := s.stockItems(ctx, p.TenantID)
+	items, err := s.buyerItems(ctx, p.TenantID)
 	if err != nil {
 		return nil, err
 	}

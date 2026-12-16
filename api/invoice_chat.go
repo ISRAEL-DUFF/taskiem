@@ -151,7 +151,7 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if err != nil {
 		return fmt.Errorf("%w: %w", whatsapp.ErrNothingToSend, err)
 	}
-	var business, addr, link, offer string
+	var business, addr, link, offer, orders string
 	var offerButton *whatsapp.Button
 	var x invoicing.Invoice
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{it.Tenant}, func(tx pgx.Tx) error {
@@ -169,6 +169,16 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 			return err
 		}
 		if addr, err = s.Reach.AddressTx(ctx, tx, it.Tenant, reach.Target{Channel: it.Channel, Contact: *it.Contact}); err != nil {
+			return err
+		}
+		// The customer's own orders link (orders_link.go).
+		if orders, err = s.ordersLinkSafeTx(ctx, tx, it.Tenant, func(tx pgx.Tx) (string, error) {
+			subject, err := reachSubjectTx(ctx, tx, it.Tenant, *it.Contact)
+			if err != nil {
+				return "", err
+			}
+			return s.ordersLinkTx(ctx, tx, it.Tenant, ordersLinkWho{subject: subject, channel: it.Channel, addr: addr, name: x.Customer.Name}, "system:invoices")
+		}); err != nil {
 			return err
 		}
 		// A customer that is a business on Taskiem is offered a link
@@ -190,11 +200,20 @@ func (s *Server) sendInvoiceItem(ctx context.Context, it whatsapp.OutboxItem) er
 		buttons = append(buttons, *offerButton)
 		text += "\n\n" + offer
 	}
+	// The customer's own orders: Telegram's link button; a line on
+	// WhatsApp, whose three reply buttons open no page (inside the window
+	// only: the template's words and buttons are fixed).
+	var ordersButton *whatsapp.LinkButton
+	if it.Channel == reach.Telegram {
+		ordersButton = ordersLinkButton(l, business, orders)
+	} else {
+		text += "\n" + ordersLinkLine(l, business, orders)
+	}
 	tpl := whatsapp.TplInvoice
 	m := whatsapp.Message{Tenant: it.Tenant, Buttons: buttons, Template: &tpl,
 		Vars:     map[string]string{"tenant": business, "number": x.Number, "amount": invoicing.Naira(x.DueKobo), "link": link},
 		Payloads: []string{buttons[0].ID},
-		Text:     text}
+		Text:     strings.TrimRight(text, "\n"), Link: ordersButton}
 	_, err = ch.Send(ctx, addr, m)
 	switch {
 	case err == nil:

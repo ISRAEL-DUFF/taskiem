@@ -28,7 +28,7 @@ import 'package:taskiem/chat/shop.dart' show ShopBag;
 
 import 'my_chats_test.dart' show Api, answer, at, chat, conversation, drain, openChat, phone, press, settle, typeIn;
 import 'support.dart' show loadFonts;
-import 'you_stage3_test.dart' show address, openYou, order, result, you;
+import 'you_stage3_test.dart' show address, openYou, order, result, typeArea, you;
 
 Finder field(String label) => find.ancestor(of: find.text(label), matching: find.byType(TkKitField));
 
@@ -149,12 +149,10 @@ void main() {
         findsOneWidget,
       );
       await press(t, find.bySemanticsLabel('Filters: all categories'));
-      await press(t, find.text('Food and drinks'));
+      await press(t, find.text('Food and drinks').last);
       await press(t, find.text('Show businesses'));
       await typeIn(t, find.bySemanticsLabel('Search by name or what you want'), 'jollof');
-      await typeIn(t, find.bySemanticsLabel('Area (Yaba, Lekki…)'), 'Yaba');
-      await settle(t);
-      await settle(t);
+      await typeArea(t, 'Yaba');
       expect(
         find.text('No business found for “jollof” in Food and drinks in Yaba. Try other words, fewer filters or another area. Only businesses that chose to be found are listed.'),
         findsOneWidget,
@@ -215,8 +213,9 @@ void main() {
       expect(find.text('This business is not in Discover any more.'), findsOneWidget);
       await press(t, find.text('Back to Discover').last);
       await press(t, find.text('Bola Stores'));
-      expect(find.text('Closed now'), findsOneWidget);
-      expect(find.text('Closed now. Opens tomorrow at 09:00'), findsOneWidget);
+      // The state in one line under the name (no week to open: no hours row).
+      expect(find.text('Closed · Opens tomorrow 09:00', findRichText: true), findsOneWidget);
+      expect(find.text('Opening hours'), findsNothing);
       expect(find.text('Bola Stores is not taking chats in Taskiem right now. You can still visit their page.'), findsOneWidget);
       await press(t, find.text('Visit their page'));
       expect(opened, [Uri.parse('https://bola.taskiem.page')]);

@@ -4,6 +4,7 @@
 
 import { naira, type InvoiceLine } from "./invoices";
 import type { BillTransfer } from "./paybytransfer";
+import type { BillPayNow, BillPending } from "./billPayNow";
 
 export type BillStatus = "open" | "paying" | "part_paid" | "paid" | "disputed" | "void";
 
@@ -37,10 +38,15 @@ export interface Bill {
   pay_bank_name?: string;
   /** The supplier's invoice page: a card or a transfer. */
   pay_link?: string;
-  /** How it can be paid now: transfer, taskiem, checkout, in that order. */
+  /** How it can be paid now: transfer, taskiem, wallet_now or
+   * wallet_approval, checkout, in that order. */
   ways_to_pay?: string[];
   /** Its account number for paying by transfer (those who may pay bills only). */
   transfer?: BillTransfer | null;
+  /** How Pay from wallet goes (GET /v1/bills/{id} only). */
+  pay_now?: BillPayNow | null;
+  /** A payment from Taskiem under way (GET /v1/bills/{id} only). */
+  pending?: BillPending | null;
   mirrored_at: string;
   created_at: string;
 }
@@ -97,6 +103,52 @@ export interface BillPaySettings {
   connection: string;
   approver_role: string;
   waiting?: boolean;
+}
+
+/** An account bills can be paid from (GET /v1/bills/pay/settings). */
+export interface BillPayAccount {
+  connection: string;
+  name: string;
+  wallet: boolean;
+}
+
+/** Paying bills from the wallet, as Money › Bills shows it: on for
+ * everyone with a Taskiem wallet, set up by the first payment. */
+export interface BillPayOn {
+  on: boolean;
+  account: BillPayAccount | null;
+  approver_role: string;
+  roles: string[];
+  accounts: BillPayAccount[];
+  shape: number;
+  set_up: boolean;
+  waiting?: { approvers: string[]; since: string };
+}
+
+/** A role that approves paying bills, in words: "The owner", "Approver". */
+export function roleWords(role: string): string {
+  if (role === "owner") return "The owner";
+  const w = role.replace(/_/g, " ");
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+/** Who approves, as the setting's line says it. */
+export function approverLine(role: string): string {
+  return role === "owner" ? "The owner, or anyone allowed to pay, with their PIN" : `${roleWords(role)}, or the owner, with their PIN`;
+}
+
+/** The account bills are paid from, as the setting's line says it. */
+export function payFromLine(a: BillPayAccount | null): string {
+  if (!a) return "Choose an account";
+  return a.wallet ? "Taskiem wallet · Free to suppliers on Taskiem" : a.name;
+}
+
+/** "Tunde", "Tunde and Ada", "Tunde, Ada and Bola"; "a second person". */
+export function namesWords(names: string[]): string {
+  const n = names.filter((x) => x.trim() !== "");
+  if (n.length === 0) return "a second person";
+  if (n.length === 1) return n[0] ?? "";
+  return `${n.slice(0, -1).join(", ")} and ${n[n.length - 1] ?? ""}`;
 }
 
 /** What is owed to each linked supplier: the open bills' due, by

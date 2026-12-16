@@ -179,7 +179,7 @@
 }
 
 /* A run of diary lines folded into one. */
-.tk-diary-more { background: none; border: 0; box-shadow: none; padding: 0 0 0 6px; min-height: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--tint-text); cursor: pointer; text-decoration: underline; }
+.tk-diary-more { background: none; border: 0; box-shadow: none; padding: 2px 0 0; min-height: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--tint-text); cursor: pointer; }
 .tk-diary-more:hover:not(:disabled) { background: none; }
 
 /* The same with the theme following the system, when it is dark. */
@@ -989,3 +989,26 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 /* You's own Taskiem chat (personal-money.md §7) fills the window, as a person's chat does. */
 .you-chat .chat-pane { flex: 1; min-height: 0; height: 100%; border: 0; border-radius: 0; }
 .you-chat .chat-pane .chat-stream { max-height: none; min-height: 0; }
+
+/* ---------- The approval card (drawn 11 December 2026) ---------- */
+.tk-approval { align-self: flex-start; width: 300px; max-width: 88%; margin: 4px 0; background: var(--panel); border-radius: 4px 12px 12px 12px; box-shadow: 0 1px 1px var(--chat-shadow); padding: 10px 12px 7px; }
+.tk-approval-k { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.tk-approval h4 { margin: 2px 0 0; font-size: 15.5px; line-height: 1.3; }
+.tk-approval-from { font-size: 13px; color: var(--muted); }
+.tk-approval-lines, .tk-approval-rows { margin: 8px 0 0; padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 14px; }
+.tk-approval-lines > div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.tk-approval-lines .tot { font-weight: 700; padding-top: 4px; }
+.tk-approval-rows > div { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 2px 0; font-size: 13.5px; }
+.tk-approval-rows dt { color: var(--muted); }
+.tk-approval-rows dd { margin: 0; }
+.tk-approval-facts { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-top: 8px; font-size: 13px; color: var(--muted); }
+.tk-approval-facts:empty { display: none; }
+.tk-approval-facts .warn { color: var(--warn); font-weight: 600; }
+.tk-approval-acts { display: flex; gap: 8px; padding-top: 10px; }
+.tk-approval-acts button { flex: 1; min-height: 40px; border-radius: 999px; border: 0; font: inherit; font-weight: 600; font-size: 14.5px; cursor: pointer; }
+.tk-approval-acts .y { background: var(--primary); color: var(--primary-text); }
+.tk-approval-acts .n { background: var(--panel-2); color: var(--text); }
+.tk-approval-said { display: flex; gap: 6px; align-items: center; padding-top: 8px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.tk-approval-said.ok { color: var(--ok); }
+.tk-approval-said svg { width: 16px; height: 16px; }
+.tk-approval-ft { font-size: 11px; color: var(--muted); text-align: right; padding-top: 4px; }

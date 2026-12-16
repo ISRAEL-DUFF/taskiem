@@ -9,7 +9,7 @@
   --panel-2: #f6f8f4;
   /* A chat's documents (chat-previews §1.1): each type's colour. */
   --doc-pdf: #c4321f; --doc-word: #2b579a; --doc-excel: #1d6f42; --doc-powerpoint: #c43e1c; --doc-other: #55615a;
-  --chat-wallpaper: #efeae2; --chat-in: #ffffff; --chat-out: #d9fdd3; --chat-out-meta: #4a5a52; --chat-out-danger: #a3231b; --chat-tick-read: #0b66b8; --chat-select: #f0f2f5; --chat-doodle: rgba(14, 26, 20, 0.11); --chat-shadow: rgba(14, 26, 20, 0.14);
+  --chat-wallpaper: #f7f4ef; --chat-in: #ffffff; --chat-out: #d9fdd3; --chat-out-meta: #4a5a52; --chat-out-danger: #a3231b; --chat-tick-read: #0b66b8; --chat-select: #f0f2f5; --chat-doodle: rgba(160, 110, 60, 0.1); --chat-shadow: rgba(14, 26, 20, 0.14);
 --chat-pattern: url("/chat/wallpaper-light.svg") 0 0 / 400px 400px;
   --text: #0e1a14;
   --muted: #55615a;
@@ -34,6 +34,8 @@
   --primary-text: #ffffff;
   --danger: #c4321f;
   --warn: #b45309;
+  /* A rating's stars (the market, 12 December 2026). */
+  --star: #e0a100;
   --ok: #1f7a50;
   --info: #2f5bd3;
   --code-bg: #eaefe7;
@@ -97,12 +99,12 @@
   --bg: #0d0e0c; --panel: #151614; --panel-2: #1a1b19; --text: #ededea; --muted: #9a9d95;
   --border: #262724; --border-strong: #34362f; --accent: var(--brand-dark); --accent-hover: var(--brand-dark-hover); --accent-text: var(--brand-dark-text);
   --primary: var(--brand-dark); --primary-hover: var(--brand-dark-hover); --primary-text: var(--brand-dark-text);
-  --danger: #f97066; --warn: #fdb022; --ok: #47cd89; --info: #84adff; --code-bg: #1c1d1a;
+  --danger: #f97066; --warn: #fdb022; --star: #f5b82e; --ok: #47cd89; --info: #84adff; --code-bg: #1c1d1a;
   --nav-bg: #0d0e0c; --nav-text: #c9cbc4; --nav-muted: #8a8d85; --nav-hover: rgba(255, 255, 255, 0.05); --nav-active: rgba(255, 255, 255, 0.08);
   --shadow: none; --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.5);
   --tint: rgba(200, 241, 105, 0.12); --tint-text: var(--brand-dark); --tint-warn: rgba(253, 176, 34, 0.14); --tint-warn-text: #fdb022;
   --doc-pdf: #f97066; --doc-word: #8ab4f8; --doc-excel: #6fcf97; --doc-powerpoint: #ff9b7a; --doc-other: #9a9d95;
-  --chat-wallpaper: #0e1512; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.075); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
+  --chat-wallpaper: #0b1014; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.065); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
   --toast-bg: #2c2f2b; --toast-danger: #ff8a7d; --toast-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
   --attach-photo: color-mix(in srgb, #2563eb 62%, #ffffff); --attach-photo-soft: color-mix(in srgb, #2563eb 24%, transparent); --attach-camera: color-mix(in srgb, #db2777 62%, #ffffff); --attach-camera-soft: color-mix(in srgb, #db2777 24%, transparent); --attach-document: color-mix(in srgb, #7c3aed 62%, #ffffff); --attach-document-soft: color-mix(in srgb, #7c3aed 24%, transparent); --attach-saved: color-mix(in srgb, #0d9488 62%, #ffffff); --attach-saved-soft: color-mix(in srgb, #0d9488 24%, transparent); --attach-order: color-mix(in srgb, #ea580c 62%, #ffffff); --attach-order-soft: color-mix(in srgb, #ea580c 24%, transparent); --attach-invoice: color-mix(in srgb, #0891b2 62%, #ffffff); --attach-invoice-soft: color-mix(in srgb, #0891b2 24%, transparent); --attach-offer: color-mix(in srgb, #ca8a04 62%, #ffffff); --attach-offer-soft: color-mix(in srgb, #ca8a04 24%, transparent); --attach-send: color-mix(in srgb, #16a34a 62%, #ffffff); --attach-send-soft: color-mix(in srgb, #16a34a 24%, transparent); --attach-bill: color-mix(in srgb, #d97706 62%, #ffffff); --attach-bill-soft: color-mix(in srgb, #d97706 24%, transparent);
   color-scheme: dark;
@@ -118,12 +120,12 @@
     --bg: #0d0e0c; --panel: #151614; --panel-2: #1a1b19; --text: #ededea; --muted: #9a9d95;
     --border: #262724; --border-strong: #34362f; --accent: var(--brand-dark); --accent-hover: var(--brand-dark-hover); --accent-text: var(--brand-dark-text);
     --primary: var(--brand-dark); --primary-hover: var(--brand-dark-hover); --primary-text: var(--brand-dark-text);
-    --danger: #f97066; --warn: #fdb022; --ok: #47cd89; --info: #84adff; --code-bg: #1c1d1a;
+    --danger: #f97066; --warn: #fdb022; --star: #f5b82e; --ok: #47cd89; --info: #84adff; --code-bg: #1c1d1a;
     --nav-bg: #0d0e0c; --nav-text: #c9cbc4; --nav-muted: #8a8d85; --nav-hover: rgba(255, 255, 255, 0.05); --nav-active: rgba(255, 255, 255, 0.08);
     --shadow: none; --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35); --shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.5);
     --tint: rgba(200, 241, 105, 0.12); --tint-text: var(--brand-dark); --tint-warn: rgba(253, 176, 34, 0.14); --tint-warn-text: #fdb022;
     --doc-pdf: #f97066; --doc-word: #8ab4f8; --doc-excel: #6fcf97; --doc-powerpoint: #ff9b7a; --doc-other: #9a9d95;
-    --chat-wallpaper: #0e1512; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.075); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
+    --chat-wallpaper: #0b1014; --chat-in: #1f2a26; --chat-out: #0f4a37; --chat-out-meta: #c9d6cf; --chat-out-danger: #ffb4ab; --chat-tick-read: #8fd0ff; --chat-select: #232f2a; --chat-doodle: rgba(255, 255, 255, 0.065); --chat-pattern: url("/chat/wallpaper-dark.svg") 0 0 / 400px 400px; --chat-shadow: rgba(0, 0, 0, 0.35);
   --toast-bg: #2c2f2b; --toast-danger: #ff8a7d; --toast-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
   --attach-photo: color-mix(in srgb, #2563eb 62%, #ffffff); --attach-photo-soft: color-mix(in srgb, #2563eb 24%, transparent); --attach-camera: color-mix(in srgb, #db2777 62%, #ffffff); --attach-camera-soft: color-mix(in srgb, #db2777 24%, transparent); --attach-document: color-mix(in srgb, #7c3aed 62%, #ffffff); --attach-document-soft: color-mix(in srgb, #7c3aed 24%, transparent); --attach-saved: color-mix(in srgb, #0d9488 62%, #ffffff); --attach-saved-soft: color-mix(in srgb, #0d9488 24%, transparent); --attach-order: color-mix(in srgb, #ea580c 62%, #ffffff); --attach-order-soft: color-mix(in srgb, #ea580c 24%, transparent); --attach-invoice: color-mix(in srgb, #0891b2 62%, #ffffff); --attach-invoice-soft: color-mix(in srgb, #0891b2 24%, transparent); --attach-offer: color-mix(in srgb, #ca8a04 62%, #ffffff); --attach-offer-soft: color-mix(in srgb, #ca8a04 24%, transparent); --attach-send: color-mix(in srgb, #16a34a 62%, #ffffff); --attach-send-soft: color-mix(in srgb, #16a34a 24%, transparent); --attach-bill: color-mix(in srgb, #d97706 62%, #ffffff); --attach-bill-soft: color-mix(in srgb, #d97706 24%, transparent);
     color-scheme: dark;
@@ -3455,3 +3457,70 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
   .tx-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
   .tx-pair > .card { margin: 0 0 16px; }
 }
+
+/* A chat's sales (pages/Sales.tsx; docs/spec/invoices-and-money-log.md §6.8). */
+.chat-menu a.menu-link .menu-note { display: block; font-size: 13px; font-weight: 400; color: var(--muted); line-height: 18px; }
+.sales-page { max-width: 760px; }
+.sales-sub { margin: -6px 0 16px; color: var(--muted); font-size: 13px; }
+.sales-switch { display: flex; margin: 0 0 4px; }
+.sales-switch button { flex: 1; }
+.sales-tiles { margin: 16px 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sales-tiles .stat-value.warn { color: var(--warn); }
+.sales-filters { flex-direction: column; align-items: stretch; }
+.sales-filters .search { flex: none; }
+.sales-row .title { white-space: normal; overflow-wrap: anywhere; }
+.sales-filters .segmented { align-self: flex-start; }
+.sales-month h2 { margin: 20px 0 8px; }
+.sale-amount { font-variant-numeric: tabular-nums; }
+.sale-amount.struck { text-decoration: line-through; color: var(--muted); }
+.sale-state { font-size: 13px; font-weight: 600; }
+.sale-state.ok { color: var(--ok); }
+.sale-state.warn { color: var(--warn); }
+.sale-state.muted { color: var(--muted); }
+.hero-amount.struck { text-decoration: line-through; text-decoration-thickness: 2px; opacity: 0.75; }
+.sale-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 16px 0; }
+.sale-stage { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sale-stage-bar { display: block; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.sale-stage-bar > span { display: block; height: 100%; background: var(--ok); border-radius: 999px; }
+.sale-stage.faint .sale-stage-bar > span { opacity: 0.35; }
+.sale-stage-label { font-size: 12.5px; color: var(--muted); }
+.sale-stage:nth-child(2) .sale-stage-label { text-align: center; }
+.sale-stage:nth-child(3) .sale-stage-label { text-align: right; }
+.sale-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.sale-actions .button, .sale-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.sale-actions svg { width: 16px; height: 16px; }
+.sale-steps { list-style: none; margin: 8px 0 0; padding: 0; }
+.sale-step { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding-bottom: 18px; }
+.sale-step:not(:last-child)::before { content: ""; position: absolute; left: 17px; top: 38px; bottom: 2px; width: 2px; background: var(--border); }
+.sale-step-mark { width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; background: var(--panel-2); color: var(--muted); }
+.sale-step-mark svg { width: 18px; height: 18px; }
+.sale-step.done .sale-step-mark { background: var(--tint); color: var(--ok); }
+.sale-step.owed .sale-step-mark { background: var(--tint-warn); color: var(--tint-warn-text); }
+.sale-step-body { min-width: 0; padding-top: 7px; }
+.sale-step-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sale-step-head strong { font-weight: 600; overflow-wrap: anywhere; }
+.sale-step-head time { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.sale-step-words { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.sale-step-words.warn { color: var(--warn); font-weight: 600; }
+.sale-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 8px 0 0; padding: 0; }
+.sale-chips li { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.sale-chips li.on { background: var(--tint); color: var(--tint-text); font-weight: 500; }
+.sale-doc { margin-top: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; }
+.sale-doc dl { margin: 0; }
+.sale-doc dl > div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; font-size: 13.5px; }
+.sale-doc dt { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.sale-doc dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.sale-doc.voided dd { text-decoration: line-through; color: var(--muted); }
+.sale-doc-void { margin: 0 0 2px; font-size: 12.5px; font-weight: 600; color: var(--danger); }
+.sale-doc-open { border-top: 1px solid var(--border); margin-top: 6px; }
+.sale-doc-open a { display: flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.sale-doc-open a:hover { text-decoration: underline; }
+.sale-step.end { padding-bottom: 0; }
+@media (max-width: 480px) {
+  .sales-tiles { gap: 8px; }
+  .sales-filters .segmented { align-self: stretch; }
+}
+/* The side or filter chosen keeps its fill under the pointer. */
+.sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand); color: #fff; }
+:root[data-theme="dark"] .sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand-dark); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand-dark); color: var(--brand-dark-text); } }

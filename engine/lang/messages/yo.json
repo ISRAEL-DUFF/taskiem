@@ -2647,7 +2647,7 @@
       "reviewed": false
     },
     "wa.approval.expires": {
-      "text": "Ìbéèrè yìí yóò parí ní {time} UTC.",
+      "text": "Ìbéèrè yìí yóò parí ní {time}.",
       "reviewed": false
     },
     "wa.approval.level": {
@@ -11324,6 +11324,187 @@
     },
     "money.daily.explained": {
       "text": "{name} sọ pé {amount} jẹ́ {what}.",
+      "reviewed": false
+    },
+    "receipt.chat.paid": {
+      "text": "✓ A ti san án. A gba {amount} fún {what} ní {time}. Ẹ ṣé o!\nÌwé ẹ̀rí {number}",
+      "reviewed": false
+    },
+    "receipt.chat.part": {
+      "text": "A gba {amount} fún {what} ní {time}. {left} ló kù láti san. Ẹ ṣé o!\nÌwé ẹ̀rí {number}",
+      "reviewed": false
+    },
+    "receipt.chat.view": {
+      "text": "Wo ìwé ẹ̀rí: {link}",
+      "reviewed": false
+    },
+    "orders_link.button": {
+      "text": "Àwọn ọjà rẹ lọ́dọ̀ {business}",
+      "reviewed": false
+    },
+    "orders_link.line": {
+      "text": "Àwọn ọjà rẹ lọ́dọ̀ {business}: {link}",
+      "reviewed": false
+    },
+    "orders_link.reply": {
+      "text": "Gbogbo àwọn ọjà, ìwé owó àti ìwé ẹ̀rí rẹ lọ́dọ̀ {business} rèé. Ìwọ nìkan ni ìjápọ̀ yìí wà fún.",
+      "reviewed": false
+    },
+    "orders_link.code": {
+      "text": "{code} ni kóòdù rẹ láti wo àwọn ọjà rẹ lọ́dọ̀ {business}. Ó ń ṣiṣẹ́ fún ìṣẹ́jú mẹ́wàá. Má ṣe fi han ẹnikẹ́ni.",
+      "reviewed": false
+    },
+    "receipt.button.view": {
+      "text": "Wo ìwé ẹ̀rí",
+      "reviewed": false
+    },
+    "receipt.tpl.paid": {
+      "text": "A ti san án tán.",
+      "reviewed": false
+    },
+    "receipt.tpl.left": {
+      "text": "{left} ló ṣì kù lórí rẹ̀.",
+      "reviewed": false
+    },
+    "receipt.what.invoice": {
+      "text": "invoice {number}",
+      "reviewed": false,
+      "same": true
+    },
+    "receipt.what.order": {
+      "text": "ọjà {reference}",
+      "reviewed": false
+    },
+    "receipt.a_customer": {
+      "text": "Oníbàárà kan",
+      "reviewed": false
+    },
+    "receipt.app_title": {
+      "text": "Ìwé ẹ̀rí {number}",
+      "reviewed": false
+    },
+    "credit.app_title": {
+      "text": "Ìwé kírẹ́díìtì {number}",
+      "reviewed": false
+    },
+    "receipt.voided": {
+      "text": "A ti fagilé ìwé ẹ̀rí {number}: {reason}.",
+      "reviewed": false
+    },
+    "receipt.reason.undone": {
+      "text": "a ti fagilé sísan náà",
+      "reviewed": false
+    },
+    "receipt.reason.reversed": {
+      "text": "owó náà ti padà sọ́dọ̀ ẹni tó san án",
+      "reviewed": false
+    },
+    "receipt.business_line": {
+      "text": "A gba {amount} lọ́wọ́ {payer} · {number}",
+      "reviewed": false
+    },
+    "credit.business_line": {
+      "text": "{amount} láti ọ̀dọ̀ {payer} wà gẹ́gẹ́ bí kírẹ́díìtì wọn · {number}",
+      "reviewed": false
+    },
+    "receipt.email_subject": {
+      "text": "Ìwé ẹ̀rí {number} láti ọ̀dọ̀ {business}",
+      "reviewed": false
+    },
+    "credit.email_subject": {
+      "text": "Ìwé kírẹ́díìtì {number} láti ọ̀dọ̀ {business}",
+      "reviewed": false
+    },
+    "credit.paid_twice": {
+      "text": "Owó {amount} tí ẹ fi ránṣẹ́ náà dé, lẹ́yìn tí a ti san {what}. A pa á mọ́ gẹ́gẹ́ bí kírẹ́díìtì yín lọ́dọ̀ {business}, yóò san owó yín tó kàn. Tí ẹ bá fẹ́ gbà á padà, ẹ béèrè lọ́wọ́ wọn níbí.\nÌwé kírẹ́díìtì {number}",
+      "reviewed": false
+    },
+    "credit.wallet_after_paid": {
+      "text": "Owó {amount} tí ẹ san láti wálẹ́ẹ̀tì dé lẹ́yìn tí a ti san {what}. A pa á mọ́ gẹ́gẹ́ bí kírẹ́díìtì yín lọ́dọ̀ {business}, yóò san owó yín tó kàn. Tí ẹ bá fẹ́ gbà á padà, ẹ béèrè lọ́wọ́ wọn níbí.\nÌwé kírẹ́díìtì {number}",
+      "reviewed": false
+    },
+    "credit.overpaid": {
+      "text": "Ẹ san {amount} ju ohun tí ó yẹ lórí {what} lọ. A pa á mọ́ gẹ́gẹ́ bí kírẹ́díìtì yín lọ́dọ̀ {business}, yóò san owó yín tó kàn. Tí ẹ bá fẹ́ gbà á padà, ẹ béèrè lọ́wọ́ wọn níbí.\nÌwé kírẹ́díìtì {number}",
+      "reviewed": false
+    },
+    "receipt.you_paid.transfer": {
+      "text": "Ẹ san {amount} nípa fífi owó ránṣẹ́",
+      "reviewed": false
+    },
+    "receipt.you_paid.wallet": {
+      "text": "Ẹ san {amount} láti inú wálẹ́ẹ̀tì yín",
+      "reviewed": false
+    },
+    "receipt.you_paid.cash": {
+      "text": "Ẹ san {amount} ní owó ọwọ́",
+      "reviewed": false
+    },
+    "receipt.you_paid.credit": {
+      "text": "{amount} nínú kírẹ́díìtì yín ló san án",
+      "reviewed": false
+    },
+    "receipt.you_paid.other": {
+      "text": "Ẹ san {amount}",
+      "reviewed": false
+    },
+    "receipt.they_paid.transfer": {
+      "text": "{payer} san {amount} nípa fífi owó ránṣẹ́",
+      "reviewed": false
+    },
+    "receipt.they_paid.wallet": {
+      "text": "{payer} san {amount} láti inú wálẹ́ẹ̀tì wọn",
+      "reviewed": false
+    },
+    "receipt.they_paid.cash": {
+      "text": "{payer} san {amount} ní owó ọwọ́",
+      "reviewed": false
+    },
+    "receipt.they_paid.credit": {
+      "text": "{amount} nínú kírẹ́díìtì {payer} ló san án",
+      "reviewed": false
+    },
+    "receipt.they_paid.other": {
+      "text": "{payer} san {amount}",
+      "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} ti gbà á, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} kọ̀ ọ́, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} ti fọwọ́ sí i, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} kọ̀ ọ́, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "A ti ti ìbéèrè yìí.",
+      "reviewed": false
+    },
+    "wa.approval.closed_expired": {
+      "text": "Ìbéèrè yìí ti parí àkókò rẹ̀.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "A ti fagilé ìbéèrè yìí.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "ẹnìkan",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "A fi ránṣẹ́ sí {channel}",
+      "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Ṣọ́ọ̀bù rẹ ṣì ń fi iye àtijọ́ hàn. Yóò yípadà láàrin ìṣẹ́jú 15.",
       "reviewed": false
     }
   }
