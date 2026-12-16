@@ -648,3 +648,39 @@ func SetKindTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, product string,
 	}
 	return nil
 }
+
+// QueueCountsTx is what each tab of the queue holds: the open stages'
+// orders of every day (an order still preparing since yesterday is still
+// to do), done and cancelled for day only.
+func QueueCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time, place *uuid.UUID) (map[string]Count, error) {
+	rows, err := tx.Query(ctx, `SELECT stage, sum(orders), sum(total_kobo) FROM order_day_counts
+		WHERE tenant_id = $1 AND ($3::uuid IS NULL OR place_id = $3)
+		  AND (stage NOT IN ('done', 'cancelled') OR day = $2)
+		GROUP BY stage HAVING sum(orders) > 0`, tenant, day, place)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Count{}
+	for rows.Next() {
+		var st string
+		var c Count
+		if err := rows.Scan(&st, &c.Orders, &c.TotalKobo); err != nil {
+			return nil, err
+		}
+		out[st] = c
+	}
+	return out, rows.Err()
+}
+
+// Members is the stages shown as stage: itself and the stages the
+// business does not use that show as it.
+func (s Settings) Members(stage string) []string {
+	var out []string
+	for _, st := range Stages {
+		if s.Shown(st) == stage {
+			out = append(out, st)
+		}
+	}
+	return out
+}

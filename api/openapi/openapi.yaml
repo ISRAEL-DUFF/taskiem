@@ -20926,6 +20926,109 @@ paths:
                 $ref: '#/components/schemas/ItemKind'
         default:
           $ref: '#/components/responses/Error'
+  /v1/orders/queue:
+    get:
+      operationId: orderQueue
+      tags:
+      - Storefront
+      summary: The order queue, one stage at a time
+      description: 'Every kind of order (customers'' and linked businesses'') in one list, one stage (tab) at a time, oldest waiting first, 50 a page (next_cursor for the next). An open stage lists every day''s orders; done and cancelled today''s. tabs is what each stage holds, from counts kept as orders change. A customer''s name is masked as in the order list.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: stage
+        in: query
+        schema:
+          type: string
+          enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+        description: A stage the business uses; to_accept unless named
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [customer, linked]
+      - name: payment
+        in: query
+        schema:
+          type: string
+          enum: [paid, on_delivery, credit, unpaid]
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: A page of the queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderQueue'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/batch:
+    post:
+      operationId: orderBatch
+      tags:
+      - Storefront
+      summary: One action on many orders
+      description: 'Takes action on up to 500 orders, each as the one-order action takes it (an order''s approval answered, a linked order''s step), each in its own transaction: the customer told, a payment link sent, stock taken and approval cards closed as when the order is handled alone. accept and decline answer orders to accept; take and let_go are I''m on it; working, working2, ready and on_the_way move accepted orders on (ready tells the customer); done marks them delivered or collected. moved lists the orders taken; not_moved each other with why, in a sentence ("Ada is on it.", "It is already ready."). Sent again with the same key it answers what it answered and moves nothing again; 409 while the first is still running.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, references, key]
+              properties:
+                action:
+                  type: string
+                  enum: [accept, decline, take, let_go, working, working2, ready, on_the_way, done]
+                references:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: string
+                key:
+                  type: string
+                  minLength: 8
+                  maxLength: 100
+                  description: The caller's own, the same when the batch is sent again
+                note:
+                  type: string
+                  maxLength: 500
+                  description: A reason, sent with each decline
+      responses:
+        '200':
+          description: What moved and what did not
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderBatchResult'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/order-drafts:
     get:
       operationId: listAskedOrderDrafts
@@ -75205,6 +75308,119 @@ components:
           description: How long a customer has to pay a notebook debt, in days; null for no fixed time (no reminders). Set from chat or with credit_terms; read-only here
         credit_terms_at:
           $ref: '#/components/schemas/NullableTimestamp'
+    OrderQueue:
+      type: object
+      required: [stage, orders, tabs]
+      properties:
+        stage:
+          type: string
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderQueueRow'
+        tabs:
+          type: array
+          items:
+            type: object
+            required: [stage, name, orders, total_kobo]
+            properties:
+              stage:
+                type: string
+                enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+              name:
+                type: string
+              orders:
+                type: integer
+                format: int64
+              total_kobo:
+                type: integer
+                format: int64
+        next_cursor:
+          type: string
+    OrderQueueRow:
+      type: object
+      required: [id, reference, kind, linked, stage, stage_name, who, items, total_kobo, payment, place_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        kind:
+          type: string
+        linked:
+          type: boolean
+          description: A linked business's order
+        stage:
+          type: string
+          enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+        stage_name:
+          type: string
+        next:
+          type: string
+          description: The stage a swipe moves it to
+        next_name:
+          type: string
+        who:
+          type: string
+        items:
+          type: string
+          example: 2 × Parfait, 1 × Jollof rice
+        total_kobo:
+          type: integer
+          format: int64
+        payment:
+          type: string
+          enum: [paid, part_paid, on_delivery, credit, unpaid]
+        note:
+          type: boolean
+          description: The customer left a note
+        fulfilment:
+          type: string
+        zone:
+          type: string
+        place_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        accepted_by_itself:
+          type: boolean
+        taken:
+          type: object
+          required: [user_id, name, mine, since]
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            mine:
+              type: boolean
+            since:
+              type: string
+              format: date-time
+    OrderBatchResult:
+      type: object
+      required: [action, moved, not_moved]
+      properties:
+        action:
+          type: string
+        moved:
+          type: array
+          items:
+            type: string
+        not_moved:
+          type: array
+          items:
+            type: object
+            required: [reference, why]
+            properties:
+              reference:
+                type: string
+              why:
+                type: string
     OrdersToday:
       type: object
       required: [day, day_end, stages, orders, total_kobo, need_you]
