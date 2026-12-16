@@ -902,6 +902,17 @@ void main() {
     });
   }
 
+  testWidgets('a person whose wallet is not ready: no Pay from wallet, whatever ways_to_pay says; Pay by transfer stays', (t) async {
+    phone(t);
+    final api = businessChat(messages: () => waysCard(wallet: false));
+    api.routes['GET /v1/me/chats/c1/invoices/inv1/transfer'] = (_) => {'invoice': 'INV-0007', 'reference': 'r1', 'state': 'none', 'due_kobo': 1250000, 'pay_from_wallet': false};
+    await openBusiness(t, api);
+    expect(find.text('Pay by transfer'), findsOneWidget);
+    expect(find.text('Pay from wallet'), findsNothing);
+    expect(find.text(_wallet), findsNothing);
+    await drain(t);
+  });
+
   test('an ApiError of the route keeps its code for the title', () {
     final e = ApiError(409, {'error': 'x', 'code': 'own_share'});
     expect(youPaysTitle(e.body['code']), 'Your own share');

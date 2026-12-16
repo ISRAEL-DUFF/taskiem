@@ -1247,7 +1247,10 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
     // Paid from the wallet, on its way: that, no Pay, until it lands.
     if (_payingOf(key, c)) return PayingNote(amountKobo: _payingNow[key], reference: c.reference ?? '');
     final transfer = ways.contains('transfer');
-    final wallet = ways.contains('wallet') ? _walletAction(c) ?? _walletOf(c) : null;
+    // Pay from wallet only where the server says this person's wallet can
+    // pay it now (`pay_from_wallet`: their wallet ready, no payment of it
+    // on its way), whatever `ways_to_pay` says.
+    final wallet = ways.contains('wallet') && c.payFromWallet == true ? _walletAction(c) ?? _walletOf(c) : null;
     if (!transfer && wallet == null) return null;
     return PayButtons(
       reference: c.reference ?? '',
