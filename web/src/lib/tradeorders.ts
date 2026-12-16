@@ -55,6 +55,8 @@ export interface TradeOrder {
    * another order had it). */
   id: string;
   order_reference: string;
+  /** Who is on it now ("I'm on it"); absent when nobody is. */
+  taken?: { user_id: string; name: string; mine: boolean; since: string };
   /** The storefront order's own status (status says it as a linked order). */
   order_status: string;
   /** delivery when the buyer said where its orders go: the riders take it. */

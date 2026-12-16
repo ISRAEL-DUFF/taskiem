@@ -221,11 +221,13 @@ type Order struct {
 	TakenBy       *uuid.UUID `json:"-"`
 	TakenAt       *time.Time `json:"-"`
 	TakenActiveAt *time.Time `json:"-"`
-	subject       string
-	storefront    uuid.UUID
-	action        uuid.UUID
-	paymentRef    string
-	customerEnv   map[string]any
+	// OnIt is who is on it now, filled by the order's own page.
+	OnIt        any `json:"taken,omitempty"`
+	subject     string
+	storefront  uuid.UUID
+	action      uuid.UUID
+	paymentRef  string
+	customerEnv map[string]any
 }
 
 // CustomerID is the order's customer as matching knows customers

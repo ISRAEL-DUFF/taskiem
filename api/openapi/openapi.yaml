@@ -72082,6 +72082,8 @@ components:
       additionalProperties: false
       required: [id, order_reference, link, buyer, buyer_name, reference, lines, total_kobo, status, order_status, invoice_at, auto_accept, placed_by_seller, created_at, updated_at]
       properties:
+        taken:
+          $ref: '#/components/schemas/OrderOnIt'
         id:
           type: string
           format: uuid
@@ -75570,6 +75572,21 @@ components:
             since:
               type: string
               format: date-time
+    OrderOnIt:
+      type: object
+      description: Who is on the order now ("I'm on it"), on the order's own page; absent when nobody is, or they left it idle.
+      required: [user_id, name, mine, since]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mine:
+          type: boolean
+        since:
+          type: string
+          format: date-time
     OrderReassign:
       type: object
       additionalProperties: false
@@ -75666,6 +75683,8 @@ components:
           type: string
           enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
           description: Where the order is in the business's day, the same for every kind of order (awaiting is the customer's turn, to pay or agree a price)
+        taken:
+          $ref: '#/components/schemas/OrderOnIt'
         customer:
           type: object
           properties:

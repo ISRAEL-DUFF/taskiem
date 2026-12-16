@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -172,6 +173,12 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		// The money matched to it (docs/matching.md), undone with
 		// /v1/money/order-payments/{id}/undo.
+		// Who is on it ("I'm on it", busy day).
+		if on, err := orderqueue.OnItTx(r.Context(), tx, principalFrom(r.Context()).TenantID, o.Reference, principalFrom(r.Context()).UserID); err != nil {
+			return err
+		} else if on != nil {
+			o.OnIt = on
+		}
 		if pays, err = storefront.PaymentsOf(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil || !reveal {
 			return err
 		}

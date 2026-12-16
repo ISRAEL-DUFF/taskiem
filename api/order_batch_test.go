@@ -53,6 +53,16 @@ func TestOrderBatchOverWorkflows(t *testing.T) {
 	if q := ada.must(200, "GET", "/v1/orders/queue", nil)["orders"].([]any); q[1].(map[string]any)["taken"].(map[string]any)["name"] != "Cas Obi" {
 		t.Errorf("taken: %v", q[1])
 	}
+	// The order's own page says so, to each as they see it.
+	if on := ada.must(200, "GET", "/v1/storefront/orders/"+refs[1], nil)["order"].(map[string]any)["taken"].(map[string]any); on["name"] != "Cas Obi" || on["mine"] != false {
+		t.Errorf("the order's page, to Ada: %v", on)
+	}
+	if on := cas.must(200, "GET", "/v1/storefront/orders/"+refs[1], nil)["order"].(map[string]any)["taken"].(map[string]any); on["mine"] != true {
+		t.Errorf("the order's page, to Cas: %v", on)
+	}
+	if o := ada.must(200, "GET", "/v1/storefront/orders/"+refs[0], nil)["order"].(map[string]any); o["taken"] != nil {
+		t.Errorf("nobody on it: %v", o["taken"])
+	}
 
 	batch := map[string]any{"action": "accept", "references": refs, "key": "accept-batch-1"}
 	res := ada.must(200, "POST", "/v1/orders/batch", batch)
@@ -163,6 +173,10 @@ func TestOrderBatchLinked(t *testing.T) {
 		if p := buyer.must(200, "GET", "/v1/stock/purchases/"+po, nil)["purchase"].(map[string]any); p["seller_status"] != wantSeller {
 			t.Errorf("after %s the buyer sees %v, want %s", action, p["seller_status"], wantSeller)
 		}
+	}
+	seller.must(200, "POST", "/v1/orders/"+ref+"/take", nil)
+	if on := seller.must(200, "GET", "/v1/trade-orders/"+ref, nil)["order"].(map[string]any)["taken"].(map[string]any); on["mine"] != true {
+		t.Errorf("the linked order's page: %v", on)
 	}
 	step("accept", "working", "accepted")
 	step("ready", "ready", "ready")

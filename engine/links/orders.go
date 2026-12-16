@@ -246,6 +246,9 @@ func priceLine(l *OrderLine, list map[string]PriceItem, catalogue *int64, qty ma
 
 // Order is an order from a linked business, as the seller sees it.
 type Order struct {
+	// OnIt is who is on it now ("I'm on it"), filled by the order's own
+	// page.
+	OnIt any `json:"taken,omitempty"`
 	// ID is the storefront order's; OrderReference its reference (the
 	// buyer's reference unless another order had it).
 	ID             uuid.UUID `json:"id"`

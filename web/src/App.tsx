@@ -84,6 +84,7 @@ import { PageEditor } from "./pages/PageEditor";
 import { Storefront } from "./pages/Storefront";
 import { Look } from "./pages/Look";
 import { StorefrontOrder, StorefrontOrders } from "./pages/StorefrontOrders";
+import { OrderQueuePage } from "./pages/OrderQueue";
 import { RidersPayPage, StorefrontDeliveries } from "./pages/Dispatch";
 import { StorefrontRiders } from "./pages/StorefrontRiders";
 import { StorefrontStock } from "./pages/StorefrontStock";
@@ -564,10 +565,10 @@ function SignedIn() {
     ["/home", "Home", "home", true],
     ["/workflows", "Workflows", "workflows", can("workflow.read")],
     [
-      "/storefront/orders",
+      "/orders",
       "Orders",
       "orders",
-      can("storefront.manage") && areaOn(me.areas, "orders"),
+      can("storefront.manage|order.handle") && areaOn(me.areas, "orders"),
     ],
     [
       "/invoices",
@@ -735,10 +736,10 @@ function SignedIn() {
         invoiceAccess(can).see && areaOn(me.areas, "money"),
       ],
       [
-        "/storefront/orders",
+        "/orders",
         "Orders",
         "orders",
-        can("storefront.manage") && areaOn(me.areas, "orders"),
+        can("storefront.manage|order.handle") && areaOn(me.areas, "orders"),
       ],
       ["/workflows", "Workflows", "workflows", can("workflow.read")],
       ["/runs", "Activity", "activity", can("run.read")],
@@ -993,6 +994,7 @@ function SignedIn() {
                       path="/storefront/fronts/:id"
                       element={<StorefrontFront />}
                     />
+                    <Route path="/orders" element={<OrderQueuePage />} />
                     <Route
                       path="/storefront/orders"
                       element={<StorefrontOrders />}

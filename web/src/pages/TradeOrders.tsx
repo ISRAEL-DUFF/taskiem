@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { DocThread } from "./Conversation";
+import { OnIt } from "./OrderQueue";
 import {
   LineTreatMark,
   OrderLinesTreat,
@@ -275,6 +276,9 @@ export function TradeOrderPage() {
               </div>
             </dl>
           </section>
+          {o.order_reference && !["delivered", "declined", "cancelled"].includes(o.status) && can("storefront.manage|order.handle") && (
+            <OnIt reference={o.order_reference} taken={o.taken} />
+          )}
           {sellerAsk(o) && (
             <div className="notice" role="status" data-testid="trade-ask">
               {sellerAsk(o)}

@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { TradeOrdersCard } from "./TradeOrders";
 import { WaitingOrders } from "./WaitingOrders";
+import { OnIt } from "./OrderQueue";
+import { isOpen } from "../lib/orderQueue";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { customerKey } from "../lib/customerchat";
 import { ApiError, get, post } from "../api";
@@ -438,6 +440,7 @@ export function StorefrontOrder() {
       {o && (
         <>
           <OrderHero o={o} />
+          {o.stage && isOpen(o.stage) && can("storefront.manage|order.handle") && <OnIt reference={o.reference} taken={o.taken} />}
           {o.status === "refund_due" && (
             <div className="sf-refund-note" role="status">
               {refundLine(o.deposit_kobo ?? o.total_kobo, o.paid_by)}

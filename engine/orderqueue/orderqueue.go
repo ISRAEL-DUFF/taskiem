@@ -684,3 +684,40 @@ func (s Settings) Members(stage string) []string {
 	}
 	return out
 }
+
+// OnIt is who is on an order, as an order's own page shows it.
+type OnIt struct {
+	UserID uuid.UUID `json:"user_id"`
+	Name   string    `json:"name"`
+	Mine   bool      `json:"mine"`
+	Since  time.Time `json:"since"`
+}
+
+// OnItTx is who is on the order now (nil: nobody, or they left it idle),
+// as user sees it.
+func OnItTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, user uuid.UUID) (*OnIt, error) {
+	s, err := SettingsTx(ctx, tx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	var by *uuid.UUID
+	var since, active *time.Time
+	var name *string
+	err = tx.QueryRow(ctx, `SELECT o.taken_by, o.taken_at, o.taken_active_at, u.name FROM storefront_orders o LEFT JOIN users u ON u.id = o.taken_by
+		WHERE o.tenant_id = $1 AND o.reference = $2`, tenant, reference).Scan(&by, &since, &active, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	h := s.Holder(by, active, time.Now())
+	if h == nil || since == nil {
+		return nil, nil
+	}
+	x := &OnIt{UserID: *h, Mine: *h == user, Since: *since}
+	if name != nil {
+		x.Name = *name
+	}
+	return x, nil
+}

@@ -38,6 +38,7 @@ import '../theme/look.dart';
 import 'pages_page.dart' show PlacedPages;
 import 'groups.dart' show askSure;
 import 'sales.dart' show SalesWith, invoicedWords, openSales;
+import 'order_take.dart' show OrderTakeRow, orderTakeShows;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -769,6 +770,8 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
     ];
     return [
       _top(t, o),
+      // I'm on it (docs/spec/busy-day.md, "Taking"), while it is open.
+      if (orderTakeShows(o) && _auth.can('storefront.manage|order.handle')) OrderTakeRow(auth: _auth, reference: widget.reference, order: o),
       if (_actError != null) TkErrorBox(_actError!),
       _customer(t, c),
       ?_salesRow(),

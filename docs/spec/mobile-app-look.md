@@ -672,6 +672,67 @@ face, the name, "Group · 6 members" or "Archived", and a round tick at
 its end (`TkRoundTick`); at the bottom the chosen names with what is
 sent ("“Hi”") and a round green Send. More than five says so in a toast.
 
+### The Orders tab queue (16 December 2026)
+
+A busy day, phase 2 (docs/spec/busy-day.md; the drawing's screens "2 · The
+Orders tab", "2b · To accept", "3 · Preparing", "3b · One order"). The
+Orders tab is upgraded in place (`chat/orders_tab.dart`), not replaced:
+
+- **The head**: "Orders" (22), and under it one quiet grey line, the day
+  so far ("214 today · ₦1,284,000", `GET /v1/orders/today`; nothing while
+  it is 0). `TkScreen` has no line of its own under a tab's title, so the
+  line is the first part of its `under:`, fixed with the stages.
+- **The stages** as `TkChips` with their counts ("To accept 12",
+  "Preparing 40"), the business's own names from `GET /v1/orders/queue`'s
+  `tabs`; Cancelled never, Waiting for the customer only with orders. It
+  lands on To accept, or, with nothing to accept, on the first open stage
+  with orders: never an empty page while there is work elsewhere.
+- **Filters** under them (`TkChipRow`): Paid, Pay on delivery (one or
+  neither), Linked businesses, Customers (one or neither), each asked of
+  the server. The old "Show: All/Customers/Businesses/Suppliers" chips,
+  the top card (New, Getting ready, On the way; the longest waiting; Next
+  booking and Busiest) and the "From customers" / "From businesses"
+  sections are gone: the queue is them.
+- **One list** of customers' and linked businesses' orders in the stage,
+  in a section named for it, oldest first, 50 then **Show more**
+  (`TkSmallButton`). A row is flat and grey: the face; who; the one mark,
+  bold, before the reference and items on the line under ("Paid ·
+  AK-0201 · 2 × Parfait, 1 × Jollof rice", two lines at most); the total
+  whole at the end and how long it has waited under it. The mark, one
+  when it applies: **I'm on it** (the accent: the one green), "Cas is on
+  it", "Accepted by itself", "Paid", "Pay on delivery", "Credit", "Note".
+  A tap opens the order's own screen (a linked business's `TradeOrderPage`,
+  a customer's `StorefrontOrderPage`, "Back to Orders").
+- **A swipe right** moves it to its next stage (one ref through
+  `POST /v1/orders/batch`), "Moved to Ready" with **Undo** (the move back,
+  `back: true`); one to accept is accepted, and the toast says it cannot be
+  undone. **A swipe left** opens its actions (`pickAction`): Open, I'm on
+  it or Let go, Accept and Decline or Move to <next>, Delivered. A screen
+  reader has both as the row's actions.
+- **Selecting**: a hold on a row, or **Select** at the section's head;
+  then a round tick at each row's end (`TkRoundTick`), **Select all** in
+  Select's place, and the dark bar at the bottom in the +'s place (the
+  toast's colours, `tkNoticeBox`): "3 selected · ₦45,000" with × to put it
+  away, and the stage's actions under it, the main one a lime pill: To
+  accept Decline (asked first) and **Accept 3**; a working stage Take 3
+  and **Mark Ready**; Ready On the way (deliveries only) and
+  **Delivered**; On the way **Delivered**. In a working stage, out of a
+  selection, **Take 10** at the head takes the first ten nobody is on.
+  Each press has its own key, kept if the same press is sent again; the
+  toast says what moved and why the rest did not ("Accepted 2. 1 not: Cas
+  is on it.").
+- **Under the queue**, as they were: Waiting for the customer, **Buying
+  from suppliers** (the old To suppliers, with See all), then **Older
+  orders**: From customers and From linked businesses, the full
+  histories. The round + and its arc are as they were.
+- **An order's own screen** has one row under its top, while the order is
+  open (`stage`): "Nobody is on it yet" / "Ada is on it" with **I'm on
+  it** in green words, or "You're on it" with **Let go**
+  (`OrderTakeRow`, `chat/order_take.dart`); a refusal is the server's
+  words in a toast ("Ada is on it.").
+- Read again every 30 seconds: the counts and the stage's first page; a
+  selection in progress keeps its rows.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

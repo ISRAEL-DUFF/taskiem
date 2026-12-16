@@ -28,6 +28,7 @@ import '../kit/icon.dart';
 import '../kit/look.dart';
 import '../kit/mobile.dart' show TkCountUp, TkHeadButton, TkListRow, TkRoute, TkSection;
 import '../theme/look.dart';
+import 'order_take.dart' show OrderTakeRow, orderTakeShows;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -362,8 +363,11 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
           onTap: () => (links.storefrontOrder ?? (c, r) => openStorefrontOrder(c, _auth, r))(context, _str(o['order_reference'])),
         ),
     ];
+    // I'm on it, by the order behind it (one row of the business's orders).
+    final ref = _str(o['order_reference']).isNotEmpty ? _str(o['order_reference']) : _str(o['reference']);
     return [
       _top(t, o, manage),
+      if (orderTakeShows(o) && ref.isNotEmpty && _auth.can('storefront.manage|order.handle')) OrderTakeRow(auth: _auth, reference: ref, order: o),
       TkPersonCard(
         name: buyer,
         sub: note.isNotEmpty ? 'Their note: “$note”' : 'On Taskiem',

@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -113,6 +114,12 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 				AND card->>'event' = 'not_home' AND card->>'id' = $2`, principalFrom(r.Context()).TenantID, out.Order.ID.String()).Scan(&d.NotHomeAt); err != nil {
 				return err
 			}
+		}
+		// Who is on it ("I'm on it", busy day).
+		if on, err := orderqueue.OnItTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order.OrderReference, principalFrom(r.Context()).UserID); err != nil {
+			return err
+		} else if on != nil {
+			out.Order.OnIt = on
 		}
 		// A delivery's customer, for the rider while they hold it.
 		return s.openHeld(r.Context(), tx, principalFrom(r.Context()), &out.Order)

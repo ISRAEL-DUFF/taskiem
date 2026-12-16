@@ -116,6 +116,9 @@ const OWNER_FILES = [
   // Waiting for the customer, above the Orders list.
   "pages/WaitingOrders.tsx",
   "lib/waitingorders.ts",
+  // The order queue (busy day, phase 2): a desk's Orders page and its words.
+  "pages/OrderQueue.tsx",
+  "lib/orderQueue.ts",
   "pages/StorefrontRiders.tsx",
   "pages/Dispatch.tsx",
   "pages/StorefrontStock.tsx",

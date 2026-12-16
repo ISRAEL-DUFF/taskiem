@@ -93,11 +93,11 @@ export function Home() {
         {day.data ? (
           <MoneyCard inKobo={day.data.in_settled_kobo} payments={paymentsToday} outKobo={day.data.out_settled_kobo} buckets={day.data.unit === "hour" ? day.data.buckets : undefined} toMatch={unmatched.data ? toMatch.length : undefined} />
         ) : (
-          money && <MoneyCard inKobo={money.kobo} payments={money.count} to="/storefront/orders" />
+          money && <MoneyCard inKobo={money.kobo} payments={money.count} to="/orders" />
         )}
         <section className="stats" aria-label="At a glance">
           {counts && (
-            <Link className="stat" to="/storefront/orders">
+            <Link className="stat" to="/orders">
               <span className="stat-label">Orders today</span>
               <span className="stat-value">
                 <Count value={counts.count} />

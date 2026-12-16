@@ -1,62 +1,66 @@
-// The home's Orders tab: every order, from placed to delivered, in one
-// place, as a phone shows it. Chips choose the kind shown; on top, the open
-// orders in their stages (new, getting ready, on the way) and the one that
-// has waited longest; then a section for each kind, a few compact rows in
-// each (who, what, the amount and its status) and "See all ›" to its full
-// screen: orders from customers (/storefront/orders), from linked
-// businesses (/trade-orders), and to suppliers (Supplies and an
-// order's own screen). Those waiting come first, a dot on them. Read again
-// while the tab is open. Orders sent to customers to confirm wait under
-// Waiting for the customer. The round + at the bottom right opens New
-// order, Record a sale, Stock in and Booking in an arc (new_order.dart).
+// The home's Orders tab: the queue of a busy day (docs/spec/busy-day.md,
+// phase 2; docs/spec/mobile-app-look.md, "The Orders tab queue"). Under the
+// title the day so far ("214 today · ₦1,284,000"); the stages as chips with
+// their counts (the business's own names: To accept, Preparing, Ready…),
+// landing on To accept, or on the first open stage with work when nothing
+// is to accept; filters (Paid, Pay on delivery, Linked businesses,
+// Customers); then one list of customers' and linked businesses' orders in
+// that stage, oldest first, 50 at a time with Show more. A row is opened
+// with a tap, moved on with a swipe right (Undo in the toast), offers its
+// actions with a swipe left, and is selected with a hold: several then act
+// at once from the dark bar at the bottom (Accept 3, Take 10, Mark Ready).
+// Under the queue: orders sent to customers (Waiting for the customer),
+// orders to suppliers (Buying from suppliers), and the full histories
+// (Older orders). Read again every 30 seconds while the tab is open. The
+// round + at the bottom right opens New order, Record a sale, Stock in and
+// Booking in an arc (new_order.dart).
 
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/openers.dart';
+import '../app/you_money.dart' show RequestKey;
 import '../kit/arc_menu.dart';
 import '../kit/fab.dart';
-import '../kit/notice.dart' show showTkToast;
+import '../kit/icon.dart';
+import '../kit/notice.dart' show showTkToast, tkNoticeBox, tkNoticeWords;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
-import '../kit/look.dart';
+import '../kit/market.dart' show TkChipRow;
 import '../kit/mobile.dart';
 import '../kit/polling.dart';
+import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'book_sheet.dart' show lagosTime;
-import 'bookings_page.dart' show BookingsPage, orderStatus;
-import 'money_page.dart' show hourWords;
+import 'bookings_page.dart' show BookingsPage;
 import 'new_order.dart';
+import 'order_take.dart' show openOrderStages;
 import 'sell_sheet.dart' show showSellSheet;
 import 'stock_page.dart' show StockPage;
 import 'purchases_page.dart' show SuppliesPage, openPurchase, purchaseStatus, sellerLine;
-import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, orderTotal, orderWhat, relativeAge;
+import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, relativeAge;
 import '../api/api.g.dart' show AskOrderDraftRequest, OrderDraft;
-import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords, tradeStatus;
-import 'groups.dart' show askSure;
-import 'words.dart' show CardTone, Tone, naira;
+import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords;
+import 'groups.dart' show askSure, pickAction;
+import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 Map<String, dynamic> _map(Object? v) => (v as Map?)?.cast<String, dynamic>() ?? const {};
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 String _str(Object? v) => v as String? ?? '';
 
-/// How many of each kind the tab shows before "See all".
+/// How many orders to suppliers (and to customers waiting) the tab shows
+/// before "See all".
 const ordersShown = 5;
 
-/// A customer's order waits for the business (StorefrontOrders.tsx WAITING,
-/// and a refund due).
-bool customerWaiting(Map<String, dynamic> o) => const {'received', 'awaiting_payment', 'price_changed', 'refund_due'}.contains(o['status']);
-
-/// A linked business's order waits for us: new, a change asked of us, a
-/// cancel asked, their count to agree.
-bool tradeWaiting(Map<String, dynamic> o) =>
-    o['status'] == 'received' || _str(o['cancel_asked_at']).isNotEmpty || (_str(o['short_at']).isNotEmpty && _str(o['short_agreed_at']).isEmpty);
+/// How many orders "Take 10" takes, and a page of the queue.
+const takeAtOnce = 10;
+const queuePage = 50;
 
 /// An order to a supplier waits for us: a draft to send, their draft or
 /// change to answer, a delivery to say what came of.
@@ -76,24 +80,6 @@ List<Map<String, dynamic>> firstWaiting(List<Map<String, dynamic>> list, bool Fu
   return [...open.where(waiting), ...open.where((o) => !waiting(o))];
 }
 
-CardTone _tone(Tone t) => switch (t) {
-  Tone.ok => CardTone.lime,
-  Tone.warn => CardTone.warn,
-  Tone.danger => CardTone.danger,
-  _ => CardTone.plain,
-};
-
-/// Where an order to us stands, as the Orders tab's flow shows it: new
-/// (waiting for the business), getting ready, or on the way; null once
-/// done or for one that waits on the customer alone.
-String? sellStage(Map<String, dynamic> o, {required bool trade}) {
-  if (trade ? tradeWaiting(o) : customerWaiting(o)) return 'new';
-  final s = _str(o['status']);
-  if (trade ? const {'accepted', 'ready'}.contains(s) : const {'paid', 'accepted'}.contains(s)) return 'ready';
-  if (const {'dispatched', 'on_the_way', 'arrived'}.contains(s)) return 'way';
-  return null;
-}
-
 /// Where an order to a supplier stands: ours to answer, sent to them, or
 /// on its way to us.
 String? buyStage(Map<String, dynamic> p) {
@@ -102,21 +88,6 @@ String? buyStage(Map<String, dynamic> p) {
   if (p['status'] == 'part_received' || seller == 'dispatched') return 'coming';
   if (const {'sent', 'confirmed'}.contains(p['status'])) return 'sent';
   return null;
-}
-
-/// The hour of today (Lagos) the most orders came in, and how many: null
-/// with none today.
-({int hour, int count})? busiestHour(List<Map<String, dynamic>> orders, DateTime now) {
-  final per = <int, int>{};
-  final today = now.toUtc().add(const Duration(hours: 1));
-  for (final o in orders) {
-    final d = DateTime.tryParse(_str(o['created_at']))?.toUtc().add(const Duration(hours: 1));
-    if (d == null || d.year != today.year || d.month != today.month || d.day != today.day) continue;
-    per[d.hour] = (per[d.hour] ?? 0) + 1;
-  }
-  if (per.isEmpty) return null;
-  final best = per.entries.reduce((a, b) => b.value > a.value || (b.value == a.value && b.key < a.key) ? b : a);
-  return (hour: best.key, count: best.value);
 }
 
 /// How long an order has waited: "2 hours", "3 days".
@@ -132,6 +103,66 @@ String waitedWords(String iso, DateTime now) {
   return d == 1 ? '1 day' : '$d days';
 }
 
+/// The queue's tabs shown: never Cancelled; Waiting for the customer only
+/// when it holds orders.
+List<Map<String, dynamic>> queueTabsShown(List<Map<String, dynamic>> tabs) => [
+  for (final t in tabs)
+    if (t['stage'] != 'cancelled' && !(t['stage'] == 'awaiting' && _int(t['orders']) == 0)) t,
+];
+
+/// Where the queue lands: To accept, or, with nothing to accept, the first
+/// open stage that holds orders (no empty page while there is work
+/// elsewhere).
+String queueLanding(List<Map<String, dynamic>> tabs) {
+  int n(String s) => _int(tabs.where((t) => t['stage'] == s).firstOrNull?['orders']);
+  if (n('to_accept') > 0) return 'to_accept';
+  for (final t in tabs) {
+    final s = _str(t['stage']);
+    if (openOrderStages.contains(s) && _int(t['orders']) > 0) return s;
+  }
+  return 'to_accept';
+}
+
+/// The one mark a queue row carries, and whether it is in the accent (the
+/// person's own): I'm on it, someone else on it, accepted by itself, how
+/// it is paid, a note.
+({String words, bool mine})? queueMark(Map<String, dynamic> r) {
+  final taken = r['taken'];
+  if (taken is Map) {
+    if (taken['mine'] == true) return (words: 'I’m on it', mine: true);
+    final first = _str(taken['name']).split(' ').first;
+    return (words: '${first.isEmpty ? 'Someone' : first} is on it', mine: false);
+  }
+  if (r['accepted_by_itself'] == true) return (words: 'Accepted by itself', mine: false);
+  final paid = switch (r['payment']) {
+    'paid' => 'Paid',
+    'on_delivery' => 'Pay on delivery',
+    'credit' => 'Credit',
+    _ => null,
+  };
+  if (paid != null) return (words: paid, mine: false);
+  if (r['note'] == true) return (words: 'Note', mine: false);
+  return null;
+}
+
+/// What a batch did, said in the toast: "Accepted 3", "Accepted 2. 1 not:
+/// Cas is on it.", "Moved 3 to Ready", "None taken. 2 not: Ada is on it.".
+String batchWords(String action, int moved, List<Map<String, dynamic>> notMoved, {String to = ''}) {
+  final (done, none) = switch (action) {
+    'accept' => ('Accepted $moved', 'None accepted'),
+    'decline' => ('Declined $moved', 'None declined'),
+    'take' => ('You’re on $moved', 'None taken'),
+    'let_go' => ('Let go of $moved', 'None let go'),
+    'done' => ('Delivered $moved', 'None delivered'),
+    _ => ('Moved $moved${to.isEmpty ? '' : ' to $to'}', 'None moved'),
+  };
+  final head = moved == 0 ? none : done;
+  if (notMoved.isEmpty) return head;
+  var why = _str(notMoved.first['why']).trim();
+  if (why.isNotEmpty && !why.endsWith('.')) why = '$why.';
+  return '$head. ${notMoved.length} not${why.isEmpty ? '' : ': $why'}';
+}
+
 class OrdersTab extends StatefulWidget {
   const OrdersTab({super.key, required this.auth, this.now});
   final Auth auth;
@@ -142,11 +173,6 @@ class OrdersTab extends StatefulWidget {
 }
 
 class _OrdersTabState extends State<OrdersTab> with Polling {
-  List<Map<String, dynamic>>? _customers;
-  bool _noShop = false;
-  String? _customersError;
-  List<Map<String, dynamic>>? _trade;
-  String? _tradeError;
   List<Map<String, dynamic>>? _purchases;
   bool _noSuppliers = false;
   String? _purchasesError;
@@ -154,8 +180,42 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   /// Orders sent to customers, waiting for their answer.
   List<OrderDraft> _asked = const [];
 
-  /// The kind shown: all, customers, businesses or suppliers.
-  String _kind = 'all';
+  /// The day so far.
+  int _todayOrders = 0;
+  int _todayKobo = 0;
+
+  /// The queue: its tabs, the stage shown, its rows so far and where the
+  /// next page starts.
+  List<Map<String, dynamic>> _tabs = const [];
+  String _stage = 'to_accept';
+  List<Map<String, dynamic>> _rows = const [];
+  String? _cursor;
+  bool _queueRead = false;
+
+  /// No queue on this server (404): the tab is as before without it.
+  bool _noQueue = false;
+  String? _queueError;
+
+  /// Landed already (on To accept or the first stage with work); a stage
+  /// picked by the person is kept.
+  bool _landed = false;
+  bool _more = false;
+  int _pages = 1;
+
+  /// The newest read of the queue: an older one answering late is dropped.
+  int _reads = 0;
+
+  /// The filters: payment (paid, on_delivery) and kind (linked, customer).
+  String? _payment;
+  String? _kind;
+
+  /// Selecting several (a row held, or Select): their references.
+  bool _selecting = false;
+  final _selected = <String>{};
+
+  /// A press's key, the same when the same press is sent again.
+  final _key = RequestKey(prefix: 'batch');
+  bool _busy = false;
 
   /// The round +'s arc, while open.
   final _plus = LayerLink();
@@ -164,15 +224,14 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   Auth get _auth => widget.auth;
   DateTime get _now => (widget.now ?? DateTime.now)();
 
-  bool get _seesCustomers => _auth.can('storefront.manage|order.handle');
-  bool get _seesTrade => _auth.can('storefront.manage|order.handle');
+  bool get _seesQueue => _auth.can('storefront.manage|order.handle');
   bool get _seesPurchases => _auth.can('table.read');
 
   @override
   void initState() {
     super.initState();
     _load();
-    startPolling(const Duration(seconds: 30), _load);
+    startPolling(const Duration(seconds: 30), () => _load(poll: true));
   }
 
   @override
@@ -262,10 +321,12 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     if (mounted) unawaited(_load());
   }
 
-  Future<void> _load() async {
+  /// Everything the tab shows, read again. A poll reads the counts and the
+  /// queue's first page only, and leaves a selection in progress alone.
+  Future<void> _load({bool poll = false}) async {
     final t = _auth.transport;
     await Future.wait([
-      if (_seesCustomers)
+      if (_seesQueue)
         () async {
           try {
             final r = await _auth.api.listAskedOrderDrafts(status: 'asked');
@@ -274,40 +335,121 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             // Not on this server yet, or not now: the section waits.
           }
         }(),
-      if (_seesCustomers)
+      if (_seesQueue)
         () async {
           try {
-            final r = (await t.send('GET', '/v1/storefront/orders') as Map).cast<String, dynamic>();
-            if (mounted) setState(() => (_customers = _maps(r['orders']), _customersError = null, _noShop = false));
-          } on ApiError catch (e) {
-            // No storefront yet: the card says so.
-            if (mounted) setState(() => e.status == 404 ? (_customers = const [], _noShop = true, _customersError = null) : _customersError = e.message);
-          } on Object catch (e) {
-            if (mounted) setState(() => _customersError = errorWords(e));
+            final r = _map(await t.send('GET', '/v1/orders/today'));
+            if (mounted) setState(() => (_todayOrders = _int(r['orders']), _todayKobo = _int(r['total_kobo'])));
+          } on Object catch (_) {
+            // The day's line waits.
           }
         }(),
-      if (_seesTrade)
-        () async {
-          try {
-            final r = (await t.send('GET', '/v1/trade-orders') as Map).cast<String, dynamic>();
-            if (mounted) setState(() => (_trade = _maps(r['orders']), _tradeError = null));
-          } on Object catch (e) {
-            if (mounted) setState(() => _tradeError = errorWords(e));
-          }
-        }(),
+      if (_seesQueue) _readQueue(poll: poll),
       if (_seesPurchases)
         () async {
           try {
-            final r = (await t.send('GET', '/v1/stock/purchases') as Map).cast<String, dynamic>();
+            final r = _map(await t.send('GET', '/v1/stock/purchases'));
             if (mounted) setState(() => (_purchases = _maps(r['purchases']), _purchasesError = null, _noSuppliers = false));
           } on ApiError catch (e) {
-            // No suppliers on this Taskiem (no text messages): no card.
+            // No suppliers on this Taskiem (no text messages): no section.
             if (mounted) setState(() => e.status == 503 ? (_purchases = const [], _noSuppliers = true, _purchasesError = null) : _purchasesError = e.message);
           } on Object catch (e) {
             if (mounted) setState(() => _purchasesError = errorWords(e));
           }
         }(),
     ]);
+  }
+
+  Map<String, String> _query(String stage, {String? cursor}) => {
+    'stage': stage,
+    'payment': ?_payment,
+    'kind': ?_kind,
+    'cursor': ?cursor,
+    'limit': '$queuePage',
+  };
+
+  /// The queue's first page of the stage shown (and its tabs); landing,
+  /// the first time, where the work is.
+  Future<void> _readQueue({bool poll = false}) async {
+    final read = ++_reads;
+    try {
+      final r = _map(await _auth.transport.send('GET', '/v1/orders/queue', query: _query(_stage)));
+      if (!mounted || read != _reads) return;
+      final tabs = _maps(r['tabs']);
+      if (!_landed) {
+        _landed = true;
+        final land = queueLanding(tabs);
+        if (land != _stage) {
+          setState(() => (_tabs = tabs, _stage = land));
+          await _readQueue();
+          return;
+        }
+      }
+      final fresh = _maps(r['orders']);
+      setState(() {
+        _tabs = tabs;
+        _noQueue = false;
+        _queueError = null;
+        _queueRead = true;
+        // Selecting: the rows stay as they are, so what is chosen stays.
+        if (poll && _selecting) return;
+        if (poll && _pages > 1) {
+          // Later pages kept under the first page read again.
+          final seen = {for (final o in fresh) _str(o['reference'])};
+          _rows = [...fresh, ..._rows.skip(queuePage).where((o) => !seen.contains(_str(o['reference'])))];
+          return;
+        }
+        _rows = fresh;
+        _cursor = _str(r['next_cursor']).isEmpty ? null : _str(r['next_cursor']);
+        _pages = 1;
+      });
+    } on ApiError catch (e) {
+      if (!mounted || read != _reads) return;
+      setState(() => e.status == 404 ? (_noQueue = true, _queueError = null) : (_queueError = e.message, _queueRead = true));
+    } on Object catch (e) {
+      if (mounted && read == _reads) setState(() => (_queueError = errorWords(e), _queueRead = true));
+    }
+  }
+
+  /// Show more: the next page under the rows.
+  Future<void> _showMore() async {
+    final cursor = _cursor;
+    if (cursor == null || _more) return;
+    setState(() => _more = true);
+    final read = _reads;
+    try {
+      final r = _map(await _auth.transport.send('GET', '/v1/orders/queue', query: _query(_stage, cursor: cursor)));
+      if (mounted && read == _reads) {
+        final seen = {for (final o in _rows) _str(o['reference'])};
+        setState(() {
+          _rows = [..._rows, ..._maps(r['orders']).where((o) => !seen.contains(_str(o['reference'])))];
+          _cursor = _str(r['next_cursor']).isEmpty ? null : _str(r['next_cursor']);
+          _pages++;
+        });
+      }
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    if (mounted) setState(() => _more = false);
+  }
+
+  /// Another stage or filter: its first page, the selection put away.
+  void _show({String? stage, String? payment, String? kind, bool filters = false}) {
+    setState(() {
+      if (stage != null) _stage = stage;
+      if (filters) {
+        _payment = payment;
+        _kind = kind;
+      }
+      _landed = true;
+      _rows = const [];
+      _cursor = null;
+      _queueRead = false;
+      _pages = 1;
+      _selecting = false;
+      _selected.clear();
+    });
+    unawaited(_readQueue());
   }
 
   Future<void> _go(Widget page) async {
@@ -320,112 +462,464 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     await _load();
   }
 
+  String _stageName(String stage) => _str(_tabs.where((t) => t['stage'] == stage).firstOrNull?['name']).isNotEmpty
+      ? _str(_tabs.firstWhere((t) => t['stage'] == stage)['name'])
+      : switch (stage) {
+          'to_accept' => 'To accept',
+          'awaiting' => 'Waiting for the customer',
+          'working' => 'Preparing',
+          'working2' => 'Preparing',
+          'ready' => 'Ready',
+          'on_the_way' => 'On the way',
+          'done' => 'Done',
+          _ => 'Cancelled',
+        };
+
+  bool get _working => _stage == 'working' || _stage == 'working2';
+
+  // --- acting on orders ---
+
+  /// One action on [refs] (POST /v1/orders/batch), said in a toast, then
+  /// the tab read again. The press's key is kept until the server answers,
+  /// so the same press sent again is not done twice.
+  Future<void> _batch(String action, List<String> refs, {String to = '', String? note}) async {
+    if (refs.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    final body = <String, dynamic>{'action': action, 'references': refs, 'note': ?note};
+    final key = _key.of(body);
+    try {
+      final r = _map(await _auth.transport.send('POST', '/v1/orders/batch', body: {...body, 'key': key}));
+      _key.done();
+      final moved = (r['moved'] as List? ?? const []).length;
+      final not = _maps(r['not_moved']);
+      if (mounted) showTkToast(context, batchWords(action, moved, not, to: to), error: moved == 0 && not.isNotEmpty);
+      if (mounted) setState(_endSelection);
+    } on ApiError catch (e) {
+      _key.done();
+      if (mounted) showTkToast(context, e.message, error: true);
+    } on Object catch (e) {
+      // Not answered (no connection): the same press keeps its key.
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+    if (mounted) await _load();
+  }
+
+  /// Decline, asked first.
+  Future<void> _decline(List<String> refs) async {
+    final n = refs.length;
+    final sure = await askSure(
+      context,
+      title: n == 1 ? 'Decline order ${refs.single}?' : 'Decline $n orders?',
+      body: n == 1 ? 'The customer is told it was declined.' : 'Each customer is told theirs was declined.',
+      ok: n == 1 ? 'Decline' : 'Decline $n',
+      danger: true,
+    );
+    if (sure && mounted) await _batch('decline', refs);
+  }
+
+  /// A swipe right: the order to its next stage, with Undo; one to accept
+  /// is accepted (no Undo: said so).
+  Future<void> _swipeRight(Map<String, dynamic> r) async {
+    final ref = _str(r['reference']);
+    final stage = _str(r['stage']);
+    if (stage == 'to_accept') {
+      await _single('accept', r, said: 'Accepted $ref. Accepting can’t be undone');
+      return;
+    }
+    final next = _str(r['next']);
+    if (next.isEmpty) return;
+    await _single(next, r, said: 'Moved to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}', undo: stage);
+  }
+
+  /// One order's action from its swipe or its sheet, said in the toast;
+  /// [undo], the stage it was in, puts it back.
+  Future<void> _single(String action, Map<String, dynamic> r, {required String said, String? undo}) async {
+    if (_busy) return;
+    final ref = _str(r['reference']);
+    setState(() => _busy = true);
+    final body = <String, dynamic>{'action': action, 'references': [ref]};
+    final key = _key.of(body);
+    try {
+      final a = _map(await _auth.transport.send('POST', '/v1/orders/batch', body: {...body, 'key': key}));
+      _key.done();
+      final not = _maps(a['not_moved']);
+      if (!mounted) return;
+      if (not.isNotEmpty) {
+        showTkToast(context, _str(not.first['why']).isEmpty ? 'Not moved' : _str(not.first['why']), error: true);
+      } else {
+        showTkToast(
+          context,
+          said,
+          action: undo == null ? null : 'Undo',
+          onAction: undo == null ? null : () => unawaited(_moveBack(ref, undo)),
+        );
+      }
+    } on ApiError catch (e) {
+      _key.done();
+      if (mounted) showTkToast(context, e.message, error: true);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted) await _load();
+  }
+
+  /// Undo: the order back in the stage it was in.
+  Future<void> _moveBack(String ref, String stage) async {
+    try {
+      await _auth.transport.send('POST', '/v1/orders/${Uri.encodeComponent(ref)}/move', body: {'stage': stage, 'back': true});
+      if (mounted) showTkToast(context, 'Back in ${_stageName(stage)}');
+    } on ApiError catch (e) {
+      if (mounted) showTkToast(context, e.message, error: true);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    if (mounted) await _load();
+  }
+
+  /// A swipe left: the order's own actions.
+  Future<void> _actions(Map<String, dynamic> r) async {
+    final ref = _str(r['reference']);
+    final stage = _str(r['stage']);
+    final next = _str(r['next']);
+    final nextName = _str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name']);
+    final mine = _map(r['taken'])['mine'] == true;
+    final open = openOrderStages.contains(stage);
+    final pick = await pickAction(
+      context,
+      title: '${_who(r)} · $ref',
+      actions: [
+        ('open', 'Open', 'b-box', false),
+        if (open) mine ? ('let_go', 'Let go', 'b-hand', false) : ('take', 'I’m on it', 'b-hand', false),
+        if (stage == 'to_accept') ...[('accept', 'Accept', 'b-check', false), ('decline', 'Decline', 'b-x', true)],
+        if (stage != 'to_accept' && open && next.isNotEmpty && next != 'done') ('move', 'Move to $nextName', 'b-arrow', false),
+        if (stage == 'ready' || stage == 'on_the_way' || (open && next == 'done')) ('done', 'Delivered', 'b-truck', false),
+      ],
+    );
+    if (!mounted || pick == null) return;
+    switch (pick) {
+      case 'open':
+        await _openRow(r);
+      case 'take':
+        await _single('take', r, said: 'You’re on $ref');
+      case 'let_go':
+        await _single('let_go', r, said: 'Let go of $ref');
+      case 'accept':
+        await _single('accept', r, said: 'Accepted $ref');
+      case 'decline':
+        await _decline([ref]);
+      case 'move':
+        await _single(next, r, said: 'Moved to $nextName', undo: stage);
+      case 'done':
+        await _single('done', r, said: 'Delivered $ref', undo: stage);
+    }
+  }
+
+  Future<void> _openRow(Map<String, dynamic> r) => r['linked'] == true
+      ? _go(TradeOrderPage(auth: _auth, id: _str(r['id'])))
+      : _go(StorefrontOrderPage(auth: _auth, reference: _str(r['reference']), now: widget.now, backLabel: 'Back to Orders'));
+
+  String _who(Map<String, dynamic> r) => _str(r['who']).isEmpty ? (r['linked'] == true ? 'A business' : 'A customer') : _str(r['who']);
+
+  void _endSelection() {
+    _selecting = false;
+    _selected.clear();
+  }
+
+  void _toggle(String ref) => setState(() {
+    _selecting = true;
+    if (!_selected.remove(ref)) _selected.add(ref);
+  });
+
+  /// Take 10: the first orders nobody is on.
+  List<String> get _free => [
+    for (final r in _rows)
+      if (r['taken'] == null) _str(r['reference']),
+  ].take(takeAtOnce).toList();
+
+  // --- drawing ---
+
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final now = _now;
-    final none = !_seesCustomers && !_seesTrade && !_seesPurchases;
-    final customers = _customers == null || _noShop ? const <Map<String, dynamic>>[] : firstWaiting(_customers!, customerWaiting);
-    final trade = _trade == null ? const <Map<String, dynamic>>[] : firstWaiting(_trade!, tradeWaiting);
-    final purchases = _purchases == null ? const <Map<String, dynamic>>[] : firstWaiting(_purchases!, purchaseWaiting);
-    final kinds = [
-      if (_seesCustomers && !_noShop) ('customers', 'Customers', customers.length),
-      if (_seesTrade) ('businesses', 'Businesses', trade.length),
-      if (_seesPurchases && !_noSuppliers) ('suppliers', 'Suppliers', purchases.length),
-    ];
-    final kind = kinds.any((k) => k.$1 == _kind) ? _kind : 'all';
-    bool shows(String k) => kind == 'all' || kind == k;
-    final sell = [
-      if (shows('customers')) for (final o in customers) (o: o, trade: false),
-      if (shows('businesses')) for (final o in trade) (o: o, trade: true),
-    ];
-    final buy = shows('suppliers') ? purchases : const <Map<String, dynamic>>[];
-    final waiting = sell.where((x) => sellStage(x.o, trade: x.trade) == 'new').length + buy.where(purchaseWaiting).length;
-    final open = sell.length + buy.length;
-    final loaded = (!_seesCustomers || _customers != null) && (!_seesTrade || _trade != null) && (!_seesPurchases || _purchases != null);
-    // The flow is of orders to us; of orders to suppliers when only those
-    // are shown.
-    final buying = sell.isEmpty && buy.isNotEmpty || kind == 'suppliers';
-    final stages = buying
-        ? <TkStage>[
-            (label: 'To answer', count: buy.where((p) => buyStage(p) == 'answer').length, ink: look.orangeInk, dot: look.orange),
-            (label: 'Sent', count: buy.where((p) => buyStage(p) == 'sent').length, ink: look.tealInk, dot: look.teal),
-            (label: 'Coming', count: buy.where((p) => buyStage(p) == 'coming').length, ink: look.blueInk, dot: look.blue),
-          ]
-        : <TkStage>[
-            (label: 'New', count: sell.where((x) => sellStage(x.o, trade: x.trade) == 'new').length, ink: look.orangeInk, dot: look.orange),
-            (label: 'Getting ready', count: sell.where((x) => sellStage(x.o, trade: x.trade) == 'ready').length, ink: look.tealInk, dot: look.teal),
-            (label: 'On the way', count: sell.where((x) => sellStage(x.o, trade: x.trade) == 'way').length, ink: look.blueInk, dot: look.blue),
-          ];
-    // The order that has waited longest for the business, said under it.
-    final waitingSell = sell.where((x) => sellStage(x.o, trade: x.trade) == 'new' && _str(x.o['created_at']).isNotEmpty).toList()
-      ..sort((x, y) => _str(x.o['created_at']).compareTo(_str(y.o['created_at'])));
-    final longest = buying || waitingSell.isEmpty ? null : waitingSell.first;
-    final plus = _plusItems().isNotEmpty;
+    final queue = _seesQueue && !_noQueue;
+    final none = !_seesQueue && !_seesPurchases;
+    final plus = _plusItems().isNotEmpty && !_selecting;
+    final tabs = queueTabsShown(_tabs);
     final screen = TkScreen(
       title: 'Orders',
       back: false,
       onRefresh: _load,
-      under: kinds.length > 1
-          ? TkChips<String>(
-              label: 'Show',
-              chips: [
-                ('all', 'All · ${customers.length + trade.length + purchases.length}'),
-                for (final (k, words, n) in kinds) (k, '$words · $n'),
-              ],
-              on: kind,
-              onPick: (k) => setState(() => _kind = k),
-            )
-          : null,
+      under: queue ? _head(tabs) : null,
       children: [
         if (none) const TkEmpty(icon: 'orders', title: 'No orders for you here', line: 'Someone who looks after orders or stock sees them.'),
-        if (!none && loaded)
-          TkTopCard(
-            semanticsLabel: '$waiting waiting for you, $open open',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TkEyebrow(buying ? 'Orders to suppliers' : 'Orders to you', color: t.muted, icon: 'b-box', trailing: open == 1 ? '1 order open' : '$open orders open'),
-                const SizedBox(height: 14),
-                TkFlow(stages: stages),
-                if (waiting == 0 && open > 0) ...[
-                  const SizedBox(height: 12),
-                  Center(child: TkTrend('Nothing waiting for you', up: true)),
-                ],
-                if (longest != null) ...[
-                  const SizedBox(height: 14),
-                  _longest(context, longest.o, longest.trade, now),
-                ],
-              ],
-            ),
-          ),
-        if (!none && loaded && !buying) ?_tiles(context, now, kind),
-        if (_seesCustomers && shows('customers') && _asked.isNotEmpty) _waitingSection(now),
-        if (_seesCustomers && shows('customers')) _customersSection(customers),
-        if (_seesTrade && shows('businesses')) _tradeSection(trade),
-        if (_seesPurchases && !_noSuppliers && shows('suppliers')) _purchasesSection(purchases),
-        // Room under the last row for the round +.
-        if (plus) const SizedBox(height: 56),
+        if (queue) ..._queue(),
+        if (_seesQueue && _asked.isNotEmpty) _waitingSection(_now),
+        if (_seesPurchases && !_noSuppliers) _purchasesSection(_purchases == null ? const [] : firstWaiting(_purchases!, purchaseWaiting)),
+        if (_seesQueue) _older(),
+        // Room under the last row for the round + or the selection's bar.
+        if (_selecting) const SizedBox(height: 120) else if (plus) const SizedBox(height: 56),
       ],
     );
-    if (!plus) return screen;
     return Stack(
       children: [
         Positioned.fill(child: screen),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: CompositedTransformTarget(
-            link: _plus,
-            child: Builder(
-              builder: (button) => TkFab(label: 'New: order, sale, stock, booking', expanded: _menu != null, onTap: () => _tapPlus(button)),
+        if (plus)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: CompositedTransformTarget(
+              link: _plus,
+              child: Builder(
+                builder: (button) => TkFab(label: 'New: order, sale, stock, booking', expanded: _menu != null, onTap: () => _tapPlus(button)),
+              ),
             ),
           ),
-        ),
+        if (_selecting) Positioned(left: 12, right: 12, bottom: 12, child: _bar()),
       ],
     );
   }
+
+  /// Under the title: the day so far, one quiet line, and the stages.
+  Widget _head(List<Map<String, dynamic>> tabs) {
+    final t = TkTheme.tokens(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_todayOrders > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
+            child: Text('$_todayOrders today · ${naira(_todayKobo)}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+          ),
+        if (tabs.isNotEmpty)
+          TkChips<String>(
+            label: 'Stages',
+            chips: [for (final s in tabs) (_str(s['stage']), '${_str(s['name'])} ${_int(s['orders'])}')],
+            on: _stage,
+            onPick: (s) {
+              if (s != _stage) _show(stage: s);
+            },
+          ),
+      ],
+    );
+  }
+
+  /// The filters, the stage's rows and Show more.
+  List<Widget> _queue() {
+    final now = _now;
+    final name = _stageName(_stage);
+    final free = _free;
+    return [
+      TkChipRow(
+        label: 'Filters',
+        padding: EdgeInsets.zero,
+        items: [
+          (icon: null, words: 'Paid', on: _payment == 'paid', said: null, onTap: () => _show(filters: true, payment: _payment == 'paid' ? null : 'paid', kind: _kind)),
+          (
+            icon: null,
+            words: 'Pay on delivery',
+            on: _payment == 'on_delivery',
+            said: null,
+            onTap: () => _show(filters: true, payment: _payment == 'on_delivery' ? null : 'on_delivery', kind: _kind),
+          ),
+          (
+            icon: null,
+            words: 'Linked businesses',
+            on: _kind == 'linked',
+            said: null,
+            onTap: () => _show(filters: true, payment: _payment, kind: _kind == 'linked' ? null : 'linked'),
+          ),
+          (icon: null, words: 'Customers', on: _kind == 'customer', said: null, onTap: () => _show(filters: true, payment: _payment, kind: _kind == 'customer' ? null : 'customer')),
+        ],
+      ),
+      if (!_queueRead)
+        TkSkeleton(rows: 3, label: 'Loading the orders…')
+      else
+        TkSection(
+          title: name,
+          empty: _queueError ?? (_payment != null || _kind != null ? 'None like this here now' : 'Nothing here now'),
+          trailing: _rows.isEmpty
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_selecting)
+                      TkTextButton(label: 'Select all', semantics: 'Select all ${_rows.length} shown', onTap: () => setState(() => _selected.addAll(_rows.map((r) => _str(r['reference'])))))
+                    else ...[
+                      if (_working && free.isNotEmpty)
+                        TkTextButton(label: 'Take ${free.length}', semantics: 'Take the first ${free.length} nobody is on', onTap: _busy ? null : () => unawaited(_batch('take', free))),
+                      TkTextButton(label: 'Select', semantics: 'Select orders', onTap: () => setState(() => _selecting = true)),
+                    ],
+                  ],
+                ),
+          children: [for (final r in _rows) _row(r, now)],
+        ),
+      if (_cursor != null && _queueRead)
+        Center(
+          child: TkSmallButton(label: _more ? 'Loading…' : 'Show more', semantics: 'Show more orders', onPressed: _more ? null : () => unawaited(_showMore())),
+        ),
+    ];
+  }
+
+  /// One order: who; its reference and items, with its one mark before
+  /// them; the total whole and how long it has waited.
+  Widget _row(Map<String, dynamic> r, DateTime now) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final ref = _str(r['reference']);
+    final mark = queueMark(r);
+    final on = _selected.contains(ref);
+    final stage = _str(r['stage']);
+    final next = _str(r['next']);
+    final open = openOrderStages.contains(stage);
+    final right = stage == 'to_accept'
+        ? 'Accept'
+        : open && next.isNotEmpty
+        ? 'Move to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}'
+        : null;
+    final row = TkListRow(
+      key: ValueKey('row $ref'),
+      title: _who(r),
+      titleLines: 2,
+      sub: [ref, _str(r['items'])].where((x) => x.isNotEmpty).join(' · '),
+      subLines: 2,
+      subLead: mark == null
+          ? null
+          : Text('${mark.words} ·', style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: mark.mine ? look.accent : t.muted)),
+      amountKobo: _int(r['total_kobo']),
+      amountSub: waitedWords(_str(r['created_at']), now),
+      trailing: _selecting ? TkRoundTick(on) : null,
+      semanticsLabel: _selecting ? (on ? 'Selected' : 'Not selected') : null,
+      onTap: _selecting ? () => _toggle(ref) : () => unawaited(_openRow(r)),
+    );
+    return _SwipeRow(
+      key: ValueKey('swipe $ref'),
+      right: _selecting ? null : right,
+      onRight: _selecting || right == null ? null : () => unawaited(_swipeRight(r)),
+      onLeft: _selecting ? null : () => unawaited(_actions(r)),
+      onHold: () => _toggle(ref),
+      child: row,
+    );
+  }
+
+  /// The selection's bar, dark at the bottom: how many and their total,
+  /// and what can be done to them in this stage.
+  Widget _bar() {
+    final t = TkTheme.tokens(context);
+    final picked = [
+      for (final r in _rows)
+        if (_selected.contains(_str(r['reference']))) r,
+    ];
+    final refs = [for (final r in picked) _str(r['reference'])];
+    final n = picked.length;
+    final total = picked.fold<int>(0, (s, r) => s + _int(r['total_kobo']));
+    final next = picked.map((r) => _str(r['next'])).firstWhere((x) => x.isNotEmpty, orElse: () => '');
+    final nextName = picked.map((r) => _str(r['next_name'])).firstWhere((x) => x.isNotEmpty, orElse: () => next.isEmpty ? '' : _stageName(next));
+    final delivery = [
+      for (final r in picked)
+        if (r['fulfilment'] == 'delivery') _str(r['reference']),
+    ];
+    final uses = _tabs.any((x) => x['stage'] == 'on_the_way');
+    final acts = <({String label, String said, bool primary, VoidCallback go})>[
+      if (_stage == 'to_accept') ...[
+        (label: 'Decline', said: 'Decline $n', primary: false, go: () => unawaited(_decline(refs))),
+        (label: 'Accept $n', said: 'Accept $n', primary: true, go: () => unawaited(_batch('accept', refs))),
+      ],
+      if (_working) ...[
+        (label: 'Take $n', said: 'Take $n', primary: false, go: () => unawaited(_batch('take', refs))),
+        if (next.isNotEmpty) (label: 'Mark $nextName', said: 'Mark $n $nextName', primary: true, go: () => unawaited(_batch(next, refs, to: nextName))),
+      ],
+      if (_stage == 'ready') ...[
+        if (uses && delivery.isNotEmpty)
+          (
+            label: _stageName('on_the_way'),
+            said: 'Mark ${delivery.length} ${_stageName('on_the_way')}',
+            primary: false,
+            go: () => unawaited(_batch('on_the_way', delivery, to: _stageName('on_the_way'))),
+          ),
+        (label: 'Delivered', said: 'Mark $n delivered', primary: true, go: () => unawaited(_batch('done', refs))),
+      ],
+      if (_stage == 'on_the_way') (label: 'Delivered', said: 'Mark $n delivered', primary: true, go: () => unawaited(_batch('done', refs))),
+    ];
+    Widget button(({String label, String said, bool primary, VoidCallback go}) a) {
+      final off = n == 0 || _busy;
+      return TapArea(
+        child: Semantics(
+          button: true,
+          enabled: !off,
+          label: a.said,
+          excludeSemantics: true,
+          onTap: off ? null : a.go,
+          child: TkPress(
+            onTap: off ? null : a.go,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: a.primary ? BoxDecoration(color: t.toastAction.withValues(alpha: off ? 0.5 : 1), borderRadius: BorderRadius.circular(999)) : null,
+              child: Text(a.label, style: tkText(size: 14.5, weight: 600, color: a.primary ? t.toastBg : t.toastText.withValues(alpha: off ? 0.5 : 1))),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: tkNoticeBox(context),
+      padding: const EdgeInsets.fromLTRB(4, 4, 10, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              TapArea(
+                child: Semantics(
+                  button: true,
+                  label: 'Close the selection',
+                  excludeSemantics: true,
+                  onTap: () => setState(_endSelection),
+                  child: TkPress(
+                    onTap: () => setState(_endSelection),
+                    child: SizedBox(width: 40, height: 40, child: Center(child: TkIcon('b-x', size: 20, stroke: 2.2, color: t.toastText))),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(n == 0 ? 'Choose orders' : '$n selected · ${naira(total)}', style: tkNoticeWords(context)),
+                ),
+              ),
+            ],
+          ),
+          if (acts.isNotEmpty)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [for (final a in acts) button(a)],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The full histories, quietly: every order from customers, and from
+  /// linked businesses.
+  Widget _older() => TkSection(
+    title: 'Older orders',
+    inset: 56,
+    children: [
+      TkListRow(title: 'From customers', icon: 'b-store', square: TkLook.of(context).teal, onTap: () => unawaited(_go(StorefrontOrdersPage(auth: _auth, now: widget.now)))),
+      TkListRow(title: 'From linked businesses', icon: 'b-people', square: TkLook.of(context).teal, onTap: () => unawaited(_go(TradeOrdersPage(auth: _auth)))),
+    ],
+  );
 
   /// Orders sent to customers to confirm, not yet answered: who, what, the
   /// total and Waiting in grey words; a tap opens their chat, the order's
@@ -508,207 +1002,139 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     await _load();
   }
 
-  /// The day so far: the next booking to come, and the busiest hour.
-  Widget? _tiles(BuildContext context, DateTime now, String kind) {
-    final look = TkLook.of(context);
-    final all = [if (kind == 'all' || kind == 'customers') ...?_customers, if (kind == 'all' || kind == 'businesses') ...?_trade];
-    final busy = busiestHour(all, now);
-    final next = [
-      for (final o in _customers ?? const <Map<String, dynamic>>[])
-        if (o['kind'] == 'booking' && _open(_str(o['status'])) && (DateTime.tryParse(_str(o['starts_at']))?.isAfter(now) ?? false)) o,
-    ]..sort((a, b) => _str(a['starts_at']).compareTo(_str(b['starts_at'])));
-    final tiles = [
-      if (next.isNotEmpty && (kind == 'all' || kind == 'customers'))
-        () {
-          final o = next.first;
-          final c = _map(o['customer']);
-          final who = [_str(o['service_name']), _str(c['name'])].where((x) => x.isNotEmpty).join(' · ');
-          return TkHighlight(
-            label: 'Next booking',
-            icon: 'b-truck',
-            color: look.tealInk,
-            value: lagosTime(_str(o['starts_at'])),
-            line: who,
-            semanticsLabel: 'Next booking at ${lagosTime(_str(o['starts_at']))}${who.isEmpty ? '' : ', $who'}',
-            onTap: () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: widget.now, backLabel: 'Back to Orders')),
-          );
-        }(),
-      if (busy != null)
-        TkHighlight(
-          label: 'Busiest',
-          icon: 'b-bars',
-          color: look.limeInk,
-          value: hourWords(busy.hour),
-          line: busy.count == 1 ? '1 order that hour' : '${busy.count} orders that hour',
-          semanticsLabel: 'Busiest today: ${hourWords(busy.hour)}, ${busy.count == 1 ? '1 order' : '${busy.count} orders'}',
-        ),
-    ];
-    return tiles.isEmpty ? null : TkHighlights(tiles: tiles);
-  }
-
-  /// An order's stage, in its accent: new orange, getting ready teal, on
-  /// the way blue.
+  /// An order to a supplier's stage, in its accent: to answer orange,
+  /// sent teal, coming blue.
   ({Color fill, Color ink})? _accent(BuildContext context, String? stage) {
     final look = TkLook.of(context);
     return switch (stage) {
-      'new' || 'answer' => (fill: look.orange, ink: look.orangeInk),
-      'ready' || 'sent' => (fill: look.teal, ink: look.tealInk),
-      'way' || 'coming' => (fill: look.blue, ink: look.blueInk),
+      'answer' => (fill: look.orange, ink: look.orangeInk),
+      'sent' => (fill: look.teal, ink: look.tealInk),
+      'coming' => (fill: look.blue, ink: look.blueInk),
       _ => null,
     };
   }
 
-  /// The order that has waited longest: who, for how long, and Open.
-  Widget _longest(BuildContext context, Map<String, dynamic> o, bool trade, DateTime now) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final c = _map(o['customer']);
-    final who = trade ? _str(o['buyer_name']) : [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer');
-    final open = trade
-        ? () => _go(TradeOrderPage(auth: _auth, id: _str(o['id'])))
-        : () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: widget.now, backLabel: 'Back to Orders'));
-    return Container(
-      // Calm: a quiet note, its action in green words.
-      padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
-      decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(14)),
-      child: Row(
-        children: [
-          TkFace(tkInitials(who), size: 34),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('$who has waited ${waitedWords(_str(o['created_at']), now)}', maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 14, weight: 600, lineHeight: 1.3, color: t.text)),
-                Text(
-                  [_str(o['reference']), if (!trade) orderStatus(_str(o['status'])).label].where((x) => x.isNotEmpty).join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 12.5, lineHeight: 1.3, color: t.muted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          TkTextButton(label: 'Open', semantics: 'Open the order from $who', onTap: open),
-        ],
-      ),
-    );
-  }
-
-  /// A section's rows, or its loading, or what went wrong.
-  Widget _section({
-    required String title,
-    required List<Map<String, dynamic>>? list,
-    required String? error,
-    required String loading,
-    required int waiting,
-    required String seeAll,
-    required VoidCallback onSeeAll,
-    required List<Widget> rows,
-    String empty = 'Nothing open',
-  }) {
-    if (error != null) {
-      return TkSection(title: title, children: [Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(error))]);
+  Widget _purchasesSection(List<Map<String, dynamic>> shown) {
+    const title = 'Buying from suppliers';
+    if (_purchasesError != null) {
+      return TkSection(title: title, children: [Padding(padding: const EdgeInsets.all(12), child: TkErrorBox(_purchasesError!))]);
     }
-    if (list == null) {
-      return Column(
+    if (_purchases == null) {
+      return const Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TkSection(title: title),
-          TkSkeleton(rows: 2, label: loading),
+          TkSkeleton(rows: 2, label: 'Loading your orders to suppliers…'),
         ],
       );
     }
-    return TkSection(title: title, count: waiting, onSeeAll: onSeeAll, seeAllLabel: seeAll, empty: empty, children: rows);
-  }
-
-  Widget _customersSection(List<Map<String, dynamic>> shown) {
-    final now = _now;
-    return _section(
-      title: 'From customers',
-      list: _customers,
-      error: _customersError,
-      loading: 'Loading orders from your customers…',
-      waiting: shown.where(customerWaiting).length,
-      seeAll: 'See all orders from your customers',
-      onSeeAll: () => _go(StorefrontOrdersPage(auth: _auth, now: widget.now)),
-      empty: _noShop ? 'No storefront yet. Your customers’ orders arrive here once it is published.' : 'Nothing open',
-      rows: [
-        for (final o in shown.take(ordersShown))
+    return TkSection(
+      title: title,
+      count: shown.where(purchaseWaiting).length,
+      onSeeAll: () => _go(SuppliesPage(auth: _auth, backLabel: 'Back to Orders')),
+      seeAllLabel: 'See all your orders to suppliers',
+      empty: 'Nothing open',
+      children: [
+        for (final p in shown.take(ordersShown))
           () {
-            final c = _map(o['customer']);
-            final st = orderStatus(_str(o['status']));
-            final what = orderWhat(o);
-            final who = [_str(c['name']), _str(c['phone'])].firstWhere((x) => x.isNotEmpty, orElse: () => 'A customer');
+            final st = purchaseStatus(_str(p['status']));
+            final seller = sellerLine(p);
+            final linked = _str(p['link_id']).isNotEmpty;
             return TkListRow(
-              title: who,
-              icon: o['kind'] == 'booking' ? 'clock' : null,
-              sub: [_str(o['reference']), if (what.isNotEmpty) what, relativeAge(_str(o['created_at']), now)].where((x) => x.isNotEmpty).join(' · '),
-              amount: orderTotal(o),
+              title: _str(p['supplier']),
+              // Premium: the reference under the amount, one short line.
+              sub: seller.isNotEmpty ? seller : linesWords(_maps(p['lines'])),
+              amountKobo: _int(p['total_kobo']),
+              amountSub: _str(p['reference']).isEmpty ? null : _str(p['reference']),
               status: st.label,
-              statusTone: _tone(st.tone),
-              statusAccent: _accent(context, sellStage(o, trade: false)),
-              waiting: customerWaiting(o),
-              onTap: () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: widget.now, backLabel: 'Back to Orders')),
+              statusTone: st.tone,
+              statusAccent: _accent(context, buyStage(p)),
+              waiting: purchaseWaiting(p),
+              // A linked supplier's order has its own screen; the rest are
+              // sent, received and paid on Supplies.
+              onTap: linked ? () => _then(openPurchase(context, _auth, _str(p['id']))) : () => _go(SuppliesPage(auth: _auth, backLabel: 'Back to Orders')),
             );
           }(),
       ],
     );
   }
+}
 
-  Widget _tradeSection(List<Map<String, dynamic>> shown) => _section(
-    title: 'From businesses',
-    list: _trade,
-    error: _tradeError,
-    loading: 'Loading orders from linked businesses…',
-    waiting: shown.where(tradeWaiting).length,
-    seeAll: 'See all orders from linked businesses',
-    onSeeAll: () => _go(TradeOrdersPage(auth: _auth)),
-    rows: [
-      for (final o in shown.take(ordersShown))
-        TkListRow(
-          title: _str(o['buyer_name']),
-          sub: [_str(o['reference']), linesWords(_maps(o['lines']))].where((x) => x.isNotEmpty).join(' · '),
-          amountKobo: _int(o['total_kobo']),
-          status: tradeStatus(_str(o['status'])).label,
-          statusTone: tradeStatus(_str(o['status'])).tone,
-          statusAccent: _accent(context, sellStage(o, trade: true)),
-          waiting: tradeWaiting(o),
-          onTap: () => _go(TradeOrderPage(auth: _auth, id: _str(o['id']))),
+/// A queue row that moves with a finger: right to move it on (its words in
+/// the accent showing under it), left for its actions; held, it is
+/// selected. A screen reader has the same as actions of the row.
+class _SwipeRow extends StatefulWidget {
+  const _SwipeRow({super.key, required this.child, this.right, this.onRight, this.onLeft, required this.onHold});
+  final Widget child;
+  final String? right;
+  final VoidCallback? onRight;
+  final VoidCallback? onLeft;
+  final VoidCallback onHold;
+
+  @override
+  State<_SwipeRow> createState() => _SwipeRowState();
+}
+
+class _SwipeRowState extends State<_SwipeRow> {
+  double _dx = 0;
+
+  /// How far a finger must take it.
+  static const _far = 72.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    // One node to a screen reader: the row's words, its tap, the hold
+    // and the swipes as its actions.
+    return MergeSemantics(
+      child: Semantics(
+      onLongPress: widget.onHold,
+      customSemanticsActions: {
+        if (widget.onRight != null && widget.right != null) CustomSemanticsAction(label: widget.right!): widget.onRight!,
+        if (widget.onLeft != null) const CustomSemanticsAction(label: 'More actions'): widget.onLeft!,
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        excludeFromSemantics: true,
+        onLongPress: widget.onHold,
+        onHorizontalDragUpdate: widget.onRight == null && widget.onLeft == null
+            ? null
+            : (d) => setState(() => _dx = (_dx + d.delta.dx).clamp(widget.onLeft == null ? 0.0 : -width / 3, widget.onRight == null ? 0.0 : width / 2)),
+        onHorizontalDragEnd: widget.onRight == null && widget.onLeft == null
+            ? null
+            : (_) {
+                final dx = _dx;
+                setState(() => _dx = 0);
+                if (dx >= _far) widget.onRight?.call();
+                if (dx <= -_far) widget.onLeft?.call();
+              },
+        child: Stack(
+          children: [
+            if (_dx != 0)
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: Container(
+                    color: look.soft,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    alignment: _dx > 0 ? Alignment.centerLeft : Alignment.centerRight,
+                    child: Text(
+                      _dx > 0 ? (widget.right ?? '') : 'Actions',
+                      maxLines: 1,
+                      style: tkText(size: 14.5, weight: 600, color: _dx > 0 ? look.accent : t.muted),
+                    ),
+                  ),
+                ),
+              ),
+            Transform.translate(
+              offset: Offset(_dx, 0),
+              child: ColoredBox(color: look.card, child: widget.child),
+            ),
+          ],
         ),
-    ],
-  );
-
-  Widget _purchasesSection(List<Map<String, dynamic>> shown) => _section(
-    title: 'To suppliers',
-    list: _purchases,
-    error: _purchasesError,
-    loading: 'Loading your orders to suppliers…',
-    waiting: shown.where(purchaseWaiting).length,
-    seeAll: 'See all your orders to suppliers',
-    onSeeAll: () => _go(SuppliesPage(auth: _auth, backLabel: 'Back to Orders')),
-    rows: [
-      for (final p in shown.take(ordersShown))
-        () {
-          final st = purchaseStatus(_str(p['status']));
-          final seller = sellerLine(p);
-          final linked = _str(p['link_id']).isNotEmpty;
-          return TkListRow(
-            title: _str(p['supplier']),
-            // Premium: the reference under the amount, one short line.
-            sub: seller.isNotEmpty ? seller : linesWords(_maps(p['lines'])),
-            amountKobo: _int(p['total_kobo']),
-            amountSub: _str(p['reference']).isEmpty ? null : _str(p['reference']),
-            status: st.label,
-            statusTone: st.tone,
-            statusAccent: _accent(context, buyStage(p)),
-            waiting: purchaseWaiting(p),
-            // A linked supplier's order has its own screen; the rest are
-            // sent, received and paid on Supplies.
-            onTap: linked ? () => _then(openPurchase(context, _auth, _str(p['id']))) : () => _go(SuppliesPage(auth: _auth, backLabel: 'Back to Orders')),
-          );
-        }(),
-    ],
-  );
+      ),
+      ),
+    );
+  }
 }
