@@ -529,7 +529,9 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     }
     final next = _str(r['next']);
     if (next.isEmpty) return;
-    await _single(next, r, said: 'Moved to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}', undo: stage);
+    // Delivered is not undone (the server does not take an order back
+    // from done): no Undo for it.
+    await _single(next, r, said: 'Moved to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}', undo: next == 'done' ? null : stage);
   }
 
   /// One order's action from its swipe or its sheet, said in the toast;
@@ -613,7 +615,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       case 'move':
         await _single(next, r, said: 'Moved to $nextName', undo: stage);
       case 'done':
-        await _single('done', r, said: 'Delivered $ref', undo: stage);
+        await _single('done', r, said: 'Delivered $ref');
     }
   }
 

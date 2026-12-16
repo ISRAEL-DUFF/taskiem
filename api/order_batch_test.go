@@ -119,6 +119,21 @@ func TestOrderBatchOverWorkflows(t *testing.T) {
 		t.Errorf("done today: %v", q["orders"])
 	}
 
+	// A batch that never answered (the server stopped under it) is taken
+	// up again after ten minutes; before then its retry waits.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO order_batches (tenant_id, user_id, key, action, created_at)
+		SELECT $1, u.id, 'lost-batch', 'ready', now() FROM users u WHERE u.email = 'ada@ada.test'`, w.biz); err != nil {
+		t.Fatal(err)
+	}
+	lost := map[string]any{"action": "ready", "references": []string{refs[0]}, "key": "lost-batch"}
+	ada.must(409, "POST", "/v1/orders/batch", lost)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE order_batches SET created_at = now() - interval '11 minutes' WHERE key = 'lost-batch'`); err != nil {
+		t.Fatal(err)
+	}
+	if res := ada.must(200, "POST", "/v1/orders/batch", lost); toJSON(res["not_moved"]) != `[{"reference":"`+refs[0]+`","why":"It is done."}]` {
+		t.Errorf("a lost batch taken up again: %v", res)
+	}
+
 	// What is refused before anything moves.
 	ada.must(400, "POST", "/v1/orders/batch", map[string]any{"action": "fly", "references": refs, "key": "k-123456"})
 	ada.must(400, "POST", "/v1/orders/batch", map[string]any{"action": "accept", "references": []string{}, "key": "k-123456"})
@@ -175,8 +190,8 @@ func TestOrderBatchLinked(t *testing.T) {
 		}
 	}
 	seller.must(200, "POST", "/v1/orders/"+ref+"/take", nil)
-	if on := seller.must(200, "GET", "/v1/trade-orders/"+ref, nil)["order"].(map[string]any)["taken"].(map[string]any); on["mine"] != true {
-		t.Errorf("the linked order's page: %v", on)
+	if o := seller.must(200, "GET", "/v1/trade-orders/"+ref, nil)["order"].(map[string]any); o["taken"].(map[string]any)["mine"] != true || o["stage"] != "to_accept" {
+		t.Errorf("the linked order's page: %v %v", o["taken"], o["stage"])
 	}
 	step("accept", "working", "accepted")
 	step("ready", "ready", "ready")

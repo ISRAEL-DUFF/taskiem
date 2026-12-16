@@ -121,6 +121,9 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 		} else if on != nil {
 			out.Order.OnIt = on
 		}
+		if err := tx.QueryRow(r.Context(), `SELECT stage FROM storefront_orders WHERE id = $1`, out.Order.ID).Scan(&out.Order.Stage); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		// A delivery's customer, for the rider while they hold it.
 		return s.openHeld(r.Context(), tx, principalFrom(r.Context()), &out.Order)
 	}); err != nil {

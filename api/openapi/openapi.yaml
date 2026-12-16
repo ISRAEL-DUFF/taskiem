@@ -72084,6 +72084,10 @@ components:
       properties:
         taken:
           $ref: '#/components/schemas/OrderOnIt'
+        stage:
+          type: string
+          enum: [to_accept, awaiting, working, working2, ready, on_the_way, done, cancelled]
+          description: Where the order is in the seller's day (on its own page)
         id:
           type: string
           format: uuid

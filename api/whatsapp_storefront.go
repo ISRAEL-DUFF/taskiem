@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -1875,6 +1876,13 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 		return c.say(ctx, s, c.t("wa.shop.ready_failed", "ref", ref, "reason", whatsapp.SafeText(plainError(err))))
 	}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		// The queue's stage moves with it (busy day): ready, as the
+		// Orders tab's Mark ready does. Already ready or further on,
+		// or someone else on it, it stays where it is.
+		if _, err := orderqueue.MoveTx(ctx, tx, c.tenant.ID, ref, orderqueue.Ready, c.p.UserID, false); err != nil &&
+			!errors.Is(err, orderqueue.ErrMove) && !errors.Is(err, orderqueue.ErrClosed) && !errors.Is(err, orderqueue.ErrNotYours) {
+			return err
+		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.order_ready", ref, map[string]any{"queued": out["queued"]})
 	}); err != nil {
 		return err

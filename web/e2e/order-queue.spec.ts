@@ -74,7 +74,7 @@ const PLACES = [
 ];
 
 /** The queue's server, stood in for: what was asked and sent. */
-async function standIn(page: Page, opts: { toAccept?: number; places?: boolean } = {}) {
+async function standIn(page: Page, opts: { toAccept?: number; places?: boolean; preparing?: Row[] } = {}) {
   const toAccept = opts.toAccept ?? 12;
   const asked: URL[] = [];
   const sent: Record<string, unknown>[] = [];
@@ -102,7 +102,7 @@ async function standIn(page: Page, opts: { toAccept?: number; places?: boolean }
         next = "c2";
       }
     }
-    if (stage === "working") orders = PREPARING;
+    if (stage === "working") orders = opts.preparing ?? PREPARING;
     if (url.searchParams.get("kind") === "linked") orders = orders.filter((o) => o.linked);
     if (url.searchParams.get("limit") === "1") orders = orders.slice(0, 1);
     return route.fulfill(json({ stage, orders, tabs: t, ...(next ? { next_cursor: next } : {}) }));
@@ -305,4 +305,28 @@ test("with none to accept it lands on the first open stage with orders, and fits
   // To accept, empty, says so.
   await page.getByRole("navigation", { name: "Stages" }).getByRole("button", { name: "To accept 0" }).click();
   await expect(page.getByText("Nothing in To accept right now.")).toBeVisible();
+});
+
+test("R on ticked orders going to different stages sends each stage's in turn", async ({ page }) => {
+  await signUp(page);
+  const q = await standIn(page, {
+    preparing: [
+      row("OR-0020", { stage: "working", stage_name: "Cutting", next: "working2", next_name: "Sewing", created_at: minsAgo(30) }),
+      row("OR-0021", { stage: "working", stage_name: "Cutting", next: "ready", next_name: "Ready", created_at: minsAgo(20) }),
+    ],
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/orders?stage=working");
+  await expect(page.getByTestId("queue-row")).toHaveCount(2);
+  await page.getByRole("checkbox", { name: "Select OR-0020" }).check();
+  await page.getByRole("checkbox", { name: "Select OR-0021" }).check();
+  await page.getByTestId("queue-head").click();
+  await page.keyboard.press("r");
+  await expect.poll(() => q.sent.length).toBe(2);
+  expect(q.sent.map((b) => [b.action, b.references])).toEqual(
+    expect.arrayContaining([
+      ["working2", ["OR-0020"]],
+      ["ready", ["OR-0021"]],
+    ]),
+  );
 });

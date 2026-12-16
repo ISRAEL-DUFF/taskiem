@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/auth.dart';
+import 'package:taskiem/chat/order_take.dart' show OrderTakeRow;
 import 'package:taskiem/chat/orders_tab.dart';
 import 'package:taskiem/chat/purchases_page.dart' show PurchasePage;
 import 'package:taskiem/chat/storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
@@ -411,6 +412,10 @@ void main() {
     await settle(t);
     expect(find.text('Delivered'), findsOneWidget);
     expect(find.text('Move to On the way'), findsOneWidget);
+    // Delivered is not undone: its toast offers no Undo.
+    await tap(t, find.text('Delivered'));
+    expect(s.batches.last, containsPair('action', 'done'));
+    expect(find.text('Undo'), findsNothing);
   });
 
   testWidgets('Take 10 takes the first ten nobody is on; selected in Ready, On the way only for deliveries', (t) async {
@@ -456,6 +461,19 @@ void main() {
     await tap(t, find.bySemanticsLabel('Let go of order AK-1'));
     expect(s.sent.last, startsWith('POST /v1/orders/AK-1/let-go'));
     expect(find.text('Nobody is on it yet'), findsOneWidget);
+  });
+
+  testWidgets('the order read again says who is on it now: nobody once they let go', (t) async {
+    final s = _Server();
+    Widget row(Map<String, dynamic> o) => TaskiemApp(mode: TkMode.light, home: OrderTakeRow(auth: auth(s), reference: 'AK-1', order: o));
+    await t.pumpWidget(row({'stage': 'working', 'taken': {'name': 'Ada Obi', 'mine': false}}));
+    await settle(t);
+    expect(find.text('Ada is on it'), findsOneWidget);
+    // Read again, nobody on it: the server leaves taken out.
+    await t.pumpWidget(row({'stage': 'working'}));
+    await settle(t);
+    expect(find.text('Nobody is on it yet'), findsOneWidget);
+    expect(find.text('Ada is on it'), findsNothing);
   });
 
   testWidgets('only what the person may see', (t) async {

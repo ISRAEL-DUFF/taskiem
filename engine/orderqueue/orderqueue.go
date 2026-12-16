@@ -211,6 +211,9 @@ func (s *Settings) Check() error {
 	if utf8.RuneCountInString(s.Working2Name) > 30 {
 		return fmt.Errorf("%w: the second step's name is at most 30 letters", ErrSettings)
 	}
+	if !s.WorkingOn && !s.ReadyOn && !s.OnTheWayOn {
+		return fmt.Errorf("%w: use at least one stage between accepting and done", ErrSettings)
+	}
 	if s.Working2Name != "" && !s.WorkingOn {
 		return fmt.Errorf("%w: a second step needs the first", ErrSettings)
 	}

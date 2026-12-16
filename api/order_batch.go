@@ -319,6 +319,18 @@ func (s *Server) orderBatch(w http.ResponseWriter, r *http.Request) {
 			fresh = true
 			return nil
 		}
+		// A batch that never answered (the server stopped under it) is
+		// taken up again after ten minutes: each order is checked anew, so
+		// those it moved are said to be moved already.
+		tag, err = tx.Exec(r.Context(), `UPDATE order_batches SET created_at = now() WHERE tenant_id = $1 AND user_id = $2 AND key = $3
+			AND result IS NULL AND created_at < now() - interval '10 minutes'`, p.TenantID, p.UserID, in.Key)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 1 {
+			fresh = true
+			return nil
+		}
 		return tx.QueryRow(r.Context(), `SELECT result FROM order_batches WHERE tenant_id = $1 AND user_id = $2 AND key = $3`, p.TenantID, p.UserID, in.Key).Scan(&kept)
 	}); err != nil {
 		s.fail(w, r, err)
@@ -334,6 +346,9 @@ func (s *Server) orderBatch(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(kept)
 		return
 	}
+	// The batch runs to its end and keeps its answer though the caller
+	// goes (a phone losing signal): its retry with the same key reads it.
+	r = r.WithContext(context.WithoutCancel(r.Context()))
 	res := orderBatchResult{Action: in.Action, Moved: []string{}, NotMoved: []orderBatchNot{}}
 	seen := map[string]bool{}
 	for _, ref := range in.References {
@@ -575,6 +590,17 @@ func (s *Server) subCall(r *http.Request, h http.HandlerFunc, params map[string]
 	h(rec, req)
 	if rec.status == 0 {
 		rec.status = http.StatusOK
+	}
+	if rec.status == http.StatusAccepted {
+		// Not taken: waiting on someone (a price below the floor, for
+		// the owner to agree).
+		var waiting struct {
+			Waiting string `json:"waiting"`
+		}
+		_ = json.Unmarshal(rec.body.Bytes(), &waiting)
+		if waiting.Waiting != "" {
+			return "It waits for the owner to agree the price."
+		}
 	}
 	if rec.status < 300 {
 		return ""

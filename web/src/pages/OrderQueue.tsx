@@ -191,7 +191,12 @@ function Queue() {
     // Read again when the list is.
   }, [stage, places.length, tabs]);
 
+  // Whether a batch is on its way now, read when a key is pressed (the
+  // state of the render that made the listener may be old: R sends each
+  // stage's orders in turn).
+  const sending = useRef(false);
   const send = async (s: Sent) => {
+    sending.current = true;
     setBusy(true);
     setFailed(null);
     try {
@@ -208,11 +213,12 @@ function Queue() {
     } catch (e) {
       setFailed({ sent: s, error: e });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
   const act = (action: BatchAction, references: string[], extra: { note?: string; moveName?: string } = {}) =>
-    references.length > 0 && !busy ? send({ action, references, key: batchKey(), ...extra }) : Promise.resolve();
+    references.length > 0 && !sending.current ? send({ action, references, key: batchKey(), ...extra }) : Promise.resolve();
 
   const list = rows ?? [];
   const chosen = list.filter((r) => selected.has(r.reference));
@@ -545,10 +551,24 @@ function Decline({ count, onCancel, onDecline }: { count: number; onCancel: () =
 /** Who is on an order, as its page's data says (`taken`). */
 export type OnItNow = { user_id: string; name: string; mine: boolean; since: string };
 
+/** What the box says of who is on the order, as its page's data says. */
+function onItWords(taken?: OnItNow): string {
+  if (!taken) return "";
+  if (taken.mine) return "You are on it.";
+  return `${taken.name.split(" ")[0] || "Someone else"} is on it.`;
+}
+
 export function OnIt({ reference, taken }: { reference: string; taken?: OnItNow }) {
   const [mine, setMine] = useState(taken?.mine ?? false);
-  const first = (taken?.name ?? "").split(" ")[0];
-  const [words, setWords] = useState(taken ? (taken.mine ? "You are on it." : `${first || "Someone else"} is on it.`) : "");
+  const [words, setWords] = useState(onItWords(taken));
+  // The page read the order again (a refresh, someone else took it or
+  // let go): its word wins over what the box last said.
+  const seen = `${taken?.user_id ?? ""}|${taken?.mine ?? ""}|${taken?.since ?? ""}`;
+  useEffect(() => {
+    setMine(taken?.mine ?? false);
+    setWords(onItWords(taken));
+    // seen is taken's identity: read again only when it changes.
+  }, [seen]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const path = `/v1/orders/${encodeURIComponent(reference)}`;

@@ -117,6 +117,14 @@ func TestStagesFollowStatus(t *testing.T) {
 	if got := w.stage("P-1"); got != "ready" {
 		t.Errorf("a rider let go: %s, want ready", got)
 	}
+	// Out with the business itself (no rider), then paid on the way: it
+	// stays on the way.
+	w.order("W-1", "chat", "accepted", 100, now)
+	w.set("W-1", "stage = 'on_the_way'")
+	w.set("W-1", "status = 'paid'")
+	if got := w.stage("W-1"); got != "on_the_way" {
+		t.Errorf("paid while out with the business: %s", got)
+	}
 	w.set("P-1", "status = 'completed'")
 	w.set("P-1", "status = 'refunded'")
 	if got := w.stage("P-1"); got != "done" {
@@ -333,6 +341,11 @@ func TestSettings(t *testing.T) {
 	}
 	if s.Name(orderqueue.Working2) != "Sewing" {
 		t.Errorf("name %q", s.Name(orderqueue.Working2))
+	}
+	none := orderqueue.Defaults()
+	none.WorkingOn, none.ReadyOn, none.OnTheWayOn = false, false, false
+	if err := none.Check(); !errors.Is(err, orderqueue.ErrSettings) {
+		t.Errorf("no stage between accepting and done: %v", err)
 	}
 	bad := orderqueue.Defaults()
 	bad.WorkingOn, bad.Working2Name = false, "Sewing"

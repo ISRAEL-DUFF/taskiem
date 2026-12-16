@@ -51,8 +51,9 @@ class _OrderTakeRowState extends State<OrderTakeRow> {
   @override
   void didUpdateWidget(OrderTakeRow old) {
     super.didUpdateWidget(old);
-    // The order read again: the server's word, when it gives one.
-    if (widget.order['taken'] is Map || widget.order.containsKey('taken')) _taken = _from(widget.order);
+    // The order read again: the server's word, always (it leaves taken
+    // out when nobody is on it: let go, or left idle).
+    if (!identical(widget.order, old.order)) _taken = _from(widget.order);
   }
 
   static ({String name, bool mine})? _from(Map<String, dynamic> o) {
