@@ -1,5 +1,5 @@
 // Money and stock, Episode 4: spend and check (money-spend-and-check). In
-// Ada's Taskiem chat she types "spent 12,000 on diesel at Total"; the reply
+// Ada's Taskiem chat she types "spent 12,000 on diesel at Bright Fuel"; the reply
 // is the expense card (Label, Paid from, When); Change opens "Change the
 // expense", she picks the label and Done, then Save. Then she types "what
 // did I spend this month?": the bars by label, and See it on Money opens
@@ -56,7 +56,7 @@ void main() {
     final draft = {
       'amount_kobo': 1200000,
       'what': 'diesel',
-      'vendor': 'Total',
+      'vendor': 'Bright Fuel',
       'label': 'Diesel',
       'channel': 'cash',
       'occurred_at': now.subtract(const Duration(minutes: 10)).toIso8601String(),
@@ -137,9 +137,9 @@ void main() {
 
     await film.tap(box, then: 0.3);
     await film.keyboard(true, kind: 'text');
-    film.say('Ada types: spent 12,000 on diesel at Total.');
+    film.say('Ada types: spent 12,000 on diesel at Bright Fuel.');
     await film.hold(0.4);
-    await film.type(box, 'spent 12,000 on diesel at Total', perKey: 0.09);
+    await film.type(box, 'spent 12,000 on diesel at Bright Fuel', perKey: 0.09);
     film.say('Tap send. Taskiem turns the sentence into an expense card.');
     await film.hold(1.2);
     await film.tap(send, then: 0.4);

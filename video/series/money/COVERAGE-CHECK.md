@@ -88,7 +88,7 @@ no POS screen; claims ("Families say they paid") only in Schools.
 | Matching | Money, **To match**; or Taskiem chat money-in card | `invoice.manage` to act, else seen only |
 | Leaks | Money, **Leaks**; or the chat's leak card | Act: `invoice.manage` (card has no buttons for others) |
 | Bank statement upload | Money, **Go to**, **Bank statement** | OS file picker (see 5) |
-| Cash and expenses | Money, Go to, **Cash and expenses**; or type "spent 12,000 on diesel at Total" in the Taskiem chat for the **expense card** (**Change**, **Save**) | `invoice.manage` |
+| Cash and expenses | Money, Go to, **Cash and expenses**; or type "spent 12,000 on diesel at Bright Fuel" in the Taskiem chat for the **expense card** (**Change**, **Save**) | `invoice.manage` |
 | Spending by label | Money, Spending card; chat answer to "what did I spend this month?" (bars, **See it on Money**); **Labels** in Money, Settings | `invoice.read`; Labels `invoice.manage` |
 | Weekly money card | Taskiem chat, Mondays | Readers of Money; others no buttons |
 | Stock page | Taskiem chat, **Open tools**, **Stock**; or Today, **Stock** tile, then its rows | `table.edit` to change |

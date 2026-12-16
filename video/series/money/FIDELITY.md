@@ -124,11 +124,11 @@ files** > the toast "Emailed to Bola Adeyemi" > the leak card ("₦1,500 more in
 for 24 hours**. **Get the statement (PDF) is on the card but not tapped** (it opens the share sheet), so
 the caption was changed to say only that the card has it. The figures, the accountant's name and email
 (bola@example.com) are the stand-in's.
-**money-spend-and-check** (37.3 s, 19:00): Chats > Taskiem > "spent 12,000 on diesel at Total" typed >
+**money-spend-and-check** (37.9 s, 19:00): Chats > Taskiem > "spent 12,000 on diesel at Bright Fuel" typed >
 the expense card (Not saved) > **Change** > **Fuel** > **Done** > **Save** (Saved) > "what did I spend
 this month?" typed > "Spent this month ₦1,285,500" with bars by label > **See it on Money** > Spending
-by label. **The reply cards are the stand-in server's.** The sentence names **Total**, a real fuel
-brand, as typed on screen and in the caption; the narration leaves it out. The month's figures are the
+by label. **The reply cards are the stand-in server's.** The sentence names **Bright Fuel**, an invented
+fuel seller, as typed on screen and in the caption; the narration leaves it out. The month's figures are the
 story's.
 **money-find-a-payment** (40.1 s, 13:00): Wallet > Recent transactions > **See all transactions** >
 **Filters** > **Money in**, **Matched** > **Apply** > **Export** (the sheet with Period, Format PDF

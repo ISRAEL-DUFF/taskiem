@@ -60,7 +60,7 @@ Rice is **₦32,500 a 25 kg bag** (Food's price).
 | take-money-out | **₦50,000** to Ada's own saved account (Ada Obi, GTBank ••6789) |
 | pay-it-back | Chidi's cancelled party tray, **₦37,500** back, "a refund" |
 | week-and-a-leak | Monday: **₦2,486,000 in, ₦1,284,000 out**; leak **₦1,500** over the agreed fee (the figures of `film_ad_where_money_went_test.dart`) |
-| spend-and-check | "spent 12,000 on diesel at Total" |
+| spend-and-check | "spent 12,000 on diesel at Bright Fuel" |
 | find-a-payment | INV-0014's ₦37,500 among the Transactions |
 | see-what-is-low | rice low (4 left), cooking oil low; Bayo Rice Mills supplies rice, **Surulere Oil Depot** (invented) the oil |
 | goods-came-in | 20 bags at ₦32,500 = **₦650,000** ordered from Bayo (PO-0013); 18 came (Not all came); **₦585,000** recorded as paid by transfer |
@@ -101,7 +101,7 @@ the Film calls. Labels are the app's own at 5436991b.
 | Film | Base | Real route and labels | Must show | Quirk |
 | --- | --- | --- | --- | --- |
 | `money-week-and-a-leak` | film `film_ad_where_money_went_test.dart` (copy; set-up `leak_card_test.dart` 128, 183; `money_week_card_test.dart` 125, 199) | Chats > **Taskiem**, Monday: the weekly money card (in, out, leaks found) > **Get the statement (PDF)** shown (stop before the share sheet) > **Send to my accountant** (**Your accountant** saved once in Money > Settings) > the leak card > **Recovered** ("How much came back?" holds ₦1,500) > **Close the leak** > "who and when", **Undo** for 24 hours. Other buttons seen: **Written off**, **Not a leak**, **Assign to** | Where the money went; one leak closed | Clock for Monday, `--time` after the card's printed time. PDF and email hand off to the phone's share sheet: cut |
-| `money-spend-and-check` | `expense_card_test.dart` 138, 223; `film_signup_test.dart` (typing) | Chats > **Taskiem** > type "spent 12,000 on diesel at Total" > the expense card (**Label**, **Paid from**, **When**) > **Change** ("Change the expense") > **Save** > then type "what did I spend this month?" > the bars, **See it on Money** > Money, the Spending card | One sentence becomes an expense; a month's spending by label | The reply cards are the server's, stood in. Needs `invoice.manage` |
+| `money-spend-and-check` | `expense_card_test.dart` 138, 223; `film_signup_test.dart` (typing) | Chats > **Taskiem** > type "spent 12,000 on diesel at Bright Fuel" > the expense card (**Label**, **Paid from**, **When**) > **Change** ("Change the expense") > **Save** > then type "what did I spend this month?" > the bars, **See it on Money** > Money, the Spending card | One sentence becomes an expense; a month's spending by label | The reply cards are the server's, stood in. Needs `invoice.manage` |
 | `money-find-a-payment` | `transactions_page_test.dart` 200, 232, 276, 313, 352; `money_page_test.dart` 239 | Wallet > Recent transactions > **See all transactions** > **Filters** (date, in or out, **Matched**) > a row: "Transaction": amount and status, **Copy reference**, **Share receipt**, **What it paid for**, **What happened**, **Not matched yet** > **Export** (PDF or CSV, **Format**, **Period**; stop at the share sheet) | Finding one payment among many | Export ends in the phone's share sheet: cut. Money's own "Money log" CSV is on Money's Download: not filmed |
 
 ### Bundle 5 (Episode 5, Count your stock)
@@ -142,7 +142,7 @@ a list of people).
 | `money-take-money-out` | 33.8 s | Wallet > Withdraw > 50000 > Continue > Withdraw ₦50,000 > PIN > "Waiting for an owner's OK" > Done | Never says the money arrived |
 | `money-pay-it-back` | 55.0 s | Orders > the red order > Chidi's order > Pay it back > account, bank > Continue > Pay ₦37,500 > PIN > Done > Mark refunded | Refund due order is the fixture's |
 | `money-week-and-a-leak` | 27.3 s | Taskiem chat, Monday's card > Send to my accountant > Email the files > the leak card > Recovered > Close the leak > Undo | Get the statement (PDF) shown, not tapped (caption changed) |
-| `money-spend-and-check` | 37.3 s | Taskiem chat > "spent 12,000 on diesel at Total" > Change > Fuel > Done > Save > "what did I spend this month?" > See it on Money | The typed sentence names a real brand (Total) |
+| `money-spend-and-check` | 37.9 s | Taskiem chat > "spent 12,000 on diesel at Bright Fuel" > Change > Fuel > Done > Save > "what did I spend this month?" > See it on Money | The typed sentence names the invented Bright Fuel |
 | `money-find-a-payment` | 40.1 s | Wallet > See all transactions > Filters (Money in, Matched) > Apply > Export (shown) > the payment > Copy reference | Export and Share receipt not tapped |
 | `money-see-what-is-low` | 28.6 s | Taskiem chat > Open tools > Stock > Open stock > Needs a look > Supplies > Approve and send | Two drafts: Bayo Rice Mills and the invented Surulere Oil Depot |
 | `money-goods-came-in` | 41.9 s | Stock > Orders to suppliers > PO-0013 > Goods came in > Not all came > 18 > Record what came > Record a payment > Record the payment | ₦585,000 recorded (what came), not ₦650,000 |
