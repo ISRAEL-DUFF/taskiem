@@ -14,10 +14,12 @@ are the Taskiem wordmark (opening and end) and taskiem.ng (end card).
 | --- | --- | --- |
 | `taskiem-berrybowl-ad-9x16.mp4` | The ad, vertical, for Status, Reels and TikTok | 0:37 |
 | `taskiem-berrybowl-ad-16x9.mp4` | The ad, widescreen | 0:37 |
-| `taskiem-berrybowl-pitch-16x9.mp4` | The main video, widescreen, for the meeting | 6:14 |
-| `taskiem-berrybowl-pitch-9x16.mp4` | The main video, vertical, to send on a phone | 6:14 |
+| `taskiem-berrybowl-short-16x9.mp4` | The short pitch, widescreen, for the meeting | 1:42 |
+| `taskiem-berrybowl-short-9x16.mp4` | The short pitch, vertical, to send on a phone | 1:42 |
+| `taskiem-berrybowl-pitch-16x9.mp4` | The full walkthrough, widescreen | 6:14 |
+| `taskiem-berrybowl-pitch-9x16.mp4` | The full walkthrough, vertical | 6:14 |
 
-The main videos are not in the repository because of their size; they were sent in the conversation.
+The two full walkthroughs are not in the repository because of their size; they were sent in the conversation.
 
 ### The ad
 
@@ -32,7 +34,21 @@ The main videos are not in the repository because of their size; they were sent 
 7. The morning briefing. "And every morning, your briefing is waiting. Sales, what's owed, what's running low."
 8. End card. "Taskiem. Run your business beside your chats."
 
-### The main video
+### The short pitch
+
+Made because the full walkthrough felt long. It keeps one or two moments from each chapter, plays the footage up to
+2.6 times faster where she types or scrolls, and narrates what Taskiem does for the owner rather than every tap:
+
+- "Running a parfait business? Taskiem's got you covered."
+- Your customer orders from your own page or the chat, checks out, gets an account number made for her order, and
+  the order shows Paid the moment her transfer lands.
+- Taskiem matches the money to the order by itself and sends the receipt.
+- The paid order lands in your chat; one tap to accept, assign a rider, follow it to the door with a photo.
+- The counter sale, the shift added up at closing (₦500 short), the morning briefing, reordering stock, and the
+  weekly money check that flags fee leaks.
+- "Taskiem. Run your business beside your chats."
+
+### The full walkthrough
 
 It follows one order from first tap to the owner's money, then the rest of the day, in five chapters. A
 cinematic scene opens each chapter: the customer at home (ordering and paying), the owner at her counter (the money
