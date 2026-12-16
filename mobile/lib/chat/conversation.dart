@@ -984,6 +984,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final composerKey = GlobalKey<ComposerState>();
   late final CardActs _acts = CardActs(
     auth: widget.data.chats.auth,
+    now: widget.data.chats.now,
     onDone: () => widget.data.pull(),
     // A document opens on its screen, or in its tool's sheet.
     onOpen: widget.onOpenDoc ?? _openDoc,
@@ -2354,7 +2355,7 @@ class _Bubble extends StatelessWidget {
       status: c.status,
       amountKobo: c.amountKobo,
       reference: card.reference,
-      onConfirm: () async => after(await openConfirmClaim(context, acts.auth, invoice: invoice, claim: c.id, from: other)),
+      onConfirm: () async => after(await openConfirmClaim(context, acts.auth, invoice: invoice, claim: c.id, from: other, now: acts.now)),
       onDecline: () async => after(await openDeclineClaim(context, acts.auth, invoice: invoice, claim: c.id, from: other, amountKobo: c.amountKobo, reference: card.reference)),
     );
     return buttons.isEmpty ? const [] : [ClaimButtons(children: buttons)];

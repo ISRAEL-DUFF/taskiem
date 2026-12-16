@@ -369,7 +369,10 @@ class CardButton extends StatelessWidget {
 /// What a card's buttons do: a step taken from the card, as the web's
 /// CardActions takes it, and the document opened.
 class CardActs {
-  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.said, this.bills, this.onTransfer, this.onWallet});
+  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.said, this.bills, this.onTransfer, this.onWallet, this.now});
+
+  /// The chat's clock ("Today" on a confirm sheet); the phone's when none.
+  final DateTime Function()? now;
 
   /// The bills read live (bill_pay_now.dart): a bill's card shows Pay by
   /// transfer and Pay from wallet when its bill says how it can be paid.
