@@ -34,6 +34,10 @@
   },
   {
     "t": 28.3,
-    "text": "Tap Record the sale to save it."
+    "text": "Tap Record the sale. The sale is saved."
+  },
+  {
+    "t": 32.1,
+    "text": "The sale is in. Tap Close to go back to the chat."
   }
 ]

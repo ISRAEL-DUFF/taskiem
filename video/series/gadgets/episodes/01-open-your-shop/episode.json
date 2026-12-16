@@ -43,50 +43,44 @@
   "narration": {
     "gadgets-open-your-shop": {
       "en": [
-        "Meet Ikenna, who runs Techline Gadgets in Ikeja. He signs up with WhatsApp, and Taskiem sends a code.",
-        "",
-        "He types the code.",
-        "Taskiem asks him to agree to the terms.",
-        "He chooses business, not workflows.",
-        "What is the business called? Techline Gadgets.",
-        "Then his own name, Ikenna Nwachukwu.",
-        "What does he sell? Phones and gadgets, number four.",
-        "How do customers pay? Cash and transfer.",
-        "Done. On Taskiem, free for fourteen days."
+        "Meet Ikenna, of Techline Gadgets.",
+        "He types his phone number and taps Continue.",
+        "Taskiem sends a code to his WhatsApp, and he types it.",
+        "He types his name and ticks that he is 18 or over.",
+        "He agrees to the terms, then taps Create.",
+        "Now the business. He taps Start something.",
+        "He picks A business, then types its name.",
+        "He chooses I sell things, then Start the business."
       ],
       "pcm": [
-        "Meet Ikenna, wey dey run Techline Gadgets for Ikeja. He sign up with WhatsApp, and Taskiem go send code.",
-        "",
-        "He dey type the code.",
-        "Taskiem go ask make he agree to the terms.",
-        "He choose business, no be workflows.",
-        "Wetin be the business name? Techline Gadgets.",
-        "Then his own name, Ikenna Nwachukwu.",
-        "Wetin he dey sell? Phones and gadgets, number four.",
-        "How customers dey pay? Cash and transfer.",
-        "E don do. Free for fourteen days."
+        "Meet Ikenna, of Techline Gadgets.",
+        "He type im phone number and tap Continue.",
+        "Taskiem send code to im WhatsApp, and he type am.",
+        "He type im name and tick say he don reach 18.",
+        "He agree to the terms, then tap Create.",
+        "Now the business. He tap Start something.",
+        "He pick A business, then type the name.",
+        "He choose I sell things, then Start the business."
       ]
     },
     "gadgets-be-found": {
       "en": [
-        "Ikenna wants resellers to find him.",
-        "He turns on Be found in Explore.",
+        "Resellers should find Techline. He taps the menu.",
+        "He opens Your business in Explore and turns on Be found.",
         "He types his area: Computer Village, Ikeja.",
-        "He picks Phones and gadgets.",
-        "Then Save.",
-        "His card shows his line and area.",
-        "Kehinde, a reseller, opens Find a business.",
-        "Techline is listed, as Phones and gadgets."
+        "Under What you sell, he picks Phones and gadgets, then Save.",
+        "His card shows what buyers will see.",
+        "Kehinde, a reseller, taps the plus.",
+        "Techline shows up in Find a business, with Connect."
       ],
       "pcm": [
-        "Ikenna want make resellers find am.",
-        "He turn on Be found for Explore.",
+        "Make resellers fit find Techline. He tap the menu.",
+        "He open Your business in Explore and turn on Be found.",
         "He type im area: Computer Village, Ikeja.",
-        "He pick Phones and gadgets.",
-        "Then Save.",
-        "Im card show im line and area.",
-        "Kehinde, reseller, open Find a business.",
-        "Techline dey list, as Phones and gadgets."
+        "Under What you sell, he pick Phones and gadgets, then Save.",
+        "Im card show wetin buyers go see.",
+        "Kehinde, reseller, tap the plus.",
+        "Techline show for Find a business, with Connect."
       ]
     }
   }

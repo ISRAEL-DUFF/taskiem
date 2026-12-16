@@ -48,43 +48,45 @@
     "gadgets-sell-at-counter": {
       "en": [
         "Maryam serves a customer: a phone and a charger.",
-        "She opens Sell.",
-        "It has storage and colours.",
-        "She picks 128 gigabytes, and Blue.",
-        "It shows how many are left. Add one.",
-        "Then one charger, at six thousand, five hundred.",
-        "Total: one hundred and ninety-one thousand, five hundred.",
-        "She chooses Transfer, as the customer paid.",
-        "She records the sale."
+        "Maryam opens Sell from the tools.",
+        "Tap Choose on the Nova X5.",
+        "She picks 128 GB and Blue.",
+        "It shows 128 GB, Blue and the count left.",
+        "One charger at ₦6,500: tap One more.",
+        "The bar shows two items, ₦191,500. Tap Next.",
+        "She picks Transfer, the way the customer paid.",
+        "She taps Record the sale.",
+        "The sale is in. She taps Close."
       ],
       "pcm": [
-        "Maryam dey serve customer: phone and charger.",
-        "She open Sell.",
-        "E get storage and colours.",
-        "She pick 128 gigabytes, and Blue.",
-        "E show how many remain. Add one.",
-        "Then one charger, for six thousand, five hundred.",
-        "Total: one hundred and ninety-one thousand, five hundred.",
-        "She choose Transfer, as the customer pay.",
-        "She record the sale."
+        "Customer buy phone and charger. Maryam dey serve am.",
+        "Maryam open Sell from the tools.",
+        "Tap Choose for Nova X5.",
+        "She pick 128 GB and Blue.",
+        "E show 128 GB, Blue and how many remain.",
+        "One charger at ₦6,500: tap One more.",
+        "Bar show two items, ₦191,500. Tap Next.",
+        "She pick Transfer, as customer pay.",
+        "She tap Record the sale.",
+        "The sale don enter. She tap Close."
       ]
     },
     "gadgets-customer-order": {
       "en": [
-        "Chiamaka messages on WhatsApp. Taskiem reads it into an order card.",
-        "The card: one Nova X5, 128 gigabytes, Blue.",
-        "She wants it delivered, so he adds the fee.",
-        "He saves the address and fee.",
-        "He taps Confirm.",
-        "The order is confirmed."
+        "Chiamaka orders on WhatsApp. Taskiem reads it into an order card.",
+        "One Nova X5, 128 GB, Blue, at ₦185,000.",
+        "He types a delivery fee of 2,000.",
+        "He taps Save to keep the fee.",
+        "The total is ₦187,000. He taps Confirm.",
+        "Confirmed: order TG-1, ₦187,000."
       ],
       "pcm": [
-        "Chiamaka message for WhatsApp. Taskiem read am into order card.",
-        "The card: one Nova X5, 128 gigabytes, Blue.",
-        "She want delivery, so he add fee.",
-        "He save the address and fee.",
-        "He tap Confirm.",
-        "The order don confirm."
+        "Chiamaka order for WhatsApp. Taskiem read am into order card.",
+        "One Nova X5, 128 GB, Blue, ₦185,000.",
+        "He type delivery fee, 2,000.",
+        "He tap Save to keep the fee.",
+        "Total na ₦187,000. He tap Confirm.",
+        "E don confirm: order TG-1, ₦187,000."
       ]
     }
   }

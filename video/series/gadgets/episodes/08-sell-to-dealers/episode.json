@@ -47,48 +47,52 @@
   "narration": {
     "gadgets-price-list": {
       "en": [
-        "A price list for resellers, shared with Kehinde.",
-        "A lower price for more.",
-        "Under Nova X5.",
-        "From ten phones, one hundred and seventy-eight thousand each.",
-        "Save.",
-        "A lowest price: one hundred and seventy-two thousand, five hundred.",
-        "Staff can agree down to it."
+        "Ikenna shares a price list with Kehinde Alabi.",
+        "He opens Price lists, then the one for Kehinde Alabi.",
+        "He taps Lower price for more.",
+        "From 10 phones, ₦178,000 each.",
+        "He taps Save, and it is kept.",
+        "He opens the list again, and from 10 phones the price is lower.",
+        "Next, Products, then the Nova X5.",
+        "On the product, he sets a lowest price: ₦172,500.",
+        "Save changes. Staff cannot go under it."
       ],
       "pcm": [
-        "Resellers price list, shared with Kehinde.",
-        "Lower price for more.",
-        "Under Nova X5.",
-        "From ten phones, one hundred and seventy-eight thousand each.",
-        "Save.",
-        "Lowest price: one hundred and seventy-two thousand, five hundred.",
-        "Staff fit agree down to am."
+        "Ikenna dey share price list with Kehinde Alabi.",
+        "He open Price lists, then the one for Kehinde Alabi.",
+        "He tap Lower price for more.",
+        "From 10 phones, ₦178,000 each.",
+        "He tap Save, and e don keep.",
+        "He open the list again, and from 10 phones the price don drop.",
+        "Next, Products, then the Nova X5.",
+        "On the product, he set lowest price: ₦172,500.",
+        "Save changes. Staff no fit go under am."
       ]
     },
     "gadgets-a-deal": {
       "en": [
-        "Kehinde makes an offer for twenty phones.",
-        "Maryam taps Counter.",
-        "She counters: three million, six hundred thousand.",
-        "She sends it.",
-        "Kehinde counters, under Ikenna's lowest price.",
+        "Kehinde offers ₦3,400,000 for 20 Nova X5.",
+        "Maryam taps Counter to ask more.",
+        "She types ₦3,600,000, which is 3% off.",
+        "She taps Send counter.",
+        "Kehinde counters ₦3,450,000, under Ikenna's lowest price.",
         "Maryam taps Accept.",
         "It waits for Ikenna's OK.",
-        "Ikenna sees it in Taskiem.",
-        "He taps Agree.",
-        "Deal agreed. The card goes."
+        "Ikenna sees it, and why it waits.",
+        "He taps Agree ₦3,450,000.",
+        "Agreed at ₦3,450,000, and the card goes."
       ],
       "pcm": [
-        "Kehinde make offer for twenty phones.",
-        "Maryam tap Counter.",
-        "She counter: three million, six hundred thousand.",
-        "She send am.",
-        "Kehinde counter, under Ikenna lowest price.",
+        "Kehinde offer ₦3,400,000 for 20 Nova X5.",
+        "Maryam tap Counter to ask more.",
+        "She type ₦3,600,000, wey be 3% off.",
+        "She tap Send counter.",
+        "Kehinde counter ₦3,450,000, under Ikenna lowest price.",
         "Maryam tap Accept.",
         "E dey wait for Ikenna OK.",
-        "Ikenna see am for Taskiem.",
-        "He tap Agree.",
-        "Dem agree the deal. The card go."
+        "Ikenna see am and why e wait.",
+        "He tap Agree ₦3,450,000.",
+        "Dem agree ₦3,450,000, and the card go."
       ]
     }
   }

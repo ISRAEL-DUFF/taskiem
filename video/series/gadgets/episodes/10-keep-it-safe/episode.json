@@ -53,41 +53,43 @@
     "gadgets-approve-a-payment": {
       "en": [
         "Maryam asks to pay Gwarzo.",
-        "He sees who asks, and how much.",
+        "The card says who asks, and how much.",
         "He taps Approve.",
-        "First payment to this account: check the details.",
-        "He adds a comment. It is recorded.",
-        "Approve, and the card clears."
+        "First payment to this account. He checks.",
+        "He adds a comment. It is recorded with his decision.",
+        "He taps Approve. It shows Approved, and the card clears."
       ],
       "pcm": [
         "Maryam ask to pay Gwarzo.",
-        "He see who ask, and how much.",
+        "The card show who ask, and how much.",
         "He tap Approve.",
-        "Na first payment to this account: check the details.",
-        "He add comment. E go dey record.",
-        "Approve, and the card go clear."
+        "Na first payment to this account.",
+        "He add comment. E dey record with im decision.",
+        "He tap Approve. E show Approved, and the card clear."
       ]
     },
     "gadgets-app-lock": {
       "en": [
         "Ikenna turns on the app lock.",
-        "In Settings, he taps App lock.",
-        "The phone checks his fingerprint.",
-        "App lock is on.",
-        "He can choose when it asks.",
+        "He taps the menu, then Settings.",
+        "He taps the App lock switch.",
+        "It asks for his fingerprint.",
+        "App lock is on, every time it opens.",
+        "He taps the row to see when it asks, then goes back.",
         "Later, he comes back.",
-        "Taskiem is locked until he proves it.",
-        "Fingerprint matched."
+        "Taskiem is locked until he unlocks it.",
+        "Fingerprint matched. Taskiem opens."
       ],
       "pcm": [
         "Ikenna turn on the app lock.",
-        "For Settings, he tap App lock.",
-        "Phone dey check im fingerprint.",
-        "App lock don on.",
-        "He fit choose when e go ask.",
+        "He tap the menu, then Settings.",
+        "He tap the App lock switch.",
+        "E ask for im fingerprint.",
+        "App lock don on, every time e open.",
+        "He tap the row to see when e go ask, then go back.",
         "Later, he come back.",
-        "Taskiem lock until he prove say na am.",
-        "Fingerprint match."
+        "Taskiem lock until he open am.",
+        "Fingerprint match. Taskiem open."
       ]
     }
   }

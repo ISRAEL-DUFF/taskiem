@@ -46,30 +46,30 @@
   "narration": {
     "gadgets-put-goods-in": {
       "en": [
-        "Ikenna puts the Nova X5 on sale.",
-        "He opens Products, then Add product.",
-        "A photo of the phone.",
+        "Ikenna puts the Nova X5 phone on sale.",
+        "He opens Products, then taps Add product.",
+        "He takes a photo of the Nova X5.",
         "He types the name, the category Phones, and the price.",
-        "Add product. The Nova X5 is in.",
-        "To sell it in sizes and colours, he opens it.",
-        "First choice: Storage, 64, 128 and 256 gigabytes.",
-        "A second choice: Colour. Black, Blue, Gold.",
-        "Nine boxes, each with its own count.",
-        "Then he changes 128 gigabytes, Blue, to twelve.",
-        "Save. Nine sizes and colours, on sale."
+        "He taps Add product, and it is in his products.",
+        "To sell it in sizes and colours, he opens the Nova X5.",
+        "First choice: Storage, with 64, 128 and 256 GB.",
+        "Then he adds a choice, Colour: Black, Blue, Gold.",
+        "Each pair gets a box of 5.",
+        "Then 128 GB, Blue becomes 12, his best seller.",
+        "Save changes: nine sizes and colours on sale."
       ],
       "pcm": [
-        "Ikenna dey put the Nova X5 for sale.",
-        "He open Products, then Add product.",
-        "Photo of the phone.",
-        "He type the name, the category Phones, and the price.",
-        "Add product. The Nova X5 don enter.",
-        "To sell am for sizes and colours, he open am.",
-        "First choice: Storage, 64, 128 and 256 gigabytes.",
-        "Second choice: Colour. Black, Blue, Gold.",
-        "Nine boxes, each get im own count.",
-        "Then he change 128 gigabytes, Blue, to twelve.",
-        "Save. Nine sizes and colours, ready to sell."
+        "Ikenna dey put Nova X5 phone for sale.",
+        "He open Products, then tap Add product.",
+        "He take photo of the Nova X5.",
+        "He type the name, category Phones, and the price.",
+        "He tap Add product, and e don enter im products.",
+        "To sell am in sizes and colours, he open the Nova X5.",
+        "First choice: Storage, with 64, 128 and 256 GB.",
+        "Then he add one choice, Colour: Black, Blue, Gold.",
+        "Each pair get box, 5 inside.",
+        "Then 128 GB, Blue become 12, im best seller.",
+        "Save changes: nine sizes and colours dey on sale."
       ]
     }
   }

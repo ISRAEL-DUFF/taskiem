@@ -8,21 +8,21 @@
   "reel": [
     {
       "film": "gadgets-open-your-shop",
-      "from": 19.8,
-      "to": 31.8,
+      "from": 22.0,
+      "to": 32.0,
       "tag": "Episode 1 · Open your shop",
-      "caption": "Ikenna signs up and sets up Techline in minutes.",
+      "caption": "Ikenna starts his business: a name, then I sell things.",
       "narration": {
-        "en": "Ikenna signs up and sets up his business in minutes.",
-        "pcm": "Ikenna sign up and set up im business for few minutes."
+        "en": "Ikenna signs up, then starts his business with a name and what he sells.",
+        "pcm": "Ikenna sign up, then start im business with name and wetin he dey sell."
       }
     },
     {
       "film": "gadgets-put-goods-in",
-      "from": 41.4,
+      "from": 43.4,
       "to": 53.4,
       "tag": "Episode 2 · Put your goods in",
-      "caption": "One phone, nine sizes and colours, each counted.",
+      "caption": "One phone, nine sizes and colours, each with a count.",
       "narration": {
         "en": "One phone in every storage and colour, each with its own count.",
         "pcm": "One phone for every storage and colour, each get im own count."
@@ -31,7 +31,7 @@
     {
       "film": "gadgets-customer-order",
       "from": 0.0,
-      "to": 13.0,
+      "to": 10.0,
       "tag": "Episode 3 · Take orders",
       "caption": "A WhatsApp order becomes an order card.",
       "narration": {
@@ -41,21 +41,21 @@
     },
     {
       "film": "gadgets-match-payment",
-      "from": 8.8,
-      "to": 21.1,
+      "from": 0.0,
+      "to": 11.0,
       "tag": "Episode 4 · Get paid",
-      "caption": "Money arrives and finds its invoice.",
+      "caption": "Money arrives, naming no invoice, and he matches it.",
       "narration": {
-        "en": "When the money arrives, he matches it to the invoice.",
-        "pcm": "When money enter, he go match am to the invoice."
+        "en": "When money arrives with no invoice named, he matches it in one tap.",
+        "pcm": "When money enter without invoice name, he go match am with one tap."
       }
     },
     {
       "film": "gadgets-deliver",
-      "from": 8.2,
-      "to": 20.0,
+      "from": 16.8,
+      "to": 27.6,
       "tag": "Episode 5 · Deliver",
-      "caption": "A rider takes it, and he follows it.",
+      "caption": "A rider takes it, and he follows it to the door.",
       "narration": {
         "en": "A rider takes the order, and Ikenna follows it to the door.",
         "pcm": "Rider go carry the order, and Ikenna go follow am reach door."
@@ -63,8 +63,8 @@
     },
     {
       "film": "gadgets-tasks-and-handover",
-      "from": 34.2,
-      "to": 46.6,
+      "from": 36.0,
+      "to": 46.5,
       "tag": "Episode 6 · Your team",
       "caption": "Maryam hands the shift over, cash counted.",
       "narration": {
@@ -75,29 +75,29 @@
     {
       "film": "gadgets-reorder",
       "from": 0.0,
-      "to": 13.2,
+      "to": 10.8,
       "tag": "Episode 7 · Your suppliers",
       "caption": "Phones running low? Reorder in a few taps.",
       "narration": {
         "en": "When the Nova X5 runs low, he reorders from Gwarzo in a few taps.",
-        "pcm": "When Nova X5 dey finish, he go reorder from Gwarzo with few taps."
+        "pcm": "When Nova X5 dey low, he go reorder from Gwarzo with few taps."
       }
     },
     {
       "film": "gadgets-a-deal",
-      "from": 16.0,
+      "from": 18.4,
       "to": 28.4,
       "tag": "Episode 8 · Sell to dealers",
-      "caption": "A deal, within the limits he sets.",
+      "caption": "A deal within his limits; the rest waits for his OK.",
       "narration": {
-        "en": "Kehinde haggles. Maryam deals within his limits, and he approves the rest.",
-        "pcm": "Kehinde dey haggle. Maryam go deal inside im limits, and he go approve the rest."
+        "en": "Maryam deals within his limits, and the rest waits for Ikenna's OK.",
+        "pcm": "Maryam dey deal inside im limits, and the rest dey wait for Ikenna OK."
       }
     },
     {
       "film": "gadgets-know-your-numbers",
       "from": 0.0,
-      "to": 10.6,
+      "to": 10.8,
       "tag": "Episode 9 · Know your numbers",
       "caption": "His morning, in one card.",
       "narration": {

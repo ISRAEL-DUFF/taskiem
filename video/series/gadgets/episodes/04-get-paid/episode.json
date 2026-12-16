@@ -47,46 +47,40 @@
   "narration": {
     "gadgets-send-invoice": {
       "en": [
-        "Okoro and Sons bought ten tablets.",
-        "Ikenna opens the tools.",
-        "He taps Invoices.",
-        "Then New invoice.",
-        "Who it is for, and a phone number.",
-        "What it is for, and how much: one million, two hundred thousand.",
-        "Send it: they get a pay link by text.",
-        "The invoice shows as Sent."
+        "Ikenna invoices Okoro and Sons.",
+        "He opens the chat's tools.",
+        "Then he taps Invoices.",
+        "He taps New invoice.",
+        "He picks Okoro and Sons Ltd, and adds their phone number.",
+        "He writes what it is for, and the amount: ₦1,200,000.",
+        "He taps Send it. Taskiem texts them the link.",
+        "Back in Invoices, INV-0014 shows as Sent."
       ],
       "pcm": [
-        "Okoro and Sons don buy tablets.",
-        "Ikenna open the tools.",
-        "He tap Invoices.",
-        "Then New invoice.",
-        "Who e be for, and phone number.",
-        "Wetin e be for, and how much: one million, two hundred thousand.",
-        "Send am: dem go get pay link for text.",
-        "The invoice show as Sent."
+        "Ikenna go invoice Okoro and Sons.",
+        "He open the chat tools.",
+        "Then he tap Invoices.",
+        "He tap New invoice.",
+        "He pick Okoro and Sons Ltd, and add dem phone number.",
+        "He write wetin e be for, and the amount: ₦1,200,000.",
+        "He tap Send it. Taskiem text dem the link.",
+        "Back for Invoices, INV-0014 show say e don send."
       ]
     },
     "gadgets-match-payment": {
       "en": [
-        "A transfer arrives.",
-        "Ikenna opens the tools, then Money.",
-        "He taps To match.",
-        "The payment: one million, two hundred thousand.",
-        "Match to an invoice.",
-        "He picks Okoro and Sons' invoice.",
-        "Match it, and it counts towards the invoice.",
-        "Back in Invoices, it shows as Paid."
+        "A transfer of ₦1,200,000 arrives, naming no invoice.",
+        "The card lists INV-0014, Okoro's invoice.",
+        "One tap: Match to INV-0014.",
+        "Matched. INV-0014 is now paid.",
+        "In the chat's tools, Invoices shows INV-0014 as Paid."
       ],
       "pcm": [
-        "Transfer enter.",
-        "Ikenna open the tools, then Money.",
-        "He tap To match.",
-        "The payment: one million, two hundred thousand.",
-        "Match to an invoice.",
-        "He pick Okoro and Sons invoice.",
-        "Match am, and e go count for the invoice.",
-        "Back for Invoices, e show as Paid."
+        "Transfer of ₦1,200,000 enter, but no invoice name.",
+        "The card list INV-0014, Okoro invoice.",
+        "One tap: Match to INV-0014.",
+        "E don match. INV-0014 don pay.",
+        "For the chat tools, Invoices show INV-0014 as Paid."
       ]
     }
   }

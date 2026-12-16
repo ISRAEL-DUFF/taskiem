@@ -47,56 +47,54 @@
   "narration": {
     "gadgets-add-staff": {
       "en": [
-        "Ikenna adds Maryam to the team.",
+        "Ikenna adds Maryam, his sales attendant.",
+        "Under Your team, he taps Staff.",
         "He taps Add staff.",
-        "He types her name and phone number.",
-        "She will be a shift manager.",
-        "He sends the invitation, and Taskiem messages her.",
-        "She waits until she says yes.",
-        "Then Maryam is on the Team page."
+        "He types Maryam's name and her mobile number.",
+        "What she does: a shift manager.",
+        "He taps Send the invitation, and Maryam gets it on WhatsApp.",
+        "She waits under Waiting to join until she says yes.",
+        "Now Maryam is on the Team page."
       ],
       "pcm": [
-        "Ikenna dey add Maryam to the team.",
+        "Ikenna dey add Maryam, im sales attendant.",
+        "For Your team, he tap Staff.",
         "He tap Add staff.",
-        "He type her name and phone number.",
-        "She go be shift manager.",
-        "He send the invitation, Taskiem go message her.",
-        "She go wait till she yes.",
-        "Then Maryam dey the Team page."
+        "He type Maryam name and her mobile number.",
+        "Wetin she dey do: shift manager.",
+        "He tap Send the invitation, and Maryam get am for WhatsApp.",
+        "She dey wait under Waiting to join till she talk yes.",
+        "Now Maryam dey for the Team page."
       ]
     },
     "gadgets-tasks-and-handover": {
       "en": [
-        "Ikenna gives Maryam a task.",
-        "He taps Give a task.",
-        "He writes it: count the chargers by two.",
+        "Ikenna has a job for Maryam. He opens the tools.",
+        "He taps Tasks, then Give a task.",
+        "He writes the task: Count the chargers by 2pm.",
         "He chooses Maryam.",
-        "Maryam hears it in her chat.",
-        "The task shows under Everyone's.",
-        "On Maryam's phone, a task waits.",
-        "She opens Your tasks.",
-        "She counts the chargers, and taps Done.",
-        "At closing, Maryam opens the tools.",
-        "She taps Handover.",
-        "Taskiem adds up the shift.",
+        "He taps Give the task.",
+        "Under Everyone's, the task is open.",
+        "On Maryam's phone, she opens the tools and taps Tasks.",
+        "The task is waiting. When it is finished, she taps Done.",
+        "At closing, she opens the tools and taps Handover.",
+        "Taskiem adds up ₦428,500 in 11 sales.",
         "She counts the cash drawer.",
-        "Taskiem says it is five hundred naira short."
+        "The cash is ₦500 short. She taps Hand over."
       ],
       "pcm": [
-        "Ikenna give Maryam task.",
-        "He tap Give a task.",
-        "He write am: count the chargers by two.",
+        "Ikenna get job for Maryam. He open the tools.",
+        "He tap Tasks, then Give a task.",
+        "He write the task: Count the chargers by 2pm.",
         "He choose Maryam.",
-        "Maryam go hear am for her chat.",
-        "The task show under Everyone's.",
-        "For Maryam phone, task dey wait.",
-        "She open Your tasks.",
-        "She count the chargers, and tap Done.",
-        "For closing, Maryam open the tools.",
-        "She tap Handover.",
-        "Taskiem go add up the shift.",
+        "He tap Give the task.",
+        "Under Everyone's, the task dey open.",
+        "For Maryam phone, she open the tools and tap Tasks.",
+        "The task dey wait. When she finish, she tap Done.",
+        "For closing, she open the tools and tap Handover.",
+        "Taskiem add up ₦428,500 for 11 sales.",
         "She count the cash drawer.",
-        "Taskiem talk say e short by five hundred naira."
+        "Cash short by ₦500. She tap Hand over."
       ]
     }
   }

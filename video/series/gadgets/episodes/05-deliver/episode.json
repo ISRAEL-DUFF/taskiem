@@ -47,23 +47,27 @@
     "gadgets-deliver": {
       "en": [
         "Chiamaka's order needs a rider.",
-        "Ikenna taps Assign rider.",
-        "Emeka is free, and covers Ikeja.",
-        "Later, the Orders tab lists the order.",
-        "Emeka is offered it.",
-        "Emeka accepts.",
-        "He picks it up. On the way.",
-        "Delivered, paid in cash at the door."
+        "In Chats, he opens Taskiem.",
+        "He taps Assign rider.",
+        "He picks Emeka, who covers Ikeja.",
+        "Then he taps Orders.",
+        "The Orders tab lists the order. He opens it.",
+        "Emeka is offered the delivery.",
+        "Emeka accepts. His name shows.",
+        "Emeka picks it up, on the way.",
+        "Delivered, and paid ₦187,000 in cash."
       ],
       "pcm": [
-        "Chiamaka order need rider.",
-        "Ikenna tap Assign rider.",
-        "Emeka free, and e dey cover Ikeja.",
-        "Later, the Orders tab go list the order.",
+        "Chiamaka order don confirm. E need rider.",
+        "For Chats, he open Taskiem.",
+        "He tap Assign rider.",
+        "He pick Emeka, wey cover Ikeja.",
+        "Then he tap Orders.",
+        "Orders tab list the order. He open am.",
         "Dem offer Emeka the delivery.",
-        "Emeka accept.",
-        "E pick am up. E dey road.",
-        "E don deliver, dem pay cash for door."
+        "Emeka accept. Im name show.",
+        "Emeka carry am. E dey road.",
+        "E don reach, and dem pay ₦187,000 cash."
       ]
     }
   }

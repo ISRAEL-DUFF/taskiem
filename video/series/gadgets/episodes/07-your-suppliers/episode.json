@@ -47,34 +47,36 @@
   "narration": {
     "gadgets-find-a-supplier": {
       "en": [
-        "Ikenna needs phones. He opens Find a business.",
-        "He searches for phones.",
-        "Gwarzo Distributors is listed. He taps Connect.",
-        "The request goes to Alhaji Gwarzo, and the card says Requested."
+        "Ikenna needs phones, so he opens Chats.",
+        "He taps the plus, then Find a business.",
+        "He types phones in the search box.",
+        "Gwarzo Distributors of Kano is listed. He taps Connect.",
+        "The request goes to Alhaji Gwarzo. It says Requested."
       ],
       "pcm": [
-        "Ikenna need phones. He open Find a business.",
-        "He search for phones.",
-        "Gwarzo Distributors dey the list. He tap Connect.",
-        "The request go to Alhaji Gwarzo, and the card talk Requested."
+        "Ikenna need phones, so he open Chats.",
+        "He tap the plus, then Find a business.",
+        "He type phones for the search box.",
+        "Gwarzo Distributors of Kano dey there. He tap Connect.",
+        "Request go reach Alhaji Gwarzo. E show Requested."
       ]
     },
     "gadgets-reorder": {
       "en": [
-        "Nova X5, 128 gigabytes, Blue, is low. Taskiem says so.",
-        "Reorder twenty.",
-        "Gwarzo's price list opens, with the order filled in.",
-        "He taps Review order.",
-        "Twenty phones: two million, eight hundred thousand naira. Place order.",
-        "The order is sent."
+        "Nova X5, 128 GB, Blue is low: 2 left.",
+        "Reorder 20 from Gwarzo.",
+        "Gwarzo's price list opens, with 20 phones inside.",
+        "Then he taps Review order.",
+        "Twenty phones at ₦140,000 make ₦2,800,000. Place order.",
+        "The order goes, and the card clears."
       ],
       "pcm": [
-        "Nova X5, 128 gigabytes, Blue, don low. Taskiem talk am.",
-        "Reorder twenty.",
-        "Gwarzo price list open, with the order don fill.",
-        "He tap Review order.",
-        "Twenty phones: two million, eight hundred thousand naira. Place order.",
-        "The order don go."
+        "Nova X5, 128 GB, Blue dey low: 2 remain.",
+        "Reorder 20 from Gwarzo.",
+        "Gwarzo price list open, with 20 phones inside.",
+        "Then he tap Review order.",
+        "Twenty phones at ₦140,000 na ₦2,800,000. He tap Place order.",
+        "Order go, and the card clear."
       ]
     }
   }
