@@ -11722,6 +11722,14 @@
       "text": "This request don close.",
       "reviewed": false
     },
+    "wa.approval.closed_expired": {
+      "text": "This request don expire.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "Dem don cancel this request.",
+      "reviewed": false
+    },
     "wa.approval.someone": {
       "text": "person",
       "reviewed": false

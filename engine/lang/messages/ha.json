@@ -11486,6 +11486,14 @@
       "text": "An rufe wannan buƙatar.",
       "reviewed": false
     },
+    "wa.approval.closed_expired": {
+      "text": "Wannan buƙatar ta ƙare.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "An soke wannan buƙatar.",
+      "reviewed": false
+    },
     "wa.approval.someone": {
       "text": "wani",
       "reviewed": false

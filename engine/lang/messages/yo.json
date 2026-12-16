@@ -11487,6 +11487,14 @@
       "text": "A ti ti ìbéèrè yìí.",
       "reviewed": false
     },
+    "wa.approval.closed_expired": {
+      "text": "Ìbéèrè yìí ti parí àkókò rẹ̀.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "A ti fagilé ìbéèrè yìí.",
+      "reviewed": false
+    },
     "wa.approval.someone": {
       "text": "ẹnìkan",
       "reviewed": false

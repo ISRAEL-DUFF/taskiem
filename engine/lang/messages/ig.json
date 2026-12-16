@@ -11486,6 +11486,14 @@
       "text": "Emechiela arịrịọ a.",
       "reviewed": false
     },
+    "wa.approval.closed_expired": {
+      "text": "Oge arịrịọ a agafeela.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "A kagburu arịrịọ a.",
+      "reviewed": false
+    },
     "wa.approval.someone": {
       "text": "onye ọzọ",
       "reviewed": false

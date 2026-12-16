@@ -19,8 +19,12 @@ package api
 //
 // A message is dealt with once (closed_at), right after a decision made in
 // Taskiem, and by the notifier's tick for anything else (a decision made
-// elsewhere, an approval that expired or was cancelled). One that cannot be
-// changed (too old, deleted, the person unlinked) is let go.
+// elsewhere, an approval that expired or was cancelled). Whoever closes it
+// claims it first (closing_until), so that two ticks, or a decision and a
+// tick, never both send. closed_at is set once the send or edit went; a
+// temporary failure (flood control, a timeout, a 5xx) is tried again on a
+// later tick, after a wait, up to closeMaxTries times. One that cannot be
+// changed (too old, deleted, the person unlinked) is let go at once.
 
 import (
 	"context"
@@ -32,10 +36,24 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
+
+// closeMaxTries bounds the tries to close one message; after the last
+// failure it is let go (closed_at with close_error).
+const closeMaxTries = 5
+
+// closeLease is how long a claim to close messages holds: longer than a
+// batch of sends takes, so a crash leaves them to a later tick.
+const closeLease = 30 * time.Minute
+
+// errCannotClose is a message its chat app cannot change.
+var errCannotClose = errors.New("the chat app cannot change a message")
 
 // keepApprovalMessage remembers an approval request sent on a chat app (its
 // platform id), to be closed once the approval is decided.
@@ -76,6 +94,10 @@ type closingMessage struct {
 	decision, by, via  string
 	byUser             uuid.UUID
 	decidedAt          *time.Time
+	// status is the approval's as it stands (open, approved, rejected,
+	// expired, cancelled); tries the failed tries to close it so far.
+	status string
+	tries  int
 }
 
 // closeApprovalMessages closes the tenant's requests' messages whose
@@ -85,19 +107,23 @@ type closingMessage struct {
 func (s *Server) closeApprovalMessages(ctx context.Context, tenant uuid.UUID, run *uuid.UUID, step string) error {
 	var due []closingMessage
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		// The vote told: the one that ended it (its decision is the
+		// approval's), else their own, else the latest.
 		rows, err := tx.Query(ctx, `SELECT m.id, m.run_id, m.step_id, m.channel, m.message_id, m.user_id, w.name,
 				COALESCE(NULLIF(taskiem_step_name(wv.definition, m.step_id), ''), m.step_id),
 				r.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') AND m.step_id = 'decide',
-				d.decision, COALESCE(u.name, ''), COALESCE(d.channel, ''), d.user_id, d.decided_at
+				d.decision, COALESCE(u.name, ''), COALESCE(d.channel, ''), d.user_id, d.decided_at, a.status, m.close_tries
 			FROM approval_messages m
 			JOIN approvals a ON a.run_id = m.run_id AND a.step_id = m.step_id
 			JOIN runs r ON r.id = m.run_id JOIN workflows w ON w.id = r.workflow_id
 			JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
 			LEFT JOIN LATERAL (SELECT x.decision, x.channel, x.user_id, x.decided_at FROM approval_decisions x
 				WHERE x.run_id = m.run_id AND x.step_id = m.step_id
-				ORDER BY (x.user_id = m.user_id) DESC, x.decided_at DESC LIMIT 1) d ON true
+				ORDER BY (x.decision = a.status) DESC, (x.user_id = m.user_id) DESC, x.decided_at DESC LIMIT 1) d ON true
 			LEFT JOIN users u ON u.id = d.user_id
 			WHERE m.tenant_id = $1 AND m.closed_at IS NULL AND ($2::uuid IS NULL OR (m.run_id = $2 AND m.step_id = $3))
+			  AND (m.close_next_at IS NULL OR m.close_next_at <= now())
+			  AND (m.closing_until IS NULL OR m.closing_until < now())
 			  AND (a.status <> 'open' OR a.level > m.level
 			       OR EXISTS (SELECT 1 FROM approval_decisions x WHERE x.run_id = m.run_id AND x.step_id = m.step_id AND x.user_id = m.user_id))
 			ORDER BY m.sent_at LIMIT 100
@@ -108,7 +134,7 @@ func (s *Server) closeApprovalMessages(ctx context.Context, tenant uuid.UUID, ru
 		due, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (closingMessage, error) {
 			var c closingMessage
 			var decision *string
-			err := r.Scan(&c.id, &c.run, &c.step, &c.channel, &c.msg, &c.user, &c.workflow, &c.stepName, &c.shop, &decision, &c.by, &c.via, &c.byUser, &c.decidedAt)
+			err := r.Scan(&c.id, &c.run, &c.step, &c.channel, &c.msg, &c.user, &c.workflow, &c.stepName, &c.shop, &decision, &c.by, &c.via, &c.byUser, &c.decidedAt, &c.status, &c.tries)
 			if decision != nil {
 				c.decision = *decision
 			}
@@ -121,7 +147,9 @@ func (s *Server) closeApprovalMessages(ctx context.Context, tenant uuid.UUID, ru
 		for i, c := range due {
 			ids[i] = c.id
 		}
-		_, err = tx.Exec(ctx, `UPDATE approval_messages SET closed_at = now() WHERE tenant_id = $1 AND id = ANY ($2)`, tenant, ids)
+		// Claimed: no other tick or decision sends these while they go.
+		_, err = tx.Exec(ctx, `UPDATE approval_messages SET closing_until = now() + make_interval(secs => $3) WHERE tenant_id = $1 AND id = ANY ($2)`,
+			tenant, ids, closeLease.Seconds())
 		return err
 	})
 	if err != nil || len(due) == 0 {
@@ -138,17 +166,66 @@ func (s *Server) closeApprovalMessages(ctx context.Context, tenant uuid.UUID, ru
 	ctx = unkept(ctx)
 	var errs []error
 	for _, c := range due {
-		if err := s.closeApprovalMessage(ctx, tenant, name, c); err != nil {
-			why := truncateErr(err)
-			if dbErr := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-				_, err := tx.Exec(ctx, `UPDATE approval_messages SET close_error = $3 WHERE tenant_id = $1 AND id = $2`, tenant, c.id, why)
-				return err
-			}); dbErr != nil {
-				errs = append(errs, dbErr)
+		err := s.closeApprovalMessage(ctx, tenant, name, c)
+		if dbErr := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var err2 error
+			switch tries := c.tries + 1; {
+			case err == nil:
+				_, err2 = tx.Exec(ctx, `UPDATE approval_messages SET closed_at = now(), close_error = NULL, closing_until = NULL WHERE tenant_id = $1 AND id = $2`,
+					tenant, c.id)
+			case closeFailedForGood(err) || tries >= closeMaxTries:
+				_, err2 = tx.Exec(ctx, `UPDATE approval_messages SET closed_at = now(), close_error = $3, close_tries = $4, closing_until = NULL
+					WHERE tenant_id = $1 AND id = $2`, tenant, c.id, truncateErr(err), tries)
+			default:
+				_, err2 = tx.Exec(ctx, `UPDATE approval_messages SET close_error = $3, close_tries = $4, closing_until = NULL,
+						close_next_at = now() + make_interval(secs => $5)
+					WHERE tenant_id = $1 AND id = $2`, tenant, c.id, truncateErr(err), tries, closeRetryAfter(err, tries).Seconds())
 			}
+			return err2
+		}); dbErr != nil {
+			errs = append(errs, dbErr)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// closeFailedForGood reports whether a failure to close a message will not
+// mend by trying again: the message deleted or no longer changeable, the
+// person unlinked or blocked the bot, a refusal that is not about load. A
+// timeout, flood control (429) or the platform's 5xx is temporary.
+func closeFailedForGood(err error) bool {
+	if errors.Is(err, whatsapp.ErrNothingToSend) || errors.Is(err, telegram.ErrBlocked) || errors.Is(err, errCannotClose) ||
+		errors.Is(err, effects.ErrFatal) || errors.Is(err, connector.ErrCredentialsRejected) {
+		return true
+	}
+	refused := func(status int) bool {
+		return status >= 400 && status < 500 && status != 408 && status != 429
+	}
+	var te *telegram.APIError
+	if errors.As(err, &te) {
+		return refused(te.Status)
+	}
+	var ge *whatsapp.GraphError
+	if errors.As(err, &ge) {
+		return refused(ge.Status)
+	}
+	var he *connector.HTTPError
+	if errors.As(err, &he) {
+		return refused(he.Status)
+	}
+	return false
+}
+
+// closeRetryAfter is the wait before the next try to close a message
+// after tries failures: the outbox's backoff (1, 4, 16, 64 minutes), or
+// longer when the platform asked for it.
+func closeRetryAfter(err error, tries int) time.Duration {
+	wait := whatsapp.OutboxBackoff(tries)
+	var ra interface{ RetryAfterDelay() time.Duration }
+	if errors.As(err, &ra) && ra.RetryAfterDelay() > wait {
+		wait = ra.RetryAfterDelay()
+	}
+	return wait
 }
 
 // closeApprovalMessage says, on its chat app, how one request ended.
@@ -171,7 +248,7 @@ func (s *Server) closeApprovalMessage(ctx context.Context, tenant uuid.UUID, ten
 	}
 	ed, ok := ch.(chatEditor)
 	if !ok {
-		return fmt.Errorf("%s cannot change a message", c.channel)
+		return fmt.Errorf("%s: %w", c.channel, errCannotClose)
 	}
 	title := whatsapp.SafeText(c.workflow) + " · " + whatsapp.SafeText(c.stepName)
 	return ed.Edit(ctx, addr, c.msg, whatsapp.Message{Tenant: tenant, Text: ch.Prefix(tenantName) + title + "\n\n" + words})
@@ -179,8 +256,18 @@ func (s *Server) closeApprovalMessage(ctx context.Context, tenant uuid.UUID, ten
 
 // approvalClosedWords say how a request ended: "Accepted by Ada, 14:02."
 // on a shop's order, "Approved by Ada, 14:02." on anything else, or that
-// it is closed (expired, cancelled).
+// it expired, was cancelled or is closed. A vote is told only where the
+// approval ended with it, or is still open (a later level, their own vote):
+// one that expired after a level 1 vote says it expired.
 func approvalClosedWords(l lang.Tag, c closingMessage) string {
+	switch c.status {
+	case "expired", "cancelled":
+		return tr(l, "wa.approval.closed_"+c.status)
+	case "approved", "rejected":
+		if c.decision != c.status {
+			return tr(l, "wa.approval.closed_now")
+		}
+	}
 	if c.decision == "" || c.decidedAt == nil {
 		return tr(l, "wa.approval.closed_now")
 	}

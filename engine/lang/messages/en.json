@@ -13247,7 +13247,17 @@
     "wa.approval.closed_now": {
       "text": "This request is closed.",
       "reviewed": true,
-      "context": "A request expired or cancelled, its buttons taken away"
+      "context": "A request closed with no vote to tell (decided some other way), its buttons taken away"
+    },
+    "wa.approval.closed_expired": {
+      "text": "This request expired.",
+      "reviewed": true,
+      "context": "A request that expired before it was decided, its buttons taken away"
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "This request was cancelled.",
+      "reviewed": true,
+      "context": "A request cancelled before it was decided (the run stopped), its buttons taken away"
     },
     "wa.approval.someone": {
       "text": "someone",
