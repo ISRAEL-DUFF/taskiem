@@ -11465,6 +11465,46 @@
     "receipt.they_paid.other": {
       "text": "{payer} kwụrụ {amount}",
       "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} nabatara ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} jụrụ ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} kwadoro ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} jụrụ ya, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "Emechiela arịrịọ a.",
+      "reviewed": false
+    },
+    "wa.approval.closed_expired": {
+      "text": "Oge arịrịọ a agafeela.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "A kagburu arịrịọ a.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "onye ọzọ",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "E zigara ya na {channel}",
+      "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Ụlọ ahịa gị ka na-egosi ọnụahịa ochie. Ọ ga-agbanwe n'ime nkeji 15.",
+      "reviewed": false
     }
   }
 }

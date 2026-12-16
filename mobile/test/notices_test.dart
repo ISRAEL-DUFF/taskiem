@@ -108,7 +108,7 @@ void main() {
     }
   }
 
-  Future<List<http.Request>> open(WidgetTester t, {TkMode mode = TkMode.light}) async {
+  Future<List<http.Request>> open(WidgetTester t, {TkMode mode = TkMode.light, List<Map<String, Object?>>? messages}) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -117,7 +117,7 @@ void main() {
     final chats = ChatsData(
       f.auth(also: (req) async {
         if (req.method == 'GET' && req.url.path == '/v1/taskiem-chat') {
-          return http.Response(jsonEncode({'messages': req.url.queryParameters.containsKey('after') ? [] : _messages}), 200, headers: _json);
+          return http.Response(jsonEncode({'messages': req.url.queryParameters.containsKey('after') ? [] : messages ?? _messages}), 200, headers: _json);
         }
         if (req.method == 'POST' && req.url.path.startsWith('/v1/approvals/')) {
           sent.add(req);
@@ -240,6 +240,26 @@ void main() {
     await settle(t);
     expect(jsonDecode(sent.single.body), {'decision': 'rejected'});
     expect(find.text('You rejected this'), findsOneWidget);
+  });
+
+  testWidgets('one approval, one card: a second send naming it stays its words', (t) async {
+    final twice = [
+      ..._messages.take(2),
+      {
+        'id': 'ap1b',
+        'channel': 'whatsapp',
+        'inbound': false,
+        'kind': 'text',
+        'text': 'Sent to WhatsApp',
+        'created_at': '2026-11-11T13:09:30Z',
+        'approval': _orderApproval,
+      },
+    ];
+    await open(t, messages: twice);
+    await seeInThread(t, find.text('Approve this order?'));
+    expect(find.text('Approve this order?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('approval-ap1b')), findsNothing);
+    expect(find.textContaining('Sent to WhatsApp', findRichText: true), findsOneWidget);
   });
 
   test('an approval expires in Lagos time, its day in words', () {

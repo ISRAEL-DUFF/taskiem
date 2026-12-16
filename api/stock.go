@@ -1273,9 +1273,6 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.SyncStorefront(r.Context(), p.TenantID); err != nil {
-		s.Logger.Warn("stock: refreshing the catalogue", "tenant", p.TenantID, "err", err)
-	}
 	// Its sizes and colours follow it: name, details, and the price of
 	// those without their own.
 	newName := ""
@@ -1306,6 +1303,15 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mirrorPrices(r.Context(), p.TenantID, due)
 	}
+	// The shop's copy last, its sizes following it already: a price
+	// reaches the shop and its orders at once, or the owner is told it
+	// did not (docs/spec/storefronts.md, "Prices at once").
+	shopNote := ""
+	if in.PriceKobo != nil {
+		shopNote = s.syncShopPrices(r.Context(), p.TenantID)
+	} else if err := s.SyncStorefront(r.Context(), p.TenantID); err != nil {
+		s.Logger.Warn("stock: refreshing the catalogue", "tenant", p.TenantID, "err", err)
+	}
 	it, err := s.stockItem(r.Context(), p.TenantID, sh, id)
 	if err != nil {
 		s.stockFail(w, r, err)
@@ -1333,7 +1339,11 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.diaryChange(r.Context(), p, lines...)
-	writeJSON(w, http.StatusOK, map[string]any{"item": it})
+	out := map[string]any{"item": it}
+	if shopNote != "" {
+		out["shop_note"] = shopNote
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // moveStock is POST /v1/stock/movements, with an Idempotency-Key: goods

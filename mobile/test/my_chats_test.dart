@@ -481,7 +481,7 @@ void main() {
     expect(placed[0].headers['Idempotency-Key'], placed[1].headers['Idempotency-Key'], reason: 'tried again, one key');
     expect(api.body(placed[1]), {
       'lines': [
-        {'item_id': 'i1', 'quantity': 2},
+        {'item_id': 'i1', 'quantity': 2, 'seen_price_kobo': 250000},
       ],
       'fulfilment': 'delivery',
       'zone': 'Yaba',

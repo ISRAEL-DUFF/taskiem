@@ -1851,7 +1851,11 @@ func (s *Server) markCardsPayable(ctx context.Context, person, business uuid.UUI
 			}
 		}
 	}
-	if len(refs)+len(invoices) == 0 || business == uuid.Nil || !s.youWalletReady(ctx, person) {
+	if len(refs)+len(invoices) == 0 || business == uuid.Nil {
+		return
+	}
+	s.markCardsPaying(ctx, person, business, out)
+	if !s.youWalletReady(ctx, person) {
 		return
 	}
 	keys := map[string]string{}
@@ -1901,6 +1905,56 @@ func (s *Server) markCardsPayable(ctx context.Context, person, business uuid.UUI
 			c.PayFromWallet = payable["order:"+c.Reference] && c.Invoice == nil
 		case "invoice":
 			c.PayFromWallet = payable["invoice:"+c.InvoiceID]
+		}
+	}
+}
+
+// markCardsPaying sets wallet_paying_kobo on the order and invoice cards
+// of the person's chat with business (their side only) that their own
+// wallet is paying now: on its way, or paid and not yet counted. Read from
+// their own money space, so it holds when the chat is opened again.
+func (s *Server) markCardsPaying(ctx context.Context, person, business uuid.UUID, out []personMessage) {
+	space, err := s.moneySpaceOf(ctx, person)
+	if err != nil || space == uuid.Nil {
+		return
+	}
+	paying := map[string]int64{}
+	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT y.kind, y.reference, y.amount_kobo FROM you_pays y
+			WHERE y.tenant_id = $1 AND y.business_id = $2 AND y.kind IN ('order', 'invoice')
+			  AND (y.state = 'live' OR (y.state = 'paid' AND y.settled_at IS NULL))`, space, business)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var kind, ref string
+			var kobo int64
+			if err := rows.Scan(&kind, &ref, &kobo); err != nil {
+				return err
+			}
+			paying[kind+":"+ref] += kobo
+		}
+		return rows.Err()
+	}); err != nil {
+		s.warn("you: what the wallet is paying in a chat", "err", err)
+		return
+	}
+	if len(paying) == 0 {
+		return
+	}
+	for i := range out {
+		c := out[i].Card
+		if c == nil || out[i].Mine {
+			continue
+		}
+		switch c.Type {
+		case "order", "pay":
+			if c.Invoice == nil {
+				c.WalletPayingKobo = paying["order:"+c.Reference]
+			}
+		case "invoice":
+			c.WalletPayingKobo = paying["invoice:"+c.InvoiceID]
 		}
 	}
 }

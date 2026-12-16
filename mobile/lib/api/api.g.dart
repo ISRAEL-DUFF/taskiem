@@ -6994,7 +6994,7 @@ class PersonMessage {
 /// voided, read live) or a credit note (`credit`), both written by Taskiem for
 /// the business.
 class CustomerCard {
-  const CustomerCard({this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.waysToPay});
+  const CustomerCard({this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.walletPayingKobo, this.waysToPay});
 
   /// On the person's side only, on an invoice card still due: "I paid another
   /// way" (POST /v1/me/chats/{id}/invoices/{invoice}/declare)
@@ -7044,6 +7044,11 @@ class CustomerCard {
   final int? totalKobo;
   final String type;
   final String? url;
+  /// On the person's side only, as messages are read: what the person's own
+  /// Taskiem wallet is paying of this order or invoice now (on its way, or paid
+  /// and not yet counted by the business). Show "Paying ₦X…" in place of
+  /// the card's ways to pay. Absent otherwise.
+  final int? walletPayingKobo;
   /// On the person's side only, as messages are read, on an invoice or order
   /// card still due: the buttons to show. `transfer` (POST
   /// /v1/me/chats/{id}/invoices/{invoice}/transfer or /orders/{ref}/transfer:
@@ -7078,6 +7083,7 @@ class CustomerCard {
         totalKobo: j['total_kobo'] == null ? null : (j['total_kobo'] as num).toInt(),
         type: j['type'] as String,
         url: j['url'] == null ? null : j['url'] as String,
+        walletPayingKobo: j['wallet_paying_kobo'] == null ? null : (j['wallet_paying_kobo'] as num).toInt(),
         waysToPay: j['ways_to_pay'] == null ? null : (j['ways_to_pay'] as List).map((e) => e as String).toList(),
       );
 
@@ -7107,6 +7113,7 @@ class CustomerCard {
         'total_kobo': ?totalKobo,
         'type': type,
         'url': ?url,
+        'wallet_paying_kobo': ?walletPayingKobo,
         'ways_to_pay': ?waysToPay?.map((e) => e).toList(),
       };
 }
@@ -10339,7 +10346,7 @@ class MyChatOrdersResponse {
 
 /// One of a person's orders or bookings with a business.
 class DoorOrder {
-  const DoorOrder({required this.createdAt, this.delivery, required this.dueKobo, this.invoice, required this.kind, required this.pay, this.payFromWallet, required this.reference, this.serviceName, this.startsAt, required this.status, required this.summary, required this.totalKobo});
+  const DoorOrder({required this.createdAt, this.delivery, required this.dueKobo, this.invoice, required this.kind, required this.pay, this.payFromWallet, this.priceNotes, required this.reference, this.serviceName, this.startsAt, required this.status, required this.summary, required this.totalKobo});
 
   final DateTime createdAt;
   final DeliveryProgress? delivery;
@@ -10360,6 +10367,9 @@ class DoorOrder {
   /// counted (phase 5 review fixes); on a card, read from what it is now, not
   /// from the card as sent.
   final bool? payFromWallet;
+  /// On the order just placed: each line charged other than the app showed it
+  /// ("Jollof rice is now ₦2,500"); none when every line is as shown.
+  final List<String>? priceNotes;
   final String reference;
   final String? serviceName;
   final DateTime? startsAt;
@@ -10376,6 +10386,7 @@ class DoorOrder {
         kind: j['kind'] as String,
         pay: j['pay'] as bool,
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
+        priceNotes: j['price_notes'] == null ? null : (j['price_notes'] as List).map((e) => e as String).toList(),
         reference: j['reference'] as String,
         serviceName: j['service_name'] == null ? null : j['service_name'] as String,
         startsAt: j['starts_at'] == null ? null : DateTime.parse(j['starts_at'] as String),
@@ -10392,6 +10403,7 @@ class DoorOrder {
         'kind': kind,
         'pay': pay,
         'pay_from_wallet': ?payFromWallet,
+        'price_notes': ?priceNotes?.map((e) => e).toList(),
         'reference': reference,
         'service_name': ?serviceName,
         'starts_at': ?startsAt?.toUtc().toIso8601String(),
@@ -10439,20 +10451,26 @@ class PlaceMyChatOrderRequest {
 }
 
 class PlaceMyChatOrderRequestLinesItem {
-  const PlaceMyChatOrderRequestLinesItem({required this.itemId, required this.quantity});
+  const PlaceMyChatOrderRequestLinesItem({required this.itemId, required this.quantity, this.seenPriceKobo});
 
   /// An item, or one of a product's sizes and colours (its own id).
   final String itemId;
   final int quantity;
+  /// The price the app showed for one. Charged when it was the item's price at
+  /// some time within the last two hours; else the price now, and price_notes
+  /// says so ("Jollof rice is now ₦2,500"). A lower price now always wins.
+  final int? seenPriceKobo;
 
   factory PlaceMyChatOrderRequestLinesItem.fromJson(Map<String, dynamic> j) => PlaceMyChatOrderRequestLinesItem(
         itemId: j['item_id'] as String,
         quantity: (j['quantity'] as num).toInt(),
+        seenPriceKobo: j['seen_price_kobo'] == null ? null : (j['seen_price_kobo'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
         'item_id': itemId,
         'quantity': quantity,
+        'seen_price_kobo': ?seenPriceKobo,
       };
 }
 

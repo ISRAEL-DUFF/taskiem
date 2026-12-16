@@ -904,6 +904,11 @@ func SyncCatalogue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, items []Ite
 			return err
 		}
 	}
+	// Each price kept with its time, for an order sent at a price shown
+	// before it changed (price_history.go).
+	if err := KeepPrices(ctx, tx, tenant, items); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, `UPDATE storefronts SET catalogue_synced_at = now(), catalogue_error = NULL WHERE tenant_id = $1`, tenant)
 	return err
 }

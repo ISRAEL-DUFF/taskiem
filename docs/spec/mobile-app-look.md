@@ -1273,6 +1273,25 @@ drawn as a card in place of its raw words ("paid: false", "expires 12 Dec
 The chat apps' own text says the expiry in Lagos time too ("This request
 expires 12 Dec 20:59.").
 
+**One card, closed everywhere (16 December 2026).** An approval goes to
+every chat app the approver linked, and each send is kept in their Taskiem
+chat; the card is drawn once: on the first of them their history keeps
+(`attachApprovalCards`, `api/chat_approval_card.go`), and on none where the
+order's page order card already carries it (the decide step). Every other
+send, and any resend ("approvals"), reads as a plain line, "Sent to
+Telegram"; rows kept before this read by the same rule (nothing is
+migrated). The app and the web draw one card per approval too, as a
+guard. Each send is kept with the platform's id of its message
+(`approval_messages`, migration 01505); once the approval is decided
+anywhere (the app, the web, a button on Telegram, WhatsApp or Slack), or
+expires or is cancelled, each message says so, once (`api/approval_closed.go`,
+right after a decision made in Taskiem and on the notifier's tick for the
+rest): on Telegram and Slack it is changed in place to its title and
+"Accepted by Ada, 14:02." (Declined, Approved, Rejected; "This request is
+closed." with no decision), its buttons taken away; on WhatsApp, which
+cannot change a message, a short reply to the request says it (the alert
+template outside the window), except to the person who pressed it there.
+
 ### One order
 
 Drawn and agreed with the founder, 16 November 2026: the screens behind a

@@ -611,7 +611,7 @@ export function TaskiemPane({
   // For each of Taskiem's answers with buttons: the one pressed (the
   // person's next message, when it is the button's title); and which of the
   // person's messages Taskiem has answered (their ticks go blue).
-  const { pressed, answered, pressableId, lastMenu } = useMemo(() => {
+  const { pressed, answered, pressableId, lastMenu, approvalAt } = useMemo(() => {
     const pressed = new Map<string, string>();
     const answered = new Set<string>();
     const list = messages ?? [];
@@ -647,7 +647,15 @@ export function TaskiemPane({
         break;
       }
     }
-    return { pressed, answered, pressableId, lastMenu };
+    // One card per approval: the server draws it on one message; a second
+    // that names it (sent on another chat app) stays its words.
+    const approvalAt = new Map<string, string>();
+    for (const m of list) {
+      const a = m.approval;
+      const k = a ? `${a.run_id}/${a.step_id}` : "";
+      if (a && !approvalAt.has(k)) approvalAt.set(k, m.id);
+    }
+    return { pressed, answered, pressableId, lastMenu, approvalAt };
   }, [messages]);
 
   return (
@@ -895,7 +903,7 @@ export function TaskiemPane({
           }
           // An approval request sent on a chat app: its card, the
           // approval as it stands (ChatApprovalCard.tsx).
-          if (m.approval)
+          if (m.approval && approvalAt.get(`${m.approval.run_id}/${m.approval.step_id}`) === m.id)
             return (
               <div className="tk-chart-row" data-msg={m.id}>
                 <ChatApprovalCard m={m} a={m.approval} />

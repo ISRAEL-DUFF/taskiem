@@ -1193,6 +1193,13 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       now: d.chats.now(),
     );
     final byId = {for (final x in l) x.id: x};
+    // One card per approval: the server draws it on one message; a second
+    // that names it (sent on another chat app) stays its words.
+    final approvalAt = <String, String>{};
+    for (final x in l) {
+      final a = x.m.approval;
+      if (a != null) approvalAt.putIfAbsent('${a.runId}/${a.stepId}', () => x.id);
+    }
     Widget diaryLine(TaskiemMessage m, {Widget? more}) {
       // A payment's (or a batch's) line says how it stands now (H7).
       if (m.payment != null || m.batch != null) {
@@ -1508,7 +1515,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           }
           // An approval request sent on a chat app: its card, the approval
           // as it stands (approval_card.dart).
-          if (m.approval != null) return ApprovalChatCard(key: ValueKey('approval-${x.id}'), auth: d.chats.auth, m: m, now: d.chats.now());
+          if (m.approval case final a? when approvalAt['${a.runId}/${a.stepId}'] == x.id) return ApprovalChatCard(key: ValueKey('approval-${x.id}'), auth: d.chats.auth, m: m, now: d.chats.now());
           if (m.kind == 'diary') {
             final ids = folds.at[x.id] ?? [x.id];
             return DiaryFold(

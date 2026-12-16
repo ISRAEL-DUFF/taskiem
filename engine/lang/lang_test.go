@@ -194,7 +194,8 @@ func TestEveryIDTheAPIUsesExists(t *testing.T) {
 		"payroll.change.done.approved", "payroll.change.done.approved_by", "payroll.change.done.approved_by_in", "payroll.change.done.rejected",
 		"payroll.change.done.rejected_by", "payroll.change.done.rejected_by_in", "payroll.change.stale.approved", "payroll.change.stale.approved_by",
 		"payroll.change.stale.approved_by_in", "payroll.change.stale.rejected", "payroll.change.stale.rejected_by", "payroll.change.stale.rejected_by_in",
-		"payroll.change.done.replaced", "payroll.change.stale.replaced"} {
+		"payroll.change.done.replaced", "payroll.change.stale.replaced",
+		"wa.approval.closed_accepted", "wa.approval.closed_declined", "wa.approval.closed_approved", "wa.approval.closed_rejected"} {
 		if !c.Has(id) {
 			t.Errorf("%s is not in en.json", id)
 		}

@@ -68,27 +68,18 @@ func schoolInvoice(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID) (b
 // paymentMethod says how a counted payment came: from its money log entry
 // (a wallet transfer, cash, a transfer) and who counted it (the customer's
 // credit); the bank of the account number it was paid into, where it was.
-func paymentMethod(ctx context.Context, tx pgx.Tx, invoice uuid.UUID, p PaymentIn) (string, string, time.Time, error) {
-	var channel, kind string
-	var when *time.Time
-	if p.EntryID != nil {
-		err := tx.QueryRow(ctx, `SELECT COALESCE(channel, ''), COALESCE(kind, ''), COALESCE(occurred_at, recorded_at) FROM money_entries WHERE id = $1`, *p.EntryID).Scan(&channel, &kind, &when)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return "", "", time.Time{}, err
-		}
+func paymentMethod(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID, p PaymentIn) (string, string, time.Time, error) {
+	method, detail, when, err := receipts.EntryMethod(ctx, tx, tenant, p.EntryID, p.Connection, p.By)
+	if err != nil {
+		return "", "", time.Time{}, err
 	}
-	if channel == "" {
-		channel = p.Connection
-	}
-	method := receipts.MethodOf(channel, kind, p.By, WalletChannel)
-	detail := ""
 	if method == receipts.Transfer && p.PaymentID != "" {
 		var bank *string
 		err := tx.QueryRow(ctx, `SELECT bank_name FROM customer_invoice_accounts WHERE invoice_id = $1 AND payment_id = $2 LIMIT 1`, invoice, p.PaymentID).Scan(&bank)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return "", "", time.Time{}, err
 		}
-		if bank != nil {
+		if bank != nil && *bank != "" {
 			detail = *bank
 		}
 	}
@@ -107,7 +98,7 @@ func (s *Invoices) issueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	if school, err := schoolInvoice(ctx, tx, tenant, k.Invoice.ID); err != nil || school {
 		return err
 	}
-	method, detail, at, err := paymentMethod(ctx, tx, k.Invoice.ID, p)
+	method, detail, at, err := paymentMethod(ctx, tx, tenant, k.Invoice.ID, p)
 	if err != nil {
 		return err
 	}
@@ -172,7 +163,7 @@ func (s *Invoices) creditNote(ctx context.Context, tx pgx.Tx, tenant, invoice, e
 	if err != nil {
 		return err
 	}
-	method, _, _, err := paymentMethod(ctx, tx, invoice, PaymentIn{EntryID: &entry, By: by})
+	method, _, _, err := paymentMethod(ctx, tx, tenant, invoice, PaymentIn{EntryID: &entry, By: by})
 	if err != nil {
 		return err
 	}

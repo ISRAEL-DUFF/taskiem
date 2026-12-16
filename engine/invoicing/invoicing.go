@@ -477,7 +477,7 @@ func payments(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Payment, err
 	// (the schools' receipts' rule, engine/schools).
 	rows, err := tx.Query(ctx, `SELECT p.id, p.amount_kobo, p.payment_id, COALESCE(p.connection, ''), p.how, p.by, p.reasons, p.undoes, u.id, p.created_at,
 		(SELECT e.fee_kobo FROM money_entries e WHERE e.id = p.entry_id AND e.amount_kobo = p.amount_kobo AND e.fee_kobo > 0 AND e.fee_kobo < e.amount_kobo),
-		p.entry_id, COALESCE(e.channel, ''), COALESCE(e.kind, ''),
+		p.entry_id, COALESCE(e.channel, ''), COALESCE(e.kind, ''), COALESCE(e.reference, ''),
 		EXISTS (SELECT 1 FROM payment_claims c WHERE c.payment_id = p.id AND c.status = 'confirmed'),
 		COALESCE((SELECT r.number FROM customer_receipts r WHERE r.part_id = p.id ORDER BY r.issued_at LIMIT 1), '')
 		FROM customer_invoice_payments p LEFT JOIN customer_invoice_payments u ON u.undoes = p.id LEFT JOIN money_entries e ON e.id = p.entry_id
@@ -488,13 +488,13 @@ func payments(ctx context.Context, tx pgx.Tx, invoice uuid.UUID) ([]Payment, err
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Payment, error) {
 		var p Payment
 		var reasons []byte
-		var channel, kind string
+		var channel, kind, reference string
 		err := r.Scan(&p.ID, &p.AmountKobo, &p.PaymentID, &p.Connection, &p.How, &p.By, &reasons, &p.Undoes, &p.UndoneBy, &p.CreatedAt, &p.FeeKobo,
-			&p.EntryID, &channel, &kind, &p.Claimed, &p.ReceiptNumber)
+			&p.EntryID, &channel, &kind, &reference, &p.Claimed, &p.ReceiptNumber)
 		if channel == "" {
 			channel = p.Connection
 		}
-		p.Method = receipts.MethodOf(channel, kind, p.By, WalletChannel)
+		p.Method = receipts.MethodOf(channel, kind, p.By, reference, WalletChannel)
 		_ = json.Unmarshal(reasons, &p.Reasons)
 		if p.Reasons == nil {
 			p.Reasons = []string{}

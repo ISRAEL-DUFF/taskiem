@@ -188,23 +188,17 @@ func (o *Orders) issueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	default:
 		return nil
 	}
-	var channel, kind string
-	var when *time.Time
-	if p.EntryID != nil {
-		err := tx.QueryRow(ctx, `SELECT COALESCE(channel, ''), COALESCE(kind, ''), COALESCE(occurred_at, recorded_at) FROM money_entries WHERE id = $1`, *p.EntryID).Scan(&channel, &kind, &when)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
+	method, detail, when, err := receipts.EntryMethod(ctx, tx, tenant, p.EntryID, "", p.By)
+	if err != nil {
+		return err
 	}
-	method := receipts.MethodOf(channel, kind, p.By, receipts.WalletChannel)
-	detail := ""
 	if p.Account != nil {
 		method = receipts.Transfer
 		var bank *string
 		if err := tx.QueryRow(ctx, `SELECT bank_name FROM customer_invoice_accounts WHERE tenant_id = $1 AND id = $2`, tenant, *p.Account).Scan(&bank); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if bank != nil {
+		if bank != nil && *bank != "" {
 			detail = *bank
 		}
 	}
@@ -228,7 +222,7 @@ func (o *Orders) issueReceipt(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if p.Account != nil {
 		account = *p.Account
 	}
-	_, err := tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = now(), closed_by = $3, updated_at = now()
+	_, err = tx.Exec(ctx, `UPDATE customer_invoice_accounts SET closed_at = now(), closed_by = $3, updated_at = now()
 		WHERE tenant_id = $1 AND order_id = $2 AND kind = 'transfer' AND status IN ('requested', 'open') AND closed_at IS NULL AND id <> $4`, tenant, order, by, account)
 	return err
 }

@@ -73,6 +73,12 @@ type customerCard struct {
 	// hold or closed), shown with its Pay: POST /v1/me/payments {order} or
 	// {invoice}. Never kept: set as the messages are read.
 	PayFromWallet bool `json:"pay_from_wallet,omitempty"`
+	// WalletPayingKobo, on the person's side only: what the person's own
+	// Taskiem wallet is paying of this order or invoice now (on its way,
+	// or paid and not yet counted), so the card says "Paying ₦X…" in
+	// place of its ways to pay, however often the chat is opened. Never
+	// kept: set as the messages are read.
+	WalletPayingKobo int64 `json:"wallet_paying_kobo,omitempty"`
 	// Saved is a saved thing shared, as it was when sent (saved objects S1).
 	Saved *saved.Card `json:"saved,omitempty"`
 	// Sealed is, in the business's copy only, a card the customer shared

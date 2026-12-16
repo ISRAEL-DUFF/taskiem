@@ -11466,6 +11466,46 @@
     "receipt.they_paid.other": {
       "text": "{payer} san {amount}",
       "reviewed": false
+    },
+    "wa.approval.closed_accepted": {
+      "text": "{who} ti gbà á, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_declined": {
+      "text": "{who} kọ̀ ọ́, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_approved": {
+      "text": "{who} ti fọwọ́ sí i, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_rejected": {
+      "text": "{who} kọ̀ ọ́, {time}.",
+      "reviewed": false
+    },
+    "wa.approval.closed_now": {
+      "text": "A ti ti ìbéèrè yìí.",
+      "reviewed": false
+    },
+    "wa.approval.closed_expired": {
+      "text": "Ìbéèrè yìí ti parí àkókò rẹ̀.",
+      "reviewed": false
+    },
+    "wa.approval.closed_cancelled": {
+      "text": "A ti fagilé ìbéèrè yìí.",
+      "reviewed": false
+    },
+    "wa.approval.someone": {
+      "text": "ẹnìkan",
+      "reviewed": false
+    },
+    "chat.approval.sent_on": {
+      "text": "A fi ránṣẹ́ sí {channel}",
+      "reviewed": false
+    },
+    "wa.shop.price_late": {
+      "text": "Ṣọ́ọ̀bù rẹ ṣì ń fi iye àtijọ́ hàn. Yóò yípadà láàrin ìṣẹ́jú 15.",
+      "reviewed": false
     }
   }
 }

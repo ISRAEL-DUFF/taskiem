@@ -42,6 +42,9 @@ import { ErrorBox, useAction, useLoad } from "../ui";
 import { initialsOf } from "./ChatAvatar";
 import { useConfirm } from "./ConfirmSheet";
 import { useBillPay } from "./PayByTransfer";
+import { sayPayNow, useBillWallet, useLiveBill } from "./BillPayNow";
+import { afterPayNow, pendingLine, underWay } from "../lib/billPayNow";
+import { WAY_WORDS } from "../lib/paybytransfer";
 import { fromMemory } from "../lib/treat";
 import {
   LineTreatMark,
@@ -1258,7 +1261,7 @@ export function PurchaseView({
 /** A bill from a supplier: what is left to pay, Pay (their checkout, or
  * from Taskiem), a question about it, or what was paid outside Taskiem. */
 export function BillView({
-  bill,
+  bill: given,
   onSaved,
   canEdit = true,
 }: {
@@ -1266,6 +1269,10 @@ export function BillView({
   onSaved: (line: string | null) => void;
   canEdit?: boolean;
 }) {
+  // The bill read live: its ways to pay, a payment of it under way
+  // (followed until it lands), read again when a transfer lands.
+  const live = useLiveBill(given.id, given);
+  const bill = live.bill ?? given;
   const settings = useLoad(
     () => get<BillPaySettings>("/v1/bills/pay").catch(() => null),
     [],
@@ -1303,10 +1310,32 @@ export function BillView({
   const amountKobo = useMemo(() => nairaKobo(amount), [amount]);
   // Pay (the payments flow, part 1): the ways to pay as a step of this
   // sheet, transfer first; the account number stays here once given.
-  const pay = useBillPay(bill, () =>
-    void run("pay", {}, `Paying ${bill.reference} from Taskiem`),
+  const pay = useBillPay(
+    bill,
+    () => void run("pay", {}, `Paying ${bill.reference} from Taskiem`),
+    () => void live.reread(),
   );
   useSheetStep(pay.step !== null, pay.close);
+  // Pay from wallet (or Ask to, for staff), as the server's ways say: its
+  // confirm a step of this sheet.
+  const wallet = useBillWallet(bill, (out, q) => {
+    sayPayNow(out, q);
+    live.setBill(afterPayNow(bill, out));
+    void live.reread();
+  });
+  useSheetStep(wallet.open, wallet.close);
+  // A number open, or a payment under way: the sheet shows that, never
+  // Pay again.
+  const numberOpen =
+    pay.transfer?.state === "open" || pay.transfer?.state === "asking";
+  const waiting = underWay(bill);
+  const pending = pendingLine(bill);
+  /** Done: the sheet closes, the bill read again for next time. */
+  const finish = () => {
+    pay.close();
+    void live.reread();
+    onSaved(null);
+  };
   return (
     <>
       <div className="tk-sheet-list tk-form-body">
@@ -1332,7 +1361,12 @@ export function BillView({
           )}
         </div>
         {sentLine(bill) && <p className="tk-form-now">{sentLine(bill)}</p>}
-        {canEdit && (pay.content ?? pay.card)}
+        {canEdit && pending && (
+          <p className="tk-form-now" role="status" data-testid="bill-pending">
+            {pending}
+          </p>
+        )}
+        {canEdit && (wallet.view ?? pay.content ?? pay.card)}
         <ul className="tk-lines">
           {bill.lines.map((l, i) => (
             <li key={i}>
@@ -1387,7 +1421,8 @@ export function BillView({
           </>
         )}
         <ErrorBox error={error ?? settings.error} />
-        {canEdit && mode === "" && bill.due_kobo > 0 && (
+        {wallet.said}
+        {canEdit && mode === "" && bill.due_kobo > 0 && !wallet.open && (
           <div className="tk-bill-more">
             <button
               type="button"
@@ -1418,9 +1453,28 @@ export function BillView({
             Not now
           </button>
         )}
-        {pay.step !== null && mode === "" ? (
-          <button type="button" className="tk-cta" onClick={pay.close}>
+        {wallet.open && mode === "" ? (
+          wallet.foot
+        ) : pay.step !== null && mode === "" ? (
+          <button
+            type="button"
+            className="tk-cta"
+            onClick={pay.step === "transfer" ? finish : pay.close}
+          >
             {pay.step === "transfer" ? "Done" : "Not now"}
+          </button>
+        ) : mode === "" &&
+          canEdit &&
+          bill.due_kobo > 0 &&
+          (numberOpen || waiting) ? (
+          // The number is the way now, or the payment is on its way.
+          <button
+            type="button"
+            className="tk-cta"
+            onClick={finish}
+            data-testid="bill-done"
+          >
+            Done
           </button>
         ) : mode === "query" ? (
           <button
@@ -1453,7 +1507,34 @@ export function BillView({
             Tell {bill.supplier_name}
           </button>
         ) : bill.due_kobo > 0 && canEdit && bill.ways_to_pay ? (
-          pay.ways.length === 0 ? (
+          wallet.way ? (
+            <>
+              {pay.ways.length > 0 &&
+                (pay.checkoutOnly ? (
+                  <a
+                    className="tk-btn soft"
+                    href={pay.checkoutOnly}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Pay on their checkout
+                    <span className="sr-only"> (opens a new tab)</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="tk-btn soft"
+                    disabled={busy}
+                    onClick={pay.start}
+                  >
+                    {pay.ways.length === 1 && pay.ways[0]
+                      ? WAY_WORDS[pay.ways[0]]
+                      : "Other ways to pay"}
+                  </button>
+                ))}
+              {wallet.button("tk-cta tk-pay")}
+            </>
+          ) : pay.ways.length === 0 ? (
             <Link
               className="tk-cta"
               to={`/bills/${encodeURIComponent(bill.id)}`}

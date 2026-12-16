@@ -15722,6 +15722,10 @@ paths:
                         type: integer
                         minimum: 1
                         description: With offer, our own price for the line
+                      seen_price_kobo:
+                        type: integer
+                        minimum: 1
+                        description: The supplier's price we were shown for one; charged when it was their price within the last two hours, unless their price now is lower (the order's note then says what changed)
                       treatment:
                         type: string
                         enum: [record, stock, track]
@@ -23012,6 +23016,9 @@ paths:
                 properties:
                   item:
                     $ref: '#/components/schemas/StockItem'
+                  shop_note:
+                    type: string
+                    description: 'A price changed that could not reach the shop yet: "Saved, but your shop still shows the old price. It will update within 15 minutes." (shown as the toast)'
         default:
           $ref: '#/components/responses/Error'
   /v1/stock/products/{id}/counted-by:
@@ -34712,6 +34719,10 @@ paths:
                         type: integer
                         minimum: 1
                         maximum: 99
+                      seen_price_kobo:
+                        type: integer
+                        minimum: 1
+                        description: 'The price the app showed for one. Charged when it was the item''s price at some time within the last two hours; else the price now, and price_notes says so ("Jollof rice is now ₦2,500"). A lower price now always wins.'
                 fulfilment:
                   type: string
                   enum: [pickup, delivery]
@@ -68712,6 +68723,10 @@ components:
         pay_from_wallet:
           type: boolean
           description: 'On the person''s side only, as messages are read: an order, pay link or invoice card the person''s own Taskiem wallet can pay (opened, not on hold or closed): offer "Pay from my wallet" where the card offers Pay, POST /v1/me/payments {order} or {invoice}. Never on the business''s side. Never while a payment of it from a Taskiem wallet (anyone''s) is on its way or paid and not yet counted (phase 5 review fixes); on a card, read from what it is now, not from the card as sent.'
+        wallet_paying_kobo:
+          type: integer
+          format: int64
+          description: 'On the person''s side only, as messages are read: what the person''s own Taskiem wallet is paying of this order or invoice now (on its way, or paid and not yet counted by the business). Show "Paying ₦X…" in place of the card''s ways to pay. Absent otherwise.'
     PersonRating:
       type: object
       required: [reference, business, booking, shown_as, can_rate, items, words]
@@ -69983,6 +69998,11 @@ components:
       properties:
         reference:
           type: string
+        price_notes:
+          type: array
+          items:
+            type: string
+          description: 'On the order just placed: each line charged other than the app showed it ("Jollof rice is now ₦2,500"); none when every line is as shown.'
         kind:
           type: string
           enum: [order, booking]

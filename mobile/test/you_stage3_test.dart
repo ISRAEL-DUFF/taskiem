@@ -601,7 +601,7 @@ void main() {
     await press(t, find.textContaining('Place order'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').last), {
       'lines': [
-        {'item_id': 'i1', 'quantity': 1},
+        {'item_id': 'i1', 'quantity': 1, 'seen_price_kobo': 250000},
       ],
       'fulfilment': 'delivery',
       'address_id': 'a2',
@@ -619,7 +619,7 @@ void main() {
     await press(t, find.textContaining('Place order'));
     expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').last), {
       'lines': [
-        {'item_id': 'i1', 'quantity': 1},
+        {'item_id': 'i1', 'quantity': 1, 'seen_price_kobo': 250000},
       ],
       'fulfilment': 'delivery',
       'address': '7 Allen Avenue, Ikeja',

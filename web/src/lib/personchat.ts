@@ -57,6 +57,8 @@ export interface AppCard {
   label?: string;
   /** Its own wallet can pay it now (personal-money.md phase 5): Pay from my wallet. */
   pay_from_wallet?: boolean;
+  /** What its own wallet is paying of it now (on its way): "Paying ₦X…", no Pay. */
+  wallet_paying_kobo?: number;
 }
 
 /** A photo, voice note or file of an app message, with its facts
@@ -263,6 +265,8 @@ export interface DoorOrder {
   pay_from_wallet?: boolean;
   /** The rider's progress, once a rider holds it. */
   delivery?: DeliveryProgress;
+  /** On an order just placed: each line charged other than shown ("Jollof rice is now ₦2,500"). */
+  price_notes?: string[];
   created_at: string;
 }
 
@@ -556,6 +560,17 @@ export interface BasketLine {
   name: string;
   price_kobo: number;
   quantity: number;
+}
+
+/** A basket's lines as an order sends them: each with the price it was
+ * shown at (charged when it was the item's in the last two hours; a lower
+ * price now wins), and only where there was one (the field is at least 1). */
+export function orderLines(lines: BasketLine[]): { item_id: string; quantity: number; seen_price_kobo?: number }[] {
+  return lines.map((l) => ({
+    item_id: l.item_id,
+    quantity: l.quantity,
+    ...(Number.isFinite(l.price_kobo) && l.price_kobo > 0 ? { seen_price_kobo: Math.round(l.price_kobo) } : {}),
+  }));
 }
 
 /** What a basket comes to, with the delivery fee. */
