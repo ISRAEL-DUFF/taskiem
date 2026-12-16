@@ -1115,7 +1115,8 @@ class _StorefrontOrderPageState extends State<StorefrontOrderPage> with Polling 
           // An order taken that can no longer be fulfilled (no way for the
           // customer to pay, out of stock): cancelled, the customer told,
           // never left stuck waiting.
-          if (!booking && o['kind'] != 'trade' && _auth.can('storefront.manage|order.handle') &&
+          // Not once a rider has it, or was offered it: taken back first.
+          if (!booking && o['kind'] != 'trade' && _holder == null && _auth.can('storefront.manage|order.handle') &&
               const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(status)) ...[
             const SizedBox(height: 12),
             Align(
