@@ -47,25 +47,31 @@
     "school-overview": {
       "en": [
         "Mr Ibe opens Taskiem.",
-        "School shows fees collected, of what the term expects.",
-        "Below, who owes, by how late.",
-        "At the bottom, the last day's close.",
-        "It does not reconcile.",
+        "He taps School: fees collected, of what the term expects.",
+        "Tiles: owed, cleared, and the day's close.",
+        "Further down, who owes, and how late.",
+        "He taps the day's close.",
+        "The day does not reconcile.",
         "Each thing to fix is in words, with the amount.",
-        "Fix it, beside the cash waiting for a second person.",
-        "Back in Chats, Taskiem waits.",
-        "The briefing: fees collected, the close, who is cleared, and what waits."
+        "He taps Fix it.",
+        "Payments and cash opens on Waiting: Amaka's cash.",
+        "He goes back and opens Chats, where Taskiem waits.",
+        "The briefing: yesterday's fees, and whether the close reconciles.",
+        "Below it, the cash waiting for his Approve."
       ],
       "pcm": [
         "Mr Ibe open Taskiem.",
-        "School dey show fees wey dem don collect, of wetin the term dey expect.",
-        "Below, who dey owe, by how late.",
-        "For the bottom, the last day close.",
-        "E no reconcile.",
-        "Each thing to fix dey for words, with the amount.",
-        "Fix it, beside the cash wey dey wait for second person.",
-        "Back for Chats, Taskiem dey wait.",
-        "The briefing: fees collected, the close, who don clear, and wetin dey wait."
+        "E tap School: fees wey don collect, of wetin the term expect.",
+        "Tiles: owed, cleared, day close.",
+        "Further down, who owe, and how late.",
+        "E tap the day close.",
+        "The day no reconcile.",
+        "Each thing to fix dey in words, with the amount.",
+        "E tap Fix it.",
+        "Payments and cash open for Waiting: Amaka cash.",
+        "E go back, open Chats, Taskiem dey wait.",
+        "The briefing: yesterday fees, and whether the close reconcile.",
+        "Below, cash wey dey wait for im Approve."
       ]
     }
   }

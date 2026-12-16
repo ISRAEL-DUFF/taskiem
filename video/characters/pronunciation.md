@@ -75,6 +75,8 @@ Fashola, Chukwudi Ibe, Audu, Danjuma and Ikorodu are in the table above.
 | Ibe | EE-beh | Mr Ibe (the bursar), stress on the first syllable |
 | Mallam | MAH-lam | A title of respect (Hausa) |
 | Dayo | DAH-yoh | Mr Danjuma's son |
+| Amaka | ah-MAH-kah | Amaka Obi, a JSS 1A student (Igbo) |
+| Bolu | BOH-loo | Bolu, a student whose own account number receives a transfer (Yoruba) |
 | JSS | "J S S" (letters) | Junior secondary school: say "J S S one A" |
 
 ## "Taskiem for you" series: more names (to confirm with a native speaker)

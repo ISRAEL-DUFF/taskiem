@@ -6,7 +6,7 @@
  },
  {
   "t": 2.6,
-  "text": "He taps Classes, terms and fees, then First term, the current term."
+  "text": "He taps Classes, terms and fees, then First term."
  },
  {
   "t": 6.4,
@@ -31,5 +31,9 @@
  {
   "t": 20.6,
   "text": "He taps Invoice and send 396. Each student is invoiced once."
+ },
+ {
+  "t": 23.9,
+  "text": "396 invoiced, 391 sent. Each family gets the bill by SMS and email."
  }
 ]

@@ -3,10 +3,12 @@
   "slug": "get-paid",
   "title": "Get paid",
   "headline": "Get *paid*",
-  "sub": "A transfer lands on the right child; cash waits for a second person.",
+  "sub": "A transfer lands on the right child, a parent pays from her chat, a stray payment is matched, and cash waits for a second person.",
   "mood": "sparse",
   "films": [
-    "school-get-paid"
+    "school-get-paid",
+    "school-parent-pays",
+    "school-match-payment"
   ],
   "recap": {
     "en": "The bills are out.",
@@ -25,9 +27,9 @@
     {
       "id": "E6-C1",
       "who": "Mrs Bimpe Lawal",
-      "purpose": "she pays by transfer",
+      "purpose": "a transfer lands that names no invoice",
       "seconds": 4,
-      "goes": "before the footage",
+      "goes": "between school-parent-pays and school-match-payment",
       "action": "Types on her phone with her thumb while walking, then stops, presses a hand to her chest and smiles in relief",
       "setting": "a pale green clinic corridor in Ikorodu with a nurses' station and a wall clock",
       "camera": "tracking shot then close-up"
@@ -37,7 +39,7 @@
       "who": "Mr Segun Danjuma",
       "purpose": "he brings cash",
       "seconds": 4,
-      "goes": "between the films, or after the footage",
+      "goes": "between school-get-paid and school-parent-pays",
       "action": "Hands a thick brown envelope across a wooden desk with both hands and a nod, then laughs and slaps the desk lightly",
       "setting": "the bursar's office at Bright Hill Academy in Ikorodu: a wooden desk under a ceiling fan, grey filing cabinets, green fee ledgers stacked, a window onto the yard",
       "camera": "two-shot over the desk, eye-level"
@@ -46,36 +48,88 @@
   "narration": {
     "school-get-paid": {
       "en": [
-        "Mr Ibe opens Students.",
+        "Mr Ibe opens School, then Students.",
         "He opens Tobi Lawal.",
-        "His own account number: a transfer lands on him by itself.",
-        "Send it to the family.",
-        "Mr Danjuma brings cash for Dayo.",
+        "Tobi has his own account number. Transfers land on him.",
+        "Send to the family shares it.",
+        "Mr Danjuma has brought cash for Dayo.",
         "Record cash on Dayo's page.",
         "Sixty thousand naira.",
-        "A second person must approve.",
-        "Post the payment: sent for approval.",
-        "On Mrs Fashola's phone, it says Needs your OK.",
+        "Over the limit: a second person must approve.",
+        "He posts the payment. It is sent for approval.",
+        "On Mrs Fashola's phone: Needs your OK.",
         "Who asks, what for, how much.",
-        "She taps Approve for the details.",
-        "She is the second person. Approve.",
-        "Approved, and the cash counts."
+        "She taps Approve to see the details.",
+        "She approves as the second person.",
+        "Approved. The cash now counts.",
+        "Back on his phone: Payments and cash.",
+        "Dayo's cash is Posted, approved by Mrs Fashola.",
+        "He goes back and taps Receipts.",
+        "His receipt shows thirty-two thousand naira left.",
+        "A transfer into Bolu's account is matched, receipted."
       ],
       "pcm": [
-        "Mr Ibe open Students.",
+        "Mr Ibe open School, then Students.",
         "E open Tobi Lawal.",
-        "Im own account number: transfer go land on am by itself.",
-        "Send am to the family.",
-        "Mr Danjuma bring cash for Dayo.",
+        "Tobi get im own account number. Transfer go land on am.",
+        "Send to the family go share am.",
+        "Mr Danjuma don bring cash for Dayo.",
         "Record cash for Dayo page.",
         "Sixty thousand naira.",
-        "Second person must approve.",
-        "Post the payment: e don go for approval.",
-        "For Mrs Fashola phone, e say Needs your OK.",
+        "E pass the limit: second person must approve.",
+        "E post the payment. E don go for approval.",
+        "For Mrs Fashola phone: Needs your OK.",
         "Who ask, for wetin, how much.",
-        "She tap Approve make she see the details.",
-        "She na the second person. Approve.",
-        "Dem approve am, and the cash count."
+        "She tap Approve to see the details.",
+        "She approve as the second person.",
+        "Dem approve am. The cash don count.",
+        "Back for im phone: Payments and cash.",
+        "Dayo cash dey Posted, Mrs Fashola approve am.",
+        "E go back and tap Receipts.",
+        "Im receipt show thirty-two thousand naira left.",
+        "Transfer into Bolu account match, dem receipt am."
+      ]
+    },
+    "school-parent-pays": {
+      "en": [
+        "Mr Danjuma opens the Bright Hill chat to pay.",
+        "Ninety-two thousand naira due for Dayo.",
+        "He taps Pay by transfer.",
+        "Bank, number and name, each with Copy.",
+        "Exact amount, and the time left.",
+        "He copies the number and pays.",
+        "The card follows the payment by itself, waiting for his transfer.",
+        "The transfer arrives: Paid, with the time.",
+        "The invoice card shows Paid; its pay buttons are gone."
+      ],
+      "pcm": [
+        "Mr Danjuma open the Bright Hill chat to pay.",
+        "Ninety-two thousand naira dey due for Dayo.",
+        "E tap Pay by transfer.",
+        "Bank, number and name, each with Copy.",
+        "Exact amount, and time wey remain.",
+        "E copy the number and pay.",
+        "The card dey follow the payment by itself, e dey wait for im transfer.",
+        "The transfer enter: Paid, with the time.",
+        "Invoice card show Paid; the pay buttons don go."
+      ]
+    },
+    "school-match-payment": {
+      "en": [
+        "An unnamed transfer arrives. He opens the chat.",
+        "Ninety-two thousand naira is not matched yet.",
+        "He taps Match on INV-0310.",
+        "INV-0310 is now paid, with Undo if wrong.",
+        "He opens the tools, then Invoices.",
+        "INV-0310, Segun Danjuma, shows Paid."
+      ],
+      "pcm": [
+        "Transfer no get name. E open chat.",
+        "Ninety-two thousand naira never match.",
+        "E tap Match for INV-0310.",
+        "INV-0310 don pay, with Undo if e wrong.",
+        "E open the tools, then Invoices.",
+        "INV-0310, Segun Danjuma, show Paid."
       ]
     }
   }

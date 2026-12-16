@@ -46,32 +46,32 @@
   "narration": {
     "school-students": {
       "en": [
-        "Bright Hill has no students in Taskiem yet.",
-        "Open Students.",
-        "Tap upload.",
-        "Choose the file with your list.",
-        "Taskiem checks every line.",
-        "Save: three hundred and ninety-nine students.",
-        "Add one more.",
-        "Tobi Lawal, with his admission number.",
-        "His class is JSS one A. Now his guardian.",
-        "For her phone, choose Mrs Bimpe Lawal from Saved.",
-        "Her number fills in.",
-        "Tobi opens with his family attached."
+        "No students yet. Mr Ibe opens School.",
+        "He opens Students.",
+        "The upload button imports them.",
+        "He picks the CSV file.",
+        "Taskiem checks every line, grouping families.",
+        "Save three hundred ninety-nine students.",
+        "The list holds the school.",
+        "Tobi Lawal, admission number JSS1A 041.",
+        "Class JSS 1A. Guardian: Mrs Bimpe Lawal.",
+        "For her phone he taps Saved, and chooses Mrs Lawal.",
+        "Her number fills in; Mother.",
+        "He taps Add student. Tobi opens with his family."
       ],
       "pcm": [
-        "Bright Hill no get student for Taskiem yet.",
-        "Open Students.",
-        "Tap upload.",
-        "Choose the file wey get your list.",
-        "Taskiem dey check every line.",
-        "Save: three hundred and ninety-nine students.",
-        "Add one more.",
-        "Tobi Lawal, with im admission number.",
-        "Im class na JSS one A. Now im guardian.",
-        "For her phone, choose Mrs Bimpe Lawal from Saved.",
-        "Her number go fill in.",
-        "Tobi open with im family join am."
+        "No students yet. Mr Ibe open School.",
+        "E open Students.",
+        "Upload button go import dem.",
+        "E pick the CSV file.",
+        "Taskiem check every line, group families.",
+        "Save three hundred ninety-nine students.",
+        "The list hold the school.",
+        "Tobi Lawal, admission number JSS1A 041.",
+        "Class JSS 1A. Guardian: Mrs Bimpe Lawal.",
+        "For her phone, e tap Saved and choose Mrs Lawal.",
+        "Her number fill in; Mother.",
+        "E tap Add student. Tobi open with im family."
       ]
     }
   }

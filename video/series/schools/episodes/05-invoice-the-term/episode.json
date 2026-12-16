@@ -47,23 +47,25 @@
     "school-invoice-term": {
       "en": [
         "No bills are out yet.",
-        "Open First term, the current term.",
-        "Invoice the term.",
-        "First, the plan: three hundred and ninety-six students.",
-        "Who is left out, and why.",
-        "Keep as drafts: nothing is sent.",
-        "Or send now.",
-        "Invoice and send. Each student is invoiced once."
+        "Classes, terms and fees, then First term.",
+        "Then Invoice the term.",
+        "The plan: 396 of 400 students.",
+        "Classes are listed, with who is left out.",
+        "Drafts hold invoices; nothing is sent.",
+        "Or send now, by SMS.",
+        "Invoice and send 396. Each student once.",
+        "396 invoiced, 391 sent, by SMS and email."
       ],
       "pcm": [
-        "Bill never out yet.",
-        "Open First term, the current term.",
-        "Invoice the term.",
-        "First, the plan: three hundred and ninety-six students.",
-        "Who dem leave out, and why.",
-        "Keep as drafts: nothing go send.",
-        "Or send now.",
-        "Invoice and send. Each student go get invoice once."
+        "Dem never send any bill.",
+        "Classes, terms and fees, then First term.",
+        "Then Invoice the term.",
+        "The plan: 396 of 400 students.",
+        "Classes dey, with who dem leave out.",
+        "Drafts hold invoices; nothing dey go.",
+        "Or send now, by SMS.",
+        "Invoice and send 396. Each student once.",
+        "396 invoiced, 391 sent, by SMS and email."
       ]
     }
   }

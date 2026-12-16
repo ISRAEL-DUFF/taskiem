@@ -8,21 +8,21 @@
   "reel": [
     {
       "film": "school-open",
-      "from": 13.6,
-      "to": 25.6,
+      "from": 44.9,
+      "to": 54.4,
       "tag": "Episode 1 · Set up your school's people",
-      "caption": "Mr Ibe and Mallam Audu are invited, each with the right role.",
+      "caption": "Both are invited; Mallam Audu's phone opens on the gate screen only.",
       "narration": {
-        "en": "Mrs Fashola invites her bursar and her gateman, each with the right role.",
-        "pcm": "Mrs Fashola invite her bursar and her gateman, each with the right role."
+        "en": "Mr Ibe and Mallam Audu are invited, and the gateman's phone opens on the gate screen only.",
+        "pcm": "Dem invite Mr Ibe and Mallam Audu, and gateman phone go open for gate screen only."
       }
     },
     {
       "film": "school-classes-terms",
-      "from": 50.1,
-      "to": 63.0,
+      "from": 54.8,
+      "to": 64.3,
       "tag": "Episode 2 · Classes, sessions and terms",
-      "caption": "First term starts, and every student is enrolled.",
+      "caption": "First term starts, and 418 students are enrolled.",
       "narration": {
         "en": "When First term starts, every student is enrolled.",
         "pcm": "When First term start, every student don enrol."
@@ -31,7 +31,7 @@
     {
       "film": "school-students",
       "from": 12.4,
-      "to": 24.4,
+      "to": 21.9,
       "tag": "Episode 3 · Students and families",
       "caption": "A spreadsheet becomes the whole school.",
       "narration": {
@@ -42,7 +42,7 @@
     {
       "film": "school-fees",
       "from": 10.7,
-      "to": 22.7,
+      "to": 20.2,
       "tag": "Episode 4 · Set the fees",
       "caption": "Last term's fees, copied in one tap.",
       "narration": {
@@ -52,8 +52,8 @@
     },
     {
       "film": "school-invoice-term",
-      "from": 6.4,
-      "to": 18.2,
+      "from": 8.6,
+      "to": 18.1,
       "tag": "Episode 5 · Invoice the term",
       "caption": "The plan comes first, then one invoice each.",
       "narration": {
@@ -63,19 +63,30 @@
     },
     {
       "film": "school-get-paid",
-      "from": 16.8,
-      "to": 30.5,
+      "from": 35.4,
+      "to": 44.9,
       "tag": "Episode 6 · Get paid",
-      "caption": "Large cash waits for a second person.",
+      "caption": "Large cash waits for a second person, who approves.",
       "narration": {
         "en": "Large cash waits for a second person, and she approves it.",
         "pcm": "Large cash go wait for second person, and she go approve am."
       }
     },
     {
+      "film": "school-parent-pays",
+      "from": 7.4,
+      "to": 16.9,
+      "tag": "Episode 6 · Get paid",
+      "caption": "A parent pays by transfer from the school's chat.",
+      "narration": {
+        "en": "A parent pays from the school's chat, with a transfer to the account on the card.",
+        "pcm": "Parent fit pay from the school chat, with transfer to the account for the card."
+      }
+    },
+    {
       "film": "school-debtors",
-      "from": 13.6,
-      "to": 25.6,
+      "from": 10.4,
+      "to": 19.9,
       "tag": "Episode 7 · Chase what is owed",
       "caption": "Reminders go to the families who are late.",
       "narration": {
@@ -85,8 +96,8 @@
     },
     {
       "film": "school-gate",
-      "from": 46.0,
-      "to": 60.0,
+      "from": 52.8,
+      "to": 62.3,
       "tag": "Episode 8 · Resumption day",
       "caption": "At the gate: come in, or see the bursar.",
       "narration": {
@@ -96,8 +107,8 @@
     },
     {
       "film": "school-overview",
-      "from": 12.0,
-      "to": 24.0,
+      "from": 15.4,
+      "to": 24.9,
       "tag": "Episode 9 · Know your school",
       "caption": "The day's close says what does not add up.",
       "narration": {
@@ -108,7 +119,7 @@
     {
       "film": "school-safe-next-term",
       "from": 4.5,
-      "to": 16.5,
+      "to": 14.0,
       "tag": "Episode 10 · Keep it safe",
       "caption": "Names show only for people who may see them.",
       "narration": {
