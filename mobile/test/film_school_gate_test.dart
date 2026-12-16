@@ -11,7 +11,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskiem/chat/chats.dart';
-import 'package:taskiem/chat/give_task.dart' show TkPillChoice;
 import 'package:taskiem/kit/mobile.dart' show TkChips;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/school/school_clearance.dart' show GateScreen;
@@ -47,7 +46,12 @@ void main() {
     final film = Film.start(t, 'school-gate');
     film.say('Resumption day. Mr Ibe opens School and taps the Cleared tile.', who: 'Mr Ibe, bursar · Bright Hill Academy');
     await film.hold(2.8);
-    await film.tap(find.text('341 of 418'), then: 1.0);
+    await film.drag(find.byType(Scrollable).first, const Offset(0, -420), seconds: 0.8);
+    await film.hold(0.8);
+    final tile = find.text('341 of 418');
+    await t.ensureVisible(tile);
+    await t.pump();
+    await film.tap(tile, then: 1.0);
     await film.settle();
     await film.hold(0.6);
 
@@ -55,7 +59,7 @@ void main() {
     await film.hold(3.6);
 
     film.say('He taps JSS 1A to see one class.');
-    await film.tap(find.widgetWithText(TkPillChoice, 'JSS 1A'), then: 0.8);
+    await film.tap(find.descendant(of: find.byType(TkChips<String>).first, matching: find.text('JSS 1A')), then: 0.8);
     await film.settle();
     await film.hold(3.0);
 

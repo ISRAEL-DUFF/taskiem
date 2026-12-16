@@ -4,7 +4,7 @@
 // reconcile, taps Fix it; then in the Taskiem chat reads the school's
 // briefing. Set-up copied from school_test.dart and school_fixture.dart (the
 // stand-in server, laid over with the story's numbers in
-// film_bh_ep910_world.dart) and the Film patterns of film_food_*_test.dart.
+// film_bh_refilm3_world.dart) and the Film patterns of film_food_*_test.dart.
 //
 //   VIDEO_DIR=/tmp/films flutter test test/film_school_overview_test.dart
 //   python3 video/phone/compose.py --frames /tmp/films/school-overview --out overview.mp4 --captions --time 07:05
@@ -15,7 +15,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'film.dart';
-import 'film_bh_ep910_world.dart';
+import 'film_bh_refilm3_world.dart';
 import 'support.dart';
 
 void main() {
@@ -42,13 +42,16 @@ void main() {
     f.say('Fees collected so far, of what the term expects.');
     await f.hold(3.4);
 
-    f.say('Below, who owes, by how late they are.');
+    f.say('Tiles show what is owed, who is cleared, and the day’s close.');
+    await f.hold(3.4);
+
+    f.say('Further down, who owes, and how late they are.');
     await f.drag(find.byType(Scrollable).first, const Offset(0, -330), seconds: 0.9);
     await f.hold(3.2);
 
-    f.say('At the bottom, the last day’s close. He taps it.');
-    await f.drag(find.byType(Scrollable).first, const Offset(0, -500), seconds: 0.9);
-    await f.hold(1.4);
+    f.say('He scrolls back up and taps the day’s close.');
+    await f.drag(find.byType(Scrollable).first, const Offset(0, 330), seconds: 0.9);
+    await f.hold(1.0);
     await f.tap(find.textContaining('2 problems'), then: 0.4);
     await bhLoad(t);
 
@@ -59,11 +62,12 @@ void main() {
     await f.hold(3.4);
 
     f.say('He taps Fix it beside the cash waiting for a second person.');
-    await f.hold(0.6);
+    await f.hold(1.4);
     final fix = find.text('Fix it');
     await f.tap(fix.at(1), then: 0.4);
     await bhLoad(t);
-    await f.hold(3.2);
+    f.say('Payments and cash opens on Waiting: Amaka’s cash needs a second person.');
+    await f.hold(3.4);
 
     f.say('He goes back, and opens Chats, where Taskiem waits.');
     await f.tap(find.bySemanticsLabel(RegExp(r'^Back to')).last, then: 0.5);
@@ -73,10 +77,9 @@ void main() {
     await f.hold(1.0);
     await f.tap(find.text('Taskiem'), then: 0.5);
     await bhLoad(t);
-    f.say('Taskiem’s briefing: fees collected, and whether the close reconciles.');
-    await f.hold(3.6);
-    f.say('Tiles show who is cleared, and how many payments wait.');
-    await f.drag(find.byType(Scrollable).first, const Offset(0, -260), seconds: 0.8);
+    f.say('Taskiem’s briefing: fees collected yesterday, and whether the close reconciles.');
+    await f.hold(3.8);
+    f.say('Below it, the cash waiting for his Approve, as a chat card.');
     await f.hold(3.6);
     await f.finish();
   }, skip: !filming);

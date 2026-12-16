@@ -9,7 +9,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taskiem/chat/team_pages.dart';
+import 'package:taskiem/chat/today_tab.dart';
 import 'package:taskiem/school/school_clearance.dart';
 import 'package:taskiem/school/school_tab.dart';
 
@@ -41,9 +41,12 @@ void main() {
 
     // Cut: the Team page (Today, Staff).
     c = bhChats(w);
-    await bhOpen(t, c, (c) => StaffPage(auth: c.auth));
-    f.say('On Today, Staff opens the Team page. Tap Add staff.');
-    await f.hold(1.8);
+    await bhOpen(t, c, (c) => TodayTab(auth: c.auth, now: () => DateTime.utc(2026, 11, 24, 12)));
+    f.say('On the Today tab, under Your team, tap Staff.');
+    await f.hold(1.6);
+    await f.tap(find.text('Staff').first, then: 2.0);
+    f.say('The Team page opens. Tap Add staff at the top.');
+    await f.hold(1.6);
     await f.tap(find.bySemanticsLabel('Add staff'), then: 2.0);
 
     Finder name() => find.descendant(of: find.bySemanticsLabel(RegExp('^Their name')), matching: find.byType(EditableText));
@@ -59,7 +62,7 @@ void main() {
       await f.type(phone(), number, perKey: 0.1);
       await f.hold(0.4);
       await f.keyboard(false);
-      f.say('Tap What they do, then choose $role.');
+      f.say('Tap What they do, then choose the $role role.');
       await f.hold(0.6);
       await f.tap(find.bySemanticsLabel(RegExp('^What they do: ')), then: 1.4);
       await f.hold(1.0);

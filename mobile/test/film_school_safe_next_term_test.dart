@@ -4,7 +4,7 @@
 // promotes each class (with an exception), copies the fees from the term
 // before and starts the next term. Set-up copied from school_test.dart and
 // school_fixture.dart (promotion, students, sessions), the story's numbers
-// and the two people in film_bh_ep910_world.dart.
+// and the two people in film_bh_refilm3_world.dart.
 //
 //   VIDEO_DIR=/tmp/films flutter test test/film_school_safe_next_term_test.dart
 //   python3 video/phone/compose.py --frames /tmp/films/school-safe-next-term --out safe.mp4 --captions --time 10:30
@@ -15,7 +15,7 @@ import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
 import 'film.dart';
-import 'film_bh_ep910_world.dart';
+import 'film_bh_refilm3_world.dart';
 import 'support.dart';
 
 void main() {
@@ -69,18 +69,18 @@ void main() {
 
     // The year ends: promotion.
     await phone(true);
-    f.say('At the end of the year, Mr Ibe taps School, then Classes, terms and fees.');
+    f.say('At year’s end, Mr Ibe opens School, then Classes, terms and fees.');
     await f.hold(1.2);
     await f.tap(find.bySemanticsLabel('School').last, then: 0.5);
     await bhLoad(t);
+    await f.drag(scroll, const Offset(0, -800), seconds: 0.8);
     await f.drag(scroll, const Offset(0, -800), seconds: 0.8);
     await f.hold(0.6);
     await f.tap(find.text('Classes, terms and fees'), then: 0.4);
     await bhLoad(t);
     await f.hold(1.6);
     f.say('He taps Promotion at the end of 2026/2027.');
-    await t.ensureVisible(find.text('Promotion at the end of 2026/2027'));
-    await t.pump();
+    await f.drag(scroll, const Offset(0, -200), seconds: 0.8);
     await f.hold(0.8);
     await f.tap(find.text('Promotion at the end of 2026/2027'), then: 0.4);
     await bhLoad(t);
@@ -109,7 +109,7 @@ void main() {
     await f.hold(1.4);
     f.say('He taps the new year’s First term, planned, and then Fees.');
     await f.drag(scroll, const Offset(0, -300), seconds: 0.8);
-    await f.tap(find.textContaining('6 Sep to').first, then: 0.5);
+    await f.tap(find.textContaining('6 Sep').first, then: 0.5);
     await bhLoad(t);
     await f.hold(1.0);
     await f.tap(find.text('Fees'), then: 0.5);
@@ -124,7 +124,7 @@ void main() {
     await f.tap(find.text('Cancel'), then: 0.6);
     await bhLoad(t);
     await f.hold(0.6);
-    await f.tap(find.text('Classes and terms').last, then: 0.5);
+    await f.tap(find.bySemanticsLabel('Back to Classes and terms'), then: 0.5);
     await bhLoad(t);
     f.say('He taps Start beside First term, and confirms.');
     await f.hold(0.8);

@@ -71,9 +71,11 @@ void main() {
     film.say('He taps Invoice and send 396. Each student is invoiced once.');
     await film.hold(0.8);
     await film.tap(find.text('Invoice and send 396'), then: 0.5);
-    await film.play(3.0);
+    await film.play(1.8);
+    film.say('396 invoiced, 391 sent. Each family gets the bill by SMS and email.');
+    await film.play(1.0);
     await film.settle();
-    await film.hold(1.0);
+    await film.hold(2.4);
     await film.finish();
     expect(bhSent.single['send'], true);
   }, skip: !filming);

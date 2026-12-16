@@ -40,7 +40,7 @@ void main() {
     f.say('Classes are listed. Tap the plus to add a class.');
     await f.hold(1.6);
     await f.tap(find.bySemanticsLabel('Add a class, term or session'), then: 1.6);
-    f.say('Choose A class.');
+    f.say('In the menu that opens, choose A class.');
     await f.hold(0.8);
     await f.tap(find.text('A class'), then: 1.4);
 
@@ -89,21 +89,22 @@ void main() {
     }
 
     f.say('Starts: 7 September. Pick the day, tap OK.');
-    await pick('Starts', 2, '7');
-    f.say('Ends: 18 December.');
-    await pick('Ends', -1, '18');
-    f.say('Fees due: 21 September.');
-    await pick('Fees due', 2, '21');
+    await pick('Starts', 3, '7');
+    f.say('Ends: 18 December. Pick the day, tap OK.');
+    await pick('Ends', 0, '18');
+    f.say('Fees due: 21 September. Pick the day, tap OK.');
+    await pick('Fees due', 3, '21');
     f.say('Tap Add. First term is planned, not yet started.');
     await f.hold(1.2);
     await f.tap(find.text('Add').last, then: 2.6);
 
     f.say('Tap Start on First term to begin it.');
+    await f.hold(0.8);
     await f.tap(find.bySemanticsLabel('Start First term'), then: 1.8);
     f.say('One term is current at a time. Starting enrols every student.');
     await f.hold(2.6);
     await f.tap(find.text('Start it'), then: 1.0);
-    f.say('First term has started: 418 students enrolled.');
+    f.say('First term has started, and 418 students are enrolled in it.');
     await f.hold(3.2);
     await f.finish();
   }, skip: !filming);

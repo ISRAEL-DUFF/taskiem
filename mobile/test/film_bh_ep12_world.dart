@@ -47,6 +47,20 @@ class BhWorld {
           return bhJson({'day': '2026-11-24', 'shifts': <Object>[], 'in': <Object>[], 'late': <Object>[]});
         case '/v1/roles':
           return bhJson({'roles': [{'name': 'owner'}, {'name': 'cashier'}, {'name': 'bursar'}, {'name': 'gate'}]});
+        case '/v1/chat/actions':
+          return bhJson({'topics': <Object>[]});
+        case '/v1/approvals':
+          return bhJson({'approvals': <Object>[]});
+        case '/v1/form-requests':
+          return bhJson({'requests': <Object>[]});
+        case '/v1/pages':
+          return bhJson({'pages': <Object>[]});
+        case '/v1/runs':
+          return bhJson({'runs': <Object>[]});
+        case '/v1/workflows':
+          return bhJson({'workflows': <Object>[]});
+        case '/v1/storefront/orders':
+          return bhJson({'orders': <Object>[]});
         case '/v1/staff/tasks':
           return bhJson({'give': true, 'people': <Object>[], 'tasks': <Object>[], 'repeats': <Object>[]});
       }

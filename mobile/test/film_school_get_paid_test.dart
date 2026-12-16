@@ -26,6 +26,35 @@ import 'support.dart';
 
 http.Response _ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
 
+/// Set once Mrs Fashola approves: what Mr Ibe's pages then list.
+var _approved = false;
+
+/// bhServer, with the Payments and cash and Receipts lists the day shows
+/// after the approval (stand-in rows: Dayo's cash, and a transfer into Bolu
+/// Ade's own account number that matched itself).
+Future<http.Response?> _server(http.Request req) async {
+  if (req.method == 'GET' && req.url.path == '/v1/schools/payments') {
+    final only = req.url.queryParameters['status'] ?? '';
+    return _ok({'postings': [
+      if (_approved && (only.isEmpty || only == 'posted'))
+        {'id': 'P7', 'kind': 'cash_posting', 'status': 'posted', 'name': 'Dayo Danjuma', 'class': 'Primary 4', 'invoice_number': 'INV-0310', 'amount_kobo': 6000000,
+          'details': {'how': 'cash'}, 'requested_email': 'ibe@bha.ng', 'requested_at': '2026-11-11T12:12:00Z', 'decided_email': 'tolu@bha.ng',
+          'admission_number': 'P4/027', 'student_id': 'D1'}
+      else if (!_approved && (only.isEmpty || only == 'pending'))
+        {'id': 'P7', 'kind': 'cash_posting', 'status': 'pending', 'name': 'Dayo Danjuma', 'class': 'Primary 4', 'invoice_number': 'INV-0310', 'amount_kobo': 6000000,
+          'details': {'how': 'cash'}, 'requested_email': 'ibe@bha.ng', 'requested_at': '2026-11-11T12:12:00Z', 'admission_number': 'P4/027', 'student_id': 'D1'},
+    ]});
+  }
+  if (req.method == 'GET' && req.url.path == '/v1/schools/receipts') {
+    return _ok({'receipts': [
+      if (_approved)
+        {'id': 'R2', 'number': 'R-00433', 'amount_kobo': 6000000, 'name': 'Dayo Danjuma', 'class': 'Primary 4', 'invoice_number': 'INV-0310', 'how': 'cash', 'paid_at': '2026-11-11T12:20:00Z', 'balance_after_kobo': 3200000},
+      {'id': 'R1', 'number': 'R-00432', 'amount_kobo': 10200000, 'name': 'Bolu Ade', 'class': 'JSS 1A', 'invoice_number': 'INV-0021', 'how': 'account', 'paid_at': '2026-11-11T09:41:00Z', 'balance_after_kobo': 0},
+    ]});
+  }
+  return bhServer(req, invoiced: true);
+}
+
 void main() {
   setUpAll(loadFonts);
 
@@ -34,7 +63,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final f = Fixture('chats');
-    final chats = ChatsData(f.auth(also: (req) => bhServer(req, invoiced: true)), now: () => f.at);
+    final chats = ChatsData(f.auth(also: _server), now: () => f.at);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SchoolTab(auth: chats.auth)));
     for (var i = 0; i < 6; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
@@ -102,6 +131,7 @@ void main() {
     final auth = g.auth(also: (req) async {
       if (req.method == 'POST' && req.url.path.startsWith('/v1/schools/approvals/')) {
         open = false;
+        _approved = true;
         bhSent.add(jsonDecode(req.body) as Map<String, dynamic>);
         return _ok({});
       }
@@ -146,6 +176,42 @@ void main() {
     await film.settle();
     film.say('Approved. The card clears; the cash counts and a receipt goes out.');
     await film.hold(3.0);
+
+    // Cut back to Mr Ibe's phone: the School tab, as he opens it next.
+    final back = ChatsData(f.auth(also: _server), now: () => f.at);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SchoolTab(auth: back.auth)));
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await t.pump();
+    }
+    await t.pump(const Duration(seconds: 1));
+    film.say('Back on Mr Ibe’s phone, he taps Payments and cash.', who: 'Mr Ibe · Bright Hill Academy');
+    final pay = find.text('Payments and cash');
+    await t.ensureVisible(pay);
+    await t.pump();
+    await film.hold(2.2);
+    await film.tap(pay, then: 0.8);
+    await film.settle();
+
+    film.say('Dayo’s cash is Posted, approved by Mrs Fashola.');
+    await film.hold(3.4);
+
+    film.say('He goes back and taps Receipts.');
+    await film.tap(find.bySemanticsLabel('Back to School'), then: 1.0);
+    await film.settle();
+    final rec = find.text('Receipts');
+    await t.ensureVisible(rec.last);
+    await t.pump();
+    await film.hold(0.8);
+    await film.tap(rec.last, then: 0.8);
+    await film.settle();
+
+    film.say('Dayo’s receipt is there, with ₦32,000 left to pay.');
+    await film.hold(3.4);
+
+    film.say('A transfer into Bolu’s own account number is matched, receipted.');
+    await film.hold(3.4);
     await film.finish();
     expect(bhSent.last['decision'], 'approved');
   }, skip: !filming);

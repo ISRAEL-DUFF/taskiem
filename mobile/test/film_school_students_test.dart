@@ -24,7 +24,7 @@ void main() {
     final f = Film.start(t, 'school-students');
     Finder fields() => find.descendant(of: find.byType(AddStudentSheet), matching: find.byType(EditableText));
 
-    f.say('Bright Hill Academy has no students in Taskiem yet. Mr Ibe opens School.', who: 'Mr Ibe · Bright Hill Academy');
+    f.say('Bright Hill has no students in Taskiem yet. Mr Ibe opens School.', who: 'Mr Ibe · Bright Hill Academy');
     await f.play(2.4);
     await f.tap(find.text('School'), then: 1.0);
     await f.settle();
@@ -48,12 +48,12 @@ void main() {
     f.say('Taskiem checks every line and groups children into families.');
     await f.hold(2.4);
 
-    f.say('Tap Save 399 students.');
+    f.say('Tap Save 399 students to add the whole school.');
     await f.tap(find.text('Save 399 students'), then: 1.0);
     await f.settle();
     await f.hold(2.6);
 
-    f.say('The list now holds the school. Tap the plus to add one more.');
+    f.say('The list holds the school. Tap the plus to add one.');
     await f.tap(find.bySemanticsLabel('Add a student'), then: 1.0);
     await f.settle();
     await f.hold(0.9);
