@@ -100,6 +100,18 @@ func TestDebtors(t *testing.T) {
 		t.Errorf("ispend owes nothing now: %v", l)
 	}
 
+	// Taken back: ispend owes both again, no credit left; once only.
+	entry := paid["entry_id"].(string)
+	viewer.must(403, "POST", "/v1/debtors/payments/"+entry+"/undo", nil)
+	if u := admin.must(200, "POST", "/v1/debtors/payments/"+entry+"/undo", nil); u["owed_kobo"] != float64(1780000) || u["credit_kobo"] != float64(0) {
+		t.Fatalf("undone: %v", u)
+	}
+	admin.must(409, "POST", "/v1/debtors/payments/"+entry+"/undo", nil)
+	if l := owner.must(200, "GET", "/v1/debtors", nil)["debtors"].([]any); len(l) != 3 {
+		t.Errorf("ispend owes again: %v", l)
+	}
+	admin.must(200, "POST", "/v1/debtors/payments", pay, "Idempotency-Key", "pay:2")
+
 	// A reminder to one who owes; none to one who doesn't.
 	viewer.must(403, "POST", "/v1/debtors/remind", map[string]any{"customer_id": xenosCloud})
 	r := admin.must(200, "POST", "/v1/debtors/remind", map[string]any{"customer_id": xenosCloud}, "Idempotency-Key", "remind:1")

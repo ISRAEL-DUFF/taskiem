@@ -37,6 +37,7 @@ import (
 //   - POST /v1/debtors/debts               a notebook debt, for a customer or a new name
 //   - POST /v1/debtors/payment-plan        what a payment will pay, nothing recorded
 //   - POST /v1/debtors/payments            the payment, recorded (Idempotency-Key)
+//   - POST /v1/debtors/payments/{entry}/undo  the payment taken back
 //   - POST /v1/debtors/remind              one customer's balance sent, or every debtor's
 //   - POST /v1/debtors/merges              owner: one customer made another
 //   - POST /v1/debtors/merges/{id}/undo    owner: a merge undone
@@ -49,6 +50,7 @@ func (s *Server) debtorRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/debtors/debts", s.recordDebt)
 	r.With(read).Post("/debtors/payment-plan", s.planDebtPayment)
 	r.With(manage, s.tenantWide).Post("/debtors/payments", s.recordDebtPaymentRoute)
+	r.With(manage, s.tenantWide).Post("/debtors/payments/{entry}/undo", s.undoDebtPayment)
 	r.With(manage, s.tenantWide).Post("/debtors/remind", s.remindDebtors)
 	r.With(manage, s.tenantWide).Post("/debtors/merges", s.mergeDebtors)
 	r.With(manage, s.tenantWide).Post("/debtors/merges/{id}/undo", s.undoDebtorMerge)
@@ -493,6 +495,52 @@ func (s *Server) recordDebtPaymentRoute(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entry_id": paid.Entry, "customer_id": in.CustomerID, "name": name, "amount_kobo": in.AmountKobo,
 		"parts": parts, "owed_kobo": paid.OwedKobo, "credit_kobo": paid.CreditKobo, "repeated": !paid.Fresh})
+}
+
+// undoDebtPayment serves POST /v1/debtors/payments/{entry}/undo: a
+// payment recorded by hand (here or in the chat) taken back: each invoice
+// it paid owes it again, its receipts void, and the money is out of the
+// log, so no credit is left of it. Refused (409) once the money counts for
+// anything else, or was undone already.
+func (s *Server) undoDebtPayment(w http.ResponseWriter, r *http.Request) {
+	if !s.invoicesOn(w, r) {
+		return
+	}
+	entry, err := uuid.Parse(chi.URLParam(r, "entry"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	p := principalFrom(r.Context())
+	var customer string
+	var owed, credit int64
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if undone, err := moneylog.EnteredUndone(r.Context(), tx, p.TenantID, entry); err != nil || undone {
+			if err == nil {
+				err = fmt.Errorf("%w: this payment was undone already", errConflict)
+			}
+			return err
+		}
+		// Only a customer's payment entered by hand.
+		err := tx.QueryRow(r.Context(), `SELECT c.customer_id FROM money_entry_customers c JOIN money_entries e ON e.id = c.entry_id
+			WHERE c.tenant_id = $1 AND c.entry_id = $2 AND c.how = 'person' AND e.source = 'entered'`, p.TenantID, entry).Scan(&customer)
+		if err != nil {
+			return err
+		}
+		if err := s.voiceUndoTx(r.Context(), tx, p.TenantID, "debt_payment", entry, p.Actor()); err != nil {
+			return voiceUndoErr(err)
+		}
+		if owed, _, err = owedBy(r.Context(), tx, p.TenantID, customer); err != nil {
+			return err
+		}
+		credit, err = invoicing.CreditOf(r.Context(), tx, p.TenantID, customer)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.diaryChange(r.Context(), p, "Undid a payment recorded by hand")
+	writeJSON(w, http.StatusOK, map[string]any{"entry_id": entry, "customer_id": customer, "owed_kobo": owed, "credit_kobo": credit})
 }
 
 // remindIn is what POST /v1/debtors/remind takes: one customer, or all.

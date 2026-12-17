@@ -3594,13 +3594,7 @@ paths:
                   matches:
                     type: array
                     items:
-                      allOf:
-                      - $ref: '#/components/schemas/Debtor'
-                      - type: object
-                        required: [score]
-                        properties:
-                          score:
-                            type: integer
+                      $ref: '#/components/schemas/Debtor'
                   exact:
                     type: boolean
         default:
@@ -3813,6 +3807,48 @@ paths:
                     description: Their credit now
                   repeated:
                     type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/debtors/payments/{entry}/undo:
+    post:
+      operationId: undoDebtPayment
+      tags:
+      - Invoices
+      summary: Undo a payment recorded by hand
+      description: "A customer's payment recorded by hand (POST /v1/debtors/payments, or in the chat) taken back: each invoice it paid owes it again, its receipts are void, and the money is out of the log, so no credit is left of it. Refused (409) once the money counts for anything else, or when undone already."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: entry
+        in: path
+        required: true
+        description: The payment's entry_id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Undone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, customer_id, owed_kobo, credit_kobo]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  customer_id:
+                    type: string
+                  owed_kobo:
+                    type: integer
+                  credit_kobo:
+                    type: integer
         default:
           $ref: '#/components/responses/Error'
   /v1/debtors/remind:
@@ -72979,6 +73015,9 @@ components:
           description: The oldest is due within three days, not past
         credit_kobo:
           type: integer
+        score:
+          type: integer
+          description: In a search, how well the name matches what was typed (100 the name itself)
     DebtPaymentIn:
       type: object
       required: [customer_id, amount_kobo]
