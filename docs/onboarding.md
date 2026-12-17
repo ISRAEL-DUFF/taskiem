@@ -32,15 +32,9 @@ Signup is off by default. Before turning it on for the public:
 
 ## Signup
 
-The web's way in (`/signup`, `/login`) is the phone: a number and a code sent to it ([taskiem-for-everyone §5.1](spec/taskiem-for-everyone.md)). With signup on, the email form (`web/src/pages/EmailSignup.tsx`) is its fallback, so a person can still make an account while codes cannot reach phones (WhatsApp's `taskiem_otp` template and the SMS sender ID waiting for approval, [messages](messages.md#phone-codes-test-mode-staging-only)):
+The web's way in (`/signup`, `/login`) is the phone: a number and a code sent to it ([taskiem-for-everyone §5.1](spec/taskiem-for-everyone.md)). With signup on, **Sign up with email** beside **Sign in with email** opens the email form (`/signup?with=email`, an address to share too; `web/src/pages/EmailSignup.tsx`), and the app's way in has the same link (`mobile/lib/screens/welcome.dart`, opening `sign_up.dart`). It is how a person makes an account while codes cannot reach phones (WhatsApp's `taskiem_otp` template and the SMS sender ID waiting for approval, [messages](messages.md#phone-codes-test-mode-staging-only)), and for anyone who would rather use an email. `GET /v1/signup` says `enabled` (the email form) and `phone_codes` (whether this server can get a code to a phone). A business's chat link (`?chat=`) asks for the phone as ever.
 
-| `GET /v1/signup` says | The way in shows |
-| --- | --- |
-| `enabled` and `phone_codes` | The phone, as ever; a code that could not go (502 or 503) offers **Sign up with your email instead** |
-| `enabled`, not `phone_codes` (no WhatsApp, SMS or test mode here) | The email form first, saying codes can't reach phones yet |
-| not `enabled` | The phone only |
-
-A business's chat link (`?chat=`) always asks for the phone. Someone who already has an account cannot sign up again. They make another business from chat with `new business` ([below](#signing-up-from-chat)), or on the web with **Start something**. The form asks for the business's name, the person's name, an email, a password and what the business does (the same choices as Start something). The person is signed in at once and lands on **Get started**.
+Someone who already has an account cannot sign up again. They make another business from chat with `new business` ([below](#signing-up-from-chat)), or on the web with **Start something**. The form asks for the business's name, the person's name, an email, a password and what the business does (the same choices as Start something). The person is signed in at once and lands on **Get started**.
 
 What signup refuses, all without a third-party service:
 

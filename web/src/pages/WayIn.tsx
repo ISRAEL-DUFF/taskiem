@@ -1,6 +1,6 @@
 import { businessesOnly } from "../auth";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, get, post, type Business, type Me, type TermsAsked } from "../api";
 import { afterPhone, codeDigits, codeProblem, countdown, NOT_A_PHONE, plainly, sentWords, signedInTo, testModeVia, toE164 } from "../lib/phone";
 import { safeNext } from "../lib/safePath";
@@ -143,14 +143,8 @@ function OpenIn({ me, business, next }: { me: Me; business: Business; next: stri
   );
 }
 
-/** Whether the page came through a business's chat link, read before the
- * component's own state: a chat link always asks for the phone. */
-function chatCodeAtLoad(): boolean {
-  return new URLSearchParams(window.location.search).has("chat");
-}
-
 export function WayIn() {
-  const [step, setStep] = useState<"phone" | "code" | "new" | "business" | "email">("phone");
+  const [step, setStep] = useState<"phone" | "code" | "new" | "business">("phone");
   const [typed, setTyped] = useState("");
   const [phone, setPhone] = useState("");
   const [via, setVia] = useState("whatsapp");
@@ -162,12 +156,11 @@ export function WayIn() {
   const [agree, setAgree] = useState(false);
   const [terms, setTerms] = useState<TermsAsked | undefined>();
   const [slack, setSlack] = useState<string | undefined>();
-  // Signing up with an email (EmailSignup), the fallback: shown first when
-  // no code can reach a phone here, and offered when a code did not go.
-  // The phone screen is otherwise as the app draws it (parity.spec.ts).
+  // Signing up with an email (EmailSignup): the phone is the way in, and
+  // "Sign up with email" beside "Sign in with email" (/signup?with=email)
+  // opens the email form when the server takes it. The app's way in has the
+  // same link.
   const [emailSignup, setEmailSignup] = useState(false);
-  const [phoneCodes, setPhoneCodes] = useState(true);
-  const [codeFailed, setCodeFailed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState<Me | null>(null);
   // Signed in: the button stays off until the page has moved on.
@@ -193,13 +186,12 @@ export function WayIn() {
         setTerms(o.terms);
         setSlack(o.slack);
         setEmailSignup(o.enabled === true);
-        // An older server does not say: codes are taken to work.
-        setPhoneCodes(o.phone_codes !== false);
-        if (o.enabled === true && o.phone_codes === false && !chatCodeAtLoad()) setStep((st) => (st === "phone" ? "email" : st));
       },
       () => undefined,
     );
   }, []);
+  const loc = useLocation();
+  const navigate = useNavigate();
   const q = new URLSearchParams(window.location.search);
   const nextParam = q.get("next");
   const next = safeNext(nextParam, "");
@@ -260,14 +252,10 @@ export function WayIn() {
     return only && !more.length ? <OpenIn me={signedIn} business={only} next={next} /> : <ChooseBusiness me={signedIn} next={next} />;
   }
 
-  if (step === "email")
-    return (
-      <EmailSignup
-        terms={terms}
-        why={phoneCodes ? undefined : "We can't send codes to phones yet, so sign up with your email and a password."}
-        onPhone={phoneCodes ? () => (act.clear(), setStep("phone")) : undefined}
-      />
-    );
+  // /signup?with=email: the email form (the link beside the phone, and an
+  // address to share), while the server takes email sign-ups.
+  if (step === "phone" && emailSignup && loc.pathname === "/signup" && new URLSearchParams(loc.search).get("with") === "email")
+    return <EmailSignup terms={terms} onPhone={() => (act.clear(), navigate("/signup"))} />;
 
   if (step === "phone")
     return (
@@ -291,14 +279,7 @@ export function WayIn() {
               setNote(null);
               const n = toE164(typed);
               if (!n) throw new Error(NOT_A_PHONE + ".");
-              try {
-                await send(n);
-              } catch (err) {
-                // No way to send, or sending failed: email instead, if offered.
-                const cause = err instanceof Error ? err.cause : undefined;
-                if (cause instanceof ApiError && (cause.status === 502 || cause.status === 503)) setCodeFailed(true);
-                throw err;
-              }
+              await send(n);
               setPhone(n);
               setStep("code");
             }, false);
@@ -326,16 +307,16 @@ export function WayIn() {
             {act.busy ? "Sending…" : "Continue"}
           </button>
         </form>
-        {emailSignup && codeFailed && (
-          <p className="notice" role="status" data-testid="email-instead">
-            Your code didn't go?{" "}
-            <button type="button" className="link" onClick={() => (act.clear(), setStep("email"))}>
-              Sign up with your email instead
-            </button>
-          </p>
-        )}
         <p className="hint way-in-other">
           <Link to={emailLink}>Sign in with email</Link>
+          {emailSignup && (
+            <>
+              {" · "}
+              <Link to="/signup?with=email" onClick={() => act.clear()}>
+                Sign up with email
+              </Link>
+            </>
+          )}
         </p>
         {slack && (
           <p className="hint way-in-other" data-testid="signup-slack">

@@ -24,7 +24,7 @@ import 'test_code.dart';
 enum WelcomeStep { phone, code, create }
 
 class WelcomeScreen extends StatefulWidget {
-  const WelcomeScreen({super.key, this.auth, this.onEmail, this.step = WelcomeStep.phone, this.phone = '', this.sentVia = 'whatsapp', this.testCode, this.chatCode});
+  const WelcomeScreen({super.key, this.auth, this.onEmail, this.onSignUp, this.step = WelcomeStep.phone, this.phone = '', this.sentVia = 'whatsapp', this.testCode, this.chatCode});
 
   /// A business's chat link opened while signed out (taskiem-for-everyone
   /// §8.2): its card shows over the way in, the code goes with the phone
@@ -36,6 +36,11 @@ class WelcomeScreen extends StatefulWidget {
 
   /// **Sign in with email**: today's email, passkey and chat sign-in.
   final VoidCallback? onEmail;
+
+  /// **Sign up with email**, beside Sign in with email: the email sign-up
+  /// (`SignUpScreen`), shown when the server takes email sign-ups (GET
+  /// /v1/signup `enabled`), as the web's way in links it.
+  final VoidCallback? onSignUp;
 
   /// The step shown first, and its number and how the code went (a test
   /// or a picture of one step).
@@ -66,6 +71,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
   bool _adult = false;
   bool _terms = false;
   TermsAsked? _termsAsked;
+
+  /// Whether the server takes email sign-ups (GET /v1/signup `enabled`).
+  bool _signupOpen = false;
   String? _note;
 
   /// The number as sent (+234…), once it was.
@@ -93,7 +101,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
     super.initState();
     // The terms' address, to read them before agreeing.
     widget.auth?.api.signupOptions().then((o) {
-      if (mounted) setState(() => _termsAsked = o.terms);
+      if (mounted) {
+        setState(() {
+          _termsAsked = o.terms;
+          _signupOpen = o.enabled;
+        });
+      }
     }, onError: (_) {});
     final code = widget.chatCode;
     if (code != null && widget.auth != null) {
@@ -275,9 +288,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
         if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
         AuthButton(label: busy ? 'Sending…' : 'Continue', enabled: !busy, onTap: _send),
         Padding(
-          // `.way-in-other`: 14 px above, nothing below.
+          // `.way-in-other`: 14 px above, nothing below. Sign up with email
+          // beside it when the server takes email sign-ups; it wraps when
+          // the words are large.
           padding: const EdgeInsets.only(top: 14),
-          child: Center(child: AuthLink(label: 'Sign in with email', onTap: widget.onEmail, size: 13.5)),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              AuthLink(label: 'Sign in with email', onTap: widget.onEmail, size: 13.5),
+              if (_signupOpen && widget.onSignUp != null) ...[
+                ExcludeSemantics(child: Text('  ·  ', style: tkText(size: 13.5, color: t.muted))),
+                AuthLink(label: 'Sign up with email', onTap: widget.onSignUp, size: 13.5),
+              ],
+            ],
+          ),
         ),
       ];
 
