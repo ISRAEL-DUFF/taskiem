@@ -12,7 +12,7 @@ beat. No photographs and no AI people. Every on-screen moment from the app is re
 
 | Time | Picture | Voice |
 | --- | --- | --- |
-| 0–6 s | Mist background; customer chat bubbles pile up faster and faster ("Abeg send your account number", "Did my transfer land?", "Where is the rider now??") | "Every business in Lagos runs on chats." |
+| 0–6 s | Mist background; customer chat bubbles pile up faster and faster ("Abeg send your account number", "Did my transfer land?", "Where is the rider now??") | "Most businesses in Nigeria run on chats." |
 | 6–11 s | The beat drops. On pine, one word per beat with a lime line icon: Orders. Transfers. Riders. Debts. Stock. | Each word, on the beat |
 | 11–14 s | The bubbles fly into one phone: All in one chat. | "Taskiem puts it all in one chat." |
 | 14–16 s | The real app: the transfer card turns Paid ₦12,500 and lifts out of the phone, with a chime | "Payments, matched by themselves." |
