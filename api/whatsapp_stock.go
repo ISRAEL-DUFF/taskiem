@@ -1093,14 +1093,14 @@ func (s *Server) waStockSale(ctx context.Context, c *chat, args string) error {
 		if s.Invoices == nil || !c.p.Can(PermInvoiceManage) {
 			return c.say(ctx, s, c.t("wa.debt.denied", "org", c.tenant.Name))
 		}
-		found, err := s.waFindDebtor(ctx, c, customer)
+		found, best, err := s.waFindDebtor(ctx, c, customer)
 		if err != nil {
 			return err
 		}
 		switch {
-		case len(found) == 1:
+		case takeOne(found, best, false):
 			customerKey, customerID, customer = found[0].Ref(), found[0].CustomerID, found[0].Name
-		case len(found) > 1:
+		case len(found) > 0:
 			list, err := s.pickList(ctx, c, found, false)
 			if err != nil {
 				return err

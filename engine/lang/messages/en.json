@@ -7190,7 +7190,7 @@
       "context": "a phone number that cannot be read"
     },
     "wa.debt.applied": {
-      "text": "Done: {count} open debt(s) now follow these terms.",
+      "text": "Done: open debts now follow these terms ({count} changed).",
       "reviewed": true,
       "context": "credit terms applied to open lines"
     },
@@ -7230,7 +7230,7 @@
       "context": "no fixed time: no reminders"
     },
     "wa.debt.ask_apply": {
-      "text": "Apply them to the {count} debt(s) already recorded too, each from the day it was recorded?",
+      "text": "Apply them to the debts already recorded too ({count} open), each from the day it was recorded?",
       "reviewed": true,
       "context": "apply new credit terms to open debts too?"
     },
@@ -7240,12 +7240,12 @@
       "context": "no one owes anything"
     },
     "wa.debt.who_head": {
-      "text": "{count} customer(s) owe you {total}:",
+      "text": "Who owes you: {total} in all, from {count}.",
       "reviewed": true,
       "context": "who owes me: first line"
     },
     "wa.debt.who_line": {
-      "text": "{n}. {name}: {amount} ({lines} line(s))",
+      "text": "{n}. {name}: {amount} ({lines} open)",
       "reviewed": true,
       "context": "who owes me: one customer"
     },
@@ -7310,7 +7310,7 @@
       "context": "send balance: read-back before yes"
     },
     "wa.debt.send_recorded": {
-      "text": "Their {count} notebook line(s) will show as sent.",
+      "text": "Their notebook debts will show as sent ({count}).",
       "reviewed": true,
       "context": "send balance: notebook lines become sent"
     },

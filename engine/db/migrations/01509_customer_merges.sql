@@ -37,7 +37,18 @@ GRANT UPDATE (customer_id) ON money_entry_customers TO taskiem_app;
 GRANT UPDATE (customer_id) ON money_payers TO taskiem_app;
 GRANT UPDATE (customer_id) ON customer_accounts TO taskiem_app;
 
+-- A customer known by an email only (an invoice sent to an email, the
+-- tester's ispend) can be in the book too, under their email's subject as
+-- a phone's customer is under their phone's: a debt or a payment recorded
+-- for them joins the invoices sent to them.
+ALTER TABLE invoice_customers DROP CONSTRAINT invoice_customers_customer_id_check;
+ALTER TABLE invoice_customers ADD CONSTRAINT invoice_customers_customer_id_check
+  CHECK (customer_id = 'key:book:' || id::text OR (customer_id = subject_id AND (subject_id LIKE 'phone:%' OR subject_id LIKE 'email:%')));
+
 -- +goose Down
+ALTER TABLE invoice_customers DROP CONSTRAINT invoice_customers_customer_id_check;
+ALTER TABLE invoice_customers ADD CONSTRAINT invoice_customers_customer_id_check
+  CHECK (customer_id = 'key:book:' || id::text OR (customer_id = subject_id AND subject_id LIKE 'phone:%')) NOT VALID;
 REVOKE UPDATE (customer_id) ON customer_accounts FROM taskiem_app;
 REVOKE UPDATE (customer_id) ON money_payers FROM taskiem_app;
 REVOKE UPDATE (customer_id) ON money_entry_customers FROM taskiem_app;

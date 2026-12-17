@@ -27,6 +27,14 @@ const (
 	scoreSomeWords = 30  // a long word typed is a word of the name (some of the rest differ)
 )
 
+// ScoreExact is NameScore for the name itself; ScoreSure for a name the
+// words typed start, each a word of it ("ada" for Ada Obi): one such match
+// may be taken where the name is read back before anything is done.
+const (
+	ScoreExact = scoreExact
+	ScoreSure  = scoreWords
+)
+
 // NameScore says how well a customer's name matches what was typed: 0 for
 // not at all, else one of the scores above.
 func NameScore(typed, name string) int {
