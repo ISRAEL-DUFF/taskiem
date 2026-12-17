@@ -2043,3 +2043,9 @@ order_day_counts.day
 order_day_counts.stage
 order_day_counts.orders
 order_day_counts.total_kobo
+business_places.id
+business_places.tenant_id
+business_places.auto_accept
+storefront_orders.run_id
+storefront_orders.place_id
+approvals.step_id

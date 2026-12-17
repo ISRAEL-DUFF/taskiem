@@ -108,3 +108,51 @@ changed day end counts orders from then on.
 | `GET`, `PUT /v1/order-items/{id}/kind` | How an item is sold |
 
 An order's own view carries its `stage`.
+
+## Phase 3: auto-accept and checks at checkout (migration 01514)
+
+### Auto-accept
+
+A switch per place (`business_places.auto_accept`, `PUT /v1/order-places/{id}`
+`{auto_accept}`; Orders settings on the phone and the web). On, every order
+of the place is accepted the moment it comes in, any time, any day; off (as
+it starts), every order waits in To accept. Turning it on accepts the orders
+already waiting too.
+
+It accepts through the order's own workflow: the API's sweep
+(`api/order_auto_accept.go`, every 3 seconds in the api role, and first in
+the chat notifier's tick so no request to accept is sent for these) answers
+the order's approval to accept as approved, by `system:auto-accept`, so
+everything a person's Accept does follows: the customer told, a payment link
+sent where it is paid after acceptance, stock taken, and the approval's
+cards closed on every channel. The order is marked `accepted_by_itself`
+("Accepted by itself" in the queue).
+
+A linked business's order is not taken by this switch: its link's own
+auto-accept (Links › trade settings) takes it, with the buyer's credit
+checked. A chat order is accepted when it is placed, as before.
+
+### Checks at checkout
+
+An order that cannot be met is stopped before it becomes one, so
+auto-accept never accepts what cannot be fulfilled:
+
+| Door | What is stopped |
+|---|---|
+| A person's chat (the app, the web) | An item not available now; more than is left ("Only 2 of Parfait left."); a price higher than the one shown in the last two hours (the bug fixes' Fix B) |
+| An order read from a chat or WhatsApp | Confirmed only with every item available and in stock |
+| The shop page | An item gone or sold out, or a price changed: the order waits for the customer to agree, or is cancelled when nothing is left |
+| A linked business | Over its credit limit: checked when the order arrives, never accepted by itself, both sides told |
+
+Daily limits for what is made daily are phase 5.
+
+### Never stuck
+
+A form paid online (at ordering, or after acceptance) at a business that
+cannot take the money (no Paystack connected, no Taskiem wallet receiving
+money) is saved with a warning; an order of it, once accepted, is not sent a
+way to pay that never comes: its payment link is refused for good, the order
+says why for the business, and the customer's page says the business will
+send a way to pay or contact them. Pay on delivery with no wallet is saved
+with a warning that the rider can take cash only. The business can cancel an
+order it took (`POST /v1/storefront/orders/{reference}/cancel`).

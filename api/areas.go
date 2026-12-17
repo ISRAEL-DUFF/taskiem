@@ -42,6 +42,7 @@ var areaPaths = []struct {
 	{"/v1/orders", areas.Orders}, // the day of orders: the queue, batches, taking (order_queue.go, order_batch.go)
 	{"/v1/order-settings", areas.Orders},
 	{"/v1/order-items", areas.Orders},
+	{"/v1/order-places", areas.Orders},
 
 	{"/v1/storefront", areas.Storefront},
 	{"/v1/riders", areas.Storefront},

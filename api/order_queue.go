@@ -130,15 +130,27 @@ func settingsView(set orderqueue.Settings) map[string]any {
 
 func (s *Server) getOrderSettings(w http.ResponseWriter, r *http.Request) {
 	var set orderqueue.Settings
+	var places []orderqueue.Place
+	tenant := principalFrom(r.Context()).TenantID
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		set, err = orderqueue.SettingsTx(r.Context(), tx, principalFrom(r.Context()).TenantID)
+		if set, err = orderqueue.SettingsTx(r.Context(), tx, tenant); err != nil {
+			return err
+		}
+		// Its places, with whether each accepts by itself; the main one
+		// made now when it takes no orders yet.
+		if err := orderqueue.EnsureMainPlaceTx(r.Context(), tx, tenant); err != nil {
+			return err
+		}
+		places, err = orderqueue.PlacesTx(r.Context(), tx, tenant)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, settingsView(set))
+	out := settingsView(set)
+	out["places"] = places
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) putOrderSettings(w http.ResponseWriter, r *http.Request) {

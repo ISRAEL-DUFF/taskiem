@@ -39,6 +39,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bookings_page.dart' show BookingsPage;
 import 'new_order.dart';
+import 'orders_settings.dart' show OrdersSettingsPage, anyAutoAccept, orderSettingsApi;
 import 'order_take.dart' show openOrderStages;
 import 'sell_sheet.dart' show showSellSheet;
 import 'stock_page.dart' show StockPage;
@@ -227,6 +228,13 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   bool get _seesQueue => _auth.can('storefront.manage|order.handle');
   bool get _seesPurchases => _auth.can('table.read');
 
+  /// Who may change how orders are worked (Orders settings).
+  bool get _setsOrders => _auth.can('storefront.manage');
+
+  /// Some place accepts every order by itself (read for who may see the
+  /// settings): To accept's empty line says so.
+  bool _autoAccept = false;
+
   @override
   void initState() {
     super.initState();
@@ -345,6 +353,15 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
           }
         }(),
       if (_seesQueue) _readQueue(poll: poll),
+      if (_setsOrders && !poll)
+        () async {
+          try {
+            final r = _map(await t.send('GET', orderSettingsApi));
+            if (mounted) setState(() => _autoAccept = anyAutoAccept(_maps(r['places'])));
+          } on Object catch (_) {
+            // Not on this server yet: To accept's line as before.
+          }
+        }(),
       if (_seesPurchases)
         () async {
           try {
@@ -653,6 +670,10 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       title: 'Orders',
       back: false,
       onRefresh: _load,
+      actions: [
+        if (_setsOrders)
+          TkHeadButton(icon: 'b-gear', label: 'Orders settings', onTap: () => unawaited(_go(OrdersSettingsPage(auth: _auth)))),
+      ],
       under: queue ? _head(tabs) : null,
       children: [
         if (none) const TkEmpty(icon: 'orders', title: 'No orders for you here', line: 'Someone who looks after orders or stock sees them.'),
@@ -740,7 +761,13 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       else
         TkSection(
           title: name,
-          empty: _queueError ?? (_payment != null || _kind != null ? 'None like this here now' : 'Nothing here now'),
+          empty:
+              _queueError ??
+              (_payment != null || _kind != null
+                  ? 'None like this here now'
+                  : _stage == 'to_accept' && _autoAccept
+                  ? 'Nothing to accept. Auto-accept is on.'
+                  : 'Nothing here now'),
           trailing: _rows.isEmpty
               ? null
               : Row(

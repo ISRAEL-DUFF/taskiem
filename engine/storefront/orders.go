@@ -226,6 +226,9 @@ type Order struct {
 	TakenBy       *uuid.UUID `json:"-"`
 	TakenAt       *time.Time `json:"-"`
 	TakenActiveAt *time.Time `json:"-"`
+	// AcceptedByItself: its place accepts every order (auto-accept), and
+	// accepted it so.
+	AcceptedByItself bool `json:"accepted_by_itself,omitempty"`
 	// OnIt is who is on it now, filled by the order's own page.
 	OnIt        any `json:"taken,omitempty"`
 	subject     string
@@ -253,7 +256,8 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	    AND p.by NOT LIKE 'system:paystack/%' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'other'
 	  WHEN payment_ref IS NOT NULL THEN 'card'
 	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares,
-	storefront_orders.stage, storefront_orders.place_id, storefront_orders.taken_by, storefront_orders.taken_at, storefront_orders.taken_active_at`
+	storefront_orders.stage, storefront_orders.place_id, storefront_orders.taken_by, storefront_orders.taken_at, storefront_orders.taken_active_at,
+	storefront_orders.accepted_by_itself`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -262,7 +266,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
 		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares,
-		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt)
+		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}

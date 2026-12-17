@@ -74,6 +74,11 @@ func (s *Server) WhatsAppTick(ctx context.Context) error {
 		return err
 	}
 	var errs []error
+	// Orders at places that accept by themselves first: their requests to
+	// accept are not sent to anyone (order_auto_accept.go).
+	if _, err := s.AutoAcceptTick(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("auto-accept: %w", err))
+	}
 	// Voice-note transcripts past their retention (whatsapp_voice.go),
 	// whether or not transcription is still on.
 	if err := s.purgeTranscripts(ctx); err != nil {

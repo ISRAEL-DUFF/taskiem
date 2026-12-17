@@ -488,6 +488,8 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.RunPush(ctx)
 	// Money in on You, told on the person's devices (you_money_push.go).
 	go s.runMoneyInPushes(ctx)
+	// Orders at places that accept by themselves, accepted (order_auto_accept.go).
+	go s.runAutoAccept(ctx)
 	// Approvals waiting, in the bell (whatsapp_approvals.go).
 	go s.RunApprovalBell(ctx)
 	// Payroll's morning check of Payrolla's wallet (payroll_payment_chat.go).

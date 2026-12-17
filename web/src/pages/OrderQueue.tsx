@@ -43,6 +43,7 @@ import {
   type QueueTab,
   type Stage,
 } from "../lib/orderQueue";
+import { SETTINGS_PATH, emptyStageWords, someAutoAccept, type OrderSettingsView } from "../lib/orderSettings";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, useLiveRefresh, useLoad } from "../ui";
 
 /** Who may work the orders (the queue's own permission). */
@@ -70,6 +71,7 @@ export function OrderQueuePage() {
 }
 
 function Queue() {
+  const { can } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const stage = (params.get("stage") as Stage | null) ?? null;
@@ -172,6 +174,9 @@ function Queue() {
   // The places, when the business has more than one, with what the stage
   // holds at each.
   const today = useLoad(() => get<OrdersToday>("/v1/orders/today").catch(() => null), []);
+  // Whether some place accepts by itself, for To accept's empty line.
+  const settings = useLoad(() => get<OrderSettingsView>(SETTINGS_PATH).catch(() => null), []);
+  const autoAccept = someAutoAccept(settings.data?.places);
   const all = today.data?.places ?? [];
   const places: Place[] = all.length > 1 ? all : [];
   const [placeCounts, setPlaceCounts] = useState<Record<string, number>>({});
@@ -327,6 +332,7 @@ function Queue() {
           <p className="oq-links">
             <Link to="/storefront/orders">All customer orders</Link>
             <Link to="/trade-orders">All linked orders</Link>
+            {can("storefront.manage") && <Link to="/orders/settings">Settings</Link>}
           </p>
         </aside>
 
@@ -393,7 +399,7 @@ function Queue() {
           {missing && <EmptyState icon="orders">This Taskiem does not take orders yet.</EmptyState>}
           {!missing && rows === undefined && !error && <Skeleton rows={6} label="Loading the orders…" />}
           {rows && rows.length === 0 && (
-            <EmptyState icon="orders">{tab ? `Nothing in ${tab.name} right now.` : "No orders here right now."}</EmptyState>
+            <EmptyState icon="orders">{emptyStageWords(stage ?? undefined, tab?.name, autoAccept)}</EmptyState>
           )}
           {rows && rows.length > 0 && (
             <table className="cards oq-table" data-testid="queue">

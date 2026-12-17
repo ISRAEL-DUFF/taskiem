@@ -747,6 +747,7 @@ func (s *Server) Handler() http.Handler {
 			s.linkOrderRoutes(r)     // their orders (link_orders.go)
 			s.orderQueueRoutes(r)    // the day of orders: stages, taking, counts (order_queue.go)
 			s.orderBatchRoutes(r)    // the queue and actions on many orders (order_batch.go)
+			s.orderPlaceRoutes(r)    // a place's settings: auto-accept (order_auto_accept.go)
 			s.tradeDealRoutes(r)     // their price deliberation (trade_deals.go)
 			s.linkChatRoutes(r)      // their conversations (link_chat.go)
 			s.linkBookingRoutes(r)   // booking their services from it (link_bookings.go)

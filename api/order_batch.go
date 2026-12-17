@@ -192,7 +192,7 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 		for _, o := range list {
 			x := queueRow{ID: o.ID, Reference: o.Reference, Kind: o.Kind, Linked: o.Kind == "trade", Stage: set.Shown(o.Stage),
 				Items: itemsWords(o.Basket), TotalKobo: o.TotalKobo, Payment: paymentWord(o.Order), Note: strings.TrimSpace(o.Customer.Message) != "",
-				Fulfilment: o.Fulfilment, Zone: o.Zone, PlaceID: o.PlaceID, CreatedAt: o.CreatedAt, Auto: strings.HasPrefix(o.DecidedBy, "system:")}
+				Fulfilment: o.Fulfilment, Zone: o.Zone, PlaceID: o.PlaceID, CreatedAt: o.CreatedAt, Auto: o.AcceptedByItself || strings.HasPrefix(o.DecidedBy, "system:")}
 			x.StageName = set.Name(x.Stage)
 			if n := set.Next(x.Stage, o.Fulfilment == "pickup"); n != "" {
 				x.Next, x.NextName = n, set.Name(n)

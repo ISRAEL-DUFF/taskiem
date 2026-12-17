@@ -733,6 +733,37 @@ Orders tab is upgraded in place (`chat/orders_tab.dart`), not replaced:
 - Read again every 30 seconds: the counts and the stage's first page; a
   selection in progress keeps its rows.
 
+### Orders settings (16 December 2026)
+
+A busy day, phase 3 (docs/spec/busy-day.md; the drawing's "7 · Orders
+settings"). `OrdersSettingsPage` (`chat/orders_settings.dart`), opened by a
+grey gear in the Orders tab's head ("Orders settings"), shown only to those
+who run the shop (`storefront.manage`); a `TkPageScreen` of flat rows in
+three sections, each change saved at once:
+
+- **Auto-accept**: a row per place from `GET /v1/order-settings`'s
+  `places`, a switch at its end, saved with `PUT /v1/order-places/{id}`
+  `{auto_accept}` and a toast "Auto-accept on" / "Auto-accept off"; refused,
+  the switch goes back and the server's words are the toast. A one-place
+  business has one row, "Accept every order by itself", never "Main" or a
+  place's name; with several, each row is the place's name. The line:
+  "Every order is accepted the moment it comes in" or "Every order waits
+  for someone".
+- **Stages you use**: the working stage (its name, Preparing unless
+  renamed), Ready and On the way, each with a switch for whether it is used
+  and its name changed by a tap on the row (a `TkFormSheet` with one box,
+  1 to 30 letters); "Second step" under the working stage while it is on
+  (None, or its name; Remove takes it away). Saved with
+  `PUT /v1/order-settings`, only the field changed; the server's 400 ("Use
+  at least one stage between accepting and done.") is the toast and the
+  switch goes back.
+- **Your day**: "The day ends at" (10:00 pm; whole hours 6 pm to 3 am in
+  `pickOneOf`) and "Let go of an order after" (15, 30, 45 minutes, 1 hour,
+  90 minutes, 2 hours), the value at the row's end.
+
+To accept's empty line, for those who see the settings, says "Nothing to
+accept. Auto-accept is on." while any place accepts by itself.
+
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

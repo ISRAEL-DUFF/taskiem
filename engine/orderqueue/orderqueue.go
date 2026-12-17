@@ -520,20 +520,47 @@ type Place struct {
 	Pickup  bool      `json:"pickup"`
 	Zones   []string  `json:"zones"`
 	Main    bool      `json:"main"`
+	// AutoAccept: every order of the place is accepted the moment it comes
+	// in (phase 3); off, each waits to be accepted.
+	AutoAccept bool `json:"auto_accept"`
 }
 
 // PlacesTx is the business's places, the main one first. A business with
 // no orders yet has none until its first.
 func PlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Place, error) {
-	rows, err := tx.Query(ctx, `SELECT id, name, COALESCE(address, ''), pickup, zones, main FROM business_places
+	rows, err := tx.Query(ctx, `SELECT id, name, COALESCE(address, ''), pickup, zones, main, auto_accept FROM business_places
 		WHERE tenant_id = $1 AND retired_at IS NULL ORDER BY main DESC, position, created_at`, tenant)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Place, error) {
 		var p Place
-		return p, r.Scan(&p.ID, &p.Name, &p.Address, &p.Pickup, &p.Zones, &p.Main)
+		return p, r.Scan(&p.ID, &p.Name, &p.Address, &p.Pickup, &p.Zones, &p.Main, &p.AutoAccept)
 	})
+}
+
+// EnsureMainPlaceTx makes the business's main place when it has none yet
+// (before its first order), so its settings (auto-accept) can be set.
+func EnsureMainPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
+	_, err := tx.Exec(ctx, `INSERT INTO business_places (tenant_id, name, main) VALUES ($1, 'Main', true) ON CONFLICT (tenant_id) WHERE main DO NOTHING`, tenant)
+	return err
+}
+
+// ErrNoPlace is a place the business does not have.
+var ErrNoPlace = errors.New("orderqueue: no such place")
+
+// SetAutoAcceptTx turns auto-accept on or off at one of the business's
+// places. On, the orders already waiting there are accepted too (the
+// sweep takes every one waiting).
+func SetAutoAcceptTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, on bool) error {
+	tag, err := tx.Exec(ctx, `UPDATE business_places SET auto_accept = $3 WHERE tenant_id = $1 AND id = $2 AND retired_at IS NULL`, tenant, place, on)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNoPlace
+	}
+	return nil
 }
 
 // How an item is sold.

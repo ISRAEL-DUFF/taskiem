@@ -20638,6 +20638,52 @@ paths:
                 $ref: '#/components/schemas/OrderDraft'
         default:
           $ref: '#/components/responses/Error'
+  /v1/order-places/{id}:
+    put:
+      operationId: putOrderPlace
+      tags:
+      - Storefront
+      summary: Change a place's settings
+      description: 'auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Off: each waits to be accepted. Answers the business''s places.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                auto_accept:
+                  type: boolean
+      responses:
+        '200':
+          description: The business's places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/orders/today:
     get:
       operationId: ordersToday
@@ -75623,6 +75669,9 @@ components:
             type: string
         main:
           type: boolean
+        auto_accept:
+          type: boolean
+          description: Every order of the place is accepted the moment it comes in, any time, any day (off, each waits to be accepted)
     OrderSettings:
       type: object
       additionalProperties: false
@@ -75658,6 +75707,11 @@ components:
       type: object
       required: [settings, stages]
       properties:
+        places:
+          type: array
+          description: The business's places, each with whether it accepts by itself (on GET)
+          items:
+            $ref: '#/components/schemas/BusinessPlace'
         settings:
           $ref: '#/components/schemas/OrderSettings'
         stages:
@@ -75824,6 +75878,9 @@ components:
           description: Where the order is in the business's day, the same for every kind of order (awaiting is the customer's turn, to pay or agree a price)
         taken:
           $ref: '#/components/schemas/OrderOnIt'
+        accepted_by_itself:
+          type: boolean
+          description: Its place accepts every order, and accepted it so
         customer:
           type: object
           properties:

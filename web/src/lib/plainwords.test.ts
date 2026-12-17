@@ -119,6 +119,8 @@ const OWNER_FILES = [
   // The order queue (busy day, phase 2): a desk's Orders page and its words.
   "pages/OrderQueue.tsx",
   "lib/orderQueue.ts",
+  "pages/OrderSettings.tsx",
+  "lib/orderSettings.ts",
   "pages/StorefrontRiders.tsx",
   "pages/Dispatch.tsx",
   "pages/StorefrontStock.tsx",
