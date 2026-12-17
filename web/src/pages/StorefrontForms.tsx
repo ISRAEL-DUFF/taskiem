@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, put } from "../api";
 import { useAuth } from "../auth";
@@ -112,6 +112,11 @@ export function FormCard({
     JSON.stringify(actionRequest(kind, actionForm(saved)));
   const problem = actionProblem(kind, form);
   const id = `sf-form-${ref}`;
+  // Opened from a link to this form (the Deliveries page's "Open your order
+  // form"): brought into view once it is drawn.
+  useEffect(() => {
+    if (window.location.hash === `#${id}`) document.getElementById(id)?.closest("article")?.scrollIntoView({ block: "start" });
+  }, [id]);
   const canSetup = can("workflow.edit") && can("workflow.publish");
   const set = (patch: Partial<ActionForm>) => {
     setNotice("");
