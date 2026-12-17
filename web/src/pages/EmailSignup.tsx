@@ -119,7 +119,7 @@ export function EmailSignup({
         </button>
       </form>
       <p className="hint way-in-other">
-        Already have an account? <Link to="/login">Sign in</Link>
+        Already have an account? <Link to="/login?with=email">Sign in with email</Link>
       </p>
       {onPhone && (
         <p className="hint way-in-other">

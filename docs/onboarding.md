@@ -36,11 +36,11 @@ The web's way in (`/signup`, `/login`) is the phone: a number and a code sent to
 
 | `GET /v1/signup` says | The way in shows |
 | --- | --- |
-| `enabled` and `phone_codes` | `/signup`: the email form, with the phone a link away. `/login`: the phone; a code that could not go (502 or 503) offers **Sign up with your email instead** |
+| `enabled` and `phone_codes` | The phone, as ever; a code that could not go (502 or 503) offers **Sign up with your email instead** |
 | `enabled`, not `phone_codes` (no WhatsApp, SMS or test mode here) | The email form first, saying codes can't reach phones yet |
 | not `enabled` | The phone only |
 
-`/signup` opens the email form first whenever signup is on, whatever the phone can do (people who type it mean to sign up, not to sign in), with **Use my phone number instead**; `/login` is the phone way in. A business's chat link (`?chat=`) always asks for the phone. Someone who already has an account cannot sign up again. They make another business from chat with `new business` ([below](#signing-up-from-chat)), or on the web with **Start something**. The form asks for the business's name, the person's name, an email, a password and what the business does (the same choices as Start something). The person is signed in at once and lands on **Get started**.
+A business's chat link (`?chat=`) always asks for the phone. Someone who already has an account cannot sign up again. They make another business from chat with `new business` ([below](#signing-up-from-chat)), or on the web with **Start something**. The form asks for the business's name, the person's name, an email, a password and what the business does (the same choices as Start something). The person is signed in at once and lands on **Get started**.
 
 What signup refuses, all without a third-party service:
 
