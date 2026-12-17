@@ -13,6 +13,7 @@ PR), **Done** (merged).
 | --- | --- | --- | --- | --- |
 | 1 | The cart: adding an item | When an item is added to the cart there is no feedback. The item goes in, but the user has to scroll back up to see that the cart changed. | Ideas, to choose from: the Add button turns into a − 1 + stepper or shows "Added"; a toast "Added Jollof rice · View cart"; a cart bar fixed at the bottom ("2 items · ₦7,500 · View cart") that bumps when it changes; a light vibration. | Raised |
 | 2 | Who owes you (the "What would you like to do" menu: Someone owes you, Someone paid, Send a customer their balance, Who owes you) | Not usable as it stands. The same customer becomes two (Xenos and Xenos cloud technologies); no suggestions or picking when recording who owes or who paid; the answer is plain text with nothing to tap. Problems 2a to 2n below. | Agreed 17 December 2026, as drawn (screens 1 to 6 below): a customer picker; "Did you mean…?" before someone new; Someone paid showing what they owe and what's left; the Who owes you card; a customer's sheet with Record payment, Send a reminder, Merge. | Agreed |
+| 3 | Recording a payment against an open invoice (tester's report, 16 December 2026, staging) | The tester could not mark ispend's open ₦16,800 invoice as paid (₦17,000 by transfer). Taskiem kept asking who paid, then "Someone paid" answered "No one called ispend owes you" and told them to record a new debt. Problems 3a to 3g below. | To propose, with item 2: Someone paid finds every open invoice; paying an invoice from the chat, with overpayment kept as credit; no questions asked twice; the everyday ways of asking understood; answers in the chat, not a web link. | Raised |
 
 ## Notes
 
@@ -44,6 +45,15 @@ PR), **Done** (merged).
      5. **Merge suggested by itself**: on the card, "X and Y may be the same customer. Merge" when two customers look alike; and on a customer's sheet.
      6. **A row tapped**: that customer's sheet: what they owe, each debt (what for, when, due), **Record payment**, **Send a reminder**, **Merge with another customer**.
    - Also fixes 2f (names as typed), 2g (button words), 2h (the round button over Cancel), 2j (who owes and the message before Send) and 2k as part of it. Server, app and web together: its own PR.
+
+3. Recording a payment against an open invoice (report by Chuks Ifeanyichukwu, 16 December 2026, staging, 18:13 to 18:17; verdict Fail, severity High):
+   - 3a. **Someone paid can't find the invoice's customer.** It looks for the name among the book's customers and, beyond those, only the customers of *sent* invoices known by a *phone number* (`engine/invoicing/book.go`, `sentCustomers`: `sent_at IS NOT NULL AND customer_id LIKE 'phone:%'`). An invoice whose customer has no phone (an email, or a name only), or one not sent, is never found, though Who owes you counts it (it reads every open invoice). Likely why "ispend" wasn't found; to confirm on staging's data.
+   - 3b. **It then says to record a new debt** ("No one called ispend owes you. Record a debt with *ispend owes*"), which would double what they owe.
+   - 3c. **No "this invoice is paid"** in the chat: the first answer said an existing order couldn't be marked paid and offered to record a sale instead.
+   - 3d. **Questions asked again**: who paid and how much were asked three times after being answered ("ispend", "They paid 17,000", "Their name is ispend"); what was said isn't kept between messages.
+   - 3e. **Everyday words not understood**: "Show me the people owing me" was read as a catalogue search ("Nothing in your catalogue is called me the people owing me"); "I have a due invoice" needed a guess ("I think you mean: /invoices. Shall I do it?").
+   - 3f. **Sent away to the web**: /invoices answered with a staging web link instead of the invoices in the chat.
+   - 3g. **Overpayment** (₦17,000 against ₦16,800): not reached in the test. The book has credits (`RecordCredit`), so the ₦200 could be kept as credit; to check and to show ("₦200 kept as credit for ispend").
 
 ## Held for later
 
