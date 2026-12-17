@@ -13,7 +13,7 @@ PR), **Done** (merged).
 | --- | --- | --- | --- | --- |
 | 1 | The cart: adding an item | When an item is added to the cart there is no feedback. The item goes in, but the user has to scroll back up to see that the cart changed. | Ideas, to choose from: the Add button turns into a − 1 + stepper or shows "Added"; a toast "Added Jollof rice · View cart"; a cart bar fixed at the bottom ("2 items · ₦7,500 · View cart") that bumps when it changes; a light vibration. | Raised |
 | 2 | Who owes you (the "What would you like to do" menu: Someone owes you, Someone paid, Send a customer their balance, Who owes you) | Not usable as it stands. The same customer becomes two (Xenos and Xenos cloud technologies); no suggestions or picking when recording who owes or who paid; the answer is plain text with nothing to tap. Problems 2a to 2n below. | Agreed 17 December 2026, as drawn (screens 1 to 6 below): a customer picker; "Did you mean…?" before someone new; Someone paid showing what they owe and what's left; the Who owes you card; a customer's sheet with Record payment, Send a reminder, Merge. | Agreed |
-| 3 | Recording a payment against an open invoice (tester's report, 16 December 2026, staging) | The tester could not mark ispend's open ₦16,800 invoice as paid (₦17,000 by transfer). Taskiem kept asking who paid, then "Someone paid" answered "No one called ispend owes you" and told them to record a new debt. Problems 3a to 3g below. | To propose, with item 2: Someone paid finds every open invoice; paying an invoice from the chat, with overpayment kept as credit; no questions asked twice; the everyday ways of asking understood; answers in the chat, not a web link. | Raised |
+| 3 | Recording a payment against an open invoice (tester's report, 16 December 2026, staging) | The tester could not mark ispend's open ₦16,800 invoice as paid (₦17,000 by transfer). Taskiem kept asking who paid, then "Someone paid" answered "No one called ispend owes you" and told them to record a new debt. Problems 3a to 3g below. | Folded into item 2 (17 December 2026): Someone paid finds every customer with an open invoice, phone or not, and pays their open invoices oldest first, extra kept as credit; never a new debt when one is open. Drawn as screens 7 to 10. 3d to 3f (remembering answers, everyday words, answering in the chat) are the chat's understanding: their own piece of work. | Proposed |
 
 ## Notes
 
@@ -54,6 +54,10 @@ PR), **Done** (merged).
    - 3e. **Everyday words not understood**: "Show me the people owing me" was read as a catalogue search ("Nothing in your catalogue is called me the people owing me"); "I have a due invoice" needed a guess ("I think you mean: /invoices. Shall I do it?").
    - 3f. **Sent away to the web**: /invoices answered with a staging web link instead of the invoices in the chat.
    - 3g. **Overpayment** (₦17,000 against ₦16,800): not reached in the test. The book has credits (`RecordCredit`), so the ₦200 could be kept as credit; to check and to show ("₦200 kept as credit for ispend").
+   - **Drawn (17 December 2026)**, with item 2:
+     7. **Someone paid, one open invoice**: the customer (ispend: "Owes ₦16,800 · 1 invoice · 7 days late"), ₦17,000, Transfer; "It pays INV-0012 · Ear cleaner · Paid in full"; a note "₦200 more than they owe. It's kept as credit for ispend, taken off their next invoice"; **Record ₦17,000**.
+     8. **Two open invoices**: "It pays, oldest first" (**Choose** to change): INV-0007 paid in full, ₦5,000 of INV-0009; **Still owing after this ₦4,700**.
+     9 and 10. **Done, in the chat** (light, dark): "Payment recorded ₦17,000 · From ispend · Transfer"; INV-0012 Paid ✓; ₦200 kept as credit; "ispend owes nothing now"; **Undo** and **Send receipt**.
 
 ## Held for later
 
