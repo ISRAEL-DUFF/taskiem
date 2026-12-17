@@ -156,3 +156,53 @@ says why for the business, and the customer's page says the business will
 send a way to pay or contact them. Pay on delivery with no wallet is saved
 with a warning that the rider can take cash only. The business can cancel an
 order it took (`POST /v1/storefront/orders/{reference}/cancel`).
+
+## Phase 4: the Taskiem chat and notifications (migration 01515)
+
+The Taskiem chat stays a conversation. No order has a card or an alert of
+its own in it any more: not the page order card, not "New order" from a
+linked business, not the request to accept, not "needs a rider" (all are
+worked in the Orders tab). Offers from a linked business and deliveries
+offered to a rider are still answered in the chat. Orders reach it as:
+
+- **The pinned bar** under the chat's head, from `GET /v1/orders/today`:
+  "214 orders today · 3 need you ›", opening the Orders tab, refreshed every
+  few seconds while the chat is open; hidden when no order is open and for
+  those who do not work the orders.
+- **One day card** (chat_history kind `order_day`), written with the day's
+  first order to each person who works the orders, when the chat tools are
+  on. It keeps only its day; each time the chat is read it is given the
+  day's counts (`OrderDayCard`, the same as `GET /v1/orders/today?day=`),
+  and the apps show today's from the pinned bar's live counts, so it updates
+  in place. At the business's day end it closes into the day's record
+  ("Monday: 188 orders", "₦1,021,500 · 182 done · 4 cancelled"), which is
+  sent once in the bell and on WhatsApp, Telegram and Slack.
+
+`order_days` keeps, per business and day, when the day's first order came,
+when its card was written and when it closed; the order counts trigger
+(`taskiem_order_count`) adds the row, and the API's sweep (every 10
+seconds, `OrderDaysTick`, through `taskiem_order_days_due`) writes the
+cards and closes the days that ended. A day closed more than three days
+late (the API was down) closes without being told.
+
+### Notifications
+
+Each person chooses, per business (`GET`/`PUT /v1/order-notices`,
+`order_notice_prefs`; the business's Settings › Just for you on the phone, Settings › Notifications on the web):
+
+| Choice | Requests to accept | Busy summaries | The day's record |
+|---|---|---|---|
+| Every order | each, at once | no | yes |
+| Summaries when busy (the default) | each, except while busy | yes | yes |
+| Only what needs me | none | no | no |
+
+A business is busy while it has more than 5 orders in the last 5 minutes.
+While busy, the requests to accept are held back for those on summaries
+(set aside in `whatsapp_notices` as `summarised`, in the bell and on every
+chat app), and each gets one summary at most every 5 minutes (sweep
+`OrderSummariesTick` through `taskiem_order_summaries_due`;
+`order_summaries` keeps what each was last told): "12 new orders ·
+₦184,000", "9 accepted by themselves · 3 waiting", opening Orders. Once it
+calms, one more summary tells of the orders since the last one, within
+half an hour. What only a person can answer (an offer, a cancellation
+request, a failed payment) goes at once whatever is chosen.

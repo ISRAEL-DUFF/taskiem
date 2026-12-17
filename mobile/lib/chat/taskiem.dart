@@ -62,6 +62,7 @@ import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
 import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
 import 'page_order_card.dart' show PageOrderCardData, PageOrderChatCard;
+import 'order_day_card.dart' show OrderDayChatCard, OrderDayData, OrdersToday, OrdersTodayBar;
 import 'leak_card.dart' show LeakCardData, LeakChatCard;
 import 'account_card.dart' show AccountChatCard, accountCardOf;
 import 'voice_note_card.dart' show HeardNote, HeardQuote, TaskiemVoiceNote, VoiceNoteState, deleteTaskiemRecording, heardOf, heardWords, voiceNoteState;
@@ -75,7 +76,7 @@ import 'purchases_page.dart' show openPurchase;
 import 'order_sheet.dart' show OrderStart, showOrderSheet;
 import 'stock_card.dart' show LowStockCard, ReorderAnswer, lowStockOf, reorderOf;
 import 'team_pages.dart' show StaffPage, TasksPage, openTasks;
-import 'storefront_orders_page.dart' show DeliveriesPage, openStorefrontOrder, showRiderSheet;
+import 'storefront_orders_page.dart' show DeliveriesPage, StorefrontOrdersPage, openStorefrontOrder, showRiderSheet;
 import 'tool_sheet.dart';
 import 'tools.dart';
 import 'tools_panel.dart';
@@ -537,7 +538,12 @@ typedef ToolToOpen = ({String command, Map<String, dynamic> initial});
 
 /// Taskiem's conversation.
 class TaskiemScreen extends StatefulWidget {
-  const TaskiemScreen({super.key, required this.data, this.onBack, this.pickers = const Pickers(), this.recorder, this.onOpenCustomer, this.onOpenLink, this.openTool});
+  const TaskiemScreen({super.key, required this.data, this.onBack, this.pickers = const Pickers(), this.recorder, this.onOpenCustomer, this.onOpenLink, this.openTool, this.onOpenOrders});
+
+  /// The Orders tab (the pinned bar's and the day card's Open orders);
+  /// the home's when not given (ChatsData.openOrders), else Orders over
+  /// this chat.
+  final VoidCallback? onOpenOrders;
 
   /// Opened at once, once the person's tools are read.
   final ToolToOpen? openTool;
@@ -562,6 +568,21 @@ class TaskiemScreen extends StatefulWidget {
 class _TaskiemScreenState extends State<TaskiemScreen> {
   final _text = TextEditingController();
   StreamSubscription<String>? _back;
+
+  // The day of orders (order_day_card.dart): the pinned bar's counts, read
+  // as the chat opens, every 15 seconds and when the stream brings
+  // anything; today's day card shows them live.
+  late final _today = OrdersToday(widget.data.chats.auth);
+  StreamSubscription<Object?>? _todayLive;
+
+  void _openOrders() {
+    final open = widget.onOpenOrders ?? widget.data.chats.openOrders;
+    if (open != null) {
+      open();
+      return;
+    }
+    unawaited(Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => StorefrontOrdersPage(auth: widget.data.chats.auth))));
+  }
 
   // TaskiemChat.tsx: with chat tools "@" tags things and businesses in
   // groups and finds businesses not yet linked; Taskiem is who is being
@@ -877,6 +898,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       });
     });
     _runs.addListener(_runsChanged);
+    _today.start();
+    if (_today.works) _todayLive = widget.data.chats.live?.events.listen((_) => unawaited(_today.read()));
     // The menus' catalogue, read now, so a menu is drawn whole at once.
     unawaited(catalogueOf(widget.data.chats.auth).then((_) {}, onError: (Object _) {}));
     widget.data.chats.viewingTaskiem = true;
@@ -887,6 +910,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
 
   @override
   void dispose() {
+    _todayLive?.cancel();
+    _today.dispose();
     _sel.dispose();
     _tools.dispose();
     _runs.dispose();
@@ -936,6 +961,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                     )),
                   ),
                 ),
+                OrdersTodayBar(today: _today, onOpen: _openOrders),
                 Expanded(child: _thread(context, d)),
                 _tags.plain(),
                 _tags.anchor(context),
@@ -1449,6 +1475,13 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
           if (m.kind == 'page_order') {
             final card = PageOrderCardData.parse(m.text);
             if (card != null) return PageOrderChatCard(key: ValueKey('page-order-${x.id}'), auth: d.chats.auth, id: x.id, card: card);
+          }
+          // The day of orders, one card a day: today's live from the pinned
+          // bar's counts; once the day has ended, its record
+          // (order_day_card.dart).
+          if (m.kind == 'order_day') {
+            final card = OrderDayData.parse(m.text);
+            if (card != null) return OrderDayChatCard(key: ValueKey('order-day-${x.id}'), card: card, today: _today, onOpen: _openOrders);
           }
           // A leak Taskiem found: closed from its card, Undo for 24 hours
           // (leak_card.dart).

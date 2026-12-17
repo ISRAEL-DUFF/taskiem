@@ -20703,6 +20703,12 @@ paths:
           type: string
           format: uuid
         description: One place's day only
+      - name: day
+        in: query
+        schema:
+          type: string
+          format: date
+        description: An earlier day's (a day card's), not today's; 400 when not a date
       responses:
         '200':
           description: The day
@@ -20710,6 +20716,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrdersToday'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-notices:
+    get:
+      operationId: getOrderNotices
+      tags:
+      - Storefront
+      summary: How the person hears of orders
+      description: 'On the chat apps and the phone: every order, summaries when busy (the default) or only what needs them, at this business.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      responses:
+        '200':
+          description: The choice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderNotices'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putOrderNotices
+      tags:
+      - Storefront
+      summary: Change how the person hears of orders
+      description: 400 when mode is not every, busy or needs.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderNotices'
+      responses:
+        '200':
+          description: The choice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderNotices'
         default:
           $ref: '#/components/responses/Error'
   /v1/order-settings:
@@ -67902,6 +67956,57 @@ components:
         entry_id:
           type: string
           format: uuid
+    OrderDayCard:
+      type: object
+      description: 'An order_day message''s text (JSON): a day of orders as it stands when the chat is read; closed once the day has ended (its record sent then). gone when the person may no longer work the orders. The counts are those of GET /v1/orders/today?day=.'
+      required: [day]
+      properties:
+        day:
+          type: string
+          format: date
+        gone:
+          type: boolean
+        closed:
+          type: boolean
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stage, name, orders, total_kobo]
+            properties:
+              stage:
+                type: string
+              name:
+                type: string
+              orders:
+                type: integer
+                format: int64
+              total_kobo:
+                type: integer
+                format: int64
+        orders:
+          type: integer
+          format: int64
+        total_kobo:
+          type: integer
+          format: int64
+        need_you:
+          type: integer
+          format: int64
+        done:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+    OrderNotices:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [every, busy, needs]
+          description: 'every: each order''s request to accept; busy (the default): those, except while the business has more than 5 orders in 5 minutes, when one summary goes every 5 minutes instead (and one more for the orders since once it calms); needs: no requests to accept and no summaries. What only a person can answer goes at once whatever is chosen; the day''s record goes to every and busy.'
     PageOrderCard:
       type: object
       additionalProperties: false
@@ -67973,8 +68078,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again).'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order, order_day]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed.'
         text:
           type: string
         payment:
@@ -75646,6 +75751,17 @@ components:
           type: integer
           format: int64
           description: Orders to accept
+        closed:
+          type: boolean
+          description: The day has ended (an earlier day's)
+        done:
+          type: integer
+          format: int64
+          description: Orders done (delivered or picked up)
+        cancelled:
+          type: integer
+          format: int64
+          description: Orders cancelled
         places:
           type: array
           items:

@@ -178,6 +178,10 @@ class ChatsData extends ChangeNotifier {
 
   TaskiemApi get api => auth.api;
 
+  /// Opens the Orders tab from a chat over the home (the Taskiem chat's
+  /// pinned bar and day card): set by the home.
+  VoidCallback? openOrders;
+
   bool _area(String key) => auth.me?.areas?[key] != false;
   bool get linksOn => _area('links');
 

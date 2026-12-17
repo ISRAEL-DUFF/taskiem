@@ -496,6 +496,8 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.runPayrollFunds(ctx)
 	// Monday's weekly money card in the Taskiem chat (chat_money_week.go).
 	go s.runMoneyWeek(ctx)
+	// The day's order card, its record at day end and the busy summaries (order_days.go).
+	go s.runOrderDays(ctx)
 	if s.Invoices == nil {
 		<-ctx.Done()
 		return nil

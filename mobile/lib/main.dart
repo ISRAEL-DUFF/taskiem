@@ -465,6 +465,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // Settings › Voice opens the list of what was said (Your recordings),
     // and the microphone's menu its tabs.
     voiceOpenList = _voiceList;
+    // The Taskiem chat's pinned bar and day card: the Orders tab.
+    _chats.openOrders = () => unawaited(_openPath('/storefront/orders'));
     // Notifications on this phone: started for this session's business; a
     // tapped one opens its page; one that comes with the app in front is a
     // toast; asked once after signing in.

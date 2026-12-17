@@ -67,6 +67,10 @@ import (
 
 // Server serves the API.
 type Server struct {
+	// PageOrderCards writes an order from the page its own card in the
+	// Taskiem chat, as before the busy day's phase 4 (chat_page_order.go):
+	// off, the day's card and the pinned bar say how many there are.
+	PageOrderCards bool
 	// ChatCodes finds the business a chat link's code names
 	// (taskiem-for-everyone §8.2; stream B's customer_chat_codes); nil
 	// knows no code (customer_app.go).

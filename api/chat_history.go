@@ -244,7 +244,7 @@ func (s *Server) keepHistoryAbout(ctx context.Context, tenant, user uuid.UUID, c
 	// page order card (chat_page_order.go), whose reference is.
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
 		kind != "expense" && kind != "spending" && kind != "account_read" && kind != "money_week" && kind != "leak" && !moneyCardKind(kind) &&
-		kind != "page_order" {
+		kind != "page_order" && kind != "order_day" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -987,6 +987,9 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		if err := attachLeakState(r.Context(), tx, p, out.Messages); err != nil { // chat_leaks.go
 			return err
 		}
+		if err := attachOrderDayState(r.Context(), tx, p, out.Messages); err != nil { // order_days.go
+			return err
+		}
 		if err := s.attachPageOrderState(r.Context(), tx, p, out.Messages); err != nil { // chat_page_order.go
 			return err
 		}
@@ -1061,6 +1064,9 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 		return nil, err
 	}
 	if err := attachLeakState(ctx, tx, p, out); err != nil { // chat_leaks.go
+		return nil, err
+	}
+	if err := attachOrderDayState(ctx, tx, p, out); err != nil { // order_days.go
 		return nil, err
 	}
 	if err := s.attachPageOrderState(ctx, tx, p, out); err != nil { // chat_page_order.go

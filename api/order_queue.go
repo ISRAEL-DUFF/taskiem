@@ -14,10 +14,12 @@ package api
 //	POST /v1/orders/{reference}/reassign {user_id} or {} for nobody (managers)
 //	POST /v1/orders/{reference}/move     {stage, back}
 //	GET  /v1/orders/holding          who is on how many (managers)
+//	GET  /v1/order-notices           how the person hears of orders (order_days.go)
 //	GET  /v1/order-items/{id}/kind   how an item is sold
 //	PUT  /v1/order-items/{id}/kind   (those who run the storefront)
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -43,6 +45,8 @@ func (s *Server) orderQueueRoutes(r chi.Router) {
 	r.With(manage).Get("/orders/holding", s.ordersHolding)
 	r.With(orders).Get("/order-items/{id}/kind", s.getItemKind)
 	r.With(manage, s.tenantWide).Put("/order-items/{id}/kind", s.putItemKind)
+	r.With(orders).Get("/order-notices", s.getOrderNotices) // order_days.go
+	r.With(orders).Put("/order-notices", s.putOrderNotices)
 }
 
 // stageCount is one stage of the day.
@@ -53,10 +57,54 @@ type stageCount struct {
 	TotalKobo int64  `json:"total_kobo"`
 }
 
+// dayCounts is a business's day of orders: each stage it uses with its
+// orders and their total, every order not cancelled and their total, how
+// many need someone (to accept), are done and were cancelled.
+type dayCounts struct {
+	Stages    []stageCount `json:"stages"`
+	Orders    int64        `json:"orders"`
+	TotalKobo int64        `json:"total_kobo"`
+	NeedYou   int64        `json:"need_you"`
+	Done      int64        `json:"done"`
+	Cancelled int64        `json:"cancelled"`
+}
+
+// dayCountsTx reads a day's counts (place's, or every place's).
+func dayCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, set orderqueue.Settings, day time.Time, place *uuid.UUID) (dayCounts, error) {
+	counts, err := orderqueue.CountsTx(ctx, tx, tenant, day, place)
+	if err != nil {
+		return dayCounts{}, err
+	}
+	// Each count shown under the stage the business uses for it.
+	shown := map[string]orderqueue.Count{}
+	var out dayCounts
+	for st, c := range counts {
+		k := set.Shown(st)
+		x := shown[k]
+		x.Orders += c.Orders
+		x.TotalKobo += c.TotalKobo
+		shown[k] = x
+		if st != orderqueue.Cancelled {
+			out.Orders += c.Orders
+			out.TotalKobo += c.TotalKobo
+		}
+	}
+	out.Stages = []stageCount{}
+	for _, st := range set.Used() {
+		c := shown[st]
+		out.Stages = append(out.Stages, stageCount{Stage: st, Name: set.Name(st), Orders: c.Orders, TotalKobo: c.TotalKobo})
+	}
+	out.NeedYou = shown[orderqueue.ToAccept].Orders
+	out.Done = counts[orderqueue.Done].Orders
+	out.Cancelled = counts[orderqueue.Cancelled].Orders
+	return out, nil
+}
+
 // ordersToday is the business's day so far: each stage it uses with its
 // orders, every order and their total, and how many need someone (to
-// accept). ?place= for one place's. Places are listed only when there is
-// more than one.
+// accept). ?place= for one place's; ?day=2026-12-16 for an earlier day's
+// (closed: the day has ended). Places are listed only when there is more
+// than one.
 func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var place *uuid.UUID
@@ -68,35 +116,29 @@ func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
 		}
 		place = &id
 	}
+	var asked *time.Time
+	if v := r.URL.Query().Get("day"); v != "" {
+		d, err := time.Parse(time.DateOnly, v)
+		if err != nil {
+			s.fail(w, r, fmt.Errorf("%w: day is a date, 2026-12-16", errBadRequest))
+			return
+		}
+		asked = &d
+	}
 	out := map[string]any{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		set, err := orderqueue.SettingsTx(r.Context(), tx, p.TenantID)
 		if err != nil {
 			return err
 		}
-		day := set.Day(time.Now())
-		counts, err := orderqueue.CountsTx(r.Context(), tx, p.TenantID, day, place)
+		today := set.Day(time.Now())
+		day := today
+		if asked != nil {
+			day = *asked
+		}
+		c, err := dayCountsTx(r.Context(), tx, p.TenantID, set, day, place)
 		if err != nil {
 			return err
-		}
-		// Each count shown under the stage the business uses for it.
-		shown := map[string]orderqueue.Count{}
-		var all orderqueue.Count
-		for st, c := range counts {
-			k := set.Shown(st)
-			x := shown[k]
-			x.Orders += c.Orders
-			x.TotalKobo += c.TotalKobo
-			shown[k] = x
-			if st != orderqueue.Cancelled {
-				all.Orders += c.Orders
-				all.TotalKobo += c.TotalKobo
-			}
-		}
-		stages := []stageCount{}
-		for _, st := range set.Used() {
-			c := shown[st]
-			stages = append(stages, stageCount{Stage: st, Name: set.Name(st), Orders: c.Orders, TotalKobo: c.TotalKobo})
 		}
 		places, err := orderqueue.PlacesTx(r.Context(), tx, p.TenantID)
 		if err != nil {
@@ -104,10 +146,13 @@ func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
 		}
 		out["day"] = day.Format(time.DateOnly)
 		out["day_end"] = set.DayEnd
-		out["stages"] = stages
-		out["orders"] = all.Orders
-		out["total_kobo"] = all.TotalKobo
-		out["need_you"] = shown[orderqueue.ToAccept].Orders
+		out["closed"] = day.Format(time.DateOnly) < today.Format(time.DateOnly)
+		out["stages"] = c.Stages
+		out["orders"] = c.Orders
+		out["total_kobo"] = c.TotalKobo
+		out["need_you"] = c.NeedYou
+		out["done"] = c.Done
+		out["cancelled"] = c.Cancelled
 		if len(places) > 1 {
 			out["places"] = places
 		}

@@ -102,8 +102,13 @@ func orderHandlers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUI
 // whose run started gets its card in the Taskiem chat of each person who
 // works the orders, once (page_order_cards), when the business has chat
 // tools on.
+//
+// A busy day of orders (phase 4): no order has a card of its own in the
+// Taskiem chat any more: the chat's pinned bar and the day's card say how
+// many there are, and the Orders tab works them. Cards already written
+// still show; PageOrderCards (tests of the cards) writes them again.
 func (s *Server) pageOrderStarted(ctx context.Context, tenant uuid.UUID, ord storefront.Order) {
-	if !pageOrderKinds[ord.Kind] || s.Store == nil {
+	if !s.PageOrderCards || !pageOrderKinds[ord.Kind] || s.Store == nil {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)

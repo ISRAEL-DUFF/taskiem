@@ -7528,7 +7528,10 @@ class TaskiemMessage {
   /// POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the
   /// business's page, sent to those who work the orders, its text the
   /// PageOrderCard JSON, the order as it stands when the chat is read (GET
-  /// /v1/taskiem-chat/page-orders/{id} reads it again).
+  /// /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day's
+  /// orders (one card a day, written with its first order to those who work the
+  /// orders), its text the OrderDayCard JSON, the day's counts when the chat is
+  /// read and, once the day has ended, closed.
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step

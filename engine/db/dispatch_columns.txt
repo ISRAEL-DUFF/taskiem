@@ -2049,3 +2049,11 @@ business_places.auto_accept
 storefront_orders.run_id
 storefront_orders.place_id
 approvals.step_id
+order_days.tenant_id
+order_days.day
+order_days.first_at
+order_days.carded_at
+order_days.closed_at
+order_summaries.tenant_id
+order_summaries.told_to
+order_summaries.sent_at

@@ -565,10 +565,18 @@ func (s *Server) tellHoldersWith(ctx context.Context, tenant uuid.UUID, perms []
 // its channel, the address and the chat app's id for it.
 func (s *Server) tellHoldersSent(ctx context.Context, tenant uuid.UUID, perms []string, group, link string, words func(lang.Tag) (string, string),
 	buttons func(lang.Tag) []whatsapp.Button, sent func(channel, addr, id string)) {
+	s.tellPeopleSent(ctx, tenant, func(tx pgx.Tx) ([]uuid.UUID, error) { return holdersTx(ctx, tx, perms...) }, group, link, words, buttons, sent)
+}
+
+// tellPeopleSent tells the people pick chooses (in their business's
+// transaction): in the bell (under group, opening link) and on each chat
+// app they are linked on, hearing of each chat message sent.
+func (s *Server) tellPeopleSent(ctx context.Context, tenant uuid.UUID, pick func(pgx.Tx) ([]uuid.UUID, error), group, link string, words func(lang.Tag) (string, string),
+	buttons func(lang.Tag) []whatsapp.Button, sent func(channel, addr, id string)) {
 	var to []linkTold
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		users, err := holdersTx(ctx, tx, perms...)
-		if err != nil {
+		users, err := pick(tx)
+		if err != nil || len(users) == 0 {
 			return err
 		}
 		title, body := words(lang.EN)
