@@ -12,10 +12,30 @@ PR), **Done** (merged).
 | # | Area | What's wrong | Fix | Status |
 | --- | --- | --- | --- | --- |
 | 1 | The cart: adding an item | When an item is added to the cart there is no feedback. The item goes in, but the user has to scroll back up to see that the cart changed. | Ideas, to choose from: the Add button turns into a − 1 + stepper or shows "Added"; a toast "Added Jollof rice · View cart"; a cart bar fixed at the bottom ("2 items · ₦7,500 · View cart") that bumps when it changes; a light vibration. | Raised |
+| 2 | Who owes you (the "What would you like to do" menu: Someone owes you, Someone paid, Send a customer their balance, Who owes you) | Not usable as it stands. The same customer becomes two (Xenos and Xenos cloud technologies); no suggestions or picking when recording who owes or who paid; the answer is plain text with nothing to tap. Problems 2a to 2n below. | To propose: a customer picker that searches the book as you type, with what each owes; smarter matching and "Did you mean…?" before making someone new; merging duplicates; the list as a card with actions; clearer forms. | Raised |
 
 ## Notes
 
 1. Likely the shop (`mobile/lib/chat/shop.dart`: a business's items opened from a chat, and the bag, `ShopBagScreen`); building an order for a customer (`mobile/lib/chat/new_order.dart`) adds items too. To confirm which screen was seen.
+
+2. Who owes you, as found in the code (17 December 2026):
+   - **Finding the customer**
+     - 2a. The forms ask "who" as plain text (`api/chat_actions.go`, `owe.add`, `owe.paid`, `owe.send`: kind `text`), though the app has picker kinds for riders, items and saved people. No suggestions, no list to pick from.
+     - 2b. A form's answers are typed into the chat as a sentence ("Xenos owes 55,000") and the name read back from it, so the form is only a longer way of typing.
+     - 2c. Matching is exact, then starts-with, then contains, of the words typed (`engine/invoicing/book.go`, `FindBookCustomers`). "Xenos cloud technologies" doesn't match a customer called "Xenos" (the stored name is the shorter one), nor do typos, other word orders or short forms ("Xenos Cloud Tech").
+     - 2d. With no match it goes straight to a new customer ("Xenos cloud technologies is new. Send their phone number…"), with no "Did you mean Xenos?". A phone number that is already a customer's does not appear to bring them together (to check).
+     - 2e. No way to merge two customers already made; their debts stay split.
+     - 2f. Names kept as typed: "ismarty" in small letters.
+   - **The forms (sheets)**
+     - 2g. The main button repeats the title ("Someone owes you", "Someone paid"); "Send a customer their balance" wraps onto two lines. It should say what it does: Save, Record payment, Send.
+     - 2h. A round black floating button (bottom left) covers Cancel on two of the sheets.
+     - 2i. Someone paid doesn't show what that person owes, which debt the money is for, or the balance after. "cash" and "transfer" in small letters, nothing chosen.
+     - 2j. Send a customer their balance doesn't list who owes, show the message before it goes, or say how it goes (SMS, WhatsApp); no "everyone who owes".
+     - 2k. "How much?" shows no ₦. The sheets fill the screen for one to three fields.
+   - **The answer in the chat (Who owes you)**
+     - 2l. Plain numbered text, not a card: "customer(s)", "line(s)" ("line" is the notebook's word, not the owner's).
+     - 2m. Nothing to tap: a customer's debts, Record payment, Send reminder. It tells the owner to type "balance" and a name instead.
+     - 2n. Overdue not shown: "due 9 Nov 2026" was already 38 days late. Not sorted or flagged by lateness.
 
 ## Held for later
 
