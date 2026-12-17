@@ -16,6 +16,51 @@ PR), **Done** (merged).
 | 3 | Recording a payment against an open invoice (tester's report, 16 December 2026, staging) | The tester could not mark ispend's open ₦16,800 invoice as paid (₦17,000 by transfer). Taskiem kept asking who paid, then "Someone paid" answered "No one called ispend owes you" and told them to record a new debt. Problems 3a to 3g below. | Folded into item 2 (17 December 2026): Someone paid finds every customer with an open invoice, phone or not, and pays their open invoices oldest first, extra kept as credit; never a new debt when one is open. Drawn as screens 7 to 10. 3d to 3f (remembering answers, everyday words, answering in the chat) are the chat's understanding: their own piece of work. | Proposed |
 | 4 | The chat's understanding of everyday words | Simple requests are misread. "I want to issue an invoice of 1500 naira to @iSpend" got "You are not linked with iSpend. Send link with iSpend to ask them, then order from them." With 3d to 3f (questions asked twice, "show me the people owing me" read as a catalogue search, /invoices answered with a web link). Problems 4a to 4e below. | To propose: "@" isn't only a supplier to order from; invoices, debts and payments asked for in everyday words; "Do you mean…?" with the answer filled in when unsure; what was said kept between messages; tests built from testers' real messages. | Raised |
 
+## The plan (17 December 2026)
+
+Four pieces of work, each its own PR, in this order. Nothing is built until the founder says so.
+
+### 1. Who owes you and paying invoices (items 2 and 3): first, the biggest and already agreed
+
+Two PRs, so the server can be checked before the screens change.
+
+**1a. Server and API**
+- **One search for anyone who can owe**: the book's customers and the customer of every open invoice, sent or not, known by a phone, an email or a name only. This fixes 3a ("No one called ispend owes you"). Each result carries what they owe, how many debts or invoices, and how late the oldest is.
+- **Matching that finds people**: case and spacing ignored, words in any order, a shorter or longer name ("Xenos" and "Xenos cloud technologies"), small typos. An exact name first, then the close ones ranked.
+- **New API, by customer id rather than a sentence typed into the chat**: search customers (`?q=`) for the picker; who owes (the card's rows, late first); record a debt; record a payment with a **preview** (which invoices it pays, oldest first, what's left, any extra kept as credit); merge two customers; send a balance or remind several.
+- **Merge**: one customer's invoices, credits and debts moved onto the other, kept in the audit log. **Suggested by itself** when two customers look alike (close names, or the same phone or email).
+- **Never "record a new debt"** when the person has an open invoice (3b). New names tidied ("ismarty" to "Ismarty").
+- **Chat answers as cards**: Who owes you (`debtors`) and Payment recorded (`payment`), with their buttons. Remind all asks "Send to N customers?" first.
+- **Tests**: matching, allocation and overpayment, merge, and the tester's ispend case end to end.
+
+**1b. The phone app and the website**
+- **App**: a `customer` field in the action forms (the picker: search as you type, what each owes, "+ New customer" last, "Did you mean…?"); Someone paid with the person's card, "It pays", "Still owing after this" and Record ₦…; button words (Save debt, Record ₦…, Send); the round button that covers Cancel fixed (2h); the Who owes you card, the customer's sheet, and the Payment recorded card.
+- **Web**: the same cards and forms in the web chat, which the app copies; the parity pictures drawn again.
+- **Tests**: the app's and the web's, the screenshot pictures drawn again and looked at, the screens drawn and checked in light and dark.
+
+**Needs deciding before 1a**: extra money kept as credit, or ask each time? Several invoices paid oldest first, or always ask? Who may merge (owner only?), and whether a merge can be undone.
+
+**Depends on**: reminders and balances only reach customers once SMS (Termii's sender ID) or Taskiem's WhatsApp number is approved. Until then Remind all and Send a reminder can be built and tested on staging, but won't reach anyone.
+
+**Size**: the largest piece: about two to three days of work, most of it 1b and its screenshot tests.
+
+### 2. Feedback when adding to the cart (item 1): small, any time
+
+- **Needs first**: which screen it was (the shop opened from a chat, or New order), and which feedback: the Add button turning into − 1 +, a toast with View cart, a cart bar fixed at the bottom, a light vibration, or a mix. To be drawn and agreed.
+- App only (and the web's shop where it has the same screen). About half a day.
+
+### 3. The chat's understanding (item 4, with 3d to 3f): after 1, in steps
+
+1. **A test set from real messages**: every message a tester reports, with what it should do (iSpend's invoice, "show me the people owing me", "I have a due invoice", the ispend payment). Run on every PR. It starts with the failures known today.
+2. **The quick fixes**: "@" means a supplier order only when the message is an order (4a); invoices, debts and payments in everyday words, "naira" after an amount (4b); "Show me the people owing me" and the like (3e); when unsure, the question asked filled in ("Invoice iSpend ₦1,500? Yes / Change") rather than a command guessed (4c); /invoices answered in the chat (3f).
+3. **Remembering what was said** (3d): the person, amount and how, kept between messages until the thing is done or dropped. A design of its own first.
+- Understanding by an AI model waits for AI1 (a model account and data-processing terms); these steps don't need it.
+- **Size**: steps 1 and 2 about a day; step 3 one to two days after its design.
+
+### 4. The input field colour (held)
+
+Option A when the founder asks: about half a day, mostly screenshot tests.
+
 ## Notes
 
 1. Likely the shop (`mobile/lib/chat/shop.dart`: a business's items opened from a chat, and the bag, `ShopBagScreen`); building an order for a customer (`mobile/lib/chat/new_order.dart`) adds items too. To confirm which screen was seen.
