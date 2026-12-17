@@ -1729,7 +1729,9 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                             onPdf: card != null && card.type == 'receipt' && card.receipt != null ? () => openDocPdf(context, d.auth, _receiptPdf(card), card.receipt!.number, from: d.name) : null,
                             onRate: m.card?.type == 'rate' && !m.mine && !x.local ? (n) => unawaited(_rate(m.card!, stars: n)) : null,
                             onRateChange: m.card?.type == 'rate' ? () => unawaited(_rate(m.card!)) : null,
-                            rated: m.card?.type == 'rate' ? _rated[m.card!.reference] : null,
+                            rated: m.card?.type == 'rate' || m.card?.type == 'order' ? _rated[m.card!.reference] : null,
+                            // An order delivered or collected: Rate your order on its card (phase 6).
+                            onRateOrder: m.card?.type == 'order' && m.card?.order?.canRate == true && !x.local ? () => unawaited(_rate(m.card!)) : null,
                             // I paid another way (invoices-and-money-log.md §6.10): the claim's card, and on an invoice still due its button.
                             claim: m.card?.type == 'claim' ? ClaimDoorCard(card: m.card!, theirs: false, who: '', seller: name) : null,
                             onDeclare: card != null && !m.mine && !x.local && card.type == 'invoice' && card.canDeclare == true && (card.invoiceId ?? '').isNotEmpty

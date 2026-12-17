@@ -1344,10 +1344,42 @@ func (o *Orders) Decide(ctx context.Context, tenant uuid.UUID, reference, decisi
 	if err != nil {
 		return out, err
 	}
+	if decision == "complete" {
+		o.tellDone(ctx, tenant, reference)
+	}
 	if accepted == nil {
 		return out, nil
 	}
 	return o.afterAccept(ctx, tenant, *accepted, out)
+}
+
+// tellDone tells a customer their order is done (delivered, or collected),
+// where they hear of it (StepTold), unless a rider delivered it: the
+// rider's tap tells it, with the link to rate it.
+func (o *Orders) tellDone(ctx context.Context, tenant uuid.UUID, reference string) {
+	var ord Order
+	var rider bool
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		if ord, err = o.GetOrder(ctx, tx, tenant, reference); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deliveries WHERE tenant_id = $1 AND order_id = $2 AND status IN ('accepted', 'picked_up', 'arrived', 'delivered'))`,
+			tenant, ord.ID).Scan(&rider)
+	}); err != nil {
+		o.log().Warn("storefront: telling a customer their order is done", "reference", reference, "err", err)
+		return
+	}
+	if rider || ord.Status != "completed" || ord.Kind == "trade" || o.Messages == nil {
+		return
+	}
+	say := "order_done_pickup"
+	if ord.Fulfilment == "delivery" {
+		say = "order_done_delivery"
+	}
+	if _, err := o.NotifySay(ctx, tenant, reference, say, "", "reference", reference); err != nil {
+		o.log().Warn("storefront: telling a customer their order is done", "reference", reference, "err", err)
+	}
 }
 
 // DecideTx is Decide's decision in the caller's transaction (a linked

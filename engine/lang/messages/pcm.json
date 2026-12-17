@@ -8749,6 +8749,18 @@
       "reviewed": false,
       "same": true
     },
+    "customer.order_on_way": {
+      "text": "Your order {reference} don dey road.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "Your order {reference} don land. Thank you.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Thank you as you collect your order {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "We don receive your payment, thank you: {reference}. We dey prepare am.",
       "reviewed": false

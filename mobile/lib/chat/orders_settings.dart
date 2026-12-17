@@ -1,5 +1,6 @@
 // Orders settings (a busy day, phase 3; docs/spec/busy-day.md, the drawing's
-// "7 · Orders settings"): auto-accept for each place, the stages the
+// "7 · Orders settings"): auto-accept for each place, whether its
+// customers see how long its orders usually take (phase 6), the stages the
 // business uses between accepting and done and what it calls them, when
 // its day ends and how long an order someone is on stays theirs while
 // idle. Opened from the Orders tab's head by those who run the shop
@@ -83,24 +84,33 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
   }
 
   /// A place's auto-accept, saved at once; refused, the switch goes back.
-  Future<void> _autoAccept(Map<String, dynamic> place, bool on) async {
+  Future<void> _autoAccept(Map<String, dynamic> place, bool on) => _placeSwitch(place, 'auto_accept', on, on ? 'Auto-accept on' : 'Auto-accept off');
+
+  /// Whether a place's customers see how long its orders usually take,
+  /// saved at once; refused, the switch goes back.
+  Future<void> _showWait(Map<String, dynamic> place, bool on) =>
+      _placeSwitch(place, 'show_wait', on, on ? 'Customers see how long it usually takes' : 'Customers see the stage only');
+
+  /// One of a place's switches ([field]), saved at once with [said] in the
+  /// toast; refused, it goes back and the server's words are said.
+  Future<void> _placeSwitch(Map<String, dynamic> place, String field, bool on, String said) async {
     final id = _str(place['id']);
     if (_saving.contains(id)) return;
     final before = _places;
     setState(() {
       _saving.add(id);
       _places = [
-        for (final p in _places) _str(p['id']) == id ? {...p, 'auto_accept': on} : p,
+        for (final p in _places) _str(p['id']) == id ? {...p, field: on} : p,
       ];
     });
     try {
-      final r = _map(await widget.auth.transport.send('PUT', '/v1/order-places/$id', body: {'auto_accept': on}));
+      final r = _map(await widget.auth.transport.send('PUT', '/v1/order-places/$id', body: {field: on}));
       final places = _maps(r['places']);
       if (!mounted) return;
       setState(() {
         if (places.isNotEmpty) _places = places;
       });
-      showTkToast(context, on ? 'Auto-accept on' : 'Auto-accept off');
+      showTkToast(context, said);
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _places = before);
@@ -171,6 +181,7 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
         if (s == null && _error == null) const TkSection(empty: 'Loading…', children: []),
         if (s != null) ...[
           if (_places.isNotEmpty) _autoSection(),
+          if (_places.isNotEmpty) _waitSection(),
           _stagesSection(s),
           _daySection(s),
         ],
@@ -201,6 +212,37 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
                 label: one ? 'Accept every order by itself' : 'Accept every order at $name by itself',
                 on: on,
                 onChanged: _saving.contains(_str(p['id'])) ? null : (v) => unawaited(_autoAccept(p, v)),
+              ),
+            );
+          }(),
+      ],
+    );
+  }
+
+  /// What customers see on their order card: how long the place's orders
+  /// usually take, a row per place (one place: no name).
+  Widget _waitSection() {
+    final one = _places.length == 1;
+    return TkSection(
+      title: 'Customers',
+      inset: 56,
+      children: [
+        for (final p in _places)
+          () {
+            final on = p['show_wait'] == true;
+            final name = one ? 'Show how long orders usually take' : _str(p['name']);
+            return TkListRow(
+              key: ValueKey('wait ${_str(p['id'])}'),
+              title: name,
+              titleLines: 3,
+              sub: on ? 'Usually ready in about … shows on their order' : 'Off: customers see the stage only',
+              subLines: 4,
+              icon: 'b-eye',
+              chevron: false,
+              trailing: TkSwitch(
+                label: one ? 'Show how long orders usually take' : 'Show how long orders at $name usually take',
+                on: on,
+                onChanged: _saving.contains(_str(p['id'])) ? null : (v) => unawaited(_showWait(p, v)),
               ),
             );
           }(),

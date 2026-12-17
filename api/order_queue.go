@@ -371,6 +371,11 @@ func (s *Server) moveOrder(w http.ResponseWriter, r *http.Request) {
 		s.failQueue(w, r, func(fn func(pgx.Tx) error) error { return s.tx(r, fn) }, err)
 		return
 	}
+	if !in.Back && s.Orders != nil {
+		// The customer hears of it where it is a step they hear of
+		// (order_batch.go, tellMoved).
+		s.tellMoved(context.WithoutCancel(r.Context()), p.TenantID, chi.URLParam(r, "reference"), in.Stage)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"stage": in.Stage, "was": was})
 }
 

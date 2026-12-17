@@ -8488,6 +8488,18 @@
       "text": "{n} ka a ga-emecha",
       "reviewed": false
     },
+    "customer.order_on_way": {
+      "text": "Ọda gị {reference} nọ n'ụzọ.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "E bugara gị ọda gị {reference}. Daalụ.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Daalụ maka ịnara ọda gị {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "Anatala ụgwọ gị, daalụ: {reference}. Anyị na-akwado ya.",
       "reviewed": false

@@ -749,6 +749,12 @@ three sections, each change saved at once:
   place's name; with several, each row is the place's name. The line:
   "Every order is accepted the moment it comes in" or "Every order waits
   for someone".
+- **Customers** (phase 6, 17 December 2026): a row per place the same way
+  (one place: "Show how long orders usually take", no name), a grey eye, a
+  switch saved at once with `PUT /v1/order-places/{id}` `{show_wait}`; its
+  line "Off: customers see the stage only", or on "Usually ready in about …
+  shows on their order"; the toast "Customers see how long it usually
+  takes" / "Customers see the stage only".
 - **Stages you use**: the working stage (its name, Preparing unless
   renamed), Ready and On the way, each with a switch for whether it is used
   and its name changed by a tap on the row (a `TkFormSheet` with one box,
@@ -1205,6 +1211,26 @@ A document named in the words (`RefCard`) is as it was. These six chat
 screens no longer match the web's pictures; the parity test still builds and
 drives them.
 
+
+**An order card as it is now** (a busy day, phase 6, 17 December 2026;
+the founder's drawing): an order card with `card.order` (both sides of a
+person's chat with a business) is one card that moves through the
+business's steps, never a message per step. The kicker "Order · P-NT5A5Y"
+(the reference there, not again as a title), the pill the step's name as
+the business calls it (`order.name`: Preparing, Ready, On the way,
+Delivered, Collected, Waiting for them to accept; Declined or Cancelled in
+the app's red, "Cancelled and refunded" and "Not paid in time" grey), the
+figure, the items' line with "· paid" (or "₦4,000 paid") while it goes
+ahead; then the steps as `TkStageBar(now:)` in parts, green as far as it
+went, their names under the parts with the one it is at bold (a word that
+cannot fit under its part puts them all on one line); none once declined or
+cancelled. Under it, each a grey line: where it is ("Ready for pickup", "On
+the way with Bayo"), each item taken off ("Parfait was sold out, ₦3,000
+refunded" / "coming back"), "Usually ready in about 40 minutes"; on the
+person's side once theirs to rate a filled "Rate your order" (the rate
+sheet), then "You rated it" with the stars (`OrderLiveView`,
+`chat/door.dart`). The pay buttons, Invoiced as and View order stay as
+they were. The business's side shows the same card, never Rate.
 ### Cards in the Taskiem chat (10 December 2026)
 
 From the website's chat demos, picked by the founder (eleven of them) and

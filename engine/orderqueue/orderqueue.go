@@ -523,19 +523,22 @@ type Place struct {
 	// AutoAccept: every order of the place is accepted the moment it comes
 	// in (phase 3); off, each waits to be accepted.
 	AutoAccept bool `json:"auto_accept"`
+	// ShowWait: its customers see how long its orders usually take to be
+	// ready (phase 6); off unless turned on.
+	ShowWait bool `json:"show_wait"`
 }
 
 // PlacesTx is the business's places, the main one first. A business with
 // no orders yet has none until its first.
 func PlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Place, error) {
-	rows, err := tx.Query(ctx, `SELECT id, name, COALESCE(address, ''), pickup, zones, main, auto_accept FROM business_places
+	rows, err := tx.Query(ctx, `SELECT id, name, COALESCE(address, ''), pickup, zones, main, auto_accept, show_wait FROM business_places
 		WHERE tenant_id = $1 AND retired_at IS NULL ORDER BY main DESC, position, created_at`, tenant)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Place, error) {
 		var p Place
-		return p, r.Scan(&p.ID, &p.Name, &p.Address, &p.Pickup, &p.Zones, &p.Main, &p.AutoAccept)
+		return p, r.Scan(&p.ID, &p.Name, &p.Address, &p.Pickup, &p.Zones, &p.Main, &p.AutoAccept, &p.ShowWait)
 	})
 }
 
@@ -544,6 +547,19 @@ func PlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Place, error)
 func EnsureMainPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
 	_, err := tx.Exec(ctx, `INSERT INTO business_places (tenant_id, name, main) VALUES ($1, 'Main', true) ON CONFLICT (tenant_id) WHERE main DO NOTHING`, tenant)
 	return err
+}
+
+// SetShowWaitTx says whether a place's customers see how long its orders
+// usually take to be ready.
+func SetShowWaitTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, on bool) error {
+	tag, err := tx.Exec(ctx, `UPDATE business_places SET show_wait = $3 WHERE tenant_id = $1 AND id = $2 AND retired_at IS NULL`, tenant, place, on)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNoPlace
+	}
+	return nil
 }
 
 // ErrNoPlace is a place the business does not have.

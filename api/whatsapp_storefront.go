@@ -1870,7 +1870,7 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 	// reference, nothing else.
 	// In the business's language for its customers (N6).
 	text := tr(s.Orders.CustomerLanguage(ctx, c.tenant.ID), "customer.order_ready", "name", sf.Draft.Name, "reference", ref)
-	out, err := s.Orders.NotifyCustomer(ctx, c.tenant.ID, ref, text, "", "ready:"+ref)
+	out, err := s.Orders.NotifyStep(ctx, c.tenant.ID, ref, storefront.StepReady, text, "", "ready:"+ref)
 	if err != nil {
 		s.Logger.Warn("chat: telling a customer", "tenant", c.tenant.ID, "err", err)
 		return c.say(ctx, s, c.t("wa.shop.ready_failed", "ref", ref, "reason", whatsapp.SafeText(plainError(err))))

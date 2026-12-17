@@ -2,7 +2,8 @@
 // drawing's "7 · Orders settings"): auto-accept per place, the stages used
 // and their names, the day's end and the idle time, each saved at once;
 // opened from the Orders tab's head by those who run the shop, and To
-// accept's empty line saying when auto-accept is on.
+// accept's empty line saying when auto-accept is on; whether customers see
+// how long orders usually take (phase 6), per place.
 
 import 'dart:convert';
 
@@ -98,7 +99,7 @@ class _Server {
       final id = p.split('/').last;
       final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
       for (final pl in places) {
-        if (pl['id'] == id) pl['auto_accept'] = b['auto_accept'];
+        if (pl['id'] == id) pl.addAll(b);
       }
       return ok({'places': places});
     }
@@ -148,7 +149,7 @@ void main() {
     final s = _Server();
     await show(t, OrdersSettingsPage(auth: auth(s)));
     expect(find.text('Orders settings'), findsOneWidget);
-    for (final w in ['Auto-accept', 'Stages you use', 'Your day']) {
+    for (final w in ['Auto-accept', 'Customers', 'Stages you use', 'Your day']) {
       expect(find.text(w), findsOneWidget, reason: w);
     }
     expect(find.text('Accept every order by itself'), findsOneWidget);
@@ -169,8 +170,8 @@ void main() {
   testWidgets('two places: a row each, by name; switching sends the place and toasts', (t) async {
     final s = _Server(two: true, auto: true);
     await show(t, OrdersSettingsPage(auth: auth(s)));
-    expect(find.text('Main'), findsOneWidget);
-    expect(find.text('Ikeja branch'), findsOneWidget);
+    expect(find.text('Main'), findsNWidgets(2), reason: 'Auto-accept and Customers');
+    expect(find.text('Ikeja branch'), findsNWidgets(2));
     expect(find.text('Accept every order by itself'), findsNothing);
     expect(find.text('Every order is accepted the moment it comes in'), findsOneWidget);
     expect(find.text('Every order waits for someone'), findsOneWidget);
@@ -182,6 +183,37 @@ void main() {
     await tap(t, find.bySemanticsLabel('Accept every order at Main by itself'));
     expect(s.sent.last, 'PUT /v1/order-places/$_main {"auto_accept":false}');
     expect(find.text('Auto-accept off'), findsOneWidget);
+  });
+
+  testWidgets('customers: how long orders usually take, a switch per place saved at once', (t) async {
+    final s = _Server();
+    await show(t, OrdersSettingsPage(auth: auth(s)));
+    expect(find.text('Show how long orders usually take'), findsOneWidget, reason: 'one place: no name');
+    expect(find.text('Off: customers see the stage only'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Show how long orders usually take'));
+    expect(s.sent.last, 'PUT /v1/order-places/$_main {"show_wait":true}');
+    expect(find.text('Customers see how long it usually takes'), findsOneWidget);
+    expect(find.text('Usually ready in about … shows on their order'), findsOneWidget);
+    expect(s.places.first['auto_accept'], isFalse, reason: 'auto-accept left as it was');
+    await t.pump(const Duration(seconds: 4));
+    await looks(t, 'orders-settings-customers');
+    await tap(t, find.bySemanticsLabel('Show how long orders usually take'));
+    expect(s.sent.last, 'PUT /v1/order-places/$_main {"show_wait":false}');
+    expect(find.text('Customers see the stage only'), findsOneWidget);
+    expect(find.text('Off: customers see the stage only'), findsOneWidget);
+    // Two places: a row each, by name.
+    final two = _Server(two: true);
+    await show(t, OrdersSettingsPage(auth: auth(two)));
+    await tap(t, find.bySemanticsLabel('Show how long orders at Ikeja branch usually take'));
+    expect(two.sent.last, 'PUT /v1/order-places/$_ikeja {"show_wait":true}');
+    expect(find.text('Usually ready in about … shows on their order'), findsOneWidget);
+    expect(find.text('Off: customers see the stage only'), findsOneWidget, reason: 'Main still off');
+    // Refused: it goes back, with the server's words.
+    two.refusePlace = true;
+    await tap(t, find.bySemanticsLabel('Show how long orders at Main usually take'));
+    expect(find.text('You can’t change this place.'), findsOneWidget);
+    expect(find.text('Off: customers see the stage only'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
   });
 
   testWidgets('a refused switch goes back, with the server’s words', (t) async {

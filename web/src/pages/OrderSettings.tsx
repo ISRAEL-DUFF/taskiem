@@ -20,6 +20,10 @@ import {
   nameOk,
   placePath,
   savedNotice,
+  showWaitLine,
+  showWaitNotice,
+  showWaitSwitchName,
+  showWaitTitle,
   stageLine,
   type OrderPlace,
   type OrderSettings,
@@ -53,6 +57,13 @@ function Settings() {
   const [notice, setNotice] = useState("");
   if (r.error) return <ErrorBox error={r.error} />;
   if (!r.data) return <Skeleton rows={6} label="Loading your orders settings…" />;
+  return <Loaded view={r.data} notice={notice} setNotice={setNotice} />;
+}
+
+function Loaded({ view, notice, setNotice }: { view: OrderSettingsView; notice: string; setNotice: (s: string) => void }) {
+  // The places, shared by Auto-accept and Customers: each PUT answers
+  // with every place as it is now.
+  const [places, setPlaces] = useState(view.places ?? []);
   return (
     <div className="os" data-testid="order-settings">
       <div role="status" aria-live="polite">
@@ -62,20 +73,21 @@ function Settings() {
           </div>
         )}
       </div>
-      <AutoAccept start={r.data.places ?? []} onNotice={setNotice} />
-      <Working start={r.data.settings} onNotice={setNotice} />
+      <AutoAccept places={places} setPlaces={setPlaces} onNotice={setNotice} />
+      <Working start={view.settings} onNotice={setNotice} />
+      <Customers places={places} setPlaces={setPlaces} onNotice={setNotice} />
     </div>
   );
 }
 
 /** Auto-accept: one row for the business, or one for each place. */
-function AutoAccept({ start, onNotice }: { start: OrderPlace[]; onNotice: (s: string) => void }) {
-  const [places, setPlaces] = useState(start);
+type Places = { places: OrderPlace[]; setPlaces: (f: (cur: OrderPlace[]) => OrderPlace[]) => void; onNotice: (s: string) => void };
+
+function AutoAccept({ places, setPlaces, onNotice }: Places) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>();
   const base = useId();
   const flip = async (p: OrderPlace, on: boolean) => {
-    const was = places;
     const title = autoAcceptTitle(p, places.length);
     setBusy(p.id);
     setError(undefined);
@@ -83,10 +95,10 @@ function AutoAccept({ start, onNotice }: { start: OrderPlace[]; onNotice: (s: st
     setPlaces((list) => list.map((x) => (x.id === p.id ? { ...x, auto_accept: on } : x)));
     try {
       const got = await put<{ places: OrderPlace[] }>(placePath(p.id), { auto_accept: on });
-      if (got?.places) setPlaces(got.places);
+      if (got?.places) setPlaces(() => got.places);
       onNotice(autoAcceptNotice(on, title, places.length));
     } catch (e) {
-      setPlaces(was);
+      setPlaces((list) => list.map((x) => (x.id === p.id ? { ...x, auto_accept: !on } : x)));
       setError(e);
       onNotice("");
     } finally {
@@ -303,3 +315,78 @@ function Working({ start, onNotice }: { start: OrderSettings; onNotice: (s: stri
   );
 }
 
+
+/** Customers (busy-day.md phase 6): whether each place's customers see how
+ * long its orders usually take on their order's card, saved with PUT
+ * /v1/order-places/{id} {show_wait}. */
+function Customers({ places, setPlaces, onNotice }: Places) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>();
+  const base = useId();
+  const flip = async (p: OrderPlace, on: boolean) => {
+    const title = showWaitTitle(p, places.length);
+    setBusy(p.id);
+    setError(undefined);
+    // Shown at once; put back when the server refuses.
+    setPlaces((list) => list.map((x) => (x.id === p.id ? { ...x, show_wait: on } : x)));
+    try {
+      const got = await put<{ places: OrderPlace[] }>(placePath(p.id), { show_wait: on });
+      if (got?.places) setPlaces(() => got.places);
+      onNotice(showWaitNotice(on, title, places.length));
+    } catch (e) {
+      setPlaces((list) => list.map((x) => (x.id === p.id ? { ...x, show_wait: !on } : x)));
+      setError(e);
+      onNotice("");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="card" aria-labelledby={`${base}-h`} data-testid="os-customers">
+      <h2 id={`${base}-h`}>Customers</h2>
+      <p className="hint">
+        {places.length > 1
+          ? "Show how long orders usually take at each place, on the customer's order in their chat."
+          : "What customers see on their order in their chat."}
+      </p>
+      {places.length === 0 ? (
+        <p className="hint">Your places show here once your shop takes orders.</p>
+      ) : (
+        <Items label="Customers">
+          {places.map((p, i) => {
+            const on = p.show_wait === true;
+            const title = showWaitTitle(p, places.length);
+            return (
+              <Row
+                key={p.id}
+                icon="clock"
+                tone={on ? "ok" : undefined}
+                title={title}
+                side={
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="tk-switch"
+                    aria-label={showWaitSwitchName(p, places.length)}
+                    aria-describedby={`${base}-s${i}`}
+                    checked={on}
+                    disabled={busy !== null}
+                    onChange={(e) => void flip(p, e.target.checked)}
+                    data-testid="os-wait-switch"
+                  />
+                }
+                sub={
+                  <span className="sub" id={`${base}-s${i}`}>
+                    {showWaitLine(on)}
+                  </span>
+                }
+                testid="os-wait-row"
+              />
+            );
+          })}
+        </Items>
+      )}
+      <ErrorBox error={error} />
+    </section>
+  );
+}

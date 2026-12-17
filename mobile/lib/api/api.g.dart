@@ -6994,7 +6994,7 @@ class PersonMessage {
 /// voided, read live) or a credit note (`credit`), both written by Taskiem for
 /// the business.
 class CustomerCard {
-  const CustomerCard({this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.walletPayingKobo, this.waysToPay});
+  const CustomerCard({this.canDeclare, this.claim, this.credit, this.delivery, this.dueKobo, this.invoice, this.invoiceId, this.itemId, this.label, this.line, this.lines, this.minutes, this.order, this.paidAt, this.paidKobo, this.payFromWallet, this.rated, this.receipt, this.reference, this.saved, this.serviceId, this.status, required this.title, this.totalKobo, required this.type, this.url, this.walletPayingKobo, this.waysToPay});
 
   /// On the person's side only, on an invoice card still due: "I paid another
   /// way" (POST /v1/me/chats/{id}/invoices/{invoice}/declare)
@@ -7014,6 +7014,7 @@ class CustomerCard {
   /// docs/spec/voice.md §36).
   final List<String>? lines;
   final int? minutes;
+  final OrderCardLive? order;
   /// Live, on invoice, order and pay cards; when it was paid in full
   final DateTime? paidAt;
   /// Live, on invoice, order and pay cards (both sides), as messages are read:
@@ -7070,6 +7071,7 @@ class CustomerCard {
         line: j['line'] == null ? null : j['line'] as String,
         lines: j['lines'] == null ? null : (j['lines'] as List).map((e) => e as String).toList(),
         minutes: j['minutes'] == null ? null : (j['minutes'] as num).toInt(),
+        order: j['order'] == null ? null : OrderCardLive.fromJson(j['order'] as Map<String, dynamic>),
         paidAt: j['paid_at'] == null ? null : DateTime.parse(j['paid_at'] as String),
         paidKobo: j['paid_kobo'] == null ? null : (j['paid_kobo'] as num).toInt(),
         payFromWallet: j['pay_from_wallet'] == null ? null : j['pay_from_wallet'] as bool,
@@ -7100,6 +7102,7 @@ class CustomerCard {
         'line': ?line,
         'lines': ?lines?.map((e) => e).toList(),
         'minutes': ?minutes,
+        'order': ?order?.toJson(),
         'paid_at': ?paidAt?.toUtc().toIso8601String(),
         'paid_kobo': ?paidKobo,
         'pay_from_wallet': ?payFromWallet,
@@ -7138,6 +7141,106 @@ class OrderInvoice {
         'id': id,
         'number': number,
         'status': status,
+      };
+}
+
+/// An order card's order as it is when read, never kept (both sides): its stage
+/// and what the business calls it (name), where it is in words (line: Ready for
+/// pickup at Lekki, Ready. Waiting for a rider, On the way with Bayo), its
+/// steps through the business's stages (Accepted, the working steps, Ready, On
+/// the way for delivery, Delivered or Collected; done, now, when reached; none
+/// once declined or cancelled), the rider's first name, the items taken off it
+/// with what went back, how long the place's orders usually take to be ready
+/// while it is being made where the place shows that (usual_minutes), and on
+/// the person's side whether they may rate it now (can_rate) or have (rated,
+/// stars for the business).
+class OrderCardLive {
+  const OrderCardLive({this.canRate, this.line, required this.name, this.rated, this.removed, this.rider, required this.stage, this.stars, this.steps, this.usualMinutes});
+
+  final bool? canRate;
+  final String? line;
+  final String name;
+  final bool? rated;
+  final List<OrderCardLiveRemovedItem>? removed;
+  final String? rider;
+  final String stage;
+  final int? stars;
+  final List<OrderCardLiveStepsItem>? steps;
+  final int? usualMinutes;
+
+  factory OrderCardLive.fromJson(Map<String, dynamic> j) => OrderCardLive(
+        canRate: j['can_rate'] == null ? null : j['can_rate'] as bool,
+        line: j['line'] == null ? null : j['line'] as String,
+        name: j['name'] as String,
+        rated: j['rated'] == null ? null : j['rated'] as bool,
+        removed: j['removed'] == null ? null : (j['removed'] as List).map((e) => OrderCardLiveRemovedItem.fromJson(e as Map<String, dynamic>)).toList(),
+        rider: j['rider'] == null ? null : j['rider'] as String,
+        stage: j['stage'] as String,
+        stars: j['stars'] == null ? null : (j['stars'] as num).toInt(),
+        steps: j['steps'] == null ? null : (j['steps'] as List).map((e) => OrderCardLiveStepsItem.fromJson(e as Map<String, dynamic>)).toList(),
+        usualMinutes: j['usual_minutes'] == null ? null : (j['usual_minutes'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'can_rate': ?canRate,
+        'line': ?line,
+        'name': name,
+        'rated': ?rated,
+        'removed': ?removed?.map((e) => e.toJson()).toList(),
+        'rider': ?rider,
+        'stage': stage,
+        'stars': ?stars,
+        'steps': ?steps?.map((e) => e.toJson()).toList(),
+        'usual_minutes': ?usualMinutes,
+      };
+}
+
+class OrderCardLiveRemovedItem {
+  const OrderCardLiveRemovedItem({required this.name, required this.quantity, this.refundKobo, this.refunded});
+
+  final String name;
+  final int quantity;
+  final int? refundKobo;
+  final bool? refunded;
+
+  factory OrderCardLiveRemovedItem.fromJson(Map<String, dynamic> j) => OrderCardLiveRemovedItem(
+        name: j['name'] as String,
+        quantity: (j['quantity'] as num).toInt(),
+        refundKobo: j['refund_kobo'] == null ? null : (j['refund_kobo'] as num).toInt(),
+        refunded: j['refunded'] == null ? null : j['refunded'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'quantity': quantity,
+        'refund_kobo': ?refundKobo,
+        'refunded': ?refunded,
+      };
+}
+
+class OrderCardLiveStepsItem {
+  const OrderCardLiveStepsItem({this.at, required this.done, required this.name, this.now, required this.stage});
+
+  final DateTime? at;
+  final bool done;
+  final String name;
+  final bool? now;
+  final String stage;
+
+  factory OrderCardLiveStepsItem.fromJson(Map<String, dynamic> j) => OrderCardLiveStepsItem(
+        at: j['at'] == null ? null : DateTime.parse(j['at'] as String),
+        done: j['done'] as bool,
+        name: j['name'] as String,
+        now: j['now'] == null ? null : j['now'] as bool,
+        stage: j['stage'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': ?at?.toUtc().toIso8601String(),
+        'done': done,
+        'name': name,
+        'now': ?now,
+        'stage': stage,
       };
 }
 

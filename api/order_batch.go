@@ -493,8 +493,8 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 		}
 		return err
 	})
-	if why == "" && action == orderqueue.Ready && o.kind != "trade" {
-		s.tellReady(ctx, p.TenantID, ref)
+	if why == "" && o.kind != "trade" {
+		s.tellMoved(ctx, p.TenantID, ref, action)
 	}
 	return why
 }
@@ -564,8 +564,36 @@ func (s *Server) tellReady(ctx context.Context, tenant uuid.UUID, ref string) {
 		return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&name)
 	})
 	text := tr(s.Orders.CustomerLanguage(ctx, tenant), "customer.order_ready", "name", name, "reference", ref)
-	if _, err := s.Orders.NotifyCustomer(ctx, tenant, ref, text, "", "ready:"+ref); err != nil {
+	if _, err := s.Orders.NotifyStep(ctx, tenant, ref, storefront.StepReady, text, "", "ready:"+ref); err != nil {
 		s.Logger.Warn("orders: telling a customer their order is ready", "tenant", tenant, "reference", ref, "err", err)
+	}
+}
+
+// tellMoved tells a customer their order moved on, where that is a step
+// they hear of (storefront.StepTold): ready, and on its way when no rider
+// has it (a rider's taps tell their own, with the rider's name).
+func (s *Server) tellMoved(ctx context.Context, tenant uuid.UUID, ref, stage string) {
+	var kind string
+	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT kind FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`, tenant, ref).Scan(&kind)
+	}); err != nil || kind == "trade" {
+		return // a linked business hears of its order from the order itself
+	}
+	switch stage {
+	case orderqueue.Ready:
+		s.tellReady(ctx, tenant, ref)
+	case orderqueue.OnTheWay:
+		var rider bool
+		_ = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deliveries d JOIN storefront_orders o ON o.id = d.order_id
+				WHERE o.tenant_id = $1 AND o.reference = $2 AND d.status IN ('accepted', 'picked_up', 'arrived', 'delivered'))`, tenant, ref).Scan(&rider)
+		})
+		if rider {
+			return
+		}
+		if _, err := s.Orders.NotifySay(ctx, tenant, ref, "order_on_way", "", "reference", ref); err != nil {
+			s.Logger.Warn("orders: telling a customer their order is on its way", "tenant", tenant, "reference", ref, "err", err)
+		}
 	}
 }
 

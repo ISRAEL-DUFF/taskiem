@@ -68,7 +68,7 @@ async function standIn(page: Page, start: Place[]) {
       return route.fulfill(json({ settings, stages: stages() }));
     }
     const id = path.split("/").pop();
-    places = places.map((p) => (p.id === id ? { ...p, auto_accept: Boolean(body.auto_accept) } : p));
+    places = places.map((p) => (p.id === id ? { ...p, ...body } : p));
     return route.fulfill(json({ places }));
   });
   return { sent, refuseWith: (x: typeof refuse) => (refuse = x) };
@@ -125,7 +125,8 @@ test("one place: reached from the queue, auto-accept saved at once, a refusal pu
 
   // Refused: put back, with the server's words.
   s.refuseWith({ status: 403, error: "Only an owner or a manager can change this." });
-  await sw.uncheck();
+  // Clicked, not unchecked: the refusal can put it back before Playwright looks.
+  await sw.click();
   await expect(page.getByTestId("os-auto").getByRole("alert")).toHaveText("Only an owner or a manager can change this.");
   await expect(sw).toBeChecked();
   await expect(rows).toContainText("Every order is accepted the moment it comes in");
@@ -143,13 +144,24 @@ test("two places, the stages, their names and the day", async ({ page }) => {
   await page.goto("/orders/settings");
   const rows = page.getByTestId("os-auto-row");
   await expect(rows).toHaveCount(2);
-  await expect(page.getByRole("switch", { name: "Yaba kitchen" })).toBeChecked();
-  await expect(page.getByRole("switch", { name: "Lekki branch" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Yaba kitchen", exact: true })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Lekki branch", exact: true })).not.toBeChecked();
   await expect(rows.nth(0)).toContainText("Every order is accepted the moment it comes in");
   await expect(rows.nth(1)).toContainText("Every order waits for someone");
-  await page.getByRole("switch", { name: "Lekki branch" }).check();
+  await page.getByRole("switch", { name: "Lekki branch", exact: true }).check();
   await expect(page.getByTestId("os-notice")).toHaveText("Auto-accept on for Lekki branch");
   expect(s.sent.at(-1)).toEqual({ path: `/v1/order-places/${String(TWO[1]?.id)}`, body: { auto_accept: true } });
+
+  // Customers (phase 6): a switch for each place, named for it, apart
+  // from its Auto-accept one.
+  const waits = page.getByTestId("os-wait-row");
+  await expect(waits).toHaveCount(2);
+  await expect(waits.nth(0)).toContainText("Yaba kitchen");
+  await expect(waits.nth(1)).toContainText("Off: customers see the stage only");
+  await page.getByRole("switch", { name: "Show how long orders usually take at Yaba kitchen" }).check();
+  await expect(page.getByTestId("os-notice")).toHaveText("Customers now see how long orders usually take at Yaba kitchen");
+  expect(s.sent.at(-1)).toEqual({ path: `/v1/order-places/${String(TWO[0]?.id)}`, body: { show_wait: true } });
+  await expect(page.getByRole("switch", { name: "Yaba kitchen", exact: true })).toBeChecked();
 
   // The stages: each with its switch, the working stage renamed.
   for (const n of ["Preparing", "Ready", "On the way"]) await expect(page.getByRole("switch", { name: n, exact: true })).toBeChecked();
@@ -172,7 +184,8 @@ test("two places, the stages, their names and the day", async ({ page }) => {
   expect(s.sent.at(-1)?.body).toEqual({ on_the_way_on: false });
   await page.getByRole("switch", { name: "Ready", exact: true }).uncheck();
   await expect(page.getByTestId("os-notice")).toHaveText("Ready is not used");
-  await page.getByRole("switch", { name: "Cooking", exact: true }).uncheck();
+  // Clicked: the refusal puts it back at once.
+  await page.getByRole("switch", { name: "Cooking", exact: true }).click();
   await expect(page.getByTestId("os-stages").getByRole("alert")).toHaveText("Use at least one stage between accepting and done.");
   expect(s.sent.at(-1)?.body).toEqual({ working_on: false });
   await expect(page.getByRole("switch", { name: "Cooking", exact: true })).toBeChecked();

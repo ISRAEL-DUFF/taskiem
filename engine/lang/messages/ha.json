@@ -8489,6 +8489,18 @@
       "text": "{n} da za a kammala",
       "reviewed": false
     },
+    "customer.order_on_way": {
+      "text": "Odar ka {reference} tana kan hanya.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "An kawo odar ka {reference}. Na gode.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Na gode da ka karɓi odar ka {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "An karɓi kuɗinka, na gode: {reference}. Muna shirya shi.",
       "reviewed": false

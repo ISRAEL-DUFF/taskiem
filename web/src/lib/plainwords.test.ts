@@ -163,6 +163,9 @@ const OWNER_FILES = [
   "pages/PersonChats.tsx",
   "pages/PersonTools.tsx",
   "pages/AppCards.tsx",
+  // An order's card as it is now, on both sides of the chat (busy-day.md phase 6).
+  "pages/OrderCard.tsx",
+  "lib/orderCard.ts",
   "pages/ChatLinkPage.tsx",
   "pages/Discover.tsx",
   "pages/DiscoverSettings.tsx",

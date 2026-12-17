@@ -2078,3 +2078,9 @@ order_settings.day_end
 business_places.main
 order_held.tenant_id
 order_held.told_at
+storefront_order_stages.tenant_id
+storefront_order_stages.order_id
+storefront_order_stages.stage
+storefront_order_stages.place_id
+storefront_order_stages.at
+storefront_order_stages.id

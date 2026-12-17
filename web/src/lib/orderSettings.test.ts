@@ -10,6 +10,10 @@ import {
   minutesLabel,
   nameOk,
   savedNotice,
+  showWaitLine,
+  showWaitNotice,
+  showWaitSwitchName,
+  showWaitTitle,
   someAutoAccept,
   timeLabel,
   type OrderSettings,
@@ -96,5 +100,22 @@ describe("what is sent", () => {
     expect(savedNotice({ day_end: "00:00" }, { ...S, day_end: "00:00" })).toBe("The day ends at Midnight");
     expect(savedNotice({ take_idle_minutes: 60 }, { ...S, take_idle_minutes: 60 })).toBe("Orders are let go after 1 hour");
     expect(savedNotice({ working2_name: "" }, S)).toBe("No second step");
+  });
+});
+
+describe("Customers: the usual time on their order", () => {
+  const one = { id: "a", name: "Main" };
+  it("is the switch's own words with one place, each place's name with several", () => {
+    expect(showWaitTitle(one, 1)).toBe("Show how long orders usually take");
+    expect(showWaitTitle({ id: "b", name: "Lekki branch" }, 2)).toBe("Lekki branch");
+    expect(showWaitTitle({ id: "c", name: " " }, 2)).toBe("A place with no name");
+    expect(showWaitSwitchName(one, 1)).toBe("Show how long orders usually take");
+    expect(showWaitSwitchName({ id: "b", name: "Lekki branch" }, 2)).toBe("Show how long orders usually take at Lekki branch");
+  });
+  it("says what customers see, and what was saved", () => {
+    expect(showWaitLine(false)).toBe("Off: customers see the stage only");
+    expect(showWaitLine(true)).toBe("On: customers see how long orders usually take to be ready");
+    expect(showWaitNotice(true, "Show how long orders usually take", 1)).toBe("Customers now see how long orders usually take");
+    expect(showWaitNotice(false, "Lekki branch", 2)).toBe("Customers now see the stage only at Lekki branch");
   });
 });

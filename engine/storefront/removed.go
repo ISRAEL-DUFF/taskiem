@@ -125,6 +125,12 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 			tenant, ord.ID, basket, out.TotalKobo); err != nil {
 			return err
 		}
+		// Kept for the customer's card: "Parfait was sold out".
+		if _, err := tx.Exec(ctx, `INSERT INTO order_item_removals (id, tenant_id, order_id, product_id, name, quantity, less_kobo, why)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (order_id, product_id) DO NOTHING`,
+			uuid.Must(uuid.NewV7()), tenant, ord.ID, product, out.Name, out.Quantity, out.LessKobo, removedWhy(why)); err != nil {
+			return err
+		}
 		// What it took of the item's stock, when accepted, goes back.
 		if r, ok := o.Moves.(ProductReturner); ok {
 			if err := r.ReturnProductTx(ctx, tx, tenant, ord.ID, product, ord.Reference); err != nil {
@@ -266,4 +272,12 @@ func (o *Orders) MarkPartRefunded(ctx context.Context, tenant, id uuid.UUID, act
 		o.log().Warn("storefront: telling of a part refund", "reference", x.Reference, "err", err)
 	}
 	return x, nil
+}
+
+// removedWhy is why an item was taken off, as kept: out (sold out today).
+func removedWhy(why string) string {
+	if why == "" {
+		return "out"
+	}
+	return why
 }

@@ -10119,6 +10119,21 @@
       "reviewed": true,
       "context": "A busy summary: orders waiting to be marked done"
     },
+    "customer.order_on_way": {
+      "text": "Your order {reference} is on its way.",
+      "reviewed": true,
+      "context": "The business sent the customer's order out for delivery itself (no rider in Taskiem)"
+    },
+    "customer.order_done_delivery": {
+      "text": "Your order {reference} is delivered. Thank you.",
+      "reviewed": true,
+      "context": "The business marked the customer's order delivered"
+    },
+    "customer.order_done_pickup": {
+      "text": "Thank you for collecting your order {reference}.",
+      "reviewed": true,
+      "context": "The business marked the customer's pickup order collected"
+    },
     "customer.chat_paid": {
       "text": "Paid, thank you: {reference}. We are getting it ready.",
       "reviewed": true,

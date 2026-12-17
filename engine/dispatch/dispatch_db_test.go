@@ -386,12 +386,14 @@ func TestDeliveryTaps(t *testing.T) {
 	if o := w.get(ref); o.Status != "on_the_way" || sms() != 1 {
 		t.Fatalf("picked up: %s, %d texts", o.Status, sms())
 	}
+	// At the door, paid: not a step told by message (busy day phase 6:
+	// on its way and delivered are; paying at the door would be).
 	w.must(x, dispatch.Arrived)
-	if o := w.get(ref); o.Status != "arrived" || sms() != 2 {
+	if o := w.get(ref); o.Status != "arrived" || sms() != 1 {
 		t.Fatalf("arrived: %s, %d texts", o.Status, sms())
 	}
 	tap := w.must(x, dispatch.Delivered)
-	if tap.Delivery.Status != "delivered" || w.get(ref).Status != "completed" || sms() != 3 || len(w.delivered) != 1 {
+	if tap.Delivery.Status != "delivered" || w.get(ref).Status != "completed" || sms() != 2 || len(w.delivered) != 1 {
 		t.Fatalf("delivered: %+v %s %d %v", tap.Delivery, w.get(ref).Status, sms(), w.delivered)
 	}
 	if again := w.must(x, dispatch.Delivered); again.Moved || len(w.delivered) != 1 {

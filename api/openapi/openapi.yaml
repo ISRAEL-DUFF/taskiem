@@ -20669,6 +20669,9 @@ paths:
               properties:
                 auto_accept:
                   type: boolean
+                show_wait:
+                  type: boolean
+                  description: Customers see how long the place's orders usually take to be ready on their order card (off unless turned on)
       responses:
         '200':
           description: The business's places
@@ -69619,12 +69622,67 @@ components:
         created_at:
           type: string
           format: date-time
+    OrderCardLive:
+      type: object
+      description: 'An order card''s order as it is when read, never kept (both sides): its stage and what the business calls it (name), where it is in words (line: Ready for pickup at Lekki, Ready. Waiting for a rider, On the way with Bayo), its steps through the business''s stages (Accepted, the working steps, Ready, On the way for delivery, Delivered or Collected; done, now, when reached; none once declined or cancelled), the rider''s first name, the items taken off it with what went back, how long the place''s orders usually take to be ready while it is being made where the place shows that (usual_minutes), and on the person''s side whether they may rate it now (can_rate) or have (rated, stars for the business).'
+      required: [stage, name]
+      properties:
+        stage:
+          type: string
+        name:
+          type: string
+        line:
+          type: string
+        steps:
+          type: array
+          items:
+            type: object
+            required: [stage, name, done]
+            properties:
+              stage:
+                type: string
+              name:
+                type: string
+              done:
+                type: boolean
+              now:
+                type: boolean
+              at:
+                type: string
+                format: date-time
+        rider:
+          type: string
+        removed:
+          type: array
+          items:
+            type: object
+            required: [name, quantity]
+            properties:
+              name:
+                type: string
+              quantity:
+                type: integer
+              refund_kobo:
+                type: integer
+                format: int64
+              refunded:
+                type: boolean
+        usual_minutes:
+          type: integer
+        can_rate:
+          type: boolean
+        rated:
+          type: boolean
+        stars:
+          type: integer
     CustomerCard:
       type: object
       additionalProperties: false
       required: [type, title]
       description: 'A card in an app conversation: an order (what, total, its state), a pay link (`url`), a booking (or a booking offer, by service), a product, an invoice (`invoice_id`, its number in `reference`, what is due in `total_kobo`, its pay page in `url` while something is due), a delivery (the rider''s progress in `delivery`, as it was when sent), a receipt (`receipt`; `status` paid or voided, read live) or a credit note (`credit`), both written by Taskiem for the business.'
       properties:
+        order:
+          $ref: '#/components/schemas/OrderCardLive'
         type:
           type: string
           enum: [order, pay, booking, product, invoice, delivery, saved, answer, rate, receipt, credit, claim]
@@ -76101,6 +76159,9 @@ components:
         auto_accept:
           type: boolean
           description: Every order of the place is accepted the moment it comes in, any time, any day (off, each waits to be accepted)
+        show_wait:
+          type: boolean
+          description: Its customers see how long its orders usually take to be ready (off unless turned on)
     OrderSettings:
       type: object
       additionalProperties: false

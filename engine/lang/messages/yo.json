@@ -8490,6 +8490,18 @@
       "text": "{n} láti parí",
       "reviewed": false
     },
+    "customer.order_on_way": {
+      "text": "Àṣẹ yín {reference} ti wà lójú ọ̀nà.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "A ti fi àṣẹ yín {reference} jíṣẹ́. Ẹ ṣé.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Ẹ ṣé fún gbígba àṣẹ yín {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "A ti gba owó rẹ, o ṣé: {reference}. A ń pèsè rẹ̀.",
       "reviewed": false

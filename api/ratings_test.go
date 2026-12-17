@@ -512,14 +512,21 @@ func TestRatingFixes(t *testing.T) {
 	if err := w.srv.RatingAsksTick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	var rated map[string]any
+	// Rated already (from its own card, phase 6): never asked again; the
+	// order's card says it is rated, with no Rate of its own.
+	var asked bool
+	var order map[string]any
 	for _, m := range people[1].must(200, "GET", "/v1/me/chats/"+chats[1]+"/messages", nil)["messages"].([]any) {
-		if c, ok := m.(map[string]any)["card"].(map[string]any); ok && c["type"] == "rate" {
-			rated, _ = c["rated"].(map[string]any)
+		c, ok := m.(map[string]any)["card"].(map[string]any)
+		switch {
+		case ok && c["type"] == "rate" && c["reference"] == refs[1]:
+			asked = true
+		case ok && c["type"] == "order" && c["reference"] == refs[1]:
+			order, _ = c["order"].(map[string]any)
 		}
 	}
-	if rated == nil || rated["change"] != false || rated["removed"] != true {
-		t.Fatalf("a removed rating's card: %v", rated)
+	if asked || order == nil || order["rated"] != true || order["can_rate"] != nil {
+		t.Fatalf("a rated order asked again, or its card: %v %v", asked, order)
 	}
 
 	// Not a purchase: never asked about, and not rated through the API.

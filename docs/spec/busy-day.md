@@ -300,3 +300,41 @@ to order (cakes), the question is "can we still make it today?".
   made, still to make: sold less unpaid checkouts less made, its limit,
   sold out), each made to order with its next five jobs, and the counted
   items sold today with how many are left.
+
+## Phase 6: what the customer sees (migration 01518)
+
+An order placed in a person's chat with a business (the Taskiem app, the
+web) is one card there that moves through the business's stages, never a
+new message per step. Each time the chat is read the order card is given
+its order as it is now (`order`, api/order_card.go, both sides of the chat):
+
+- its stage and what the business calls it, and its steps: Accepted, the
+  business's working steps (Preparing, or its own names), Ready, On the way
+  (for delivery), and Delivered or Collected, each done or not, the one it
+  is at now, and when it got there (`storefront_order_stages`, written by
+  the database whenever an order's stage changes);
+- where it is in words: "Ready for pickup" (at the place, where a business
+  has several), "Ready. Waiting for a rider", "On the way with Bayo" (the
+  rider's first name);
+- the items taken off it ("Parfait was sold out", with what went back,
+  `order_item_removals`);
+- how long the place's orders usually take to be ready, while it is being
+  made, where the place shows that (`business_places.show_wait`, off
+  unless turned on in Orders settings, `PUT /v1/order-places/{id}
+  {show_wait}`): the middle of its last 30 days' orders from placed to
+  ready, rounded to five minutes, with at least five of them;
+- once collected or delivered, Rate your order on the card (the person's
+  side), and their rating once given; an order rated from its card is not
+  asked about again later.
+
+The customer hears of each step by message only where messages cannot
+change (`storefront.StepTold`): never in the app (the card shows it); on
+WhatsApp, SMS and email only the steps that matter, accepted, paid, ready
+(for pickup; an order for delivery hears "on its way" next instead), on its
+way (from a rider's tap, or the business's move when no rider has it), and
+delivered or collected (the business's done, or the rider's with the link
+to rate the delivery), each once (`step:<step>:<reference>`). So a WhatsApp
+or SMS customer hears three messages for an order delivered that was not
+paid online: accepted, on its way, delivered. What asks something of the
+customer is always sent: a link to pay, paying at the door, a price
+change, an item taken off with what goes back.

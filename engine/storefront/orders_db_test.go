@@ -264,8 +264,10 @@ func TestOrderPaidAfterAcceptance(t *testing.T) {
 	if o = w.order(ref); o.Status != "completed" {
 		t.Fatalf("after delivery: %+v", o)
 	}
-	if n := w.messages(ref); n != 2 {
-		t.Fatalf("messages: %d, want the link and the confirmation", n)
+	// The link, the confirmation, and collected (busy day phase 6: a
+	// step told where messages cannot change).
+	if n := w.messages(ref); n != 3 {
+		t.Fatalf("messages: %d, want the link, the confirmation and collected", n)
 	}
 }
 

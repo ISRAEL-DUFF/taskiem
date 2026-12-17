@@ -28,6 +28,8 @@ export interface OrderPlace {
   zones?: unknown[];
   main?: boolean;
   auto_accept?: boolean;
+  /** Its customers see how long its orders usually take (phase 6). */
+  show_wait?: boolean;
 }
 
 export interface OrderSettingsView {
@@ -55,6 +57,30 @@ export function autoAcceptLine(on: boolean): string {
 export function autoAcceptNotice(on: boolean, title: string, count: number): string {
   const what = on ? "Auto-accept on" : "Auto-accept off";
   return count > 1 ? `${what} for ${title}` : what;
+}
+
+/** What a Customers row is called: with one place the switch's own words;
+ * with several, each place's name (busy-day.md phase 6). */
+export function showWaitTitle(place: OrderPlace, count: number): string {
+  if (count <= 1) return "Show how long orders usually take";
+  return place.name.trim() || "A place with no name";
+}
+
+/** A Customers switch's name, unique beside the place's Auto-accept one. */
+export function showWaitSwitchName(place: OrderPlace, count: number): string {
+  const title = showWaitTitle(place, count);
+  return count <= 1 ? title : `Show how long orders usually take at ${title}`;
+}
+
+/** The line under a Customers row. */
+export function showWaitLine(on: boolean): string {
+  return on ? "On: customers see how long orders usually take to be ready" : "Off: customers see the stage only";
+}
+
+/** What is said once a Customers switch has been saved. */
+export function showWaitNotice(on: boolean, title: string, count: number): string {
+  const what = on ? "Customers now see how long orders usually take" : "Customers now see the stage only";
+  return count > 1 ? `${what} at ${title}` : what;
 }
 
 /** Whether some place accepts by itself (the queue's empty To accept). */

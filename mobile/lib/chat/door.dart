@@ -14,6 +14,8 @@ import '../api/api.g.dart';
 import '../kit/api_image.dart' show NetImage;
 import '../kit/icon.dart';
 import '../kit/look.dart' show tkTabular;
+import '../kit/stars.dart' show TkStars, tkStarCount;
+import '../kit/timeline.dart' show TkStageBar;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -110,14 +112,59 @@ int deliveryStep(DeliveryProgress d) => switch (d.status) {
   _ => 0,
 };
 
+/// How long a place's orders usually take, in words: "40 minutes",
+/// "1 hour", "1 hour 15 minutes", "2 hours".
+String usualWords(int minutes) {
+  final h = minutes ~/ 60, m = minutes % 60;
+  final hours = h == 0 ? '' : (h == 1 ? '1 hour' : '$h hours');
+  final mins = m == 0 ? '' : (m == 1 ? '1 minute' : '$m minutes');
+  return [hours, mins].where((w) => w.isNotEmpty).join(' ');
+}
+
+/// An item taken off an order, as its customer reads it: "Parfait was
+/// sold out, ₦3,000 refunded" (or "coming back" until it has).
+String removedWords(OrderCardLiveRemovedItem r) {
+  final what = r.quantity > 1 ? '${r.quantity} × ${r.name} were sold out' : '${r.name} was sold out';
+  final back = r.refundKobo ?? 0;
+  if (back <= 0) return what;
+  return '$what, ${naira(back)} ${r.refunded == true ? 'refunded' : 'coming back'}';
+}
+
+/// An order's state pill's tone, by its stage: what did not go ahead as
+/// the app's order states have it (red for cancelled or declined), done
+/// green, the rest on its way.
+CardTone orderTone(OrderCardLive o, String? status) => switch (o.stage) {
+  'cancelled' => doorTone((status ?? '').isEmpty ? 'cancelled' : status!),
+  'done' => CardTone.lime,
+  _ => CardTone.warn,
+};
+
+/// What is paid on an order, for its card's line: "paid" in full, "₦4,000
+/// paid" in part, else nothing.
+String? orderPaidWords(CustomerCard c) {
+  if ((c.order?.stage ?? '') == 'cancelled') return null;
+  final paid = c.paidKobo ?? 0;
+  if (c.paidAt != null || (paid > 0 && (c.dueKobo ?? 1) <= 0)) return 'paid';
+  if (paid > 0) return '${naira(paid)} paid';
+  return null;
+}
+
 /// A card in a customer's chat: an order (what, total, its state), a pay
 /// link, an invoice (what is due), a delivery (the rider's progress), a
 /// booking offer, a product; and its button, where the side reading it can
 /// act on it. As drawn: the kind small in capitals with its state as a
 /// pill, the amount large, a line of what it is, then its button.
 class DoorCard extends StatelessWidget {
-  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare});
+  const DoorCard({super.key, required this.card, this.action, this.onAction, this.onWallet, this.pay, this.onInvoice, this.onDeclare, this.onRate, this.rated});
   final CustomerCard card;
+
+  /// An order card's Rate your order (the person's side, where its order
+  /// says `can_rate`): the rate sheet.
+  final VoidCallback? onRate;
+
+  /// The person's rating of the order just sent from this chat, over what
+  /// the card said when read.
+  final CustomerCardRated? rated;
 
   /// "I paid another way" on an invoice still due (the person's side,
   /// where the server says `can_declare`): under its ways to pay.
@@ -146,8 +193,14 @@ class DoorCard extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final c = card;
     final minutes = c.minutes == null || c.minutes == 0 ? null : (c.minutes! >= 60 ? '${c.minutes! ~/ 60} h${c.minutes! % 60 == 0 ? '' : ' ${c.minutes! % 60} min'}' : '${c.minutes} min');
-    final line = [if ((c.line ?? '').isNotEmpty && c.type != 'delivery') c.line!, ?minutes].join(' · ');
-    final kicker = [cardKind(c), if ((c.reference ?? '').isNotEmpty && !c.title.contains(c.reference!)) c.reference!].join(' · ');
+    // An order as it is now (phase 6): its stage's name in the pill, its
+    // reference in the kicker (not again as a title), what is paid on its
+    // line, its steps and where it is under it.
+    final o = c.type == 'order' ? c.order : null;
+    final ref = c.reference ?? '';
+    final bareTitle = o != null && ref.isNotEmpty && c.title.contains(ref) && (c.line ?? '').isNotEmpty;
+    final line = [if ((c.line ?? '').isNotEmpty && c.type != 'delivery') c.line!, if (o != null) ?orderPaidWords(c), ?minutes].join(' · ');
+    final kicker = [cardKind(c), if (ref.isNotEmpty && (bareTitle || !c.title.contains(ref))) ref].join(' · ');
     // Invoiced: paid through its invoice, never on its own.
     final inv = c.type == 'order' || c.type == 'pay' ? c.invoice : null;
     final pay = inv == null ? this.pay : null;
@@ -175,14 +228,15 @@ class DoorCard extends StatelessWidget {
                   style: tkText(size: 11, weight: 700, letterSpacing: 0.66, color: t.muted),
                 ),
               ),
-              if ((c.status ?? '').isNotEmpty) ...[const SizedBox(width: 8), CardPill(cardStatus(c), doorTone(c.status!))],
+              if (o != null) ...[const SizedBox(width: 8), CardPill(o.name, orderTone(o, c.status))]
+              else if ((c.status ?? '').isNotEmpty) ...[const SizedBox(width: 8), CardPill(cardStatus(c), doorTone(c.status!))],
             ],
           ),
           const SizedBox(height: 6),
           if (amount != null && c.type != 'product' && c.type != 'booking') ...[
             Text(due ? '${naira(amount)} due' : naira(amount), style: tkDisplay(size: 24, lineHeight: 1.15, letterSpacing: -0.8, color: t.text)),
             const SizedBox(height: 2),
-            Text(c.title, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: t.text)),
+            if (!bareTitle) Text(c.title, style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: t.text)),
           ] else ...[
             Text(c.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
             if (amount != null) Text(naira(amount), style: tkText(size: 14, weight: 600, color: t.text).copyWith(fontFeatures: tkTabular)),
@@ -194,6 +248,7 @@ class DoorCard extends StatelessWidget {
             const SizedBox(height: 8),
             CardProgress(steps: deliverySteps, step: deliveryStep(d)),
           ],
+          if (o != null) OrderLiveView(order: o, reference: ref, rated: rated, onRate: onRate),
           if (inv != null) CardInvoicedRow(invoice: inv, onTap: onInvoice),
           // An order's or a delivery's way to it is the app's card foot
           // (View order ›, under a hairline); any other a button.
@@ -229,6 +284,74 @@ class DoorCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// An order card's order as it is now (docs/spec/busy-day.md, phase 6):
+/// its steps as a bar in parts, green as far as it went, their names
+/// under it with the one it is at bold (none once it did not go ahead);
+/// then where it is in words, each item taken off with what goes back, how
+/// long the place's orders usually take, and on the person's side Rate
+/// your order once it is theirs to rate, or "You rated it" with the stars.
+class OrderLiveView extends StatelessWidget {
+  const OrderLiveView({super.key, required this.order, this.reference = '', this.rated, this.onRate});
+  final OrderCardLive order;
+  final String reference;
+  final CustomerCardRated? rated;
+  final VoidCallback? onRate;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final o = order;
+    final steps = o.steps ?? const <OrderCardLiveStepsItem>[];
+    final now = steps.indexWhere((s) => s.now == true);
+    final notes = [
+      if ((o.line ?? '').isNotEmpty) o.line!,
+      for (final r in o.removed ?? const <OrderCardLiveRemovedItem>[]) removedWords(r),
+      if ((o.usualMinutes ?? 0) > 0) 'Usually ready in about ${usualWords(o.usualMinutes!)}',
+    ];
+    final given = rated?.stars ?? (o.rated == true ? (o.stars ?? 0) : null);
+    final note = tkText(size: 13, lineHeight: 1.4, color: t.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (steps.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          TkStageBar(
+            stages: [for (final s in steps) (label: s.name, fill: s.done ? 1.0 : 0.0, faint: false)],
+            now: now < 0 ? null : now,
+            size: 11.5,
+            label: [
+              if (now >= 0) '${steps[now].name}: step ${now + 1} of ${steps.length}' else o.name,
+              [for (final s in steps) s.name].join(', '),
+            ].join('. '),
+          ),
+        ],
+        if (notes.isNotEmpty) const SizedBox(height: 8),
+        for (final w in notes) Text(w, style: note),
+        if (given != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(
+              container: true,
+              label: given > 0 ? 'You rated it, ${tkStarCount(given)}' : 'You rated it',
+              excludeSemantics: true,
+              child: Row(
+                children: [
+                  Text('You rated it', style: tkText(size: 13.5, weight: 600, color: t.text)),
+                  if (given > 0) ...[const SizedBox(width: 8), TkStars(value: given.toDouble(), size: 16, gap: 2)],
+                ],
+              ),
+            ),
+          )
+        else if (o.canRate == true && onRate != null) ...[
+          const SizedBox(height: 10),
+          CardButton(label: 'Rate your order', primary: true, semantics: 'Rate your order $reference'.trim(), onTap: onRate),
+        ],
+      ],
     );
   }
 }
@@ -352,6 +475,7 @@ class DoorBubble extends StatelessWidget {
     this.onRate,
     this.onRateChange,
     this.rated,
+    this.onRateOrder,
     this.claim,
     this.onDeclare,
   });
@@ -367,6 +491,10 @@ class DoorBubble extends StatelessWidget {
   final ValueChanged<int>? onRate;
   final VoidCallback? onRateChange;
   final CustomerCardRated? rated;
+
+  /// An order card's Rate your order (the person's side, DoorCard.onRate);
+  /// [rated] then is its rating just sent.
+  final VoidCallback? onRateOrder;
 
   /// The first link's card, and where its picture is (the side's previews
   /// route).
@@ -455,7 +583,7 @@ class DoorBubble extends StatelessWidget {
                 else if (c.type == 'claim' && claim != null)
                   claim!
                 else
-                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare),
+                  DoorCard(card: c, action: cardAction, onAction: onCard, onWallet: onWallet, pay: pay, onInvoice: onInvoice, onDeclare: onDeclare, onRate: onRateOrder, rated: c.type == 'order' ? rated : null),
                 if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: LinkedText(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
                 Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
               ],

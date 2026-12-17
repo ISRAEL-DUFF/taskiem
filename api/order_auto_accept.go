@@ -37,8 +37,9 @@ func (s *Server) orderPlaceRoutes(r chi.Router) {
 	r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/order-places/{id}", s.putOrderPlace)
 }
 
-// putOrderPlace changes a place's settings: auto-accept for now (phase 7
-// adds its name, address, pickup and areas).
+// putOrderPlace changes a place's settings: auto-accept, and whether its
+// customers see how long its orders usually take (phase 7 adds its name,
+// address, pickup and areas).
 func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -48,6 +49,8 @@ func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		AutoAccept *bool `json:"auto_accept"`
+		// ShowWait: show customers how long orders usually take (phase 6).
+		ShowWait *bool `json:"show_wait"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -60,6 +63,14 @@ func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if err := auditTx(r, tx, "orders.auto_accept", id.String(), map[string]any{"on": *in.AutoAccept}); err != nil {
+				return err
+			}
+		}
+		if in.ShowWait != nil {
+			if err := orderqueue.SetShowWaitTx(r.Context(), tx, p.TenantID, id, *in.ShowWait); err != nil {
+				return err
+			}
+			if err := auditTx(r, tx, "orders.show_wait", id.String(), map[string]any{"on": *in.ShowWait}); err != nil {
 				return err
 			}
 		}

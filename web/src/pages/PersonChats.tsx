@@ -47,6 +47,7 @@ import { browserEnv, enableYouPush, pushSupport, serverKey, thisSubscription, yo
 import { useThread } from "../lib/useThread";
 import { EmptyState, ErrorBox, fmtTime, Skeleton, useAction, useLoad } from "../ui";
 import { AppAttachmentView, AppCardView } from "./AppCards";
+import { RateSheet } from "./OrderCard";
 import { CustomerInvoiceCard } from "./PayByTransfer";
 import { BubbleShell, CopyItem, EditedMark, EditItem, PopItem, Ticks } from "./BubbleShell";
 import { canEdit, editTarget, lastEditable, saveEdit } from "../lib/edits";
@@ -427,6 +428,8 @@ export function PersonChatPage() {
     nav(`${loc.pathname}${loc.search}`, { replace: true, state: left });
   }, []);
   const [reporting, setReporting] = useState(false);
+  // Rate your order, from an order's card (busy-day.md phase 6).
+  const [rating, setRating] = useState<string>();
   // Their tools (made tools T5): read when the tools button opens.
   const [theirs, setTheirs] = useState<CustomerTool[]>([]);
   const [their, setTheir] = useState<{ tool: CustomerTool; from?: DOMRect; values?: Record<string, unknown>; n: number }>();
@@ -902,6 +905,7 @@ export function PersonChatPage() {
                 <AppCardView
                   card={card}
                   mine={m.mine}
+                  onRate={card.type === "order" && card.reference ? () => setRating(card.reference) : undefined}
                   actions={
                     (card.type === "pay" || card.type === "invoice") && card.url ? (
                       <>
@@ -1146,6 +1150,14 @@ export function PersonChatPage() {
           card={sharing.item ? { type: "product", business_id: c.business, item_id: sharing.item.id } : { type: "business", business_id: c.business }}
           what={sharing.item ? sharing.item.name : c.name}
           onClose={() => setSharing(undefined)}
+        />
+      )}
+      {rating && (
+        <RateSheet
+          chat={id}
+          reference={rating}
+          onClose={() => setRating(undefined)}
+          onRated={() => void pull(false).catch(setPollError)}
         />
       )}
       {c && reporting && (
