@@ -34,12 +34,18 @@ const autoAcceptEvery = 3 * time.Second
 const autoAcceptActor = "system:auto-accept"
 
 func (s *Server) orderPlaceRoutes(r chi.Router) {
-	r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/order-places/{id}", s.putOrderPlace)
+	manage := s.need(PermStorefrontManage)
+	r.With(manage, s.tenantWide).Put("/order-places/{id}", s.putOrderPlace)
+	r.With(manage, s.tenantWide).Post("/order-places", s.addOrderPlace)           // order_places.go
+	r.With(manage, s.tenantWide).Delete("/order-places/{id}", s.retireOrderPlace) // order_places.go
+	r.With(manage, s.tenantWide).Put("/order-places", s.orderOrderPlaces)         // order_places.go
+	r.With(manage).Get("/order-staff", s.orderStaff)                              // order_places.go
+	r.With(manage, s.tenantWide).Put("/order-staff/{user}", s.putOrderStaff)      // order_places.go
 }
 
-// putOrderPlace changes a place's settings: auto-accept, and whether its
-// customers see how long its orders usually take (phase 7 adds its name,
-// address, pickup and areas).
+// putOrderPlace changes a place's settings: auto-accept, whether its
+// customers see how long its orders usually take, and (phase 7) its name,
+// address, pickup, the delivery areas it serves and its opening hours.
 func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -51,6 +57,7 @@ func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 		AutoAccept *bool `json:"auto_accept"`
 		// ShowWait: show customers how long orders usually take (phase 6).
 		ShowWait *bool `json:"show_wait"`
+		placeBody
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -58,6 +65,11 @@ func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 	}
 	var places []orderqueue.Place
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		if in.changes() {
+			if err := s.changePlaceTx(r, tx, id, in.placeBody); err != nil {
+				return err
+			}
+		}
 		if in.AutoAccept != nil {
 			if err := orderqueue.SetAutoAcceptTx(r.Context(), tx, p.TenantID, id, *in.AutoAccept); err != nil {
 				return err

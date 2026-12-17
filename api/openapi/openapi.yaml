@@ -20644,7 +20644,7 @@ paths:
       tags:
       - Storefront
       summary: Change a place's settings
-      description: 'auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Off: each waits to be accepted. Answers the business''s places.'
+      description: 'Its name, address, whether customers collect there, the delivery areas it serves and its hours; fields left out stay. auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Off: each waits to be accepted. Answers the business''s places.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -20672,6 +20672,25 @@ paths:
                 show_wait:
                   type: boolean
                   description: Customers see how long the place's orders usually take to be ready on their order card (off unless turned on)
+                name:
+                  type: string
+                  maxLength: 80
+                address:
+                  type: string
+                  maxLength: 200
+                pickup:
+                  type: boolean
+                  description: Customers may collect their orders here
+                zones:
+                  type: array
+                  description: The shop's delivery areas it serves (each one of the shop's own; 400 otherwise)
+                  items:
+                    type: string
+                hours:
+                  description: Its own opening hours, as the shop card's; null for the shop's
+                  oneOf:
+                  - $ref: '#/components/schemas/StorefrontHours'
+                  - type: 'null'
       responses:
         '200':
           description: The business's places
@@ -20687,13 +20706,220 @@ paths:
                       $ref: '#/components/schemas/BusinessPlace'
         default:
           $ref: '#/components/responses/Error'
+    delete:
+      operationId: retireOrderPlace
+      tags:
+      - Storefront
+      summary: Take a place off
+      description: 'Its open orders move to the main place, and those limited to it work every place they have left. 400 for the main place.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The business's places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-places:
+    post:
+      operationId: addOrderPlace
+      tags:
+      - Storefront
+      summary: Add a place
+      description: 'A branch or pickup point: its name, address, whether customers collect there, the delivery areas it serves and its hours. A delivery goes to the first place (in the business''s order) serving its area, a pickup to the place its customer chose, anything else to the main place. 400 without a name, or for an area the shop does not deliver to; at most 50.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                address:
+                  type: string
+                  maxLength: 200
+                pickup:
+                  type: boolean
+                  description: Customers may collect their orders here
+                zones:
+                  type: array
+                  description: The shop's delivery areas it serves (each one of the shop's own; 400 otherwise)
+                  items:
+                    type: string
+                hours:
+                  description: Its own opening hours, as the shop card's; null for the shop's
+                  oneOf:
+                  - $ref: '#/components/schemas/StorefrontHours'
+                  - type: 'null'
+      responses:
+        '201':
+          description: The business's places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: orderOrderPlaces
+      tags:
+      - Storefront
+      summary: Put the places in order
+      description: An area two places serve goes to the first.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order]
+              properties:
+                order:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: The business's places
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BusinessPlace'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-staff:
+    get:
+      operationId: orderStaff
+      tags:
+      - Storefront
+      summary: Who works the orders, and where
+      description: 'Each member who works the orders with their role and the places they work (none: every place). Those who run the shop always work every place.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      responses:
+        '200':
+          description: The staff
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [staff]
+                properties:
+                  staff:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderStaff'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-staff/{user}:
+    put:
+      operationId: putOrderStaff
+      tags:
+      - Storefront
+      summary: Choose the places a member works
+      description: 'They see, count, take and hear of those places'' orders only; none, every place. 400 for one who runs the shop, or a place the business does not have; 404 for one who does not work the orders.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                place_ids:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Where they work
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderStaff'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/orders/today:
     get:
       operationId: ordersToday
       tags:
       - Storefront
       summary: The day of orders so far
-      description: 'Each stage the business uses, by the name it gives it, with its orders and their total today (the business day, ending at its day end, 10pm unless it says otherwise), every order not cancelled and their total, and need_you, the orders to accept. Read from counts kept as each order changes, at any volume. places lists the business''s places when it has more than one.'
+      description: 'Each stage the business uses, by the name it gives it, with its orders and their total today (the business day, ending at its day end, 10pm unless it says otherwise), every order not cancelled and their total, and need_you, the orders to accept. Read from counts kept as each order changes, at any volume. places lists the business''s places when it has more than one. A member limited to places counts and lists only theirs; 403 for another place.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -21243,7 +21469,7 @@ paths:
       tags:
       - Storefront
       summary: To make today
-      description: 'At a place (?place=, else the main one), today: each item made daily (sold, made, to_make: sold not made yet, its limit, sold_out once at its limit or out for today), each made to order with its next jobs (the oldest orders not made yet that have it, at most 5), and the counted items sold today with how many are left. Made daily first, then made to order, then counted, each by name.'
+      description: 'At a place (?place=, else the caller''s first place: the main one for those who work every place; 403 for a place they do not work), today: each item made daily (sold, made, to_make: sold not made yet, its limit, sold_out once at its limit or out for today), each made to order with its next jobs (the oldest orders not made yet that have it, at most 5), and the counted items sold today with how many are left. Made daily first, then made to order, then counted, each by name.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -21267,6 +21493,10 @@ paths:
                   day:
                     type: string
                     format: date
+                  place_id:
+                    type: string
+                    format: uuid
+                    description: The place it is for
                   items:
                     type: array
                     items:
@@ -35180,6 +35410,11 @@ paths:
                           type: string
                         fee_kobo:
                           type: integer
+                  pickup_places:
+                    type: array
+                    description: 'Where an order may be collected, when the business has two or more pickup points: an order for pickup names one as pickup_place_id.'
+                    items:
+                      $ref: '#/components/schemas/PickupPlace'
                   payment:
                     type: string
                     enum: [after_accept, at_order, on_delivery, none]
@@ -35632,6 +35867,10 @@ paths:
                 note:
                   type: string
                   maxLength: 500
+                pickup_place_id:
+                  type: string
+                  format: uuid
+                  description: For pickup, where it is collected, one of the shop's pickup_places; 400 when it is not one of them. Left out, the business's main place.
       responses:
         '201':
           description: Placed
@@ -38825,6 +39064,11 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/BasketZone'
+                  pickup_places:
+                    type: array
+                    description: Where an order may be collected, when the business has two or more pickup points
+                    items:
+                      $ref: '#/components/schemas/PickupPlace'
                   payment:
                     type: string
                     enum: [after_accept, at_order, on_delivery, none]
@@ -76162,6 +76406,42 @@ components:
         show_wait:
           type: boolean
           description: Its customers see how long its orders usually take to be ready (off unless turned on)
+        hours:
+          $ref: '#/components/schemas/StorefrontHours'
+    PickupPlace:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        hours:
+          $ref: '#/components/schemas/StorefrontHours'
+    OrderStaff:
+      type: object
+      required: [user_id, name, role, places, every_place]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+        places:
+          type: array
+          description: The places they work; empty, every place
+          items:
+            type: string
+            format: uuid
+        every_place:
+          type: boolean
+          description: They run the shop, so always work every place
     OrderSettings:
       type: object
       additionalProperties: false
@@ -76202,6 +76482,17 @@ components:
           description: The business's places, each with whether it accepts by itself (on GET)
           items:
             $ref: '#/components/schemas/BusinessPlace'
+        zones:
+          type: array
+          description: The shop's delivery areas, which a place may serve (on GET)
+          items:
+            type: string
+        my_places:
+          type: array
+          description: The places the caller works, when limited to some (on GET); absent, every place
+          items:
+            type: string
+            format: uuid
         settings:
           $ref: '#/components/schemas/OrderSettings'
         stages:

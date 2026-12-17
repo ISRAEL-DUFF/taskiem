@@ -166,7 +166,8 @@ test("made daily with a limit, out for today and back, and To make today's +10 m
   await expect(row.getByTestId("tm-line")).toHaveText("0 made · 0 to make · 0 of 200 sold");
   const made = page.waitForRequest((r) => r.url().endsWith(`/v1/order-items/${id}/made`) && r.method() === "POST");
   await row.getByRole("button", { name: "+10 made of Parfait" }).click();
-  expect((await made).postDataJSON()).toEqual({ add: 10 });
+  // The place it is for, as To make today shows it (phase 7).
+  expect((await made).postDataJSON()).toEqual({ add: 10, place_id: expect.any(String) });
   await expect(row.getByTestId("tm-line")).toHaveText("10 made · 0 to make · 0 of 200 sold");
   await bothWidths(page, "To make today", "to-make");
   await row.getByRole("link", { name: "Parfait" }).click();

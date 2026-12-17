@@ -339,6 +339,11 @@
       "reviewed": true,
       "context": "SMS to a customer: the owner said the order is ready"
     },
+    "customer.order_ready_at": {
+      "text": "{name}: your order {reference} is ready at {place}.",
+      "reviewed": true,
+      "context": "SMS to a customer: the order is ready to collect at one of the business's places; {place} is its name and address"
+    },
     "invoice.pay_unavailable_title": {
       "text": "A customer could not pay online",
       "reviewed": true,

@@ -13,7 +13,10 @@
 // orders to suppliers (Buying from suppliers), and the full histories
 // (Older orders). Read again every 30 seconds while the tab is open. The
 // round + at the bottom right opens New order, Record a sale, Stock in and
-// Booking in an arc (new_order.dart).
+// Booking in an arc (new_order.dart). A business with several places
+// (phase 7, order_places.dart) has a place chip over the stages: All
+// places, or one, read with ?place=; under All places each row names its
+// place.
 
 import 'dart:async';
 
@@ -31,7 +34,7 @@ import '../kit/notice.dart' show showTkToast, tkNoticeBox, tkNoticeWords;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
-import '../kit/market.dart' show TkChipRow;
+import '../kit/market.dart' show TkChipRow, TkPickChip;
 import '../kit/mobile.dart';
 import '../kit/polling.dart';
 import '../kit/tap_area.dart';
@@ -41,6 +44,7 @@ import 'bookings_page.dart' show BookingsPage;
 import 'made_daily.dart' show PartRefundsCallout, PartRefundsPage, ToMakePage, partRefundsWords;
 import 'new_order.dart';
 import 'orders_settings.dart' show OrdersSettingsPage, anyAutoAccept, orderSettingsApi;
+import 'order_places.dart' show pickOrderPlace, toAcceptWords;
 import 'order_take.dart' show openOrderStages;
 import 'sell_sheet.dart' show showSellSheet;
 import 'stock_page.dart' show StockPage;
@@ -207,6 +211,11 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   /// The newest read of the queue: an older one answering late is dropped.
   int _reads = 0;
 
+  /// The places the person works, when more than one (today's `places`),
+  /// and the one shown ('': all of them).
+  List<Map<String, dynamic>> _places = const [];
+  String _place = '';
+
   /// The filters: payment (paid, on_delivery) and kind (linked, customer).
   String? _payment;
   String? _kind;
@@ -353,8 +362,15 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       if (_seesQueue)
         () async {
           try {
-            final r = _map(await t.send('GET', '/v1/orders/today'));
-            if (mounted) setState(() => (_todayOrders = _int(r['orders']), _todayKobo = _int(r['total_kobo']), _toMake = r['to_make'] == true));
+            final r = _map(await t.send('GET', '/v1/orders/today', query: {'place': ?(_place.isEmpty ? null : _place)}));
+            if (!mounted) return;
+            final places = _maps(r['places']);
+            setState(() {
+              (_todayOrders = _int(r['orders']), _todayKobo = _int(r['total_kobo']), _toMake = r['to_make'] == true);
+              _places = places.length > 1 ? places : const [];
+            });
+            // The place shown is gone (closed, or no longer theirs): all.
+            if (_place.isNotEmpty && !_places.any((p) => _str(p['id']) == _place)) _pickPlace('');
           } on Object catch (_) {
             // The day's line waits.
           }
@@ -395,6 +411,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
 
   Map<String, String> _query(String stage, {String? cursor}) => {
     'stage': stage,
+    'place': ?(_place.isEmpty ? null : _place),
     'payment': ?_payment,
     'kind': ?_kind,
     'cursor': ?cursor,
@@ -484,6 +501,39 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     });
     unawaited(_readQueue());
   }
+
+  /// The place chip tapped: All places and each place, with how many are
+  /// to accept at each (read as it opens; names alone when that fails).
+  Future<void> _choosePlace() async {
+    final lines = <String, String>{};
+    try {
+      final counts = await Future.wait([
+        for (final p in _places) _auth.transport.send('GET', '/v1/orders/today', query: {'place': _str(p['id'])}),
+      ]).timeout(const Duration(seconds: 3));
+      var all = 0;
+      for (final (i, r) in counts.indexed) {
+        final n = _int(_map(r)['need_you']);
+        all += n;
+        lines[_str(_places[i]['id'])] = toAcceptWords(n);
+      }
+      lines[''] = toAcceptWords(all);
+    } on Object catch (_) {
+      lines.clear();
+    }
+    if (!mounted) return;
+    final pick = await pickOrderPlace(context, places: _places, now: _place, all: true, lines: lines);
+    if (pick != null && pick != _place) _pickPlace(pick);
+  }
+
+  /// Another place: its day and its queue, from its first page.
+  void _pickPlace(String place) {
+    setState(() => _place = place);
+    _show();
+    unawaited(_load());
+  }
+
+  /// A place's name by its id ('' when not known).
+  String _placeName(String id) => _str(_places.where((p) => _str(p['id']) == id).firstOrNull?['name']);
 
   Future<void> _go(Widget page) async {
     await tkPush<void>(context, page);
@@ -741,6 +791,12 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
               ],
             ),
           ),
+        if (_places.length > 1)
+          TkPickChip(
+            words: _place.isEmpty ? 'Place: All places' : 'Place: ${_placeName(_place)}',
+            said: 'Place: ${_place.isEmpty ? 'All places' : _placeName(_place)}. Change the place',
+            onTap: () => unawaited(_choosePlace()),
+          ),
         if (tabs.isNotEmpty)
           TkChips<String>(
             label: 'Stages',
@@ -837,7 +893,8 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       key: ValueKey('row $ref'),
       title: _who(r),
       titleLines: 2,
-      sub: [ref, _str(r['items'])].where((x) => x.isNotEmpty).join(' · '),
+      // Under All places each row names its place.
+      sub: [if (_places.length > 1 && _place.isEmpty) _placeName(_str(r['place_id'])), ref, _str(r['items'])].where((x) => x.isNotEmpty).join(' · '),
       subLines: 2,
       subLead: mark == null
           ? null

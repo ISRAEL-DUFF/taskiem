@@ -82,7 +82,17 @@ type pageOrderRider struct {
 // orderHandlers are the business's active members who work the orders
 // (storefront.manage or order.handle).
 func orderHandlers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
-	perms := []string{access.StorefrontManage, access.OrderHandle}
+	return holdersOf(ctx, tx, tenant, access.StorefrontManage, access.OrderHandle)
+}
+
+// storefrontManagers are the business's active members who run the
+// storefront: they work every place (phase 7).
+func storefrontManagers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
+	return holdersOf(ctx, tx, tenant, access.StorefrontManage)
+}
+
+// holdersOf are the business's active members holding any of perms.
+func holdersOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, perms ...string) ([]uuid.UUID, error) {
 	var held []string
 	for _, x := range perms {
 		held = append(held, access.Holding(x)...)

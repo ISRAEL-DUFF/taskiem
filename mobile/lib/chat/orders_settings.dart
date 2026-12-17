@@ -4,7 +4,9 @@
 // business uses between accepting and done and what it calls them, when
 // its day ends and how long an order someone is on stays theirs while
 // idle. Opened from the Orders tab's head by those who run the shop
-// (storefront.manage); each change is saved at once.
+// (storefront.manage); each change is saved at once. Places (phase 7,
+// order_places.dart) is a row here: a one-place business keeps its
+// switches on this page; with several, each place's are on its own page.
 
 import 'dart:async';
 
@@ -18,6 +20,7 @@ import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField, showTkSheet;
 import 'approve.dart' show TkTextBox;
 import 'groups.dart' show pickOneOf;
+import 'order_places.dart' show PlacesPage;
 
 const orderSettingsApi = '/v1/order-settings';
 
@@ -180,13 +183,39 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
         if (_error != null && s == null) TkSection(empty: _error, children: const []),
         if (s == null && _error == null) const TkSection(empty: 'Loading…', children: []),
         if (s != null) ...[
-          if (_places.isNotEmpty) _autoSection(),
-          if (_places.isNotEmpty) _waitSection(),
+          _placesSection(),
+          // Several places: each one's switches are on its own page.
+          if (_places.length == 1) _autoSection(),
+          if (_places.length == 1) _waitSection(),
           _stagesSection(s),
           _daySection(s),
         ],
       ],
     );
+  }
+
+  /// Places: the way to add a second, and to each place's own page.
+  Widget _placesSection() {
+    final n = _places.length;
+    return TkSection(
+      inset: 56,
+      children: [
+        TkListRow(
+          title: 'Places',
+          titleLines: 3,
+          sub: n > 1 ? '$n places' : 'Add a branch or pickup point',
+          subLines: 3,
+          icon: 'b-store',
+          chevron: false,
+          onTap: () => unawaited(_openPlaces()),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openPlaces() async {
+    await tkPush<void>(context, PlacesPage(auth: widget.auth));
+    if (mounted) await _load();
   }
 
   /// One row per place; a one-place business never sees its place's name.

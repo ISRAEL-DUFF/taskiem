@@ -43,6 +43,7 @@ import {
   type QueueTab,
   type Stage,
 } from "../lib/orderQueue";
+import { queuePlaceOptions, rowPlace } from "../lib/orderPlaces";
 import { SETTINGS_PATH, emptyStageWords, someAutoAccept, type OrderSettingsView } from "../lib/orderSettings";
 import { SendBackCallout } from "./MadeDaily";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, useLiveRefresh, useLoad } from "../ui";
@@ -174,12 +175,15 @@ function Queue() {
 
   // The places, when the business has more than one, with what the stage
   // holds at each.
-  const today = useLoad(() => get<OrdersToday>("/v1/orders/today").catch(() => null), []);
+  // One place's day when a place is chosen (the places are listed either way).
+  const today = useLoad(() => get<OrdersToday>(`/v1/orders/today${place ? `?place=${encodeURIComponent(place)}` : ""}`).catch(() => null), [place]);
   // Whether some place accepts by itself, for To accept's empty line.
   const settings = useLoad(() => get<OrderSettingsView>(SETTINGS_PATH).catch(() => null), []);
   const autoAccept = someAutoAccept(settings.data?.places);
   const all = today.data?.places ?? [];
   const places: Place[] = all.length > 1 ? all : [];
+  // The picker: All places and each, with two or more.
+  const placeOptions = queuePlaceOptions(places);
   const [placeCounts, setPlaceCounts] = useState<Record<string, number>>({});
   useEffect(() => {
     if (!stage || places.length === 0) return;
@@ -352,6 +356,18 @@ function Queue() {
           <h2 id="oq-head" className="oq-head" data-testid="queue-head">
             {tab ? stageHead(tab.name, tab.orders) : "Orders"}
           </h2>
+          {placeOptions.length > 0 && (
+            <label className="oq-place" data-testid="queue-place-pick">
+              <span>Place:</span>
+              <select value={placeOptions.some((o) => o.value === place) ? place : ""} onChange={(e) => choosePlace(e.target.value)}>
+                {placeOptions.map((o) => (
+                  <option key={o.value || "all"} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="oq-chips" role="group" aria-label="Show only">
             {FILTER_CHIPS.map((c) => (
               <button
@@ -457,6 +473,11 @@ function Queue() {
                     </td>
                     <td className="primary" data-label="Order">
                       <Link to={openPath(r)}>{r.reference}</Link>
+                      {rowPlace(r.place_id, place, places) && (
+                        <span className="oq-row-place" data-testid="queue-row-place">
+                          {rowPlace(r.place_id, place, places)}
+                        </span>
+                      )}
                     </td>
                     <td data-label="Customer">{r.who || "—"}</td>
                     <td data-label="Items" className="oq-items">

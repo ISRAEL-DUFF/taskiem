@@ -27,6 +27,7 @@ package orderqueue
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -490,12 +491,12 @@ type Count struct {
 	TotalKobo int64 `json:"total_kobo"`
 }
 
-// CountsTx is the day's orders by stage, at every place or, with place
-// set, at that one. Stages with none are left out.
-func CountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time, place *uuid.UUID) (map[string]Count, error) {
+// CountsTx is the day's orders by stage, at every place (places nil) or
+// at those places. Stages with none are left out.
+func CountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time, places []uuid.UUID) (map[string]Count, error) {
 	rows, err := tx.Query(ctx, `SELECT stage, sum(orders), sum(total_kobo) FROM order_day_counts
-		WHERE tenant_id = $1 AND day = $2 AND ($3::uuid IS NULL OR place_id = $3) GROUP BY stage HAVING sum(orders) > 0`,
-		tenant, day, place)
+		WHERE tenant_id = $1 AND day = $2 AND ($3::uuid[] IS NULL OR place_id = ANY ($3)) GROUP BY stage HAVING sum(orders) > 0`,
+		tenant, day, places)
 	if err != nil {
 		return nil, err
 	}
@@ -526,19 +527,27 @@ type Place struct {
 	// ShowWait: its customers see how long its orders usually take to be
 	// ready (phase 6); off unless turned on.
 	ShowWait bool `json:"show_wait"`
+	// Hours are its own opening hours (as the shop card's); none: the
+	// shop's (phase 7).
+	Hours json.RawMessage `json:"hours,omitempty"`
 }
 
 // PlacesTx is the business's places, the main one first. A business with
 // no orders yet has none until its first.
 func PlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Place, error) {
-	rows, err := tx.Query(ctx, `SELECT id, name, COALESCE(address, ''), pickup, zones, main, auto_accept, show_wait FROM business_places
+	rows, err := tx.Query(ctx, `SELECT id, name, COALESCE(address, ''), pickup, zones, main, auto_accept, show_wait, hours FROM business_places
 		WHERE tenant_id = $1 AND retired_at IS NULL ORDER BY main DESC, position, created_at`, tenant)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Place, error) {
 		var p Place
-		return p, r.Scan(&p.ID, &p.Name, &p.Address, &p.Pickup, &p.Zones, &p.Main, &p.AutoAccept, &p.ShowWait)
+		var hours []byte
+		err := r.Scan(&p.ID, &p.Name, &p.Address, &p.Pickup, &p.Zones, &p.Main, &p.AutoAccept, &p.ShowWait, &hours)
+		if len(hours) > 0 {
+			p.Hours = hours
+		}
+		return p, err
 	})
 }
 
@@ -547,6 +556,192 @@ func PlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Place, error)
 func EnsureMainPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
 	_, err := tx.Exec(ctx, `INSERT INTO business_places (tenant_id, name, main) VALUES ($1, 'Main', true) ON CONFLICT (tenant_id) WHERE main DO NOTHING`, tenant)
 	return err
+}
+
+// PlaceIn is a place as the business sets it.
+type PlaceIn struct {
+	Name    string
+	Address string
+	Pickup  bool
+	// Zones are the delivery areas it serves (the shop's zones' names).
+	Zones []string
+	// Hours, its own opening hours; nil keeps (on a change) or leaves none.
+	Hours json.RawMessage
+}
+
+// check reports what is wrong with a place.
+func (in *PlaceIn) check() error {
+	in.Name, in.Address = strings.TrimSpace(in.Name), strings.TrimSpace(in.Address)
+	if n := utf8.RuneCountInString(in.Name); n < 1 || n > 60 {
+		return fmt.Errorf("%w: a place's name is 1 to 60 characters", ErrSettings)
+	}
+	if utf8.RuneCountInString(in.Address) > 300 {
+		return fmt.Errorf("%w: an address is at most 300 characters", ErrSettings)
+	}
+	if len(in.Zones) > 60 {
+		return fmt.Errorf("%w: at most 60 areas", ErrSettings)
+	}
+	if in.Zones == nil {
+		in.Zones = []string{}
+	}
+	return nil
+}
+
+// AddPlaceTx adds a place, after the business's others.
+func AddPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in PlaceIn) (uuid.UUID, error) {
+	if err := in.check(); err != nil {
+		return uuid.Nil, err
+	}
+	if err := EnsureMainPlaceTx(ctx, tx, tenant); err != nil {
+		return uuid.Nil, err
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM business_places WHERE tenant_id = $1 AND retired_at IS NULL`, tenant).Scan(&n); err != nil {
+		return uuid.Nil, err
+	}
+	if n >= 50 {
+		return uuid.Nil, fmt.Errorf("%w: at most 50 places", ErrSettings)
+	}
+	var id uuid.UUID
+	err := tx.QueryRow(ctx, `INSERT INTO business_places (tenant_id, name, address, pickup, zones, hours, position)
+		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, (SELECT COALESCE(max(position), 0) + 1 FROM business_places WHERE tenant_id = $1))
+		RETURNING id`, tenant, in.Name, in.Address, in.Pickup, in.Zones, nullJSON(in.Hours)).Scan(&id)
+	return id, err
+}
+
+// UpdatePlaceTx changes a place's name, address, pickup, areas and hours.
+func UpdatePlaceTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, in PlaceIn) error {
+	if err := in.check(); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE business_places SET name = $3, address = NULLIF($4, ''), pickup = $5, zones = $6, hours = $7
+		WHERE tenant_id = $1 AND id = $2 AND retired_at IS NULL`, tenant, place, in.Name, in.Address, in.Pickup, in.Zones, nullJSON(in.Hours))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNoPlace
+	}
+	return nil
+}
+
+// RetirePlaceTx takes a place off; its open orders go to the main place.
+// The main place is never taken off.
+func RetirePlaceTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID) (moved int64, err error) {
+	var main bool
+	if err := tx.QueryRow(ctx, `SELECT main FROM business_places WHERE tenant_id = $1 AND id = $2 AND retired_at IS NULL FOR UPDATE`, tenant, place).Scan(&main); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, ErrNoPlace
+		}
+		return 0, err
+	}
+	if main {
+		return 0, fmt.Errorf("%w: the main place stays; rename it instead", ErrSettings)
+	}
+	tag, err := tx.Exec(ctx, `UPDATE storefront_orders SET place_id = (SELECT id FROM business_places WHERE tenant_id = $1 AND main)
+		WHERE tenant_id = $1 AND place_id = $2 AND stage NOT IN ('done', 'cancelled')`, tenant, place)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM member_places WHERE tenant_id = $1 AND place_id = $2`, tenant, place); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE business_places SET retired_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, place); err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+// OrderPlacesTx puts the business's places in order: the first named
+// first. An area served by two places goes to the first.
+func OrderPlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, places []uuid.UUID) error {
+	for i, id := range places {
+		tag, err := tx.Exec(ctx, `UPDATE business_places SET position = $3 WHERE tenant_id = $1 AND id = $2 AND retired_at IS NULL`, tenant, id, i+1)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNoPlace
+		}
+	}
+	return nil
+}
+
+// MemberPlacesTx is the places each of the business's members works, by
+// member: those limited to some; a member not in it works every place.
+func MemberPlacesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (map[uuid.UUID][]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `SELECT m.user_id, m.place_id FROM member_places m JOIN business_places b ON b.tenant_id = m.tenant_id AND b.id = m.place_id
+		WHERE m.tenant_id = $1 AND b.retired_at IS NULL ORDER BY b.main DESC, b.position, b.created_at`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[uuid.UUID][]uuid.UUID{}
+	for rows.Next() {
+		var u, p uuid.UUID
+		if err := rows.Scan(&u, &p); err != nil {
+			return nil, err
+		}
+		out[u] = append(out[u], p)
+	}
+	return out, rows.Err()
+}
+
+// PlacesOfTx is the places user works: nil for every place.
+func PlacesOfTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `SELECT m.place_id FROM member_places m JOIN business_places b ON b.tenant_id = m.tenant_id AND b.id = m.place_id
+		WHERE m.tenant_id = $1 AND m.user_id = $2 AND b.retired_at IS NULL ORDER BY b.main DESC, b.position, b.created_at`, tenant, user)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if len(out) == 0 {
+		return nil, err
+	}
+	return out, err
+}
+
+// SetMemberPlacesTx limits user to places; none, every place.
+func SetMemberPlacesTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, places []uuid.UUID) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM member_places WHERE tenant_id = $1 AND user_id = $2`, tenant, user); err != nil {
+		return err
+	}
+	for _, p := range places {
+		tag, err := tx.Exec(ctx, `INSERT INTO member_places (tenant_id, user_id, place_id)
+			SELECT $1, $2, id FROM business_places WHERE tenant_id = $1 AND id = $3 AND retired_at IS NULL ON CONFLICT DO NOTHING`, tenant, user, p)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			var dup bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM member_places WHERE tenant_id = $1 AND user_id = $2 AND place_id = $3)`, tenant, user, p).Scan(&dup); err != nil {
+				return err
+			}
+			if !dup {
+				return ErrNoPlace
+			}
+		}
+	}
+	return nil
+}
+
+// RouteTx is the place an order goes to: a pickup to the pickup place
+// chosen, a delivery to the first place serving its area, else the main
+// place (taskiem_route_place, which the new-order trigger reads too).
+func RouteTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, fulfilment, zone string, pickup *uuid.UUID) (uuid.UUID, error) {
+	if err := EnsureMainPlaceTx(ctx, tx, tenant); err != nil {
+		return uuid.Nil, err
+	}
+	var id uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT taskiem_route_place($1, $2, $3, $4)`, tenant, fulfilment, zone, pickup).Scan(&id)
+	return id, err
+}
+
+func nullJSON(raw json.RawMessage) any {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	return []byte(raw)
 }
 
 // SetShowWaitTx says whether a place's customers see how long its orders
@@ -697,12 +892,12 @@ func SetKindTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, product string,
 
 // QueueCountsTx is what each tab of the queue holds: the open stages'
 // orders of every day (an order still preparing since yesterday is still
-// to do), done and cancelled for day only.
-func QueueCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time, place *uuid.UUID) (map[string]Count, error) {
+// to do), done and cancelled for day only; places as CountsTx's.
+func QueueCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time, places []uuid.UUID) (map[string]Count, error) {
 	rows, err := tx.Query(ctx, `SELECT stage, sum(orders), sum(total_kobo) FROM order_day_counts
-		WHERE tenant_id = $1 AND ($3::uuid IS NULL OR place_id = $3)
+		WHERE tenant_id = $1 AND ($3::uuid[] IS NULL OR place_id = ANY ($3))
 		  AND (stage NOT IN ('done', 'cancelled') OR day = $2)
-		GROUP BY stage HAVING sum(orders) > 0`, tenant, day, place)
+		GROUP BY stage HAVING sum(orders) > 0`, tenant, day, places)
 	if err != nil {
 		return nil, err
 	}

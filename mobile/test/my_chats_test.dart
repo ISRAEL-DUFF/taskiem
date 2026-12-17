@@ -37,7 +37,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
 import 'guidelines.dart';
-import 'support.dart' show loadFonts;
+import 'support.dart' show loadFonts, snap;
 
 /// A stand-in server: answers by "METHOD /path", every request kept.
 class Api {
@@ -158,9 +158,9 @@ Api conversation({Map<String, dynamic>? c}) {
   return api;
 }
 
-Future<MyChatData> openChat(WidgetTester t, Api api, {String? notice, String draft = ''}) async {
+Future<MyChatData> openChat(WidgetTester t, Api api, {String? notice, String draft = '', TkMode mode = TkMode.light}) async {
   final d = MyChatData(api.auth(), 'c1', follow: false, notice: notice, now: () => at);
-  await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyChatScreen(data: d, draft: draft)));
+  await t.pumpWidget(TaskiemApp(mode: mode, home: MyChatScreen(data: d, draft: draft)));
   await settle(t);
   return d;
 }
@@ -495,6 +495,101 @@ void main() {
     expect(find.text('Your bag'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^View bag')), findsNothing);
     expect(ShopBag.of('c1').count, 0);
+    await drain(t);
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+  testWidgets('two pickup points: Pick up from is chosen before the order goes, and sent (${mode.name})', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    final week = {
+      'days': [
+        for (var i = 0; i < 6; i++)
+          [
+            {'open': '08:00', 'close': '21:00'},
+          ],
+        <Object>[],
+      ],
+    };
+    api.routes['GET /v1/me/chats/c1/shop'] = (_) => {
+      'open': true,
+      'payment': 'after_accept',
+      'pickup': true,
+      'delivery': true,
+      'zones': [
+        {'name': 'Yaba', 'fee_kobo': 100000},
+      ],
+      'pickup_places': [
+        {'id': 'p1', 'name': 'Ikeja kitchen', 'address': '12 Allen Avenue, Ikeja', 'hours': week},
+        {'id': 'p2', 'name': 'Lekki shop', 'address': '4 Admiralty Way, Lekki Phase 1'},
+      ],
+      'items': [
+        {'id': 'i1', 'name': 'Jollof rice', 'price_kobo': 250000, 'available': true},
+      ],
+    };
+    api.routes['POST /v1/me/chats/c1/orders'] = (r) => answer({
+      'order': {'reference': 'MK-1051', 'kind': 'app', 'status': 'sent', 'summary': '1 × Jollof rice', 'total_kobo': 250000, 'due_kobo': 0, 'pay': false, 'created_at': '2026-11-16T10:30:00Z'},
+    }, 201);
+    await openChat(t, api, mode: mode);
+    await press(t, find.bySemanticsLabel('Chat tools'));
+    await press(t, find.text('Their shop'));
+    await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
+    await press(t, find.bySemanticsLabel('View bag: 1 item · ₦2,500'));
+    await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
+    // Pickup is chosen first: where from, with each place's address.
+    expect(find.text('Pick up from'), findsOneWidget);
+    expect(find.text('Ikeja kitchen'), findsOneWidget);
+    expect(find.text('12 Allen Avenue, Ikeja · Mon to Sat, 08:00–21:00'), findsOneWidget);
+    expect(find.text('4 Admiralty Way, Lekki Phase 1'), findsOneWidget);
+    await snap(t, 'checkout-pickup-${mode.name}');
+    await press(t, find.textContaining('Place order'));
+    expect(find.text('Choose where you’ll pick it up.'), findsOneWidget);
+    expect(api.sent('POST', '/v1/me/chats/c1/orders'), isEmpty, reason: 'nothing placed without a place');
+    await press(t, find.text('Lekki shop'));
+    await snap(t, 'checkout-pickup-chosen-${mode.name}');
+    // Delivery: no pickup point asked.
+    await press(t, find.text('Deliver it to me'));
+    expect(find.text('Pick up from'), findsNothing);
+    await press(t, find.text('I’ll pick it up'));
+    await press(t, find.textContaining('Place order'));
+    expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single), {
+      'lines': [
+        {'item_id': 'i1', 'quantity': 1, 'seen_price_kobo': 250000},
+      ],
+      'fulfilment': 'pickup',
+      'pickup_place_id': 'p2',
+    });
+    await t.pump(const Duration(seconds: 3));
+    await drain(t);
+  });
+  }
+
+  testWidgets('one pickup point: no Pick up from, nothing more sent', (t) async {
+    phone(t);
+    final api = conversation(c: chat(offers: 'no', ask: false));
+    api.routes['GET /v1/me/chats/c1/shop'] = (_) => {
+      'open': true,
+      'payment': 'after_accept',
+      'pickup': true,
+      'delivery': false,
+      'zones': <Object>[],
+      'items': [
+        {'id': 'i1', 'name': 'Jollof rice', 'price_kobo': 250000, 'available': true},
+      ],
+    };
+    api.routes['POST /v1/me/chats/c1/orders'] = (r) => answer({
+      'order': {'reference': 'MK-1052', 'kind': 'app', 'status': 'sent', 'summary': '1 × Jollof rice', 'total_kobo': 250000, 'due_kobo': 0, 'pay': false, 'created_at': '2026-11-16T10:30:00Z'},
+    }, 201);
+    await openChat(t, api);
+    await press(t, find.bySemanticsLabel('Chat tools'));
+    await press(t, find.text('Their shop'));
+    await press(t, find.bySemanticsLabel('Add Jollof rice to the bag'));
+    await press(t, find.bySemanticsLabel('View bag: 1 item · ₦2,500'));
+    await press(t, find.bySemanticsLabel('Check out, ₦2,500'));
+    expect(find.text('Pick up from'), findsNothing);
+    await press(t, find.textContaining('Place order'));
+    expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single), isNot(contains('pickup_place_id')));
+    await t.pump(const Duration(seconds: 3));
     await drain(t);
   });
 

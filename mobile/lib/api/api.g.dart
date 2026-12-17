@@ -10248,7 +10248,7 @@ class ReportBusinessResponse {
 }
 
 class MyChatShopResponse {
-  const MyChatShopResponse({this.closed, required this.delivery, required this.items, required this.open, required this.payment, required this.pickup, required this.zones});
+  const MyChatShopResponse({this.closed, required this.delivery, required this.items, required this.open, required this.payment, required this.pickup, this.pickupPlaces, required this.zones});
 
   final String? closed;
   final bool delivery;
@@ -10256,6 +10256,9 @@ class MyChatShopResponse {
   final bool open;
   final String payment;
   final bool pickup;
+  /// Where an order may be collected, when the business has two or more pickup
+  /// points: an order for pickup names one as pickup_place_id.
+  final List<PickupPlace>? pickupPlaces;
   final List<MyChatShopResponseZonesItem> zones;
 
   factory MyChatShopResponse.fromJson(Map<String, dynamic> j) => MyChatShopResponse(
@@ -10265,6 +10268,7 @@ class MyChatShopResponse {
         open: j['open'] as bool,
         payment: j['payment'] as String,
         pickup: j['pickup'] as bool,
+        pickupPlaces: j['pickup_places'] == null ? null : (j['pickup_places'] as List).map((e) => PickupPlace.fromJson(e as Map<String, dynamic>)).toList(),
         zones: (j['zones'] as List).map((e) => MyChatShopResponseZonesItem.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -10275,6 +10279,7 @@ class MyChatShopResponse {
         'open': open,
         'payment': payment,
         'pickup': pickup,
+        'pickup_places': ?pickupPlaces?.map((e) => e.toJson()).toList(),
         'zones': zones.map((e) => e.toJson()).toList(),
       };
 }
@@ -10341,6 +10346,47 @@ class ShopItemSizesItem {
         'id': id,
         'price_kobo': ?priceKobo,
         'variant': variant,
+      };
+}
+
+class PickupPlace {
+  const PickupPlace({this.address, this.hours, required this.id, required this.name});
+
+  final String? address;
+  final StorefrontHours? hours;
+  final String id;
+  final String name;
+
+  factory PickupPlace.fromJson(Map<String, dynamic> j) => PickupPlace(
+        address: j['address'] == null ? null : j['address'] as String,
+        hours: j['hours'] == null ? null : StorefrontHours.fromJson(j['hours'] as Map<String, dynamic>),
+        id: j['id'] as String,
+        name: j['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': ?address,
+        'hours': ?hours?.toJson(),
+        'id': id,
+        'name': name,
+      };
+}
+
+class StorefrontHours {
+  const StorefrontHours({this.days, this.note});
+
+  /// Monday first; a day with no openings is closed
+  final List<Object?>? days;
+  final String? note;
+
+  factory StorefrontHours.fromJson(Map<String, dynamic> j) => StorefrontHours(
+        days: j['days'] == null ? null : (j['days'] as List).map((e) => e).toList(),
+        note: j['note'] == null ? null : j['note'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'days': ?days?.map((e) => e).toList(),
+        'note': ?note,
       };
 }
 
@@ -10520,7 +10566,7 @@ class DoorOrder {
 }
 
 class PlaceMyChatOrderRequest {
-  const PlaceMyChatOrderRequest({this.address, this.addressId, this.fulfilment, this.landmark, required this.lines, this.note, this.zone});
+  const PlaceMyChatOrderRequest({this.address, this.addressId, this.fulfilment, this.landmark, required this.lines, this.note, this.pickupPlaceId, this.zone});
 
   final String? address;
   /// One of the person's saved addresses (GET /v1/me/addresses): copied into
@@ -10533,6 +10579,9 @@ class PlaceMyChatOrderRequest {
   final String? landmark;
   final List<PlaceMyChatOrderRequestLinesItem> lines;
   final String? note;
+  /// For pickup, where it is collected, one of the shop's pickup_places; 400
+  /// when it is not one of them. Left out, the business's main place.
+  final String? pickupPlaceId;
   final String? zone;
 
   factory PlaceMyChatOrderRequest.fromJson(Map<String, dynamic> j) => PlaceMyChatOrderRequest(
@@ -10542,6 +10591,7 @@ class PlaceMyChatOrderRequest {
         landmark: j['landmark'] == null ? null : j['landmark'] as String,
         lines: (j['lines'] as List).map((e) => PlaceMyChatOrderRequestLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
         note: j['note'] == null ? null : j['note'] as String,
+        pickupPlaceId: j['pickup_place_id'] == null ? null : j['pickup_place_id'] as String,
         zone: j['zone'] == null ? null : j['zone'] as String,
       );
 
@@ -10552,6 +10602,7 @@ class PlaceMyChatOrderRequest {
         'landmark': ?landmark,
         'lines': lines.map((e) => e.toJson()).toList(),
         'note': ?note,
+        'pickup_place_id': ?pickupPlaceId,
         'zone': ?zone,
       };
 }
@@ -18776,7 +18827,7 @@ class PutBasketRequest {
 }
 
 class BasketShopResponse {
-  const BasketShopResponse({this.closed, required this.delivery, required this.items, required this.open, required this.payment, required this.pickup, required this.zones});
+  const BasketShopResponse({this.closed, required this.delivery, required this.items, required this.open, required this.payment, required this.pickup, this.pickupPlaces, required this.zones});
 
   final String? closed;
   final bool delivery;
@@ -18784,6 +18835,9 @@ class BasketShopResponse {
   final bool open;
   final String payment;
   final bool pickup;
+  /// Where an order may be collected, when the business has two or more pickup
+  /// points
+  final List<PickupPlace>? pickupPlaces;
   final List<BasketZone> zones;
 
   factory BasketShopResponse.fromJson(Map<String, dynamic> j) => BasketShopResponse(
@@ -18793,6 +18847,7 @@ class BasketShopResponse {
         open: j['open'] as bool,
         payment: j['payment'] as String,
         pickup: j['pickup'] as bool,
+        pickupPlaces: j['pickup_places'] == null ? null : (j['pickup_places'] as List).map((e) => PickupPlace.fromJson(e as Map<String, dynamic>)).toList(),
         zones: (j['zones'] as List).map((e) => BasketZone.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -18803,6 +18858,7 @@ class BasketShopResponse {
         'open': open,
         'payment': payment,
         'pickup': pickup,
+        'pickup_places': ?pickupPlaces?.map((e) => e.toJson()).toList(),
         'zones': zones.map((e) => e.toJson()).toList(),
       };
 }

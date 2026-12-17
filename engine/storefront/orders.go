@@ -636,10 +636,24 @@ func smsText(senderName, text string) string {
 // record seals the customer and writes the order, at the table's prices
 // when they changed. A booking keeps the slot it held.
 func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submission, pc PriceChange, changed bool, note string) (Order, error) {
+	// Where it goes (busy day phase 7): the pickup place chosen, the place
+	// serving its delivery area, else the main place.
+	var pickup *uuid.UUID
+	if id, err := uuid.Parse(sub.PickupPlace); err == nil && sub.Fulfilment != "delivery" {
+		pickup = &id
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO business_places (tenant_id, name, main) VALUES ($1, 'Main', true) ON CONFLICT (tenant_id) WHERE main DO NOTHING`, x.tenant); err != nil {
+		return Order{}, err
+	}
+	var place uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT taskiem_route_place($1, $2, $3, $4)`, x.tenant, sub.Fulfilment, sub.Zone, pickup).Scan(&place); err != nil {
+		return Order{}, err
+	}
 	if sub.Kind == "order" || sub.Kind == "app" {
-		// Today's limits, checked again with their counts locked: orders
-		// sent together may each have seen the last one left (made_daily.go).
-		over, err := OverDailyTx(ctx, tx, x.tenant, sub.Basket)
+		// Today's limits at its place, checked again with their counts
+		// locked: orders sent together may each have seen the last one left
+		// (made_daily.go).
+		over, err := OverDailyTx(ctx, tx, x.tenant, place, sub.Basket)
 		if err != nil {
 			return Order{}, err
 		}
@@ -769,12 +783,12 @@ func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submissi
 	// The submission names its action and front (fronts §5.5).
 	if tag, err := tx.Exec(ctx, `INSERT INTO storefront_orders (id, tenant_id, storefront_id, kind, reference, status_hash, status, customer, subject_id, basket,
 		total_kobo, fulfilment, payment, expires_at, status_key, deposit_kobo, service_id, service_name, starts_at, ends_at, price_change, note, zone, delivery_kobo,
-		action_id, front_id, answers, instalments, waitlist, person_id, paid_in_shares)
-		SELECT $1, $2, $3, $29, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, a.id, a.front_id, $26, $27, $28, $30, $31
+		action_id, front_id, answers, instalments, waitlist, person_id, paid_in_shares, place_id)
+		SELECT $1, $2, $3, $29, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, a.id, a.front_id, $26, $27, $28, $30, $31, $32
 		  FROM storefront_actions a WHERE a.storefront_id = $3 AND `+actionOf("$25", "$4"),
 		id, x.tenant, x.storefront, x.kind, x.reference, x.statusHash, status, customer, subject, basket, sub.TotalKobo, fulfilment, payment, expires,
 		key, deposit, serviceID, serviceName, starts, ends, change, noteArg, zone, delivery, x.action, answers, max(1, min(MaxInstalments, sub.Instalments)), sub.Waitlist,
-		storedKind, person, inShares); err != nil {
+		storedKind, person, inShares, place); err != nil {
 		return Order{}, err
 	} else if tag.RowsAffected() == 0 {
 		return Order{}, fmt.Errorf("storefront: no %s action for this storefront", x.kind)

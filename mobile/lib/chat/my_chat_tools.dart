@@ -19,7 +19,8 @@ import '../kit/forms.dart' show CloseSoon;
 import '../kit/kit.dart';
 import '../kit/list.dart';
 import '../kit/look.dart' show tkTabular;
-import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkPanel, TkSection;
+import '../kit/hours.dart' show tkHoursSummary, tkHoursWeek;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkListRow, TkPanel, TkSection, TkTick;
 import '../kit/modal.dart';
 import '../kit/sheet.dart';
 import '../theme/look.dart';
@@ -168,6 +169,10 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
   late bool _checkout = widget.bag != null;
   String _fulfilment = '';
   String? _zone;
+
+  /// Where a pickup is collected, when the shop has two or more pickup
+  /// points (`pickup_places`); chosen before the order is placed.
+  String? _pickupPlace;
   final _address = TextEditingController();
   final _landmark = TextEditingController();
   final _note = TextEditingController();
@@ -254,8 +259,17 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
 
   void _set(String id, int n) => setState(() => n <= 0 ? _bag.remove(id) : _bag[id] = n);
 
+  /// A pickup point's week in a line ("Mon to Sat, 08:00–21:00").
+  static String _hoursLine(PickupPlace p) => tkHoursSummary(tkHoursWeek(p.hours?.toJson()));
+
+  /// The shop's pickup points, when it has two or more.
+  List<PickupPlace> get _pickupPlaces => (_shop?.pickupPlaces?.length ?? 0) > 1 ? _shop!.pickupPlaces! : const [];
+
   Future<void> _place() async {
     final s = _shop!;
+    if (_fulfilment == 'pickup' && _pickupPlaces.isNotEmpty && _pickupPlace == null) {
+      return setState(() => _error = 'Choose where you’ll pick it up.');
+    }
     if (_fulfilment == 'delivery') {
       if (s.zones.isNotEmpty && _zone == null) return setState(() => _error = 'Choose where to deliver to.');
       if (_addressId == null && _address.text.trim().isEmpty) return setState(() => _error = 'Write the address to deliver to.');
@@ -274,7 +288,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
       for (final e in _bag.entries)
         PlaceMyChatOrderRequestLinesItem(itemId: e.key, quantity: e.value, seenPriceKobo: (th[e.key]?.price ?? 0) > 0 ? th[e.key]!.price : null),
     ];
-    final shape = '${_bag.entries.map((e) => '${e.key}:${e.value}').join(',')}|$_fulfilment|$_zone|$saved|${_address.text.trim()}|${_landmark.text.trim()}|${_note.text.trim()}';
+    final shape = '${_bag.entries.map((e) => '${e.key}:${e.value}').join(',')}|$_fulfilment|$_zone|$_pickupPlace|$saved|${_address.text.trim()}|${_landmark.text.trim()}|${_note.text.trim()}';
     if (shape != _keyFor) {
       _key = 'order-${uuid4()}';
       _keyFor = shape;
@@ -287,6 +301,7 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
           lines: lines,
           fulfilment: _fulfilment.isEmpty ? null : _fulfilment,
           zone: _fulfilment == 'delivery' ? _zone : null,
+          pickupPlaceId: _fulfilment == 'pickup' && _pickupPlaces.isNotEmpty ? _pickupPlace : null,
           address: typed ? _address.text.trim() : null,
           landmark: typed && _landmark.text.trim().isNotEmpty ? _landmark.text.trim() : null,
           addressId: saved,
@@ -482,6 +497,30 @@ class _ShopSheetState extends State<ShopSheet> with CloseSoon {
           )
         else
           Text('${d.name} will tell you here how you get it.', style: tkFormNow(t)),
+        // Two or more pickup points: which one, as rows with a tick.
+        if (_fulfilment == 'pickup' && _pickupPlaces.isNotEmpty)
+          TkFormGroup(
+            title: 'Pick up from',
+            children: [
+              for (final p in _pickupPlaces)
+                Semantics(
+                  selected: _pickupPlace == p.id,
+                  child: TkListRow(
+                    title: p.name,
+                    titleLines: 2,
+                    sub: [
+                      if ((p.address ?? '').trim().isNotEmpty) p.address!.trim(),
+                      if (_hoursLine(p).isNotEmpty) _hoursLine(p),
+                    ].join(' · '),
+                    subLines: 3,
+                    icon: 'b-store',
+                    chevron: false,
+                    trailing: TkTick(_pickupPlace == p.id),
+                    onTap: () => setState(() => (_pickupPlace = p.id, _error = null)),
+                  ),
+                ),
+            ],
+          ),
         if (_fulfilment == 'delivery')
           TkFormGroup(
             title: 'Deliver to',

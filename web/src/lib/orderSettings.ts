@@ -3,6 +3,7 @@
 // business uses and what it calls them, and its day. The page is
 // pages/OrderSettings.tsx; the words it shows and what it sends are here,
 // as pure helpers tested on their own.
+import type { Hours } from "./storefront";
 
 /** How the business works its orders (GET/PUT /v1/order-settings). */
 export interface OrderSettings {
@@ -30,12 +31,18 @@ export interface OrderPlace {
   auto_accept?: boolean;
   /** Its customers see how long its orders usually take (phase 6). */
   show_wait?: boolean;
+  /** Its own opening hours (phase 7); none, the shop's. */
+  hours?: Hours;
 }
 
 export interface OrderSettingsView {
   settings: OrderSettings;
   stages?: { stage: string; name: string }[];
   places?: OrderPlace[];
+  /** The shop's delivery areas, which a place may serve (phase 7). */
+  zones?: string[];
+  /** The places the caller works, when limited to some; absent, every place. */
+  my_places?: string[];
 }
 
 export const SETTINGS_PATH = "/v1/order-settings";

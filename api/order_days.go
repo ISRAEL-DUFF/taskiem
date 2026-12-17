@@ -151,7 +151,8 @@ func busyNowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
 // either); while the business is busy, those of who hear summaries when
 // busy (told in their next summary). Only the people who work the orders
 // choose so (they have the choice); an approver who does not work them
-// gets each request as before.
+// gets each request as before. One who works only other places than the
+// order's is not told of it at all (phase 7).
 func heldOrderRequestsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, targets []approvalTarget) error {
 	var users []uuid.UUID
 	var runs []uuid.UUID
@@ -176,26 +177,44 @@ func heldOrderRequestsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, targe
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT run_id, id FROM storefront_orders WHERE tenant_id = $1 AND run_id = ANY ($2)`, tenant, runs)
+	rows, err := tx.Query(ctx, `SELECT run_id, id, place_id FROM storefront_orders WHERE tenant_id = $1 AND run_id = ANY ($2)`, tenant, runs)
 	if err != nil {
 		return err
 	}
 	orders := map[uuid.UUID]uuid.UUID{}
+	places := map[uuid.UUID]*uuid.UUID{}
 	for rows.Next() {
 		var run, id uuid.UUID
-		if err := rows.Scan(&run, &id); err != nil {
+		var place *uuid.UUID
+		if err := rows.Scan(&run, &id, &place); err != nil {
 			rows.Close()
 			return err
 		}
-		orders[run] = id
+		orders[run], places[run] = id, place
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	// Who works only other places than each order's (phase 7).
+	elsewhere := map[uuid.UUID]map[uuid.UUID]bool{}
 	for i, t := range targets {
 		if !t.orderStep || !slices.Contains(handlers, t.user) {
 			continue
+		}
+		if place := places[t.run]; place != nil {
+			away, ok := elsewhere[*place]
+			if !ok {
+				if away, err = limitedElsewhereTx(ctx, tx, tenant, place); err != nil {
+					return err
+				}
+				elsewhere[*place] = away
+			}
+			if away[t.user] {
+				// Another place's order: never told, nor summarised.
+				targets[i].held, targets[i].quiet = true, true
+				continue
+			}
 		}
 		targets[i].order = orders[t.run]
 		switch modes[t.user] {
@@ -264,8 +283,9 @@ func (s *Server) OrderDaysTick(ctx context.Context, now time.Time) (int, error) 
 func (s *Server) orderDayFor(ctx context.Context, tenant uuid.UUID, day, now time.Time) (bool, error) {
 	key := day.Format(time.DateOnly)
 	var record *dayCounts
-	var tell []uuid.UUID
+	records := map[string]*dayRecordFor{}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		clear(records)
 		var carded, closed *time.Time
 		err := tx.QueryRow(ctx, `SELECT carded_at, closed_at FROM order_days WHERE tenant_id = $1 AND day = $2 FOR UPDATE`, tenant, day).Scan(&carded, &closed)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -330,10 +350,36 @@ func (s *Server) orderDayFor(ctx context.Context, tenant uuid.UUID, day, now tim
 		if err != nil {
 			return err
 		}
+		// A member limited to places hears of only theirs (phase 7).
+		limits, err := orderqueue.MemberPlacesTx(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		managers, err := storefrontManagers(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
 		for _, u := range people {
-			if modes[u] != noticeNeeds {
-				tell = append(tell, u)
+			if modes[u] == noticeNeeds {
+				continue
 			}
+			places := limits[u]
+			if slices.Contains(managers, u) {
+				places = nil
+			}
+			k := placesKey(places)
+			g, ok := records[k]
+			if !ok {
+				c := c
+				if places != nil {
+					if c, err = dayCountsTx(ctx, tx, tenant, set, day, places); err != nil {
+						return err
+					}
+				}
+				g = &dayRecordFor{counts: c}
+				records[k] = g
+			}
+			g.people = append(g.people, u)
 		}
 		record = &c
 		return nil
@@ -341,12 +387,30 @@ func (s *Server) orderDayFor(ctx context.Context, tenant uuid.UUID, day, now tim
 	if err != nil || record == nil {
 		return record != nil, err
 	}
-	if len(tell) > 0 {
-		rec := *record
+	for _, g := range records {
+		if g.counts.Orders+g.counts.Cancelled == 0 {
+			continue // nothing at their places
+		}
+		rec, tell := g.counts, g.people
 		s.tellPeopleSent(ctx, tenant, func(pgx.Tx) ([]uuid.UUID, error) { return tell, nil }, "order:day:"+key, "/orders",
 			func(l lang.Tag) (string, string) { return dayRecordWords(l, day, rec) }, nil, nil)
 	}
 	return true, nil
+}
+
+// dayRecordFor is a day's record for the people who work the same places.
+type dayRecordFor struct {
+	counts dayCounts
+	people []uuid.UUID
+}
+
+// placesKey names a set of places (every place: "").
+func placesKey(places []uuid.UUID) string {
+	var b strings.Builder
+	for _, p := range places {
+		b.WriteString(p.String())
+	}
+	return b.String()
 }
 
 // lateDayCardTx gives today's card to a person who works the orders and
@@ -609,7 +673,12 @@ func attachOrderDayState(ctx context.Context, tx pgx.Tx, p *Principal, msgs []Ta
 				}
 				set = &x
 			}
-			counts, err := dayCountsTx(ctx, tx, p.TenantID, *set, day, nil)
+			// A member limited to places counts only theirs (phase 7).
+			mine, err := myPlacesTx(ctx, tx, p)
+			if err != nil {
+				return err
+			}
+			counts, err := dayCountsTx(ctx, tx, p.TenantID, *set, day, mine)
 			if err != nil {
 				return err
 			}

@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/orderqueue"
+	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
 func (s *Server) orderQueueRoutes(r chi.Router) {
@@ -69,9 +70,9 @@ type dayCounts struct {
 	Cancelled int64        `json:"cancelled"`
 }
 
-// dayCountsTx reads a day's counts (place's, or every place's).
-func dayCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, set orderqueue.Settings, day time.Time, place *uuid.UUID) (dayCounts, error) {
-	counts, err := orderqueue.CountsTx(ctx, tx, tenant, day, place)
+// dayCountsTx reads a day's counts (those places', or every place's: nil).
+func dayCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, set orderqueue.Settings, day time.Time, places []uuid.UUID) (dayCounts, error) {
+	counts, err := orderqueue.CountsTx(ctx, tx, tenant, day, places)
 	if err != nil {
 		return dayCounts{}, err
 	}
@@ -104,7 +105,7 @@ func dayCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, set orderqueu
 // orders, every order and their total, and how many need someone (to
 // accept; need_rider: paid for delivery, no rider asked yet). ?place= for one place's; ?day=2026-12-16 for an earlier day's
 // (closed: the day has ended). Places are listed only when there is more
-// than one.
+// than one; a member limited to places counts and lists only theirs.
 func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var place *uuid.UUID
@@ -136,11 +137,16 @@ func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
 		if asked != nil {
 			day = *asked
 		}
-		c, err := dayCountsTx(r.Context(), tx, p.TenantID, set, day, place)
+		// A member limited to places counts only theirs (phase 7).
+		scope, err := placeScopeTx(r.Context(), tx, p, place)
 		if err != nil {
 			return err
 		}
-		places, err := orderqueue.PlacesTx(r.Context(), tx, p.TenantID)
+		c, err := dayCountsTx(r.Context(), tx, p.TenantID, set, day, scope)
+		if err != nil {
+			return err
+		}
+		places, err := myPlaceListTx(r.Context(), tx, p)
 		if err != nil {
 			return err
 		}
@@ -160,11 +166,11 @@ func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
 		if s.Dispatch != nil {
 			if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM storefront_orders o
 				WHERE o.tenant_id = $1 AND o.fulfilment = 'delivery' AND o.status IN ('paid', 'accepted') AND o.created_at > now() - interval '14 days'
-				  AND ($2::uuid IS NULL OR o.place_id = $2)
+				  AND ($2::uuid[] IS NULL OR o.place_id = ANY ($2))
 				  AND (o.paid_at IS NOT NULL OR o.payment IN ('none', 'on_delivery'))
 				  AND EXISTS (SELECT 1 FROM riders x WHERE x.tenant_id = $1 AND x.retired_at IS NULL AND x.active)
 				  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.tenant_id = $1 AND d.order_id = o.id
-				                  AND d.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))`, p.TenantID, place).Scan(&needRider); err != nil {
+				                  AND d.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))`, p.TenantID, scope).Scan(&needRider); err != nil {
 				return err
 			}
 		}
@@ -198,7 +204,10 @@ func settingsView(set orderqueue.Settings) map[string]any {
 func (s *Server) getOrderSettings(w http.ResponseWriter, r *http.Request) {
 	var set orderqueue.Settings
 	var places []orderqueue.Place
-	tenant := principalFrom(r.Context()).TenantID
+	var mine []uuid.UUID
+	zones := []string{}
+	p := principalFrom(r.Context())
+	tenant := p.TenantID
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if set, err = orderqueue.SettingsTx(r.Context(), tx, tenant); err != nil {
@@ -209,7 +218,18 @@ func (s *Server) getOrderSettings(w http.ResponseWriter, r *http.Request) {
 		if err := orderqueue.EnsureMainPlaceTx(r.Context(), tx, tenant); err != nil {
 			return err
 		}
-		places, err = orderqueue.PlacesTx(r.Context(), tx, tenant)
+		if places, err = orderqueue.PlacesTx(r.Context(), tx, tenant); err != nil {
+			return err
+		}
+		// The shop's delivery areas, which a place may serve (phase 7).
+		list, err := storefront.Zones(r.Context(), tx, tenant)
+		if err != nil {
+			return err
+		}
+		for _, z := range list {
+			zones = append(zones, z.Name)
+		}
+		mine, err = myPlacesTx(r.Context(), tx, p)
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
@@ -217,6 +237,11 @@ func (s *Server) getOrderSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	out := settingsView(set)
 	out["places"] = places
+	out["zones"] = zones
+	// my_places: the places this person works; absent, every place.
+	if mine != nil {
+		out["my_places"] = mine
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -299,6 +324,9 @@ func (s *Server) takeOrder(w http.ResponseWriter, r *http.Request) {
 	var t orderqueue.Taking
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
+		if err := refInMyPlacesTx(r.Context(), tx, p, chi.URLParam(r, "reference")); err != nil {
+			return err
+		}
 		t, err = orderqueue.TakeTx(r.Context(), tx, p.TenantID, chi.URLParam(r, "reference"), p.UserID)
 		return err
 	})
@@ -364,6 +392,9 @@ func (s *Server) moveOrder(w http.ResponseWriter, r *http.Request) {
 	var was string
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
+		if err := refInMyPlacesTx(r.Context(), tx, p, chi.URLParam(r, "reference")); err != nil {
+			return err
+		}
 		was, err = orderqueue.MoveTx(r.Context(), tx, p.TenantID, chi.URLParam(r, "reference"), in.Stage, p.UserID, in.Back)
 		return err
 	})

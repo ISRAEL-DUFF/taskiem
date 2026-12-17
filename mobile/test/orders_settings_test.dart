@@ -3,7 +3,8 @@
 // and their names, the day's end and the idle time, each saved at once;
 // opened from the Orders tab's head by those who run the shop, and To
 // accept's empty line saying when auto-accept is on; whether customers see
-// how long orders usually take (phase 6), per place.
+// how long orders usually take (phase 6), per place; Places, a place's
+// page and Staff by place (phase 7).
 
 import 'dart:convert';
 
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/auth.dart';
+import 'package:taskiem/chat/order_places.dart';
 import 'package:taskiem/chat/orders_settings.dart';
 import 'package:taskiem/chat/orders_tab.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch;
@@ -25,16 +27,23 @@ import 'support.dart';
 
 const _main = '00000000-0000-0000-0000-000000000001';
 const _ikeja = '00000000-0000-0000-0000-000000000002';
+const _lekki = '00000000-0000-0000-0000-000000000003';
+const _ada = '00000000-0000-0000-0000-0000000000a1';
 
 /// The stand-in server: the settings, the places, and what is sent.
 class _Server {
   _Server({bool two = false, bool auto = false})
     : places = [
         {'id': _main, 'name': 'Main', 'pickup': true, 'zones': <String>[], 'main': true, 'auto_accept': auto},
-        if (two) {'id': _ikeja, 'name': 'Ikeja branch', 'address': '12 Allen Avenue', 'pickup': true, 'zones': <String>[], 'main': false, 'auto_accept': false},
+        if (two) {'id': _ikeja, 'name': 'Ikeja branch', 'address': '12 Allen Avenue', 'pickup': true, 'zones': <String>['Ikeja', 'Ogba'], 'main': false, 'auto_accept': false},
       ];
 
   final List<Map<String, dynamic>> places;
+  final zones = <String>['Ikeja', 'Ogba', 'Lekki', 'Yaba'];
+  final staff = <Map<String, dynamic>>[
+    {'user_id': '00000000-0000-0000-0000-0000000000b1', 'name': 'Bola Ade', 'role': 'owner', 'places': <String>[], 'every_place': true},
+    {'user_id': _ada, 'name': 'Ada Obi', 'role': 'staff', 'places': <String>[], 'every_place': false},
+  ];
   Map<String, dynamic> settings = {
     'working_on': true,
     'working_name': 'Preparing',
@@ -65,7 +74,13 @@ class _Server {
     if (req.method != 'GET') sent.add('${req.method} $p ${req.body}');
     switch ((req.method, p)) {
       case ('GET', '/v1/order-settings'):
-        return ok({'settings': settings, 'stages': stages, 'places': places});
+        return ok({'settings': settings, 'stages': stages, 'places': places, 'zones': zones});
+      case ('GET', '/v1/order-staff'):
+        return ok({'staff': staff});
+      case ('POST', '/v1/order-places'):
+        final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+        places.add({'id': _lekki, 'main': false, 'auto_accept': false, ...b});
+        return ok({'places': places}, 201);
       case ('PUT', '/v1/order-settings'):
         final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
         final next = {...settings, ...b};
@@ -90,6 +105,16 @@ class _Server {
         return ok({'purchases': []});
       case ('GET', '/v1/order-drafts'):
         return ok({'orders': []});
+    }
+    if (req.method == 'PUT' && p.startsWith('/v1/order-staff/')) {
+      final b = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+      final row = staff.firstWhere((x) => x['user_id'] == p.split('/').last);
+      row['places'] = b['place_ids'];
+      return ok(row);
+    }
+    if (req.method == 'DELETE' && p.startsWith('/v1/order-places/')) {
+      places.removeWhere((x) => x['id'] == p.split('/').last);
+      return ok({'places': places});
     }
     if (req.method == 'PUT' && p.startsWith('/v1/order-places/')) {
       if (refusePlace) {
@@ -167,22 +192,119 @@ void main() {
     await looks(t, 'orders-settings');
   });
 
-  testWidgets('two places: a row each, by name; switching sends the place and toasts', (t) async {
+  testWidgets('two places: the switches on each place’s page, saved at once with a toast', (t) async {
     final s = _Server(two: true, auto: true);
     await show(t, OrdersSettingsPage(auth: auth(s)));
-    expect(find.text('Main'), findsNWidgets(2), reason: 'Auto-accept and Customers');
-    expect(find.text('Ikeja branch'), findsNWidgets(2));
-    expect(find.text('Accept every order by itself'), findsNothing);
-    expect(find.text('Every order is accepted the moment it comes in'), findsOneWidget);
+    expect(find.text('Auto-accept'), findsNothing, reason: 'several places: each one’s on its page');
+    expect(find.text('2 places'), findsOneWidget);
+    await tap(t, find.text('Places'));
+    expect(find.text('Where you make and hand over orders'), findsOneWidget);
+    expect(find.text('Main'), findsNWidgets(2), reason: 'the place and its pill');
+    expect(find.text('12 Allen Avenue · Pickup here'), findsOneWidget);
+    expect(find.text('Ikeja, Ogba · 2 staff'), findsOneWidget);
+    expect(find.textContaining('Anything else goes to Main.'), findsOneWidget);
+    expect(find.text('Staff by place'), findsOneWidget);
+    await snap(t, 'places');
+    await tap(t, find.text('Ikeja branch'));
     expect(find.text('Every order waits for someone'), findsOneWidget);
-    await snap(t, 'orders-settings-two');
-    await tap(t, find.bySemanticsLabel('Accept every order at Ikeja branch by itself'));
+    await tap(t, find.bySemanticsLabel('Accept orders by itself'));
     expect(s.sent.last, 'PUT /v1/order-places/$_ikeja {"auto_accept":true}');
     expect(find.text('Auto-accept on'), findsOneWidget);
-    expect(find.text('Every order is accepted the moment it comes in'), findsNWidgets(2));
-    await tap(t, find.bySemanticsLabel('Accept every order at Main by itself'));
-    expect(s.sent.last, 'PUT /v1/order-places/$_main {"auto_accept":false}');
-    expect(find.text('Auto-accept off'), findsOneWidget);
+    expect(find.text('Every order is accepted the moment it comes in'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Show customers the usual wait'));
+    expect(s.sent.last, 'PUT /v1/order-places/$_ikeja {"show_wait":true}');
+    expect(find.text('Customers see how long it usually takes'), findsOneWidget);
+    // Refused: it goes back, with the server's words.
+    s.refusePlace = true;
+    await tap(t, find.bySemanticsLabel('Accept orders by itself'));
+    expect(find.text('You can’t change this place.'), findsOneWidget);
+    expect(find.text('Every order is accepted the moment it comes in'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('a place’s page: its areas and pickup saved; a new place added; one closed', (t) async {
+    final s = _Server(two: true);
+    await show(t, PlacesPage(auth: auth(s)), height: 1400);
+    await tap(t, find.text('Ikeja branch'));
+    expect(find.text('Delivery areas it serves'), findsOneWidget);
+    expect(find.text('Close this place'), findsOneWidget);
+    await snap(t, 'place-page');
+    await tap(t, find.bySemanticsLabel('Lekki, not served here'));
+    await tap(t, find.bySemanticsLabel('Ogba, served here'));
+    await tap(t, find.bySemanticsLabel('Customers can pick up here'));
+    // Its own hours, on the shop card's sheet.
+    await tap(t, find.bySemanticsLabel(RegExp('^Opening hours: your shop’s')));
+    expect(find.text('Opening hours'), findsWidgets);
+    await tap(t, find.bySemanticsLabel('Monday open'));
+    await tap(t, find.bySemanticsLabel('Save').last);
+    expect(find.text('Mon, 09:00–18:00'), findsOneWidget);
+    expect(find.text('Use your shop’s hours'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Save'));
+    expect(
+      s.sent.last,
+      'PUT /v1/order-places/$_ikeja {"name":"Ikeja branch","address":"12 Allen Avenue","pickup":false,"zones":["Ikeja","Lekki"],'
+      '"hours":{"days":[[{"open":"09:00","close":"18:00"}],[],[],[],[],[],[]]}}',
+    );
+    expect(find.text('Delivery only'), findsNothing, reason: 'address first');
+    expect(find.text('12 Allen Avenue · Delivery only'), findsOneWidget);
+    // The main place: no Close.
+    await tap(t, find.text('Main').first);
+    expect(find.text('Close this place'), findsNothing);
+    await tap(t, find.bySemanticsLabel('Back to Places'));
+    // A new place.
+    await tap(t, find.bySemanticsLabel('Add a place'));
+    expect(find.text('New place'), findsOneWidget);
+    expect(find.text('Accept orders by itself'), findsNothing, reason: 'its switches once it is there');
+    await t.enterText(find.byType(EditableText).first, 'Lekki shop');
+    await settle(t);
+    await tap(t, find.bySemanticsLabel('Lekki, not served here'));
+    await tap(t, find.bySemanticsLabel('Add this place'));
+    expect(s.sent.last, 'POST /v1/order-places {"name":"Lekki shop","address":"","pickup":true,"zones":["Lekki"],"hours":null}');
+    expect(find.text('Lekki shop'), findsOneWidget);
+    // Closed, after asking.
+    await tap(t, find.text('Lekki shop'));
+    await tap(t, find.bySemanticsLabel('Close this place'));
+    expect(find.text('Close Lekki shop?'), findsOneWidget);
+    expect(find.text('Its open orders move to Main.'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel('Close it'));
+    expect(s.sent.last, 'DELETE /v1/order-places/$_lekki ');
+    expect(find.text('Lekki shop'), findsNothing);
+    await t.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('staff by place: who runs the shop has no sheet; a member’s places saved', (t) async {
+    final s = _Server(two: true);
+    await show(t, StaffByPlacePage(auth: auth(s)));
+    expect(find.text('Owner · All places'), findsOneWidget);
+    expect(find.text('Staff · All places'), findsOneWidget);
+    await snap(t, 'staff-page');
+    expect(find.bySemanticsLabel(RegExp('^Bola Ade.*Choose their places')), findsNothing);
+    await tap(t, find.bySemanticsLabel(RegExp('^Ada Obi, All places. Choose their places')));
+    expect(find.text('Ada’s places'), findsOneWidget);
+    expect(find.text('Owners and managers always see every place'), findsOneWidget);
+    await snap(t, 'staff-sheet');
+    await tap(t, find.text('Ikeja branch'));
+    await tap(t, find.bySemanticsLabel('Save'));
+    expect(s.sent.last, 'PUT /v1/order-staff/$_ada {"place_ids":["$_ikeja"]}');
+    expect(find.text('Staff · Ikeja branch'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+    // All places again: none.
+    await tap(t, find.bySemanticsLabel(RegExp('^Ada Obi, Ikeja branch')));
+    await tap(t, find.text('All places'));
+    await tap(t, find.bySemanticsLabel('Save'));
+    expect(s.sent.last, 'PUT /v1/order-staff/$_ada {"place_ids":[]}');
+    await t.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('one place: the Places row, to add a second', (t) async {
+    final s = _Server();
+    await show(t, OrdersSettingsPage(auth: auth(s)));
+    expect(find.text('Add a branch or pickup point'), findsOneWidget);
+    await tap(t, find.text('Places'));
+    expect(find.text('Main'), findsNWidgets(2));
+    expect(find.text('Staff by place'), findsNothing, reason: 'one place: nothing to choose');
+    expect(find.textContaining('Anything else goes to'), findsNothing);
+    expect(find.bySemanticsLabel('Add a place'), findsNWidgets(2));
   });
 
   testWidgets('customers: how long orders usually take, a switch per place saved at once', (t) async {
@@ -201,19 +323,7 @@ void main() {
     expect(s.sent.last, 'PUT /v1/order-places/$_main {"show_wait":false}');
     expect(find.text('Customers see the stage only'), findsOneWidget);
     expect(find.text('Off: customers see the stage only'), findsOneWidget);
-    // Two places: a row each, by name.
-    final two = _Server(two: true);
-    await show(t, OrdersSettingsPage(auth: auth(two)));
-    await tap(t, find.bySemanticsLabel('Show how long orders at Ikeja branch usually take'));
-    expect(two.sent.last, 'PUT /v1/order-places/$_ikeja {"show_wait":true}');
-    expect(find.text('Usually ready in about … shows on their order'), findsOneWidget);
-    expect(find.text('Off: customers see the stage only'), findsOneWidget, reason: 'Main still off');
-    // Refused: it goes back, with the server's words.
-    two.refusePlace = true;
-    await tap(t, find.bySemanticsLabel('Show how long orders at Main usually take'));
-    expect(find.text('You can’t change this place.'), findsOneWidget);
-    expect(find.text('Off: customers see the stage only'), findsOneWidget);
-    await t.pump(const Duration(seconds: 7));
+    await t.pump(const Duration(seconds: 4));
   });
 
   testWidgets('a refused switch goes back, with the server’s words', (t) async {

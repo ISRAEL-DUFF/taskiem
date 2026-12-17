@@ -282,6 +282,10 @@
       "text": "{name}: àṣẹ yín {reference} ti ṣetán.",
       "reviewed": false
     },
+    "customer.order_ready_at": {
+      "text": "{name}: àṣẹ yín {reference} ti ṣetán ní {place}.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "Oníbàárà kan kò lè sanwó lórí ayélujára",
       "reviewed": false

@@ -45,9 +45,10 @@ func ProductKeysTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ids []strin
 }
 
 // OverDailyTx is the lines of basket (by id) over what is left today at
-// the business's main place of an item made daily or to order, or of one
-// out for today, read with those items' counts locked until tx ends.
-func OverDailyTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, basket []Line) (map[string]bool, error) {
+// place (the one the order goes to) of an item made daily, over the
+// business's cap a day of one made to order, or of one out for today
+// there, read with those items' counts locked until tx ends.
+func OverDailyTx(ctx context.Context, tx pgx.Tx, tenant, place uuid.UUID, basket []Line) (map[string]bool, error) {
 	var ids []string
 	for _, l := range basket {
 		if l.ID != "" && l.Quantity > 0 {
@@ -57,12 +58,10 @@ func OverDailyTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, basket []Line
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	var place *uuid.UUID
 	var day string
-	err := tx.QueryRow(ctx, `SELECT (SELECT id FROM business_places WHERE tenant_id = $1 AND main),
-		taskiem_business_day(now(), COALESCE((SELECT day_end FROM order_settings WHERE tenant_id = $1), '22:00'))::text`, tenant).Scan(&place, &day)
-	if err != nil || place == nil {
-		return nil, err // no place yet: no limit is set anywhere
+	err := tx.QueryRow(ctx, `SELECT taskiem_business_day(now(), COALESCE((SELECT day_end FROM order_settings WHERE tenant_id = $1), '22:00'))::text`, tenant).Scan(&day)
+	if err != nil {
+		return nil, err
 	}
 	keys, err := ProductKeysTx(ctx, tx, tenant, ids)
 	if err != nil {
@@ -85,16 +84,21 @@ func OverDailyTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, basket []Line
 		SELECT $1, k.product_id, $2, $3::date FROM product_kinds k
 		 WHERE k.tenant_id = $1 AND k.product_id = ANY ($4) AND k.kind IN ('daily', 'to_order')
 		 ORDER BY k.product_id
-		ON CONFLICT DO NOTHING`, tenant, *place, day, products); err != nil {
+		ON CONFLICT DO NOTHING`, tenant, place, day, products); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT d.product_id, d.sold, d.out_at IS NOT NULL,
+	// A made-to-order cap is the business's across its places: what every
+	// place sold today counts.
+	rows, err := tx.Query(ctx, `SELECT d.product_id,
+		CASE WHEN k.kind = 'to_order' THEN (SELECT COALESCE(sum(x.sold), 0) FROM product_days x WHERE x.tenant_id = d.tenant_id AND x.product_id = d.product_id AND x.day = d.day)::int
+		     ELSE d.sold END,
+		d.out_at IS NOT NULL,
 		CASE WHEN k.kind = 'daily' THEN COALESCE(l.daily_limit, 0) WHEN k.kind = 'to_order' THEN COALESCE(k.day_cap, 0) ELSE 0 END
 		FROM product_days d
 		LEFT JOIN product_kinds k ON k.tenant_id = d.tenant_id AND k.product_id = d.product_id
 		LEFT JOIN product_place_limits l ON l.tenant_id = d.tenant_id AND l.product_id = d.product_id AND l.place_id = d.place_id
 		WHERE d.tenant_id = $1 AND d.place_id = $2 AND d.day = $3::date AND d.product_id = ANY ($4)
-		ORDER BY d.product_id FOR UPDATE OF d`, tenant, *place, day, products)
+		ORDER BY d.product_id FOR UPDATE OF d`, tenant, place, day, products)
 	if err != nil {
 		return nil, err
 	}

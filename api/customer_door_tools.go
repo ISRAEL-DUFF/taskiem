@@ -81,12 +81,15 @@ type theirShop struct {
 	Pickup   bool              `json:"pickup"`
 	Delivery bool              `json:"delivery"`
 	Zones    []storefront.Zone `json:"zones"`
-	Payment  string            `json:"payment"`
-	action   *uuid.UUID
-	card     bool // paid by card through Taskiem's pay links
-	slug     string
-	sf       uuid.UUID
-	all      []storefront.Item
+	// PickupPlaces: where an order may be collected, when there are two
+	// or more to choose from (phase 7); an order names one.
+	PickupPlaces []pickupPlace `json:"pickup_places,omitempty"`
+	Payment      string        `json:"payment"`
+	action       *uuid.UUID
+	card         bool // paid by card through Taskiem's pay links
+	slug         string
+	sf           uuid.UUID
+	all          []storefront.Item
 }
 
 // theirShopTx reads the business's shop, in its scope (through the door).
@@ -148,6 +151,11 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 		shop.card = storefront.PaysByCard(opts.Connection)
 		if opts.Delivery && opts.Zones != nil {
 			shop.Zones = opts.Zones
+		}
+		if opts.Pickup {
+			if shop.PickupPlaces, err = pickupPlacesTx(ctx, tx, sf.ID); err != nil {
+				return shop, err
+			}
 		}
 	}
 	if !shop.Open {
@@ -577,6 +585,9 @@ func (s *Server) doorPlaceOrder(w http.ResponseWriter, r *http.Request) {
 		// into the order in place of address and landmark.
 		AddressID *uuid.UUID `json:"address_id"`
 		Note      string     `json:"note"`
+		// PickupPlaceID: for pickup, the pickup point chosen, one of the
+		// shop's pickup_places (phase 7).
+		PickupPlaceID *uuid.UUID `json:"pickup_place_id"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -602,6 +613,7 @@ func (s *Server) doorPlaceOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		to = a.deliverTo()
 	}
+	to.PickupPlace = in.PickupPlaceID
 	if s.Orders == nil || len(s.Orders.InboxKey) == 0 {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Orders cannot be placed here yet.", "code": "orders_closed"})
 		return
@@ -750,6 +762,7 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			total += line.LineKobo
 		}
 		var fee int64
+		var pickup string
 		switch {
 		case fulfilment == "delivery" && shop.Delivery:
 			if address == "" {
@@ -770,6 +783,12 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			}
 		case fulfilment == "pickup" && shop.Pickup:
 			zone, address, landmark = "", "", ""
+			if to.PickupPlace != nil {
+				if !slices.ContainsFunc(shop.PickupPlaces, func(x pickupPlace) bool { return x.ID == *to.PickupPlace }) {
+					return customerSendErr{http.StatusBadRequest, "Choose one of the places they hand orders over."}
+				}
+				pickup = to.PickupPlace.String()
+			}
 		case fulfilment == "" && !shop.Pickup && !shop.Delivery:
 		default:
 			return customerSendErr{http.StatusBadRequest, "Choose pickup or delivery, as they offer it."}
@@ -787,7 +806,7 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 		}
 		sub := storefront.Submission{Kind: "order", Customer: storefront.Customer{Name: name, Phone: phone, Address: address, Landmark: landmark, Message: note},
 			Basket: basket, TotalKobo: total, Fulfilment: fulfilment, Zone: zone, DeliveryKobo: fee, Payment: shop.Payment, Channel: "app",
-			PersonID: person.String(), StatusKey: statusKey, Submitted: time.Now().UTC(), InShares: inShares}
+			PersonID: person.String(), StatusKey: statusKey, Submitted: time.Now().UTC(), InShares: inShares, PickupPlace: pickup}
 		payload, err := storefront.SealSubmission(s.Orders.InboxKey, shop.sf, ref, sub)
 		if err != nil {
 			return err

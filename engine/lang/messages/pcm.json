@@ -301,6 +301,10 @@
       "text": "{name}: your order {reference} don ready.",
       "reviewed": false
     },
+    "customer.order_ready_at": {
+      "text": "{name}: your order {reference} don ready for {place}.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "One customer no fit pay online",
       "reviewed": false

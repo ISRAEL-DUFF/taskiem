@@ -69,26 +69,52 @@ func mainPlaceTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (uuid.UUID, e
 }
 
 // placeOf is the place a request names (?place= or place_id), else the
-// main place (made when the business has none yet).
-func placeOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, named string) (uuid.UUID, error) {
+// first place the principal works: the main place (made when the business
+// has none yet) for one who works every place. A member limited to places
+// names only theirs (phase 7).
+func placeOf(ctx context.Context, tx pgx.Tx, p *Principal, named string) (uuid.UUID, error) {
 	if named == "" {
-		return mainPlaceTx(ctx, tx, tenant)
+		mine, err := myPlacesTx(ctx, tx, p)
+		if err != nil || len(mine) > 0 {
+			return firstOr(mine), err
+		}
+		return mainPlaceTx(ctx, tx, p.TenantID)
 	}
-	return namedPlace(ctx, tx, tenant, named)
+	return myNamedPlace(ctx, tx, p, named)
 }
 
 // readPlaceOf is placeOf for a read: with no place yet, uuid.Nil (nothing
 // there), and nothing is made.
-func readPlaceOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, named string) (uuid.UUID, error) {
+func readPlaceOf(ctx context.Context, tx pgx.Tx, p *Principal, named string) (uuid.UUID, error) {
 	if named != "" {
-		return namedPlace(ctx, tx, tenant, named)
+		return myNamedPlace(ctx, tx, p, named)
+	}
+	mine, err := myPlacesTx(ctx, tx, p)
+	if err != nil || len(mine) > 0 {
+		return firstOr(mine), err
 	}
 	var id uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT id FROM business_places WHERE tenant_id = $1 AND main`, tenant).Scan(&id)
+	err = tx.QueryRow(ctx, `SELECT id FROM business_places WHERE tenant_id = $1 AND main`, p.TenantID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, nil
 	}
 	return id, err
+}
+
+func firstOr(list []uuid.UUID) uuid.UUID {
+	if len(list) == 0 {
+		return uuid.Nil
+	}
+	return list[0]
+}
+
+// myNamedPlace is namedPlace, one the principal works.
+func myNamedPlace(ctx context.Context, tx pgx.Tx, p *Principal, named string) (uuid.UUID, error) {
+	id, err := namedPlace(ctx, tx, p.TenantID, named)
+	if err != nil {
+		return id, err
+	}
+	return id, orderInMyPlacesTx(ctx, tx, p, &id)
 }
 
 // namedPlace is one of the business's places, by id.
@@ -226,7 +252,7 @@ func (s *Server) itemOrders(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var list []itemOrder
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		place, err := readPlaceOf(r.Context(), tx, p.TenantID, r.URL.Query().Get("place"))
+		place, err := readPlaceOf(r.Context(), tx, p, r.URL.Query().Get("place"))
 		if err != nil {
 			return err
 		}
@@ -287,7 +313,7 @@ func (s *Server) itemOut(w http.ResponseWriter, r *http.Request) {
 	}
 	var list []itemOrder
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		place, err := placeOf(r.Context(), tx, p.TenantID, in.PlaceID)
+		place, err := placeOf(r.Context(), tx, p, in.PlaceID)
 		if err != nil {
 			return err
 		}
@@ -442,7 +468,7 @@ func (s *Server) itemBackOn(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	id := chi.URLParam(r, "id")
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		place, err := placeOf(r.Context(), tx, p.TenantID, r.URL.Query().Get("place"))
+		place, err := placeOf(r.Context(), tx, p, r.URL.Query().Get("place"))
 		if err != nil {
 			return err
 		}
@@ -481,7 +507,7 @@ func (s *Server) itemMade(w http.ResponseWriter, r *http.Request) {
 	}
 	var made int
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		place, err := placeOf(r.Context(), tx, p.TenantID, in.PlaceID)
+		place, err := placeOf(r.Context(), tx, p, in.PlaceID)
 		if err != nil {
 			return err
 		}
@@ -530,9 +556,11 @@ func (s *Server) toMake(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var out []toMakeItem
 	var day time.Time
+	var place uuid.UUID
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
-		place, err := readPlaceOf(ctx, tx, p.TenantID, r.URL.Query().Get("place"))
+		var err error
+		place, err = readPlaceOf(ctx, tx, p, r.URL.Query().Get("place"))
 		if err != nil {
 			return err
 		}
@@ -610,7 +638,11 @@ func (s *Server) toMake(w http.ResponseWriter, r *http.Request) {
 	if out == nil {
 		out = []toMakeItem{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"day": day.Format(time.DateOnly), "items": out})
+	res := map[string]any{"day": day.Format(time.DateOnly), "items": out}
+	if place != uuid.Nil {
+		res["place_id"] = place // the place it is (phase 7)
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // listPartRefunds is the money still to send back for items taken off

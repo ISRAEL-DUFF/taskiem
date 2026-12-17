@@ -17,6 +17,7 @@ import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkSoftButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
+import '../kit/market.dart' show TkPickChip;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
 import '../kit/page.dart';
@@ -26,6 +27,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'groups.dart' show askSure;
 import 'orders_settings.dart' show orderSettingsApi;
+import 'order_places.dart' show pickOrderPlace;
 import 'storefront_orders_page.dart' show StorefrontOrderPage;
 import 'words.dart' show naira;
 
@@ -641,7 +643,10 @@ String nextLine(Map<String, dynamic> it) {
 /// To make today, from the Orders tab: what is made daily (made, still to
 /// make, sold of its limit, with +10 made), what is made to order (taken
 /// of its cap, the next job) and the counted stock sold today with how
-/// many are left. Read again every 15 seconds while open.
+/// many are left. Read again every 15 seconds while open. With two or
+/// more places the person works, a place chip under the head (phase 7):
+/// the server's place first (`place_id`: theirs, or the main one), then
+/// the one picked, whose counts +10 made adds to.
 class ToMakePage extends StatefulWidget {
   const ToMakePage({super.key, required this.auth});
   final Auth auth;
@@ -653,10 +658,24 @@ class ToMakePage extends StatefulWidget {
 class _ToMakePageState extends State<ToMakePage> with Polling {
   List<Map<String, dynamic>>? _items;
   List<Map<String, dynamic>> _places = const [];
+
+  /// The places the person works (settings' `my_places`; absent, all).
+  List<String>? _mine;
+
+  /// The place shown: the server's until one is picked.
+  String _place = '';
   String? _error;
   final _adding = <String>{};
 
   Auth get _auth => widget.auth;
+
+  /// The places the person may pick from.
+  List<Map<String, dynamic>> get _picks => [
+    for (final p in _places)
+      if (_mine == null || _mine!.contains(_str(p['id']))) p,
+  ];
+
+  Map<String, String> get _at => {'place': ?(_place.isEmpty ? null : _place)};
 
   @override
   void initState() {
@@ -670,8 +689,14 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     await Future.wait([
       () async {
         try {
-          final r = _map(await t.send('GET', '/v1/orders/to-make'));
-          if (mounted) setState(() => (_items = _maps(r['items']), _error = null));
+          final asked = _place;
+          final r = _map(await t.send('GET', '/v1/orders/to-make', query: _at));
+          if (!mounted || asked != _place) return;
+          setState(() {
+            _items = _maps(r['items']);
+            _error = null;
+            if (_place.isEmpty) _place = _str(r['place_id']);
+          });
         } on Object catch (e) {
           if (mounted && _items == null) setState(() => _error = errorWords(e));
         }
@@ -680,7 +705,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
         () async {
           try {
             final r = _map(await t.send('GET', orderSettingsApi));
-            if (mounted) setState(() => _places = _maps(r['places']));
+            if (mounted) setState(() => (_places = _maps(r['places']), _mine = r['my_places'] is List ? (r['my_places'] as List).whereType<String>().toList() : null));
           } on Object catch (_) {
             // One place, unnamed.
           }
@@ -694,7 +719,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     if (add == 0 || !_adding.add(id)) return;
     setState(() {});
     try {
-      final r = _map(await _auth.transport.send('POST', '${_item(id)}/made', body: {'add': add}));
+      final r = _map(await _auth.transport.send('POST', '${_item(id)}/made', body: {'add': add, if (_place.isNotEmpty) 'place_id': _place}));
       if (!mounted) return;
       final made = _int(r['made']);
       setState(() {
@@ -722,7 +747,7 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     setState(() {});
     final int now;
     try {
-      final r = _map(await _auth.transport.send('GET', '/v1/orders/to-make'));
+      final r = _map(await _auth.transport.send('GET', '/v1/orders/to-make', query: _at));
       if (!mounted) return;
       final items = _maps(r['items']);
       final fresh = items.where((x) => _str(x['product_id']) == id).firstOrNull;
@@ -802,10 +827,19 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     amount: it['left'] == null ? null : '${_int(it['left'])} left',
   );
 
+  /// The place chip tapped: the person's places.
+  Future<void> _choosePlace() async {
+    final pick = await pickOrderPlace(context, places: _picks, now: _place);
+    if (pick == null || pick == _place || !mounted) return;
+    setState(() => (_place = pick, _items = null, _error = null));
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _items;
-    final main = _places.where((p) => p['main'] == true).firstOrNull;
+    final picks = _picks;
+    final shown = _places.where((p) => _str(p['id']) == _place).firstOrNull ?? _places.where((p) => p['main'] == true).firstOrNull;
     List<Map<String, dynamic>> of(String kind) => [
       for (final it in items ?? const <Map<String, dynamic>>[])
         if (it['kind'] == kind) it,
@@ -813,7 +847,10 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     final daily = of('daily'), toOrder = of('to_order'), counted = of('counted'), other = of('unlimited');
     return TkPageScreen(
       title: 'To make today',
-      sub: _places.length > 1 && main != null ? _str(main['name']) : null,
+      sub: _places.length > 1 && picks.length < 2 && shown != null ? _str(shown['name']) : null,
+      under: picks.length < 2 || shown == null
+          ? null
+          : TkPickChip(words: 'Place: ${_str(shown['name'])}', said: 'Place: ${_str(shown['name'])}. Change the place', onTap: () => unawaited(_choosePlace())),
       backLabel: 'Back to Orders',
       onRefresh: _load,
       children: [

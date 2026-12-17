@@ -271,6 +271,8 @@ export interface ToMakeItem {
 
 export interface ToMakeView {
   day: string;
+  /** The place it is for (phase 7). */
+  place_id?: string;
   items: ToMakeItem[];
 }
 

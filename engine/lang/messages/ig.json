@@ -282,6 +282,10 @@
       "text": "{name}: iwu gị {reference} adịla njikere.",
       "reviewed": false
     },
+    "customer.order_ready_at": {
+      "text": "{name}: iwu gị {reference} adịla njikere na {place}.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "Onye ahịa enweghị ike ịkwụ ụgwọ n'ịntanetị",
       "reviewed": false

@@ -282,6 +282,10 @@
       "text": "{name}: odar ku {reference} ta shirya.",
       "reviewed": false
     },
+    "customer.order_ready_at": {
+      "text": "{name}: odar ku {reference} ta shirya a {place}.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "Abokin ciniki bai iya biya ta intanet ba",
       "reviewed": false

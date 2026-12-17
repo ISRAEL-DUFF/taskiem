@@ -79,7 +79,12 @@ Map<String, dynamic> _row(
 
 /// The stand-in server: the queue in its stages, the day, and what is sent.
 class _Server {
-  _Server({this.toAccept = true});
+  _Server({this.toAccept = true, this.places = false});
+
+  /// Two places (phase 7): today lists them, AK-2 at Lekki.
+  final bool places;
+  static const lekki = '00000000-0000-0000-0000-000000000003';
+  final todays = <Map<String, String>>[];
 
   /// Whether anything waits to be accepted (else the queue lands on
   /// Preparing).
@@ -147,12 +152,29 @@ class _Server {
     if (req.method != 'GET') sent.add('${req.method} $p ${req.body}');
     switch ((req.method, p)) {
       case ('GET', '/v1/orders/today'):
-        return ok({'day': '2026-11-12', 'orders': 214, 'total_kobo': 128400000, 'need_you': 3, 'stages': []});
+        final place = req.url.queryParameters['place'];
+        todays.add(req.url.queryParameters);
+        return ok({
+          'day': '2026-11-12',
+          'orders': 214,
+          'total_kobo': 128400000,
+          'need_you': place == null ? 3 : (place == lekki ? 1 : 2),
+          'stages': [],
+          if (places)
+            'places': [
+              {'id': '00000000-0000-0000-0000-000000000001', 'name': 'Ikeja kitchen', 'pickup': true, 'zones': [], 'main': true},
+              {'id': lekki, 'name': 'Lekki shop', 'pickup': true, 'zones': [], 'main': false},
+            ],
+        });
       case ('GET', '/v1/orders/queue'):
         final q = req.url.queryParameters;
         queues.add(q);
         final stage = q['stage'] ?? 'to_accept';
-        var list = rows[stage] ?? const [];
+        var list = [
+          for (final r in rows[stage] ?? const <Map<String, dynamic>>[])
+            places && r['reference'] == 'AK-2' ? {...r, 'place_id': lekki} : r,
+        ];
+        if (q['place'] != null) list = list.where((r) => r['place_id'] == q['place']).toList();
         if (q['kind'] != null) list = list.where((r) => (r['linked'] == true) == (q['kind'] == 'linked')).toList();
         if (q['payment'] != null) list = list.where((r) => r['payment'] == q['payment']).toList();
         final from = int.tryParse(q['cursor'] ?? '') ?? 0;
@@ -256,6 +278,39 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(f.first);
     await settle(t);
+  }
+
+  testWidgets('one place: no place chip, nothing more on a row', (t) async {
+    final s = _Server();
+    await show(t, auth(s));
+    expect(find.textContaining('Place:'), findsNothing);
+    expect(find.textContaining('AK-1 · 2 × Parfait, 1 × Jollof rice', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Ikeja kitchen', findRichText: true), findsNothing);
+    expect(s.queues.every((q) => !q.containsKey('place')), isTrue);
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+  testWidgets('two places: the place chip, All places naming each row’s place, one place read with ?place= (${mode.name})', (t) async {
+    final s = _Server(places: true);
+    await show(t, auth(s), height: 900, mode: mode);
+    expect(find.text('Place: All places'), findsOneWidget);
+    expect(find.textContaining('Ikeja kitchen · AK-1 · 2 × Parfait, 1 × Jollof rice', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Lekki shop · AK-2', findRichText: true), findsOneWidget);
+    await snap(t, 'orders-places-${mode.name}');
+    await tap(t, find.bySemanticsLabel('Place: All places. Change the place'));
+    expect(find.text('3 to accept'), findsOneWidget);
+    expect(find.text('2 to accept'), findsOneWidget);
+    expect(find.text('1 to accept'), findsOneWidget);
+    await snap(t, 'orders-places-picker-${mode.name}');
+    await tap(t, find.text('Lekki shop'));
+    expect(find.text('Place: Lekki shop'), findsOneWidget);
+    expect(s.queues.last['place'], _Server.lekki);
+    expect(s.todays.last['place'], _Server.lekki);
+    expect(find.textContaining('AK-2 · 1 × Jollof rice', findRichText: true), findsOneWidget);
+    expect(find.textContaining('AK-1', findRichText: true), findsNothing);
+    expect(find.textContaining('Lekki shop · AK-2', findRichText: true), findsNothing, reason: 'one place: rows do not name it');
+    await snap(t, 'orders-places-one-${mode.name}');
+  });
   }
 
   testWidgets('the day, the stages with counts, To accept’s rows with their marks; each leads to its screen', (t) async {

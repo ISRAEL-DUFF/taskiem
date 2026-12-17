@@ -116,6 +116,10 @@ type formData struct {
 	// one chosen (dispatch D1).
 	Zones []zoneItem
 	Zone  string
+	// PickupPlaces are the pickup points to choose from, when there are
+	// two or more (phase 7); PickupPlace the one chosen.
+	PickupPlaces []pickupItem
+	PickupPlace  string
 	// Area (no areas set), Landmark and Pin say where a delivery goes;
 	// PayOnDelivery offers paying at the door, PayLater is it chosen
 	// (dispatch D2, D4).
@@ -334,6 +338,7 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 		return
 	}
 	f := formView(p, act, site, embed, base)
+	s.withPickups(r.Context(), &f, site)
 	switch act.Kind {
 	case "hire":
 		f.Hire = hireField(p.Items, s.now(), act.DepositPercent)
@@ -663,6 +668,7 @@ func (f *formData) keep(v url.Values) {
 		f.Fulfilment = fl
 	}
 	f.chooseZone(v.Get("zone"))
+	f.choosePickup(v.Get("pickup_place"))
 	f.Area, f.Landmark, f.Pin = v.Get("area"), v.Get("landmark"), v.Get("pin")
 	f.PayLater = f.PayOnDelivery && v.Get("pay") == "on_delivery"
 	for _, q := range f.Questions {
@@ -798,6 +804,12 @@ func (f *formData) check(v url.Values, items []storefront.Item) (sub storefront.
 			}
 		default:
 			sub.Fulfilment = f.Fulfilment
+		}
+		if sub.Fulfilment == "pickup" && len(f.PickupPlaces) > 0 {
+			if !f.choosePickup(v.Get("pickup_place")) {
+				return sub, "Please choose where you will pick it up."
+			}
+			sub.PickupPlace = f.PickupPlace
 		}
 		if sub.Fulfilment == "delivery" {
 			if len(f.Zones) > 0 {

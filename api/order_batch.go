@@ -137,13 +137,14 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	qv := r.URL.Query()
 	q := storefront.QueueQuery{Payment: qv.Get("payment")}
+	var asked *uuid.UUID
 	if v := qv.Get("place"); v != "" {
 		id, err := uuid.Parse(v)
 		if err != nil {
 			s.fail(w, r, fmt.Errorf("%w: place is a place's id", errBadRequest))
 			return
 		}
-		q.Place = &id
+		asked = &id
 	}
 	switch qv.Get("kind") {
 	case "":
@@ -182,6 +183,10 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: stage is one of %s", errBadRequest, strings.Join(set.Used(), ", "))
 		}
 		q.Stages, q.Day = set.Members(stage), set.Day(time.Now())
+		// A member limited to places sees only theirs (phase 7).
+		if q.Places, err = placeScopeTx(r.Context(), tx, p, asked); err != nil {
+			return err
+		}
 		list, err := s.Orders.QueueTx(r.Context(), tx, p.TenantID, q)
 		if err != nil {
 			return err
@@ -214,7 +219,7 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 			}
 			rows = append(rows, x)
 		}
-		counts, err := orderqueue.QueueCountsTx(r.Context(), tx, p.TenantID, q.Day, q.Place)
+		counts, err := orderqueue.QueueCountsTx(r.Context(), tx, p.TenantID, q.Day, q.Places)
 		if err != nil {
 			return err
 		}
@@ -382,6 +387,7 @@ type orderBatchRow struct {
 	run                             *uuid.UUID
 	takenBy                         *uuid.UUID
 	takenActive                     *time.Time
+	place                           *uuid.UUID
 }
 
 // batchOne takes action on one order; "" when it moved, else why not, in
@@ -395,9 +401,16 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 		if set, err = orderqueue.SettingsTx(ctx, tx, p.TenantID); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT kind, status, stage, COALESCE(fulfilment, ''), run_id, taken_by, taken_active_at FROM storefront_orders
-			WHERE tenant_id = $1 AND reference = $2`, p.TenantID, ref).Scan(&o.kind, &o.status, &o.stage, &o.fulfilment, &o.run, &o.takenBy, &o.takenActive)
+		if err := tx.QueryRow(ctx, `SELECT kind, status, stage, COALESCE(fulfilment, ''), run_id, taken_by, taken_active_at, place_id FROM storefront_orders
+			WHERE tenant_id = $1 AND reference = $2`, p.TenantID, ref).Scan(&o.kind, &o.status, &o.stage, &o.fulfilment, &o.run, &o.takenBy, &o.takenActive, &o.place); err != nil {
+			return err
+		}
+		// A member limited to places works only theirs (phase 7).
+		return orderInMyPlacesTx(ctx, tx, p, o.place)
 	})
+	if errors.Is(err, errNotYourPlace) {
+		return "It is another place's order."
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "There is no such order."
 	}
@@ -555,15 +568,27 @@ func (s *Server) approvalOpen(ctx context.Context, tenant, run uuid.UUID, step s
 // tellReady tells a customer their order is ready, as "order <ref>
 // ready" in chat does: the business's name and the reference.
 func (s *Server) tellReady(ctx context.Context, tenant uuid.UUID, ref string) {
-	var name string
+	var name, place string
 	_ = s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		// A pickup from a business with several places names where
+		// (phase 7): "Lekki shop, 4 Admiralty Way".
+		if err := tx.QueryRow(ctx, `SELECT concat_ws(', ', NULLIF(b.name, ''), NULLIF(b.address, '')) FROM storefront_orders o
+			JOIN business_places b ON b.tenant_id = o.tenant_id AND b.id = o.place_id
+			WHERE o.tenant_id = $1 AND o.reference = $2 AND o.fulfilment = 'pickup'
+			  AND (SELECT count(*) FROM business_places x WHERE x.tenant_id = $1 AND x.retired_at IS NULL) > 1`, tenant, ref).Scan(&place); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		if sf, err := storefront.Get(ctx, tx, tenant); err == nil && sf.Draft.Name != "" {
 			name = sf.Draft.Name
 			return nil
 		}
 		return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&name)
 	})
-	text := tr(s.Orders.CustomerLanguage(ctx, tenant), "customer.order_ready", "name", name, "reference", ref)
+	l := s.Orders.CustomerLanguage(ctx, tenant)
+	text := tr(l, "customer.order_ready", "name", name, "reference", ref)
+	if place != "" {
+		text = tr(l, "customer.order_ready_at", "name", name, "reference", ref, "place", place)
+	}
 	if _, err := s.Orders.NotifyStep(ctx, tenant, ref, storefront.StepReady, text, "", "ready:"+ref); err != nil {
 		s.Logger.Warn("orders: telling a customer their order is ready", "tenant", tenant, "reference", ref, "err", err)
 	}

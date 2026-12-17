@@ -79,8 +79,12 @@ class _Server {
   /// Sent: 'POST /path {body}'.
   final sent = <String>[];
 
-  /// GET /v1/orders/to-make, how many times.
+  /// GET /v1/orders/to-make, how many times, and the place each asked.
   int toMakeReads = 0;
+  final toMakePlaces = <String?>[];
+
+  /// The caller's places (settings' my_places; null: every place).
+  List<String>? mine;
 
   /// The day's `to_make`: To make today's way in.
   bool toMakeOn = true;
@@ -116,7 +120,7 @@ class _Server {
     if (req.method != 'GET') sent.add('${req.method} $p ${req.body}');
     switch ((req.method, p)) {
       case ('GET', '/v1/order-settings'):
-        return ok({'settings': <String, Object>{}, 'stages': <Object>[], 'places': places});
+        return ok({'settings': <String, Object>{}, 'stages': <Object>[], 'places': places, 'my_places': ?mine});
       case ('GET', '/v1/order-items/parfait/kind'):
         return ok({
           ...kind,
@@ -157,12 +161,20 @@ class _Server {
       case ('DELETE', '/v1/order-items/parfait/out'):
         today = {...today, 'out': false};
         return ok({'out': false});
+      case ('POST', '/v1/order-items/jollof/made'):
+        return ok({'made': 20});
       case ('POST', '/v1/order-items/parfait/made'):
         made += ((jsonDecode(req.body) as Map)['add'] as num).toInt();
         return ok({'made': made});
       case ('GET', '/v1/orders/to-make'):
         toMakeReads++;
-        return ok({'day': '2026-12-17', 'items': toMake});
+        final place = req.url.queryParameters['place'];
+        toMakePlaces.add(place);
+        return ok({
+          'day': '2026-12-17',
+          if (places.length > 1) 'place_id': place ?? (mine?.first ?? _main),
+          'items': place == _ikeja ? toMake.skip(1).toList() : toMake,
+        });
       case ('GET', '/v1/storefront/part-refunds'):
         return ok({'part_refunds': refunds});
       case ('GET', '/v1/orders/today'):
@@ -516,6 +528,35 @@ void main() {
     expect(s.made, 186);
     expect(find.text('186 made · 14 to make · 200 of 200 sold · Sold out'), findsOneWidget, reason: "the server's count");
     expect(find.text('Parfait: 186 made today'), findsOneWidget);
+  });
+
+  for (final mode in [TkMode.light, TkMode.dark]) {
+  testWidgets('To make today at two places: the place chip, the server’s place first, the one picked read and made at (${mode.name})', (t) async {
+    final s = _Server(two: true);
+    await show(t, ToMakePage(auth: auth(s)), mode: mode);
+    expect(find.text('Place: Main'), findsOneWidget);
+    expect(s.toMakePlaces.first, isNull, reason: 'the server chooses first');
+    await snap(t, 'to-make-places-${mode.name}');
+    await tap(t, find.bySemanticsLabel('Place: Main. Change the place'));
+    expect(find.text('All places'), findsNothing, reason: 'places only');
+    await snap(t, 'to-make-places-picker-${mode.name}');
+    await tap(t, find.text('Ikeja branch'));
+    expect(find.text('Place: Ikeja branch'), findsOneWidget);
+    expect(s.toMakePlaces.last, _ikeja);
+    expect(find.text('Parfait'), findsNothing);
+    await tap(t, find.bySemanticsLabel('10 more Jollof rice made'));
+    expect(s.sent.last, 'POST /v1/order-items/jollof/made {"add":10,"place_id":"$_ikeja"}');
+  });
+  }
+
+  testWidgets('To make today: one place, or staff limited to one of two: no chip', (t) async {
+    final one = _Server();
+    await show(t, ToMakePage(auth: auth(one)));
+    expect(find.textContaining('Place:'), findsNothing);
+    final limited = _Server(two: true)..mine = [_ikeja];
+    await show(t, ToMakePage(auth: auth(limited)));
+    expect(find.textContaining('Place:'), findsNothing);
+    expect(find.text('Ikeja branch'), findsOneWidget, reason: 'their place named under the title');
   });
 
   testWidgets('To make today is not shown when nothing is made daily or to order; never read on polls', (t) async {

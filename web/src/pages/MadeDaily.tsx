@@ -57,6 +57,8 @@ import {
 } from "../lib/madeDaily";
 import { naira } from "../lib/invoices";
 import { SETTINGS_PATH, type OrderSettingsView } from "../lib/orderSettings";
+import { toMakePlaceOptions } from "../lib/orderPlaces";
+import type { OrdersToday } from "../lib/orderQueue";
 import type { StockView } from "../lib/stock";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useLoad } from "../ui";
 
@@ -534,7 +536,20 @@ export function ToMakePage() {
 }
 
 function ToMake() {
-  const view = useLoad(() => get<ToMakeView>(toMakePath()), []);
+  // The place: ?place=, else the one the answer is for (the caller's first).
+  const [params, setParams] = useSearchParams();
+  const chosen = params.get("place") ?? "";
+  const view = useLoad(() => get<ToMakeView>(toMakePath(chosen || undefined)), [chosen]);
+  // The places to choose from, when the caller works two or more.
+  const today = useLoad(() => get<OrdersToday>("/v1/orders/today").catch(() => null), []);
+  const placeOptions = toMakePlaceOptions(today.data?.places);
+  const at = chosen || view.data?.place_id || "";
+  const choosePlace = (id: string) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set("place", id);
+    else next.delete("place");
+    setParams(next, { replace: true });
+  };
   const reload = useCallback(() => view.reload(), [view.reload]);
   useEvery15s(reload);
   // The items with "+10 made" on its way: each its own, so one ending
@@ -550,7 +565,8 @@ function ToMake() {
     setBusy((b) => new Set(b).add(id));
     setError(undefined);
     try {
-      const r = await post<{ made: number }>(madePath(id), { add });
+      const place = shown.current?.place_id;
+      const r = await post<{ made: number }>(madePath(id), { add, ...(place ? { place_id: place } : {}) });
       setMade((m) => ({ ...m, [id]: { made: r.made, over: shown.current } }));
       view.reload();
     } catch (e) {
@@ -568,6 +584,18 @@ function ToMake() {
     <>
       <Back />
       <PageHeader title="To make today" description="What is sold today and still to make, for each item made daily or to order, and how many are left of what you count." />
+      {placeOptions.length > 0 && (
+        <label className="oq-place" data-testid="tm-place-pick">
+          <span>Place:</span>
+          <select value={placeOptions.some((o) => o.value === at) ? at : (placeOptions[0]?.value ?? "")} onChange={(e) => choosePlace(e.target.value)}>
+            {placeOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <ErrorBox error={view.error ?? error} />
       {!view.data && !view.error && <Skeleton rows={5} label="Loading what to make today…" />}
       {view.data && sections.length === 0 && (

@@ -57,6 +57,8 @@ const PAGES = [
   "/storefront/fronts",
   "/orders",
   "/orders/settings",
+  "/orders/settings/places/new",
+  "/orders/settings/staff",
   "/orders/to-make",
   "/orders/send-back",
   "/orders/items/a11y-parfait?name=Parfait",

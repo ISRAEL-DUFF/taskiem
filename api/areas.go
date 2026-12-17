@@ -44,6 +44,7 @@ var areaPaths = []struct {
 	{"/v1/order-items", areas.Orders},
 	{"/v1/order-places", areas.Orders},
 	{"/v1/order-notices", areas.Orders},
+	{"/v1/order-staff", areas.Orders},             // who works where (order_places.go)
 	{"/v1/storefront/part-refunds", areas.Orders}, // items taken off paid orders (order_made_daily.go)
 
 	{"/v1/storefront", areas.Storefront},

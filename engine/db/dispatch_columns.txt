@@ -2084,3 +2084,11 @@ storefront_order_stages.stage
 storefront_order_stages.place_id
 storefront_order_stages.at
 storefront_order_stages.id
+business_places.zones
+business_places.pickup
+business_places.position
+business_places.retired_at
+business_places.created_at
+business_places.name
+business_places.address
+business_places.hours

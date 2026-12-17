@@ -218,6 +218,8 @@ export interface ChatLinkCard {
   choices?: ("whatsapp" | "taskiem")[];
 }
 
+import type { PickupPlace } from "./orderPlaces";
+
 /** An item of their shop. */
 export interface ShopItem {
   id: string;
@@ -252,6 +254,9 @@ export interface TheirShop {
   pickup: boolean;
   delivery: boolean;
   zones: ShopZone[];
+  /** Where an order may be collected, when the business has two or more
+   * pickup points: an order for pickup names one (pickup_place_id). */
+  pickup_places?: PickupPlace[];
   payment: "at_order" | "after_accept" | "none" | string;
 }
 

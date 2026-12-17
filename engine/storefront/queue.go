@@ -18,7 +18,8 @@ type QueueQuery struct {
 	// lists every day's; done and cancelled only Day's.
 	Stages []string
 	Day    time.Time
-	Place  *uuid.UUID
+	// Places: only these places' orders; nil, every place's.
+	Places []uuid.UUID
 	// Linked: only linked businesses' orders (true), only customers'
 	// (false), or both (nil).
 	Linked *bool
@@ -50,8 +51,8 @@ func (o *Orders) QueueTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, q Que
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
-	if q.Place != nil {
-		where = append(where, `place_id = `+arg(*q.Place))
+	if q.Places != nil {
+		where = append(where, `place_id = ANY (`+arg(q.Places)+`)`)
 	}
 	if q.Linked != nil {
 		if *q.Linked {

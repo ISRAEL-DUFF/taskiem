@@ -30,6 +30,7 @@ import {
   type OrderSettingsView,
 } from "../lib/orderSettings";
 import { ErrorBox, Field, Items, PageHeader, Row, Skeleton, useLoad } from "../ui";
+import { PlacesSection } from "./OrderPlaces";
 
 export function OrderSettingsPage() {
   const { can } = useAuth();
@@ -73,6 +74,7 @@ function Loaded({ view, notice, setNotice }: { view: OrderSettingsView; notice: 
           </div>
         )}
       </div>
+      <PlacesSection places={places} />
       <AutoAccept places={places} setPlaces={setPlaces} onNotice={setNotice} />
       <Working start={view.settings} onNotice={setNotice} />
       <Customers places={places} setPlaces={setPlaces} onNotice={setNotice} />

@@ -257,6 +257,21 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A member limited to places decides only their places' orders (phase 7).
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var place *uuid.UUID
+		err := tx.QueryRow(r.Context(), `SELECT place_id FROM storefront_orders WHERE tenant_id = $1 AND run_id = $2`, p.TenantID, run).Scan(&place)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return orderInMyPlacesTx(r.Context(), tx, p, place)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	ref := runtime.RunRef{ID: run, TenantID: p.TenantID}
 	vote := runtime.Vote{UserID: p.UserID, Roles: s.orderVoteRoles(r.Context(), p, run, step), Decision: req.Decision, Channel: "web", IP: clientIP(r)}
 	// Eligibility first: a vote that would be refused anyway does not use

@@ -338,3 +338,52 @@ or SMS customer hears three messages for an order delivered that was not
 paid online: accepted, on its way, delivered. What asks something of the
 customer is always sent: a link to pay, paying at the door, a price
 change, an item taken off with what goes back.
+
+## Phase 7: places, for businesses with several (migration 01519)
+
+Every business has its main place, made with its first order, never shown
+while it is the only one: a one-place business sees nothing of this phase.
+A business adds a branch or a pickup point in Settings › Places
+(`POST /v1/order-places`): its name, address, whether customers collect
+there, the shop's delivery areas it serves, and its opening hours (as the
+shop card's; none, the shop's). A place's page changes the same and its
+auto-accept and usual wait (`PUT /v1/order-places/{id}`); the places are
+put in order (`PUT /v1/order-places {order}`); a place is taken off
+(`DELETE`), never the main one, its open orders moving to the main place.
+
+Where an order goes (`taskiem_route_place`, at recording and in the
+new-order trigger for any order that names none):
+
+- for pickup, the pickup point its customer chose, when it is one of the
+  business's live pickup points;
+- for delivery, the first place (main first, then in the business's
+  order) serving its area;
+- anything else, and any choice that is not a place, the main place.
+
+The customer chooses where to collect only when two or more places take
+pickups: in the app (`pickup_places` on their shop, `pickup_place_id` on
+the order) and on the shop's page (Pick up from, `taskiem_public_pickup_places`,
+read live, not from the published copy). With one, it is where they
+collect, as before. The ready message names the place when there are
+several: "Ada Stores: your order AD-K7Q2PM is ready at Lekki shop, 4
+Admiralty Way." (`customer.order_ready_at`). In WhatsApp ordering the
+customer is not asked yet: such an order goes to the main place.
+
+Staff by place (`member_places`; `GET /v1/order-staff`, `PUT
+/v1/order-staff/{user} {place_ids}`, none: every place). Those who run
+the shop (storefront.manage) always work every place and cannot be
+limited. A member limited to places:
+
+- sees only their places' orders in the queue, and their counts in its
+  tabs, the pinned bar (`/v1/orders/today`), the day's card and the day's
+  record; the Orders place picker lists only their places, and none with
+  one;
+- takes, moves, accepts or declines only their places' orders (403, or in
+  a batch "It is another place's order.");
+- is never told of another place's requests, one by one or in summaries;
+- opens To make today, out for today and made on their first place, and
+  may pick only theirs.
+
+Each place keeps its own daily counts and its own out for today (phase 5):
+an item sells out for customers only when every place is out, and a made
+to order item's day cap is the business's across places.

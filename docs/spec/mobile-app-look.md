@@ -770,6 +770,38 @@ three sections, each change saved at once:
 To accept's empty line, for those who see the settings, says "Nothing to
 accept. Auto-accept is on." while any place accepts by itself.
 
+
+### Places (17 December 2026)
+
+A busy day, phase 7 (docs/spec/busy-day.md; the drawing "Places for
+businesses with several"). `chat/order_places.dart`:
+
+- **Orders settings** gains a Places row for those who run the shop: "Add a
+  branch or pickup point" with one place, "N places" with more. With two
+  or more places, the Auto-accept and Customers switches move from Orders
+  settings to each place's own page.
+- **Places** (`PlacesPage`): flat rows, a grey shop icon, the name, then
+  "address · Pickup here" or "Delivery only", then its areas · N staff; the
+  main place marked "Main" at the row's end. With two or more, a soft note
+  on where a new order goes and a Staff by place row. A + in the head and
+  one filled Add a place button.
+- **A place's page** (`PlacePage`, also a new place): Name and Address
+  fields; Orders it takes (Customers can pick up here, a switch; Delivery
+  areas it serves, pills from the shop's areas, green when on); How it
+  runs (Opening hours, the Discover hours sheet reused, "Use your shop's
+  hours"; Accept orders by itself; Show customers the usual wait; Staff
+  here); Save; Close this place in red, never for the main place, asked
+  first.
+- **Staff by place** (`StaffByPlacePage`): each member's face, name, role
+  · places; those who run the shop "All places", no tap; others open a
+  sheet of round ticks (All places, each place) and Save.
+- **The place chip** (`TkPickChip`, the kit): "Place: All places ▾" above
+  the Orders tab's stage chips and on To make today (places only), only
+  when the person works two or more places; its sheet shows each place's
+  to accept. Under All places an order's line starts with its place.
+- **Checkout**: with two or more pickup points and pickup chosen, "Pick up
+  from" rows (name, address · hours) with a tick; placing without one
+  says "Choose where you'll pick it up."
 ### Calm: the four drawn screens (phase 1)
 
 - **Today** (`chat/today_tab.dart`): the greeting at 22; the money in today

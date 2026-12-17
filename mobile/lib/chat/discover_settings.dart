@@ -335,8 +335,11 @@ class _Preview extends StatelessWidget {
 /// The listing's own opening hours: each day open or closed, with every
 /// opening it has (a lunch break makes two), each from and to (HH:MM).
 class DiscoverHoursSheet extends StatefulWidget {
-  const DiscoverHoursSheet({super.key, required this.hours});
+  const DiscoverHoursSheet({super.key, required this.hours, this.crumb = 'Discover'});
   final Map<String, dynamic>? hours;
+
+  /// The page it is opened from (Discover; a place's, order_places.dart).
+  final String crumb;
 
   @override
   State<DiscoverHoursSheet> createState() => _DiscoverHoursSheetState();
@@ -426,7 +429,7 @@ class _DiscoverHoursSheetState extends State<DiscoverHoursSheet> {
     final t = TkTheme.tokens(context);
     return TkFormSheet(
       title: 'Opening hours',
-      crumb: 'Discover',
+      crumb: widget.crumb,
       action: 'Save',
       onAction: _save,
       children: [
