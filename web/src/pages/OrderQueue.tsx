@@ -44,6 +44,7 @@ import {
   type Stage,
 } from "../lib/orderQueue";
 import { SETTINGS_PATH, emptyStageWords, someAutoAccept, type OrderSettingsView } from "../lib/orderSettings";
+import { SendBackCallout } from "./MadeDaily";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, useLiveRefresh, useLoad } from "../ui";
 
 /** Who may work the orders (the queue's own permission). */
@@ -293,7 +294,15 @@ function Queue() {
 
   return (
     <>
-      <PageHeader title="Orders" />
+      <PageHeader
+        title="Orders"
+        actions={
+          <Link className="button" to="/orders/to-make" data-testid="to-make-link">
+            To make today
+          </Link>
+        }
+      />
+      <SendBackCallout />
       <div className="oq">
         <aside className="oq-side" aria-label="Stages and places">
           <nav aria-label="Stages">

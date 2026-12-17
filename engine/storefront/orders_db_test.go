@@ -33,6 +33,21 @@ type fakePay struct {
 	// refunded counts refunds per payment; refuse makes them fail.
 	refunded map[string]int
 	refuse   string
+	// parts are the part refunds asked for, per payment.
+	parts map[string][]int64
+}
+
+func (f *fakePay) RefundPart(_ context.Context, _ uuid.UUID, _ string, ref string, kobo int64, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuse != "" {
+		return "", fmt.Errorf("paystack: %s: %w", f.refuse, effects.ErrFatal)
+	}
+	if f.parts == nil {
+		f.parts = map[string][]int64{}
+	}
+	f.parts[ref] = append(f.parts[ref], kobo)
+	return "pending", nil
 }
 
 func (f *fakePay) Create(_ context.Context, _ uuid.UUID, _ string, r storefront.PaymentRequest) (string, string, error) {

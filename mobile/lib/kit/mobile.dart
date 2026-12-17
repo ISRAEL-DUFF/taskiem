@@ -798,6 +798,7 @@ class TkListRow extends StatelessWidget {
     this.statusAccent,
     this.level,
     this.levelColor,
+    this.levelAfter,
     this.trailing,
     this.face,
     this.chevron = true,
@@ -899,6 +900,10 @@ class TkListRow extends StatelessWidget {
   /// under the line; null for none.
   final double? level;
   final Color? levelColor;
+
+  /// A faint second part after [level] (sold, not made yet), in its
+  /// colour; none when null.
+  final double? levelAfter;
   final String title;
   final String sub;
   final String? letters;
@@ -1060,9 +1065,15 @@ class TkListRow extends StatelessWidget {
                                   fit: StackFit.expand,
                                   children: [
                                     ColoredBox(color: t.tkSoft),
+                                    if (levelAfter != null && levelAfter! > 0)
+                                      FractionallySizedBox(
+                                        alignment: Alignment.centerLeft,
+                                        widthFactor: (level! + levelAfter!).clamp(0.02, 1.0),
+                                        child: ColoredBox(color: (levelColor ?? look.lime).withValues(alpha: 0.3)),
+                                      ),
                                     FractionallySizedBox(
                                       alignment: Alignment.centerLeft,
-                                      widthFactor: level!.clamp(0.02, 1.0),
+                                      widthFactor: level!.clamp(levelAfter == null ? 0.02 : 0.0, 1.0),
                                       child: ColoredBox(color: levelColor ?? look.lime),
                                     ),
                                   ],

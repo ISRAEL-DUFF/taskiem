@@ -100,9 +100,12 @@ class _TkToolFormState extends State<TkToolForm> {
       children: [
         Expanded(
           // `fieldset[disabled]`: shown, not to be changed.
-          child: IgnorePointer(
-            ignoring: !widget.canEdit,
-            child: TkFormBody(children: [...widget.children, if (_error != null) TkErrorBox(_error!)]),
+          // A part that works by itself (TkFormLive) stays pressable.
+          child: TkFormBody(
+            children: [
+              for (final c in widget.children) c is TkFormLive ? c : IgnorePointer(ignoring: !widget.canEdit, child: c),
+              if (_error != null) TkErrorBox(_error!),
+            ],
           ),
         ),
         TkSheetFoot(
@@ -128,6 +131,17 @@ class _TkToolFormState extends State<TkToolForm> {
       ],
     );
   }
+}
+
+/// A part of a [TkToolForm] that saves by itself (how an item is sold,
+/// We're out for today): pressable for whoever may use it, even where the
+/// form is only to be seen.
+class TkFormLive extends StatelessWidget {
+  const TkFormLive({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// A save that cannot go, said in the person's words (a check before

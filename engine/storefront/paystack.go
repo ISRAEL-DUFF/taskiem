@@ -101,6 +101,21 @@ func (p *PaystackPayments) Verify(ctx context.Context, tenant uuid.UUID, connect
 	return "pending", amount, nil
 }
 
+// RefundPart refunds kobo of a payment with the tenant's Paystack
+// connection (an item taken off a paid order).
+func (p *PaystackPayments) RefundPart(ctx context.Context, tenant uuid.UUID, connection, ref string, kobo int64, note string) (string, error) {
+	in := map[string]any{"reference": ref, "amount": kobo}
+	if note != "" {
+		in["customer_note"] = note
+	}
+	out, err := p.call(ctx, tenant, connection, "refund_transaction", in, "")
+	if err != nil {
+		return "", err
+	}
+	st, _ := out["status"].(string)
+	return st, nil
+}
+
 // Refund refunds a payment in full with the tenant's Paystack connection.
 func (p *PaystackPayments) Refund(ctx context.Context, tenant uuid.UUID, connection, ref, note string) (string, error) {
 	in := map[string]any{"reference": ref}

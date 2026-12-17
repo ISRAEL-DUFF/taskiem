@@ -3604,3 +3604,28 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
   .oq-table td.oq-tags { grid-column: 1 / -1; }
   .oq-table td.oq-tags:empty { display: none; }
 }
+
+/* What is made daily (busy day, phase 5): an item's page, the out dialog,
+   To make today and the money to send back. */
+.md-kinds { margin: 4px 0 10px; }
+.md-limits { display: grid; gap: 4px; margin: 0 0 12px; max-width: 320px; }
+.md-out > p { margin: 0 0 12px; }
+.md-orders { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.md-orders li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.md-orders li + li { border-top: 1px solid var(--border); }
+.md-orders .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.md-order-line { font-weight: 600; overflow-wrap: anywhere; }
+.md-orders .sub { font-size: 12.5px; color: var(--muted); }
+.md-primary { margin-top: 16px; }
+.md-primary button { width: 100%; }
+.md-primary .hint { margin: 6px 0 0; }
+.md-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 14px; }
+.md-confirm { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.md-confirm p { margin: 0; }
+.md-notice-line { margin: 0; }
+.md-notice-line + .md-notice-line, .md-left + .md-notice-line { margin-top: 6px; }
+.md-left { margin: 4px 0 0; padding-left: 18px; }
+.md-bar { display: flex; height: 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); overflow: hidden; margin: 6px 0 2px; max-width: 360px; }
+.md-bar-made { display: block; height: 100%; background: var(--ok); }
+.md-bar-to { display: block; height: 100%; background: var(--warn); }
+.md-callout a { font-weight: 600; color: inherit; }

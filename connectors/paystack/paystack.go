@@ -399,7 +399,8 @@ func (c *client) verifyCharge(ctx context.Context, req connector.Request) (conne
 	return connector.Response{Output: map[string]any{"reference": d["reference"], "amount": d["amount"], "status": d["status"], "currency": d["currency"]}}, nil
 }
 
-// refund refunds a payment in full (Paystack's POST /refund, no amount).
+// refund refunds a payment in full (Paystack's POST /refund, no amount),
+// or, given amount (kobo), that much of it.
 // Paystack refuses to refund a payment twice; that refusal is reported as
 // the refund already made (status "already") or, where it says only that
 // a refund is under way, as pending, so a retry never pays twice.
@@ -410,6 +411,20 @@ func (c *client) refund(ctx context.Context, req connector.Request) (connector.R
 		return connector.Response{}, fmt.Errorf("refund_transaction needs a reference: %w", effects.ErrFatal)
 	}
 	body := map[string]any{"transaction": ref}
+	switch a := in["amount"].(type) {
+	case int64:
+		if a > 0 {
+			body["amount"] = a
+		}
+	case int:
+		if a > 0 {
+			body["amount"] = a
+		}
+	case float64:
+		if a > 0 {
+			body["amount"] = int64(a)
+		}
+	}
 	for _, k := range []string{"customer_note", "merchant_note"} {
 		if v, ok := in[k].(string); ok && v != "" {
 			body[k] = v

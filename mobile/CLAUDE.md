@@ -143,6 +143,8 @@ render and compare.
 | A chat's sales (the ⋯ menu's Sales, a sale's page) | `SalesWith.customer/doc/link/person` and `openSales` (`chat/sales.dart`): `SalesListPage` and `SaleDetailPage` for every kind of chat; the menu's note from `salesNote` (`showHeadMenu(notes:)`); a link both ways `SalesWith.link(twoWay: true, side:)` (`ConversationData.salesWith`): Sales | Purchases on one page, landing by `landingSide` or the card's side, the note `salesNote(bought:, twoWay: true)`; See in chat back to the chat at the message (`CustomerData.jump`, `MyChatData.jump`, `ConversationData.jump`, `?around=`) |
 | A page's head with a line under its title ("14 sales since March 2026") | `TkPageScreen(sub:)` |
 | A cancelled record's figure | `TkListRow(amountKobo:, amountStruck: true)` |
+| Made of a limit, in a row (To make today's made and still to make) | `TkListRow(level:, levelAfter:, levelColor: look.accent)`: a thin bar, the first part in the colour, the second faint after it (`chat/made_daily.dart`) |
+| A part of a tool form that saves by itself (how an item is sold, We're out for today) | `TkFormLive(child:)` among `TkToolForm`'s children: pressable even where the form is only to be seen |
 | How many of a thing, in a row | `TkStepper(label:, what:, value:, onChanged:, max:)` (`what:` says "One more Eggs"; `max:` what is left, the + off there and a bigger number typed brought down to it) in `TkListRow(trailing:, merge: false)`; Add before the first (`TkSmallButton`). Its box cleared is not yet typed: nothing changes, and the number comes back when the box is left, or when the page's Save is tapped (it is one of the page's `TkBoxes`), so what is saved is what is shown |
 
 Icons are the mockup's own: `'b-…'` names in `lib/theme/look_icons.dart`.

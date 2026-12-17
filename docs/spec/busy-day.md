@@ -206,3 +206,48 @@ chat app), and each gets one summary at most every 5 minutes (sweep
 calms, one more summary tells of the orders since the last one, within
 half an hour. What only a person can answer (an offer, a cancellation
 request, a failed payment) goes at once whatever is chosen.
+
+## Phase 5: what is made daily (migration 01516)
+
+For what a business makes each day (parfaits, jollof, small chops) or makes
+to order (cakes), the question is "can we still make it today?".
+
+- **Counted as orders come.** `product_days` keeps each item's business
+  day at each place: `sold` (the day's orders that have it, not
+  cancelled; a trigger on `storefront_orders` keeps it as orders come,
+  change and are cancelled, for shop, app, chat and linked orders),
+  `made` (the kitchen's "+10 made", `POST /v1/order-items/{id}/made`) and
+  `out_at` (out for today).
+- **Refused at every door.** `taskiem_product_left` answers for these too:
+  a made-daily item's daily limit at the main place less what is sold
+  today, a made-to-order item's cap a day less what is taken, and 0 for
+  anything out for today; the least where it is also counted stock. Every
+  door that refuses what is sold out (the shop page, a person's chat, an
+  order read from a chat, a linked business) reads it, and the business's
+  own read (`storefront.LeftTx`) merges it, so the 201st parfait is
+  refused and the shop shows it sold out. It comes back with the
+  business's next day by itself. Places other than the main one count
+  from phase 7.
+- **An item's page** (`GET /v1/order-items/{id}/kind`) adds `today` at
+  each place: sold, made, its limit, out.
+- **We're out for today** (`POST /v1/order-items/{id}/out`, `DELETE` to
+  put it back on sale): the item is sold out at the place until tomorrow.
+  The orders not made yet that have it (to accept, waiting to be paid,
+  being made; `GET …/orders`) are kept, or, for those who run the
+  storefront:
+  - **Remove it from all**: the item is taken off each order
+    (`Orders.RemoveItem`), the rest stays, the total drops, and a customer
+    who paid more than the order now costs gets the difference back, each
+    its own record (`order_part_refunds`): through Paystack for one card
+    payment (`refund_transaction` with an amount), else owed by hand
+    (`GET /v1/storefront/part-refunds`, `POST …/{id}/refunded`). An order
+    of nothing else is declined. A linked business's order is changed from
+    the order; one being paid for or decided on by its customer now is left
+    with why. A later full refund gives back only what is left
+    (`RefundKobo` less `part_refunded_kobo`).
+  - **Decline all**: each declined (to accept) or cancelled (accepted),
+    refunded where paid, through the ordinary paths.
+  Each customer is told.
+- **To make today** (`GET /v1/orders/to-make`): each item made daily (sold,
+  made, still to make, its limit, sold out), each made to order with its
+  next jobs, and the counted items sold today with how many are left.

@@ -20970,7 +20970,7 @@ paths:
       tags:
       - Storefront
       summary: How an item is sold
-      description: 'Counted stock, made daily (with a most per place a day), made to order (with a most a day) or not limited. An item never set reads as counted where its stock is on, else not limited, with set false.'
+      description: 'Counted stock, made daily (with a most per place a day), made to order (with a most a day) or not limited. An item never set reads as counted where its stock is on, else not limited, with set false. today is its business day at each place: sold (the orders of the day that have it, not cancelled), made, its limit (daily) or cap (to order), and whether it is out for today.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -20988,7 +20988,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ItemKind'
+                $ref: '#/components/schemas/ItemKindToday'
         default:
           $ref: '#/components/responses/Error'
     put:
@@ -21024,6 +21024,305 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ItemKind'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-items/{id}/orders:
+    get:
+      operationId: itemOrders
+      tags:
+      - Storefront
+      summary: The orders not made yet that have an item
+      description: 'At a place (?place=, else the main one): the orders to accept, waiting to be paid or being made that have the item, oldest first (at most 500), each with how many of it, what it costs on the order, whether the order is paid, what taking it off gives back (refund_kobo), and whole when it is all the order has (taking it off declines the order). The customer''s name is masked.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders, count, paid, refund_kobo]
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemOrder'
+                  count:
+                    type: integer
+                  paid:
+                    type: integer
+                  refund_kobo:
+                    type: integer
+                    format: int64
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-items/{id}/out:
+    post:
+      operationId: itemOut
+      tags:
+      - Storefront
+      summary: We're out for today
+      description: 'The item is sold out at the place until the business''s next day: every door refuses it (the shop shows it sold out). orders says what becomes of the orders not made yet that have it: keep (the default), remove (taken off each, the rest of each order stays, its total drops and a paid customer gets the difference back: through Paystack for a card payment, else owed by hand under GET /v1/storefront/part-refunds; an order of nothing else is declined) or decline (each declined, or cancelled once accepted, refunded where paid). Each customer is told. remove and decline are for those who run the storefront. moved and not_moved (with why) say what was done to each order; a second call finds nothing left to do.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                orders:
+                  type: string
+                  enum: [keep, remove, decline]
+                place_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Out for today
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [out, orders, moved, not_moved, refund_card_kobo, refund_hand_kobo]
+                properties:
+                  out:
+                    type: boolean
+                  orders:
+                    type: string
+                  moved:
+                    type: array
+                    items:
+                      type: string
+                  not_moved:
+                    type: array
+                    items:
+                      type: object
+                      required: [reference, why]
+                      properties:
+                        reference:
+                          type: string
+                        why:
+                          type: string
+                  refund_card_kobo:
+                    type: integer
+                    format: int64
+                    description: Given back through Paystack
+                  refund_hand_kobo:
+                    type: integer
+                    format: int64
+                    description: To send back by hand
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: itemBackOn
+      tags:
+      - Storefront
+      summary: Back on sale today
+      description: The item is on sale again at the place (?place=, else the main one) today. Orders taken off or declined stay so.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: On sale
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [out]
+                properties:
+                  out:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/order-items/{id}/made:
+    post:
+      operationId: itemMade
+      tags:
+      - Storefront
+      summary: Count what was made today
+      description: 'add more made today at the place (+10 made); a negative add corrects a slip, never below none. 400 for 0 or past 10,000 either way.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [add]
+              properties:
+                add:
+                  type: integer
+                  minimum: -10000
+                  maximum: 10000
+                place_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Made today
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [made]
+                properties:
+                  made:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/orders/to-make:
+    get:
+      operationId: ordersToMake
+      tags:
+      - Storefront
+      summary: To make today
+      description: 'At a place (?place=, else the main one), today: each item made daily (sold, made, to_make: sold not made yet, its limit, sold_out once at its limit or out for today), each made to order with its next jobs (the oldest orders not made yet that have it, at most 5), and the counted items sold today with how many are left. Made daily first, then made to order, then counted, each by name.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: 'storefront.manage|order.handle'
+      parameters:
+      - name: place
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: To make today
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [day, items]
+                properties:
+                  day:
+                    type: string
+                    format: date
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ToMakeItem'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/part-refunds:
+    get:
+      operationId: listPartRefunds
+      tags:
+      - Storefront
+      summary: Money to send back for items taken off paid orders
+      description: 'Those still to send (due, or failed through Paystack), oldest first; ?reference= for one order''s, sent or not.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      parameters:
+      - name: reference
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The part refunds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [part_refunds]
+                properties:
+                  part_refunds:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PartRefund'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/storefront/part-refunds/{id}/refunded:
+    post:
+      operationId: markPartRefunded
+      tags:
+      - Storefront
+      summary: Mark a part refund sent
+      description: The owner sent it back from their bank; the customer is told. A second call answers the first.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartRefund'
         default:
           $ref: '#/components/responses/Error'
   /v1/orders/queue:
@@ -75943,6 +76242,129 @@ components:
               oldest:
                 type: string
                 format: date-time
+    ItemKindToday:
+      type: object
+      required: [kind, today]
+      description: ItemKind, with today at each place
+      properties:
+        kind:
+          type: string
+          enum: [counted, daily, to_order, unlimited]
+        day_cap:
+          type: integer
+        limits:
+          type: object
+          additionalProperties:
+            type: integer
+        set:
+          type: boolean
+        today:
+          type: array
+          items:
+            type: object
+            required: [place_id, sold, made, out]
+            properties:
+              place_id:
+                type: string
+                format: uuid
+              sold:
+                type: integer
+              made:
+                type: integer
+              limit:
+                type: integer
+                description: Its daily limit (made daily) or cap (made to order) there
+              out:
+                type: boolean
+                description: Out for today
+              out_at:
+                type: string
+                format: date-time
+    ItemOrder:
+      type: object
+      required: [reference, customer, kind, stage, quantity, line_kobo, paid]
+      properties:
+        reference:
+          type: string
+        customer:
+          type: string
+          description: Masked, "K•••"
+        kind:
+          type: string
+        stage:
+          type: string
+        quantity:
+          type: integer
+        line_kobo:
+          type: integer
+          format: int64
+        paid:
+          type: boolean
+        refund_kobo:
+          type: integer
+          format: int64
+        whole:
+          type: boolean
+    ToMakeItem:
+      type: object
+      required: [product_id, name, kind, sold, made, to_make, out, sold_out]
+      properties:
+        product_id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [counted, daily, to_order, unlimited]
+        sold:
+          type: integer
+        made:
+          type: integer
+        limit:
+          type: integer
+        to_make:
+          type: integer
+        out:
+          type: boolean
+        sold_out:
+          type: boolean
+        left:
+          type: integer
+          format: int64
+        next:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemOrder'
+    PartRefund:
+      type: object
+      required: [id, reference, product_id, name, amount_kobo, how, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        product_id:
+          type: string
+        name:
+          type: string
+        amount_kobo:
+          type: integer
+          format: int64
+        how:
+          type: string
+          enum: [card, hand]
+        status:
+          type: string
+          enum: [due, refunded, failed]
+        note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        done_at:
+          type: string
+          format: date-time
     ItemKind:
       type: object
       additionalProperties: false

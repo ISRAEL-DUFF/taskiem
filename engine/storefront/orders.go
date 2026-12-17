@@ -60,6 +60,8 @@ type Payments interface {
 	// Refund returns a payment in full; a second refund of the same
 	// payment reports the first.
 	Refund(ctx context.Context, tenant uuid.UUID, connection, providerRef, note string) (status string, err error)
+	// RefundPart returns part of a payment, kobo of it.
+	RefundPart(ctx context.Context, tenant uuid.UUID, connection, providerRef string, kobo int64, note string) (status string, err error)
 }
 
 // PaymentRequest is one checkout page.
@@ -229,6 +231,9 @@ type Order struct {
 	// AcceptedByItself: its place accepts every order (auto-accept), and
 	// accepted it so.
 	AcceptedByItself bool `json:"accepted_by_itself,omitempty"`
+	// PartRefundedKobo is what was given back (or is owed back) for items
+	// taken off the order once paid (RemoveItem, "We're out for today").
+	PartRefundedKobo int64 `json:"part_refunded_kobo,omitempty"`
 	// OnIt is who is on it now, filled by the order's own page.
 	OnIt        any `json:"taken,omitempty"`
 	subject     string
@@ -257,7 +262,7 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  WHEN payment_ref IS NOT NULL THEN 'card'
 	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares,
 	storefront_orders.stage, storefront_orders.place_id, storefront_orders.taken_by, storefront_orders.taken_at, storefront_orders.taken_active_at,
-	storefront_orders.accepted_by_itself`
+	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -266,7 +271,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
 		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares,
-		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself)
+		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -886,12 +891,14 @@ func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order,
 	})
 }
 
-// RefundKobo is what a refund gives back: what was paid.
+// RefundKobo is what a refund gives back: what was paid, less what was
+// already given back for items taken off it.
 func (x Order) RefundKobo() int64 {
+	paid := x.Payable()
 	if x.PaidKobo > 0 {
-		return x.PaidKobo
+		paid = x.PaidKobo
 	}
-	return x.Payable()
+	return max(paid-x.PartRefundedKobo, 0)
 }
 
 // Payable is what is paid online: the deposit, or the total.

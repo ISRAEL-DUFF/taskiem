@@ -144,11 +144,34 @@ func withoutCounts(items []Item) []Item {
 }
 
 // LeftTx puts on the business's items how many are left of each, read in
-// its scope (productstock.LeftTx).
+// its scope: a counted item's stock (productstock.LeftTx), and what is
+// made daily or to order today, or out for today (taskiem_product_left,
+// the same answer others get), the least where both hold.
 func LeftTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, items []Item) error {
-	left, err := productstock.LeftTx(ctx, tx, tenant, LeftIDs(items))
+	ids := LeftIDs(items)
+	left, err := productstock.LeftTx(ctx, tx, tenant, ids)
 	if err != nil {
 		return err
+	}
+	if len(ids) > 0 {
+		rows, err := tx.Query(ctx, `SELECT product_id, sales_left FROM taskiem_product_left($1, $2)`, tenant, ids)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			var n int64
+			if err := rows.Scan(&id, &n); err != nil {
+				return err
+			}
+			if m, ok := left[id]; !ok || n < m {
+				left[id] = n
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
 	}
 	WithLeft(items, left)
 	return nil

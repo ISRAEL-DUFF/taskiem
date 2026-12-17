@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { itemPage } from "../lib/madeDaily";
 import { useState } from "react";
 import {
   del,
@@ -539,6 +541,19 @@ export function ProductForm({
         canEdit={canEdit}
         onOpen={() => setSizesOpen(true)}
       />
+      {can("storefront.manage|order.handle") && (
+        <div className="tk-form-row">
+          <span>
+            <span className="tk-form-row-title">How it is sold</span>
+            <span className="tk-form-row-sub">
+              Counted, made daily or made to order; out for today
+            </span>
+          </span>
+          <Link className="tk-btn soft" to={itemPage(item.id, item.name)}>
+            Open<span className="sr-only"> how {item.name} is sold</span>
+          </Link>
+        </div>
+      )}
       <Switch
         label="Show on your storefront"
         hint="And on price lists you share"

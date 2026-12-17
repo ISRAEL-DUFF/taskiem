@@ -38,6 +38,7 @@ import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'bookings_page.dart' show BookingsPage;
+import 'made_daily.dart' show PartRefundsCallout, PartRefundsPage, ToMakePage, partRefundsWords;
 import 'new_order.dart';
 import 'orders_settings.dart' show OrdersSettingsPage, anyAutoAccept, orderSettingsApi;
 import 'order_take.dart' show openOrderStages;
@@ -235,6 +236,11 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   /// settings): To accept's empty line says so.
   bool _autoAccept = false;
 
+  /// Something to make today (To make today's way in) and the money to
+  /// send back for items taken off paid orders (phase 5).
+  bool _toMake = false;
+  String? _sendBack;
+
   @override
   void initState() {
     super.initState();
@@ -360,6 +366,24 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             if (mounted) setState(() => _autoAccept = anyAutoAccept(_maps(r['places'])));
           } on Object catch (_) {
             // Not on this server yet: To accept's line as before.
+          }
+        }(),
+      if (_seesQueue)
+        () async {
+          try {
+            final r = _map(await t.send('GET', '/v1/orders/to-make'));
+            if (mounted) setState(() => _toMake = _maps(r['items']).isNotEmpty);
+          } on Object catch (_) {
+            // Not on this server: no way in.
+          }
+        }(),
+      if (_setsOrders)
+        () async {
+          try {
+            final r = _map(await t.send('GET', '/v1/storefront/part-refunds'));
+            if (mounted) setState(() => _sendBack = partRefundsWords(_maps(r['part_refunds'])));
+          } on Object catch (_) {
+            // Not on this server: no note.
           }
         }(),
       if (_seesPurchases)
@@ -677,6 +701,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       under: queue ? _head(tabs) : null,
       children: [
         if (none) const TkEmpty(icon: 'orders', title: 'No orders for you here', line: 'Someone who looks after orders or stock sees them.'),
+        if (_sendBack != null) PartRefundsCallout(words: _sendBack!, onTap: () => unawaited(_go(PartRefundsPage(auth: _auth)))),
         if (queue) ..._queue(),
         if (_seesQueue && _asked.isNotEmpty) _waitingSection(_now),
         if (_seesPurchases && !_noSuppliers) _purchasesSection(_purchases == null ? const [] : firstWaiting(_purchases!, purchaseWaiting)),
@@ -710,10 +735,19 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_todayOrders > 0)
+        if (_todayOrders > 0 || _toMake)
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
-            child: Text('$_todayOrders today · ${naira(_todayKobo)}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+            padding: EdgeInsets.fromLTRB(20, 0, 16, _toMake ? 2 : 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _todayOrders > 0
+                      ? Text('$_todayOrders today · ${naira(_todayKobo)}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted))
+                      : const SizedBox.shrink(),
+                ),
+                if (_toMake) TkLink(label: 'To make today ›', bold: true, onTap: () => unawaited(_go(ToMakePage(auth: _auth)))),
+              ],
+            ),
           ),
         if (tabs.isNotEmpty)
           TkChips<String>(

@@ -381,15 +381,35 @@ func (s *Server) getItemKind(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	id := chi.URLParam(r, "id")
 	var k orderqueue.Kind
+	var today []itemDay
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		m, err := orderqueue.KindsTx(r.Context(), tx, p.TenantID, []string{id})
+		if err != nil {
+			return err
+		}
 		k = m[id]
+		set, err := orderqueue.SettingsTx(r.Context(), tx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		// Today at each place: sold, made, its limit, out for today
+		// (order_made_daily.go).
+		if _, err := mainPlaceTx(r.Context(), tx, p.TenantID); err != nil {
+			return err
+		}
+		today, err = itemDaysTx(r.Context(), tx, p.TenantID, id, set.Day(time.Now()))
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, k)
+	if today == nil {
+		today = []itemDay{}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		orderqueue.Kind
+		Today []itemDay `json:"today"`
+	}{k, today})
 }
 
 func (s *Server) putItemKind(w http.ResponseWriter, r *http.Request) {

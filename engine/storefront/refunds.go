@@ -68,7 +68,13 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 	if o.Payments == nil {
 		return ord, errors.New("storefront: no payment provider is configured")
 	}
-	_, rerr := o.Payments.Refund(ctx, tenant, name, ord.paymentRef, "Refund for "+reference)
+	var rerr error
+	if ord.PartRefundedKobo > 0 {
+		// Part of it was given back already (an item taken off it): the rest.
+		_, rerr = o.Payments.RefundPart(ctx, tenant, name, ord.paymentRef, ord.RefundKobo(), "Refund for "+reference)
+	} else {
+		_, rerr = o.Payments.Refund(ctx, tenant, name, ord.paymentRef, "Refund for "+reference)
+	}
 	if rerr != nil && !errors.Is(rerr, effects.ErrFatal) {
 		return ord, rerr // tried again
 	}
