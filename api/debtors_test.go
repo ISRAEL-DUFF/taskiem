@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"testing"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
@@ -110,7 +111,18 @@ func TestDebtors(t *testing.T) {
 	if l := owner.must(200, "GET", "/v1/debtors", nil)["debtors"].([]any); len(l) != 3 {
 		t.Errorf("ispend owes again: %v", l)
 	}
+	// From the chat's sheet: the card kept in the Taskiem chat.
+	pay["in_chat"] = true
 	admin.must(200, "POST", "/v1/debtors/payments", pay, "Idempotency-Key", "pay:2")
+	var card map[string]any
+	for _, m := range admin.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+		if m := m.(map[string]any); m["kind"] == "debt_paid" {
+			_ = json.Unmarshal([]byte(m["text"].(string)), &card)
+		}
+	}
+	if card == nil || card["name"] != "ispend" || card["how"] != "cash" || card["credit_kobo"] != float64(20000) {
+		t.Fatalf("the card in the chat: %v", card)
+	}
 
 	// A reminder to one who owes; none to one who doesn't.
 	viewer.must(403, "POST", "/v1/debtors/remind", map[string]any{"customer_id": xenosCloud})

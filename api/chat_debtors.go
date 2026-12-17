@@ -736,7 +736,7 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 		return err
 	}
 	if c.tools || c.cards() {
-		s.keepDebtCard(ctx, c, "debt_paid", debtPaidCardOf(paid, d.Customer, d.Name, d.AmountKobo))
+		s.keepDebtCard(ctx, c, "debt_paid", debtPaidCardOf(paid, d.Customer, d.Name, d.AmountKobo, d.How))
 	}
 	return nil
 }
@@ -759,13 +759,17 @@ type debtPaidCard struct {
 	CustomerID string     `json:"customer_id"`
 	Name       string     `json:"name"`
 	AmountKobo int64      `json:"amount_kobo"`
+	How        string     `json:"how"` // cash or transfer
 	Parts      []paidPart `json:"parts"`
 	OwedKobo   int64      `json:"owed_kobo"`
 	CreditKobo int64      `json:"credit_kobo"`
 }
 
-func debtPaidCardOf(paid debtPaid, customer, name string, amount int64) debtPaidCard {
-	card := debtPaidCard{EntryID: paid.Entry, CustomerID: customer, Name: name, AmountKobo: amount, Parts: []paidPart{}, OwedKobo: paid.OwedKobo, CreditKobo: paid.CreditKobo}
+func debtPaidCardOf(paid debtPaid, customer, name string, amount int64, how string) debtPaidCard {
+	if how == "" {
+		how = "cash"
+	}
+	card := debtPaidCard{EntryID: paid.Entry, CustomerID: customer, Name: name, AmountKobo: amount, How: how, Parts: []paidPart{}, OwedKobo: paid.OwedKobo, CreditKobo: paid.CreditKobo}
 	for _, x := range paid.Parts {
 		card.Parts = append(card.Parts, paidPart{InvoiceID: x.Invoice.ID, Number: x.Invoice.Number, AmountKobo: x.AmountKobo, Paid: x.Became})
 	}

@@ -7592,9 +7592,9 @@ class TaskiemMessage {
   /// you card under the answer to "who owes me", its text JSON `{total_kobo,
   /// count}` as it was asked, the list read live with GET /v1/debtors;
   /// debt_paid a payment recorded in the chat, its text JSON with `entry_id`,
-  /// `customer_id`, `name`, `amount_kobo`, `parts` (`invoice_id`, `number`,
-  /// `amount_kobo`, `paid`), `owed_kobo` (what they still owe) and
-  /// `credit_kobo` (their credit).
+  /// `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts`
+  /// (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they
+  /// still owe) and `credit_kobo` (their credit).
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step
@@ -32580,7 +32580,7 @@ class RecordDebtResponse {
 }
 
 class DebtPaymentIn {
-  const DebtPaymentIn({required this.amountKobo, this.channel, required this.customerId, this.first, this.how});
+  const DebtPaymentIn({required this.amountKobo, this.channel, required this.customerId, this.first, this.how, this.inChat});
 
   final int amountKobo;
   /// For a transfer, the account it went into (GET /v1/debtors/accounts)
@@ -32589,6 +32589,9 @@ class DebtPaymentIn {
   /// Invoices chosen to pay first, in order; the rest oldest first
   final List<String>? first;
   final String? how;
+  /// The sheet was opened from the Taskiem chat; recording keeps the payment's
+  /// card there (a debt_paid message)
+  final bool? inChat;
 
   factory DebtPaymentIn.fromJson(Map<String, dynamic> j) => DebtPaymentIn(
         amountKobo: (j['amount_kobo'] as num).toInt(),
@@ -32596,6 +32599,7 @@ class DebtPaymentIn {
         customerId: j['customer_id'] as String,
         first: j['first'] == null ? null : (j['first'] as List).map((e) => e as String).toList(),
         how: j['how'] == null ? null : j['how'] as String,
+        inChat: j['in_chat'] == null ? null : j['in_chat'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
@@ -32604,6 +32608,7 @@ class DebtPaymentIn {
         'customer_id': customerId,
         'first': ?first?.map((e) => e).toList(),
         'how': ?how,
+        'in_chat': ?inChat,
       };
 }
 

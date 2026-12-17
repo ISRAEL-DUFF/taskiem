@@ -97,6 +97,14 @@ func TestChatWhoOwesYou(t *testing.T) {
 	if c := got.cards["debtors"]; c == nil || c["total_kobo"] != float64(500000) || c["count"] != float64(1) {
 		t.Fatalf("the card: %v", got.cards)
 	}
+	// Both cards are kept in the conversation.
+	kept := map[string]bool{}
+	for _, m := range owner.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any) {
+		kept[m.(map[string]any)["kind"].(string)] = true
+	}
+	if !kept["debtors"] || !kept["debt_paid"] {
+		t.Errorf("kept: %v", kept)
+	}
 
 	// The form's picker: the customer by id, shown by name.
 	debtors := owner.must(200, "GET", "/v1/debtors", nil)["debtors"].([]any)

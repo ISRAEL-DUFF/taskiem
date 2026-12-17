@@ -45,7 +45,15 @@ ALTER TABLE invoice_customers DROP CONSTRAINT invoice_customers_customer_id_chec
 ALTER TABLE invoice_customers ADD CONSTRAINT invoice_customers_customer_id_check
   CHECK (customer_id = 'key:book:' || id::text OR (customer_id = subject_id AND (subject_id LIKE 'phone:%' OR subject_id LIKE 'email:%')));
 
+-- The Taskiem chat's Who owes you cards (api/chat_debtors.go): the list
+-- under "who owes me" and a payment recorded.
+ALTER TABLE chat_history DROP CONSTRAINT chat_history_kind_check;
+ALTER TABLE chat_history ADD CONSTRAINT chat_history_kind_check CHECK (kind IN ('text', 'button', 'voice', 'photo', 'form', 'location', 'diary', 'chart', 'menu', 'receipt', 'paid_you', 'payroll_run', 'payslip', 'pay_ready', 'payroll_add', 'sale', 'low_stock', 'reorder', 'expense', 'spending', 'money_in', 'matched', 'money_week', 'leak', 'page_order', 'account_read', 'customer_receipt', 'debtors', 'debt_paid'));
+
 -- +goose Down
+DELETE FROM chat_history WHERE kind IN ('debtors', 'debt_paid');
+ALTER TABLE chat_history DROP CONSTRAINT chat_history_kind_check;
+ALTER TABLE chat_history ADD CONSTRAINT chat_history_kind_check CHECK (kind IN ('text', 'button', 'voice', 'photo', 'form', 'location', 'diary', 'chart', 'menu', 'receipt', 'paid_you', 'payroll_run', 'payslip', 'pay_ready', 'payroll_add', 'sale', 'low_stock', 'reorder', 'expense', 'spending', 'money_in', 'matched', 'money_week', 'leak', 'page_order', 'account_read', 'customer_receipt'));
 ALTER TABLE invoice_customers DROP CONSTRAINT invoice_customers_customer_id_check;
 ALTER TABLE invoice_customers ADD CONSTRAINT invoice_customers_customer_id_check
   CHECK (customer_id = 'key:book:' || id::text OR (customer_id = subject_id AND subject_id LIKE 'phone:%')) NOT VALID;

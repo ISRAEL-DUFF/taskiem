@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -315,6 +316,9 @@ type debtPaymentIn struct {
 	First      []uuid.UUID `json:"first"`
 	How        string      `json:"how"`
 	Channel    string      `json:"channel"`
+	// InChat: the sheet was opened from the Taskiem chat; the payment's
+	// card is kept there (debt_paid), as the chat keeps one it recorded.
+	InChat bool `json:"in_chat"`
 }
 
 // planDebtPayment serves POST /v1/debtors/payment-plan: what the payment
@@ -490,7 +494,12 @@ func (s *Server) recordDebtPaymentRoute(w http.ResponseWriter, r *http.Request) 
 	for _, x := range paid.Parts {
 		parts = append(parts, paidPart{InvoiceID: x.Invoice.ID, Number: x.Invoice.Number, AmountKobo: x.AmountKobo, Paid: x.Became})
 	}
-	if paid.Fresh {
+	switch {
+	case !paid.Fresh:
+	case in.InChat && p.UserID != uuid.Nil:
+		card, _ := json.Marshal(debtPaidCardOf(paid, in.CustomerID, name, in.AmountKobo, in.How))
+		s.keepHistory(r.Context(), p.TenantID, p.UserID, "web", false, "debt_paid", string(card), nil)
+	default:
 		s.diaryChange(r.Context(), p, "Recorded "+naira(in.AmountKobo)+" paid by "+name)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entry_id": paid.Entry, "customer_id": in.CustomerID, "name": name, "amount_kobo": in.AmountKobo,
