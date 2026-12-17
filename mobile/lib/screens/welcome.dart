@@ -37,7 +37,7 @@ class WelcomeScreen extends StatefulWidget {
   /// **Sign in with email**: today's email, passkey and chat sign-in.
   final VoidCallback? onEmail;
 
-  /// **Sign up with email**, beside Sign in with email: the email sign-up
+  /// **Sign up your business with email**, under Sign in with email: the email sign-up
   /// (`SignUpScreen`), shown when the server takes email sign-ups (GET
   /// /v1/signup `enabled`), as the web's way in links it.
   final VoidCallback? onSignUp;
@@ -288,22 +288,17 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
         if (error != null) ...[const SizedBox(height: 4), TkErrorBox(error!)] else const SizedBox(height: 16),
         AuthButton(label: busy ? 'Sending…' : 'Continue', enabled: !busy, onTap: _send),
         Padding(
-          // `.way-in-other`: 14 px above, nothing below. Sign up with email
-          // beside it when the server takes email sign-ups; it wraps when
-          // the words are large.
+          // `.way-in-other`: 14 px above, nothing below.
           padding: const EdgeInsets.only(top: 14),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              AuthLink(label: 'Sign in with email', onTap: widget.onEmail, size: 13.5),
-              if (_signupOpen && widget.onSignUp != null) ...[
-                ExcludeSemantics(child: Text('  ·  ', style: tkText(size: 13.5, color: t.muted))),
-                AuthLink(label: 'Sign up with email', onTap: widget.onSignUp, size: 13.5),
-              ],
-            ],
-          ),
+          child: Center(child: AuthLink(label: 'Sign in with email', onTap: widget.onEmail, size: 13.5)),
         ),
+        // Sign up your business with email, on its own line under it, when
+        // the server takes email sign-ups (as the web's way in).
+        if (_signupOpen && widget.onSignUp != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Center(child: AuthLink(label: 'Sign up your business with email', onTap: widget.onSignUp, size: 13.5)),
+          ),
       ];
 
   List<Widget> _codeStep(TkTokens t) {

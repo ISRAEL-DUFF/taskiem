@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
 // Signing up with an email (EmailSignup, docs/onboarding.md#signup): the
-// phone is the way in, and "Sign up with email" beside "Sign in with email"
+// phone is the way in, and "Sign up your business with email" beside "Sign in with email"
 // opens the email form when the server takes it. Both themes pass axe and
 // fit a phone.
 
@@ -13,7 +13,7 @@ const json = (body: unknown, status = 200) => ({ status, contentType: "applicati
 const terms = { url: "https://taskiem.test/terms", terms_version: "2026-10", privacy_version: "2026-10" };
 
 for (const scheme of ["light", "dark"] as const)
-  test(`the phone first, Sign up with email beside it, ${scheme} theme`, async ({ page }) => {
+  test(`the phone first, Sign up your business with email beside it, ${scheme} theme`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     let sent: Record<string, unknown> | undefined;
@@ -24,7 +24,7 @@ for (const scheme of ["light", "dark"] as const)
     });
     await page.goto("/signup");
     await expect(page.getByLabel("Your phone number")).toBeVisible();
-    await page.getByRole("link", { name: "Sign up with email" }).click();
+    await page.getByRole("link", { name: "Sign up your business with email" }).click();
     await expect(page).toHaveURL(/\/signup\?with=email$/);
     const form = page.getByTestId("email-signup");
     await expect(form.getByRole("heading", { name: "Start your business" })).toBeVisible();
@@ -53,18 +53,18 @@ for (const scheme of ["light", "dark"] as const)
 test("the email form goes back to the phone", async ({ page }) => {
   await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: true, phone_codes: true })));
   await page.goto("/login");
-  await page.getByRole("link", { name: "Sign up with email" }).click();
+  await page.getByRole("link", { name: "Sign up your business with email" }).click();
   await expect(page.getByRole("heading", { name: "Start your business" })).toBeVisible();
   await page.getByRole("button", { name: "Use my phone number instead" }).click();
   await expect(page.getByLabel("Your phone number")).toBeVisible();
 });
 
-test("email sign-up off: no Sign up with email", async ({ page }) => {
+test("email sign-up off: no Sign up your business with email", async ({ page }) => {
   await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: false, phone_codes: true })));
   await page.goto("/signup");
   await expect(page.getByLabel("Your phone number")).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in with email" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign up with email" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign up your business with email" })).toHaveCount(0);
 });
 
 test("/signup?with=email opens the email form directly", async ({ page }) => {

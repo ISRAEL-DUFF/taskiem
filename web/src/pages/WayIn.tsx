@@ -157,7 +157,7 @@ export function WayIn() {
   const [terms, setTerms] = useState<TermsAsked | undefined>();
   const [slack, setSlack] = useState<string | undefined>();
   // Signing up with an email (EmailSignup): the phone is the way in, and
-  // "Sign up with email" beside "Sign in with email" (/signup?with=email)
+  // "Sign up your business with email" beside "Sign in with email" (/signup?with=email)
   // opens the email form when the server takes it. The app's way in has the
   // same link.
   const [emailSignup, setEmailSignup] = useState(false);
@@ -309,15 +309,14 @@ export function WayIn() {
         </form>
         <p className="hint way-in-other">
           <Link to={emailLink}>Sign in with email</Link>
-          {emailSignup && (
-            <>
-              {" · "}
-              <Link to="/signup?with=email" onClick={() => act.clear()}>
-                Sign up with email
-              </Link>
-            </>
-          )}
         </p>
+        {emailSignup && (
+          <p className="hint way-in-other">
+            <Link to="/signup?with=email" onClick={() => act.clear()}>
+              Sign up your business with email
+            </Link>
+          </p>
+        )}
         {slack && (
           <p className="hint way-in-other" data-testid="signup-slack">
             Your team works in Slack? <a href={slack}>Start in Slack</a>: Taskiem joins your workspace and sets up workflows for your team.

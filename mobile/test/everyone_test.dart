@@ -208,7 +208,7 @@ void main() {
     expect(find.text('Switch to a business'), findsOneWidget, reason: 'in a business: the switcher, in ⋯');
   });
 
-  testWidgets('Sign up with email sits beside Sign in with email when the server takes email sign-ups', (t) async {
+  testWidgets('Sign up your business with email sits under Sign in with email when the server takes email sign-ups', (t) async {
     phone(t);
     final server = FakeServer();
     server.answers['GET /v1/signup'] = () => _json({'enabled': true, 'phone_codes': true});
@@ -217,13 +217,13 @@ void main() {
     await settle(t);
 
     expect(find.byType(WelcomeScreen), findsOneWidget, reason: 'the phone stays the way in');
-    await press(t, 'Sign up with email');
+    await press(t, 'Sign up your business with email');
     expect(find.byType(SignUpScreen), findsOneWidget);
     await press(t, 'Sign in');
     expect(find.byType(WelcomeScreen), findsOneWidget);
   });
 
-  testWidgets('no Sign up with email when the server takes none', (t) async {
+  testWidgets('no Sign up your business with email when the server takes none', (t) async {
     phone(t);
     final server = FakeServer();
     server.answers['GET /v1/signup'] = () => _json({'enabled': false, 'phone_codes': true});
@@ -232,7 +232,7 @@ void main() {
     await settle(t);
 
     expect(find.bySemanticsLabel('Sign in with email'), findsOneWidget);
-    expect(find.bySemanticsLabel('Sign up with email'), findsNothing);
+    expect(find.bySemanticsLabel('Sign up your business with email'), findsNothing);
   });
 
   testWidgets('a locked business asks for a second proof (the password, never the PIN), then opens; a 401 there signs nobody out', (t) async {
