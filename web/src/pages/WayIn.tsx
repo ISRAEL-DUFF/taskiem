@@ -149,6 +149,11 @@ function chatCodeAtLoad(): boolean {
   return new URLSearchParams(window.location.search).has("chat");
 }
 
+/** Whether the page is /signup: signing up, so the sign-up form comes first. */
+function signupAtLoad(): boolean {
+  return window.location.pathname === "/signup";
+}
+
 export function WayIn() {
   const [step, setStep] = useState<"phone" | "code" | "new" | "business" | "email">("phone");
   const [typed, setTyped] = useState("");
@@ -195,7 +200,10 @@ export function WayIn() {
         setEmailSignup(o.enabled === true);
         // An older server does not say: codes are taken to work.
         setPhoneCodes(o.phone_codes !== false);
-        if (o.enabled === true && o.phone_codes === false && !chatCodeAtLoad()) setStep((st) => (st === "phone" ? "email" : st));
+        // Shown first on /signup (people typing it mean to sign up, not to
+        // sign in), and anywhere when no code can reach a phone here. The
+        // phone stays a link away, and /login is the phone way in.
+        if (o.enabled === true && (o.phone_codes === false || signupAtLoad()) && !chatCodeAtLoad()) setStep((st) => (st === "phone" ? "email" : st));
       },
       () => undefined,
     );

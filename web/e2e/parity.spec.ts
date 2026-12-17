@@ -99,9 +99,10 @@ const SCREENS: {
     },
   },
   {
-    // The way in: one screen for signing in and signing up (taskiem-for-everyone §5.1).
+    // The way in by phone (taskiem-for-everyone §5.1), at /login: /signup
+    // opens the email sign-up form first when signup is on (EmailSignup).
     name: "sign-up",
-    path: "/signup",
+    path: "/login",
     ready: async (p) => {
       await expect(p.getByRole("heading", { name: "Welcome to Taskiem" })).toBeVisible();
       await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

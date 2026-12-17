@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
-// Signing up with an email (EmailSignup, docs/onboarding.md#signup), the
-// fallback: shown first when the server cannot send codes to phones, and
+// Signing up with an email (EmailSignup, docs/onboarding.md#signup): first
+// on /signup and wherever the server cannot send codes to phones, and
 // offered when a code did not go. Both themes pass axe and fit a phone.
 
 // axe is put into the page as a script (a11y.ts).
@@ -64,7 +64,7 @@ test("a code that did not go offers the email form, and it goes back to the phon
   await page.setViewportSize({ width: 390, height: 800 });
   await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: true, phone_codes: true })));
   await page.route("**/v1/auth/phone/start", (r) => r.fulfill(json({ error: "this server cannot send codes to phones" }, 503)));
-  await page.goto("/signup");
+  await page.goto("/login");
   // Codes work: the phone screen as ever, no email sign-up until a code fails.
   await expect(page.getByTestId("email-instead")).toHaveCount(0);
   await page.getByLabel("Your phone number").fill("0803 123 4567");
@@ -84,4 +84,16 @@ test("email sign-up off: only the phone", async ({ page }) => {
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByTestId("email-instead")).toHaveCount(0);
+});
+
+test("/signup opens the email form even when codes reach phones; /login stays the phone", async ({ page }) => {
+  await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: true, phone_codes: true })));
+  await page.goto("/signup?start=business");
+  await expect(page.getByRole("heading", { name: "Start your business" })).toBeVisible();
+  await expect(page.getByTestId("email-signup")).not.toContainText("We can't send codes to phones yet");
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Use my phone number instead" }).click();
+  await expect(page.getByLabel("Your phone number")).toBeVisible();
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Welcome to Taskiem" })).toBeVisible();
 });
