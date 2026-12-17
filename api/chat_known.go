@@ -91,7 +91,7 @@ func (s *Server) businessKnown(ctx context.Context, c *chat, kinds []string) []u
 			// name is sealed, its search form is not. An erased customer's
 			// is "(erased)": never a name.
 			warn("customers", s.waBookIn(ctx, c, func(tx pgx.Tx) error {
-				rows, err := tx.Query(ctx, `SELECT search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)'
+				rows, err := tx.Query(ctx, `SELECT search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)' AND merged_into IS NULL
 					ORDER BY created_at DESC LIMIT $2`, c.tenant.ID, maxKnownOfKind)
 				if err != nil {
 					return err

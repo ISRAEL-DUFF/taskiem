@@ -201,7 +201,7 @@ func (s *Server) voiceNoteFind(ctx context.Context, j voiceJob) ([]VoiceLink, *t
 		if s.Invoices != nil && p.Can(PermInvoiceManage) {
 			// A customer's name is sealed; its search form is not. Joined
 			// by the id their debts and invoices carry.
-			if err := read("customer", `SELECT customer_id, search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)'
+			if err := read("customer", `SELECT customer_id, search FROM invoice_customers WHERE tenant_id = $1 AND search <> '' AND search <> '(erased)' AND merged_into IS NULL
 				ORDER BY created_at DESC LIMIT 2000`); err != nil {
 				return err
 			}

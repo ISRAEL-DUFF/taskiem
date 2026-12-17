@@ -30,7 +30,17 @@ GRANT UPDATE (undone_by, undone_at) ON customer_merges TO taskiem_app;
 ALTER TABLE invoice_customers ADD COLUMN merged_into text;
 GRANT UPDATE (merged_into) ON invoice_customers TO taskiem_app;
 
+-- What a merge moves besides invoices (whose customer, subject_id and
+-- customer_key are granted already): the customer's money, what the
+-- payers they paid as were learnt to be, and their accounts.
+GRANT UPDATE (customer_id) ON money_entry_customers TO taskiem_app;
+GRANT UPDATE (customer_id) ON money_payers TO taskiem_app;
+GRANT UPDATE (customer_id) ON customer_accounts TO taskiem_app;
+
 -- +goose Down
+REVOKE UPDATE (customer_id) ON customer_accounts FROM taskiem_app;
+REVOKE UPDATE (customer_id) ON money_payers FROM taskiem_app;
+REVOKE UPDATE (customer_id) ON money_entry_customers FROM taskiem_app;
 REVOKE UPDATE (merged_into) ON invoice_customers FROM taskiem_app;
 ALTER TABLE invoice_customers DROP COLUMN merged_into;
 DROP TABLE customer_merges;

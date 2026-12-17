@@ -364,7 +364,7 @@ func (s *Invoices) FindBookCustomers(ctx context.Context, tx pgx.Tx, tenant uuid
 		{`search LIKE $2 || '%'`, like, func(n string) bool { return strings.HasPrefix(n, q) }},
 		{`search LIKE '%' || $2 || '%'`, like, func(n string) bool { return strings.Contains(n, q) }},
 	} {
-		rows, err := tx.Query(ctx, `SELECT id FROM invoice_customers WHERE tenant_id = $1 AND `+cond.where+` ORDER BY created_at, id LIMIT 9`, tenant, cond.arg)
+		rows, err := tx.Query(ctx, `SELECT id FROM invoice_customers WHERE tenant_id = $1 AND merged_into IS NULL AND `+cond.where+` ORDER BY created_at, id LIMIT 9`, tenant, cond.arg)
 		if err != nil {
 			return nil, err
 		}
