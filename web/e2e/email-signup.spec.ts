@@ -1,43 +1,33 @@
 import { expect, test } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
-// Signing up with an email (EmailSignup, docs/onboarding.md#signup), the
-// fallback: shown first when the server cannot send codes to phones, and
-// offered when a code did not go. Both themes pass axe and fit a phone.
+// Signing up with an email (EmailSignup, docs/onboarding.md#signup): the
+// phone is the way in, and "Sign up your business with email" beside "Sign in with email"
+// opens the email form when the server takes it. Both themes pass axe and
+// fit a phone.
 
 // axe is put into the page as a script (a11y.ts).
 test.use({ bypassCSP: true });
 
-const json = (body: unknown, status = 200) => ({
-  status,
-  contentType: "application/json",
-  body: JSON.stringify(body),
-});
-const terms = {
-  url: "https://taskiem.test/terms",
-  terms_version: "2026-10",
-  privacy_version: "2026-10",
-};
+const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+const terms = { url: "https://taskiem.test/terms", terms_version: "2026-10", privacy_version: "2026-10" };
 
 for (const scheme of ["light", "dark"] as const)
-  test(`no phone codes: the email form first, ${scheme} theme`, async ({ page }) => {
+  test(`the phone first, Sign up your business with email beside it, ${scheme} theme`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.route("**/v1/signup", (r) => {
-      if (r.request().method() === "GET") return r.fulfill(json({ enabled: true, phone_codes: false, terms }));
-      return r.fallback();
-    });
     let sent: Record<string, unknown> | undefined;
     await page.route("**/v1/signup", (r) => {
-      if (r.request().method() !== "POST") return r.fallback();
+      if (r.request().method() === "GET") return r.fulfill(json({ enabled: true, phone_codes: true, terms }));
       sent = r.request().postDataJSON();
       return r.fulfill(json({ tenant_id: "t", user_id: "u", verification_sent: true }, 201));
     });
     await page.goto("/signup");
+    await expect(page.getByLabel("Your phone number")).toBeVisible();
+    await page.getByRole("link", { name: "Sign up your business with email" }).click();
+    await expect(page).toHaveURL(/\/signup\?with=email$/);
     const form = page.getByTestId("email-signup");
     await expect(form.getByRole("heading", { name: "Start your business" })).toBeVisible();
-    await expect(form).toContainText("We can't send codes to phones yet");
-    await expect(page.getByRole("button", { name: "Use my phone number instead" })).toHaveCount(0);
     const vs = await axe(page);
     expect(vs, describe(`the email sign-up (${scheme})`, vs)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -60,28 +50,25 @@ for (const scheme of ["light", "dark"] as const)
     });
   });
 
-test("a code that did not go offers the email form, and it goes back to the phone", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 800 });
+test("the email form goes back to the phone", async ({ page }) => {
   await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: true, phone_codes: true })));
-  await page.route("**/v1/auth/phone/start", (r) => r.fulfill(json({ error: "this server cannot send codes to phones" }, 503)));
-  await page.goto("/signup");
-  // Codes work: the phone screen as ever, no email sign-up until a code fails.
-  await expect(page.getByTestId("email-instead")).toHaveCount(0);
-  await page.getByLabel("Your phone number").fill("0803 123 4567");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByTestId("email-instead").getByRole("button", { name: "Sign up with your email instead" }).click();
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Sign up your business with email" }).click();
   await expect(page.getByRole("heading", { name: "Start your business" })).toBeVisible();
   await page.getByRole("button", { name: "Use my phone number instead" }).click();
   await expect(page.getByLabel("Your phone number")).toBeVisible();
 });
 
-test("email sign-up off: only the phone", async ({ page }) => {
-  await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: false, phone_codes: false })));
+test("email sign-up off: no Sign up your business with email", async ({ page }) => {
+  await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: false, phone_codes: true })));
   await page.goto("/signup");
   await expect(page.getByLabel("Your phone number")).toBeVisible();
-  await page.route("**/v1/auth/phone/start", (r) => r.fulfill(json({ error: "this server cannot send codes to phones" }, 503)));
-  await page.getByLabel("Your phone number").fill("0803 123 4567");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.getByTestId("email-instead")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in with email" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign up your business with email" })).toHaveCount(0);
+});
+
+test("/signup?with=email opens the email form directly", async ({ page }) => {
+  await page.route("**/v1/signup", (r) => r.fulfill(json({ enabled: true, phone_codes: true })));
+  await page.goto("/signup?with=email");
+  await expect(page.getByRole("heading", { name: "Start your business" })).toBeVisible();
 });

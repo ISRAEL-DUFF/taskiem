@@ -3,6 +3,7 @@
 // asking the same questions WhatsApp's sign-up asks, with its buttons. At the
 // end the business is ready and the app opens on it.
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -150,13 +151,7 @@ class _AppSignUpScreenState extends State<AppSignUpScreen> {
               // As drawn: Taskiem's mark on lime, its name, and what this is.
               child: Row(
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(color: Color(0xFFC8F169), shape: BoxShape.circle),
-                    child: TkTaskiemMark(size: 20, color: t.brand),
-                  ),
+                  ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 36, height: 36)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(

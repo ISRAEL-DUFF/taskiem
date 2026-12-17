@@ -6,24 +6,20 @@ import { BUSINESS_KINDS, type BusinessKind, startLanding } from "./StartSomethin
 
 // Signing up with an email (docs/onboarding.md#signup): the business's
 // name, the person's name, an email and a password, and what the business
-// does, sent to POST /v1/signup. The way in offers it when this server
-// cannot get a code to a phone, or a code did not go, and as a choice
-// beside the phone otherwise. The person is signed in at once and lands on
-// Get started.
+// does, sent to POST /v1/signup. The way in links it ("Sign up your business with email")
+// beside the phone. The person is signed in at once and lands on Get
+// started.
 
 /** The fewest characters a password may have (api/password.go). */
 const MIN_PASSWORD = 12;
 
 export function EmailSignup({
   terms,
-  why,
   onPhone,
 }: {
   /** The terms and privacy notice to agree to, when the server has them. */
   terms?: TermsAsked;
-  /** Why the email form is shown, said above it. */
-  why?: string;
-  /** Back to the phone, when codes can reach one. */
+  /** Back to the phone way in. */
   onPhone?: () => void;
 }) {
   const [business, setBusiness] = useState("");
@@ -41,7 +37,7 @@ export function EmailSignup({
   return (
     <div className="login card way-in" data-testid="email-signup">
       <h1>Start your business</h1>
-      <p className="way-in-line">{why ?? "Sign up with your email and a password."}</p>
+      <p className="way-in-line">For a business, with an email and a password. Only buying from or chatting with businesses? Use your phone number.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();

@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -923,13 +924,8 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
                     padding: EdgeInsets.only(top: pad.top),
                     child: SelectionHead(selection: _sel, child: ChatHeadBar(
                       onBack: widget.onBack,
-                      avatar: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(color: t.brand, shape: BoxShape.circle),
-                        alignment: Alignment.center,
-                        child: TkTaskiemMark(size: 20, color: t.brandDark),
-                      ),
+                      // Taskiem's mark, the brand's own file, round.
+                      avatar: ClipOval(child: SvgPicture.asset('assets/brand/mark.svg', width: 42, height: 42)),
                       title: 'Taskiem',
                       subtitle: d.offline ? 'Waiting for network…' : (d.chats.auth.me?.tenantName ?? 'Your assistant'),
                       typing: d.busy,
