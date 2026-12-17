@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
@@ -104,6 +105,10 @@ func (p *PaystackPayments) Verify(ctx context.Context, tenant uuid.UUID, connect
 // RefundPart refunds kobo of a payment with the tenant's Paystack
 // connection (an item taken off a paid order).
 func (p *PaystackPayments) RefundPart(ctx context.Context, tenant uuid.UUID, connection, ref string, kobo int64, note string) (string, error) {
+	if kobo <= 0 {
+		// Paystack reads no amount as all of it.
+		return "", fmt.Errorf("storefront: a part refund of %d kobo: %w", kobo, effects.ErrFatal)
+	}
 	in := map[string]any{"reference": ref, "amount": kobo}
 	if note != "" {
 		in["customer_note"] = note

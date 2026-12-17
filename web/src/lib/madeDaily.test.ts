@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "../api";
 import {
+  CHANGED_LINE,
   capLine,
   countOf,
+  declineAsk,
   declineLabel,
   handLine,
+  howSoldKey,
   itemPage,
   kindBody,
   leftLine,
@@ -13,6 +17,8 @@ import {
   orderLine,
   outBody,
   outNotice,
+  outRequest,
+  ordersChanged,
   paidWords,
   removeLabel,
   removeLine,
@@ -22,6 +28,8 @@ import {
   soldOutWords,
   stagesWords,
   toMakeSections,
+  withMade,
+  type KindView,
   type ToMakeItem,
 } from "./madeDaily";
 
@@ -55,6 +63,17 @@ describe("how an item is sold", () => {
     expect(capLine({ sold: 4, out: false })).toBe("4 today");
   });
 
+  it("starts the form again only when what is saved changes, not today's counts", () => {
+    const v: KindView = { kind: "daily", limits: { b: 5, a: 200 }, set: true, today: [{ place_id: "a", sold: 1, made: 0, out: false }] };
+    const key = howSoldKey(v);
+    expect(howSoldKey({ ...v, today: [{ place_id: "a", sold: 143, made: 120, limit: 200, out: true }] })).toBe(key);
+    expect(howSoldKey({ ...v, limits: { a: 200, b: 5 } })).toBe(key);
+    expect(howSoldKey({ ...v, limits: { a: 150, b: 5 } })).not.toBe(key);
+    expect(howSoldKey({ ...v, kind: "to_order" })).not.toBe(key);
+    expect(howSoldKey({ ...v, day_cap: 3 })).not.toBe(key);
+    expect(howSoldKey({ ...v, today: [{ place_id: "c", sold: 1, made: 0, out: false }] })).not.toBe(key);
+  });
+
   it("links an item's page", () => {
     expect(itemPage("a b", "Parfait & co")).toBe("/orders/items/a%20b?name=Parfait%20%26%20co");
     expect(itemPage("x")).toBe("/orders/items/x");
@@ -82,6 +101,24 @@ describe("we're out for today", () => {
     expect(removeLabel("Parfait", 1)).toBe("Remove Parfait from the order");
     expect(declineLabel(14)).toBe("Decline all 14");
     expect(declineLabel(1)).toBe("Decline the order");
+    expect(declineAsk(14)).toBe("Decline all 14 orders? Each customer is told it is sold out today, and those who paid get their money back.");
+    expect(declineAsk(1)).toBe("Decline the order? The customer is told it is sold out today, and gets their money back if they paid.");
+  });
+
+  it("sends what was shown with Remove and Decline", () => {
+    const list = [{ refund_kobo: 700_000 }, {}, { refund_kobo: 350_000 }, { refund_kobo: -5 }];
+    expect(outRequest("remove", list, "pl")).toEqual({ orders: "remove", place_id: "pl", expect_count: 4, expect_refund_kobo: 1_050_000 });
+    expect(outRequest("decline", list)).toEqual({ orders: "decline", expect_count: 4, expect_refund_kobo: 1_050_000 });
+    expect(outRequest("keep", list, "pl")).toEqual({ orders: "keep", place_id: "pl" });
+    expect(outRequest("remove", [])).toEqual({ orders: "remove", expect_count: 0, expect_refund_kobo: 0 });
+  });
+
+  it("knows when the orders changed meanwhile", () => {
+    expect(ordersChanged(new ApiError(409, "changed", [], { count: 15, refund_kobo: 4_900_000 }))).toEqual({ count: 15, refund_kobo: 4_900_000 });
+    expect(ordersChanged(new ApiError(409, "changed"))).toEqual({ count: 0, refund_kobo: 0 });
+    expect(ordersChanged(new ApiError(400, "bad", [], { count: 1 }))).toBeUndefined();
+    expect(ordersChanged(new Error("x"))).toBeUndefined();
+    expect(CHANGED_LINE).toBe("The orders changed while you looked. Check them again.");
   });
 
   it("says the money going back under Remove, only when there is some", () => {
@@ -89,6 +126,8 @@ describe("we're out for today", () => {
     expect(removeLine(paid)).toBe("The rest of each order stays · ₦42,000 back to 6 paid customers · each is told");
     expect(removeLine([{}, {}])).toBe("The rest of each order stays · each is told");
     expect(removeLine([{ refund_kobo: 350_000 }])).toBe("The rest of the order stays · ₦3,500 back to 1 paid customer · the customer is told");
+    // Paid but nothing to give back (paid as much as is left): not counted.
+    expect(removeLine([{ refund_kobo: 350_000 }, { refund_kobo: 0 }, {}])).toBe("The rest of each order stays · ₦3,500 back to 1 paid customer · each is told");
   });
 
   it("says what was done", () => {
@@ -96,7 +135,11 @@ describe("we're out for today", () => {
     expect(outNotice("Parfait", { orders: "remove", moved: ["A", "B"], refund_card_kobo: 500_000 })).toBe(
       "Parfait is out for today. Taken off 2 orders; each customer is told. ₦5,000 going back to cards.",
     );
-    expect(outNotice("Parfait", { orders: "decline", moved: ["A"], refund_card_kobo: 0 })).toBe("Parfait is out for today. 1 order declined; each customer is told.");
+    expect(outNotice("Parfait", { orders: "decline", moved: ["A"], refund_card_kobo: 0 })).toBe("Parfait is out for today. 1 order declined; the customer is told.");
+    expect(outNotice("Parfait", { orders: "decline", moved: ["A", "B"], refund_card_kobo: 0 })).toBe("Parfait is out for today. 2 orders declined; each customer is told.");
+    expect(outNotice("Parfait", { orders: "remove", moved: ["A"], refund_card_kobo: 350_000 })).toBe(
+      "Parfait is out for today. Taken off 1 order; the customer is told. ₦3,500 going back to the card.",
+    );
     expect(handLine(350_000)).toBe("₦3,500 to send back by hand");
   });
 });
@@ -113,6 +156,20 @@ describe("to make today", () => {
     expect(madeLine({ made: 5, to_make: 0, sold: 3 })).toBe("5 made · 0 to make · 3 sold");
     expect(madeBar({ made: 177, sold: 200, limit: 200 })).toEqual({ made: 88.5, toMake: 11.5, label: "177 made, 23 sold and not made yet" });
     expect(madeBar({ made: 0, sold: 0 })).toEqual({ made: 0, toMake: 0, label: "0 made, 0 sold and not made yet" });
+  });
+
+  it("keeps +10 made's count only until the list is read again", () => {
+    const before = {};
+    const after = {};
+    const items = [item({ product_id: "a", sold: 30, made: 10, to_make: 20 }), item({ product_id: "b", sold: 5, made: 0, to_make: 5 })];
+    // Said over the list on screen, more than it says: shown.
+    expect(withMade(items, { a: { made: 20, over: before } }, before)[0]).toMatchObject({ made: 20, to_make: 10 });
+    expect(withMade(items, { a: { made: 20, over: before } }, before)[1]).toBe(items[1]);
+    // Read again: the list is the truth, even when another device brought it down.
+    expect(withMade([item({ product_id: "a", sold: 30, made: 5, to_make: 25 })], { a: { made: 20, over: before } }, after)[0]).toMatchObject({ made: 5, to_make: 25 });
+    // Not more than the list says: the list.
+    expect(withMade(items, { a: { made: 10, over: before } }, before)[0]).toBe(items[0]);
+    expect(withMade(items, { a: { made: 40, over: before } }, before)[0]).toMatchObject({ made: 40, to_make: 0 });
   });
 
   it("says sold out in words", () => {

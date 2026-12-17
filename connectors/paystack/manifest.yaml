@@ -251,7 +251,7 @@ actions:
         status:    { type: string }
   refund_transaction:
     title: Refund a payment
-    description: Refunds a customer's payment in full, from the business's Paystack balance. Paystack refuses a second refund of the same payment, so a retry reports the first. The money reaches the customer in about 5 to 10 working days.
+    description: Refunds a customer's payment in full, or, given amount, that much of it, from the business's Paystack balance. Paystack refuses a second full refund of the same payment, so a retry of a full refund reports the first; a part refund refused (another refund of the payment still pending, or nothing left to refund) fails, since no money moved for it. The money reaches the customer in about 5 to 10 working days.
     class: reconcilable_write
     reconcile: refund_status
     compensate: null
@@ -260,6 +260,7 @@ actions:
       required: [reference]
       properties:
         reference:     { type: string, description: The payment's reference }
+        amount:        { type: integer, minimum: 1, description: "A part refund: how much of the payment, in kobo (leave out for all of it)" }
         customer_note: { type: string }
         merchant_note: { type: string }
     output:

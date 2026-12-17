@@ -146,10 +146,14 @@ type approvalTarget struct {
 	// the person's number or account there.
 	channel string
 	addr    string
-	// orderStep: a request to accept a shop order; held: not sent to its
-	// person one by one now (order_days.go, heldOrderRequestsTx).
+	// orderStep: a request to accept or to finish a shop order (its
+	// workflow's decide, done or done_paid step); held: not sent to its
+	// person one by one now (order_days.go, heldOrderRequestsTx), but told
+	// in a summary (order_held), or not at all (only what needs them).
 	orderStep bool
 	held      bool
+	quiet     bool
+	order     uuid.UUID
 }
 
 // waNotifyApprovals finds open approvals (requested in the last week) and
@@ -198,7 +202,7 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			     AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
 			     AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (o.role, 'owner')))
 			SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id, c.role,
-			       c.step_id = 'decide' AND r.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') FROM cand c
+			       c.step_id IN ('decide', 'done', 'done_paid') AND r.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') FROM cand c
 			  JOIN runs r ON r.id = c.run_id JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
 			 WHERE NOT EXISTS (SELECT 1 FROM whatsapp_notices n WHERE n.run_id = c.run_id AND n.step_id = c.step_id AND n.level = c.level AND n.user_id = c.user_id
 			                     AND n.channel = $1
@@ -254,6 +258,7 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 	}
 	allowed := map[uuid.UUID]*Principal{}
 	var errs []error
+	var held []approvalTarget
 	for _, t := range targets {
 		p, seen := allowed[t.user]
 		if !seen {
@@ -277,18 +282,39 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			continue
 		}
 		if t.held {
-			// Told in a summary instead, or only in the Orders tab: set
-			// aside for good on this channel.
-			if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-				_, err := tx.Exec(ctx, `INSERT INTO whatsapp_notices (tenant_id, run_id, step_id, level, user_id, channel, error) VALUES ($1, $2, $3, $4, $5, $6, 'summarised')
-					ON CONFLICT (run_id, step_id, level, user_id, channel) DO NOTHING`, tenant, t.run, t.step, t.level, t.user, t.channel)
-				return err
-			}); err != nil {
-				errs = append(errs, err)
-			}
+			held = append(held, t)
 			continue
 		}
 		if err := s.waQueueApproval(ctx, tenant, t); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(held) > 0 {
+		// Not sent one by one: set aside for good on this channel, and kept
+		// for the person's next summary (once, whatever the channel), or
+		// told nowhere for one who hears only what needs them. One write
+		// for them all, so a burst's thousands do not crowd the sweep.
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			for _, t := range held {
+				if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_notices (tenant_id, run_id, step_id, level, user_id, channel, error) VALUES ($1, $2, $3, $4, $5, $6, 'summarised')
+					ON CONFLICT (run_id, step_id, level, user_id, channel) DO NOTHING`, tenant, t.run, t.step, t.level, t.user, t.channel); err != nil {
+					return err
+				}
+				if t.order == uuid.Nil {
+					continue
+				}
+				var told *time.Time
+				if t.quiet {
+					now := time.Now()
+					told = &now
+				}
+				if _, err := tx.Exec(ctx, `INSERT INTO order_held (tenant_id, user_id, run_id, step_id, order_id, told_at) VALUES ($1, $2, $3, $4, $5, $6)
+					ON CONFLICT DO NOTHING`, tenant, t.user, t.run, t.step, t.order, told); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
 			errs = append(errs, err)
 		}
 	}

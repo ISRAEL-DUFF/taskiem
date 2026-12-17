@@ -199,6 +199,8 @@ type formItem struct {
 	Max       int // the most one order may take: maxQuantity, or the stock left
 	Orderable bool
 	SoldOut   bool
+	// SoldOutToday: sold out for today alone (back tomorrow).
+	SoldOutToday bool
 	// Small is the item's thumbnail, for the bag.
 	Small string
 	// Options are a Food dish's groups, a choice each (fronts F3).
@@ -929,6 +931,9 @@ func (f *formData) basket(v url.Values, items []storefront.Item, sub *storefront
 			}
 			if it.SoldOut() {
 				f.clearQty(it.ID)
+				if it.SoldOutToday {
+					return it.Name + " is sold out today. Please choose something else."
+				}
 				return it.Name + " is sold out. Please choose something else."
 			}
 			if !orderable(it) {
@@ -1104,7 +1109,7 @@ func basketItems(items []storefront.Item) []formItem {
 			continue
 		}
 		seen[it.ID] = true
-		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), Options: formOptions(it, it.ID), Small: it.Photo["320"],
+		x := formItem{N: len(out), ID: it.ID, Key: it.ID, Name: it.Name, Max: most(it), Orderable: orderable(it), SoldOut: it.SoldOut(), SoldOutToday: it.SoldOutToday, Options: formOptions(it, it.ID), Small: it.Photo["320"],
 			Size: it.VariantOf != ""}
 		if len(it.Sizes) > 0 && it.Available && !it.SoldOut() {
 			x.Choose = it.ID

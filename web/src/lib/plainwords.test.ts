@@ -124,6 +124,11 @@ const OWNER_FILES = [
   // What is made daily (busy day, phase 5): an item's page, To make today, money to send back.
   "pages/MadeDaily.tsx",
   "lib/madeDaily.ts",
+  // A busy day's Taskiem chat (busy day, phase 4): the pinned bar, the day card,
+  // and Order notifications under Settings > Notifications.
+  "pages/ChatOrderDay.tsx",
+  "lib/orderDay.ts",
+  "pages/NotificationSettings.tsx",
   "pages/StorefrontRiders.tsx",
   "pages/Dispatch.tsx",
   "pages/StorefrontStock.tsx",

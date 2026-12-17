@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -194,6 +195,27 @@ func productLeft(ctx context.Context, pool *pgxpool.Pool, tenant uuid.UUID, item
 		return err
 	}
 	storefront.WithLeft(items, left)
+	// What is sold out for today alone says so (back tomorrow).
+	var out []string
+	for _, it := range items {
+		if it.SoldOut() {
+			out = append(out, it.ID)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	rows, err = pool.Query(ctx, `SELECT product_id FROM taskiem_product_out_today($1, $2)`, tenant, out)
+	if err != nil {
+		return err
+	}
+	today, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		items[i].SoldOutToday = items[i].SoldOut() && slices.Contains(today, items[i].ID)
+	}
 	return nil
 }
 

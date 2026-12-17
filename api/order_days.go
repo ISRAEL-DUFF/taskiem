@@ -30,6 +30,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,9 +59,6 @@ const (
 	busyWindow = 5 * time.Minute
 	// summaryEvery is the least time between two summaries to a person.
 	summaryEvery = 5 * time.Minute
-	// summaryTail is how long after a summary the orders since are still
-	// summarised once the business calms.
-	summaryTail = 30 * time.Minute
 )
 
 // orderDayCard is an order_day row's body as the history keeps it (Day
@@ -146,19 +145,28 @@ func busyNowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
 	return busy, err
 }
 
-// heldOrderRequestsTx marks, of targets, the requests to accept a shop
-// order (orderStep) that their person does not get one by one now: all,
-// for those who hear only what needs them; while the business is busy,
-// those of who hear summaries when busy.
+// heldOrderRequestsTx marks, of targets, the requests to accept or finish
+// a shop order (orderStep) that their person does not get one by one now:
+// all, for those who hear only what needs them (quiet: never summarised
+// either); while the business is busy, those of who hear summaries when
+// busy (told in their next summary). Only the people who work the orders
+// choose so (they have the choice); an approver who does not work them
+// gets each request as before.
 func heldOrderRequestsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, targets []approvalTarget) error {
 	var users []uuid.UUID
+	var runs []uuid.UUID
 	for _, t := range targets {
 		if t.orderStep {
 			users = append(users, t.user)
+			runs = append(runs, t.run)
 		}
 	}
 	if len(users) == 0 {
 		return nil
+	}
+	handlers, err := orderHandlers(ctx, tx, tenant)
+	if err != nil {
+		return err
 	}
 	modes, err := orderNoticeModesTx(ctx, tx, tenant, users)
 	if err != nil {
@@ -168,13 +176,31 @@ func heldOrderRequestsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, targe
 	if err != nil {
 		return err
 	}
+	rows, err := tx.Query(ctx, `SELECT run_id, id FROM storefront_orders WHERE tenant_id = $1 AND run_id = ANY ($2)`, tenant, runs)
+	if err != nil {
+		return err
+	}
+	orders := map[uuid.UUID]uuid.UUID{}
+	for rows.Next() {
+		var run, id uuid.UUID
+		if err := rows.Scan(&run, &id); err != nil {
+			rows.Close()
+			return err
+		}
+		orders[run] = id
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for i, t := range targets {
-		if !t.orderStep {
+		if !t.orderStep || !slices.Contains(handlers, t.user) {
 			continue
 		}
+		targets[i].order = orders[t.run]
 		switch modes[t.user] {
 		case noticeNeeds:
-			targets[i].held = true
+			targets[i].held, targets[i].quiet = true, true
 		case noticeBusy:
 			targets[i].held = busy
 		}
@@ -204,7 +230,7 @@ func (s *Server) OrderDaysTick(ctx context.Context, now time.Time) (int, error) 
 		tenant uuid.UUID
 		day    time.Time
 	}
-	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, day FROM taskiem_order_days_due(200)`)
+	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, day FROM taskiem_order_days_due(200, $1)`, now)
 	if err != nil {
 		return 0, err
 	}
@@ -248,12 +274,15 @@ func (s *Server) orderDayFor(ctx context.Context, tenant uuid.UUID, day, now tim
 		if err != nil {
 			return err
 		}
+		if carded != nil && closed != nil {
+			return nil // another replica did it
+		}
 		set, err := orderqueue.SettingsTx(ctx, tx, tenant)
 		if err != nil {
 			return err
 		}
 		today := set.Day(now).Format(time.DateOnly)
-		if key > today {
+		if key > today || (carded != nil && key == today) {
 			return nil // a day still to come: an order after the day end counts on it
 		}
 		people, err := orderHandlers(ctx, tx, tenant)
@@ -270,6 +299,10 @@ func (s *Server) orderDayFor(ctx context.Context, tenant uuid.UUID, day, now tim
 					b, _ := json.Marshal(orderDayCard{Day: key})
 					for _, u := range people {
 						if err := s.keepCardTx(ctx, tx, tenant, u, "order_day", string(b)); err != nil {
+							return err
+						}
+						if _, err := tx.Exec(ctx, `INSERT INTO order_day_cards (tenant_id, user_id, day) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+							tenant, u, day); err != nil {
 							return err
 						}
 					}
@@ -309,28 +342,63 @@ func (s *Server) orderDayFor(ctx context.Context, tenant uuid.UUID, day, now tim
 		return record != nil, err
 	}
 	if len(tell) > 0 {
-		title, body := dayRecordWords(day, *record)
+		rec := *record
 		s.tellPeopleSent(ctx, tenant, func(pgx.Tx) ([]uuid.UUID, error) { return tell, nil }, "order:day:"+key, "/orders",
-			func(lang.Tag) (string, string) { return title, body }, nil, nil)
+			func(l lang.Tag) (string, string) { return dayRecordWords(l, day, rec) }, nil, nil)
 	}
 	return true, nil
 }
 
-// dayRecordWords is a day's record: "Monday: 188 orders", "₦1,021,500 ·
-// 182 done · 4 cancelled".
-func dayRecordWords(day time.Time, c dayCounts) (string, string) {
-	title := fmt.Sprintf("%s: %s", day.Format("Monday"), plural(int(c.Orders), "order"))
-	body := fmt.Sprintf("%s · %d done", naira(c.TotalKobo), c.Done)
+// lateDayCardTx gives today's card to a person who works the orders and
+// has none (they started working them after the day's first order), as
+// their Taskiem chat is read.
+func (s *Server) lateDayCardTx(ctx context.Context, tx pgx.Tx, p *Principal) error {
+	if !p.Can(PermOrders) || p.UserID == uuid.Nil {
+		return nil
+	}
+	var day *time.Time
+	err := tx.QueryRow(ctx, `SELECT d.day FROM order_days d
+		WHERE d.tenant_id = $1 AND d.carded_at IS NOT NULL AND d.closed_at IS NULL
+		  AND d.day = taskiem_business_day(now(), COALESCE((SELECT s.day_end FROM order_settings s WHERE s.tenant_id = $1), '22:00'))
+		  AND NOT EXISTS (SELECT 1 FROM order_day_cards c WHERE c.tenant_id = $1 AND c.user_id = $2 AND c.day = d.day)`, p.TenantID, p.UserID).Scan(&day)
+	if errors.Is(err, pgx.ErrNoRows) || day == nil {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if on, err := chatToolsOn(ctx, tx, p.TenantID); err != nil || !on {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO order_day_cards (tenant_id, user_id, day) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, p.TenantID, p.UserID, *day)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	b, _ := json.Marshal(orderDayCard{Day: day.Format(time.DateOnly)})
+	return s.keepCardTx(ctx, tx, p.TenantID, p.UserID, "order_day", string(b))
+}
+
+// dayRecordWords is a day's record in l: "Monday: 188 orders",
+// "₦1,021,500 · 182 done · 4 cancelled".
+func dayRecordWords(l lang.Tag, day time.Time, c dayCounts) (string, string) {
+	orders := tr(l, "orders.count_many", "n", strconv.FormatInt(c.Orders, 10))
+	if c.Orders == 1 {
+		orders = tr(l, "orders.count_one")
+	}
+	title := tr(l, "orders.day_record.title", "day", tr(l, "wd.day."+strings.ToLower(day.Weekday().String())), "orders", orders)
+	body := tr(l, "orders.day_record.body", "total", naira(c.TotalKobo), "done", strconv.FormatInt(c.Done, 10))
 	if c.Cancelled > 0 {
-		body += fmt.Sprintf(" · %d cancelled", c.Cancelled)
+		body += " · " + tr(l, "orders.day_record.cancelled", "n", strconv.FormatInt(c.Cancelled, 10))
 	}
 	return title, body
 }
 
-// OrderSummariesTick sends the busy summaries due at now: to each person
-// who hears summaries when busy, at a business busy now or summarised
-// lately with orders since, at most one every summaryEvery. It answers
-// how many it sent.
+// OrderSummariesTick sends the summaries due at now: to each person who
+// hears of orders in summaries when busy, of the requests held for them
+// (order_held) and not yet told, at most one every summaryEvery. Once the
+// business calms, what was held last goes in one more summary, and no
+// summary follows until something is held again. It answers how many it
+// sent.
 func (s *Server) OrderSummariesTick(ctx context.Context, now time.Time) (int, error) {
 	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_order_summaries_due()`)
 	if err != nil {
@@ -355,94 +423,163 @@ func (s *Server) OrderSummariesTick(ctx context.Context, now time.Time) (int, er
 	return sent, errors.Join(errs...)
 }
 
-// orderSummary is what one summary tells.
+// orderSummary is what one summary tells: the new orders (to accept, or
+// accepted by themselves) and their total, and the orders to finish.
 type orderSummary struct {
-	Orders, TotalKobo, ByThemselves, Waiting int64
+	Orders, TotalKobo, ByThemselves, Waiting, ToFinish int64
 }
 
-// summaryWords is a summary: "12 new orders · ₦184,000", "9 accepted by
-// themselves · 3 waiting".
-func summaryWords(m orderSummary) (string, string) {
-	title := plural(int(m.Orders), "new order") + " · " + naira(m.TotalKobo)
+// summaryWords is a summary in l: "12 new orders · ₦184,000", "9
+// accepted by themselves · 3 waiting"; "2 orders to finish" for orders
+// asked to be marked done.
+func summaryWords(l lang.Tag, m orderSummary) (string, string) {
+	n := func(v int64) string { return strconv.FormatInt(v, 10) }
 	var parts []string
 	if m.ByThemselves > 0 {
-		parts = append(parts, fmt.Sprintf("%d accepted by themselves", m.ByThemselves))
+		parts = append(parts, tr(l, "orders.summary.by_itself", "n", n(m.ByThemselves)))
 	}
 	if m.Waiting > 0 {
-		parts = append(parts, fmt.Sprintf("%d waiting", m.Waiting))
+		parts = append(parts, tr(l, "orders.summary.waiting", "n", n(m.Waiting)))
 	}
-	return title, strings.Join(parts, " · ")
+	if m.Orders == 0 {
+		title := tr(l, "orders.summary.finish_many", "n", n(m.ToFinish))
+		if m.ToFinish == 1 {
+			title = tr(l, "orders.summary.finish_one")
+		}
+		return title, strings.Join(parts, " · ")
+	}
+	if m.ToFinish > 0 {
+		parts = append(parts, tr(l, "orders.summary.to_finish", "n", n(m.ToFinish)))
+	}
+	title := tr(l, "orders.summary.new_many", "n", n(m.Orders))
+	if m.Orders == 1 {
+		title = tr(l, "orders.summary.new_one")
+	}
+	return title + " · " + naira(m.TotalKobo), strings.Join(parts, " · ")
 }
 
-// orderSummariesFor sends a business's summaries due at now.
+// orderSummariesFor sends a business's summaries due at now: each in its
+// person's own transaction, which takes what was held for them (so two
+// replicas never tell the same twice) and sends after it is kept.
 func (s *Server) orderSummariesFor(ctx context.Context, tenant uuid.UUID, now time.Time) (int, error) {
-	type told struct {
-		user uuid.UUID
-		sum  orderSummary
-	}
-	var out []told
-	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		busy, err := busyNowTx(ctx, tx, tenant)
+	var people []uuid.UUID
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT DISTINCT user_id FROM order_held WHERE tenant_id = $1 AND told_at IS NULL`, tenant)
 		if err != nil {
 			return err
 		}
-		people, err := orderHandlers(ctx, tx, tenant)
-		if err != nil {
-			return err
-		}
-		modes, err := orderNoticeModesTx(ctx, tx, tenant, people)
-		if err != nil {
-			return err
-		}
-		for _, u := range people {
-			if modes[u] != noticeBusy {
-				continue
-			}
-			var toldTo, sentAt time.Time
-			err := tx.QueryRow(ctx, `SELECT told_to, sent_at FROM order_summaries WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE`, tenant, u).Scan(&toldTo, &sentAt)
-			had := err == nil
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			if had && now.Sub(sentAt) < summaryEvery {
-				continue
-			}
-			// The orders since the last summary, or, the first time, those
-			// that made the business busy.
-			from := now.Add(-busyWindow)
-			if had && now.Sub(sentAt) < summaryTail {
-				from = toldTo
-			} else if !busy {
-				continue
-			}
-			var m orderSummary
-			if err := tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(total_kobo), 0)::bigint,
-				count(*) FILTER (WHERE accepted_by_itself), count(*) FILTER (WHERE stage = $4)
-				FROM storefront_orders WHERE tenant_id = $1 AND created_at > $2 AND created_at <= $3 AND kind NOT IN ('enquiry', 'callback')`,
-				tenant, from, now, orderqueue.ToAccept).Scan(&m.Orders, &m.TotalKobo, &m.ByThemselves, &m.Waiting); err != nil {
-				return err
-			}
-			if m.Orders == 0 {
-				continue
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO order_summaries (tenant_id, user_id, told_to, sent_at) VALUES ($1, $2, $3, $3)
-				ON CONFLICT (tenant_id, user_id) DO UPDATE SET told_to = EXCLUDED.told_to, sent_at = EXCLUDED.sent_at`, tenant, u, now); err != nil {
-				return err
-			}
-			out = append(out, told{user: u, sum: m})
-		}
-		return nil
-	})
-	if err != nil {
+		people, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		return err
+	}); err != nil {
 		return 0, err
 	}
-	for _, t := range out {
-		title, body := summaryWords(t.sum)
-		user := t.user
+	sent := 0
+	var errs []error
+	for _, u := range people {
+		var sum orderSummary
+		tell := false
+		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			// The person's summary row, made to be locked: the first summary
+			// as every later one.
+			if _, err := tx.Exec(ctx, `INSERT INTO order_summaries (tenant_id, user_id, told_to, sent_at) VALUES ($1, $2, '1970-01-01', '1970-01-01')
+				ON CONFLICT DO NOTHING`, tenant, u); err != nil {
+				return err
+			}
+			var sentAt time.Time
+			if err := tx.QueryRow(ctx, `SELECT sent_at FROM order_summaries WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE`, tenant, u).Scan(&sentAt); err != nil {
+				return err
+			}
+			if now.Sub(sentAt) < summaryEvery {
+				return nil // the next look, once five minutes are up
+			}
+			modes, err := orderNoticeModesTx(ctx, tx, tenant, []uuid.UUID{u})
+			if err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx, `UPDATE order_held SET told_at = $3 WHERE tenant_id = $1 AND user_id = $2 AND told_at IS NULL
+				RETURNING order_id, step_id`, tenant, u, now)
+			if err != nil {
+				return err
+			}
+			type heldRow struct {
+				order uuid.UUID
+				step  string
+			}
+			held, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (heldRow, error) {
+				var h heldRow
+				return h, r.Scan(&h.order, &h.step)
+			})
+			if err != nil || len(held) == 0 {
+				return err
+			}
+			if modes[u] == noticeNeeds {
+				return nil // chose quiet since: told nowhere
+			}
+			fresh, finish := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+			var ids []uuid.UUID
+			for _, h := range held {
+				if !fresh[h.order] && !finish[h.order] {
+					ids = append(ids, h.order)
+				}
+				if h.step == "decide" {
+					fresh[h.order] = true
+				} else {
+					finish[h.order] = true
+				}
+			}
+			orders, err := tx.Query(ctx, `SELECT id, total_kobo, accepted_by_itself, stage FROM storefront_orders WHERE tenant_id = $1 AND id = ANY ($2)`, tenant, ids)
+			if err != nil {
+				return err
+			}
+			defer orders.Close()
+			for orders.Next() {
+				var id uuid.UUID
+				var total int64
+				var byItself bool
+				var stage string
+				if err := orders.Scan(&id, &total, &byItself, &stage); err != nil {
+					return err
+				}
+				// New: asked to be accepted, or accepted by itself (its
+				// request is to finish it, the one it has).
+				if fresh[id] || byItself {
+					sum.Orders++
+					sum.TotalKobo += total
+					switch {
+					case byItself:
+						sum.ByThemselves++
+					case stage == orderqueue.ToAccept:
+						sum.Waiting++
+					}
+					continue
+				}
+				if finish[id] && orderqueue.Open(stage) {
+					sum.ToFinish++
+				}
+			}
+			if err := orders.Err(); err != nil {
+				return err
+			}
+			if sum.Orders == 0 && sum.ToFinish == 0 {
+				return nil // dealt with already: nothing to tell
+			}
+			tell = true
+			_, err = tx.Exec(ctx, `UPDATE order_summaries SET told_to = $3, sent_at = $3 WHERE tenant_id = $1 AND user_id = $2`, tenant, u, now)
+			return err
+		})
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !tell {
+			continue
+		}
+		user, m := u, sum
 		s.tellPeopleSent(ctx, tenant, func(pgx.Tx) ([]uuid.UUID, error) { return []uuid.UUID{user}, nil },
-			"order:busy:"+now.UTC().Format(time.RFC3339), "/orders", func(lang.Tag) (string, string) { return title, body }, nil, nil)
+			"order:busy:"+user.String()+":"+now.UTC().Format(time.RFC3339), "/orders", func(l lang.Tag) (string, string) { return summaryWords(l, m) }, nil, nil)
+		sent++
 	}
-	return len(out), nil
+	return sent, errors.Join(errs...)
 }
 
 // attachOrderDayState gives each day card the day's counts as they stand

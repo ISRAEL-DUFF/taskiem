@@ -18,6 +18,7 @@ import '../kit/tap_area.dart' show TapArea;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'cards.dart' show CardButton, CardPill;
+import 'live.dart' show LiveEvent, LiveMessage, LiveTaskiem;
 import 'words.dart' show CardTone, naira;
 
 /// One stage the business uses, with its orders on the day.
@@ -40,6 +41,8 @@ class OrderDayData {
     this.needYou = 0,
     this.done = 0,
     this.cancelled = 0,
+    this.needRider = 0,
+    this.toMake = false,
     this.raw = '',
   });
 
@@ -62,12 +65,22 @@ class OrderDayData {
   final int done;
   final int cancelled;
 
+  /// Paid delivery orders waiting for a rider (GET /v1/orders/today).
+  final int needRider;
+
+  /// The business has items made daily or to order: To make today's way
+  /// in on the Orders tab (GET /v1/orders/today).
+  final bool toMake;
+
   /// The text it was read from: the same text is the same card.
   final String raw;
 
   /// The orders still to be dealt with: every stage's but done and
-  /// cancelled.
-  int get open => stages.where((s) => s.stage != 'done' && s.stage != 'cancelled').fold(0, (n, s) => n + s.orders);
+  /// cancelled; at least those waiting for a rider.
+  int get open {
+    final n = stages.where((s) => s.stage != 'done' && s.stage != 'cancelled').fold(0, (n, s) => n + s.orders);
+    return n > needRider ? n : needRider;
+  }
 
   /// The stages between accepting and done, as the business names them.
   List<OrderDayStage> get middle => [for (final s in stages) if (!_notTiles.contains(s.stage)) s];
@@ -101,6 +114,8 @@ class OrderDayData {
       needYou: n(j['need_you']),
       done: n(j['done']),
       cancelled: n(j['cancelled']),
+      needRider: n(j['need_rider']),
+      toMake: j['to_make'] == true,
       raw: raw,
     );
   }
@@ -150,33 +165,70 @@ String dayDoneLine(OrderDayData c) => c.cancelled > 0 ? '${c.done} done · ${c.c
 /// who run the shop or handle its orders, never You.
 bool worksOrders(Auth auth) => !auth.isYou && auth.can('storefront.manage|order.handle');
 
-/// How often the bar reads the day again while the chat is open.
+/// How often the bar reads the day again while the chat is seen (its
+/// screen polls: kit/polling.dart).
 const ordersTodayEvery = Duration(seconds: 15);
 
+/// The least time between two reads the live stream asks for.
+const ordersTodayGap = Duration(seconds: 2);
+
+/// "1 needs you", "3 need you".
+String needYouWords(int n) => n == 1 ? '1 needs you' : '$n need you';
+
+/// "1 needs a rider", "2 need a rider".
+String needRiderWords(int n) => n == 1 ? '1 needs a rider' : '$n need a rider';
+
 /// The day so far (GET /v1/orders/today), read as the chat opens, every
-/// [ordersTodayEvery] while it is open and when its stream brings
-/// anything; [now] is null until read, and when it could not be (the bar
-/// then hides).
+/// [ordersTodayEvery] while it is seen (the chat's screen polls) and when
+/// its stream tells of an order ([changed]: at most once in
+/// [ordersTodayGap], and once more after it for what came during it);
+/// [now] is null until read, and when it could not be (the bar then
+/// hides).
 class OrdersToday extends ChangeNotifier {
   OrdersToday(this.auth);
   final Auth auth;
   OrderDayData? now;
-  Timer? _timer;
   bool _reading = false;
   bool _disposed = false;
 
+  /// Since the last read began: a change waits for its end.
+  Timer? _cool;
+
+  /// A change came while reading or cooling: read once more after.
+  bool _again = false;
+
   bool get works => worksOrders(auth);
 
-  /// Read now, then every [ordersTodayEvery].
-  void start() {
-    if (!works) return;
+  /// Whether a live event may change the day's orders: Taskiem's
+  /// conversation (its order notifications) or a linked business's
+  /// message (its order); not a read mark's settings, a payroll.
+  static bool about(LiveEvent e) => e is LiveTaskiem || e is LiveMessage;
+
+  /// The stream told of a change: read now, or once the last read is
+  /// [ordersTodayGap] old (never dropped).
+  void changed() {
+    if (!works || _disposed) return;
+    if (_reading || _cool != null) {
+      _again = true;
+      return;
+    }
     unawaited(read());
-    _timer ??= Timer.periodic(ordersTodayEvery, (_) => unawaited(read()));
+  }
+
+  void _cooled() {
+    _cool = null;
+    if (_again && !_reading) {
+      _again = false;
+      unawaited(read());
+    }
   }
 
   Future<void> read() async {
     if (!works || _reading || _disposed) return;
     _reading = true;
+    _again = false;
+    _cool?.cancel();
+    _cool = Timer(ordersTodayGap, _cooled);
     try {
       final r = await auth.transport.send('GET', '/v1/orders/today');
       final got = r is Map ? OrderDayData.fromJson(r.cast<String, dynamic>()) : null;
@@ -190,20 +242,26 @@ class OrdersToday extends ChangeNotifier {
     } finally {
       _reading = false;
     }
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    notifyListeners();
+    // A change during the read, its gap over: read it now.
+    if (_again && _cool == null) {
+      _again = false;
+      unawaited(read());
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _timer?.cancel();
+    _cool?.cancel();
     super.dispose();
   }
 }
 
-/// The pinned bar under the chat's head: "214 orders today · 3 need you ›"
-/// (the dot and need you only when some do), opening the Orders tab;
-/// nothing while no order is open.
+/// The pinned bar under the chat's head: "214 orders today · 3 need you ·
+/// 2 need a rider ›" (the dot, need you and need a rider only when some
+/// do), opening the Orders tab; nothing while no order is open.
 class OrdersTodayBar extends StatelessWidget {
   const OrdersTodayBar({super.key, required this.today, required this.onOpen});
   final OrdersToday today;
@@ -217,12 +275,13 @@ class OrdersTodayBar extends StatelessWidget {
       if (c == null || c.open == 0) return const SizedBox.shrink();
       final t = TkTheme.tokens(context);
       final look = TkLook.of(context);
-      final need = c.needYou > 0;
+      final more = [if (c.needYou > 0) needYouWords(c.needYou), if (c.needRider > 0) needRiderWords(c.needRider)];
+      final need = more.isNotEmpty;
       final what = '${_orders(c.orders)} today';
       return Semantics(
         container: true,
         button: true,
-        label: need ? '$what, ${c.needYou} need you. Open orders' : '$what. Open orders',
+        label: '${[what, ...more].join(', ')}. Open orders',
         excludeSemantics: true,
         onTap: onOpen,
         child: TapArea(
@@ -244,10 +303,11 @@ class OrdersTodayBar extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(text: what, style: tkText(size: 14.5, weight: 600, color: t.text)),
-                          if (need) TextSpan(text: ' · ${c.needYou} need you', style: tkText(size: 14.5, color: t.muted)),
+                          for (final m in more) TextSpan(text: ' · $m', style: tkText(size: 14.5, color: t.muted)),
                         ],
                       ),
-                      maxLines: 2,
+                      // Three lines at the largest text: nothing cut.
+                      maxLines: 3,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -276,7 +336,9 @@ BoxDecoration _frame(BuildContext context) {
 
 /// The day card (kind order_day): today's with its stages and Open
 /// orders, the live counts of [today] in place of its own while its day
-/// is the bar's; once closed, the day's record; gone, one line.
+/// is the bar's; a day before the bar's not closed yet (the day ended,
+/// the server not yet closed it), "Monday's orders" with its own counts;
+/// once closed, the day's record; gone, one line.
 class OrderDayChatCard extends StatelessWidget {
   const OrderDayChatCard({super.key, required this.card, this.today, this.onOpen});
   final OrderDayData card;
@@ -291,12 +353,14 @@ class OrderDayChatCard extends StatelessWidget {
       listenable: live,
       builder: (context, _) {
         final n = live.now;
+        if (n != null && n.day != card.day) return _card(context, card, past: true);
         return _card(context, n != null && n.day == card.day && !n.closed ? n : card);
       },
     );
   }
 
-  Widget _card(BuildContext context, OrderDayData c) {
+  /// [past]: no longer today's, not closed yet.
+  Widget _card(BuildContext context, OrderDayData c, {bool past = false}) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     if (card.gone) {
@@ -309,7 +373,8 @@ class OrderDayChatCard extends StatelessWidget {
         ),
       );
     }
-    final closed = card.closed;
+    // A day gone by, closed or not yet: its record, no tiles, no Open orders.
+    final closed = card.closed || past;
     final head = closed ? "${dayWeekday(card.day)}'s orders" : "Today's orders · updates live";
     final figure = dayFigure(c);
     final tiles = <({String label, int count, bool warn})>[
@@ -343,7 +408,11 @@ class OrderDayChatCard extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Semantics(
         container: true,
-        label: closed ? "${dayWeekday(card.day)}'s orders, closed: $figure, $line" : "Today's orders: $figure",
+        label: card.closed
+            ? "${dayWeekday(card.day)}'s orders, closed: $figure, $line"
+            : past
+            ? "${dayWeekday(card.day)}'s orders: $figure, $line"
+            : "Today's orders: $figure",
         child: Container(
           constraints: const BoxConstraints(maxWidth: 420),
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
@@ -354,7 +423,7 @@ class OrderDayChatCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(child: Text(head, maxLines: 2, style: tkText(size: 13, weight: 600, color: t.muted))),
-                  if (closed) ...[const SizedBox(width: 8), const CardPill('Closed', CardTone.plain)],
+                  if (card.closed) ...[const SizedBox(width: 8), const CardPill('Closed', CardTone.plain)],
                 ],
               ),
               const SizedBox(height: 6),

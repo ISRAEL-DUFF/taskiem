@@ -183,6 +183,8 @@ func (s *Server) serveOneProduct(w http.ResponseWriter, r *http.Request, site Si
 		d.Shut = p.Model.Card.Name + " is not taking orders online right now."
 	case !s.formsOpen():
 		d.Shut = "Orders are not open yet."
+	case it.Available && it.SoldOutToday:
+		d.Shut = it.Name + " is sold out today."
 	case !it.Available || it.SoldOut():
 		d.Shut = it.Name + " is sold out right now."
 	}

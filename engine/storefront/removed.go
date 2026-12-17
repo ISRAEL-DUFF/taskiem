@@ -12,6 +12,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/lang"
 )
 
 // Taking an item off an order (a busy day of orders, phase 5: "We're out
@@ -96,6 +97,26 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 		if ord.DepositKobo != nil && *ord.DepositKobo > out.TotalKobo {
 			return fmt.Errorf("%w: its deposit is more than it now costs; decline it instead", ErrDecision)
 		}
+		// Asked to pay an amount elsewhere that would no longer be right: an
+		// invoice sent from it, a bank account number given for it, or a
+		// balance or instalment still to pay.
+		if ord.PayToKobo != nil {
+			return fmt.Errorf("%w: a balance is still to be paid on it; decline it instead", ErrDecision)
+		}
+		var invoiced, transfer bool
+		if err := tx.QueryRow(ctx, `SELECT
+			EXISTS (SELECT 1 FROM customer_invoices i WHERE i.tenant_id = $1 AND i.voided_at IS NULL AND i.status NOT IN ('draft', 'void')
+			         AND (i.order_id = $2 OR i.id = (SELECT lo.invoice_id FROM link_orders lo WHERE lo.tenant_id = $1 AND lo.order_id = $2))),
+			EXISTS (SELECT 1 FROM customer_invoice_accounts a WHERE a.tenant_id = $1 AND a.order_id = $2 AND a.status IN ('requested', 'open')
+			         AND (a.expires_at IS NULL OR a.expires_at > now()))`, tenant, ord.ID).Scan(&invoiced, &transfer); err != nil {
+			return err
+		}
+		if invoiced {
+			return fmt.Errorf("%w: it was invoiced; change or void its invoice instead", ErrDecision)
+		}
+		if transfer {
+			return fmt.Errorf("%w: the customer has an account number to pay it into now; decline it instead", ErrDecision)
+		}
 		basket, err := json.Marshal(keep)
 		if err != nil {
 			return err
@@ -103,6 +124,12 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET basket = $3, total_kobo = $4, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
 			tenant, ord.ID, basket, out.TotalKobo); err != nil {
 			return err
+		}
+		// What it took of the item's stock, when accepted, goes back.
+		if r, ok := o.Moves.(ProductReturner); ok {
+			if err := r.ReturnProductTx(ctx, tx, tenant, ord.ID, product, ord.Reference); err != nil {
+				return err
+			}
 		}
 		// What was paid over what it now costs goes back.
 		over := ord.PaidKobo - ord.PartRefundedKobo - (out.TotalKobo + ord.ExtraKobo)
@@ -136,33 +163,36 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 	if out.RefundHow == "card" {
 		name, _ := paystackConnection(connection)
 		_, rerr := o.Payments.RefundPart(ctx, tenant, name, ord.paymentRef, out.RefundKobo, out.Name+" taken off "+reference)
-		if rerr != nil && !errors.Is(rerr, effects.ErrFatal) {
-			// Not refused, not made: the owner sends it by hand rather than
-			// risk a second refund on a retry.
-			rerr = fmt.Errorf("%w: %w", effects.ErrFatal, rerr)
-		}
 		status, note := "refunded", ""
+		switch {
+		case rerr == nil:
+		case errors.Is(rerr, effects.ErrFatal):
+			// Refused: no money moved. The owner sends it.
+			status, note = "failed", "Paystack did not make the refund ("+rerr.Error()+"). Send it back by hand and mark it sent."
+		default:
+			// No answer: it may have been made. Never tried again here (a
+			// second try could pay twice): the owner looks before sending.
+			status, note = "failed", "Paystack did not answer, so this refund may already be on its way. Check the payment's refunds in your Paystack dashboard: if it is there, mark it sent; if not, send it by hand and mark it sent."
+		}
 		if rerr != nil {
-			status, note = "failed", "The refund could not be made: "+rerr.Error()+". Send it back by hand and mark it refunded."
 			out.RefundFailed = rerr.Error()
+			o.log().Warn("storefront: a part refund through Paystack", "reference", reference, "err", rerr)
 		}
 		if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE order_part_refunds SET status = $3, note = NULLIF($4, ''), done_at = CASE WHEN $3 = 'refunded' THEN now() END,
-				done_by = CASE WHEN $3 = 'refunded' THEN 'system:paystack' END WHERE tenant_id = $1 AND id = $2`, tenant, refundID, status, note)
+				done_by = CASE WHEN $3 = 'refunded' THEN 'system:paystack' END WHERE tenant_id = $1 AND id = $2 AND status = 'due'`, tenant, refundID, status, note)
 			return err
 		}); err != nil {
 			return out, err
 		}
 	}
-	text := fmt.Sprintf("Sorry, %s is sold out today, so we took it off your order %s. Your order is now %s.", out.Name, reference, FormatNaira(out.TotalKobo))
-	if why != "" && why != "out" {
-		text = fmt.Sprintf("Sorry, we took %s off your order %s. Your order is now %s.", out.Name, reference, FormatNaira(out.TotalKobo))
-	}
+	l := o.CustomerLanguage(ctx, tenant)
+	text := lang.Default().Text(l, "customer.item_removed", "item", out.Name, "reference", reference, "total", FormatNaira(out.TotalKobo))
 	switch {
 	case out.RefundKobo > 0 && out.RefundHow == "card" && out.RefundFailed == "":
-		text += " " + FormatNaira(out.RefundKobo) + " is on its way back to you; it reaches you in about 5 to 10 working days."
+		text += " " + lang.Default().Text(l, "customer.item_removed_card", "amount", FormatNaira(out.RefundKobo))
 	case out.RefundKobo > 0:
-		text += " We will send " + FormatNaira(out.RefundKobo) + " back to you."
+		text += " " + lang.Default().Text(l, "customer.item_removed_hand", "amount", FormatNaira(out.RefundKobo))
 	}
 	if err := o.tell(ctx, tenant, reference, text, "removed:"+reference+":"+product); err != nil {
 		o.log().Warn("storefront: telling of an item taken off", "reference", reference, "err", err)
@@ -216,8 +246,13 @@ func (o *Orders) MarkPartRefunded(ctx context.Context, tenant, id uuid.UUID, act
 		if err != nil || x.Status == "refunded" {
 			return err
 		}
+		if x.How == "card" && x.Status == "due" {
+			// Paystack is making it now: marking it would let the owner pay
+			// it a second time by hand.
+			return fmt.Errorf("%w: Paystack is still making this refund", ErrDecision)
+		}
 		if err := tx.QueryRow(ctx, `UPDATE order_part_refunds SET status = 'refunded', done_at = now(), done_by = $3, note = NULL
-			WHERE tenant_id = $1 AND id = $2 RETURNING done_at`, tenant, id, actor).Scan(&x.DoneAt); err != nil {
+			WHERE tenant_id = $1 AND id = $2 AND status <> 'refunded' RETURNING done_at`, tenant, id, actor).Scan(&x.DoneAt); err != nil {
 			return err
 		}
 		x.Status, x.Note, marked = "refunded", "", true
@@ -226,8 +261,8 @@ func (o *Orders) MarkPartRefunded(ctx context.Context, tenant, id uuid.UUID, act
 	if err != nil || !marked {
 		return x, err
 	}
-	if err := o.tell(ctx, tenant, x.Reference, FormatNaira(x.AmountKobo)+" for "+x.Name+" on your order "+x.Reference+" has been sent back to you.",
-		"part-refunded:"+x.ID.String()); err != nil {
+	text := lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.part_refunded", "amount", FormatNaira(x.AmountKobo), "item", x.Name, "reference", x.Reference)
+	if err := o.tell(ctx, tenant, x.Reference, text, "part-refunded:"+x.ID.String()); err != nil {
 		o.log().Warn("storefront: telling of a part refund", "reference", x.Reference, "err", err)
 	}
 	return x, nil

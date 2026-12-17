@@ -23,6 +23,7 @@ import '../kit/motion.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/modal.dart';
+import '../kit/polling.dart' show Polling;
 import '../theme/theme.dart';
 import 'alerts.dart';
 import 'attachments.dart';
@@ -62,7 +63,7 @@ import 'payroll_run.dart' show PayrollChatCard, payrollCardOf;
 import 'expense_card.dart' show ExpenseCardData, ExpenseChatCard, SpendingChartData, SpendingChatCard;
 import 'money_week_card.dart' show MoneyWeekChatCard, MoneyWeekData;
 import 'page_order_card.dart' show PageOrderCardData, PageOrderChatCard;
-import 'order_day_card.dart' show OrderDayChatCard, OrderDayData, OrdersToday, OrdersTodayBar;
+import 'order_day_card.dart' show OrderDayChatCard, OrderDayData, OrdersToday, OrdersTodayBar, ordersTodayEvery;
 import 'leak_card.dart' show LeakCardData, LeakChatCard;
 import 'account_card.dart' show AccountChatCard, accountCardOf;
 import 'voice_note_card.dart' show HeardNote, HeardQuote, TaskiemVoiceNote, VoiceNoteState, deleteTaskiemRecording, heardOf, heardWords, voiceNoteState;
@@ -565,13 +566,15 @@ class TaskiemScreen extends StatefulWidget {
   State<TaskiemScreen> createState() => _TaskiemScreenState();
 }
 
-class _TaskiemScreenState extends State<TaskiemScreen> {
+class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
   final _text = TextEditingController();
   StreamSubscription<String>? _back;
 
   // The day of orders (order_day_card.dart): the pinned bar's counts, read
-  // as the chat opens, every 15 seconds and when the stream brings
-  // anything; today's day card shows them live.
+  // as the chat opens, every 15 seconds while it is seen (the app in
+  // front, no page over it) and when the stream tells of an order (at most
+  // once in 2 seconds; covered, once it is seen again); today's day card
+  // shows them live.
   late final _today = OrdersToday(widget.data.chats.auth);
   StreamSubscription<Object?>? _todayLive;
 
@@ -898,8 +901,11 @@ class _TaskiemScreenState extends State<TaskiemScreen> {
       });
     });
     _runs.addListener(_runsChanged);
-    _today.start();
-    if (_today.works) _todayLive = widget.data.chats.live?.events.listen((_) => unawaited(_today.read()));
+    if (_today.works) {
+      unawaited(_today.read());
+      startPolling(ordersTodayEvery, () => unawaited(_today.read()));
+      _todayLive = widget.data.chats.live?.events.where(OrdersToday.about).listen((_) => readWhenSeen(_today.changed));
+    }
     // The menus' catalogue, read now, so a menu is drawn whole at once.
     unawaited(catalogueOf(widget.data.chats.auth).then((_) {}, onError: (Object _) {}));
     widget.data.chats.viewingTaskiem = true;

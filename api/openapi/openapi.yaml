@@ -21032,7 +21032,7 @@ paths:
       tags:
       - Storefront
       summary: The orders not made yet that have an item
-      description: 'At a place (?place=, else the main one): the orders to accept, waiting to be paid or being made that have the item, oldest first (at most 500), each with how many of it, what it costs on the order, whether the order is paid, what taking it off gives back (refund_kobo), and whole when it is all the order has (taking it off declines the order). The customer''s name is masked.'
+      description: 'At a place (?place=, else the main one): the orders to accept, waiting to be paid or being made that have the item, oldest first (at most 500), each with how many of it, what it costs on the order, whether the order is paid, what taking it off gives back (refund_kobo), and whole when it is all the order has (taking it off declines the order). The customer''s name is masked. count, paid and refund_kobo: how many orders, how many of them get money back if it is taken off (a paid order of nothing else is declined and refunded in full instead), and how much.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -21077,7 +21077,7 @@ paths:
       tags:
       - Storefront
       summary: We're out for today
-      description: 'The item is sold out at the place until the business''s next day: every door refuses it (the shop shows it sold out). orders says what becomes of the orders not made yet that have it: keep (the default), remove (taken off each, the rest of each order stays, its total drops and a paid customer gets the difference back: through Paystack for a card payment, else owed by hand under GET /v1/storefront/part-refunds; an order of nothing else is declined) or decline (each declined, or cancelled once accepted, refunded where paid). Each customer is told. remove and decline are for those who run the storefront. moved and not_moved (with why) say what was done to each order; a second call finds nothing left to do.'
+      description: 'The item is sold out at the place until the business''s next day: every door refuses it (the shop shows it sold out today). With expect_count or expect_refund_kobo, 409 (count and refund_kobo as they are now, nothing marked or done) when the orders changed since they were shown. remove and decline are refused to a key limited to one environment. orders says what becomes of the orders not made yet that have it: keep (the default), remove (taken off each, the rest of each order stays, its total drops and a paid customer gets the difference back: through Paystack for a card payment, else owed by hand under GET /v1/storefront/part-refunds; an order of nothing else is declined) or decline (each declined, or cancelled once accepted, refunded where paid). Each customer is told. remove and decline are for those who run the storefront. moved and not_moved (with why) say what was done to each order; a second call finds nothing left to do.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -21105,6 +21105,13 @@ paths:
                 place_id:
                   type: string
                   format: uuid
+                expect_count:
+                  type: integer
+                  description: How many orders the person was shown (GET …/orders count); remove or decline is refused with 409 when it differs now
+                expect_refund_kobo:
+                  type: integer
+                  format: int64
+                  description: The refund total the person was shown (GET …/orders refund_kobo); refused with 409 when it differs now
       responses:
         '200':
           description: Out for today
@@ -76061,6 +76068,13 @@ components:
           type: integer
           format: int64
           description: Orders cancelled
+        need_rider:
+          type: integer
+          format: int64
+          description: Paid orders for delivery no rider has been asked to take yet, where the business has riders (any day in the last 14)
+        to_make:
+          type: boolean
+          description: The business has items made daily or to order (GET /v1/orders/to-make has something to show)
         places:
           type: array
           items:
@@ -76289,6 +76303,9 @@ components:
         customer:
           type: string
           description: Masked, "K•••"
+        name:
+          type: string
+          description: The item as the order names it
         kind:
           type: string
         stage:
@@ -76322,8 +76339,12 @@ components:
           type: integer
         limit:
           type: integer
+        unpaid:
+          type: integer
+          description: How many of sold are on checkouts not paid yet (holding their place under the limit until they lapse; not to make yet)
         to_make:
           type: integer
+          description: Sold (less unpaid checkouts) and not made yet
         out:
           type: boolean
         sold_out:

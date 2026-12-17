@@ -3,16 +3,19 @@
 // the out dialog (keep, remove from or decline the orders that have it),
 // To make today, and the money to send back for items taken off paid
 // orders, with the Orders page's callout to it.
-import { useCallback, useEffect, useId, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import {
+  CHANGED_LINE,
   KIND_CHOICES,
   PART_REFUNDS_PATH,
   capLine,
+  declineAsk,
   declineLabel,
   handLine,
+  howSoldKey,
   itemName,
   itemPage,
   kindBody,
@@ -29,7 +32,9 @@ import {
   outBody,
   outNotice,
   outPath,
+  outRequest,
   outTitle,
+  ordersChanged,
   paidWords,
   refundedPath,
   removeLabel,
@@ -40,9 +45,11 @@ import {
   soldOutWords,
   toMakePath,
   toMakeSections,
+  withMade,
   type ItemKind,
   type ItemOrders,
   type KindView,
+  type MadeNow,
   type OutResult,
   type PartRefund,
   type ToMakeItem,
@@ -72,6 +79,28 @@ function Back({ to = "/orders", name = "Orders" }: { to?: string; name?: string 
     <p className="crumbs">
       <Link to={to} aria-label={`Back to ${name}`}>
         {name}
+      </Link>
+    </p>
+  );
+}
+
+/** Back where the person came from when they came from a page of the
+ * app; else to Orders. */
+function BackWhereFrom() {
+  const navigate = useNavigate();
+  const came = useLocation().key !== "default";
+  return (
+    <p className="crumbs">
+      <Link
+        to="/orders"
+        data-testid="md-back"
+        onClick={(e) => {
+          if (!came) return;
+          e.preventDefault();
+          navigate(-1);
+        }}
+      >
+        {came ? "Back" : "Orders"}
       </Link>
     </p>
   );
@@ -109,11 +138,12 @@ function ItemSold() {
   const { can } = useAuth();
   const manage = can(MANAGE);
   const view = useLoad(() => get<KindView>(kindPath(id)), [id]);
-  // Its name from the stock list (the heading's, while it loads, from the
-  // link that opened it).
-  const stock = useLoad(() => get<StockView>("/v1/stock").catch(() => null), []);
+  // Its name, from the link that opened it (every link to this page names
+  // it); else from the stock list.
+  const named = params.get("name")?.trim() || undefined;
+  const stock = useLoad(() => (named ? Promise.resolve(null) : get<StockView>("/v1/stock").catch(() => null)), [named]);
   const settings = useLoad(() => get<OrderSettingsView>(SETTINGS_PATH).catch(() => null), []);
-  const name = stock.data?.items.find((x) => x.id === id)?.name ?? params.get("name") ?? "This item";
+  const name = named ?? stock.data?.items.find((x) => x.id === id)?.name ?? "This item";
   const [notice, setNotice] = useState<{ line: string; result?: OutResult } | null>(null);
   const [outOpen, setOutOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -138,7 +168,7 @@ function ItemSold() {
 
   return (
     <>
-      <Back to="/orders/to-make" name="To make today" />
+      <BackWhereFrom />
       <PageHeader title={name} />
       <div role="status" aria-live="polite">
         {notice && <OutDone notice={notice} />}
@@ -147,7 +177,7 @@ function ItemSold() {
       {!view.data && !view.error && <Skeleton rows={4} label="Loading how it is sold…" />}
       {view.data && (
         <>
-          <HowSold key={JSON.stringify(view.data)} id={id} view={view.data} manage={manage} placeNames={placeNames} onSaved={(l) => (setNotice({ line: l }), view.reload())} />
+          <HowSold key={howSoldKey(view.data)} id={id} view={view.data} manage={manage} placeNames={placeNames} onSaved={(l) => (setNotice({ line: l }), view.reload())} />
           <section className="card" aria-labelledby="md-today-h" data-testid="md-today">
             <h2 id="md-today-h">Today</h2>
             <p className="hint" data-testid="md-out-line">
@@ -307,7 +337,9 @@ function HowSold({
 }
 
 /** We're out for today: the orders not made yet that have it, kept,
- * taken off (Remove) or declined. */
+ * taken off (Remove) or declined. Remove and Decline carry what was shown;
+ * when the orders changed meanwhile, they are read again and nothing is
+ * done. */
 function OutDialog({
   id,
   name,
@@ -328,29 +360,89 @@ function OutDialog({
   const [declining, setDeclining] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
+  // Try again pressed, until the orders are read (or fail again).
+  const [trying, setTrying] = useState(false);
+  useEffect(() => setTrying(false), [orders.data, orders.error]);
+  // The orders changed while they were shown: the list it was said over,
+  // until the list is read again.
+  const [changed, setChanged] = useState<ItemOrders | undefined>();
+  const stale = changed !== undefined && orders.data === changed;
+  const notNow = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const declineRef = useRef<HTMLButtonElement>(null);
+  const changedRef = useRef<HTMLDivElement>(null);
   const list = orders.data?.orders ?? [];
   const n = list.length;
+  // Not now has the focus first (without scrolling to it).
+  useEffect(() => notNow.current?.focus({ preventScroll: true }), []);
+  const close = () => !busy && onClose();
   const send = async (how: "keep" | "remove" | "decline") => {
     setBusy(true);
     setError(undefined);
+    setChanged(undefined);
     try {
-      const r = await post<OutResult>(outPath(id), { orders: how, ...(place ? { place_id: place } : {}) });
+      const r = await post<OutResult>(outPath(id), outRequest(how, list, place));
       onDone(r);
     } catch (e) {
-      setError(e);
+      if (ordersChanged(e)) {
+        setChanged(orders.data);
+        setDeclining(false);
+        orders.reload();
+        window.setTimeout(() => changedRef.current?.focus(), 0);
+      } else setError(e);
       setBusy(false);
     }
   };
+  const seeAll = () => {
+    setAll(true);
+    window.setTimeout(() => listRef.current?.focus(), 0);
+  };
+  const askDecline = () => {
+    setDeclining(true);
+    window.setTimeout(() => confirmRef.current?.focus(), 0);
+  };
+  const off = busy || stale;
   return (
-    <Modal title={outTitle(name)} onClose={onClose}>
-      <ErrorBox error={orders.error ?? error} />
+    <Modal title={outTitle(name)} onClose={close} hold={busy}>
+      {changed && (
+        <div className="warning" role="alert" tabIndex={-1} ref={changedRef} data-testid="md-changed">
+          {CHANGED_LINE}
+        </div>
+      )}
+      <ErrorBox error={orders.error} />
+      {!!orders.error && (
+        <div className="md-actions">
+          <button
+            type="button"
+            disabled={trying || busy}
+            onClick={() => {
+              setTrying(true);
+              orders.reload();
+            }}
+          >
+            {trying ? "Trying again…" : "Try again"}
+          </button>
+        </div>
+      )}
+      <ErrorBox error={error} />
       {!orders.data && !orders.error && <Skeleton rows={3} label="Loading the orders that have it…" />}
+      {!orders.data && !!orders.error && (
+        <div className="md-out" data-testid="md-out">
+          <p>It shows sold out in your shop until tomorrow. The orders that have it could not be read: if you mark it out now, they keep it.</p>
+          <div className="md-actions">
+            <button type="button" className="primary" disabled={busy} onClick={() => void send("keep")}>
+              Mark out for today
+            </button>
+          </div>
+        </div>
+      )}
       {orders.data && (
         <div className="md-out" data-testid="md-out">
           <p>{outBody(list)}</p>
           {n > 0 && (
             <>
-              <ul className="md-orders" aria-label="Orders that have it" data-testid="md-orders">
+              <ul className="md-orders" aria-label="Orders that have it" data-testid="md-orders" tabIndex={-1} ref={listRef}>
                 {(all ? list : list.slice(0, 3)).map((o) => (
                   <li key={o.reference} data-testid="md-order">
                     <span className="grow">
@@ -362,36 +454,41 @@ function OutDialog({
                 ))}
               </ul>
               {n > 3 && !all && (
-                <button type="button" className="link" onClick={() => setAll(true)}>
+                <button type="button" className="link" onClick={seeAll}>
                   See all {n}
                 </button>
               )}
             </>
           )}
           {declining ? (
-            <div className="md-confirm" role="group" aria-label="Decline them all?">
-              <p>
-                Decline {n === 1 ? "the order" : `all ${n} orders`}? Each customer is told it is sold out today, and those who paid get their money back.
-              </p>
+            <div className="md-confirm" role="group" aria-label={n === 1 ? "Decline the order?" : "Decline them all?"}>
+              <p>{declineAsk(n)}</p>
               <div className="md-actions">
-                <button type="button" className="danger" disabled={busy} onClick={() => void send("decline")}>
+                <button type="button" className="danger" disabled={off} ref={confirmRef} onClick={() => void send("decline")}>
                   Yes, {declineLabel(n).toLowerCase()}
                 </button>
-                <button type="button" disabled={busy} onClick={() => setDeclining(false)}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setDeclining(false);
+                    window.setTimeout(() => declineRef.current?.focus(), 0);
+                  }}
+                >
                   Back
                 </button>
               </div>
             </div>
           ) : n === 0 ? (
             <div className="md-actions">
-              <button type="button" className="primary" disabled={busy} onClick={() => void send("keep")}>
+              <button type="button" className="primary" disabled={off} onClick={() => void send("keep")}>
                 Mark out for today
               </button>
             </div>
           ) : manage ? (
             <>
               <div className="md-primary">
-                <button type="button" className="primary" disabled={busy} onClick={() => void send("remove")} aria-describedby="md-remove-line">
+                <button type="button" className="primary" disabled={off} onClick={() => void send("remove")} aria-describedby="md-remove-line">
                   {removeLabel(name, n)}
                 </button>
                 <p className="hint" id="md-remove-line" data-testid="md-remove-line">
@@ -399,10 +496,10 @@ function OutDialog({
                 </p>
               </div>
               <div className="md-actions">
-                <button type="button" className="danger" disabled={busy} onClick={() => setDeclining(true)}>
+                <button type="button" className="danger" disabled={off} ref={declineRef} onClick={askDecline}>
                   {declineLabel(n)}
                 </button>
-                <button type="button" className="link" disabled={busy} onClick={() => void send("keep")}>
+                <button type="button" className="link" disabled={off} onClick={() => void send("keep")}>
                   Only mark it out; keep the orders
                 </button>
               </div>
@@ -410,7 +507,7 @@ function OutDialog({
           ) : (
             <>
               <div className="md-actions">
-                <button type="button" className="primary" disabled={busy} onClick={() => void send("keep")}>
+                <button type="button" className="primary" disabled={off} onClick={() => void send("keep")}>
                   Mark out for today
                 </button>
               </div>
@@ -419,6 +516,11 @@ function OutDialog({
           )}
         </div>
       )}
+      <div className="md-actions md-close">
+        <button type="button" ref={notNow} disabled={busy} onClick={onClose}>
+          Not now
+        </button>
+      </div>
     </Modal>
   );
 }
@@ -435,27 +537,33 @@ function ToMake() {
   const view = useLoad(() => get<ToMakeView>(toMakePath()), []);
   const reload = useCallback(() => view.reload(), [view.reload]);
   useEvery15s(reload);
-  const [busy, setBusy] = useState<string | null>(null);
+  // The items with "+10 made" on its way: each its own, so one ending
+  // does not free another's button.
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<unknown>();
-  const [made, setMade] = useState<Record<string, number>>({});
+  // What the server said was made, until the list is read again.
+  const [made, setMade] = useState<Record<string, MadeNow>>({});
+  const shown = useRef(view.data);
+  shown.current = view.data;
   const addMade = async (x: ToMakeItem, add: number) => {
-    setBusy(x.product_id);
+    const id = x.product_id;
+    setBusy((b) => new Set(b).add(id));
     setError(undefined);
     try {
-      const r = await post<{ made: number }>(madePath(x.product_id), { add });
-      setMade((m) => ({ ...m, [x.product_id]: r.made }));
+      const r = await post<{ made: number }>(madePath(id), { add });
+      setMade((m) => ({ ...m, [id]: { made: r.made, over: shown.current } }));
       view.reload();
     } catch (e) {
       setError(e);
     } finally {
-      setBusy(null);
+      setBusy((b) => {
+        const next = new Set(b);
+        next.delete(id);
+        return next;
+      });
     }
   };
-  const items = (view.data?.items ?? []).map((x) => {
-    const m = made[x.product_id];
-    return m === undefined || m <= x.made ? x : { ...x, made: m, to_make: Math.max(x.sold - m, 0) };
-  });
-  const sections = toMakeSections(items);
+  const sections = toMakeSections(withMade(view.data?.items ?? [], made, view.data));
   return (
     <>
       <Back />
@@ -470,7 +578,7 @@ function ToMake() {
           <h2 id={`tm-${s.kind}`}>{s.title}</h2>
           <Items label={s.title}>
             {s.items.map((x) => (
-              <ToMakeRow key={x.product_id} x={x} busy={busy === x.product_id} onMade={(n) => void addMade(x, n)} />
+              <ToMakeRow key={x.product_id} x={x} busy={busy.has(x.product_id)} onMade={(n) => void addMade(x, n)} />
             ))}
           </Items>
         </section>
@@ -506,7 +614,7 @@ function ToMakeRow({ x, busy, onMade }: { x: ToMakeItem; busy: boolean; onMade: 
           </>
         }
       >
-        <button type="button" className="small" disabled={busy} onClick={() => onMade(10)}>
+        <button type="button" className="small md-made" disabled={busy} onClick={() => onMade(10)}>
           +10 made<span className="sr-only"> of {name}</span>
         </button>
       </Row>
@@ -548,12 +656,17 @@ function ToMakeRow({ x, busy, onMade }: { x: ToMakeItem; busy: boolean; onMade: 
 
 // ------------------------------------------------------ money to send back
 
+const noop = () => undefined;
+
 const loadRefunds = () => get<{ part_refunds: PartRefund[] }>(PART_REFUNDS_PATH).then((r) => r.part_refunds.filter((x) => x.status !== "refunded"));
 
 /** The Orders page's callout, when money is to be sent back. */
 export function SendBackCallout() {
   const { can } = useAuth();
-  const list = useLoad(() => (can(MANAGE) ? loadRefunds().catch(() => []) : Promise.resolve([])), []);
+  const manage = can(MANAGE);
+  const list = useLoad(() => (manage ? loadRefunds().catch(() => []) : Promise.resolve([])), [manage]);
+  // Read again as the queue is: every 15 seconds, and on coming back.
+  useEvery15s(manage ? list.reload : noop);
   if (!list.data?.length) return null;
   return (
     <div className="warning md-callout" role="note" data-testid="send-back-callout">
@@ -644,7 +757,7 @@ function SendBack() {
         </>
       )}
       {sending && (
-        <Modal title={`Sent ${naira(sending.amount_kobo)} back?`} onClose={() => setSending(null)}>
+        <Modal title={`Sent ${naira(sending.amount_kobo)} back?`} onClose={() => !busy && setSending(null)} hold={busy}>
           <p>
             Only when you have sent {naira(sending.amount_kobo)} for {sending.name || "the item"} on {sending.reference} to the customer. It leaves this list.
           </p>

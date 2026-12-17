@@ -925,6 +925,13 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err := s.tx(r, func(tx pgx.Tx) error {
+		if before == nil {
+			// Today's order card for one who began working the orders
+			// after it was written to the others (order_days.go).
+			if err := s.lateDayCardTx(r.Context(), tx, p); err != nil {
+				return err
+			}
+		}
 		sql := `SELECT id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id,
 			voice_path IS NOT NULL, voice_seconds, heard, order_ref, order_step, approval_run, approval_step FROM chat_history
 			WHERE tenant_id = $1 AND user_id = $2 AND expires_at > now()`

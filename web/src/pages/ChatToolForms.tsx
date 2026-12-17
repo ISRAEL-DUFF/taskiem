@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { areaOn } from "../lib/areas";
 import { itemPage } from "../lib/madeDaily";
 import { useState } from "react";
 import {
@@ -264,7 +265,7 @@ export function ProductForm({
   const [name, setName] = useState(item.name);
   // Its price on a price list, and who the list is shared with (the
   // DeskSeller board): for those who keep the storefront's prices.
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   // A product sold in sizes and colours is listed once: its trade price is
   // each size's (unless one has its own), its lowest price too.
   const trade = can("storefront.manage");
@@ -541,7 +542,7 @@ export function ProductForm({
         canEdit={canEdit}
         onOpen={() => setSizesOpen(true)}
       />
-      {can("storefront.manage|order.handle") && (
+      {can("storefront.manage|order.handle") && areaOn(me?.areas, "orders") && (
         <div className="tk-form-row">
           <span>
             <span className="tk-form-row-title">How it is sold</span>

@@ -737,7 +737,9 @@ func (s *Server) approvalAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 	}
 	var out []chatAlert
 	err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
-		items, raws, err := s.openApprovalsTx(ctx, tx, p)
+		// A busy day of orders: the shop's order steps are worked in the
+		// Orders tab, never one alert each (withoutOrderAlerts).
+		items, raws, err := s.openApprovalsExceptTx(ctx, tx, p, p.Can(PermOrders) && !s.PageOrderCards)
 		if err != nil {
 			return err
 		}
@@ -939,38 +941,19 @@ func (s *Server) getMatchOptions(w http.ResponseWriter, r *http.Request) {
 }
 
 // withoutOrderAlerts leaves out the alerts that are one order each: an
-// order's request to accept (its workflow's decide step), an order needing
-// a rider, a linked business's new order.
-func (s *Server) withoutOrderAlerts(ctx context.Context, p *Principal, list []chatAlert) []chatAlert {
-	var runs []uuid.UUID
-	for _, a := range list {
-		if a.Kind == "approval" && a.Approval != nil && a.Approval.StepID == "decide" {
-			runs = append(runs, a.Approval.RunID)
-		}
-	}
-	orderRuns := map[uuid.UUID]bool{}
-	if len(runs) > 0 {
-		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-			rows, err := tx.Query(ctx, `SELECT run_id FROM storefront_orders WHERE tenant_id = $1 AND run_id = ANY ($2)`, p.TenantID, runs)
-			if err != nil {
-				return err
-			}
-			got, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-			for _, r := range got {
-				orderRuns[r] = true
-			}
-			return err
-		}); err != nil {
-			s.Logger.Warn("chat alerts: the orders' requests to accept", "tenant", p.TenantID, "err", err)
-		}
-	}
+// order needing a rider and a linked business's new order to accept (the
+// shop's own order steps, to accept and to finish, are left out where they
+// are read, approvalAlerts).
+func (s *Server) withoutOrderAlerts(_ context.Context, _ *Principal, list []chatAlert) []chatAlert {
 	out := list[:0:0]
 	for _, a := range list {
 		switch {
-		case a.Kind == "rider", a.Kind == "new_order" && a.plainOrder:
-			// Offers and deliveries offered to a rider are answered here.
+		case a.Kind == "rider":
+			// Counted on the pinned bar instead (need_rider, order_queue.go).
 			continue
-		case a.Kind == "approval" && a.Approval != nil && a.Approval.StepID == "decide" && orderRuns[a.Approval.RunID]:
+		case a.Kind == "new_order" && a.plainOrder:
+			// A linked business's order to accept: the Orders tab. Offers and
+			// deliveries offered to this business's riders stay: answered here.
 			continue
 		}
 		out = append(out, a)

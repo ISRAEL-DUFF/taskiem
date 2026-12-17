@@ -2076,3 +2076,5 @@ product_place_limits.daily_limit
 order_settings.tenant_id
 order_settings.day_end
 business_places.main
+order_held.tenant_id
+order_held.told_at

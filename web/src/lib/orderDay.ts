@@ -32,6 +32,22 @@ export interface OrdersTodayCounts extends DayCounts {
   day: string;
   day_end?: string;
   closed?: boolean;
+  /** Paid delivery orders waiting for a rider. */
+  need_rider?: number;
+  /** The business has items made daily or to order (To make today). */
+  to_make?: boolean;
+}
+
+/** GET /v1/orders/today as the bar keeps it, missing counts as 0. */
+export function todayOf(r: Partial<Record<keyof OrdersTodayCounts, unknown>>): OrdersTodayCounts {
+  return {
+    ...countsOf(r),
+    day: typeof r.day === "string" ? r.day : "",
+    day_end: typeof r.day_end === "string" ? r.day_end : undefined,
+    closed: r.closed === true || undefined,
+    need_rider: num(r.need_rider),
+    to_make: r.to_make === true,
+  };
 }
 
 /** An order_day message's text. */
@@ -95,13 +111,19 @@ export function openOrders(c: Pick<DayCounts, "stages">): number {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-NG")} ${n === 1 ? one : many}`;
 
-/** The pinned bar's words: "214 orders today", and "3 need you" when any
- * do; none when it is hidden (nothing open). */
-export function barWords(t: DayCounts): { lead: string; needYou?: string } | undefined {
-  if (openOrders(t) === 0) return undefined;
+/** "3 need you", "1 needs you". */
+const needs = (n: number, what: string) => `${n.toLocaleString("en-NG")} ${n === 1 ? "needs" : "need"} ${what}`;
+
+/** The pinned bar's words: "214 orders today", "3 need you" and "2 need a
+ * rider" when any do; none when it is hidden (nothing open and no order
+ * waiting for a rider). */
+export function barWords(t: DayCounts & { need_rider?: number }): { lead: string; needYou?: string; needRider?: string } | undefined {
+  const rider = t.need_rider ?? 0;
+  if (openOrders(t) === 0 && rider <= 0) return undefined;
   return {
     lead: `${plural(t.orders, "order")} today`,
-    needYou: t.need_you > 0 ? `${t.need_you.toLocaleString("en-NG")} need you` : undefined,
+    needYou: t.need_you > 0 ? needs(t.need_you, "you") : undefined,
+    needRider: rider > 0 ? needs(rider, "a rider") : undefined,
   };
 }
 
@@ -156,11 +178,86 @@ export function goneLine(day: string): string {
   return `Orders of ${d} ${MONTHS[m - 1] ?? ""}`;
 }
 
+/** How a day card is drawn: gone (a line), closed (its record), past (its
+ * day is over but not closed yet: its own counts, not live) or open
+ * (today's, live). */
+export function cardState(card: Pick<OrderDayCard, "day" | "gone" | "closed">, today: Pick<OrdersTodayCounts, "day"> | undefined): "gone" | "closed" | "past" | "open" {
+  if (card.gone) return "gone";
+  if (card.closed) return "closed";
+  if (today && today.day && today.day !== card.day) return "past";
+  return "open";
+}
+
 /** The card as drawn: today's, still open, takes the bar's newer counts
  * when they are of its day, so it updates in place. */
 export function liveCard(card: OrderDayCard, today: OrdersTodayCounts | undefined): OrderDayCard {
   if (!today || card.closed || card.gone || today.day !== card.day) return card;
   return { ...card, ...countsOf(today), day: card.day };
+}
+
+/** The bar's reads, one at a time: `now` reads at once (opening, every
+ * 15 s, coming back to the page); `soon` (something came in the chat)
+ * reads at most once a `gap`. A read asked for while one is on its way
+ * is kept and done after it. Nothing is read after `stop`. */
+export function readGate(
+  read: () => Promise<unknown>,
+  gap = 2_000,
+  clock: { now: () => number; later: (fn: () => void, ms: number) => unknown; cancel: (t: unknown) => void } = {
+    now: () => Date.now(),
+    later: (fn, ms) => setTimeout(fn, ms),
+    cancel: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+  },
+): { now: () => void; soon: () => void; stop: () => void } {
+  let busy = false;
+  let again = false;
+  let stopped = false;
+  let last = -Infinity;
+  let timer: unknown;
+  const clear = () => {
+    if (timer !== undefined) clock.cancel(timer);
+    timer = undefined;
+  };
+  const now = () => {
+    if (stopped) return;
+    if (busy) {
+      again = true;
+      return;
+    }
+    clear();
+    busy = true;
+    last = clock.now();
+    void read()
+      .catch(() => undefined)
+      .finally(() => {
+        busy = false;
+        if (again && !stopped) {
+          again = false;
+          soon();
+        }
+      });
+  };
+  const soon = () => {
+    if (stopped) return;
+    if (busy) {
+      again = true;
+      return;
+    }
+    if (timer !== undefined) return;
+    const wait = last + gap - clock.now();
+    if (wait <= 0) return now();
+    timer = clock.later(() => {
+      timer = undefined;
+      now();
+    }, wait);
+  };
+  return {
+    now,
+    soon,
+    stop: () => {
+      stopped = true;
+      clear();
+    },
+  };
 }
 
 // --- How a person hears of orders ---

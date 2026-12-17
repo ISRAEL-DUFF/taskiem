@@ -3629,3 +3629,7 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .md-bar-made { display: block; height: 100%; background: var(--ok); }
 .md-bar-to { display: block; height: 100%; background: var(--warn); }
 .md-callout a { font-weight: 600; color: inherit; }
+/* +10 made: a thumb's size at 360 px. */
+button.small.md-made { min-height: 40px; padding: 6px 14px; font-size: 14px; display: inline-flex; align-items: center; }
+.md-close { margin-top: 18px; }
+.md-orders:focus-visible { outline: none; box-shadow: var(--ring); }

@@ -8423,6 +8423,71 @@
       "text": "Ị ga-akwụ ụgwọ mgbe o ruru gị.",
       "reviewed": false
     },
+    "customer.item_removed": {
+      "text": "Ndo, {item} agwụla taa, n'ihi ya anyị wepụrụ ya n'ọda gị {reference}. Ọda gị bụ {total} ugbu a.",
+      "reviewed": false
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} na-alọghachi na kaadị gị; ọ ga-eru gị n'ime ụbọchị ọrụ 5 ruo 10.",
+      "reviewed": false
+    },
+    "customer.item_removed_hand": {
+      "text": "Anyị ga-eziga gị {amount} azụ.",
+      "reviewed": false
+    },
+    "customer.part_refunded": {
+      "text": "E zigaghachiri gị {amount} maka {item} n'ọda gị {reference}.",
+      "reviewed": false
+    },
+    "orders.count_one": {
+      "text": "ọda 1",
+      "reviewed": false
+    },
+    "orders.count_many": {
+      "text": "ọda {n}",
+      "reviewed": false
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} emechara",
+      "reviewed": false
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} kagburu",
+      "reviewed": false
+    },
+    "orders.summary.new_one": {
+      "text": "Ọda ọhụrụ 1",
+      "reviewed": false
+    },
+    "orders.summary.new_many": {
+      "text": "Ọda ọhụrụ {n}",
+      "reviewed": false
+    },
+    "orders.summary.finish_one": {
+      "text": "Ọda 1 ka a ga-emecha",
+      "reviewed": false
+    },
+    "orders.summary.finish_many": {
+      "text": "Ọda {n} ka a ga-emecha",
+      "reviewed": false
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} nabatara onwe ha",
+      "reviewed": false
+    },
+    "orders.summary.waiting": {
+      "text": "{n} na-eche",
+      "reviewed": false
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} ka a ga-emecha",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "Anatala ụgwọ gị, daalụ: {reference}. Anyị na-akwado ya.",
       "reviewed": false

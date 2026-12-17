@@ -135,7 +135,15 @@ func TestMadeDaily(t *testing.T) {
 	viewer := addMember(t, w.world, w.ada, "vic", "viewer")
 	viewer.must(403, "POST", "/v1/order-items/parfait/out", map[string]any{"orders": "keep"})
 	w.ada.must(400, "POST", "/v1/order-items/parfait/out", map[string]any{"orders": "all"})
-	got := w.ada.must(200, "POST", "/v1/order-items/parfait/out", map[string]any{"orders": "remove"})
+	// What was shown is what is done: changed since, nothing is.
+	changed := w.ada.must(409, "POST", "/v1/order-items/parfait/out", map[string]any{"orders": "remove", "expect_count": 3, "expect_refund_kobo": 0})
+	if changed["count"] != float64(2) {
+		t.Fatalf("the orders as they are: %v", changed)
+	}
+	if d := today(); d["out"] != false {
+		t.Fatalf("refused, yet marked out: %v", d)
+	}
+	got := w.ada.must(200, "POST", "/v1/order-items/parfait/out", map[string]any{"orders": "remove", "expect_count": 2, "expect_refund_kobo": 0})
 	if moved := got["moved"].([]any); len(moved) != 2 || len(got["not_moved"].([]any)) != 0 {
 		t.Fatalf("removed from all: %v", got)
 	}
@@ -161,5 +169,28 @@ func TestMadeDaily(t *testing.T) {
 	w.ada.must(200, "DELETE", "/v1/order-items/parfait/out", nil)
 	if n := left(); n == nil || *n != 5 {
 		t.Fatalf("back on: %v", n)
+	}
+
+	// Orders sent together that each saw the last ones left: checked again
+	// as each is recorded, the counts locked; what is over is taken off
+	// (the customer asked to agree the rest), or the order cancelled.
+	w.submitBasket(t, "none", []storefront.Line{parfait(4)})
+	both := w.submitBasket(t, "none", []storefront.Line{parfait(2), water})
+	alone := w.submitBasket(t, "none", []storefront.Line{parfait(2)})
+	w.env.Drain(t)
+	if o := mustOrder(t, w.dispatchWorld, both); o.Status != "price_changed" || o.PriceChange == nil || len(o.PriceChange.Basket) != 1 ||
+		o.PriceChange.Basket[0].ID != "water" || o.PriceChange.TotalKobo != 20000 {
+		t.Fatalf("over its limit, the rest to agree: %+v %+v", o, o.PriceChange)
+	}
+	if o := mustOrder(t, w.dispatchWorld, alone); o.Stage != "cancelled" {
+		t.Fatalf("over its limit, nothing else: %s %s", o.Status, o.Stage)
+	}
+	// The order waiting for its customer to agree counts what it now is
+	// (water alone), the cancelled one nothing: one parfait is still left.
+	if d := today(); d["sold"] != float64(4) {
+		t.Fatalf("what is over is never counted: %v", d)
+	}
+	if n := left(); n == nil || *n != 1 {
+		t.Fatalf("one left: %v", n)
 	}
 }

@@ -156,6 +156,14 @@ func maskSubjectAccounts(subject any) any {
 // Approvals page, and the bell's Waiting for you), with their sealed
 // subjects.
 func (s *Server) openApprovalsTx(ctx context.Context, tx pgx.Tx, p *Principal) ([]approvalItem, [][]byte, error) {
+	return s.openApprovalsExceptTx(ctx, tx, p, false)
+}
+
+// openApprovalsExceptTx is openApprovalsTx, leaving out the shop's own
+// order steps when noShopOrders (the Taskiem chat's alerts on a busy day
+// of orders: those are worked in the Orders tab, and read here only to be
+// left out they would cost a read each).
+func (s *Server) openApprovalsExceptTx(ctx context.Context, tx pgx.Tx, p *Principal, noShopOrders bool) ([]approvalItem, [][]byte, error) {
 	var out []approvalItem
 	// The caller's roles, and roles delegated to them now.
 	rows, err := tx.Query(ctx, `SELECT a.run_id, a.step_id, taskiem_step_name(wv.definition, a.step_id), w.name, r.environment, a.role, a.required,
@@ -173,7 +181,8 @@ func (s *Server) openApprovalsTx(ctx context.Context, tx pgx.Tx, p *Principal) (
 		    AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
 		    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (a.role, 'owner'))))
 		  AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.user_id = $2)
-		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide))
+		  AND NOT ($4 AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`)
+		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide), noShopOrders)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -102,7 +102,7 @@ func dayCountsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, set orderqueu
 
 // ordersToday is the business's day so far: each stage it uses with its
 // orders, every order and their total, and how many need someone (to
-// accept). ?place= for one place's; ?day=2026-12-16 for an earlier day's
+// accept; need_rider: paid for delivery, no rider asked yet). ?place= for one place's; ?day=2026-12-16 for an earlier day's
 // (closed: the day has ended). Places are listed only when there is more
 // than one.
 func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +153,28 @@ func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
 		out["need_you"] = c.NeedYou
 		out["done"] = c.Done
 		out["cancelled"] = c.Cancelled
+		// What else needs someone, beside the orders to accept: the paid
+		// orders for delivery no rider has been asked to take (as the
+		// needs-a-rider alert had them), with riders to ask.
+		var needRider int64
+		if s.Dispatch != nil {
+			if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM storefront_orders o
+				WHERE o.tenant_id = $1 AND o.fulfilment = 'delivery' AND o.status IN ('paid', 'accepted') AND o.created_at > now() - interval '14 days'
+				  AND ($2::uuid IS NULL OR o.place_id = $2)
+				  AND (o.paid_at IS NOT NULL OR o.payment IN ('none', 'on_delivery'))
+				  AND EXISTS (SELECT 1 FROM riders x WHERE x.tenant_id = $1 AND x.retired_at IS NULL AND x.active)
+				  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.tenant_id = $1 AND d.order_id = o.id
+				                  AND d.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))`, p.TenantID, place).Scan(&needRider); err != nil {
+				return err
+			}
+		}
+		out["need_rider"] = needRider
+		// Whether To make today has anything to show (order_made_daily.go).
+		var toMake bool
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM product_kinds WHERE tenant_id = $1 AND kind IN ('daily', 'to_order'))`, p.TenantID).Scan(&toMake); err != nil {
+			return err
+		}
+		out["to_make"] = toMake
 		if len(places) > 1 {
 			out["places"] = places
 		}
@@ -393,7 +415,9 @@ func (s *Server) getItemKind(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		// Today at each place: sold, made, its limit, out for today
-		// (order_made_daily.go).
+		// (order_made_daily.go). The main place is made when there is none
+		// yet, as GET /v1/order-settings makes it: a limit is set per
+		// place, so the item's page always has one to show.
 		if _, err := mainPlaceTx(r.Context(), tx, p.TenantID); err != nil {
 			return err
 		}

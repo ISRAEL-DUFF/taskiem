@@ -72,6 +72,10 @@ export interface OrdersToday {
   total_kobo: number;
   need_you: number;
   places?: Place[];
+  /** Paid delivery orders waiting for a rider. */
+  need_rider?: number;
+  /** The business has items made daily or to order: To make today. */
+  to_make?: boolean;
 }
 
 export type BatchAction = "accept" | "decline" | "take" | "let_go" | "working" | "working2" | "ready" | "on_the_way" | "done";

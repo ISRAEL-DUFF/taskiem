@@ -432,6 +432,13 @@ func (c *client) refund(ctx context.Context, req connector.Request) (connector.R
 	}
 	var env envelope
 	err := c.do(ctx, req, http.MethodPost, "/refund", body, &env)
+	if _, part := body["amount"]; part && err != nil && connector.StatusOf(err) == http.StatusBadRequest {
+		// A part refund refused is not one made: "a pending refund" means an
+		// earlier refund of the payment is still on its way, not this one,
+		// and "already refunded" that nothing is left to give. Either way no
+		// money moved for it.
+		return connector.Response{}, fmt.Errorf("paystack: %s: %w", paystackMessage(err), effects.ErrFatal)
+	}
 	if err != nil && connector.StatusOf(err) == http.StatusBadRequest && alreadyRefunded(errBody(err)) {
 		// "already" only where Paystack says the refund is done; a refund
 		// it refuses because one is under way is pending, not refunded.

@@ -3,7 +3,6 @@ package api_test
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -77,7 +76,7 @@ func TestOrderDayChat(t *testing.T) {
 
 	now := time.Now()
 	var day string
-	for range 3 { // twice over: one card
+	for range 3 { // three times over: one card
 		if _, err := w.srv.OrderDaysTick(ctx, now); err != nil {
 			t.Fatal(err)
 		}
@@ -92,8 +91,20 @@ func TestOrderDayChat(t *testing.T) {
 		t.Fatalf("today's card: %v", c)
 	}
 	today := w.ada.must(200, "GET", "/v1/orders/today", nil)
-	if today["day"] != day || today["closed"] != false || today["orders"] != float64(1) {
+	if today["day"] != day || today["closed"] != false || today["orders"] != float64(1) || today["need_rider"] != float64(0) || today["to_make"] != false {
 		t.Fatalf("today: %v", today)
+	}
+	// One who starts working the orders later in the day gets today's
+	// card too, once.
+	cashier := addMember(t, w.world, w.ada, "cas", "cashier")
+	for range 2 {
+		if cards := dayCards(t, cashier); len(cards) != 1 || cards[0]["day"] != day || cards[0]["orders"] != float64(1) {
+			t.Fatalf("a later member's card: %v", cards)
+		}
+	}
+	viewer := addMember(t, w.world, w.ada, "vic", "viewer")
+	if cards := dayCards(t, viewer); len(cards) != 0 {
+		t.Fatalf("one who does not work the orders: %v", cards)
 	}
 	w.ada.must(400, "GET", "/v1/orders/today?day=monday", nil)
 	if got := w.ada.must(200, "GET", "/v1/orders/today?day=2026-01-05", nil); got["orders"] != float64(0) || got["closed"] != true {
@@ -126,15 +137,16 @@ func TestOrderDayChat(t *testing.T) {
 	}
 	d, _ := time.Parse(time.DateOnly, day)
 	var titles []string
-	rows, err := w.env.DB.Admin.Query(ctx, `SELECT title || ' / ' || body FROM notifications WHERE tenant_id = $1 AND group_key = $2`, w.biz, "order:day:"+day)
+	rows, err := w.env.DB.Admin.Query(ctx, `SELECT title || ' / ' || body FROM notifications WHERE tenant_id = $1 AND group_key = $2 ORDER BY user_id`, w.biz, "order:day:"+day)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if titles, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		t.Fatal(err)
 	}
-	if want := d.Format("Monday") + ": 1 order / ₦6,500 · 0 done"; len(titles) != 1 || titles[0] != want {
-		t.Fatalf("the day's record: %v, want %q", titles, want)
+	// Once to each who works the orders (Ada and the cashier).
+	if want := d.Format("Monday") + ": 1 order / ₦6,500 · 0 done"; len(titles) != 2 || titles[0] != want || titles[1] != want {
+		t.Fatalf("the day's record: %v, want %q to each", titles, want)
 	}
 }
 
@@ -229,19 +241,68 @@ func TestOrderNotices(t *testing.T) {
 		t.Fatalf("only what needs them, no summary: %v", got)
 	}
 
-	// Back to summaries: the orders since the last one, once the 5
-	// minutes are up.
+	// Back to summaries while still busy: what is held from now on is told
+	// in the next summary, once its five minutes are up; the requests set
+	// aside for one who heard only what needed them are never told.
 	w.ada.must(200, "PUT", "/v1/order-notices", map[string]any{"mode": "busy"})
-	if _, err := w.srv.OrderSummariesTick(ctx, now.Add(time.Minute)); err != nil {
+	if _, err := w.srv.OrderSummariesTick(ctx, now.Add(18*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if got := summaries(); len(got) != 1 {
-		t.Fatalf("within 5 minutes: %v", got)
+		t.Fatalf("nothing held, nothing told: %v", got)
 	}
-	if _, err := w.srv.OrderSummariesTick(ctx, time.Now().Add(6*time.Minute)); err != nil {
+	refs = append(refs, w.submit(t, "none"))
+	w.env.Drain(t)
+	if err := w.srv.ApprovalBellTick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := summaries(); len(got) != 2 || !strings.HasPrefix(got[1], "2 new orders · ₦13,000 / ") {
-		t.Fatalf("the orders since: %v (%d orders)", got, len(refs))
+	if h, s := held(); h != 8 || s != 1 {
+		t.Fatalf("busy again: %d held, %d sent", h, s)
+	}
+	if _, err := w.srv.OrderSummariesTick(ctx, now.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got := summaries(); len(got) != 1 {
+		t.Fatalf("within five minutes of the last: %v", got)
+	}
+	later := time.Now().Add(6 * time.Minute)
+	if _, err := w.srv.OrderSummariesTick(ctx, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := summaries(); len(got) != 2 || got[1] != "1 new order · ₦6,500 / 1 waiting" {
+		t.Fatalf("what was held since, once: %v (%d orders)", got, len(refs))
+	}
+
+	// The request to finish an order (mark it delivered) is held too, and
+	// told as one to finish.
+	o := mustOrder(t, w.dispatchWorld, refs[0])
+	w.ada.must(200, "POST", "/v1/approvals/"+o.RunID.String()+"/decide", map[string]any{"decision": "approved"})
+	w.env.Drain(t)
+	if err := w.srv.ApprovalBellTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var doneHeld int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM order_held h JOIN storefront_orders o ON o.id = h.order_id
+		WHERE o.reference = $1 AND h.step_id IN ('done', 'done_paid')`, refs[0]).Scan(&doneHeld); err != nil {
+		t.Fatal(err)
+	}
+	if doneHeld != 1 {
+		t.Fatalf("the request to finish it, held: %d", doneHeld)
+	}
+	if _, err := w.srv.OrderSummariesTick(ctx, later.Add(6*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got := summaries(); len(got) != 3 || got[2] != "1 order to finish / " {
+		t.Fatalf("one to finish: %v", got)
+	}
+
+	// Calm and nothing held: no more summaries, however long.
+	for _, at := range []time.Duration{20 * time.Minute, 40 * time.Minute} {
+		if _, err := w.srv.OrderSummariesTick(ctx, later.Add(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := summaries(); len(got) != 3 {
+		t.Fatalf("summaries go on: %v", got)
 	}
 }

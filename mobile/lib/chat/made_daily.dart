@@ -10,8 +10,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkStepper, errorWords;
+import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkSoftButton;
 import '../kit/look.dart' show TkCallout, TkSquare;
@@ -49,21 +51,49 @@ String soldTodayLine(int sold, int limit, {bool out = false}) =>
 /// A made-to-order item's day: "4 of 5 today".
 String capTodayLine(int sold, int cap, {bool out = false}) => '${cap > 0 ? '$sold of $cap today' : '$sold today'}${out ? ' · out for today' : ''}';
 
-/// "14 orders have it: 10 to accept, 4 being made."
+/// An order's stage in words: "to accept", "waiting to be paid" (taken,
+/// its money not in yet), "being made".
+String orderStageWords(Object? stage) => switch (stage) {
+  'to_accept' => 'to accept',
+  'awaiting' => 'waiting to be paid',
+  _ => 'being made',
+};
+
+/// "14 orders have it: 10 to accept, 1 waiting to be paid, 3 being made."
 String ordersHaveIt(List<Map<String, dynamic>> orders) {
   final n = orders.length;
-  final accept = orders.where((o) => o['stage'] == 'to_accept').length;
-  final parts = [if (accept > 0) '$accept to accept', if (n - accept > 0) '${n - accept} being made'];
+  final count = <String, int>{};
+  for (final o in orders) {
+    final w = orderStageWords(o['stage']);
+    count[w] = (count[w] ?? 0) + 1;
+  }
+  final parts = [
+    for (final w in const ['to accept', 'waiting to be paid', 'being made'])
+      if ((count[w] ?? 0) > 0) '${count[w]} $w',
+  ];
   return '${n == 1 ? '1 order has it' : '$n orders have it'}: ${parts.join(', ')}.';
 }
 
+/// The customers Remove gives money back to: the orders with something to
+/// refund (a paid order the item is all of is declined, refunded whole).
+int paidBack(List<Map<String, dynamic>> orders) => orders.where((o) => _int(o['refund_kobo']) > 0).length;
+
 /// Remove's foot: "The rest of each order stays · ₦42,000 back to 6 paid
-/// customers · each is told" (the money left out when none goes back).
-String removeFoot({required int paid, required int refundKobo}) => [
-  'The rest of each order stays',
-  if (refundKobo > 0 && paid > 0) '${naira(refundKobo)} back to ${paid == 1 ? '1 paid customer' : '$paid paid customers'}',
-  'each is told',
+/// customers · each is told" (the money left out when none goes back);
+/// for one order, "The rest of the order stays · ₦2,000 back to the
+/// customer · the customer is told".
+String removeFoot({required int n, required int paid, required int refundKobo}) => [
+  n == 1 ? 'The rest of the order stays' : 'The rest of each order stays',
+  if (refundKobo > 0 && paid > 0) '${naira(refundKobo)} back to ${n == 1 ? 'the customer' : paid == 1 ? '1 paid customer' : '$paid paid customers'}',
+  n == 1 ? 'the customer is told' : 'each is told',
 ].join(' · ');
+
+/// The out sheet's line for one who may not take the item off the orders.
+const outKeptLine = 'The orders keep it. An owner or a manager can take it off them.';
+
+/// The out sheet's line when the orders changed while it was open (the
+/// server's 409).
+const outChangedLine = 'The orders changed while you looked. Check them again.';
 
 /// What We're out for today did, said in the toast: "Taken off 12
 /// orders. 2 could not be: P-ABC123, P-DEF456".
@@ -87,7 +117,7 @@ String outDoneWords(String name, Map<String, dynamic> r) {
 /// paid or not at its end.
 TkListRow itemOrderRow(Map<String, dynamic> o, String name, {VoidCallback? onTap}) {
   final who = _str(o['customer']).isEmpty ? 'A customer' : _str(o['customer']);
-  final stage = o['stage'] == 'to_accept' ? 'to accept' : 'being made';
+  final stage = orderStageWords(o['stage']);
   return TkListRow(
     key: ValueKey('has ${_str(o['reference'])}'),
     title: '$who · ${_int(o['quantity'])} × $name',
@@ -207,7 +237,10 @@ class _HowItIsSoldState extends State<HowItIsSold> {
 
   /// We're out for today: its sheet; done, what it did in the toast.
   Future<void> _markOut() async {
-    final r = await showTkSheet<Map<String, dynamic>>(context, (_) => ItemOutSheet(auth: _auth, id: widget.id, name: widget.name));
+    // With several places it is out at the main one (the server acts there).
+    final main = _places.where((p) => p['main'] == true).firstOrNull;
+    final place = _places.length > 1 && main != null ? _str(main['name']) : null;
+    final r = await showTkSheet<Map<String, dynamic>>(context, (_) => ItemOutSheet(auth: _auth, id: widget.id, name: widget.name, place: place));
     if (r == null || !mounted) return;
     final hand = _int(r['refund_hand_kobo']);
     final done = outDoneWords(widget.name, r);
@@ -216,7 +249,7 @@ class _HowItIsSoldState extends State<HowItIsSold> {
       hand > 0 ? '$done. ${naira(hand)} to send back by hand' : done,
       error: _maps(r['not_moved']).isNotEmpty,
       action: hand > 0 ? 'See' : null,
-      onAction: hand > 0 ? () => unawaited(tkPush<void>(context, PartRefundsPage(auth: _auth))) : null,
+      onAction: hand > 0 ? () => unawaited(tkPush<void>(context, PartRefundsPage(auth: _auth, backLabel: 'Back to ${widget.name}'))) : null,
     );
     unawaited(_load());
   }
@@ -360,14 +393,19 @@ class _CountSheetState extends State<CountSheet> {
 
 /// We're out for today: the orders not made yet that have it, and what to
 /// do with them. Who runs the shop: Remove it from all (the rest of each
-/// stays, what was paid over goes back) or Decline all; anyone else, and
-/// with no orders: Mark out for today, the orders kept. Gives back what
-/// the server did.
+/// stays, what was paid over goes back), Decline all, or only mark it out,
+/// the orders kept; anyone else, and with no orders: Mark out for today,
+/// the orders kept (told who can take it off them). Remove and Decline
+/// send what was shown (`expect_count`, `expect_refund_kobo`): changed
+/// meanwhile, the server refuses (409) and the sheet reads the orders
+/// again and says so. [place] names the place it is out at (with several;
+/// the main place). Gives back what the server did.
 class ItemOutSheet extends StatefulWidget {
-  const ItemOutSheet({super.key, required this.auth, required this.id, required this.name});
+  const ItemOutSheet({super.key, required this.auth, required this.id, required this.name, this.place});
   final Auth auth;
   final String id;
   final String name;
+  final String? place;
 
   @override
   State<ItemOutSheet> createState() => _ItemOutSheetState();
@@ -376,7 +414,12 @@ class ItemOutSheet extends StatefulWidget {
 class _ItemOutSheetState extends State<ItemOutSheet> {
   Map<String, dynamic>? _r;
   String? _error;
-  bool _busy = false;
+
+  /// What is being sent (keep, remove, decline): its button says so.
+  String? _doing;
+
+  /// The orders changed while the sheet was open (the server's 409).
+  bool _changed = false;
 
   bool get _sets => widget.auth.can('storefront.manage');
 
@@ -387,34 +430,52 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
   }
 
   Future<void> _load() async {
+    if (_error != null) setState(() => _error = null);
     try {
       final r = _map(await widget.auth.transport.send('GET', '${_item(widget.id)}/orders'));
       if (mounted) setState(() => (_r = r, _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted) setState(() => (_r = null, _error = errorWords(e)));
     }
   }
 
-  Future<void> _go(String orders) async {
-    if (_busy) return;
-    final n = _maps(_r?['orders']).length;
-    if (orders == 'decline') {
+  Future<void> _go(String how) async {
+    if (_doing != null) return;
+    final r = _r;
+    final orders = _maps(r?['orders']);
+    final n = orders.length;
+    if (how == 'decline') {
       final sure = await askSure(
         context,
-        title: 'Decline all $n?',
-        body: 'Each is declined or cancelled, refunded where paid, and told.',
-        ok: 'Decline all $n',
+        title: n == 1 ? 'Decline the order?' : 'Decline all $n?',
+        body: n == 1 ? 'It is declined or cancelled, refunded if paid, and the customer is told.' : 'Each is declined or cancelled, refunded where paid, and told.',
+        ok: n == 1 ? 'Decline the order' : 'Decline all $n',
         danger: true,
       );
-      if (!sure || !mounted) return;
+      if (!sure || !mounted || _doing != null) return;
     }
-    setState(() => _busy = true);
+    setState(() => (_doing = how, _changed = false));
     try {
-      final r = _map(await widget.auth.transport.send('POST', '${_item(widget.id)}/out', body: {'orders': orders}));
-      if (mounted) Navigator.of(context).pop({...r, 'orders': _str(r['orders']).isEmpty ? orders : r['orders']});
+      final body = {
+        'orders': how,
+        // What the person was shown: changed meanwhile, the server refuses.
+        if (how != 'keep' && r != null) ...{'expect_count': r['count'] is num ? _int(r['count']) : n, 'expect_refund_kobo': _int(r['refund_kobo'])},
+      };
+      final got = _map(await widget.auth.transport.send('POST', '${_item(widget.id)}/out', body: body));
+      if (mounted) Navigator.of(context).pop({...got, 'orders': _str(got['orders']).isEmpty ? how : got['orders']});
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      if (e.status == 409) {
+        // Not acted on: the orders as they are now, and why.
+        setState(() => (_doing = null, _changed = true));
+        await _load();
+        return;
+      }
+      setState(() => _doing = null);
+      showTkToast(context, errorWords(e), error: true);
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() => _doing = null);
       showTkToast(context, errorWords(e), error: true);
     }
   }
@@ -422,50 +483,84 @@ class _ItemOutSheetState extends State<ItemOutSheet> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
     final r = _r;
     final orders = _maps(r?['orders']);
     final n = orders.length;
     final name = widget.name;
     final acts = _sets && n > 0;
+    final doing = _doing;
+    final idle = doing == null;
     final line = r == null
         ? null
         : 'It shows sold out in your shop until tomorrow.${n == 0 ? '' : ' ${ordersHaveIt(orders)}'}';
+    Widget foot(String words) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+      child: Text(words, textAlign: TextAlign.center, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+    );
+    // Mark out for today, the orders kept: also while they cannot be read.
+    final keep = TkCta(
+      label: doing == 'keep' ? 'Marking…' : 'Mark out for today',
+      waits: false,
+      onTap: idle && (r != null || _error != null) ? () => unawaited(_go('keep')) : null,
+    );
     final Widget footer;
-    if (r == null) {
-      footer = const TkCta(label: 'Mark out for today');
-    } else if (acts) {
+    if (acts) {
       footer = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-            child: Text(
-              removeFoot(paid: _int(r['paid']), refundKobo: _int(r['refund_kobo'])),
-              textAlign: TextAlign.center,
-              style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted),
-            ),
+          foot(removeFoot(n: n, paid: paidBack(orders), refundKobo: _int(r!['refund_kobo']))),
+          TkCta(
+            label: doing == 'remove' ? 'Removing…' : (n == 1 ? 'Remove $name from the order' : 'Remove $name from all $n'),
+            waits: false,
+            onTap: idle ? () => unawaited(_go('remove')) : null,
           ),
-          TkCta(label: 'Remove $name from all $n', waits: false, onTap: _busy ? null : () => unawaited(_go('remove'))),
           const SizedBox(height: 4),
           Center(
-            child: TkTextButton(label: 'Decline all $n', lines: 2, onTap: _busy ? null : () => unawaited(_go('decline'))),
+            child: TkTextButton(
+              label: doing == 'decline' ? 'Declining…' : (n == 1 ? 'Decline the order' : 'Decline all $n'),
+              lines: 2,
+              onTap: idle ? () => unawaited(_go('decline')) : null,
+            ),
+          ),
+          Center(
+            child: TkTextButton(
+              label: doing == 'keep' ? 'Marking…' : 'Only mark it out; keep the orders',
+              lines: 2,
+              onTap: idle ? () => unawaited(_go('keep')) : null,
+            ),
           ),
         ],
       );
+    } else if (n > 0) {
+      footer = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [foot(outKeptLine), keep],
+      );
     } else {
-      footer = TkCta(label: 'Mark out for today', waits: false, onTap: _busy ? null : () => unawaited(_go('keep')));
+      footer = keep;
     }
+    final place = widget.place;
     return TkAppLook(
       child: TkSheet(
-        title: '$name is out for today',
+        title: place == null || place.isEmpty ? '$name is out for today' : '$name is out for today at $place',
         bareFooter: true,
         body: ListView(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
           children: [
-            if (_error != null && r == null)
-              Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))
-            else if (r == null)
+            if (_changed) ...[
+              TkCallout(leading: TkIcon('b-alert', size: 22, color: look.orange), color: look.orange, title: outChangedLine),
+              const SizedBox(height: 12),
+            ],
+            if (_error != null && r == null) ...[
+              Text(_error!, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TkTextButton(label: 'Try again', semantics: 'Read the orders with $name again', onTap: () => unawaited(_load())),
+              ),
+            ] else if (r == null)
               const TkSkeleton(rows: 2, label: 'Loading the orders…')
             else ...[
               Text(line!, style: tkText(size: 15, lineHeight: 1.45, color: t.text)),
@@ -617,10 +712,34 @@ class _ToMakePageState extends State<ToMakePage> with Polling {
     }
   }
 
+  /// A count corrected: what is made now read again just before, so the
+  /// change sent is from the count as it is (the kitchen may have added
+  /// since the sheet opened), and the server's count shown.
   Future<void> _correct(Map<String, dynamic> it) async {
-    final now = _int(it['made']);
-    final n = await showTkSheet<int>(context, (_) => CountSheet(title: 'Made today', label: _str(it['name']), value: now));
-    if (n == null || !mounted) return;
+    final id = _str(it['product_id']);
+    final n = await showTkSheet<int>(context, (_) => CountSheet(title: 'Made today', label: _str(it['name']), value: _int(it['made'])));
+    if (n == null || !mounted || !_adding.add(id)) return;
+    setState(() {});
+    final int now;
+    try {
+      final r = _map(await _auth.transport.send('GET', '/v1/orders/to-make'));
+      if (!mounted) return;
+      final items = _maps(r['items']);
+      final fresh = items.where((x) => _str(x['product_id']) == id).firstOrNull;
+      setState(() => _items = items);
+      if (fresh == null) return;
+      now = _int(fresh['made']);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+      return;
+    } finally {
+      _adding.remove(id);
+      if (mounted) setState(() {});
+    }
+    if (n == now) {
+      showTkToast(context, '${_str(it['name'])}: $now made today');
+      return;
+    }
     await _made(it, n - now);
   }
 
@@ -744,8 +863,11 @@ class PartRefundsCallout extends StatelessWidget {
 /// Money to send back for items taken off paid orders: each with its
 /// item, order and amount, and Sent once it has gone back by hand.
 class PartRefundsPage extends StatefulWidget {
-  const PartRefundsPage({super.key, required this.auth});
+  const PartRefundsPage({super.key, required this.auth, this.backLabel = 'Back to Orders'});
   final Auth auth;
+
+  /// Where back goes: Orders, or the item's page its toast was on.
+  final String backLabel;
 
   @override
   State<PartRefundsPage> createState() => _PartRefundsPageState();
@@ -773,14 +895,20 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
 
   Future<void> _sent(Map<String, dynamic> x) async {
     final id = _str(x['id']);
+    // Taken at once: a second tap opens no second question.
+    if (!_sending.add(id)) return;
+    setState(() {});
     final sure = await askSure(
       context,
       title: 'Sent ${naira(_int(x['amount_kobo']))} back?',
       body: 'For ${_str(x['name'])} on ${_str(x['reference'])}. It leaves this list.',
       ok: 'Yes, it’s sent',
     );
-    if (!sure || !mounted || !_sending.add(id)) return;
-    setState(() {});
+    if (!sure || !mounted) {
+      _sending.remove(id);
+      if (mounted) setState(() {});
+      return;
+    }
     try {
       await widget.auth.transport.send('POST', '/v1/storefront/part-refunds/${Uri.encodeComponent(id)}/refunded');
       if (!mounted) return;
@@ -834,7 +962,7 @@ class _PartRefundsPageState extends State<PartRefundsPage> {
     return TkPageScreen(
       title: 'Money to send back',
       sub: words,
-      backLabel: 'Back to Orders',
+      backLabel: widget.backLabel,
       onRefresh: _load,
       children: [
         if (list == null && _error != null) TkSection(empty: _error, children: const []),

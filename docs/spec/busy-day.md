@@ -157,21 +157,27 @@ send a way to pay or contact them. Pay on delivery with no wallet is saved
 with a warning that the rider can take cash only. The business can cancel an
 order it took (`POST /v1/storefront/orders/{reference}/cancel`).
 
-## Phase 4: the Taskiem chat and notifications (migration 01515)
+## Phase 4: the Taskiem chat and notifications (migrations 01515, 01517)
 
 The Taskiem chat stays a conversation. No order has a card or an alert of
 its own in it any more: not the page order card, not "New order" from a
-linked business, not the request to accept, not "needs a rider" (all are
-worked in the Orders tab). Offers from a linked business and deliveries
-offered to a rider are still answered in the chat. Orders reach it as:
+linked business, not the requests to accept or to finish (mark delivered)
+a shop order, not "needs a rider" (all are worked in the Orders tab; the
+alerts' read leaves the shop's order steps out in its query). Offers from a
+linked business and deliveries offered to a rider are still answered in
+the chat. Orders reach it as:
 
 - **The pinned bar** under the chat's head, from `GET /v1/orders/today`:
-  "214 orders today · 3 need you ›", opening the Orders tab, refreshed every
-  few seconds while the chat is open; hidden when no order is open and for
-  those who do not work the orders.
+  "214 orders today · 3 need you · 2 need a rider ›" (`need_you`: to
+  accept; `need_rider`: paid for delivery with no rider asked yet, where the
+  business has riders), opening the Orders tab, refreshed every 15 seconds
+  while the chat is in front and after live events (at most one read every
+  two seconds); hidden when no order is open and for those who do not work
+  the orders. `to_make` says whether To make today has anything to show.
 - **One day card** (chat_history kind `order_day`), written with the day's
   first order to each person who works the orders, when the chat tools are
-  on. It keeps only its day; each time the chat is read it is given the
+  on, and to one who starts working them later that day as their chat is
+  read (`order_day_cards`). It keeps only its day; each time the chat is read it is given the
   day's counts (`OrderDayCard`, the same as `GET /v1/orders/today?day=`),
   and the apps show today's from the pinned bar's live counts, so it updates
   in place. At the business's day end it closes into the day's record
@@ -181,33 +187,50 @@ offered to a rider are still answered in the chat. Orders reach it as:
 `order_days` keeps, per business and day, when the day's first order came,
 when its card was written and when it closed; the order counts trigger
 (`taskiem_order_count`) adds the row, and the API's sweep (every 10
-seconds, `OrderDaysTick`, through `taskiem_order_days_due`) writes the
-cards and closes the days that ended. A day closed more than three days
-late (the API was down) closes without being told.
+seconds, `OrderDaysTick`, through `taskiem_order_days_due`, which answers
+only the days whose card is still to write or whose day has ended
+unclosed) writes the cards and closes the days that ended, the day's row
+locked so two replicas never send a record twice. A day closed more than
+three days late (the API was down) closes without being told. A card open
+past its day's end (before the sweep closes it) shows its day's name, not
+"Today's orders".
 
 ### Notifications
 
 Each person chooses, per business (`GET`/`PUT /v1/order-notices`,
 `order_notice_prefs`; the business's Settings › Just for you on the phone, Settings › Notifications on the web):
 
-| Choice | Requests to accept | Busy summaries | The day's record |
+| Choice | Requests to accept or finish a shop order | Busy summaries | The day's record |
 |---|---|---|---|
 | Every order | each, at once | no | yes |
 | Summaries when busy (the default) | each, except while busy | yes | yes |
 | Only what needs me | none | no | no |
 
-A business is busy while it has more than 5 orders in the last 5 minutes.
-While busy, the requests to accept are held back for those on summaries
-(set aside in `whatsapp_notices` as `summarised`, in the bell and on every
-chat app), and each gets one summary at most every 5 minutes (sweep
-`OrderSummariesTick` through `taskiem_order_summaries_due`;
-`order_summaries` keeps what each was last told): "12 new orders ·
-₦184,000", "9 accepted by themselves · 3 waiting", opening Orders. Once it
-calms, one more summary tells of the orders since the last one, within
-half an hour. What only a person can answer (an offer, a cancellation
-request, a failed payment) goes at once whatever is chosen.
+The choice is for the people who work the orders; an approver who does not
+(a delegate, an approver role without the orders) gets every request as
+before. A business is busy while it has more than 5 orders in the last 5
+minutes. While busy, the requests to accept and to finish (mark delivered)
+a shop order are held back for those on summaries (set aside in
+`whatsapp_notices` as `summarised`, in the bell and on every chat app) and
+kept in `order_held`, once per person whatever the channel. Each person's
+summary tells exactly what was held for them and not yet told, at most one
+every 5 minutes (sweep `OrderSummariesTick` through
+`taskiem_order_summaries_due`; the person's `order_summaries` row locked,
+so two replicas never send one twice): "12 new orders · ₦184,000", "9
+accepted by themselves · 3 waiting · 2 to finish", opening Orders. Once the
+business calms, requests go one by one again, what was held last goes in
+one more summary, and no summary follows until something is held again.
+For one who hears only what needs them, what is held is never told; one
+who switches to every order gets what was held in a last summary. The
+record and the summaries are in the person's language.
 
-## Phase 5: what is made daily (migration 01516)
+What only a person can answer goes at once whatever is chosen: an offer
+from a linked business, a delivery offered to the business's riders, and
+any approval that is not a shop order's own step. A customer's request to
+cancel, a failed payment and complaints do not exist as notices yet: when
+they are built, they go at once too.
+
+## Phase 5: what is made daily (migrations 01516, 01517)
 
 For what a business makes each day (parfaits, jollof, small chops) or makes
 to order (cakes), the question is "can we still make it today?".
@@ -215,7 +238,12 @@ to order (cakes), the question is "can we still make it today?".
 - **Counted as orders come.** `product_days` keeps each item's business
   day at each place: `sold` (the day's orders that have it, not
   cancelled; a trigger on `storefront_orders` keeps it as orders come,
-  change and are cancelled, for shop, app, chat and linked orders),
+  change and are cancelled, for shop, app, chat and linked orders, each
+  order's change in one pass in product order so no two orders wait on
+  each other; a size's or colour's lines count on its product, where its
+  limit is set; an order waiting for its customer to agree new prices
+  counts what it would now be; an unpaid checkout holds its place until it
+  lapses),
   `made` (the kitchen's "+10 made", `POST /v1/order-items/{id}/made`) and
   `out_at` (out for today).
 - **Refused at every door.** `taskiem_product_left` answers for these too:
@@ -225,9 +253,15 @@ to order (cakes), the question is "can we still make it today?".
   door that refuses what is sold out (the shop page, a person's chat, an
   order read from a chat, a linked business) reads it, and the business's
   own read (`storefront.LeftTx`) merges it, so the 201st parfait is
-  refused and the shop shows it sold out. It comes back with the
-  business's next day by itself. Places other than the main one count
-  from phase 7.
+  refused and the shop shows it "Sold out today" (`taskiem_product_out_today`;
+  "Sold out" for counted stock). Orders sent together that each saw the
+  last one left are checked again as each is recorded
+  (`storefront.OverDailyTx`, the item's day row locked): what is over is
+  taken off as the price check takes off what is gone (the customer agrees
+  the rest), or the order is cancelled when nothing else is on it. It comes
+  back with the business's next day by itself. Places other than the main
+  one count from phase 7: until then out for today, made and To make today
+  act on the main place.
 - **An item's page** (`GET /v1/order-items/{id}/kind`) adds `today` at
   each place: sold, made, its limit, out.
 - **We're out for today** (`POST /v1/order-items/{id}/out`, `DELETE` to
@@ -240,14 +274,29 @@ to order (cakes), the question is "can we still make it today?".
     who paid more than the order now costs gets the difference back, each
     its own record (`order_part_refunds`): through Paystack for one card
     payment (`refund_transaction` with an amount), else owed by hand
-    (`GET /v1/storefront/part-refunds`, `POST …/{id}/refunded`). An order
-    of nothing else is declined. A linked business's order is changed from
-    the order; one being paid for or decided on by its customer now is left
-    with why. A later full refund gives back only what is left
-    (`RefundKobo` less `part_refunded_kobo`).
+    (`GET /v1/storefront/part-refunds`, `POST …/{id}/refunded`). A card
+    part refund Paystack refuses (an earlier refund of the payment still
+    pending, nothing left) is failed, never taken for one made; one it does
+    not answer is failed with a note to look in Paystack before sending it
+    by hand (it may be on its way); neither is tried again by itself, and
+    one Paystack is still making cannot be marked sent. What the order took
+    of the item's stock goes back (once: the order ending later puts back
+    nothing twice). An order of nothing else is declined. Left, with why:
+    a linked business's order (changed from the order), one being paid for
+    or decided on by its customer now, one with a balance or instalment to
+    pay, an open account number to pay into, or an invoice (change or void
+    it), and a package's line. A chat order's lines in its chat follow. A
+    later full refund gives back only what is left (`RefundKobo` less
+    `part_refunded_kobo`; nothing is asked of Paystack when that is 0).
   - **Decline all**: each declined (to accept) or cancelled (accepted),
-    refunded where paid, through the ordinary paths.
-  Each customer is told.
+    refunded where paid, through the ordinary paths, the note naming the
+    item.
+  Remove and decline send what the person was shown (`expect_count`,
+  `expect_refund_kobo`): changed since, nothing is done (409, with the
+  numbers now). They need those who run the storefront, and an account
+  key, not one limited to an environment. Each customer is told, in the
+  business's customer language.
 - **To make today** (`GET /v1/orders/to-make`): each item made daily (sold,
-  made, still to make, its limit, sold out), each made to order with its
-  next jobs, and the counted items sold today with how many are left.
+  made, still to make: sold less unpaid checkouts less made, its limit,
+  sold out), each made to order with its next five jobs, and the counted
+  items sold today with how many are left.

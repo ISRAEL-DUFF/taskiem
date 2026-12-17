@@ -42,6 +42,12 @@ type Returner interface {
 	ReturnOrderTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, reference string) error
 }
 
+// ProductReturner puts back what an order took of one product taken off it
+// (RemoveItem).
+type ProductReturner interface {
+	ReturnProductTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, product, reference string) error
+}
+
 // returnStockTx puts an ended order's stock back, in the transaction that
 // ended it.
 func (o *Orders) returnStockTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ord Order) error {

@@ -297,9 +297,12 @@ function Queue() {
       <PageHeader
         title="Orders"
         actions={
-          <Link className="button" to="/orders/to-make" data-testid="to-make-link">
-            To make today
-          </Link>
+          // Only for a business with items made daily or to order.
+          today.data?.to_make && (
+            <Link className="button" to="/orders/to-make" data-testid="to-make-link">
+              To make today
+            </Link>
+          )
         }
       />
       <SendBackCallout />

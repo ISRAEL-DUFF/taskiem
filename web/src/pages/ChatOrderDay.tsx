@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { get } from "../api";
 import { Icon } from "../icons";
 import {
   barWords,
+  cardState,
   closedHeader,
-  countsOf,
   dayFigure,
   dayTiles,
   doneLine,
@@ -13,6 +13,8 @@ import {
   liveCard,
   ORDERS_PAGE,
   ORDERS_TODAY_PATH,
+  readGate,
+  todayOf,
   type OrderDayCard,
   type OrdersTodayCounts,
 } from "../lib/orderDay";
@@ -20,44 +22,62 @@ import {
 // A busy day of orders, phase 4 (docs/spec/busy-day.md; api/order_days.go):
 // the Taskiem chat's pinned bar under its head, and its one day card a day
 // (kind order_day). The bar reads GET /v1/orders/today on opening, every
-// 15 seconds while open and whenever the chat brings something; today's
-// card takes the bar's counts, so it updates in place. Words in
+// 15 seconds while open, on coming back to the page, and when the chat
+// brings something (at most once in 2 seconds); today's card takes the
+// bar's counts, so it updates in place. Words in
 // lib/orderDay.ts; drawn as the chat's other cards (kit.css .tk-chart).
 
 const EVERY_MS = 15_000;
 
-/** Today's orders, read again every 15 s and each time `poke` changes;
- * undefined for those who do not work the orders (`on` false). */
+/** Today's orders, read again every 15 s, on coming back to the page and
+ * (at most once in 2 s) each time `poke` changes; undefined for those who
+ * do not work the orders (`on` false), and never read for them. */
 export function useOrdersToday(on: boolean, poke: unknown): OrdersTodayCounts | undefined {
   const [today, setToday] = useState<OrdersTodayCounts>();
-  const busy = useRef(false);
-  const read = useCallback(() => {
-    if (!on || busy.current) return;
-    busy.current = true;
-    get<OrdersTodayCounts>(ORDERS_TODAY_PATH)
-      .then(
-        (r) => setToday({ ...countsOf(r), day: r.day, day_end: r.day_end, closed: r.closed }),
-        () => undefined,
-      )
-      .finally(() => (busy.current = false));
-  }, [on]);
+  const gate = useRef<ReturnType<typeof readGate> | undefined>(undefined);
   useEffect(() => {
     if (!on) {
       setToday(undefined);
       return;
     }
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") read();
-    }, EVERY_MS);
-    return () => clearInterval(t);
-  }, [on, read]);
-  // On opening, and whenever the chat brings something.
-  useEffect(read, [read, poke]);
+    // A read on its way when `on` turns false (or the chat closes) is
+    // dropped, not shown.
+    let live = true;
+    const g = readGate(() =>
+      get<OrdersTodayCounts>(ORDERS_TODAY_PATH).then((r) => {
+        if (live) setToday(todayOf(r));
+      }),
+    );
+    gate.current = g;
+    g.now();
+    const visible = () => document.visibilityState === "visible";
+    const every = setInterval(() => visible() && g.now(), EVERY_MS);
+    const back = () => visible() && g.now();
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      live = false;
+      g.stop();
+      if (gate.current === g) gate.current = undefined;
+      clearInterval(every);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, [on]);
+  // Whenever the chat brings something (not on opening: read above).
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    gate.current?.soon();
+  }, [poke]);
   return today;
 }
 
-/** "214 orders today · 3 need you ›", opening the Orders page; nothing
- * when no order is open. */
+/** "214 orders today · 3 need you · 2 need a rider ›", opening the Orders
+ * page; nothing when no order is open or waiting for a rider. */
 export function OrdersBar({ today }: { today: OrdersTodayCounts | undefined }) {
   const w = today && barWords(today);
   if (!w) return null;
@@ -67,6 +87,7 @@ export function OrdersBar({ today }: { today: OrdersTodayCounts | undefined }) {
       <span className="tk-orders-words">
         <b>{w.lead}</b>
         {w.needYou && <span data-testid="orders-bar-need"> · {w.needYou}</span>}
+        {w.needRider && <span data-testid="orders-bar-rider"> · {w.needRider}</span>}
       </span>
       <span className="sr-only">: open orders</span>
       <Icon name="chevron" />
@@ -82,13 +103,16 @@ export function ChatOrderDayCard({ card, today }: { card: OrderDayCard; today: O
         {goneLine(card.day)}
       </p>
     );
+  const state = cardState(card, today);
   const c = liveCard(card, today);
-  if (c.closed)
+  // A closed day's record; a day over but not closed yet keeps its own
+  // counts and is no longer live.
+  if (state === "closed" || state === "past")
     return (
-      <article className="tk-chart tk-order-day" aria-label={`${closedHeader(c.day)}: ${dayFigure(c)}`} data-testid="order-day-card" data-state="closed">
+      <article className="tk-chart tk-order-day" aria-label={`${closedHeader(c.day)}: ${dayFigure(c)}`} data-testid="order-day-card" data-state={state}>
         <span className="tk-leak-head">
           <span className="tk-order-day-kicker">{closedHeader(c.day)}</span>
-          <span className="tk-pill">Closed</span>
+          {state === "closed" && <span className="tk-pill">Closed</span>}
         </span>
         <span className="tk-order-day-figure" data-testid="order-day-figure">
           {dayFigure(c)}

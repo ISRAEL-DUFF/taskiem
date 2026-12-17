@@ -5,8 +5,10 @@
 // its stages and Open orders, a closed day's record, a gone one's line;
 // and Order notifications in Settings, its choice saved with PUT.
 
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -16,13 +18,16 @@ import 'package:taskiem/api/transport.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/live.dart';
 import 'package:taskiem/chat/order_day_card.dart';
 import 'package:taskiem/chat/order_notices.dart';
 import 'package:taskiem/chat/taskiem.dart';
+import 'package:taskiem/kit/mobile.dart' show TkRoute;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'guidelines.dart';
 import 'looks.dart';
 import 'support.dart';
 
@@ -39,7 +44,7 @@ Map<String, Object?> _stages({int accept = 3, int preparing = 41, int ready = 18
   ],
 };
 
-Map<String, Object?> _day({String day = '2026-11-11', int orders = 214, int kobo = 128400000, int need = 3, int done = 143, int cancelled = 4, Map<String, Object?>? stages, bool closed = false}) => {
+Map<String, Object?> _day({String day = '2026-11-11', int orders = 214, int kobo = 128400000, int need = 3, int rider = 0, int done = 143, int cancelled = 4, Map<String, Object?>? stages, bool closed = false}) => {
   'day': day,
   'day_end': '22:00',
   'closed': closed,
@@ -47,6 +52,7 @@ Map<String, Object?> _day({String day = '2026-11-11', int orders = 214, int kobo
   'orders': orders,
   'total_kobo': kobo,
   'need_you': need,
+  'need_rider': rider,
   'done': done,
   'cancelled': cancelled,
 };
@@ -63,19 +69,27 @@ void main() {
     }
   }
 
-  /// The Taskiem chat, /v1/orders/today answering [today] (404 when null)
-  /// and its history holding [cards].
-  Future<({List<String> asked, List<int> opened})> chat(WidgetTester t, {Map<String, Object?>? Function()? today, List<Map<String, dynamic>> cards = const []}) async {
+  /// The Taskiem chat, /v1/orders/today answering [today] (404 when null;
+  /// 500 while [down]) and its history holding [cards]; [permissions] the
+  /// person's, [live] the chat's stream.
+  Future<({List<String> asked, List<int> opened})> chat(
+    WidgetTester t, {
+    Map<String, Object?>? Function()? today,
+    bool Function()? down,
+    List<Map<String, dynamic>> cards = const [],
+    List<String>? permissions,
+    ChatLive? live,
+  }) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final f = Fixture('chat-taskiem');
     final asked = <String>[];
     final opened = <int>[];
-    final chats = ChatsData(
-      f.auth(also: (req) async {
+    final a = f.auth(also: (req) async {
         if (req.method == 'GET' && req.url.path == '/v1/orders/today') {
           asked.add(req.url.toString());
+          if (down?.call() == true) return http.Response(jsonEncode({'error': 'down'}), 500, headers: _json);
           final d = today?.call();
           if (d == null) return http.Response(jsonEncode({'error': 'not here'}), 404, headers: _json);
           return http.Response(jsonEncode(d), 200, headers: _json);
@@ -84,9 +98,9 @@ void main() {
           return http.Response(jsonEncode({'messages': cards}), 200, headers: _json);
         }
         return null;
-      }),
-      now: () => f.at,
-    )..load();
+      });
+    if (permissions != null) a.me = Me.fromJson({...f.json('/v1/me'), 'permissions': permissions});
+    final chats = ChatsData(a, now: () => f.at, live: live)..load();
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TaskiemScreen(data: TaskiemData(chats, follow: false), onOpenOrders: () => opened.add(1))));
     await settle(t);
     return (asked: asked, opened: opened);
@@ -128,15 +142,188 @@ void main() {
     expect(find.text('214 orders today · 2 need you', findRichText: true), findsOneWidget);
   });
 
-  testWidgets('the pinned bar hides with nothing open, and when the day cannot be read', (t) async {
+  testWidgets('the pinned bar hides with nothing open', (t) async {
     await chat(t, today: () => _day(orders: 147, need: 0, stages: _stages(accept: 0, preparing: 0, ready: 0, way: 0)));
     expect(find.byType(OrdersTodayBar), findsOneWidget);
     expect(find.textContaining('orders today', findRichText: true), findsNothing);
   });
 
   testWidgets('the pinned bar hides when the server does not answer', (t) async {
-    await chat(t);
+    final r = await chat(t);
+    expect(r.asked, isNotEmpty);
     expect(find.textContaining('orders today', findRichText: true), findsNothing);
+  });
+
+  testWidgets('the pinned bar hides when the day can no longer be read, and comes back', (t) async {
+    var failing = false;
+    await chat(t, today: () => _day(), down: () => failing);
+    expect(find.text('214 orders today · 3 need you', findRichText: true), findsOneWidget);
+    failing = true;
+    await t.pump(ordersTodayEvery);
+    await settle(t);
+    expect(find.textContaining('orders today', findRichText: true), findsNothing);
+    failing = false;
+    await t.pump(ordersTodayEvery);
+    await settle(t);
+    expect(find.text('214 orders today · 3 need you', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('the pinned bar: nothing asked, nothing shown, for one who does not work the orders', (t) async {
+    final r = await chat(t, today: () => _day(), permissions: const ['invoice.read']);
+    expect(find.textContaining('orders today', findRichText: true), findsNothing);
+    await t.pump(ordersTodayEvery * 2);
+    await settle(t);
+    expect(r.asked, isEmpty);
+  });
+
+  testWidgets('the pinned bar: one needs you; need a rider after it; a rider alone keeps it shown', (t) async {
+    var day = _day(need: 1, rider: 2, stages: _stages(accept: 1));
+    await chat(t, today: () => day);
+    expect(find.text('214 orders today · 1 needs you · 2 need a rider', findRichText: true), findsOneWidget);
+    expect(find.bySemanticsLabel('214 orders today, 1 needs you, 2 need a rider. Open orders'), findsOneWidget);
+    // Nothing in the stages but one waiting for a rider: still open.
+    day = _day(orders: 147, need: 0, rider: 1, stages: _stages(accept: 0, preparing: 0, ready: 0, way: 0));
+    await t.pump(ordersTodayEvery);
+    await settle(t);
+    expect(find.text('147 orders today · 1 needs a rider', findRichText: true), findsOneWidget);
+    expect(find.bySemanticsLabel('147 orders today, 1 needs a rider. Open orders'), findsOneWidget);
+  });
+
+  testWidgets('the pinned bar at large text: three lines, nothing cut', (t) async {
+    final f = Fixture('chat-taskiem');
+    final today = OrdersToday(f.auth())..now = OrderDayData.fromJson(_day(orders: 1214, need: 13, rider: 12));
+    addTearDown(today.dispose);
+    await expectLargeText(
+      t,
+      TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Taskiem', children: [OrdersTodayBar(today: today, onOpen: () {})])),
+      drive: (t) async {
+        final cut = <String>[];
+        void look(RenderObject r) {
+          if (r is RenderParagraph && r.didExceedMaxLines) cut.add(r.text.toPlainText());
+          r.visitChildren(look);
+        }
+
+        look(t.binding.renderViews.first);
+        expect(cut, isEmpty);
+        expect(find.text('1214 orders today · 13 need you · 12 need a rider', findRichText: true), findsOneWidget);
+      },
+    );
+  });
+
+  group('reading the day', () {
+    /// The chat's stream, held open: the test writes its events.
+    Future<({ChatLive live, void Function(String) say})> stream(WidgetTester t) async {
+      final opens = <StreamController<List<int>>>[];
+      final live = ChatLive(Transport(
+        base: 'http://localhost',
+        token: 'tok',
+        client: MockClient.streaming((req, _) async {
+          final c = StreamController<List<int>>();
+          opens.add(c);
+          return http.StreamedResponse(c.stream, 200, headers: {'content-type': 'text/event-stream'});
+        }),
+      ));
+      addTearDown(live.dispose);
+      var id = 0;
+      return (
+        live: live,
+        say: (String sse) => opens.last.add(utf8.encode('id: ${++id}\n$sse\n\n')),
+      );
+    }
+
+    Future<void> told(WidgetTester t, void Function() write) async {
+      await t.runAsync(() async {
+        write();
+        await pumpEventQueue();
+      });
+      await settle(t);
+    }
+
+    testWidgets('the stream: an order read once for a burst, once more after the gap; other news not', (t) async {
+      final s = await stream(t);
+      final r = await chat(t, today: () => _day(), live: s.live);
+      await t.runAsync(() async {
+        s.live.start();
+        await pumpEventQueue();
+      });
+      await told(t, () => s.say('event: ready\ndata: {}'));
+      // The first read's gap over, well before the next poll.
+      await t.pump(const Duration(seconds: 3));
+      await settle(t);
+      final before = r.asked.length;
+
+      // Not about orders: nothing read.
+      await told(t, () => s.say('event: payroll_run\ndata: {"run_id":"r1"}'));
+      expect(r.asked.length, before);
+
+      // A burst of three: one read now ...
+      await told(t, () {
+        for (var i = 0; i < 3; i++) {
+          s.say('event: taskiem\ndata: {"messages":[]}');
+        }
+      });
+      expect(r.asked.length, before + 1);
+      // ... and one more once the gap is over, for those that came during it.
+      await t.pump(ordersTodayGap);
+      await settle(t);
+      expect(r.asked.length, before + 2);
+      await t.pump(ordersTodayGap * 2);
+      await settle(t);
+      expect(r.asked.length, before + 2, reason: 'nothing more without news');
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('not read while the app is put away; read once when it is back', (t) async {
+      final s = await stream(t);
+      final r = await chat(t, today: () => _day(), live: s.live);
+      await t.runAsync(() async {
+        s.live.start();
+        await pumpEventQueue();
+      });
+      await t.pump(const Duration(seconds: 3));
+      await settle(t);
+      final before = r.asked.length;
+      addTearDown(() => t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      for (final st in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        t.binding.handleAppLifecycleStateChanged(st);
+      }
+      await t.pump(ordersTodayEvery * 3);
+      await settle(t);
+      await told(t, () => s.say('event: taskiem\ndata: {"messages":[]}'));
+      expect(r.asked.length, before, reason: 'no poll and no read in the background');
+      for (final st in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(st);
+      }
+      await settle(t);
+      expect(r.asked.length, before + 1, reason: 'once, on coming back');
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('not read while another page covers the chat; read once when it is on top again', (t) async {
+      final s = await stream(t);
+      final r = await chat(t, today: () => _day(), live: s.live);
+      await t.runAsync(() async {
+        s.live.start();
+        await pumpEventQueue();
+      });
+      await t.pump(const Duration(seconds: 3));
+      await settle(t);
+      final before = r.asked.length;
+      unawaited(Navigator.of(t.element(find.byType(TaskiemScreen))).push(TkRoute<void>(pageBuilder: (_, _, _) => const TkPageScreen(title: 'Over it', children: []))));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(ordersTodayEvery * 3);
+      await settle(t);
+      await told(t, () => s.say('event: taskiem\ndata: {"messages":[]}'));
+      expect(r.asked.length, before, reason: 'covered: no poll, no read');
+      Navigator.of(t.element(find.text('Over it'))).pop();
+      await t.pump(const Duration(milliseconds: 400));
+      await settle(t);
+      expect(r.asked.length, before + 1, reason: 'the news, read once on top again');
+      await t.pump(ordersTodayEvery);
+      await settle(t);
+      expect(r.asked.length, before + 2, reason: 'polled again');
+      await t.pumpWidget(const SizedBox());
+    });
   });
 
   testWidgets('the day card in the chat: today live from the bar, a closed day its record', (t) async {
@@ -178,6 +365,23 @@ void main() {
     expect(find.text('Closed'), findsOneWidget);
     expect(find.text('188 orders · ₦1,021,500'), findsOneWidget);
     expect(find.text('182 done · 4 cancelled'), findsOneWidget);
+  });
+
+  testWidgets('a day card not closed but no longer today: that day, its own counts, nothing live', (t) async {
+    await chat(
+      t,
+      today: () => _day(day: '2026-11-12', orders: 3),
+      cards: [
+        _msg('d2', 'order_day', jsonEncode(_day(orders: 120, kobo: 70000000)), '2026-11-11T08:00:01Z'),
+      ],
+    );
+    await seeInThread(t, find.text("Wednesday's orders"));
+    expect(find.text("Wednesday's orders"), findsOneWidget);
+    expect(find.text('120 orders · ₦700,000'), findsOneWidget, reason: 'its own counts, not the bar’s');
+    expect(find.textContaining('updates live'), findsNothing);
+    expect(find.text('Open orders'), findsNothing);
+    expect(find.text('Closed'), findsNothing, reason: 'not closed yet');
+    expect(find.bySemanticsLabel(RegExp('^Need you')), findsNothing);
   });
 
   group('the card alone', () {

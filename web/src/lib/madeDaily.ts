@@ -2,6 +2,7 @@
 // sold, its day at each place, We're out for today, To make today and the
 // money to send back for items taken off paid orders. The words each
 // screen shows, kept here so they are tested.
+import { ApiError } from "../api";
 import { naira } from "./invoices";
 
 export type ItemKind = "counted" | "daily" | "to_order" | "unlimited";
@@ -38,6 +39,14 @@ export const refundedPath = (id: string) => `${PART_REFUNDS_PATH}/${encodeURICom
 /** An item's page, with its name for the heading while it loads. */
 export const itemPage = (id: string, name?: string) =>
   `/orders/items/${encodeURIComponent(id)}${name ? `?name=${encodeURIComponent(name)}` : ""}`;
+
+/** What How it is sold's form starts from: it starts again only when
+ * this changes (another save), not when today's counts are read again,
+ * so what is being typed is kept. */
+export function howSoldKey(v: Pick<KindView, "kind" | "day_cap" | "limits" | "today">): string {
+  const limits = Object.entries(v.limits ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([v.kind, v.day_cap ?? null, limits, (v.today ?? []).map((d) => d.place_id)]);
+}
 
 /** The four ways an item is sold, as the item's page offers them. */
 export const KIND_CHOICES: { kind: ItemKind; title: string; sub: string }[] = [
@@ -180,6 +189,42 @@ export function declineLabel(n: number): string {
   return n === 1 ? "Decline the order" : `Decline all ${n}`;
 }
 
+/** Decline's question, asked first. */
+export function declineAsk(n: number): string {
+  return n === 1
+    ? "Decline the order? The customer is told it is sold out today, and gets their money back if they paid."
+    : `Decline all ${n} orders? Each customer is told it is sold out today, and those who paid get their money back.`;
+}
+
+/** The money going back that the dialog shows: each order's refund. */
+export const refundTotal = (list: Pick<ItemOrder, "refund_kobo">[]) => list.reduce((n, o) => n + Math.max(o.refund_kobo ?? 0, 0), 0);
+
+/** The body of POST …/out. Remove and Decline carry what the dialog
+ * showed (how many orders, the money going back), so the server refuses
+ * them when the orders changed meanwhile. */
+export function outRequest(
+  how: "keep" | "remove" | "decline",
+  list: Pick<ItemOrder, "refund_kobo">[],
+  place?: string,
+): { orders: "keep" | "remove" | "decline"; place_id?: string; expect_count?: number; expect_refund_kobo?: number } {
+  return {
+    orders: how,
+    ...(place ? { place_id: place } : {}),
+    ...(how === "keep" ? {} : { expect_count: list.length, expect_refund_kobo: refundTotal(list) }),
+  };
+}
+
+/** The orders changed while the dialog was open (POST …/out's 409): the
+ * server's count and money now; undefined for any other error. */
+export function ordersChanged(e: unknown): { count: number; refund_kobo: number } | undefined {
+  if (!(e instanceof ApiError) || e.status !== 409) return undefined;
+  const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+  return { count: n(e.body.count), refund_kobo: n(e.body.refund_kobo) };
+}
+
+/** Said when the orders changed while the dialog was open. */
+export const CHANGED_LINE = "The orders changed while you looked. Check them again.";
+
 /** What POST …/out answers. */
 export interface OutResult {
   out: boolean;
@@ -195,9 +240,10 @@ export function outNotice(name: string, r: Pick<OutResult, "orders" | "moved" | 
   const head = `${name} is out for today.`;
   const n = r.moved.length;
   if (r.orders === "keep" || n === 0) return head;
-  if (r.orders === "decline") return `${head} ${n === 1 ? "1 order declined" : `${n} orders declined`}; each customer is told.`;
-  const card = r.refund_card_kobo > 0 ? ` ${naira(r.refund_card_kobo)} going back to cards.` : "";
-  return `${head} Taken off ${plural(n, "order")}; each customer is told.${card}`;
+  const told = n === 1 ? "the customer is told" : "each customer is told";
+  if (r.orders === "decline") return `${head} ${n === 1 ? "1 order declined" : `${n} orders declined`}; ${told}.`;
+  const card = r.refund_card_kobo > 0 ? ` ${naira(r.refund_card_kobo)} going back to ${r.moved.length === 1 ? "the card" : "cards"}.` : "";
+  return `${head} Taken off ${plural(n, "order")}; ${told}.${card}`;
 }
 
 /** What was left alone, with why. */
@@ -229,6 +275,26 @@ export interface ToMakeView {
 }
 
 export const itemName = (x: { name?: string }) => x.name?.trim() || "An item";
+
+/** "+10 made" answered before To make today is read again: the count the
+ * server said, with the list it was said over. */
+export interface MadeNow {
+  made: number;
+  /** The list on screen when it was said. */
+  over: unknown;
+}
+
+/** To make today's items with "+10 made" counts not read back yet: each
+ * holds only until the list is read again (the next read is the truth,
+ * even when another device brought the count down), and only while it
+ * is more than the list says. */
+export function withMade(items: ToMakeItem[], made: Record<string, MadeNow>, over: unknown): ToMakeItem[] {
+  return items.map((x) => {
+    const m = made[x.product_id];
+    if (!m || m.over !== over || m.made <= x.made) return x;
+    return { ...x, made: m.made, to_make: Math.max(x.sold - m.made, 0) };
+  });
+}
 
 /** The sections of To make today, in order, each with its items. */
 export function toMakeSections(items: ToMakeItem[]): { kind: ItemKind; title: string; items: ToMakeItem[] }[] {

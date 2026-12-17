@@ -236,8 +236,9 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   /// settings): To accept's empty line says so.
   bool _autoAccept = false;
 
-  /// Something to make today (To make today's way in) and the money to
-  /// send back for items taken off paid orders (phase 5).
+  /// Something to make today (To make today's way in: the day's
+  /// `to_make`, items made daily or to order) and the money to send back
+  /// for items taken off paid orders (phase 5).
   bool _toMake = false;
   String? _sendBack;
 
@@ -353,7 +354,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         () async {
           try {
             final r = _map(await t.send('GET', '/v1/orders/today'));
-            if (mounted) setState(() => (_todayOrders = _int(r['orders']), _todayKobo = _int(r['total_kobo'])));
+            if (mounted) setState(() => (_todayOrders = _int(r['orders']), _todayKobo = _int(r['total_kobo']), _toMake = r['to_make'] == true));
           } on Object catch (_) {
             // The day's line waits.
           }
@@ -366,15 +367,6 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             if (mounted) setState(() => _autoAccept = anyAutoAccept(_maps(r['places'])));
           } on Object catch (_) {
             // Not on this server yet: To accept's line as before.
-          }
-        }(),
-      if (_seesQueue)
-        () async {
-          try {
-            final r = _map(await t.send('GET', '/v1/orders/to-make'));
-            if (mounted) setState(() => _toMake = _maps(r['items']).isNotEmpty);
-          } on Object catch (_) {
-            // Not on this server: no way in.
           }
         }(),
       if (_setsOrders)
@@ -745,7 +737,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
                       ? Text('$_todayOrders today · ${naira(_todayKobo)}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted))
                       : const SizedBox.shrink(),
                 ),
-                if (_toMake) TkLink(label: 'To make today ›', bold: true, onTap: () => unawaited(_go(ToMakePage(auth: _auth)))),
+                if (_toMake) TkLink(label: 'To make today', bold: true, onTap: () => unawaited(_go(ToMakePage(auth: _auth)))),
               ],
             ),
           ),

@@ -636,6 +636,17 @@ func smsText(senderName, text string) string {
 // record seals the customer and writes the order, at the table's prices
 // when they changed. A booking keeps the slot it held.
 func (o *Orders) record(ctx context.Context, tx pgx.Tx, x inboxRow, sub Submission, pc PriceChange, changed bool, note string) (Order, error) {
+	if sub.Kind == "order" || sub.Kind == "app" {
+		// Today's limits, checked again with their counts locked: orders
+		// sent together may each have seen the last one left (made_daily.go).
+		over, err := OverDailyTx(ctx, tx, x.tenant, sub.Basket)
+		if err != nil {
+			return Order{}, err
+		}
+		if len(over) > 0 {
+			pc, changed = dropOver(sub, pc, changed, over)
+		}
+	}
 	envPhone, err := o.Vault.SealTx(ctx, tx, x.tenant, "phone", sub.Customer.Phone)
 	if err != nil {
 		return Order{}, err

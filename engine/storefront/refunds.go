@@ -69,10 +69,14 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 		return ord, errors.New("storefront: no payment provider is configured")
 	}
 	var rerr error
-	if ord.PartRefundedKobo > 0 {
+	switch {
+	case ord.PartRefundedKobo > 0 && ord.RefundKobo() <= 0:
+		// Everything paid was given back already, item by item: nothing is
+		// asked of Paystack (an amount of 0 would refund it all again).
+	case ord.PartRefundedKobo > 0:
 		// Part of it was given back already (an item taken off it): the rest.
 		_, rerr = o.Payments.RefundPart(ctx, tenant, name, ord.paymentRef, ord.RefundKobo(), "Refund for "+reference)
-	} else {
+	default:
 		_, rerr = o.Payments.Refund(ctx, tenant, name, ord.paymentRef, "Refund for "+reference)
 	}
 	if rerr != nil && !errors.Is(rerr, effects.ErrFatal) {
@@ -99,6 +103,9 @@ func (o *Orders) Refund(ctx context.Context, tenant uuid.UUID, reference, actor 
 	}
 	if rerr != nil {
 		return ord, fmt.Errorf("%w: %w", ErrRefund, rerr)
+	}
+	if ord.RefundKobo() <= 0 {
+		return ord, nil // given back item by item already; each was told
 	}
 	err = o.tell(ctx, tenant, reference, "Your refund of "+FormatNaira(ord.RefundKobo())+" for "+reference+" has been started. It reaches you in about 5 to 10 working days.",
 		"refund:"+reference)

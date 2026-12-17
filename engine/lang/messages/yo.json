@@ -8425,6 +8425,71 @@
       "text": "O máa sanwó nígbà tí ó bá dé.",
       "reviewed": false
     },
+    "customer.item_removed": {
+      "text": "Ẹ jọ̀ọ́, {item} ti tán lónìí, nítorí náà a yọ ọ́ kúrò nínú àṣẹ yín {reference}. Àṣẹ yín jẹ́ {total} báyìí.",
+      "reviewed": false
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} ń padà sí káàdì yín; yóò dé ọ̀dọ̀ yín ní nǹkan bí ọjọ́ iṣẹ́ 5 sí 10.",
+      "reviewed": false
+    },
+    "customer.item_removed_hand": {
+      "text": "A ó dá {amount} padà fún yín.",
+      "reviewed": false
+    },
+    "customer.part_refunded": {
+      "text": "A ti dá {amount} fún {item} nínú àṣẹ yín {reference} padà fún yín.",
+      "reviewed": false
+    },
+    "orders.count_one": {
+      "text": "àṣẹ 1",
+      "reviewed": false
+    },
+    "orders.count_many": {
+      "text": "àṣẹ {n}",
+      "reviewed": false
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} ti parí",
+      "reviewed": false
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} ti fagilé",
+      "reviewed": false
+    },
+    "orders.summary.new_one": {
+      "text": "Àṣẹ tuntun 1",
+      "reviewed": false
+    },
+    "orders.summary.new_many": {
+      "text": "Àṣẹ tuntun {n}",
+      "reviewed": false
+    },
+    "orders.summary.finish_one": {
+      "text": "Àṣẹ 1 láti parí",
+      "reviewed": false
+    },
+    "orders.summary.finish_many": {
+      "text": "Àṣẹ {n} láti parí",
+      "reviewed": false
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} gba ara wọn",
+      "reviewed": false
+    },
+    "orders.summary.waiting": {
+      "text": "{n} ń dúró",
+      "reviewed": false
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} láti parí",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "A ti gba owó rẹ, o ṣé: {reference}. A ń pèsè rẹ̀.",
       "reviewed": false

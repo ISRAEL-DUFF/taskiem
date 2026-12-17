@@ -149,7 +149,9 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// Fronts (F3): a front's list, by its table.
 		"taskiem_public_storefront_list(uuid,text)": true,
 		// How many are left of a page's counted products, and nothing else of its stock (what a business buys §4.1, 00502).
-		"taskiem_product_left(uuid,text[])":                       true,
+		"taskiem_product_left(uuid,text[])": true,
+		// Which of those are sold out for today alone ("Sold out today", busy day phase 5), gated the same.
+		"taskiem_product_out_today(uuid,text[])":                  true,
 		"taskiem_public_submit(uuid,text,text,bytea,bytea,bytea)": true, "taskiem_public_order_status(text,bytea)": true, "taskiem_public_order_money(text,bytea)": true,
 		// Bookings (S4): the services and free time, holding a slot, a booking's status and the customer's changes.
 		"taskiem_public_storefront_services(uuid)": true, "taskiem_public_busy(uuid,timestamp with time zone,timestamp with time zone)": true,

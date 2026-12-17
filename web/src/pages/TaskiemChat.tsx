@@ -518,14 +518,15 @@ export function TaskiemPane({
   const connected = chat.connected;
   // The day's orders (busy-day phase 4): the pinned bar and today's card,
   // for those who work the orders (as the app shows Orders), read again
-  // whenever the chat brings something.
+  // when Taskiem's chat brings something (an order's notice comes so; a
+  // linked business's message or a payroll's does not).
   const [streamed, setStreamed] = useState(0);
   useEffect(
     () =>
       chat.subscribe((e) => {
+        if (e.type !== "taskiem") return;
         setStreamed((n) => n + 1);
-        if (e.type === "taskiem")
-          setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
+        setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
       }),
     [chat],
   );

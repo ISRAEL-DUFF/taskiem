@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   barWords,
+  cardState,
   closedHeader,
   dayFigure,
   dayTiles,
@@ -12,6 +13,8 @@ import {
   noticeTitle,
   openOrders,
   parseOrderDay,
+  readGate,
+  todayOf,
   weekday,
   type OrdersTodayCounts,
 } from "./orderDay";
@@ -63,6 +66,23 @@ describe("the pinned bar", () => {
     expect(barWords({ ...today, orders: 1, need_you: 1 })?.lead).toBe("1 order today");
     expect(barWords({ ...today, orders: 1_204 })?.lead).toBe("1,204 orders today");
   });
+  it("says 1 needs you, and the orders waiting for a rider", () => {
+    expect(barWords({ ...today, need_you: 1 })?.needYou).toBe("1 needs you");
+    expect(barWords({ ...today, need_you: 1_204 })?.needYou).toBe("1,204 need you");
+    expect(barWords({ ...today, need_rider: 2 })).toEqual({ lead: "214 orders today", needYou: "3 need you", needRider: "2 need a rider" });
+    expect(barWords({ ...today, need_rider: 1 })?.needRider).toBe("1 needs a rider");
+    expect(barWords({ ...today, need_rider: 0 })?.needRider).toBeUndefined();
+  });
+  it("shows while an order waits for a rider, though nothing else is open", () => {
+    const closedStages = stages.filter((s) => s.stage === "done" || s.stage === "cancelled");
+    expect(barWords({ ...today, need_you: 0, stages: closedStages, need_rider: 1 })).toEqual({ lead: "214 orders today", needYou: undefined, needRider: "1 needs a rider" });
+    expect(barWords({ ...today, need_you: 0, stages: closedStages, need_rider: 0 })).toBeUndefined();
+  });
+  it("reads the server's day, need_rider and to_make", () => {
+    expect(todayOf({ day: "2026-12-17", need_rider: 2, to_make: true })).toMatchObject({ day: "2026-12-17", need_rider: 2, to_make: true, orders: 0 });
+    expect(todayOf({ day: "2026-12-17" })).toMatchObject({ need_rider: 0, to_make: false, closed: undefined });
+    expect(todayOf({ day: "2026-12-17", closed: true, day_end: "22:00" })).toMatchObject({ closed: true, day_end: "22:00" });
+  });
   it("is hidden with nothing open", () => {
     expect(barWords({ ...today, stages: stages.filter((s) => s.stage === "done" || s.stage === "cancelled") })).toBeUndefined();
     expect(barWords({ ...today, stages: [] })).toBeUndefined();
@@ -102,6 +122,124 @@ describe("the day card", () => {
     expect(liveCard({ ...card, closed: true }, today).orders).toBe(200);
     expect(liveCard({ ...card, gone: true }, today).orders).toBe(200);
     expect(liveCard(card, undefined)).toBe(card);
+  });
+  it("a card of a day that is over but not closed is no longer live", () => {
+    const card = { day: "2026-12-16" };
+    expect(cardState(card, { day: "2026-12-17" })).toBe("past");
+    expect(cardState(card, { day: "2026-12-16" })).toBe("open");
+    expect(cardState(card, undefined)).toBe("open");
+    expect(cardState({ ...card, closed: true }, { day: "2026-12-17" })).toBe("closed");
+    expect(cardState({ ...card, gone: true, closed: true }, { day: "2026-12-17" })).toBe("gone");
+  });
+});
+
+/** A clock run by hand, and reads that end when told. */
+function fakeGate(gap = 2_000) {
+  let t = 0;
+  const timers: { at: number; fn: () => void; id: number }[] = [];
+  let ids = 0;
+  const ends: (() => void)[] = [];
+  let reads = 0;
+  const g = readGate(
+    () => {
+      reads++;
+      return new Promise<void>((done) => ends.push(done));
+    },
+    gap,
+    {
+      now: () => t,
+      later: (fn, ms) => {
+        const id = ++ids;
+        timers.push({ at: t + ms, fn, id });
+        return id;
+      },
+      cancel: (id) => {
+        const i = timers.findIndex((x) => x.id === id);
+        if (i >= 0) timers.splice(i, 1);
+      },
+    },
+  );
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  return {
+    g,
+    reads: () => reads,
+    /** Ends the oldest read on its way. */
+    end: async () => {
+      ends.shift()?.();
+      await flush();
+    },
+    tick: (ms: number) => {
+      t += ms;
+      for (const x of timers.filter((x) => x.at <= t)) {
+        timers.splice(timers.indexOf(x), 1);
+        x.fn();
+      }
+    },
+    pending: () => timers.length,
+  };
+}
+
+describe("the bar's reads", () => {
+  it("keeps a read asked for while one is on its way, and does it after", async () => {
+    const f = fakeGate();
+    f.g.now();
+    expect(f.reads()).toBe(1);
+    f.g.soon();
+    f.g.soon();
+    expect(f.reads()).toBe(1);
+    f.tick(2_500);
+    await f.end();
+    // One more, not two.
+    expect(f.reads()).toBe(2);
+    await f.end();
+    expect(f.reads()).toBe(2);
+  });
+  it("reads at most once in 2 seconds for what the chat brings", async () => {
+    const f = fakeGate();
+    f.g.now();
+    await f.end();
+    f.tick(500);
+    f.g.soon();
+    f.g.soon();
+    f.g.soon();
+    expect(f.reads()).toBe(1);
+    f.tick(1_000);
+    expect(f.reads()).toBe(1);
+    f.tick(500);
+    expect(f.reads()).toBe(2);
+    await f.end();
+    f.tick(5_000);
+    f.g.soon();
+    // Long after the last: at once.
+    expect(f.reads()).toBe(3);
+  });
+  it("reads at once on opening and coming back, taking a waiting read's place", async () => {
+    const f = fakeGate();
+    f.g.now();
+    await f.end();
+    f.g.soon();
+    expect(f.pending()).toBe(1);
+    f.g.now();
+    expect(f.reads()).toBe(2);
+    expect(f.pending()).toBe(0);
+  });
+  it("reads nothing after stop, even what was kept", async () => {
+    const f = fakeGate();
+    f.g.now();
+    f.g.soon();
+    f.g.stop();
+    await f.end();
+    f.tick(10_000);
+    f.g.now();
+    f.g.soon();
+    expect(f.reads()).toBe(1);
+    const h = fakeGate();
+    h.g.now();
+    await h.end();
+    h.g.soon();
+    h.g.stop();
+    h.tick(10_000);
+    expect(h.reads()).toBe(1);
   });
 });
 

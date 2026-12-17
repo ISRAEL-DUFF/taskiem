@@ -8677,6 +8677,78 @@
       "text": "You go pay when e reach you.",
       "reviewed": false
     },
+    "customer.item_removed": {
+      "text": "Sorry, {item} don finish today, so we comot am from your order {reference}. Your order na {total} now.",
+      "reviewed": false
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} dey come back to your card; e go reach you in about 5 to 10 working days.",
+      "reviewed": false
+    },
+    "customer.item_removed_hand": {
+      "text": "We go send {amount} back to you.",
+      "reviewed": false
+    },
+    "customer.part_refunded": {
+      "text": "We don send {amount} for {item} for your order {reference} back to you.",
+      "reviewed": false
+    },
+    "orders.count_one": {
+      "text": "1 order",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.count_many": {
+      "text": "{n} orders",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} don finish",
+      "reviewed": false
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} cancel",
+      "reviewed": false
+    },
+    "orders.summary.new_one": {
+      "text": "1 new order",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.new_many": {
+      "text": "{n} new orders",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.finish_one": {
+      "text": "1 order to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.finish_many": {
+      "text": "{n} orders to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} accept by themself",
+      "reviewed": false
+    },
+    "orders.summary.waiting": {
+      "text": "{n} dey wait",
+      "reviewed": false
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} to finish",
+      "reviewed": false,
+      "same": true
+    },
     "customer.chat_paid": {
       "text": "We don receive your payment, thank you: {reference}. We dey prepare am.",
       "reviewed": false
