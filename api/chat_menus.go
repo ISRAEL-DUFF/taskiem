@@ -652,30 +652,80 @@ func (s *Server) stepsDone(ctx context.Context, c *chat, a chatAction, st *chatS
 	if a.Make != nil {
 		cmd = a.Make(st.Values)
 	}
-	if a.Does != doesChanges {
+	// What only shows, and a change whose command reads itself back in
+	// words with Yes (a sale, a payment counted, an order moved on): done
+	// now, never asked twice (chat-understanding-plan.md, "How the answer
+	// is said").
+	if !readBackFirst(a) {
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
 		}
 		return s.waUnderstood(ctx, c, cmd)
 	}
-	if err := s.saveSession(ctx, c, stateConfirming, chatData{Understand: &chatUnderstand{Command: cmd}, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
+	if err := s.saveSession(ctx, c, stateConfirming, chatData{Understand: &chatUnderstand{Command: cmd, Action: a.ID, Values: st.Values},
+		Nonce: uuid.NewString()}, waPendingTTL); err != nil {
 		return err
 	}
-	// Shown with a phone's last four digits, so it can be checked.
-	shown := cmd
-	if a.Make != nil {
-		v := map[string]string{}
-		for k, x := range st.Values {
-			v[k] = x
-		}
-		for _, fl := range a.Fields {
-			if fl.Kind == "phone" && v[fl.Key] != "" {
-				v[fl.Key] = maskPhone(regexp.MustCompile(`\D`).ReplaceAllString(v[fl.Key], ""))
-			}
-		}
-		shown = a.Make(v)
+	// Read back in words, its values as the person would say them (a
+	// phone by its last four digits), never the command's text.
+	return c.say(ctx, s, c.t("menu.shall_words", "title", word(c.lang.Tag, titleWordID(a), a.Title), "values", valuesInWords(a, st.Values)),
+		readBackButtons(c)...)
+}
+
+// readBackFirst reports whether an action is read back in words for Yes
+// before its command runs: a change, or an action whose command may change
+// something without asking ("Ada owes 5,000"), unless its command reads
+// itself back (readsItselfBack, asksItself). What only shows is done now.
+func readBackFirst(a chatAction) bool {
+	switch a.Does {
+	case doesChanges:
+		return !readsItselfBack[a.ID]
+	case doesAsks:
+		return !asksItself[a.ID]
 	}
-	return c.say(ctx, s, c.t("menu.shall", "title", word(c.lang.Tag, titleWordID(a), a.Title), "command", whatsapp.SafeText(shown)), understoodButtons(c)...)
+	return false
+}
+
+// asksItself are the actions that ask (doesAsks) whose command asks for
+// what is missing and reads itself back with Yes before anything changes:
+// an invoice, money spent or cashed, a payment (with a passkey), an order
+// paid, a new item, an order to a supplier, a list's row, a workflow built,
+// a debt, a booking moved, cancelled or a day off.
+var asksItself = map[string]bool{"money.invoice": true, "money.spent": true, "money.cash": true, "pay.person": true, "pay.account": true,
+	"orders.paid": true, "stock.new": true, "stock.count": true, "buying.order": true, "riders.auto": true, "lists.add": true, "lists.new": true,
+	"auto.build": true, "owe.add": true, "bookings.move": true, "bookings.cancel": true, "bookings.off": true}
+
+// readsItselfBack are the changes whose command shows what it will do, in
+// words with its values, and asks Yes itself.
+var readsItselfBack = map[string]bool{"sales.sell": true, "stock.add": true, "stock.adjust": true, "products.price": true, "products.hide": true,
+	"page.hours": true, "page.shut": true, "orders.move": true, "owe.paid": true, "buying.add": true, "buying.got": true, "buying.pay": true}
+
+// valuesInWords are an action's values as said back: money as naira, a
+// phone by its last four digits, each in the fields' order.
+func valuesInWords(a chatAction, values map[string]string) string {
+	var out []string
+	for _, fl := range a.Fields {
+		v := strings.TrimSpace(values[fl.Key])
+		if v == "" {
+			continue
+		}
+		switch fl.Kind {
+		case "money":
+			if kobo, ok := parseKobo(v); ok {
+				v = naira(kobo)
+			}
+		case "phone":
+			v = maskPhone(regexp.MustCompile(`\D`).ReplaceAllString(v, ""))
+		}
+		out = append(out, whatsapp.SafeText(v))
+	}
+	return strings.Join(out, ", ")
+}
+
+// readBackButtons answer a change read back: Yes, Change (its form or its
+// questions again, filled in), No.
+func readBackButtons(c *chat) []whatsapp.Button {
+	return []whatsapp.Button{{ID: "yes", Title: c.t("button.yes")}, {ID: "change", Title: c.t("button.change")}, {ID: "no", Title: c.t("button.no")}}
 }
 
 // actionUsed counts an action as used by the person today (most used

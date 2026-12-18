@@ -114,6 +114,10 @@ const understandPerHour = 30
 type chatUnderstand struct {
 	Command string `json:"command,omitempty"`
 	Said    string `json:"said,omitempty"`
+	// Action and Values: the catalogue's action the command was made
+	// from, read back in words, for Change (stepsDone).
+	Action string            `json:"action,omitempty"`
+	Values map[string]string `json:"values,omitempty"`
 }
 
 // understoodReads are commands that only show something: done at once.
@@ -309,6 +313,21 @@ func (s *Server) understandWith(ctx context.Context, c *chat, text string, first
 	if understoodAtOnce(res.Command) {
 		return true, s.waUnderstood(ctx, c, res.Command)
 	}
+	// One of the catalogue's commands: that action, with the values its
+	// words hold, done or read back in words as the action's own is
+	// (modelPicked), never the command's text.
+	if id := typedActionID(res.Command, lang.Match{}, false); id != "" {
+		if a, ok := chatActionByID(id); ok && s.mayAct(c, s.chatAreas(ctx, c), a) {
+			kinds := knownKindsFor([]chatAction{a})
+			er := engineRead(res.Command, []chatAction{a}, understanding.Options{Known: s.chatKnown(ctx, c, kinds)})
+			values := map[string]string{}
+			if er.Action == a.ID {
+				values = sureValues(er.Values, er.Unsure)
+			}
+			c.engine = nil
+			return true, s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: a.ID, Values: values})
+		}
+	}
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Understand: &chatUnderstand{Command: res.Command}, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
 		return true, err
 	}
@@ -405,8 +424,24 @@ func (s *Server) waUnderstandReply(ctx context.Context, c *chat, text, cmd strin
 		return s.waUnderstood(ctx, c, u.Command)
 	case "no", "n":
 		return c.say(ctx, s, c.t("wa.understood.left"))
+	case "change":
+		// Its form, or its questions, again with what was read.
+		if a, ok := chatActionByID(u.Action); ok && s.mayAct(c, s.chatAreas(ctx, c), a) {
+			return s.changeReadBack(ctx, c, a, u.Values)
+		}
 	}
 	return s.waCommand(ctx, c)
+}
+
+// changeReadBack opens a change read back for its values to be changed:
+// in the app and on the web its form, filled in; elsewhere its questions,
+// each with what was read.
+func (s *Server) changeReadBack(ctx context.Context, c *chat, a chatAction, values map[string]string) error {
+	if c.cards() {
+		return s.sayMenu(ctx, c, chatMenuMsg{Topic: a.Topic, Pick: a.ID, Values: values, Tip: a.Shortcut,
+			Line: c.t("menu.about", "topic", word(c.lang.Tag, topicWordID(mustTopic(a.Topic)), mustTopic(a.Topic).Name))})
+	}
+	return s.stepsNext(ctx, c, a, &chatSteps{Action: a.ID, Values: map[string]string{}}, c.t("menu.change_words"))
 }
 
 // standsAlone reports whether a message is a request of its own, not an

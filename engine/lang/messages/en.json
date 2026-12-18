@@ -4,6 +4,21 @@
   "status": "Source. Every message Taskiem sends people over WhatsApp, USSD and SMS; context says where.",
   "reviewers": [],
   "messages": {
+    "menu.shall_words": {
+      "text": "{title}: {values}.\nShall I do it?",
+      "reviewed": true,
+      "context": "a change read back in words before it is done; {values} are what was read, like Musa, ₦5,000"
+    },
+    "button.change": {
+      "text": "Change",
+      "reviewed": true,
+      "context": "a button: change what was read back before it is done"
+    },
+    "menu.change_words": {
+      "text": "Let's change it.",
+      "reviewed": true,
+      "context": "before a change's questions are asked again"
+    },
     "button.undo": {
       "text": "Undo",
       "reviewed": true,
@@ -1693,11 +1708,6 @@
       "text": "By class, with what they owe",
       "reviewed": true,
       "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
-    },
-    "menu.shall": {
-      "text": "{title}: *{command}*\nShall I do it?",
-      "reviewed": true,
-      "context": "The command a menu's questions made, waiting for Yes"
     },
     "menu.staff.approvals": {
       "text": "Waiting for your approval",

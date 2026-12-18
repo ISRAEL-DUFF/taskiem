@@ -4,6 +4,21 @@
   "status": "DRAFT, NOT REVIEWED. Machine-assisted draft written without a native speaker. Do not treat as accurate; shown only where an operator or tenant turns this language on. A native speaker reviews each entry and sets reviewed to true (docs/languages.md).",
   "reviewers": [],
   "messages": {
+    "menu.shall_words": {
+      "text": "{title}: {values}.\nIn yi shi?",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a change read back in words before it is done; {values} are what was read, like Musa, ₦5,000"
+    },
+    "button.change": {
+      "text": "Canza",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a button: change what was read back before it is done"
+    },
+    "menu.change_words": {
+      "text": "Mu canza shi.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: before a change's questions are asked again"
+    },
     "button.undo": {
       "text": "Mayar",
       "reviewed": false,
@@ -1616,11 +1631,6 @@
       "text": "Ta aji, da bashin da ake binsu",
       "reviewed": false,
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
-    },
-    "menu.shall": {
-      "text": "{title}: *{command}*\nIn yi shi?",
-      "reviewed": false,
-      "context": "Draft, not reviewed: The command a menu's questions made, waiting for Yes"
     },
     "menu.staff.approvals": {
       "text": "Suna jiran amincewarka",
