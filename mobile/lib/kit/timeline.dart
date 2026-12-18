@@ -126,11 +126,16 @@ typedef TkBarStage = ({String label, double fill, bool faint});
 
 /// A sale's stages as one bar in parts (Ordered, Invoiced, Paid), each
 /// filled green as far as it went, the words under them; one label to a
-/// screen reader ([label]).
+/// screen reader ([label]). [now] is the stage it is at, its word bold
+/// (an order's steps on its card); [size] the words' size. Where a word
+/// would not fit under its part (many steps, or large text), the words go
+/// in one line under the bar instead.
 class TkStageBar extends StatelessWidget {
-  const TkStageBar({super.key, required this.stages, required this.label});
+  const TkStageBar({super.key, required this.stages, required this.label, this.now, this.size = 12.5});
   final List<TkBarStage> stages;
   final String label;
+  final int? now;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -155,6 +160,8 @@ class TkStageBar extends StatelessWidget {
       ),
     );
     final n = stages.length;
+    TextStyle word(int i) => i == now ? tkText(size: size, weight: 700, color: t.text) : tkText(size: size, color: t.muted);
+    final scaler = MediaQuery.textScalerOf(context);
     return Semantics(
       label: label,
       excludeSemantics: true,
@@ -163,22 +170,38 @@ class TkStageBar extends StatelessWidget {
         children: [
           Row(children: [for (var i = 0; i < n; i++) ...[if (i > 0) const SizedBox(width: 4), Expanded(child: part(stages[i]))]]),
           const SizedBox(height: 5),
-          // With large text the three words would break inside a word:
-          // one line of them under the bar instead.
-          if (MediaQuery.textScalerOf(context).scale(10) > 15)
-            Text([for (final s in stages) s.label].join(' · '), style: tkText(size: 12.5, color: t.muted))
-          else
-          Row(
-            children: [
-              for (var i = 0; i < n; i++)
-                Expanded(
-                  child: Text(
-                    stages[i].label,
-                    textAlign: i == 0 ? TextAlign.left : (i == n - 1 ? TextAlign.right : TextAlign.center),
-                    style: tkText(size: 12.5, color: t.muted),
-                  ),
-                ),
-            ],
+          LayoutBuilder(
+            builder: (context, box) {
+              // A word longer than its part would break inside itself.
+              final slot = box.maxWidth / n;
+              bool fits(int i) => stages[i].label.split(' ').every((w) {
+                final p = TextPainter(text: TextSpan(text: w, style: word(i)), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+                final ok = p.width <= slot;
+                p.dispose();
+                return ok;
+              });
+              // With large text the words would break inside a word: one
+              // line of them under the bar instead.
+              if (scaler.scale(10) > 15 || !List.generate(n, fits).every((x) => x)) {
+                return Text.rich(
+                  TextSpan(children: [for (var i = 0; i < n; i++) ...[if (i > 0) TextSpan(text: ' · ', style: word(-1)), TextSpan(text: stages[i].label, style: word(i))]]),
+                  style: word(-1),
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < n; i++)
+                    Expanded(
+                      child: Text(
+                        stages[i].label,
+                        textAlign: i == 0 ? TextAlign.left : (i == n - 1 ? TextAlign.right : TextAlign.center),
+                        style: word(i),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),

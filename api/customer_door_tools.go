@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,12 +81,15 @@ type theirShop struct {
 	Pickup   bool              `json:"pickup"`
 	Delivery bool              `json:"delivery"`
 	Zones    []storefront.Zone `json:"zones"`
-	Payment  string            `json:"payment"`
-	action   *uuid.UUID
-	card     bool // paid by card through Taskiem's pay links
-	slug     string
-	sf       uuid.UUID
-	all      []storefront.Item
+	// PickupPlaces: where an order may be collected, when there are two
+	// or more to choose from (phase 7); an order names one.
+	PickupPlaces []pickupPlace `json:"pickup_places,omitempty"`
+	Payment      string        `json:"payment"`
+	action       *uuid.UUID
+	card         bool // paid by card through Taskiem's pay links
+	slug         string
+	sf           uuid.UUID
+	all          []storefront.Item
 }
 
 // theirShopTx reads the business's shop, in its scope (through the door).
@@ -148,6 +152,11 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 		if opts.Delivery && opts.Zones != nil {
 			shop.Zones = opts.Zones
 		}
+		if opts.Pickup {
+			if shop.PickupPlaces, err = pickupPlacesTx(ctx, tx, sf.ID); err != nil {
+				return shop, err
+			}
+		}
 	}
 	if !shop.Open {
 		shop.Closed = name + " does not take orders in the app right now. Ask them here in the chat."
@@ -156,6 +165,62 @@ func theirShopTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name string) 
 }
 
 // doorShop is GET /v1/me/chats/{id}/shop: their shop.
+// doorShopPhoto is GET /v1/me/chats/{id}/photo?item=&w=: an item's photo
+// in the business's shop, read from its storage and sent from Taskiem's
+// own address, so a browser shows it (the web app shows pictures of its
+// own address only) and keeps it a day. Its width the nearest the shop
+// has to w (800 when not said).
+func (s *Server) doorShopPhoto(w http.ResponseWriter, r *http.Request) {
+	person, err := personOf(r)
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	if s.Media == nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	item := r.URL.Query().Get("item")
+	width, _ := strconv.Atoi(r.URL.Query().Get("w"))
+	if width <= 0 {
+		width = 800
+	}
+	var business uuid.UUID
+	src := ""
+	err = s.doorOnce(r.Context(), person, chi.URLParam(r, "id"), "customer.shop", nil, func(tx pgx.Tx, c personChat) error {
+		business = c.Business
+		items, err := storefront.Catalogue(r.Context(), tx, c.Business)
+		if err != nil {
+			return err
+		}
+		for _, it := range items {
+			if it.ID == item {
+				src = it.Photo.Near(width)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	if src == "" {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	data, ctype, err := s.Media.FetchPublic(r.Context(), business, src)
+	if err != nil {
+		// Their storage gone or not answering: no picture, the item shows
+		// its letter.
+		s.Logger.Debug("door: a shop's photo", "err", err)
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
+}
+
 func (s *Server) doorShop(w http.ResponseWriter, r *http.Request) {
 	person, err := personOf(r)
 	if err != nil {
@@ -520,6 +585,9 @@ func (s *Server) doorPlaceOrder(w http.ResponseWriter, r *http.Request) {
 		// into the order in place of address and landmark.
 		AddressID *uuid.UUID `json:"address_id"`
 		Note      string     `json:"note"`
+		// PickupPlaceID: for pickup, the pickup point chosen, one of the
+		// shop's pickup_places (phase 7).
+		PickupPlaceID *uuid.UUID `json:"pickup_place_id"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -545,6 +613,7 @@ func (s *Server) doorPlaceOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		to = a.deliverTo()
 	}
+	to.PickupPlace = in.PickupPlaceID
 	if s.Orders == nil || len(s.Orders.InboxKey) == 0 {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Orders cannot be placed here yet.", "code": "orders_closed"})
 		return
@@ -693,6 +762,7 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			total += line.LineKobo
 		}
 		var fee int64
+		var pickup string
 		switch {
 		case fulfilment == "delivery" && shop.Delivery:
 			if address == "" {
@@ -713,6 +783,16 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 			}
 		case fulfilment == "pickup" && shop.Pickup:
 			zone, address, landmark = "", "", ""
+			switch {
+			case to.PickupPlace != nil:
+				if !slices.ContainsFunc(shop.PickupPlaces, func(x pickupPlace) bool { return x.ID == *to.PickupPlace }) {
+					return customerSendErr{http.StatusBadRequest, "Choose one of the places they hand orders over."}
+				}
+				pickup = to.PickupPlace.String()
+			case len(shop.PickupPlaces) > 1:
+				// Two or more places to collect from: the customer says which.
+				return customerSendErr{http.StatusBadRequest, "Choose where you'll pick it up."}
+			}
 		case fulfilment == "" && !shop.Pickup && !shop.Delivery:
 		default:
 			return customerSendErr{http.StatusBadRequest, "Choose pickup or delivery, as they offer it."}
@@ -730,7 +810,7 @@ func (s *Server) placeAppOrder(ctx context.Context, person uuid.UUID, chatID, ke
 		}
 		sub := storefront.Submission{Kind: "order", Customer: storefront.Customer{Name: name, Phone: phone, Address: address, Landmark: landmark, Message: note},
 			Basket: basket, TotalKobo: total, Fulfilment: fulfilment, Zone: zone, DeliveryKobo: fee, Payment: shop.Payment, Channel: "app",
-			PersonID: person.String(), StatusKey: statusKey, Submitted: time.Now().UTC(), InShares: inShares}
+			PersonID: person.String(), StatusKey: statusKey, Submitted: time.Now().UTC(), InShares: inShares, PickupPlace: pickup}
 		payload, err := storefront.SealSubmission(s.Orders.InboxKey, shop.sf, ref, sub)
 		if err != nil {
 			return err

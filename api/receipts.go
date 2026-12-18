@@ -826,6 +826,9 @@ func (s *Server) liveCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c
 			}
 		}
 	}
+	if err := s.liveOrderCardsTx(ctx, tx, tenant, cards, person); err != nil { // order_card.go
+		return err
+	}
 	return liveClaimsTx(ctx, tx, tenant, cards, person)
 }
 

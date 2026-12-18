@@ -74,6 +74,11 @@ func (s *Server) WhatsAppTick(ctx context.Context) error {
 		return err
 	}
 	var errs []error
+	// Orders at places that accept by themselves first: their requests to
+	// accept are not sent to anyone (order_auto_accept.go).
+	if _, err := s.AutoAcceptTick(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("auto-accept: %w", err))
+	}
 	// Voice-note transcripts past their retention (whatsapp_voice.go),
 	// whether or not transcription is still on.
 	if err := s.purgeTranscripts(ctx); err != nil {
@@ -141,6 +146,14 @@ type approvalTarget struct {
 	// the person's number or account there.
 	channel string
 	addr    string
+	// orderStep: a request to accept or to finish a shop order (its
+	// workflow's decide, done or done_paid step); held: not sent to its
+	// person one by one now (order_days.go, heldOrderRequestsTx), but told
+	// in a summary (order_held), or not at all (only what needs them).
+	orderStep bool
+	held      bool
+	quiet     bool
+	order     uuid.UUID
 }
 
 // waNotifyApprovals finds open approvals (requested in the last week) and
@@ -188,7 +201,8 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			  SELECT o.run_id, o.step_id, o.level, o.role, o.forbid_self, o.distinct_ap, o.forbid_sole, g.to_user FROM open o JOIN delegations g ON o.role = ANY (g.roles)
 			     AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
 			     AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (o.role, 'owner')))
-			SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id, c.role FROM cand c
+			SELECT DISTINCT c.run_id, c.step_id, c.level, c.user_id, c.role,
+			       c.step_id IN ('decide', 'done', 'done_paid') AND r.workflow_id IN (SELECT t.workflow_id FROM triggers t WHERE t.type = 'storefront' AND t.storefront_action = 'order') FROM cand c
 			  JOIN runs r ON r.id = c.run_id JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
 			 WHERE NOT EXISTS (SELECT 1 FROM whatsapp_notices n WHERE n.run_id = c.run_id AND n.step_id = c.step_id AND n.level = c.level AND n.user_id = c.user_id
 			                     AND n.channel = $1
@@ -206,9 +220,12 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 		}
 		targets, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (approvalTarget, error) {
 			var t approvalTarget
-			return t, r.Scan(&t.run, &t.step, &t.level, &t.user, &t.role)
+			return t, r.Scan(&t.run, &t.step, &t.level, &t.user, &t.role, &t.orderStep)
 		})
 		if err != nil || len(targets) == 0 {
+			return err
+		}
+		if err := heldOrderRequestsTx(ctx, tx, tenant, targets); err != nil {
 			return err
 		}
 		users := make([]uuid.UUID, 0, len(targets))
@@ -241,6 +258,7 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 	}
 	allowed := map[uuid.UUID]*Principal{}
 	var errs []error
+	var held []approvalTarget
 	for _, t := range targets {
 		p, seen := allowed[t.user]
 		if !seen {
@@ -263,7 +281,40 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			}
 			continue
 		}
+		if t.held {
+			held = append(held, t)
+			continue
+		}
 		if err := s.waQueueApproval(ctx, tenant, t); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(held) > 0 {
+		// Not sent one by one: set aside for good on this channel, and kept
+		// for the person's next summary (once, whatever the channel), or
+		// told nowhere for one who hears only what needs them. One write
+		// for them all, so a burst's thousands do not crowd the sweep.
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			for _, t := range held {
+				if _, err := tx.Exec(ctx, `INSERT INTO whatsapp_notices (tenant_id, run_id, step_id, level, user_id, channel, error) VALUES ($1, $2, $3, $4, $5, $6, 'summarised')
+					ON CONFLICT (run_id, step_id, level, user_id, channel) DO NOTHING`, tenant, t.run, t.step, t.level, t.user, t.channel); err != nil {
+					return err
+				}
+				if t.order == uuid.Nil {
+					continue
+				}
+				var told *time.Time
+				if t.quiet {
+					now := time.Now()
+					told = &now
+				}
+				if _, err := tx.Exec(ctx, `INSERT INTO order_held (tenant_id, user_id, run_id, step_id, order_id, told_at) VALUES ($1, $2, $3, $4, $5, $6)
+					ON CONFLICT DO NOTHING`, tenant, t.user, t.run, t.step, t.order, told); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -867,6 +918,13 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 // step-up.
 func (s *Server) waVote(ctx context.Context, c *chat, tenant tenantRef, p *Principal, cl whatsapp.Claims, stepUp, via string) error {
 	say := func(text string) error { return s.waSay(ctx, c.ch, c.addr, tenant.Name, text) }
+	// One limited to places decides their places' orders only (phase 7).
+	if err := s.runInMyPlaces(ctx, tenant.ID, p, cl.Run); err != nil {
+		if errors.Is(err, errNotYourPlace) {
+			return say(c.t("wa.approval.denied", "org", tenant.Name))
+		}
+		return err
+	}
 	ref := runtime.RunRef{ID: cl.Run, TenantID: tenant.ID}
 	res, err := s.Store.VoteApproval(ctx, ref, cl.Step, runtime.Vote{UserID: p.UserID, Roles: s.orderVoteRoles(ctx, p, ref.ID, cl.Step), Decision: cl.Decision, Channel: c.ch.Name(), StepUp: stepUp,
 		Audit: func(tx pgx.Tx, res runtime.VoteResult) error {
@@ -1055,6 +1113,11 @@ func (s *Server) completeHandoff(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	cl := row.claims
+	// One limited to places decides their places' orders only (phase 7).
+	if err := s.runInMyPlaces(r.Context(), p.TenantID, p, cl.Run); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	// Eligibility first: a refused vote does not use up the code or challenge.
 	if req.TOTP != "" || req.Passkey != nil {
 		if err := s.Store.CheckVote(r.Context(), runtime.RunRef{ID: cl.Run, TenantID: p.TenantID}, cl.Step,

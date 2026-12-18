@@ -32,6 +32,7 @@ import 'chats.dart' show toneColours;
 import 'composer.dart' show Pickers;
 import 'sizes_forms.dart';
 import 'stock_items.dart' show CountedByRow;
+import 'made_daily.dart' show HowItIsSold;
 import 'tags.dart' show quantity;
 import 'tools.dart' show tileLetters;
 import 'words.dart' show naira, toneOf;
@@ -1123,6 +1124,11 @@ class _ProductFormState extends State<ProductForm> {
               : const SizedBox.shrink(),
         ),
         TkSwitchRow(label: 'Show on your storefront', hint: 'And on price lists you share', on: _shown, onChanged: (v) => setState(() => _shown = v)),
+        // How it is sold, what is sold of it today and We're out for today
+        // (docs/spec/busy-day.md, phase 5): for those who work the orders,
+        // saved by itself.
+        if (widget.auth.can('storefront.manage|order.handle'))
+          TkFormLive(child: HowItIsSold(auth: widget.auth, id: _id, name: _it['name'] as String? ?? '')),
         // As drawn, the prices come first under the photo; the name (in the
         // title already) and the category to change, after them.
         TkFormGroup(title: 'Details', children: [

@@ -111,6 +111,9 @@ type customerCard struct {
 	// order's): it is paid through its invoice, so the card offers no way
 	// to pay of its own ("Invoiced as INV-0007"). Never kept.
 	Invoice *orderInvoice `json:"invoice,omitempty"`
+	// Order, live on an order card (both sides): the order's way through
+	// the business's stages as it is now (order_card.go). Never kept.
+	Order *orderCardLive `json:"order,omitempty"`
 	// Claim is a claim card's claim (type claim, payment_claims.go): the
 	// person said they paid the invoice another way; as it stands now.
 	Claim *claimCardView `json:"claim,omitempty"`

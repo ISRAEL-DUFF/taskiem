@@ -385,6 +385,45 @@ class TkTextButton extends StatelessWidget {
   }
 }
 
+/// Up and down at a row's end, to put a list in order (Places' Reorder):
+/// two grey line arrows of 48 px each, the one that cannot move off
+/// (faint), each said with [what] ("Move Lekki shop up").
+class TkUpDown extends StatelessWidget {
+  const TkUpDown({super.key, required this.what, this.onUp, this.onDown});
+
+  /// What moves, as said: "Lekki shop".
+  final String what;
+  final VoidCallback? onUp;
+  final VoidCallback? onDown;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    Widget arrow(bool up, VoidCallback? onTap) => TapArea(
+      child: Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: 'Move $what ${up ? 'up' : 'down'}',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: RotatedBox(quarterTurns: up ? 0 : 2, child: TkIcon('b-up', size: 20, color: onTap == null ? look.line : t.muted)),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Row(mainAxisSize: MainAxisSize.min, children: [arrow(true, onUp), arrow(false, onDown)]);
+  }
+}
+
 /// The web's `ErrorBox` (`.error`): the server's words in the danger colour
 /// on its faint tint, a thin border, 12 px above and below.
 class TkErrorBox extends StatelessWidget {

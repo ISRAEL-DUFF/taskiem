@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -1438,10 +1439,14 @@ func (s *Server) shopGetOrder(ctx context.Context, c *chat, ref string) (storefr
 	var o storefront.Order
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
-		o, err = s.Orders.GetOrder(ctx, tx, c.tenant.ID, ref)
-		return err
+		if o, err = s.Orders.GetOrder(ctx, tx, c.tenant.ID, ref); err != nil {
+			return err
+		}
+		// One limited to places finds only their places' orders (phase 7).
+		place := o.PlaceID
+		return orderInMyPlacesTx(ctx, tx, c.p, &place)
 	})
-	if errors.Is(err, storefront.ErrNoOrder) {
+	if errors.Is(err, storefront.ErrNoOrder) || errors.Is(err, errNotYourPlace) {
 		return o, false, c.say(ctx, s, c.t("wa.shop.no_order", "ref", ref))
 	}
 	return o, err == nil, err
@@ -1868,13 +1873,20 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 	// To the customer, in the page's words: the business's name and the
 	// reference, nothing else.
 	// In the business's language for its customers (N6).
-	text := tr(s.Orders.CustomerLanguage(ctx, c.tenant.ID), "customer.order_ready", "name", sf.Draft.Name, "reference", ref)
-	out, err := s.Orders.NotifyCustomer(ctx, c.tenant.ID, ref, text, "", "ready:"+ref)
+	text := s.readyWords(ctx, c.tenant.ID, ref, sf.Draft.Name)
+	out, err := s.Orders.NotifyStep(ctx, c.tenant.ID, ref, storefront.StepReady, text, "", "ready:"+ref)
 	if err != nil {
 		s.Logger.Warn("chat: telling a customer", "tenant", c.tenant.ID, "err", err)
 		return c.say(ctx, s, c.t("wa.shop.ready_failed", "ref", ref, "reason", whatsapp.SafeText(plainError(err))))
 	}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		// The queue's stage moves with it (busy day): ready, as the
+		// Orders tab's Mark ready does. Already ready or further on,
+		// or someone else on it, it stays where it is.
+		if _, err := orderqueue.MoveTx(ctx, tx, c.tenant.ID, ref, orderqueue.Ready, c.p.UserID, false); err != nil &&
+			!errors.Is(err, orderqueue.ErrMove) && !errors.Is(err, orderqueue.ErrClosed) && !errors.Is(err, orderqueue.ErrNotYours) {
+			return err
+		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.order_ready", ref, map[string]any{"queued": out["queued"]})
 	}); err != nil {
 		return err
@@ -1883,6 +1895,9 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 }
 
 func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
+	if _, ok, err := s.shopGetOrder(ctx, c, ref); !ok || err != nil {
+		return err
+	}
 	_, err := s.Orders.Decide(ctx, c.tenant.ID, ref, "complete", "", c.p.Actor())
 	switch {
 	case errors.Is(err, storefront.ErrNoOrder):

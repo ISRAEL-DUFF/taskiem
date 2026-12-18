@@ -635,6 +635,38 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
 .tk-page-order-rated { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .tk-page-order-rated svg { width: 16px; height: 16px; color: var(--tk-warn-ink); }
 .tk-page-order .tk-approve-acts .tk-alert-go { flex: 1; }
+/* A busy day of orders (ChatOrderDay.tsx): the pinned bar under the
+   Taskiem chat's head, and the one day card a day. */
+.tk-orders-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--text); font-size: 14px; text-decoration: none; }
+.tk-orders-bar:hover { background: var(--chat-select); color: var(--text); text-decoration: none; }
+.tk-orders-bar:focus-visible { outline: none; box-shadow: inset var(--ring); }
+.tk-orders-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--star); }
+/* It wraps on a small phone rather than cut off who needs a rider. */
+.tk-orders-words { flex: 1; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tk-orders-words b { font-weight: 700; }
+.tk-orders-words > span { color: var(--muted); }
+.tk-orders-bar svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.tk-chart-row > .tk-order-day { flex: 1; min-width: 0; max-width: 420px; gap: 6px; }
+.tk-order-day-figure { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tk-order-day-tiles { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.tk-order-day-tiles li { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 10px 8px 10px 10px; border-radius: 14px; background: var(--tk-tile); }
+.tk-order-day-tiles b { font-size: 18px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.tk-order-day-tiles span { font-size: 12.5px; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
+@media (max-width: 380px) { .tk-order-day-tiles li { padding: 8px 6px 8px 8px; } .tk-order-day-tiles span { font-size: 12px; } }
+.tk-order-day-tiles li.warn { background: var(--tk-warn-bg); }
+.tk-order-day-tiles li.warn b, .tk-order-day-tiles li.warn span { color: var(--tk-warn-ink); }
+.tk-order-day-done { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tk-order-day-kicker { font-size: 13px; font-weight: 500; color: var(--muted); }
+.tk-order-day .tk-alert-acts { margin-top: 6px; }
+.tk-order-day .tk-alert-go { text-decoration: none; }
+.tk-order-day-gone { margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--panel); box-shadow: 0 1px 0.5px var(--chat-shadow); font-size: 13px; color: var(--muted); }
+/* Order notifications (NotificationSettings.tsx): each choice's title and the line under it. */
+fieldset.tk-notice-choices { flex: 1 1 100%; margin: 0; }
+fieldset.tk-notice-choices label.row:has(> input[type="radio"]) { cursor: pointer; margin: 0; padding: 7px 0; }
+fieldset.tk-notice-choices label.row > input[type="radio"] { margin: 3px 0 0; }
+.tk-notice-choices label.row > span > span { display: block; }
+.tk-notice-choices .tk-notice-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.tk-notice-choices .tk-notice-sub { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
 /* Give to a rider: the fee and rating at each row's end; a rider off or
    not covering the area last, greyed. */
 .tk-rider-end { flex: none; display: grid; justify-items: end; gap: 2px; font-size: 13.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -786,6 +818,10 @@ input[type="checkbox"].tk-switch { appearance: none; -webkit-appearance: none; w
 input.tk-switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--tk-on-pine); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: left 0.25s var(--spring); }
 input.tk-switch:checked { background: var(--brand); }
 input.tk-switch:checked::before { left: 23px; }
+/* On, under the pointer: still on (.tk-switch:hover would grey it). */
+input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-hover); }
+:root[data-theme="dark"] input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] input.tk-switch:checked:hover:not(:disabled) { background: var(--brand-dark); } }
 :root[data-theme="dark"] input.tk-switch:checked { background: var(--brand-dark); }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] input.tk-switch:checked { background: var(--brand-dark); } }
 :root[data-theme="dark"] input.tk-switch:checked::before { background: var(--brand-dark-text); }

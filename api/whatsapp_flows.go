@@ -561,6 +561,15 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 		m := "That request has moved on (it is " + status + " or at another level). Send *approvals* for what is waiting for you."
 		return finish("refused", m, m)
 	}
+	// One limited to places decides their places' orders only (phase 7).
+	if err := s.runInMyPlaces(ctx, row.tenant, p, *row.run); err != nil {
+		if errors.Is(err, errNotYourPlace) {
+			m := "That order is another place's: those who work there decide it."
+			return finish("refused", m, m)
+		}
+		s.Logger.Error("whatsapp: reading an order's place", "err", err)
+		return screen("Something went wrong; try again.")
+	}
 	res, err := s.Store.VoteApproval(ctx, runtime.RunRef{ID: *row.run, TenantID: row.tenant}, *row.step,
 		runtime.Vote{UserID: user, Roles: s.orderVoteRoles(ctx, p, *row.run, *row.step), Decision: *row.decision, Channel: "whatsapp", StepUp: runtime.StepUpWhatsAppPIN,
 			Audit: func(tx pgx.Tx, res runtime.VoteResult) error {

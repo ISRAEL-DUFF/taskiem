@@ -3524,3 +3524,120 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand); color: #fff; }
 :root[data-theme="dark"] .sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand-dark); color: var(--brand-dark-text); }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] .sales-page .segmented button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand-dark); color: var(--brand-dark-text); } }
+
+/* The order queue (pages/OrderQueue.tsx; busy day, phase 2): the stages and
+   places at the side, one stage's orders in a table with ticks, the bar of
+   what to do with the ticked ones, and the keys under it. On a phone the
+   stages are one row that scrolls inside itself and the table stacks. */
+.oq { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+.oq-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 16px; }
+.oq-side h2 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 0 0 6px 12px; }
+.oq-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.oq-stages button { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 0; box-shadow: none; background: none; border-radius: 10px; color: var(--text); font-weight: 500; text-align: left; }
+.oq-stages button:hover:not(:disabled) { background: var(--nav-hover); }
+.oq-stages button[aria-pressed="true"], .oq-stages button[aria-pressed="true"]:hover:not(:disabled) { background: var(--panel); box-shadow: 0 0 0 1px var(--border); font-weight: 600; }
+.oq-stages .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oq-count { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.oq-stages button[aria-pressed="true"] .oq-count { color: var(--text); }
+.oq-links { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 12px 12px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.oq-links a { text-decoration: underline; }
+.oq-head { font-size: 20px; font-weight: 700; margin: 0 0 12px; font-variant-numeric: tabular-nums; }
+.oq-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.oq-chips button { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-strong); box-shadow: none; background: var(--panel); color: var(--text); font-size: 13px; font-weight: 500; }
+.oq-chips button[aria-pressed="true"], .oq-chips button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand); border-color: transparent; color: #ffffff; }
+:root[data-theme="dark"] .oq-chips button[aria-pressed="true"], :root[data-theme="dark"] .oq-chips button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand-dark); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .oq-chips button[aria-pressed="true"], :root[data-theme="system"] .oq-chips button[aria-pressed="true"]:hover:not(:disabled) { background: var(--brand-dark); color: var(--brand-dark-text); }
+}
+.oq-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 12px; padding: 10px 12px 10px 16px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 14px; }
+.oq-bar .grow { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.oq-bar button:not(.link) { min-height: 36px; border-radius: 999px; }
+.oq-table th.num, .oq-table td.num { text-align: right; white-space: nowrap; }
+.oq-table th.oq-tick, .oq-table td.oq-tick { width: 40px; padding-right: 0; }
+.oq-table input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+.oq-table th, .oq-table td { padding-left: 12px; padding-right: 12px; }
+.oq-table td.primary a { font-weight: 600; color: var(--text); white-space: nowrap; }
+.oq-table td.oq-items { color: var(--muted); min-width: 160px; }
+.oq-table td.oq-wait { white-space: nowrap; }
+.oq-table td.oq-tags { min-width: 0; }
+.oq-tags-in { display: flex; flex-wrap: wrap; gap: 4px; }
+/* Badges in the table may wrap, so the table never widens the page. */
+.oq-table .badge { white-space: normal; height: auto; min-height: 22px; line-height: 1.3; padding-top: 2px; padding-bottom: 2px; }
+/* Short of a wide desk, the stages go above the table, as one row. */
+@media (max-width: 1360px) {
+  .oq { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .oq-side { position: static; gap: 10px; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .oq-side > nav { min-width: 0; max-width: 100%; }
+  .oq-stages { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
+  .oq-stages li { flex: none; }
+  .oq-stages button { width: auto; min-height: 36px; border-radius: 999px; background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
+  .oq-links { flex-basis: 100%; flex-direction: row; flex-wrap: wrap; gap: 6px 16px; padding: 0; border-top: 0; }
+}
+.oq-table tbody tr { cursor: default; }
+.oq-table tr.current td { background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.oq-table tr.current td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.oq-more { margin: 12px 0 0; text-align: center; }
+.oq-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 16px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--panel-2); color: var(--muted); font-size: 13px; }
+.oq-keys kbd { display: inline-block; min-width: 22px; padding: 0 6px; text-align: center; font: inherit; font-size: 12px; color: var(--text); background: var(--panel); border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 6px; }
+.oq-onit .toolbar { margin: 0 0 12px; }
+/* Orders settings (pages/OrderSettings.tsx; busy day, phase 3): rows with a
+   switch at their end, a stage's name under it, and the day's two choices. */
+.os { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
+.os .card > h2 { margin-bottom: 4px; }
+.os .card > .hint { margin: 0 0 12px; }
+.os .item-top { align-items: center; }
+.os .item-top .tk-switch { position: relative; flex: none; }
+.os-name { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; margin-top: 6px; }
+.os-name .field { flex: 1 1 200px; margin: 0; }
+.os-name button { min-height: 40px; }
+.os-day { display: grid; grid-template-columns: 1fr; gap: 4px 16px; }
+@media (min-width: 640px) { .os-day { grid-template-columns: 1fr 1fr; } }
+/* Places (pages/OrderPlaces.tsx; busy day, phase 7): the list's Main tag,
+   a place's areas as chips, a member's places as ticks, and the "Place:"
+   picker on the queue and To make today. */
+.op-main { margin-left: 8px; vertical-align: middle; }
+.op-sub { margin: 16px 0 4px; }
+.os .card > .op-route { margin: 12px 0 0; }
+.op-checks { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; }
+.oq-place { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; margin: 0 0 12px; font-weight: 600; }
+.oq-place select { width: auto; min-width: 0; max-width: 100%; min-height: 36px; border-radius: 999px; padding: 0 12px; }
+.oq-row-place { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+@media (hover: none) { .oq-keys.kbd-only { display: none; } }
+@media (max-width: 860px) {
+  .oq-table tr.current { box-shadow: inset 3px 0 0 var(--accent); }
+  .oq-table tr.current td:first-child { box-shadow: none; }
+  .oq-table tr { position: relative; }
+  .oq-table td.oq-tick { position: absolute; top: 14px; right: 16px; width: auto; padding: 0; }
+  .oq-table td.primary { padding-right: 32px; }
+  .oq-table td.oq-tags { grid-column: 1 / -1; }
+  .oq-table td.oq-tags:empty { display: none; }
+}
+
+/* What is made daily (busy day, phase 5): an item's page, the out dialog,
+   To make today and the money to send back. */
+.md-kinds { margin: 4px 0 10px; }
+.md-limits { display: grid; gap: 4px; margin: 0 0 12px; max-width: 320px; }
+.md-out > p { margin: 0 0 12px; }
+.md-orders { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.md-orders li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.md-orders li + li { border-top: 1px solid var(--border); }
+.md-orders .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.md-order-line { font-weight: 600; overflow-wrap: anywhere; }
+.md-orders .sub { font-size: 12.5px; color: var(--muted); }
+.md-primary { margin-top: 16px; }
+.md-primary button { width: 100%; }
+.md-primary .hint { margin: 6px 0 0; }
+.md-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 14px; }
+.md-confirm { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.md-confirm p { margin: 0; }
+.md-notice-line { margin: 0; }
+.md-notice-line + .md-notice-line, .md-left + .md-notice-line { margin-top: 6px; }
+.md-left { margin: 4px 0 0; padding-left: 18px; }
+.md-bar { display: flex; height: 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); overflow: hidden; margin: 6px 0 2px; max-width: 360px; }
+.md-bar-made { display: block; height: 100%; background: var(--ok); }
+.md-bar-to { display: block; height: 100%; background: var(--warn); }
+.md-callout a { font-weight: 600; color: inherit; }
+/* +10 made: a thumb's size at 360 px. */
+button.small.md-made { min-height: 40px; padding: 6px 14px; font-size: 14px; display: inline-flex; align-items: center; }
+.md-close { margin-top: 18px; }
+.md-orders:focus-visible { outline: none; box-shadow: var(--ring); }

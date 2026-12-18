@@ -339,6 +339,11 @@
       "reviewed": true,
       "context": "SMS to a customer: the owner said the order is ready"
     },
+    "customer.order_ready_at": {
+      "text": "{name}: your order {reference} is ready at {place}.",
+      "reviewed": true,
+      "context": "SMS to a customer: the order is ready to collect at one of the business's places; {place} is its name and address"
+    },
     "invoice.pay_unavailable_title": {
       "text": "A customer could not pay online",
       "reviewed": true,
@@ -10039,6 +10044,101 @@
       "reviewed": true,
       "context": "That order is paid at the door"
     },
+    "customer.item_removed": {
+      "text": "Sorry, {item} is sold out today, so we took it off your order {reference}. Your order is now {total}.",
+      "reviewed": true,
+      "context": "An item the business ran out of for the day was taken off the customer's order; the rest of the order stays"
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} is on its way back to your card; it reaches you in about 5 to 10 working days.",
+      "reviewed": true,
+      "context": "After an item was taken off a paid order: the difference is being refunded to the card the customer paid with"
+    },
+    "customer.item_removed_hand": {
+      "text": "We will send {amount} back to you.",
+      "reviewed": true,
+      "context": "After an item was taken off a paid order: the business will send the difference back itself"
+    },
+    "customer.part_refunded": {
+      "text": "{amount} for {item} on your order {reference} has been sent back to you.",
+      "reviewed": true,
+      "context": "The business sent back the money for an item taken off the customer's order"
+    },
+    "orders.count_one": {
+      "text": "1 order",
+      "reviewed": true,
+      "context": "How many orders, one (a day's record)"
+    },
+    "orders.count_many": {
+      "text": "{n} orders",
+      "reviewed": true,
+      "context": "How many orders, more than one (a day's record)"
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": true,
+      "context": "A day's orders when the day ends, e.g. Monday: 188 orders"
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} done",
+      "reviewed": true,
+      "context": "A day's record: its takings and how many orders were done"
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} cancelled",
+      "reviewed": true,
+      "context": "A day's record: how many orders were cancelled"
+    },
+    "orders.summary.new_one": {
+      "text": "1 new order",
+      "reviewed": true,
+      "context": "A busy summary: one new order"
+    },
+    "orders.summary.new_many": {
+      "text": "{n} new orders",
+      "reviewed": true,
+      "context": "A busy summary: new orders since the last"
+    },
+    "orders.summary.finish_one": {
+      "text": "1 order to finish",
+      "reviewed": true,
+      "context": "A busy summary: one order waiting to be marked done"
+    },
+    "orders.summary.finish_many": {
+      "text": "{n} orders to finish",
+      "reviewed": true,
+      "context": "A busy summary: orders waiting to be marked done"
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} accepted by themselves",
+      "reviewed": true,
+      "context": "A busy summary: orders a place accepted by itself (auto-accept)"
+    },
+    "orders.summary.waiting": {
+      "text": "{n} waiting",
+      "reviewed": true,
+      "context": "A busy summary: orders waiting to be accepted"
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} to finish",
+      "reviewed": true,
+      "context": "A busy summary: orders waiting to be marked done"
+    },
+    "customer.order_on_way": {
+      "text": "Your order {reference} is on its way.",
+      "reviewed": true,
+      "context": "The business sent the customer's order out for delivery itself (no rider in Taskiem)"
+    },
+    "customer.order_done_delivery": {
+      "text": "Your order {reference} is delivered. Thank you.",
+      "reviewed": true,
+      "context": "The business marked the customer's order delivered"
+    },
+    "customer.order_done_pickup": {
+      "text": "Thank you for collecting your order {reference}.",
+      "reviewed": true,
+      "context": "The business marked the customer's pickup order collected"
+    },
     "customer.chat_paid": {
       "text": "Paid, thank you: {reference}. We are getting it ready.",
       "reviewed": true,
@@ -10093,6 +10193,21 @@
       "text": "You pick it up",
       "reviewed": true,
       "context": "On an order sent to a customer to confirm: they collect it, no delivery"
+    },
+    "customer.order_pickup_which": {
+      "text": "Which shop will you pick up from?",
+      "reviewed": true,
+      "context": "On an order sent to a customer to confirm, for a business with several shops to collect from: asks where they will collect it, before the shops, numbered"
+    },
+    "customer.order_pickup_reply": {
+      "text": "Reply with the shop's number to confirm your order, or tell us what to change.",
+      "reviewed": true,
+      "context": "After those shops: how the customer answers (the shop's number, or a button with its name, confirms the order there)"
+    },
+    "customer.order_pickup_at": {
+      "text": "Pickup at {place}",
+      "reviewed": true,
+      "context": "On an order sent to a customer, and on their confirmed order: the shop they collect it from, its name and address"
     },
     "customer.order_note": {
       "text": "Note: {note}",

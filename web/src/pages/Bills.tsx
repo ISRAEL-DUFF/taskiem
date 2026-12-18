@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
 import { useAuth } from "../auth";
-import { approverLine, billHero, billPath, billsDue, billStatus, namesWords, payFromLine, roleWords, sentLine, type Bill, type BillPayOn } from "../lib/bills";
+import { approverLine, billHero, billPath, billsDue, billState, billStatus, namesWords, payFromLine, roleWords, sentLine, type Bill, type BillPayOn } from "../lib/bills";
 import { dateLabel, naira, toKobo } from "../lib/invoices";
 import { useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
@@ -17,7 +17,7 @@ import { VoiceTextarea } from "../voiceType";
 // suppliers' invoices, in the buyer's business. The supplier's figures
 // are its invoice's, kept up to date by Taskiem.
 
-function StatusPill({ status }: { status: Bill["status"] }) {
+function StatusPill({ status }: { status: Bill["status"] | "sent" }) {
   const s = billStatus(status);
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
 }
@@ -78,11 +78,11 @@ function BillRow({ b }: { b: Bill }) {
     <Item
       to={`/bills/${encodeURIComponent(b.id)}`}
       icon="invoices"
-      tone={billStatus(b.status).tone}
+      tone={billStatus(billState(b)).tone}
       title={b.supplier_name}
-      side={naira(b.status === "paid" ? b.amount_kobo : b.due_kobo)}
+      side={naira(b.status === "paid" || billState(b) === "sent" ? b.amount_kobo : b.due_kobo)}
       sub={`${b.reference} · ${due}`}
-      sideSub={<StatusPill status={b.status} />}
+      sideSub={<StatusPill status={billState(b)} />}
       testid="bill"
     />
   );
@@ -125,7 +125,7 @@ export function BillPage() {
           <section className="hero" aria-label="What is left to pay" data-testid="bill-hero">
             <div className="hero-top">
               <span className="hero-label">{h.label}</span>
-              <span className="hero-tag">{billStatus(b.status).label}</span>
+              <span className="hero-tag">{billStatus(billState(b)).label}</span>
             </div>
             <div className="hero-amount">{naira(h.kobo)}</div>
             <p className="hero-sub">{h.sub}</p>

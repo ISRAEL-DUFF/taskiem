@@ -43,6 +43,9 @@ const laterFor = 4 * time.Hour
 const maxChatAlerts = 20
 
 type chatAlert struct {
+	// plainOrder: a linked business's order, nothing to answer but
+	// accepting it, worked in the Orders tab (withoutOrderAlerts).
+	plainOrder bool
 	// Key names the alert for Later: its kind and what it is about.
 	Key  string    `json:"key"`
 	Kind string    `json:"kind"` // low_stock | overdue | new_order | rider | confirm | unmatched | approval | school_approval | deal | order_draft | page | left
@@ -186,6 +189,12 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 				out = append(out, a)
 			}
 		}
+	}
+	// A busy day (phase 4): no order is an alert of its own for those who
+	// work the orders (to accept, needs a rider, a linked business's new
+	// order): the pinned bar says how many need them and Orders has them.
+	if p.Can(PermOrders) && !s.PageOrderCards {
+		out = s.withoutOrderAlerts(ctx, p, out)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"alerts": capAlerts(out)})
 }
@@ -604,6 +613,7 @@ func (s *Server) newOrderAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 		}
 		total := o.TotalKobo
 		title, line := "New order "+o.OrderReference+" from "+o.BuyerName, invoicing.Naira(total)
+		plain := false
 		if d := o.Delivery; d != nil {
 			// A delivery offered to a rider (docs/spec/chat-riders.md): the
 			// fee, and how long the offer stands.
@@ -622,8 +632,10 @@ func (s *Server) newOrderAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 			if was := dealWas(o.Lines); was > total {
 				line = "was " + invoicing.Naira(was)
 			}
+		} else {
+			plain = true
 		}
-		out = append(out, chatAlert{Key: "new_order:" + o.ID.String(), Kind: "new_order", At: o.CreatedAt, ID: o.ID.String(), Reference: o.OrderReference,
+		out = append(out, chatAlert{plainOrder: plain, Key: "new_order:" + o.ID.String(), Kind: "new_order", At: o.CreatedAt, ID: o.ID.String(), Reference: o.OrderReference,
 			Title: title, Line: line, AmountKobo: &total})
 	}
 	return out, nil
@@ -725,7 +737,9 @@ func (s *Server) approvalAlerts(ctx context.Context, p *Principal) ([]chatAlert,
 	}
 	var out []chatAlert
 	err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
-		items, raws, err := s.openApprovalsTx(ctx, tx, p)
+		// A busy day of orders: the shop's order steps are worked in the
+		// Orders tab, never one alert each (withoutOrderAlerts).
+		items, raws, err := s.openApprovalsExceptTx(ctx, tx, p, p.Can(PermOrders) && !s.PageOrderCards)
 		if err != nil {
 			return err
 		}
@@ -924,4 +938,25 @@ func (s *Server) getMatchOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"options": out})
+}
+
+// withoutOrderAlerts leaves out the alerts that are one order each: an
+// order needing a rider and a linked business's new order to accept (the
+// shop's own order steps, to accept and to finish, are left out where they
+// are read, approvalAlerts).
+func (s *Server) withoutOrderAlerts(_ context.Context, _ *Principal, list []chatAlert) []chatAlert {
+	out := list[:0:0]
+	for _, a := range list {
+		switch {
+		case a.Kind == "rider":
+			// Counted on the pinned bar instead (need_rider, order_queue.go).
+			continue
+		case a.Kind == "new_order" && a.plainOrder:
+			// A linked business's order to accept: the Orders tab. Offers and
+			// deliveries offered to this business's riders stay: answered here.
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }

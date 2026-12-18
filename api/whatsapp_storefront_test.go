@@ -472,6 +472,11 @@ func TestWhatsAppShopOrders(t *testing.T) {
 	if r := w.yes(t, on); !strings.Contains(r, "is being told that order "+ref+" is ready") {
 		t.Fatalf("ready: %q", r)
 	}
+	// The Orders tab's queue moves with it.
+	var stage string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT stage FROM storefront_orders WHERE reference = $1`, ref).Scan(&stage); err != nil || stage != "ready" {
+		t.Errorf("the queue's stage after ready in chat: %q %v", stage, err)
+	}
 	var body string
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT body FROM platform_messages WHERE tenant_id = $1 AND dedup_key LIKE 'ready:%'`, tenant).Scan(&body); err != nil {
 		var n int

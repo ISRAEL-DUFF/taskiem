@@ -2058,6 +2058,8 @@ export interface PaystackRefundStatusInput {
   reference: Val<string>;
 }
 export interface PaystackRefundTransactionInput {
+  /** A part refund: how much of the payment, in kobo (leave out for all of it) */
+  amount?: Val<number>;
   customer_note?: Val<string>;
   merchant_note?: Val<string>;
   /** The payment's reference */

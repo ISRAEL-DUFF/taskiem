@@ -207,21 +207,25 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, open: boolean, 
   }, [ref, open, atMount]);
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, hold = false }: { title: string; onClose: () => void; children: ReactNode; hold?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
+  // Held (what it sends is on its way): Esc, a tap outside and a pull do
+  // not close it, so nothing is sent twice.
+  const held = useRef(hold);
+  held.current = hold;
   // Closed from inside (Esc, a tap outside, pulled down): it leaves with
   // its motion first. Its own buttons close it at once, as they decide.
   const [leaving, setLeaving] = useState(false);
   const shut = () => {
-    if (leaving) return;
+    if (leaving || held.current) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return onClose();
     setLeaving(true);
     window.setTimeout(onClose, 200);
   };
   // A modal opened from inside this one is on top and owns the keys.
   useFocusTrap(ref, true, shut, () => !ref.current?.querySelector(".modal"));
-  const drag = useSheetDrag(ref, onClose);
+  const drag = useSheetDrag(ref, onClose, false, undefined, () => !held.current);
   // Only a dialog without fields can be pulled down to close: one being
   // filled in is never thrown away by a slip of the thumb.
   const [fields, setFields] = useState(true);

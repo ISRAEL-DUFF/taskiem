@@ -102,7 +102,7 @@ func (s *Server) salesRoutes(r chi.Router) {
 	r.With(read).Get("/link-chats/{link}/sales/{sale}/pdf", s.linkSalePDF)
 	r.With(read).Get("/link-chats/{link}/sales/{sale}/order/pdf", s.linkSaleOrderPDF)
 	r.With(read).Get("/link-chats/{link}/sales/{sale}/invoices/{invoice}/pdf", s.linkSaleInvoicePDF)
-	r.With(s.need(PermInvoiceManage), orders, s.tenantWide).Post("/storefront/orders/{reference}/invoice", s.invoiceOrder)
+	r.With(s.need(PermInvoiceManage), orders, s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/invoice", s.invoiceOrder)
 }
 
 // personSaleRoutes are the person's (customerDoorRoutes).

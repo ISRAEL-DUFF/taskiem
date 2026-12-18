@@ -531,10 +531,27 @@ class _OrderCardState extends State<_OrderCard> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _step(String path, String done) async {
+  /// Confirm: a pickup from a business with two or more pickup places
+  /// needs its shop first (the server refuses it without): chosen here
+  /// when none is on the order, then sent with it.
+  Future<void> _confirm(String getBy, List<Map<String, dynamic>> shops) async {
+    var shop = _str(_d['pickup_place_id']);
+    if (getBy == 'pickup' && shops.length > 1 && shop.isEmpty) {
+      final pick = await showTkModalChoices(
+        context,
+        title: 'Where will they pick it up?',
+        choices: [for (final p in shops) (_str(p['id']), _str(p['address']).trim().isEmpty ? _str(p['name']) : '${_str(p['name'])} · ${_str(p['address']).trim()}')],
+      );
+      if (pick == null || !mounted) return;
+      shop = pick;
+    }
+    await _step('confirm', 'Order confirmed', extra: {if (getBy == 'pickup' && shops.length > 1 && shop.isNotEmpty) 'pickup_place_id': shop});
+  }
+
+  Future<void> _step(String path, String done, {Map<String, Object?> extra = const {}}) async {
     setState(() => (_busy = true, _error = null));
     try {
-      final out = (await widget.auth.transport.send('POST', '$_base/$path', body: {'version': _d['version']}) as Map?)?.cast<String, dynamic>() ?? const {};
+      final out = (await widget.auth.transport.send('POST', '$_base/$path', body: {'version': _d['version'], ...extra}) as Map?)?.cast<String, dynamic>() ?? const {};
       if (path == 'confirm') widget.onTold(_str(_d['id']), out['told'] == false ? _str(out['told_error']) : null);
       if (mounted) showTkToast(context, done);
     } on Object catch (e) {
@@ -552,6 +569,7 @@ class _OrderCardState extends State<_OrderCard> {
     final lines = _maps(d['lines']);
     final items = _maps(data['items']);
     final zones = _maps(data['zones']);
+    final shops = _maps(data['pickup_places']);
     final getBy = _getBy ?? _str(d['fulfilment']);
     // A way to pay this order no longer offers (at the door, then picked
     // up): the first it offers, as the web's payNow.
@@ -656,6 +674,31 @@ class _OrderCardState extends State<_OrderCard> {
                       _change({'op': 'details', 'fulfilment': f});
                     },
                   ),
+                  // Two or more pickup places (phase 7): which shop, chosen
+                  // here or by the customer as they say yes.
+                  if (getBy == 'pickup' && shops.length > 1) ...[
+                    const SizedBox(height: 6),
+                    _label(t, 'Pick up from'),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TkSmallButton(
+                        label: _str(d['pickup_place']).isEmpty ? 'Pick the shop…' : _str(d['pickup_place']),
+                        semantics: 'Pick up from: ${_str(d['pickup_place']).isEmpty ? 'none picked' : d['pickup_place']}',
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                final pick = await showTkModalChoices(
+                                  context,
+                                  title: 'Pick up from',
+                                  value: _str(d['pickup_place_id']),
+                                  choices: [for (final p in shops) (_str(p['id']), _str(p['address']).trim().isEmpty ? _str(p['name']) : '${_str(p['name'])} · ${_str(p['address']).trim()}')],
+                                );
+                                if (pick == null) return;
+                                await _change({'op': 'details', 'pickup_place_id': pick});
+                              },
+                      ),
+                    ),
+                  ],
                   if (getBy == 'delivery') ...[
                     const SizedBox(height: 6),
                     TkKitField(label: 'Deliver to', child: TkTextBox(controller: _address, height: 44, size: 15, max: 300)),
@@ -747,7 +790,7 @@ class _OrderCardState extends State<_OrderCard> {
                   label: 'Confirm',
                   primary: !changed,
                   semantics: waits.isEmpty ? null : 'Confirm. $waits',
-                  onPressed: busy || d['ready'] != true || !widget.canSend ? null : () => _step('confirm', 'Order confirmed'),
+                  onPressed: busy || d['ready'] != true || !widget.canSend ? null : () => unawaited(_confirm(getBy, shops)),
                 ),
               ),
             ],

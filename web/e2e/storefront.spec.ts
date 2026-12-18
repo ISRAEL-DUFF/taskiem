@@ -107,7 +107,10 @@ test("an owner sets up the question form and finds the orders", async ({ page })
   await expect(questions.getByLabel("Button label")).toHaveValue("Ask us anything");
   await expect(questions.getByRole("switch", { name: "Show this form on your page" })).toBeChecked();
 
+  // Orders opens the queue (busy day, phase 2); every customer order is a link on it.
   await page.getByRole("navigation", { name: "Storefront" }).getByRole("link", { name: "Orders" }).click();
+  await expect(page).toHaveURL(/\/orders/);
+  await page.getByRole("link", { name: "All customer orders" }).click();
   await expect(page.getByRole("heading", { name: "Orders", exact: true })).toBeVisible();
   await expect(page.getByText("No orders yet.")).toBeVisible();
   await page.getByLabel("Show").selectOption("All");

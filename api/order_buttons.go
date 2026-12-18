@@ -51,10 +51,14 @@ const orderButtonPrefix = "oc1."
 const (
 	orderConfirm    byte = 'c'
 	orderConfirmPay byte = 'p'
+	// orderConfirmAt: their yes, collected at a shop the button names
+	// (order_drafts_places.go).
+	orderConfirmAt byte = 'k'
 )
 
 // orderButtonBody is an order button's signed bytes: the action, the
-// business, the draft and the version sent.
+// business, the draft and the version sent; a shop's button
+// (orderConfirmAt) has the shop after them.
 const orderButtonBody = 1 + 16 + 16 + 4
 
 type orderButton struct {
@@ -62,6 +66,8 @@ type orderButton struct {
 	Tenant  uuid.UUID
 	Draft   uuid.UUID
 	Version int
+	// Place is the shop it is collected from (a shop's button).
+	Place *uuid.UUID
 }
 
 func orderButtonMAC(key, body []byte) []byte {
@@ -72,9 +78,12 @@ func orderButtonMAC(key, body []byte) []byte {
 }
 
 func signOrderButton(key []byte, b orderButton) string {
-	body := make([]byte, 0, orderButtonBody)
+	body := make([]byte, 0, orderButtonBody+16)
 	act := orderConfirm
-	if b.Pay {
+	switch {
+	case b.Place != nil:
+		act = orderConfirmAt
+	case b.Pay:
 		act = orderConfirmPay
 	}
 	body = append(body, act)
@@ -85,6 +94,9 @@ func signOrderButton(key []byte, b orderButton) string {
 		v = uint32(b.Version) //nolint:gosec // within uint32, checked above
 	}
 	body = binary.BigEndian.AppendUint32(body, v)
+	if b.Place != nil {
+		body = append(body, b.Place[:]...)
+	}
 	return orderButtonPrefix + base64.RawURLEncoding.EncodeToString(body) + "." + base64.RawURLEncoding.EncodeToString(orderButtonMAC(key, body))
 }
 
@@ -103,19 +115,30 @@ func parseOrderButton(key []byte, payload string) (orderButton, error) {
 	}
 	body, err1 := base64.RawURLEncoding.Strict().DecodeString(b64)
 	mac, err2 := base64.RawURLEncoding.Strict().DecodeString(m64)
-	if err1 != nil || err2 != nil || len(body) != orderButtonBody || len(mac) != 16 || !hmac.Equal(mac, orderButtonMAC(key, body)) {
+	if err1 != nil || err2 != nil || len(body) < orderButtonBody || len(mac) != 16 || !hmac.Equal(mac, orderButtonMAC(key, body)) {
 		return b, errBadOrderButton
 	}
+	size := orderButtonBody
 	switch body[0] {
 	case orderConfirm:
 	case orderConfirmPay:
 		b.Pay = true
+	case orderConfirmAt:
+		size += 16
+		if len(body) == size {
+			var place uuid.UUID
+			copy(place[:], body[orderButtonBody:])
+			b.Place = &place
+		}
 	default:
+		return b, errBadOrderButton
+	}
+	if len(body) != size {
 		return b, errBadOrderButton
 	}
 	copy(b.Tenant[:], body[1:17])
 	copy(b.Draft[:], body[17:33])
-	b.Version = int(binary.BigEndian.Uint32(body[33:]))
+	b.Version = int(binary.BigEndian.Uint32(body[33:orderButtonBody]))
 	return b, nil
 }
 
@@ -165,7 +188,11 @@ type yesOutcome struct {
 	// Refused: a press that does not verify, or names another business's
 	// or another thread's order.
 	Refused bool
-	d       draftRow
+	// AskedPlace: their yes named no shop, for a pickup of a business with
+	// several pickup places: they were asked which (order_drafts_places.go),
+	// the order still waiting on them.
+	AskedPlace bool
+	d          draftRow
 }
 
 // confirmPressed takes a press of an order's Confirm or Confirm and pay
@@ -188,6 +215,20 @@ type orderConfirmView struct {
 	DraftID   uuid.UUID `json:"draft_id"`
 	Button    string    `json:"button"`
 	PayButton string    `json:"pay_button,omitempty"`
+	// Places: a pickup order of a business with several pickup places,
+	// asked which shop they pick up from (order_drafts_places.go): a
+	// button for each shop, their yes collected there. Button then only
+	// asks them again.
+	Places []orderPlaceButton `json:"places,omitempty"`
+}
+
+// orderPlaceButton is a shop to press under an order: its name, address
+// and signed button.
+type orderPlaceButton struct {
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	Address string    `json:"address,omitempty"`
+	Button  string    `json:"button"`
 }
 
 // markToConfirm gives the business's messages that are an order sent to
@@ -208,7 +249,7 @@ func (s *Server) markToConfirm(ctx context.Context, business uuid.UUID, out []pe
 	found := map[uuid.UUID]orderConfirmView{}
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{business}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT m.id, m.client_id, m.conversation_id FROM customer_messages m WHERE m.tenant_id = $1 AND m.id = ANY ($2)
-			AND m.mine AND m.client_id LIKE 'ask:%'`, business, ids)
+			AND m.mine AND (m.client_id LIKE 'ask:%' OR m.client_id LIKE 'ask-place:%')`, business, ids)
 		if err != nil {
 			return err
 		}
@@ -224,10 +265,17 @@ func (s *Server) markToConfirm(ctx context.Context, business uuid.UUID, out []pe
 			return err
 		}
 		var opts *draftOptions
+		var places []draftPlace
 		for _, a := range list {
 			var draft string
 			var sent int
-			if _, err := fmt.Sscanf(strings.ReplaceAll(strings.TrimPrefix(a.client, "ask:"), ":", " "), "%s %d", &draft, &sent); err != nil {
+			// The order's own message ("ask:{draft}:{version}"), or the shop
+			// asked again ("ask-place:{draft}:{version}:{message}").
+			rest, again := strings.CutPrefix(a.client, "ask-place:")
+			if !again {
+				rest = strings.TrimPrefix(a.client, "ask:")
+			}
+			if _, err := fmt.Sscanf(strings.ReplaceAll(rest, ":", " "), "%s %d", &draft, &sent); err != nil {
 				continue
 			}
 			d, err := s.draftTx(ctx, tx, business, draft, false)
@@ -245,11 +293,21 @@ func (s *Server) markToConfirm(ctx context.Context, business uuid.UUID, out []pe
 				if err != nil {
 					return err
 				}
-				opts = &o
+				opts, places = &o, o.allPickup
 			}
 			b := orderButton{Tenant: business, Draft: d.id, Version: d.body.SentVersion}
 			v := orderConfirmView{DraftID: d.id, Button: signOrderButton(key, b)}
-			if payByLink(opts.PayPage, d.body) {
+			if ask := placeToAsk(d.body, places); len(ask) > 0 {
+				// Which shop: a button for each.
+				for _, p := range ask {
+					id := p.ID
+					v.Places = append(v.Places, orderPlaceButton{ID: p.ID, Name: p.Name, Address: p.Address,
+						Button: signOrderButton(key, orderButton{Tenant: business, Draft: d.id, Version: d.body.SentVersion, Place: &id})})
+				}
+			} else if again {
+				// Asked again, and the shop since chosen: nothing here.
+				continue
+			} else if payByLink(opts.PayPage, d.body) {
 				b.Pay = true
 				v.PayButton = signOrderButton(key, b)
 			}
@@ -315,6 +373,19 @@ func (s *Server) personConfirmOrder(w http.ResponseWriter, r *http.Request) {
 	if b.Pay {
 		words = "Confirm and pay"
 	}
+	if b.Place != nil {
+		// A shop's button: their message is the shop's name.
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.Business}, func(tx pgx.Tx) error {
+			places, err := pickupPlacesOfTx(ctx, tx, c.Business)
+			if p, ok := placeByID(*b.Place, places); ok {
+				words = p.Name
+			}
+			return err
+		}); err != nil {
+			s.personFail(w, r, err)
+			return
+		}
+	}
 	m, _, err := s.personSend(ctx, person, chatID, words, in.ClientID, nil, nil, nil)
 	if err != nil {
 		s.personFail(w, r, err)
@@ -333,6 +404,10 @@ func (s *Server) personConfirmOrder(w http.ResponseWriter, r *http.Request) {
 	case got.Refused:
 		writeErr(w, http.StatusBadRequest, "this button is not for this chat")
 		return
+	case got.AskedPlace:
+		// Confirm, with several shops to pick up from: asked which, in
+		// the chat (the message's confirm.places).
+		out["status"] = "choose_place"
 	case got.Placed, got.Already:
 		out["status"] = map[bool]string{true: "confirmed", false: "already"}[got.Placed]
 		out["reference"] = got.d.reference

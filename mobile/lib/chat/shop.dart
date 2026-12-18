@@ -704,16 +704,7 @@ class ShopPhoto extends StatelessWidget {
         ? ApiImage(transport: api!, path: url, width: side, height: side, placeholder: letter(side))
         : url == null || !url.startsWith(RegExp('https?://'))
         ? letter(side)
-        : Image.network(
-            url,
-            width: side,
-            height: side,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => letter(side),
-            frameBuilder: (_, child, frame, sync) => sync || frame != null ? child : letter(side),
-          );
+        : NetImage(url: url, width: side, height: side, placeholder: letter(side));
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: size != null ? pic(size!) : LayoutBuilder(builder: (context, box) => pic(box.maxWidth)),

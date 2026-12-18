@@ -28,6 +28,8 @@ import {
   saidWords,
   sentState,
   type OrdersOfChat,
+  confirmBody,
+  draftPickup,
   type PickItem,
 } from "../lib/customerorders";
 import { ErrorBox, useAction, useLoad } from "../ui";
@@ -239,7 +241,7 @@ function OrderCard({
         try {
           const out = await post<{ told?: boolean; told_error?: string }>(
             `${base}/${path}`,
-            { version: d.version },
+            path === "confirm" ? confirmBody(d, data) : { version: d.version },
           );
           if (path === "confirm")
             onTold(d.id, out?.told === false ? out.told_error : undefined);
@@ -253,7 +255,13 @@ function OrderCard({
   const saved = payNow(d, data.pay_page);
   const [pay, setPay] = useState(saved);
   useEffect(() => setPay(saved), [saved]);
-  const waitsWhy = d.ready ? "" : (d.waits ?? "");
+  // A pickup with two or more shops is confirmed only once one is chosen.
+  const pickup = draftPickup(d, data);
+  const waitsWhy = d.ready
+    ? pickup.missing
+      ? "Choose the shop they pick it up from."
+      : ""
+    : (d.waits ?? "");
   // Sent to them to confirm: their yes confirms it; changed since, to be
   // sent again as it is now.
   const sent = sentState(d, name);
@@ -375,7 +383,7 @@ function OrderCard({
         <button
           type="button"
           className={changed ? "small" : "small primary"}
-          disabled={act.busy || !d.ready || !canSend}
+          disabled={act.busy || !d.ready || pickup.missing || !canSend}
           aria-describedby={waitsWhy ? `${ids}-why` : undefined}
           onClick={() => step("confirm", "Order confirmed")}
         >
@@ -752,6 +760,8 @@ function Details({
   change: Change;
 }) {
   const ids = useId();
+  // Pick up from: shown once the order is a pickup, with two or more shops.
+  const pickup = draftPickup({ ...d, fulfilment: "pickup" }, data);
   // The choice shows at once; the saved order follows.
   const [getBy, setGetBy] = useState(d.fulfilment);
   useEffect(() => setGetBy(d.fulfilment), [d.fulfilment]);
@@ -787,6 +797,29 @@ function Details({
           </label>
         ))}
       </fieldset>
+      {getBy === "pickup" && pickup.choices.length > 0 && (
+        <>
+          <label htmlFor={`${ids}-pickup`}>Pick up from</label>
+          <select
+            id={`${ids}-pickup`}
+            value={pickup.chosen?.id ?? ""}
+            disabled={busy}
+            required
+            aria-invalid={pickup.missing || undefined}
+            data-testid="customer-order-pickup"
+            onChange={(e) =>
+              change({ op: "details", pickup_place_id: e.target.value })
+            }
+          >
+            <option value="">Choose the shop…</option>
+            {pickup.choices.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.address ? `${p.name} · ${p.address}` : p.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       {getBy === "delivery" && (
         <>
           <label htmlFor={`${ids}-address`}>Deliver to</label>

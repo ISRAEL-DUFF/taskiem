@@ -38,6 +38,9 @@ type Submission struct {
 	Basket     []Line   `json:"basket,omitempty"`
 	TotalKobo  int64    `json:"total_kobo"`
 	Fulfilment string   `json:"fulfilment,omitempty"` // pickup or delivery
+	// PickupPlace is the business's pickup place the customer chose to
+	// collect from (busy day phase 7), where it has more than one.
+	PickupPlace string `json:"pickup_place,omitempty"`
 	// Zone is the delivery area chosen and DeliveryKobo its fee, part of
 	// TotalKobo (dispatch D1).
 	Zone         string `json:"zone,omitempty"`

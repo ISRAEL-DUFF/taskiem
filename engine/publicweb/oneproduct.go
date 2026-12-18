@@ -109,6 +109,7 @@ func (s *Server) serveOneProduct(w http.ResponseWriter, r *http.Request, site Si
 		return false
 	}
 	fd := formView(p, act, site, false, base)
+	s.withPickups(r.Context(), &fd, site)
 	fd.Home = "/"
 	fd.Look = s.lookFor(r.Context(), site.Tenant, fd.Business)
 	d := oneProductData{formData: fd, Headline: f.Name, Reason: f.Tagline}
@@ -183,6 +184,8 @@ func (s *Server) serveOneProduct(w http.ResponseWriter, r *http.Request, site Si
 		d.Shut = p.Model.Card.Name + " is not taking orders online right now."
 	case !s.formsOpen():
 		d.Shut = "Orders are not open yet."
+	case it.Available && it.SoldOutToday:
+		d.Shut = it.Name + " is sold out today."
 	case !it.Available || it.SoldOut():
 		d.Shut = it.Name + " is sold out right now."
 	}

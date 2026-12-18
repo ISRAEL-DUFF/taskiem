@@ -13,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/receipts"
+	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
 // Payments counted towards orders (spec invoices-and-money-log 8.1 to 8.3;
@@ -383,6 +384,27 @@ func checkoutChannel(connection string) string {
 		connection = "main"
 	}
 	return "paystack/" + connection
+}
+
+// ErrNoWayToPay is a form paid online (at ordering or after acceptance)
+// whose business cannot take money online: no Paystack connection of its
+// name, and not a Taskiem wallet that receives money.
+var ErrNoWayToPay = fmt.Errorf("%w: customers can't pay online yet: connect Paystack, or set up your Taskiem wallet to receive money (Money), or take payment on delivery", ErrDecision)
+
+// TakesMoneyTx reports whether a form's connection can take a customer's
+// money online now, in the business's scope: its Paystack connection (by
+// name, main when none), or its Taskiem wallet set up to receive money,
+// or another rail's connection, active in prod.
+func TakesMoneyTx(ctx context.Context, tx pgx.Tx, connection string) (bool, error) {
+	c, name, _ := strings.Cut(checkoutChannel(connection), "/")
+	var ok bool
+	var err error
+	if c == "iswallet" && name == secrets.PlatformName {
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE environment = 'prod' AND account_number IS NOT NULL AND account_number <> '')`).Scan(&ok)
+	} else {
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = 'prod' AND connector = $1 AND name = $2 AND status = 'active')`, c, name).Scan(&ok)
+	}
+	return ok, err
 }
 
 // paystackConnection is the Paystack connection a form's card payments

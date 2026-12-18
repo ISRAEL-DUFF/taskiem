@@ -53,7 +53,7 @@ import {
   type PeopleChatList,
   type PeopleMessage,
 } from "../lib/people";
-import { clientFor, mayHaveArrived, REPORT_REASONS, type KeptSend, type ShopItem } from "../lib/personchat";
+import { clientFor, mayHaveArrived, shopPhotosVia, REPORT_REASONS, type KeptSend, type ShopItem } from "../lib/personchat";
 import { usePagedList } from "../lib/usePagedList";
 import { AT_FIND_WORDS, atFindState, chatWithPresence, typingWords, checkPlace, FIND_PAGES, type AtFind, mapURL, placeFigures, placeProblem, threadWithGone, threadWithLive, TypingGate, type Place } from "../lib/peoplelive";
 import { livePoll, usePeopleLive } from "./PeopleLive";
@@ -1385,7 +1385,7 @@ export function ShareSheet({
     [order?.business_id, order?.reference],
   );
   const items = useLoad(
-    () => (typeof step === "object" ? get<{ items: ShopItem[] }>(`/v1/me/chats/${encodeURIComponent(step.items)}/shop`) : Promise.resolve(undefined)),
+    () => (typeof step === "object" ? get<{ items: ShopItem[] }>(`/v1/me/chats/${encodeURIComponent(step.items)}/shop`).then((s) => shopPhotosVia(s, `/v1/me/chats/${encodeURIComponent(step.items)}`)) : Promise.resolve(undefined)),
     [typeof step === "object" ? step.items : ""],
   );
   const businesses = (chats.data?.chats ?? []).filter((x) => x.kind === "business" && x.business_id);

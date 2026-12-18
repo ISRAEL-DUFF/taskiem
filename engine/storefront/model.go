@@ -69,6 +69,25 @@ type Hours struct {
 	Note string    `json:"note,omitempty"`
 }
 
+// Check reports what is wrong with opening hours: at most three openings
+// a day, each like 08:00 to 18:30, and a note of at most 120 letters.
+func (h Hours) Check() error {
+	if len([]rune(h.Note)) > 120 {
+		return fmt.Errorf("%w: hours note is at most 120 characters", ErrInvalid)
+	}
+	for d, spans := range h.Days {
+		if len(spans) > 3 {
+			return fmt.Errorf("%w: at most three openings a day", ErrInvalid)
+		}
+		for _, sp := range spans {
+			if !hhmm.MatchString(sp.Open) || !hhmm.MatchString(sp.Close) || sp.Open == sp.Close {
+				return fmt.Errorf("%w: opening hours on %s must be like 08:00 to 18:30", ErrInvalid, dayNames[d])
+			}
+		}
+	}
+	return nil
+}
+
 // Span is one opening, "08:00" to "18:30". Close before Open runs past
 // midnight.
 type Span struct {
@@ -163,15 +182,8 @@ func (c *Card) Check() error {
 		}
 		*p = n
 	}
-	for d, spans := range c.Hours.Days {
-		if len(spans) > 3 {
-			return fmt.Errorf("%w: at most three openings a day", ErrInvalid)
-		}
-		for _, sp := range spans {
-			if !hhmm.MatchString(sp.Open) || !hhmm.MatchString(sp.Close) || sp.Open == sp.Close {
-				return fmt.Errorf("%w: opening hours on %s must be like 08:00 to 18:30", ErrInvalid, dayNames[d])
-			}
-		}
+	if err := c.Hours.Check(); err != nil {
+		return err
 	}
 	if c.Template == "" {
 		c.Template = Templates[0]

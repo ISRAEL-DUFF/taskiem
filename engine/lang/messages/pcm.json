@@ -301,6 +301,10 @@
       "text": "{name}: your order {reference} don ready.",
       "reviewed": false
     },
+    "customer.order_ready_at": {
+      "text": "{name}: your order {reference} don ready for {place}.",
+      "reviewed": false
+    },
     "invoice.pay_unavailable_title": {
       "text": "One customer no fit pay online",
       "reviewed": false
@@ -8677,6 +8681,90 @@
       "text": "You go pay when e reach you.",
       "reviewed": false
     },
+    "customer.item_removed": {
+      "text": "Sorry, {item} don finish today, so we comot am from your order {reference}. Your order na {total} now.",
+      "reviewed": false
+    },
+    "customer.item_removed_card": {
+      "text": "{amount} dey come back to your card; e go reach you in about 5 to 10 working days.",
+      "reviewed": false
+    },
+    "customer.item_removed_hand": {
+      "text": "We go send {amount} back to you.",
+      "reviewed": false
+    },
+    "customer.part_refunded": {
+      "text": "We don send {amount} for {item} for your order {reference} back to you.",
+      "reviewed": false
+    },
+    "orders.count_one": {
+      "text": "1 order",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.count_many": {
+      "text": "{n} orders",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.title": {
+      "text": "{day}: {orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.day_record.body": {
+      "text": "{total} · {done} don finish",
+      "reviewed": false
+    },
+    "orders.day_record.cancelled": {
+      "text": "{n} cancel",
+      "reviewed": false
+    },
+    "orders.summary.new_one": {
+      "text": "1 new order",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.new_many": {
+      "text": "{n} new orders",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.finish_one": {
+      "text": "1 order to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.finish_many": {
+      "text": "{n} orders to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "orders.summary.by_itself": {
+      "text": "{n} accept by themself",
+      "reviewed": false
+    },
+    "orders.summary.waiting": {
+      "text": "{n} dey wait",
+      "reviewed": false
+    },
+    "orders.summary.to_finish": {
+      "text": "{n} to finish",
+      "reviewed": false,
+      "same": true
+    },
+    "customer.order_on_way": {
+      "text": "Your order {reference} don dey road.",
+      "reviewed": false
+    },
+    "customer.order_done_delivery": {
+      "text": "Your order {reference} don land. Thank you.",
+      "reviewed": false
+    },
+    "customer.order_done_pickup": {
+      "text": "Thank you as you collect your order {reference}.",
+      "reviewed": false
+    },
     "customer.chat_paid": {
       "text": "We don receive your payment, thank you: {reference}. We dey prepare am.",
       "reviewed": false
@@ -8724,6 +8812,18 @@
     },
     "customer.order_pickup": {
       "text": "You go come carry am",
+      "reviewed": false
+    },
+    "customer.order_pickup_which": {
+      "text": "Which shop you go come carry am from?",
+      "reviewed": false
+    },
+    "customer.order_pickup_reply": {
+      "text": "Reply with the shop number to confirm your order, or tell us wetin to change.",
+      "reviewed": false
+    },
+    "customer.order_pickup_at": {
+      "text": "Carry am for {place}",
       "reviewed": false
     },
     "customer.order_note": {
