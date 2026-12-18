@@ -25,7 +25,7 @@ import (
 )
 
 // youPayWorld is a Taskiem whose own iswallet client (test mode) is the
-// stand-in iswallet, people signing in by phone on their own side: money
+// fake iswallet, people signing in by phone on their own side: money
 // on You, paying (docs/spec/personal-money.md, phase 2).
 type youPayWorld struct {
 	*world
